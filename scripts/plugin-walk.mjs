@@ -60,6 +60,14 @@ export const steps={
    return {marked,held:has(held),cleared,after:has(after),all};
   },
   works:said=>said.marked.state==='marked'&&said.held===true&&said.cleared.removed===1&&said.after===false&&said.all.removed===1},
+ // The models offered come after the message (#4510): to the mark that waits for them, once, and to no other.
+ 'a mark is given the models offered':{routes:['POST /owner-sessions/offered'],
+  does:async({on})=>{
+   const {plugin}=on(main); const session=`s-${hex()}`, access=[{provider:'openrouter',models:null}];
+   const {pending=0}=await plugin.markOwner({session,person:randomUUID(),unread:true,pending:true});
+   return [await plugin.settleOwner({session,marked:1,access}),await plugin.settleOwner({session,marked:pending,access}),await plugin.settleOwner({session,marked:pending,access:null})];
+  },
+  works:said=>said.map((/** @type {any} */ one)=>one.state).join()==='gone,settled,gone'},
  'a Plan card\'s Run is granted and ended':{routes:['POST /plan-grants','DELETE /plan-grants'],
   does:async({on})=>[await on().plugin.grantPlanRun({session:'s1',grant:randomBytes(32).toString('base64url'),board:randomUUID(),card:randomUUID(),mention:randomUUID()}),await on().plugin.endPlanRun({session:'s1'})],
   works:([granted,ended])=>granted.state==='granted'&&ended.state==='ended'},

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { charterWith } from './full-suite-tickets.mjs';
 import { closedBy } from './closing-keywords.mjs';
 import { pages, post, realGh } from './gh-rest.mjs';
+import { charterWith } from './hermes-charter.mjs';
 import { STATES, labelNames } from './issue-state.mjs';
 import { repository as ownRepository } from '../lib/repository.mjs';
 
@@ -195,18 +195,31 @@ export const findingTexts = body => String(body ?? '').split(/\r?\n/)
   .map(line => line.match(/^\s*[-*] \[[ xX]\] (.+)$/)?.[1]).filter(item => item !== undefined && item.includes(FROM))
   .map(item => item.replace(ID, '').trim());
 
-/** Whether an issue's body lists the title already: a checklist line with its identity, or one a person wrote whose text
- * before its first ` — from ` (or the whole line) is the title. */
+/** The title's key of a checklist line's text: its hidden identity's, or, in one a person wrote, the text before its first
+ * ` — from ` (or the whole line). */
+function keyOf(item) {
+  const id = item.match(ID)?.[1];
+  if (id !== undefined) return decodeURIComponent(id);
+  const at = item.indexOf(FROM);
+  return titleKey(at === -1 ? item : item.slice(0, at));
+}
+
+/** Whether an issue's body lists the title already: a checklist line whose key is the title's. */
 export function listed(body, title) {
   const key = titleKey(title);
   return String(body ?? '').split(/\r?\n/).some(line => {
     const item = line.match(/^\s*[-*] \[[ xX]\] (.+)$/)?.[1];
-    if (item === undefined) return false;
-    const id = item.match(ID)?.[1];
-    if (id !== undefined) return decodeURIComponent(id) === key;
-    const at = item.indexOf(FROM);
-    return titleKey(at === -1 ? item : item.slice(0, at)) === key;
+    return item !== undefined && keyOf(item) === key;
   });
+}
+
+/** What each unticked line of a findings ticket says: the line, its hidden identity left out, and the text of every
+ * comment that names it as its brief does (`commentText`'s first line), so a ticked line's brief says nothing (#4592). */
+export function untickedFindings(body, comments) {
+  const briefs = comments.map(comment => String(comment.body ?? ''))
+    .map(text => ({ text, title: text.match(/^\*\*(.+)\*\*(?:, met again)?\r?(?:\n|$)/)?.[1] })).filter(({ title }) => title);
+  return String(body ?? '').split(/\r?\n/).map(line => line.match(/^\s*[-*] \[ \] (.+)$/)?.[1]).filter(Boolean)
+    .map(item => [item.replace(ID, ''), ...briefs.filter(({ title }) => titleKey(title) === keyOf(item)).map(({ text }) => text)].join('\n'));
 }
 
 function intakeBody(area, finding) {

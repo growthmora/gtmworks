@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
 import { askComposerFocus, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { commandList, insertToken, mentionedAgent, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
-import { startsWords } from '@/lib/arabic-search.mjs';
+import { searchFold, startsWords } from '@/lib/arabic-search.mjs';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
 import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
@@ -173,7 +173,7 @@ const referenceName=(reference:Reference)=>reference.kind==='url'?reference.valu
 // the message, so a later "/" offers Skills alone; each narrowed by the start of its code; the person's most used first
 // while nothing is typed after the "/".
 function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{type:string,q:string},engine?:{list:SlashList,atStart:boolean,uses:Record<string,number>}):Suggestion[] {
- const agents=token.type==='@'?callable.filter(agent=>agent.name.toLowerCase().includes(token.q)):[];
+ const agents=token.type==='@'?callable.filter(agent=>searchFold(agent.name).includes(searchFold(token.q))):[];
  const atStart=engine?engine.atStart:true;
  const matches=token.type==='/'&&atStart?commands.filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
  const starts=(entry:SlashEntry)=>entry.name.slice(1).toLowerCase().startsWith(token.q);

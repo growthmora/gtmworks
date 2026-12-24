@@ -10,6 +10,8 @@ export function protectedResourceMetadata(origin: string): {
 export function clientIdOf(token: string): string | null;
 export function outsideAssistantGrants(db: SupabaseClient): Promise<{ client: { id: string; name: string }; granted_at: string }[] | null>;
 export function revokeOwnOutsideAssistant(db: SupabaseClient, clientId: string): Promise<boolean>;
+/** What a tool answers when gtmworks could not read what it must check first. */
+export const assistantReadFailed: string;
 export function outsideAssistantName(token: string, clientId: string): Promise<string | null>;
 export function assistantMarkName(name: unknown): string;
 export function assistantMarkWords(text: string): boolean;

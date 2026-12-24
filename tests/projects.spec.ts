@@ -151,6 +151,18 @@ test('rename, colour, hide and delete act on the Engine\'s project, and deleting
  expect(projectsOf().map((project:{name:string,color:string})=>`${project.name} ${project.color}`)).toEqual(['Tidewater launch rose']);
 });
 
+test('a long name leaves every project\'s menu and every folder of the picker in reach',async({page})=>{
+ const long='n'.repeat(120);
+ fake.settings.files.set(work,[{name:'tidewater',isFolder:true},{name:long,isFolder:true}]);
+ fake.settings.chat.projects.set(profile,{list:[made('launch'),made(long)],active:null});
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ for(const name of ['launch',long]) { await row(page,name).hover({timeout:20000}); await expect(page.getByRole('button',{name:`More: ${name}`,exact:true})).toBeInViewport({ratio:1}); }
+ await sidebar(page).getByRole('button',{name:'Open a folder as a project'}).click();
+ const picker=page.getByRole('dialog',{name:'Open a folder as a project'});
+ await picker.getByRole('radio',{name:'Mira'}).click();
+ for(const name of ['tidewater',long]) await expect(picker.getByRole('button',{name:`Open ${name}`,exact:true})).toBeInViewport({ratio:1});
+});
+
 test('IDEA.md is written and read back, and Generate idea fills it',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');

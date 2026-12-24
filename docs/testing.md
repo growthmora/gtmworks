@@ -581,7 +581,11 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   the same way when the newest closed incident whose body holds each of those tests was fixed after the run's commit, a test
   matched by its name, whatever job listed it and wherever a fix moved its line: it comments there and is left out of the
   incident (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that names no test is never held back so (its title names the
-  job, not the fault), and a comment on the closed ticket that fails opens the ticket instead (#2927). A test that passed only on its retry
+  job, not the fault), and a comment on the closed ticket that fails opens the ticket instead (#2927). A test whose file an open findings ticket
+  names (`scripts/finding.mjs`), by its whole path or name, in a line not ticked yet or in that line's brief, opens no
+  ticket either: the run's evidence is a comment there, so one fault is not built twice (#4592: #4580 was opened for the
+  test #4574 already named). Tests of several files that failed the same way go there only when one line names every
+  file, and comments that cannot be read, or a comment that fails, open the ticket. A test that passed only on its retry
   goes to its `flaky` issue. The navigation budgets keep their own `budget-regression` issue, opened as `bug`,
   `priority:p0` and `ready-for-agent` like these tickets (#2927). Only main's runs file
   anything: a push, the nightly run, and a run by hand on `main`; a run by hand on another branch is that branch's own
