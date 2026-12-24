@@ -45,7 +45,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | "Cards found: 50" with 2,143 there | Merged, #4759 |
 | Numbers' "more this week" counted the newest 500 log lines only: 812 instead of 1,418 | Merged, #4838 |
 | The list of past exports, an Agent's learning and the Screen notes each ended at a number unsaid; the skills hub shows 30 and now says so | Merged, #4823 |
-| A day of last year was written as this year's on ten screens: a chat of October 2025 read "Oct 27", like one of two months ago (All conversations, the sidebar, search, the Activity log, the Inbox, a Task, archived Tasks, the bell, the Plan board) | Open, #4890 |
+| A day of last year was written as this year's on ten screens: a chat of October 2025 read "Oct 27", like one of two months ago (All conversations, the sidebar, search, the Activity log, the Inbox, a Task, archived Tasks, the bell, the Plan board) | Merged, #4890 |
 
 ### 3. Something that breaks, times out or freezes
 
@@ -63,7 +63,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | A Member who left had no name on their chats, and neither the log nor All conversations could be asked for theirs | Merged, #4777 |
 | "@" did not offer the card named exactly that; "Invite" offered 10 of 28 people and did not say so | Merged, #4759 |
 | Past 99 notifications the bell's count covered the button beside it, and ran off a phone's screen | Merged, #4849 |
-| Two people of one name were the same line in every list one is chosen from, Settings › Members, where one is removed, among them. Each now has their username beside the name, when they chose one | Open, #4872, and #4875 for the Plan board's lists |
+| Two people of one name were the same line in every list one is chosen from, Settings › Members, where one is removed, among them. Each now has their username beside the name, when they chose one | Merged, #4872, and #4875 for the Plan board's lists |
 | Nine of 25 Kanban boards were never live: past sixteen, the server read a Company's others only when a page asked again, up to 30 s late, and nothing said so | Merged, #4870 |
 | In All conversations one long name pushed every count of the Filter panel out of sight, and "12 of 700 shown" stood below 130 choices | Merged, #4842 |
 
@@ -73,7 +73,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 |---|---|
 | The Library read every chat and every Task one by one | Filed as #4814; repaired by #4851, merged. It now reads only the chats and Tasks that hold a file. For a person whose 500 chats each hold one, that is still 500 reads, four at a time: 16 s here, of which 14 s are the stand-in Engine's own work, so a real one has to say (step 6 below). An ordinary Member with 290 files: 5 s |
 
-Met on the way, and not of this size: a star pressed in the Plan board's Switch boards took the focus back from the search a person had gone on to type in. Repaired; its pull request waits for a free place among the three open.
+Met on the way, and not of this size: a star pressed in the Plan board's Switch boards took the focus back from the search a person had gone on to type in. Open, #4907.
 
 ## Left, with the reason
 
