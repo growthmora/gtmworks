@@ -39,8 +39,8 @@ const off=async profile=>{ const stopped=await disconnectApp(conn(profile),key);
 const ended=()=>sleep((TTL+2)*1000);
 const sh=line=>docker('exec','-u','10000',engine.container,'sh','-c',line);
 // Without the empty sign-in an Agent that lost an App has until the Engine starts again (app_sign_ins.py `_empty`), and the
-// vendor's addresses, which are no secret and which the gateway may write once more as it lets the App go.
-const files=()=>sh('find /opt/data -path "*mcp-tokens*" \\( -type f -o -type l \\) ! -name "*.meta.json" -exec sh -c \'grep -qsE "signed-out|\\"access_token\\": \\"\\"" "$1" || echo "$1"\' _ {} \\; | sort').split('\n').filter(Boolean);
+// vendor's addresses and an empty lock (since v1), which are no secret and which the gateway may write once more as it lets the App go.
+const files=()=>sh('find /opt/data -path "*mcp-tokens*" \\( -type f -o -type l \\) ! -name "*.meta.json" ! -name "*.client-binding.lock" -exec sh -c \'grep -qsE "signed-out|\\"access_token\\": \\"\\"" "$1" || echo "$1"\' _ {} \\; | sort').split('\n').filter(Boolean);
 const realFiles=app=>sh(`find /opt/data -path "*mcp-tokens*" ! -path "*/apart/*" -type f -name "${app}*" | wc -l`);
 const echo=`mcp__${key.replaceAll('-','_')}__echo`;
 // A Run of the Agent that calls the App's tool, in the gateway's own process.

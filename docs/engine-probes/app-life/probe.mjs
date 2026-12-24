@@ -27,7 +27,8 @@ const both=async app=>[await state(A,app),await state(B,app)];
 const works=async app=>[await call(A,app),await call(B,app)];
 const look=async app=>{ const told=await readWorkFaults(conn(A),{[A]:[],[B]:[]}); return [A,B].map(profile=>told?.[profile]?.apps?.find(one=>one.app===app)?.state??null); };
 const apart=()=>Number(sh('ls -A /opt/data/mcp-tokens/shared/apart 2>/dev/null | wc -l'));
-const linked=app=>Number(sh(`find /opt/data/profiles/*/mcp-tokens -name "${app}.*" ! -type l | wc -l`))===0;
+// Each profile has a lock of its own, always empty, for the file that says whose server a client is for (since v1).
+const linked=app=>Number(sh(`find /opt/data/profiles/*/mcp-tokens -name "${app}.*" ! -name "*.client-binding.lock" ! -type l | wc -l`))===0;
 
 // K. What each kind of vendor comes to: the start, the way back, then a test at once and after each of three renewals.
 const ok=['connected','connected','connected','connected'];

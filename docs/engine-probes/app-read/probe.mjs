@@ -30,7 +30,7 @@ await main(async () => {
  expect('a server that is not allowed', Object.keys((await call('alpha', 'whose', 'other')).json), ['refused']);
  const before = calls().length;
  const big = (await call('alpha', 'big')).json;
- expect('70 000 characters come back cut and marked', { truncated: big.truncated, text: typeof big.result }, { truncated: true, text: 'string' });
+ expect('70 000 characters come back whole (v1 cuts words at 100 000 and an object never)', { truncated: big.truncated, length: big.result?.length }, { length: 70000 });
  expect('the App\'s own error', (await call('alpha', 'broken')).json, { ok: false, error: 'broken said no' });
  expect('the allowlist names servers, not tools: the App\'s write tool runs', (await call('alpha', 'write')).json, { ok: true, result: 'write said no' });
  expect('each call reached the App once', calls().length - before, 3);
