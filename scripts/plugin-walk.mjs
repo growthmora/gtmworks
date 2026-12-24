@@ -140,6 +140,9 @@ export const steps={
   does:async({on,engine,kept})=>{ await on().agents.writeAbout({name:agent,description:'Writes the posts.'}); if(await kept.lacks('/api/plugins/gtmworks/abouts')) return {state:'older'};
    return {abouts:(await engine.agents.abouts([agent])).descriptions,told:(await engine.projects([agent])).get(agent),own:await on().projects.list()}; },
   works:said=>said.abouts?.[agent]==='Writes the posts.'&&!!said.told&&JSON.stringify(said.told.projects)===JSON.stringify(said.own?.projects)},
+ 'a Team chat is opened again':{routes:['GET /bot-chat'],
+  does:async({on,kept})=>{ const chat=on().botChat; await chat.open({name:'Sara'}); const again=await chat.open({name:'Sara',limit:50}); return again.state==='found'&&again.page===undefined&&await kept.lacks('/api/plugins/gtmworks/bot-chat')?{state:'older'}:again; },
+  works:said=>said.state==='found'&&!said.created&&Array.isArray(said.page?.messages)},
  'a Team chat is watched':{routes:['WEBSOCKET /team-chat-watch'],
   does:async({on})=>{ const chat=await on().botChat.open({name:'Sara'}); const watch=on().teamChat.watch({agent:agentId,company}); try { return [chat,await on().teamChat.stop(agentId)]; } finally { watch.leave(); } },
   works:([chat,stopped])=>chat.state==='found'&&stopped.state==='none'},
