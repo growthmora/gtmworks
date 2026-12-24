@@ -21,6 +21,12 @@ function Window({ title }: { title: string }) {
  useEffect(() => { box.current?.showModal(); }, []);
  return <dialog ref={box} aria-label={title}><button type="button" onClick={() => box.current?.close()}>Close</button></dialog>;
 }
+// A window beside the page, which stays in reach, as an open Task beside its board (app/card-window.tsx, #3821).
+function Beside({ children }: { children: ReactNode }) {
+ const box = useRef<HTMLDialogElement>(null);
+ useEffect(() => { box.current?.show(); }, []);
+ return <dialog ref={box} aria-label="A Task">{children}</dialog>;
+}
 const show = (page: ReactNode = null) => render(<>{page}<ToastHost/></>);
 const toasts = () => document.querySelectorAll('.toast');
 const leaving = () => document.querySelectorAll('.toast.is-leaving');
@@ -268,5 +274,16 @@ test('a toast raised on the Settings page shows above it', async () => {
  await expect.element(screen.getByRole('main', { name: 'Settings' })).toBeVisible();
  toast('Saved');
  await expect.element(screen.getByText('Saved')).toBeVisible();
+ expect(onTop()).toBe(true);
+});
+
+// #3821 made an open Task a window beside its board: a toast raised over a modal window went into the Task under it, where
+// the page is dimmed and takes no press.
+test('a toast shows over the modal window, not in a Task open beside the board under it', async () => {
+ await show(<><Window title="Boards"/><Beside>Shoot the launch</Beside></>);
+ await expect.poll(() => document.querySelectorAll('dialog[open]').length).toBe(2);
+ toast('Board renamed');
+ await untilDrawn(() => toasts().length === 1, 'the toast');
+ expect(document.querySelector('.toast')!.closest('dialog')?.getAttribute('aria-label')).toBe('Boards');
  expect(onTop()).toBe(true);
 });

@@ -103,6 +103,9 @@ export const emailsKind=`coalesce((select s.frequency<>'never' and (not (${event
 /** The most notifications one Undo marks unread again: far more than a person's bell ever holds unread. */
 export const mostUnmarked=10000;
 const unreadOf=async(db,by)=>(await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]))[0].unread;
+/** How many unread each card has for the person, by the card's id: a card's front says so however many came since. @param {Connection} db @param {Asker} by */
+const unreadByCard=async(db,by)=>Object.fromEntries((await db.query(`select n.card_id as card,count(*)::int as unread from plan_board.notifications n
+ where n.company_id=$1 and n.person_id=$2 and n.read_at is null and n.card_id is not null and ${stillReads} group by n.card_id`,[by.company,by.person])).map(row=>[row.card,row.unread]));
 /** A notification row as it is sent. @param {any} row @returns {Note} */
 export const noteOf=row=>({...row,at:new Date(row.at).toISOString()});
 
@@ -263,17 +266,18 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
 
   /**
    * The person's notifications, newest first, of the boards they still read: a page of them (`before` the id of the
-   * last one read), only the unread ones, only one `filter`'s kinds (noteFilters); and how many are unread in all.
-   * @param {Asker} by @param {{before?:number,unread?:boolean,filter?:string|null,limit?:number}} [page]
+   * last one read), only the unread ones, only one `filter`'s kinds (noteFilters); and how many are unread in all, with
+   * `counted` on each card too.
+   * @param {Asker} by @param {{before?:number,unread?:boolean,filter?:string|null,limit?:number,counted?:boolean}} [page]
    */
-  notifications:(by,{before,unread=false,filter=null,limit=50}={})=>inCompany(by,async db=>{
+  notifications:(by,{before,unread=false,filter=null,limit=50,counted=false}={})=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    if(filter!==null&&!Object.hasOwn(noteFilters,filter)) throw new Refused(400,'filterInvalid');
    const kinds=filter?noteFilters[/** @type {keyof typeof noteFilters} */(filter)]:noteKinds;
    const rows=await db.query(`select ${noteColumns} from ${noteFrom} where n.company_id=$1 and n.person_id=$2 and ($3::bigint is null or n.id<$3)
     and ($4::boolean is false or n.read_at is null) and n.kind=any($5::text[]) and ${stillReads} order by n.id desc limit $6`,
    [by.company,by.person,before??null,unread,kinds,Math.min(Math.max(limit,1),longestPage)]);
-   return {unread:await unreadOf(db,by),notifications:rows.map(noteOf).map(({company:_,person:__,...note})=>note)};
+   return {unread:await unreadOf(db,by),...(counted?{cards:await unreadByCard(db,by)}:{}),notifications:rows.map(noteOf).map(({company:_,person:__,...note})=>note)};
   },{snapshot:true}),
   /**
    * One of the person's notifications marked read, or unread again; the same as it is writes nothing. Answers how many
@@ -289,15 +293,15 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
    return {id:Number(found.id),read:body.read,unread:await unreadOf(db,by)};
   }),
   /**
-   * Every notification of the person marked read, or those of one card (`card`), as a card's group in the bell marks
-   * them. Answers the ids it marked (#3732), so an Undo marks back exactly those, one that came after the person's list
-   * was read included. @param {Asker} by @param {{card?:unknown}} body
+   * Every notification of the person marked read, or those of one card (`card`) or of a board that are of none of its
+   * cards (`board`), as a group in the bell marks them. Answers the ids it marked (#3732), so an Undo marks back exactly those, one that came after the person's list
+   * was read included. @param {Asker} by @param {{card?:unknown,board?:string}} body
    */
   markAllNotes:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    const card=body.card===undefined||body.card===null?null:typeof body.card==='string'?idOf(body.card):(()=>{ throw new Refused(400,'cardInvalid'); })();
    const marked=await db.query(`update plan_board.notifications n set read_at=now() where n.company_id=$1 and n.person_id=$2 and n.read_at is null
-    and ($3::uuid is null or n.card_id=$3) and ${stillReads} returning n.id`,[by.company,by.person,card]);
+    and ($3::uuid is null or n.card_id=$3) and ($4::uuid is null or (n.board_id=$4 and n.card_id is null)) and ${stillReads} returning n.id`,[by.company,by.person,card,body.board??null]);
    return {unread:await unreadOf(db,by),marked:marked.map(row=>Number(row.id)).sort((a,b)=>a-b)};
   }),
   /**

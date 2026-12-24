@@ -67,6 +67,29 @@ test('the bell counts the person\'s unread notifications and groups them by card
  await expect.element(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
 });
 
+// A board's own notifications, of none of its cards, are more than the panel has read: the button is about all of them.
+test('Mark board read marks every notification of the board itself in one write, and says so', async () => {
+ await page.viewport(1440, 900);
+ const before = notes;
+ notes = [{ id: 7, kind: 'memberJoined', at, read: false, board, actor: mona, about: {} }, { id: 6, kind: 'boardReopened', at, read: false, board, actor: mona, about: {} }] as unknown as typeof notes;
+ addon();
+ const answer = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+  if (!String(url).includes('boards/b1/notifications/read')) return answer(url, init);
+  asked.push({ method: 'POST', path: 'boards/b1/notifications/read' });
+  notes = notes.map(note => ({ ...note, read: true }));
+  return json({ unread: 0, marked: [1, 2, 6, 7] });
+ }));
+ const screen = await show();
+ await screen.getByRole('button', { name: 'Notifications, 2 unread' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await panel.getByRole('button', { name: 'Mark board read: Content Calendar' }).click();
+ await expect.element(screen.getByText('Marked “Content Calendar” as read.')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+ expect(asked.filter(one => one.method !== 'GET').map(one => one.path)).toEqual(['boards/b1/notifications/read']);
+ notes = before;
+});
+
 test('Undo after Mark all as read marks back, in one write, exactly the ids the Add-on answered it marked (#3732)', async () => {
  await page.viewport(1440, 900);
  notes = notes.map(note => ({ ...note, read: false }));
