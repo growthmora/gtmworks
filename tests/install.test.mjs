@@ -1582,6 +1582,21 @@ engines_up || true`;
  assert.deepEqual(order,[...order].sort((a,b)=>a-b),'each check reported after its work, in order');
 });
 
+test('the installer run as another user than the one who installed stops before it writes a file', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-other-user-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ mkdirSync(join(directory,'scripts')); mkdirSync(join(directory,'bin'));
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh'));
+ writeFileSync(join(directory,'.install.lock'),'');
+ writeFileSync(join(directory,'bin/id'),'#!/bin/sh\ncase "$*" in -u) echo 4242;; -nu) echo root;; *) echo keeper;; esac\n',{mode:0o755});
+ for(const args of [[],['update'],['backup'],['disks']]) {
+  const refused=spawnSync('sh',['scripts/install.sh',...args],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`}});
+  assert.equal(refused.status,1);
+  assert.match(refused.stderr,/belongs to keeper, and this was run as root: it would leave files that keeper cannot read\. Nothing was changed\. Run it as keeper\.\n$/);
+  assert.deepEqual(readdirSync(directory).sort(),['.install.lock','bin','scripts']);
+ }
+});
+
 // A run that is whole is no failure for want of a clean-up: a folder of an earlier release that could not be removed once
 // sent a healthy update back, at every try.
 test('a folder of an earlier release that cannot be removed fails no run', t => {

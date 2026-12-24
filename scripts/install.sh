@@ -10,6 +10,14 @@ release_image=
 sandbox_image=
 if [ -n "$release_image" ]; then cd "$(dirname "$0")"; else cd "$(dirname "$0")/.."; fi
 umask 077
+# The install is one user's: whoever ran the first install, which made .install.lock. Run as anyone else, root with sudo
+# above all, this would leave files that user cannot read, and every later run of theirs would fail (scripts/get.sh
+# own_files, which also gives back what an earlier run took).
+if installed_by=$(stat -c %u .install.lock 2> /dev/null) && [ -n "$installed_by" ] && [ "$installed_by" != "$(id -u)" ]; then
+  installed_by=$(id -nu "$installed_by" 2> /dev/null || printf '%s' "$installed_by")
+  echo "The gtmworks install in $PWD belongs to $installed_by, and this was run as $(id -nu 2> /dev/null || id -u): it would leave files that $installed_by cannot read. Nothing was changed. Run it as $installed_by." >&2
+  exit 1
+fi
 # One install at a time, held on a file descriptor of .install.lock: the kernel releases it when this process ends,
 # however it ends, so a lock file left by an install that was killed is held by no one and never blocks the next run,
 # and an install that is still running keeps it, so it is never taken over. `.install-lock/` is this run's scratch
