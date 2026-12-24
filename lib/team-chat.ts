@@ -30,7 +30,7 @@ import { callsBefore, madeCall, replySteps, rowsBefore } from './team-chat-steps
 import { readVoiceNote, voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
 import { agentReaction } from './message-reactions.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
-import { markTeamChatMessage, teamChatAuthor } from './team-chat-writer.mjs';
+import { markTeamChatMessage, teamChatAuthor, teamChatWordsJoin } from './team-chat-writer.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { delegationRow } from './turn-cards.mjs';
@@ -628,6 +628,8 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   else if(typeof given.choice==='number') answer=card.choices[given.choice];
   else if(card.multiple&&new Set(given.choice).size===given.choice.length) { const picked=given.choice.map(index=>card.choices[index]); answer=picked.some(pick=>pick===undefined)?undefined:picked; }
   if(answer===undefined||typeof answer==='string'&&!answer.trim()) return {state:'invalid'};
+  // The words answer inside the Turn: one an Administrator's message began on the main Agent keeps no right after another's.
+  if(!await teamChatWordsJoin(db,{engine:target.engine,company})) return {state:'unreachable'};
  }
  
  const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),by:async(session:string|null)=>{
