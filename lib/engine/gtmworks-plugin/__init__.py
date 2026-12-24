@@ -1283,8 +1283,11 @@ def read_zip(args: dict, **kwargs) -> str:
 
 
 def register(ctx) -> None:
-    # The sections the Engine renders ahead of the auto-loaded Skills', with their text, for the room they leave (#1884).
+    # The sections the Engine renders ahead of the auto-loaded Skills' in a Routine's run, with their text there, for the
+    # room they leave (#1884).
     before = []
+    # gtmworks's own words in the prompt, read again by the open chats when a release changes them (prompts.renew).
+    words = [surface.HINT, *surface.PLACES.values(), RULE]
 
     def section(section_id, render, text):
         ctx.register_system_prompt_section(section_id, render)
@@ -1326,8 +1329,12 @@ def register(ctx) -> None:
     # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
     work_faults.register(ctx)
     if MAIN_PROFILE.match(_profile()):
-        # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
-        section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)
+        # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say. Not in a
+        # Routine's run: no Administrator speaks there, so every one of them refuses, and the rule would only take the
+        # room of the Company's Skills (#4581).
+        ctx.register_system_prompt_section(
+            TEAM_SECTION, lambda info: "" if str(info.get("platform") or "") == auto_load.CRON else TEAM_RULE)
+        words.append(TEAM_RULE)
         ctx.register_tool(name=READ_TOOL, toolset="gtmworks", schema=READ_SCHEMA, handler=read_team,
                           description=READ_SCHEMA["description"])
         ctx.register_tool(name=TOOL, toolset="gtmworks", schema=SCHEMA, handler=make_agent, description=SCHEMA["description"])
@@ -1345,4 +1352,4 @@ def register(ctx) -> None:
     ctx.register_system_prompt_section(auto_load.SECTION, lambda info: auto_load.render(info, before))
     # A chat stays open for months and replays the prompt it was opened with: these texts changed since this profile last
     # loaded them are read by its open chats from their next turn (prompts.renew).
-    prompts.renew(_home(), [surface.HINT, *surface.PLACES.values(), *(text for _id, text in before[1:])])
+    prompts.renew(_home(), words)
