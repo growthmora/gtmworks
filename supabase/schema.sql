@@ -4126,6 +4126,28 @@ $$;
 ALTER FUNCTION public.company_learning_modes(c uuid) OWNER TO postgres;
 
 --
+-- Name: company_model_access(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_model_access(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select jsonb_build_object(
+  'profile',(select p.profile from public.company_profiles p where p.company_id=c),
+  'profiles',coalesce((select jsonb_agg(x.profile order by x.own desc, x.profile) from (
+    select p.profile, true as own from public.company_profiles p where p.company_id=c
+    union all
+    select o.profile, false from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
+     where a.company_id=c and o.profile is not null) x),'[]'::jsonb),
+  'space',(select s.profile from public.company_shared_spaces s where s.company_id=c),
+  'order',coalesce((select jsonb_agg(jsonb_build_object('provider',o.provider,'account',o.account,'place',o.place,'enabled',o.enabled) order by o.provider,o.account)
+   from public.provider_order o where o.company_id=c),'[]'::jsonb));
+$$;
+
+ALTER FUNCTION public.company_model_access(c uuid) OWNER TO postgres;
+
+--
 -- Name: company_needs_engine(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -23507,6 +23529,13 @@ GRANT ALL ON FUNCTION public.company_last_active(c uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.company_learning_modes(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.company_learning_modes(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION company_model_access(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_model_access(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_model_access(c uuid) TO service_role;
 
 --
 -- Name: FUNCTION company_needs_engine(); Type: ACL; Schema: public; Owner: postgres

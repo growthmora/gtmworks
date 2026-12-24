@@ -1,9 +1,11 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { engineServing, modelAccess } from './engine-records.mjs';
+import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { openTurns, rerunTurn, scheduledRetry, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { noProviderError } from './fake-hermes.mjs';
-import { fake, connection, until, onTheFakeEngine, PROFILE } from './conversation-turns-helpers.mjs';
+import { fake, connection, until, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs) on the Hermes wire fake (#2103): a Turn's session keeps the model it was made
 // with, so a provider that stopped serving it refuses every Turn. Before a Turn is sent, the session's model is checked
@@ -171,7 +173,7 @@ test('a session already on the Agent\'s current model is sent even when no Provi
  } finally { fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models; }
 });
 
-test('what the Providers offer is asked only for a session that is not on its Agent\'s model, and kept for the retry a rate limit leaves',async()=>{
+test('what the Providers offer is asked only for a session that is not on its Agent\'s model, never as a rate limit\'s retry is scheduled',async()=>{
  const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
  try {
   const conversation=randomUUID();
@@ -182,14 +184,14 @@ test('what the Providers offer is asked only for a session that is not on its Ag
   const first=await sendTurn({conversation,text:'REPLY on the Agent\'s model',offered});
   assert.equal((await endOf(conversation,first.turn)).outcome,'done');
   assert.deepEqual([asked,lists()-before],[0,0],'neither the offer nor a model list is read');
-  // A limit's retry checks the model again at its reset, when the request that sent the message is long gone.
+  // A limit's retry asks at its reset, by the server's own read (#4988): nothing is read of this send's for it.
   const limited=await sendTurn({conversation,text:'LIMIT 60\nREPLY later',offered});
   assert.equal((await endOf(conversation,limited.turn)).cause,'rateLimit');
-  assert.equal(asked,1,'read as the retry is scheduled');
+  assert.equal(asked,0,'not read as the retry is scheduled');
   Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
   const moved=await sendTurn({conversation,text:'REPLY after the change',offered});
   assert.equal(moved.state,'started');
-  assert.equal(asked,2,'and for a session its Agent\'s model has left behind');
+  assert.equal(asked,1,'read for a session its Agent\'s model has left behind');
  } finally { Object.assign(profile,kept); }
 });
 
@@ -212,4 +214,86 @@ test('a send while no switched-on provider serves the Agent\'s different model i
   fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models;
   Object.assign(profile,kept);
  }
+});
+
+// #4988: what the Providers offer is read at the limit's reset, not at the limit, by the server itself with no Member's session.
+// The Company holds an OpenRouter key, a Claude subscription and an Anthropic key; its Agent is on OpenRouter as the limit comes.
+const company='10000000-0000-0000-0000-000000004988';
+const paid={provider:'openrouter',model:'openai/gpt-5.5'}, other={provider:'anthropic',model:'claude-opus-4-6'};
+async function limitedOnPaid(answer,moved=other) {
+ const engine=await engineServing(company); const space=`cs-${company.replaceAll('-','')}`, main=companyProfile(company);
+ for(const name of [space,main]) engine.settings.profiles.set(name,{soul:'',...paid,key:KEY,config:{},credentials:{},
+  env:{ANTHROPIC_API_KEY:'sk-ant-test-0123456789abcdef',OPENROUTER_API_KEY:'sk-or-v1-test-0123456789abcdef'}});
+ engine.settings.defaultCredentials.anthropic='test-only-claude-oauth';
+ engine.settings.defaultPool.anthropic=[{id:'c1aude',label:'',auth_type:'oauth',source:'manual:hermes_pkce',priority:0,access_token:'test-only-claude'}];
+ engine.settings.subscriptionModels.anthropic=[moved.model];
+ modelAccess.set(company,{profile:main,profiles:[main],space,order:[]});
+ const conversation=randomUUID();
+ const {session}=await openTurns({address:engine.address,managementAddress:engine.managementAddress,key:KEY,profile:main},{conversation,session:null,of:{company,agent:randomUUID()}});
+ // What this send's sign-in reads of the Providers, with every one switched on.
+ const sent=await sendTurn({conversation,text:`LIMIT 1\nREPLY ${answer}`,offered:async()=>[paid,other]});
+ const {retry,resetsAt,row}=await endOf(conversation,sent.turn);
+ assert.ok(retry,'the retry is scheduled');
+ return {engine,conversation,retry,resetsAt,row,
+  // An Administrator gives the Agent another model while the retry waits, and switches the OpenRouter key off.
+  change:({off=true}={})=>{ Object.assign(engine.settings.profiles.get(main),moved); if(off) modelAccess.get(company).order=[{provider:'openrouter',account:'key',place:null,enabled:false}]; },
+  live:()=>[...engine.settings.chat.live.values()].find(chat=>chat.stored===session),
+  answered:()=>engine.settings.sessions.get(session).messages.some(each=>each.role==='assistant'&&each.content===answer)};
+}
+
+test('a Provider switched off while a limit\'s retry waits is not paid for it: the session is moved to the Agent\'s model at the reset',async()=>{
+ const at=await limitedOnPaid('on the other Provider');
+ try {
+  at.change();
+  assert.equal((await endOf(at.conversation,at.retry.turn)).outcome,'done');
+  assert.deepEqual(at.engine.settings.chat.modelSets.map(set=>set.model),[other.model],'moved before the message went');
+  assert.deepEqual([at.live().model,at.answered()],[other.model,true]);
+ } finally { await at.engine.close(); }
+});
+
+test('another Provider\'s model of the same name does not stand in for the one switched off: the session is moved to that Provider',async()=>{
+ const at=await limitedOnPaid('on the one of the same name',{provider:'anthropic',model:paid.model});
+ try {
+  at.change();
+  assert.equal((await endOf(at.conversation,at.retry.turn)).outcome,'done');
+  assert.deepEqual(at.engine.settings.chat.modelSets.map(set=>set.value),[`${paid.model} --provider anthropic`]);
+  assert.equal(at.answered(),true);
+ } finally { await at.engine.close(); }
+});
+
+test('a retry whose Provider is still switched on goes on it, though the Agent\'s model moved',async()=>{
+ const at=await limitedOnPaid('still on it');
+ try {
+  at.change({off:false});
+  assert.equal((await endOf(at.conversation,at.retry.turn)).outcome,'done');
+  assert.deepEqual([at.engine.settings.chat.modelSets,at.live().model,at.answered()],[[],paid.model,true]);
+ } finally { await at.engine.close(); }
+});
+
+test('with neither Provider switched on the retry ends with its cause; when what they offer cannot be read it keeps the limit with Try again. Nothing is sent',async()=>{
+ const none=await limitedOnPaid('never, none is on');
+ try {
+  none.change();
+  modelAccess.get(company).order.push({provider:'anthropic',account:'key',place:null,enabled:false},{provider:'anthropic',account:'c1aude',place:null,enabled:false});
+  const before=none.engine.settings.chat.submitted.length;
+  const end=await endOf(none.conversation,none.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,none.engine.settings.chat.submitted.length],['failed','noModel',before]);
+ } finally { await none.engine.close(); }
+ const unread=await limitedOnPaid('never, not read');
+ try {
+  unread.change(); modelAccess.delete(company);
+  const before=unread.engine.settings.chat.submitted.length;
+  const end=await endOf(unread.conversation,unread.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,end.resetsAt,end.row,unread.engine.settings.chat.submitted.length],['failed','rateLimit',unread.resetsAt,unread.row,before]);
+  assert.deepEqual([unread.engine.settings.chat.modelSets,unread.answered()],[[],false]);
+ } finally { await unread.engine.close(); }
+});
+
+test('a move the Engine did not take sends nothing on the Provider that is off: the limit keeps Try again',async()=>{
+ const at=await limitedOnPaid('never, not moved');
+ try {
+  at.change(); at.engine.settings.chat.refuseModelSet=true;
+  const end=await endOf(at.conversation,at.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,at.answered()],['failed','rateLimit',false]);
+ } finally { await at.engine.close(); }
 });
