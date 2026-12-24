@@ -137,10 +137,10 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const {labels:allLabels,state:labelsState}=useConversationLabels();
  const [savingView,setSavingView]=useState(false); const [renamingView,setRenamingView]=useState<SavedView|null>(null);
  const newViewId=()=>typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():`view-${Date.now()}-${Math.random().toString(36).slice(2)}`;
- const saveView=(name:string)=>changeView(was=>addSavedView(was,name,newViewId()));
+ const saveView=(name:string)=>{ const id=newViewId(),seen=view.conversations; changeView(was=>addSavedView(was,name,id,seen)); };
  const renameView=(id:string,name:string)=>changeView(was=>renameSavedView(was,id,name));
  const applyView=(id:string)=>changeView(was=>applySavedView(was,id,{people:people.map(one=>one.id),labels:labelsState==='read'?allLabels.map(one=>one.id):null}));
- const updateView=(saved:SavedView)=>{ changeView(was=>updateSavedView(was,saved.id)); toast(t('sbViewSavedUpdated',saved.name),{icon:'check'}); };
+ const updateView=(saved:SavedView)=>{ const seen=view.conversations; changeView(was=>updateSavedView(was,saved.id,seen)); toast(t('sbViewSavedUpdated',saved.name),{icon:'check'}); };
  const deleteView=(saved:SavedView)=>{ changeView(was=>removeSavedView(was,saved.id)); toast(t('sbViewSavedDeleted',saved.name),{icon:'trash'}); };
  const savedTop=(close:()=>void)=><SavedViewsMenu views={view.saved} close={close} save={()=>setSavingView(true)} apply={applyView} rename={setRenamingView} update={updateView} remove={deleteView}/>;
  const projects=useProjects();
