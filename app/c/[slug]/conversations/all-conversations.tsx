@@ -160,7 +160,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const latest=useRef({asked,shownFor});
  useEffect(()=>{ latest.current={asked,shownFor}; });
  // Archived or restored rows leave this list at once, unless it shows both; Undo, or a change from elsewhere, reads it again.
- const {archive,restore,confirm}=useConversationArchive(company,(ids,nowArchived)=>{
+ const {archive,restore,confirm,busy:archiving}=useConversationArchive(company,(ids,nowArchived)=>{
   setSelected(null);
   const now=latest.current, list=now.shownFor.show;
   if(list!=='both'&&nowArchived!==(list==='archived')) setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>!ids.includes(item.id))});
@@ -254,7 +254,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
    <span className="bsel__n" aria-live="polite"><b className="num">{count(chosen.length)}</b> {t('allConversationsSelected')}</span>
    <button type="button" className="link-btn" onClick={()=>setSelected(new Set(items.map(chat=>chat.id)))}>{t('allConversationsSelectAll')}</button><span className="od-fill"/>
    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>setSelected(null)}>{t('cancel')}</button>
-   <button type="button" className="btn btn--primary btn--sm" disabled={!chosen.length} onClick={()=>act(chosen)}><ShellIcon name={archived?'restore':'archive'}/><span>{t(archived?'allConversationsRestoreSelected':'allConversationsArchiveSelected')}</span></button>
+   <button type="button" className="btn btn--primary btn--sm" aria-busy={archiving||undefined} disabled={!chosen.length||archiving} onClick={()=>act(chosen)}><ShellIcon name={archived?'restore':'archive'}/><span>{t(archived?'allConversationsRestoreSelected':'allConversationsArchiveSelected')}</span></button>
   </div>}
   <div className="cv-body">
    {failed&&<p className={page?'note convo-status':'col-empty arch-empty'} role="alert"><b>{t('allConversationsFailed')}</b> <button type="button" className="link-btn" onClick={()=>load(asked)}>{t('tryAgain')}</button></p>}

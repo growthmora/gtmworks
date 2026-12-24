@@ -42,6 +42,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import sys
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -76,6 +77,7 @@ names = _beside("names")
 profile_reads = _beside("profile_reads")
 teamchat = _beside("teamchat")
 roster = _beside("roster")
+cards = _beside("cards")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
@@ -597,6 +599,17 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
 
 
+# Many Tasks of one board read whole in one answer (#4510, cards.py): those a board's own answer cannot say enough of.
+@router.get("/cards")
+def cards_whole(task: list[str] = Query(min_length=1, max_length=cards.MOST), board: str = Query(default="default", min_length=1, max_length=64)):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", board):
+        raise HTTPException(status_code=422, detail="a board is named")
+    told = cards.whole(board, task)
+    if told is None:
+        raise HTTPException(status_code=404, detail=f"board {board!r} does not exist")
+    return {"cards": told}
+
+
 def _named(profile: list[str]) -> list[str]:
     if not all(session_reads.PROFILE.match(name) for name in profile):
         raise HTTPException(status_code=422, detail="profiles are named")
@@ -794,6 +807,7 @@ settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_fil
 # Only in the dashboard itself, which mounts this file: a test or a tool that imports it loads nothing.
 if "hermes_cli.web_server" in sys.modules:
     warm.start()
+    app_sign_ins.clear_apart()
 
 # What gtmworks reads of a listed session (lib/engine/sessions.mjs sessionOf).
 LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_at", "archived", "message_count", "input_tokens",
@@ -805,6 +819,8 @@ LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_
 # store since the caller's last read, named by the `mark` that read was given. The sidebar reads every Agent's list each 15 s
 # while anyone has a page open and the worker each 5 s, and most Agents did nothing in between: over HTTP each was a list
 # of up to ten pages, about 160 KB each with every column.
+# `chat` is the profile's Bot Chat where the list does not reach it: an Agent whose Routines run every hour has a hundred
+# newer sessions in four days, and the sidebar marks the Team chat from this row.
 @router.get("/session-list")
 def session_list(profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=100, ge=1, le=1000),
                  mark: str = Query(default="", max_length=200)):
@@ -815,8 +831,37 @@ def session_list(profile: str = Query(min_length=1, max_length=64), limit: int =
     if now and now == mark:
         return {"unchanged": True, "mark": now}
     read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)
-    return {"mark": now, "total": read["total"],
-            "sessions": [{name: row[name] for name in LISTED if name in row} for row in read["sessions"]]}
+    listed = [_listed(row) for row in read["sessions"]]
+    chat = next((row for row in listed if row.get("title") == teamchat.TITLE), None)
+    if chat is None and read["total"] > len(listed):
+        def find(db):
+            row = db.get_session_by_title(teamchat.TITLE)
+            return row and db._get_session_rich_rows_batch([row["id"]], compact_rows=True).get(row["id"])
+        found = engine_sessions._with_db(profile, find, read_only=True)
+        chat = _listed(found) if found else None
+    return {"mark": now, "total": read["total"], "chat": chat, "sessions": listed}
+
+
+def _listed(row) -> dict:
+    return {name: row[name] for name in LISTED if name in row}
+
+
+class NamedSessions(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    sessions: list[str] = Field(min_length=1, max_length=1000)
+
+
+# The same row of each session named, by the Engine's own batch read of rows by id (hermes_state_portability.py
+# `_get_session_rich_rows_batch`): a person's Conversations are found by their ids however many newer sessions the profile
+# holds. A year of Routines makes thousands, and a Conversation past the newest thousand had no title and no archived mark.
+# A session the store does not hold is left out. A POST only for the length of the list.
+@router.post("/sessions-named")
+def sessions_named(asked: NamedSessions):
+    if not session_reads.PROFILE.match(asked.profile) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
+        raise HTTPException(status_code=422, detail="a profile and stored sessions are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    rows = engine_sessions._with_db(asked.profile, lambda db: db._get_session_rich_rows_batch(list(dict.fromkeys(asked.sessions)), compact_rows=True), read_only=True)
+    return {"sessions": [_listed(row) for row in rows.values()]}
 
 
 @router.post("/reads")
@@ -927,6 +972,39 @@ def app_sign_ins_waiting(profile: str = Query(min_length=1, max_length=64)):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
     return {"apps": apps.waiting(engine_sessions._history_profile_home(profile))}
+
+
+class NewSignIn(BaseModel):
+    app: str = Field(min_length=1, max_length=64)
+    profile: str = Field(min_length=1, max_length=64)
+
+
+# A new sign-in of an App, run by the Engine in a folder of its own (app_sign_ins.py begin), so the sign-in an Agent works
+# on stays as it is until the new one has finished. It answers as the Engine's own route does (POST
+# /api/mcp/servers/<App>/auth): the flow's state and the vendor's page. The Engine's routes follow, finish and end it.
+@router.post("/app-sign-ins/start")
+async def app_sign_in_start(body: NewSignIn):
+    from hermes_cli.mcp_config import _get_mcp_servers, _resolve_mcp_server_config
+    from hermes_cli.web_routers.mcp import _profile_secret_scope
+    from tools.mcp_dashboard_oauth import exception_message
+
+    def begun():
+        app_sign_ins.home_of(body.profile)
+        # The values the entry names are the profile's, which the folder has none of.
+        with _profile_secret_scope(body.profile):
+            entry = _get_mcp_servers().get(body.app)
+            cfg = _resolve_mcp_server_config(dict(entry)) if isinstance(entry, dict) else {}
+        return app_sign_ins.begin(body.app, body.profile, cfg)
+
+    try:
+        flow = await run_in_threadpool(begun)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    try:
+        await flow.wait_for_authorization_url(timeout=app_sign_ins.PAGE_SECONDS)
+    except Exception as error:  # noqa: BLE001 - whatever it is, no page came; the flow says why
+        flow.mark_error(exception_message(error), cancelled=True)
+    return flow.snapshot()
 
 
 @router.post("/app-sign-ins/join")

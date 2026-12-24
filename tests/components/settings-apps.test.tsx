@@ -375,6 +375,26 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
   expect(opened.close).toHaveBeenCalledTimes(1);
 });
 
+// "The sign-in stopped working" sent a person to sign in again to an App whose server was down for a moment, or that has no
+// sign-in at all.
+test('an App that did not answer is said to have lost its sign-in only when that may be why', async () => {
+  const notion = item('notion');
+  const said = async (auth: AppItem['auth'], reason?: string) => {
+    const agents = notion.agents.map(agent => agent.state === 'attention' ? { ...agent, ...(reason ? { reason } : {}) } : agent);
+    const screen = await render(<AppDetail place={settings} company="c-1" owner item={{ ...notion, auth, agents }} text={text} failed={false}/>);
+    const line = document.querySelector('.apps-detail .sov-warn[role=note] > span')?.firstChild?.textContent;
+    await screen.unmount();
+    return line;
+  };
+  expect(await said('oauth')).toBe(text.attentionNote);
+  expect(await said('oauth', 'Client error 403 Forbidden')).toBe(text.attentionNote);
+  expect(await said('header', 'Invalid key')).toBe(text.attentionNote);
+  expect(await said('oauth', "MCP server 'notion': both Streamable HTTP and SSE transports failed (Streamable HTTP: Server returned an error response")).toBe(text.attentionSilent);
+  expect(await said('oauth', "Connecting to MCP server 'notion' timed out after 30s")).toBe(text.attentionSilent);
+  expect(await said('none')).toBe(text.attentionSilent);
+  expect(await said('command', 'Connection closed')).toBe(text.attentionSilent);
+});
+
 // #1362: an App on its Agents that nobody signed in to yet waits for its sign-in: it is not counted connected, and it is
 // never said to have stopped working.
 const waitingMeta = (): AppItem => { const meta = item('meta-ads'); const agents = meta.agents.map(each => ({ ...each, state: each.own ? 'waiting' as const : each.state })); return { ...meta, agents, state: mergedState(agents) }; };

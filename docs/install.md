@@ -36,6 +36,12 @@ to use it. `gtmworks status` reports each service's health and every
 Company's Engine; `gtmworks backup`, `gtmworks restore` and `gtmworks update` are
 described below.
 
+Run every command as the user who installed gtmworks, never with `sudo`: that user is
+the one its files belong to and the updater runs as. A command run as anyone else is
+refused before it changes anything, with the same command to run as that user. An
+install whose files an earlier `sudo` took gets them back by itself, on the updater's
+next run.
+
 Before it changes anything, the line checks for Docker and Docker Compose v2.20+
 and stops with a plain message naming what to install. Running the line again (or
 `gtmworks install`) repairs and restarts the release the folder runs, keeping its
@@ -538,7 +544,8 @@ snapshot of its disk would be. A request that reaches a held container waits and
 answered, and a Turn is held, never cut. Everything runs again before the archive is
 compressed and checked as a restore checks it, and the backup says how many seconds it
 held the install. The copy needs free space where Docker keeps its volumes, about the size
-of the data, beside the archive. Where Docker cannot pause a container, or one it would hold
+of the data, beside the archive, and 1 GB more on each disk it writes: a backup that would
+leave the database and the Engines less than that stops before it holds anything, and says so. Where Docker cannot pause a container, or one it would hold
 is restarting, the stack stops for the second copy and starts again as it was. The update that brings this backs up with the
 installer of the release before it, which stops the stack while it copies; the updates
 after it keep serving.

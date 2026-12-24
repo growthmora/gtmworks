@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { answerAppSignIns } from './fake-hermes-app-sign-ins.mjs';
+import { answerAppSignIns, beginAppSignIn } from './fake-hermes-app-sign-ins.mjs';
 import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { servedEnvs } from '../lib/served-models.mjs';
@@ -1074,7 +1074,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // A vendor that refuses OAuth dynamic client registration (#914; Meta's Ads MCP): Hermes's sign-in start fails with the
   // vendor's answer unless the server's config names a fixed client (tools/mcp_oauth.py, oauth.client_id), and a
   // vendor's own sign-in page by server name, which the fixed client's id is sent to.
-  dcrRefused:/** @type {Set<string>} */(new Set()),appAuthPages:/** @type {Record<string,string>} */({}),
+  appAuthError:/** @type {Record<string,string>} */({}),dcrRefused:/** @type {Set<string>} */(new Set()),appAuthPages:/** @type {Record<string,string>} */({}),
   // A vendor that registers an App but not with a public way back (#4621): it takes one on the person's own computer
   // (`loopback`), only a public one (`public`), or none at all (`none`). Hermes's start fails with the vendor's words.
   wayBackTaken:/** @type {Record<string,'loopback'|'public'|'none'>} */({}),
@@ -1164,6 +1164,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   // What the plugin was asked of many profiles at once (#4510), in order.
   rosterReads:/** @type {{what:string,profiles:string[]}[]} */([]),rosterGone:false,
+  // A plugin from before the read of many Tasks (#4510).
+  cardsGone:false,
   // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
   botChatReads:/** @type {string[]} */([]),botChatGone:false,
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
@@ -2663,7 +2665,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{ok:true,server:body.server,asked:Date.now()/1000});
    }
    if(url.pathname.startsWith('/api/plugins/gtmworks/app-sign-ins/')&&!pluginLoaded(settings,'default')) return send(response,404,{detail:'Plugin not found'});
-   if(answerAppSignIns(settings,{url,method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
+   if(answerAppSignIns(settings,{url,method:request.method,body,host:request.headers.host,send:(status,answer)=>send(response,status,answer)})) return;
    // #1384: a Plan card Run's grant given and taken back, as the plugin's route does (gtmworks-plugin/plan.py).
    if(url.pathname==='/api/plugins/gtmworks/plan-grants') {
     const named=url.searchParams.get('profile')||'default';
@@ -3176,11 +3178,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // in one answer, or `unchanged` while it reads as it did when `mark` was given.
    const forLists=url.pathname==='/api/plugins/gtmworks/session-list';
    if(forLists&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
-   if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET') {
+   // And its read of sessions by their ids (session_list's neighbour `sessions_named`): the same rows, whatever their place.
+   const forNamed=url.pathname==='/api/plugins/gtmworks/sessions-named'&&request.method==='POST';
+   if(forNamed&&(settings.pluginRouteGone||!pluginLoaded(settings,String(body?.profile??'')))) return send(response,404,{detail:'Plugin not found'});
+   if(forNamed&&!(Array.isArray(body?.sessions)&&body.sessions.length&&body.sessions.length<=1000)) return send(response,422,{detail:'sessions'});
+   if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET'||forNamed) {
     if(settings.sessionListStatus) return send(response,settings.sessionListStatus,{detail:'Session store is busy (disk I/O or lock). Retry; the list was not cleared.'});
-    const profile=url.searchParams.get('profile')||'default';
+    const profile=(forNamed?body.profile:url.searchParams.get('profile'))||'default';
     if(profile!=='default'&&!settings.profiles.has(profile)&&![...settings.sessions.values()].some(session=>session.profile===profile)&&!settings.runs.some(run=>run.profile===profile&&!settings.unknownProfiles.includes(profile))) return send(response,404,{detail:`Profile '${profile}' not found`});
-    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage||forLists?'include':url.searchParams.get('archived')??'exclude';
+    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage||forLists||forNamed?'include':url.searchParams.get('archived')??'exclude';
     if(!Number.isInteger(limit)||limit<0||limit>(forLists?1000:100)) return send(response,422,{detail:'limit'});
     if(!['exclude','only','include'].includes(archived)) return send(response,400,{detail:'archived must be one of: exclude, only, include'});
     // A Run on a session makes it, as the Engine stores a Run's turns in its session: one this fake holds no messages
@@ -3213,12 +3219,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const since=Date.now()/1000-Number(url.searchParams.get('days'))*86400;
      return send(response,200,{whole:true,sessions:rows.filter(row=>row.started_at>=since).map(row=>Object.fromEntries(['source','created_source','title','model','input_tokens','output_tokens','cache_read_tokens','cache_write_tokens','cost_status','started_at'].map(name=>[name,/** @type {any} */(row)[name]??null])))});
     }
+    if(forNamed) { const named=new Set(body.sessions); return send(response,200,{sessions:rows.filter(row=>named.has(row.id))}); }
     if(forLists||url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
     if(forLists) {
      const mark=createHash('sha256').update(JSON.stringify([...held].map(([id,session])=>[id,session.messages.length]).concat(/** @type {any} */(rows)))).digest('hex').slice(0,32);
      if(url.searchParams.get('mark')===mark) return send(response,200,{unchanged:true,mark});
-     return send(response,200,{mark,total:rows.length,sessions:rows.slice(0,limit)});
+     return send(response,200,{mark,total:rows.length,chat:rows.find(row=>row.title==='Bot Chat')??null,sessions:rows.slice(0,limit)});
     }
     return send(response,200,{sessions:rows.slice(offset,offset+limit),total:rows.length,limit,offset,storage:{}});
    }
@@ -4162,19 +4169,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      if(servers[name].auth==='header'&&!settings.serverTokens.has(`${scoped}:${name}`)) return send(response,200,{ok:false,error:'Bearer token required.',tools:[]});
      return send(response,200,{ok:true,tools:(settings.appTools[named]||[`get_${named}`,`delete_${named}`]).map(tool=>({name:tool,description:''})),prompts:0,resources:0});
     }
-    if(server[2]==='auth'&&request.method==='POST') {
-     if([...settings.appFlows.values()].some(flow=>flow.server===name&&flow.profile===scoped&&['authorization_required','callback_received'].includes(flow.status))) return send(response,409,{detail:`MCP OAuth for '${name}' is already in progress`});
-     const id=randomUUID().replaceAll('-',''); const state=randomUUID();
-     const redirect=servers[name].oauth?.redirect_uri||`http://${request.headers.host}/api/mcp/oauth/callback/${name}`;
-     if(settings.appAuthFailure) return send(response,settings.appAuthFailure.status,{detail:settings.appAuthFailure.detail});
-     const client=typeof servers[name].oauth?.client_id==='string'?servers[name].oauth.client_id:null;
-     if(!client&&settings.dcrRefused.has(name)) return send(response,200,{flow_id:id,server_name:name,status:'error',authorization_url:null,error:'Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Dynamic registration is not available for this client."}'});
-     const taken=settings.wayBackTaken[name];
-     if(!client&&taken&&taken!==(redirect.startsWith('http://127.0.0.1:47613/')?'loopback':'public')) return send(response,200,{flow_id:id,server_name:name,status:'error',authorization_url:null,error:'Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}'});
-     settings.appFlows.set(id,{server:name,profile:scoped,status:'authorization_required',state,redirect});
-     const page=settings.appAuthPages[name]??`${settings.appAuthScheme}://auth.${name}.example/authorize`;
-     return send(response,200,{flow_id:id,server_name:name,status:'authorization_required',authorization_url:`${page}?${client?`client_id=${encodeURIComponent(client)}&`:''}state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,error:null});
-    }
+    if(server[2]==='auth'&&request.method==='POST') return beginAppSignIn(settings,{name,scoped,entry:servers[name],host:request.headers.host,apart:false,send:(status,answer)=>send(response,status,answer)});
    }
    // The dashboard's other pages an Owner changes things on (#871, spec #866), small: Channels (messaging.py 974-1033: a
    // platform's switch and its keys), MCP's list (mcp.py 94), Plugins (dashboard_ui.py 111, 202: an install from Hermes's
@@ -4541,6 +4536,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const state=settings.kanban.on(url.searchParams.get('board')||'default');
    if(!state) return send(response,404,{detail:`board ${url.searchParams.get('board')} does not exist`});
+   // Many Tasks of a board read whole in one answer (#4510, gtmworks-plugin/cards.py), one the board does not hold left out.
+   if(url.pathname==='/api/plugins/gtmworks/cards'&&request.method==='GET') {
+    if(settings.cardsGone) return send(response,404,{detail:'Not Found'});
+    const asked=url.searchParams.getAll('task');
+    if(!asked.length||asked.length>200) return send(response,422,{detail:[{msg:'task'}]});
+    return send(response,200,{cards:Object.fromEntries(asked.flatMap(id=>{ const whole=state.detail(id); if(!whole) return [];
+     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
+      runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
+   }
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,state.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A Card made (create_task: an empty title is a 400) and its Agent changed (update_task's assign_task: "" clears it,
