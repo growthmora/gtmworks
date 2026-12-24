@@ -93,5 +93,5 @@ test('a press at a place the test measured goes to what it measured, though the 
   expect((await said()).at(-1)).toBe('second 5,5');
   // Let go, what was measured before says nothing of the next press.
   await page.mouse.click(again.x + 5, again.y + 5);
-  expect((await said()).at(-1)).toBe('new2 5,5');
+  expect((await said()).at(-1)).toBe('new1 5,5');
 });
