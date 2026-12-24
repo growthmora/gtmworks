@@ -41,6 +41,28 @@ test('"Not now" closes the box and the Turn goes on; a box of another Turn, Conv
  assert.equal(fake.settings.chat.cards.size,0,'no card is left open');
 });
 
+// #4832: the Engine tells each row's change as it comes; only the last word used to be read.
+test('an App the Engine reports connected is told at once while the others go on waiting, and stays so after "Not now"',async()=>{
+ const profile=connection.profile??'default';
+ const config=profile==='default'?fake.settings.defaultConfig:fake.settings.profiles.get(profile).config;
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const {turn}=await sendTurn({conversation,text:'CALL manage_connections {"action":"enable","connectors":[{"name":"canva","mcp":true},{"name":"vercel","mcp":true},{"name":"notion","mcp":true}]}\nREPLY done'});
+ const told=()=>turnEvents(conversation,0).filter(event=>event.kind==='asking').map(event=>event.ask);
+ const [first]=await until(()=>told().length?told():null,'the box');
+ assert.deepEqual([first.apps,first.connected],[['canva','vercel','notion'],undefined]);
+ config.mcp_servers={...config.mcp_servers,vercel:{url:'https://mcp.vercel.com',enabled:true}};
+ const next=await until(()=>told()[1],'the App\'s own state');
+ assert.deepEqual(next,{...first,connected:['vercel']});
+ assert.equal(turnEvents(conversation,0).some(event=>event.kind==='settled'||event.kind==='end'),false,'the Turn still waits on the other two');
+ assert.equal(await leaveBox({conversation,turn,request:first.id}),'answered');
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===turn),'the Turn\'s end');
+ const settled=turnEvents(conversation,0).filter(event=>event.kind==='settled').map(event=>event.settled);
+ assert.deepEqual(settled,[{id:first.id,kind:'box',connected:['vercel']}]);
+ assert.equal(told().length,2,'each change is told once');
+ delete config.mcp_servers.vercel;
+});
+
 test('a card for anything but an App\'s box is answered with Continue at once, and the Turn ends',async()=>{
  const answers=[];
  fake.settings.chat.tools.set('manage_connections',{
