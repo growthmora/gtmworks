@@ -1,20 +1,100 @@
 # The parts no fault hunt had driven: what breaks, and what was done
 
-First version, 2026-12-23. The work goes on; this page is kept current. Everything was tried on the local app with demo data, the fake Engine and a real browser. A fault is called "reproduced" only when it was seen to happen, and one marked fixed has a test that fails without its fix.
+2026-12-24. The work goes on; this page is kept current. Everything was tried on the local app with demo data, the fake Engine and a real browser; what the real Engine does was checked in the pinned image. A fault is marked fixed only when a test fails without its fix. "Written" means fixed and proved, and waiting for one of the three pull requests open at once to merge.
 
 ## Faults, the costliest first
 
-| # | What a person met | Now |
-|---|---|---|
-| 1 | **A Screen note kept a secret of the screen it was left on.** The picture hid passwords, keys and one-time links, but the note's name and markup held them in plain text, for every Administrator and their Outside assistant to read. | Fixed, #4550 |
-| 2 | **Dictation lost words.** Words typed while the spoken ones were being written vanished. Words dictated while a message was going out, before a second recording, or in a chat left meanwhile were dropped. Scrolling a phone's page threw the recording away. | Fixed, #4554, waiting to merge |
-| 3 | **A Screen note lost what a person wrote.** Back, Send, Close and a slow save each dropped the open note. Two presses on Save saved it twice. A failed answer's words were forgotten. | Fixed, #4556, waiting to merge |
-| 4 | **An Outside assistant was told untrue things when gtmworks could not read its own database**: "Company not found", "This person is a Viewer", or that its sign-in was no longer valid, which makes the person sign in again. | Reproduced, being fixed |
+### Work lost, or put in the wrong place
 
-## Being looked at next
+| What a person met | Now |
+|---|---|
+| **Dictation lost words**: typed while the spoken ones were being written, spoken while a message was going out, before a second recording, or in a chat left meanwhile. Scrolling a phone's page threw the recording away. | Fixed, #4554 |
+| **A live talk or a voice message could go to another message**, or be gone after a failed send, and a microphone unplugged or taken by another tab was not said. | Fixed, #4593 |
+| **In the Plan board, dictated words landed in another card's box**, and the microphone stayed on after its box closed. | Fixed, #4579 |
+| **A Screen note lost what was written in it** on Back, Send, Close and a slow save; two presses saved it twice. | Fixed, #4556. This fix brought a fault of its own (#4580: a page held back with nothing unsaved), fixed in #4583 |
+| **Forgetting one memory note threw away the words typed over another.** | Fixed, #4618 |
+| **A Project's idea was saved over newer words** from another window, and lost when a failed save was closed. | #4619, being merged |
+| **An Agent that had worked for months could not be exported at all**: its chats and attachments were counted though they never travel. Some files Export wrote, Import refused. | #4628, being merged |
+| **A copied Agent changed its model without a word** when the key came later, and its switched-off Skills came on. | Fixed, #4603 |
+| **A saved view of the sidebar stored what the person's other device had chosen**, not what was on this screen. | Written |
+| **Vocabulary whose save failed was gone from its box** (Settings › Voice). | Written |
 
-Read in the code and not yet reproduced: Project ideas saved over a newer one, an exported or imported Agent, forgetting notes in an Agent's memory, search when a source could not be read, voice settings from two tabs, control of the Agent's Screen by two people, and dictation in the Plan board.
+### Seen or changed by someone it is not for
+
+| What a person met | Now |
+|---|---|
+| **An exported Agent's file carried a key** written inside a Skill's script. | Fixed, #4571 |
+| **A Screen note kept a secret of the screen it was left on** in its name and markup, though its picture hid it. | Fixed, #4550 |
+| **The wake word went on listening for up to an hour after its person signed out** elsewhere. | Written |
+
+### Said, and not true
+
+| What a person met | Now |
+|---|---|
+| **An Outside assistant was told "Company not found", "you are a Viewer" or "sign in again"** when gtmworks could not read its own database for a moment. | Fixed, #4558 |
+| **Search said there was nothing before it had looked**, or when a source could not be read; Arabic typed another way found nothing, and the wrong letters were marked. | Fixed, #4609 |
+| **The Plan board's finders and an Agent's memory did not find an Arabic name typed another way** (أحمد and احمد, حملة and حمله). | #4629, being merged |
+| **Two people taking control of a Screen at once: one was told "You have control" and had none**, and what they typed went nowhere. | Written |
+| **A file or folder an Agent named with a colon was not listed**, so it could not be seen, downloaded or deleted. | Fixed, #4620 |
+| **Downloading a file over 25 MB said it had started**, and nothing came. | Written |
+| **Business lines that could not be read were drawn as "none"**, and open chats kept the old Company knowledge after a save whose log was refused. | Written |
+| **A label deleted on a person's phone stayed on their laptop** and answered "Try again" for ever; a new one never appeared. | Written |
+| **The Plan board was "Page not found"** when the database was slow for a moment. | Written |
+
+### Stuck
+
+| What a person met | Now |
+|---|---|
+| **A page opened with no connection was the browser's error page**, with no way on in the installed app. | Fixed, #4602 |
+| **A long Project or label name pushed the row's buttons off the screen.** | Fixed, #4612 |
+| **A long Screen note could not be sent back as "Still not fixed".** | Written (#4594) |
+| An Agent's voice sample played after its page was left, with nothing to stop it. | Written |
+
+## Left, and why
+
+- **A folder that holds only hidden files says "Empty" and cannot be deleted.** Rare. Deleting it would delete files nobody was shown.
+- **Names with a backslash, or over 128 characters, are not listed.** A deliberate guard on file addresses, with its test.
+- **A file over 25 MB in a Plan card or the Company Library's window** says only that it can't be read right now. Same limit, a less exact sentence.
+- **A folder an Agent's list could not wholly read** says "none" beside "some files can't be read".
+- **Right after gtmworks starts with the Engine down**, All conversations searches Agents' names only, since the chats' titles are the Engine's.
+- **An Agent's own Skill named `line-…`** is taken for a business line and left out of its exported file. None of the Engine's own Skills is named so.
+- **Same-named labels** can be made; each works as its own.
+- **The composer's `@` list** compares an Agent's Arabic name letter by letter. That file belongs to the chat session's open pull request (#4604).
+- **An Outside assistant's chats** begin "[from Claude]" in lists' previews, as their messages do.
+- **Pages left open across an update** are #4495's.
+
+## Questions for Omar
+
+1. **A Skill saved under a name the Agent already has replaces the old one without asking**, and a Skill removed from the hub goes at once. Should gtmworks ask first?
+2. **On a phone a person who takes control of the Agent's Screen can tap but not type**: the keyboard never opens. Is typing there wanted?
+3. **Voice settings open in two tabs**: the older tab's save puts back its three choices together (#3160 made it so). Is that still wanted?
+4. **"You have control" stays while the connection is lost** (#752 made it so, as control is held for a while). Should it say the connection is lost?
+5. **Two places are called "Library"**: the Company's and an Agent's. One name each?
 
 ## Tried and found sound
 
-- **Outside assistants**, with a real MCP client: all 29 tools with normal and hostile input. The same call twice with one key makes one Card. Another Company's Agent or Card, a wrong id, half a call, a message over the limit and a 30 MB body are each refused in plain words, and nothing of another Company was let through.
+- **Outside assistants**, with a real MCP client: all 29 tools with normal and hostile input. The same call twice with one key makes one Card. Another Company's Agent or Card, a wrong id, half a call, a message over the limit and a 30 MB body are refused in plain words, and nothing of another Company was let through. A person made a Viewer or removed between two calls is refused at the next one; two assistants of one person keep apart.
+- **Skills**: wrong formats, empty and over-long text refused with the reason and the text kept; switches saved with no connection go back and say so; two switches pressed at once are both kept (the pinned Engine locks its settings file).
+- **Business lines and Company knowledge**: the same name, another case or a blank refused; two people editing one line, the second is told and keeps their words; a save with no connection keeps them too.
+- **Memory**: a note changed meanwhile is never overwritten; forgetting twice is harmless.
+- **An Agent's file**: only an Administrator exports or imports; a crafted archive (links, `..`, repeated names, cut short) is refused; no key, sign-in, chat or memory travels.
+- **Files**: zero-byte, a picture that is not one, HTML, SVG, PDF, CSV and Arabic Markdown; no script of a file runs; over 25 MB and duplicates refused; folder names with `/`, `..`, a dot, another case or a blank answered truly; an upload cut by a lost connection leaves nothing behind.
+- **Projects and labels**: another person's labels are never read or changed; deleting a Project keeps its chats.
+- **Voice**: leaving a page before the microphone is allowed leaves it off; one reply is read aloud at a time.
+- **The Agent's Screen**: access is asked again while it is watched; a tab that dies gives control back; signing out closes it.
+- **Screen notes on a phone**: made, edited, saved with no connection, sent, answered. Only an Administrator approves.
+- **Add-ons**: install, remove and delete data are an Administrator's, checked by the server.
+- **On a phone**: every settings page of these areas, search, Files, Skills and Projects were used at 390 px with nothing out of reach.
+
+## For Hermes to try on the live install
+
+The fake Engine says what it is told, so these need the real one:
+
+1. **Voice**: with Arabic chosen in Settings › Voice, dictate two sentences, and go on typing before the words arrive. Both must be there.
+2. **Live voice**: talk to an Agent, and unplug the headset while it answers. The page must say the microphone is gone, and keep what was said.
+3. **Wake word**: turn it on, sign out in another tab, and see the microphone light go off within a minute.
+4. **Read aloud**: play a long Arabic reply, then press another; only the second must be heard.
+5. **The Agent's Screen**: two people press Take control together. One has it, and the other reads who. Then the one with control closes the tab, and the other takes it.
+6. **Company knowledge**: change one fact with a chat open, and ask about it in that chat and in a new one. Both must answer with the new fact.
+7. **A Skill switched off**: ask the Agent for work only that Skill describes, and see that it does not follow it.
+8. **Export an old Agent, import it in another Company**: its instructions, Skills and look are there; its keys, Apps and chats are not.
