@@ -288,6 +288,33 @@ test('an update that did not finish is finished before the nightly backup, which
  assert.deepEqual(m.steps(),['backup']);
 });
 
+// With automatic updates off nothing finishes a half installed update until a person does. No backup can be taken
+// meanwhile, and nobody was told: such an install went on with none.
+test('a night with no backup, as an update did not finish, is told once a night until one is made', t => {
+ const {m,tick}=nightly(t);
+ ok(tick());
+ const whole=m.file('.install-release');
+ rmSync(join(m.dir,'.install-release'));
+ m.tick(120);
+ ok(tick());
+ assert.deepEqual(m.updates(),['read '],'an update may finish in the hours after it was due');
+ m.tick(3*3600);
+ const told=tick();
+ ok(told);
+ assert.deepEqual(m.steps(),[]);
+ assert.ok(m.updates().some(line=>line.startsWith('backup-failed')),m.updates().join());
+ assert.match(m.file('.gtmworks-backup.log'),/an update did not finish.*gtmworks install/);
+ assert.match(m.gtmworks(['status']).stdout,/^The last nightly backup failed: see /m);
+ m.tick(60);
+ ok(tick());
+ assert.deepEqual(m.updates(),['read '],'and not again every minute');
+ // Finished, the backup that waited is made at once, and the notice ends.
+ writeFileSync(join(m.dir,'.install-release'),whole);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup']);
+ assert.ok(m.updates().some(line=>line.startsWith('backup-good')),m.updates().join());
+});
+
 test('a nightly backup that fails is recorded with the last good one, and any full backup after it ends that', t => {
  const {m,tick}=nightly(t);
  ok(tick());

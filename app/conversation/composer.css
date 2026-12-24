@@ -151,6 +151,13 @@
 @media (hover: hover) { .gw .att__x:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
 .gw .att__x:active, .gw .att__open:active { transform: scale(0.96); }
 .gw .composer-error__link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; text-underline-offset: 3px; border-radius: var(--gw-r-xs); }
+/* the "+" menu's "Link a conversation": the field that finds one by its title stays over the list */
+.gw .link-pick__find {
+  position: sticky; top: 0; z-index: 1; display: block; width: 100%; height: 36px; margin: 0 0 4px; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-1);
+  background: var(--gw-bg-pane); box-shadow: none; font: inherit; font-size: var(--gw-fs-sm); color: var(--gw-text-1);
+}
+.gw .link-pick__find:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
+.gw .link-pick__none { margin: 0; padding: 4px 10px 6px; }
 /* the "+" menu's Add a link field */
 .gw .composer .menu.linkf { width: 320px; padding: 12px; display: grid; gap: 8px; }
 .gw .linkf__l { font-size: var(--gw-fs-sm); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }

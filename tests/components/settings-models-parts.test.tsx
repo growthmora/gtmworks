@@ -28,8 +28,9 @@ const read = {
 const asks: Record<string, number> = {};
 const settled = (part: string, count: number) => expect.poll(() => asks[part] ?? 0, { timeout: 8000 }).toBeGreaterThanOrEqual(count);
 const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'never') => vi.stubGlobal('fetch', (url: string) => {
-  const asked = new URL(url, 'http://x').searchParams;
-  const part = asked.get('part')!;
+  const { searchParams: asked, pathname } = new URL(url, 'http://x');
+  // A route that names no part (Mixture of Agents' own) is counted by its path.
+  const part = asked.get('part') ?? pathname;
   // The browser's ask for what the web process kept of a part (`kept=1`, #2477) is not counted: only the part's reads are.
   if (asked.get('kept') !== '1') asks[part] = (asks[part] ?? 0) + 1;
   const given = answer(part);
@@ -44,21 +45,22 @@ const draw = (company: string, asked = 1) => render(<>
 </>);
 
 // #4510: what the Agents make images with takes the Engine a second or more for a Company of 18 Agents. It fills one row, so
-// the models draw without it, and it is asked only once the screen's other parts have answered.
-test('the models draw while what makes images is still being read, and that read waits for the others', async () => {
-  let answerSpeech = (_: object) => {}; const speech = new Promise<object>(done => { answerSpeech = done; });
+// the models draw without it. #4749: that row waits for no other part of the screen either: speech, and Mixture of Agents,
+// which is asked once the models have drawn, are still being read here when it is answered.
+test('the models draw while what makes images is still being read, and that row waits for no other part', async () => {
   let answerImages = (_: object) => {}; const images = new Promise<object>(done => { answerImages = done; });
-  stub(part => part === 'speech' ? speech : part === 'images' ? images : read[part] as object);
+  let answerOthers = (_: object) => {}; const others = new Promise<object>(done => { answerOthers = done; });
+  stub(part => part === '/api/moa' || part === 'speech' ? others : part === 'images' ? images : read[part] as object);
   await draw('10000000-0000-0000-0000-000000004510');
   const value = () => document.querySelector('#md-images-value')?.textContent;
   await expect.poll(value).toBe(en.settingsPartReading);
-  expect(asks.images).toBeUndefined();
-  answerSpeech(read.speech as object);
+  await settled('/api/moa', 1);
   await settled('images', 1);
-  expect(value()).toBe(en.settingsPartReading);
   answerImages(read.images as object);
   await expect.poll(value).toBe(en.settingsImagesNone);
   expect(asks.images).toBe(1);
+  // The browser's queue of reads is the file's own: what is still held is let go before the next test.
+  answerOthers({});
 });
 
 // #3884: the quota is read apart from the sign-ins and asked behind the screen's controls, never as a reason to wait

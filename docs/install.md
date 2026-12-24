@@ -612,7 +612,7 @@ another machine to survive the loss of the disk.
 gtmworks restore backups/gtmworks-<date>-<number>.tgz
 ```
 
-Restore only accepts an empty install: install the same release as the backup
+Restore only accepts an empty install, and refuses any other before it stops anything: install the same release as the backup
 first, then restore the trusted archive (or, on a running install, use
 `gtmworks restore <archive> --version vX.Y.Z` as Update describes). It replaces that
 empty install's volumes, each Engine's key (`.engines/`) and `.env.install`, including its keys and origin settings,

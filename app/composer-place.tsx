@@ -19,8 +19,9 @@ export function useCallableAgents():CallableAgent[] {
  return useMemo(()=>agents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)})),[agents,renamed]);
 }
 // Where the composer is: the Company, whether the reader is its Owner, and who they are (whose unsent message the box
-// keeps, #1478).
-export type ComposerPlace={company:string,owner:boolean,person?:string};
+// keeps, #1478); and `conversations`, the Shell's read of all the reader's own current Conversations by name, newest first,
+// for a box that offers them (the sidebar holds only the newest).
+export type ComposerPlace={company:string,owner:boolean,person?:string,conversations?:(company:string)=>Promise<{id:string,title:string,agent:string}[]|null>};
 const Place=createContext<ComposerPlace|null>(null);
 // Read by a made Agent's card too (#2517): its Apps are read for the Company, and taken away only by its Owner.
 export const useComposerPlace=()=>useContext(Place);
