@@ -387,6 +387,7 @@ const SPEC_NAMES = {
   'app/shell/row-facts.css': 'sidebar',
   // The browsers a person's notifications go to (#4439).
   'lib/push-devices.mjs': 'plan-board-notifications',
+  'lib/lists-at-start.ts': 'sidebar',
   'lib/session-words.ts': 'sidebar',
   'lib/together.mjs': 'connected-tools',
   'lib/session-word-reads.ts': 'sidebar',
