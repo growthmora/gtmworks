@@ -16,7 +16,8 @@ type Translate=(key:string,...values:unknown[])=>string;
 export type ConversationTab=ConversationShow;
 export type ListedChat={id:string,title:string,line:string,at:string,created:string,tokens:number|null,status:ConversationStatus,archived:boolean,owner:{id:string,name:string,photo:string|null},face:{id:string,name:string}};
 export type ConversationCursor=ConversationViewCursor;
-export type ConversationAsked=Partial<Omit<ConversationChoices,'show'|'me'>>;
+// `reach`: how many rows a list read again from its start goes to, as far as the person had it (Show more).
+export type ConversationAsked=Partial<Omit<ConversationChoices,'show'|'me'>>&{reach?:number};
 // `settling`: a Conversation's own session was not in the last read; the page is read again shortly (#1636). `counts` is
 // read with the list, never beside it: the toolbar's Archived count and its rows come from the one read (#1636).
 export type ConversationPage=Omit<ConversationView<ListedChat>,'items'>&{items:ListedChat[],next:ConversationCursor|null,counts:ConversationCounts,settling?:boolean};
@@ -42,7 +43,7 @@ async function ownerFaces(db:Database,company:string,people:string[]):Promise<Ma
 // is null. `reader` is the signed-in person and whether they are an Administrator of the Company: only an Administrator
 // reads every Conversation, and a non-Administrator's People choice is Me even when asked otherwise. Whether a Turn waits
 // on its person is read from the socket's holder (lib/conversation-list.ts), never waited for.
-export async function conversationPage(db:Database,company:string,{tab='current',after=null,...asked}:ConversationAsked&{tab?:ConversationTab,after?:ConversationCursor|null},t:Translate,reader:{person:string,admin:boolean}):Promise<ConversationPage|null> {
+export async function conversationPage(db:Database,company:string,{tab='current',after=null,reach=0,...asked}:ConversationAsked&{tab?:ConversationTab,after?:ConversationCursor|null},t:Translate,reader:{person:string,admin:boolean}):Promise<ConversationPage|null> {
  const choices=conversationChoices({...asked,show:tab,me:reader.person,...(reader.admin?{}:{everyone:false,owners:[]})});
  const all=reader.admin&&(choices.everyone||choices.owners.length>0);
  // The archived ones hold no work: Archived reads no Run (#1601).
@@ -50,7 +51,7 @@ export async function conversationPage(db:Database,company:string,{tab='current'
  if(!conversations) return null;
  const faces=await ownerFaces(db,company,conversations.map(chat=>chat.owner));
  const shelved=conversations.filter(chat=>chat.archived).length;
- const {items,...view}=conversationViewPage(conversations.map(chat=>listedOf(chat,faces.get(chat.owner)??{name:'',photo:null})),{...choices,show:tab},after,conversationPageSize);
+ const {items,...view}=conversationViewPage(conversations.map(chat=>listedOf(chat,faces.get(chat.owner)??{name:'',photo:null})),{...choices,show:tab},after,after?conversationPageSize:Math.max(conversationPageSize,reach));
  return {...view,counts:{current:conversations.length-shelved,archived:shelved},
   items:items.map(({agent,agentName,ownerId,ownerName,ownerPhoto,...chat})=>({...chat,owner:{id:ownerId,name:ownerName,photo:ownerPhoto},face:{id:agent,name:agentName}})),settling:conversations.some(chat=>chat.settling)};
 }
