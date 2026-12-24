@@ -144,7 +144,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const mineTurnRef=useRef(mineTurn);
  // A message sent while a Run is followed starts its own Run, which the row holds after it: once a Run ends the next one
  // the row holds is followed, in the order they were started, until the row holds none.
- const again=useRef(false);
+ // `poll`: asked by the sidebar's poll alone, which may name a Turn that ended meanwhile (#4665).
+ const again=useRef<'send'|'poll'|null>(null);
  // The waits a read is between tries in (#1588), all of them: an `online` event ends each, so a background catch-up's
  // wait never hides the live read's own wake.
  const wake=useRef<Set<()=>void>>(new Set());
@@ -161,11 +162,13 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   // after the last one's end): until that read finds the new Turn, a read of the session holding the sent message (which
   // then no longer stands for its send) must not draw the Agent as done, or a live voice call is told the Agent is done
   // while its own Turn runs (#3741).
-  if(reading.current) { again.current=true; if(!next) { setWorking(true); setUnfinished(null); } return; }
+  // What a page or the sidebar's poll found open may have ended meanwhile (`opened`, #4665): the line that says why the last
+  // Turn has no reply stays until the read finds a Turn.
+  if(reading.current) { again.current=opened&&again.current!=='send'?'poll':'send'; if(!next) { setWorking(true); if(!opened) setUnfinished(null); } return; }
   followingNow.current=[next,opened,turn];
   const stopped=new AbortController(); reading.current=stopped;
   setFollowing(true);
-  if(!next||again.current) { setWorking(true); setUnfinished(null); }
+  if(!next||again.current) { setWorking(true); if(!opened) setUnfinished(null); }
   // Whether this page saw the Run working: it started it, or the read carried a step or a word of its reply (the empty
   // view every read opens with is neither), across the reads a cut-short one repeats.
   let seen=!next&&!opened;
@@ -295,7 +298,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
         // that no retry waits (a send let it go, and its end was not read here).
         const waited=retryRef.current;
-        if(waited) { setRetry(null); if(waited.run===line.run) setUnfinished(null); }
+        if(waited) setRetry(null);
+        if(opened||waited?.run===line.run) setUnfinished(null);
        }
       }
      }
@@ -343,14 +347,12 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A failed or stopped Run shows its line now; its transcript catches up without holding the next Run.
      const bare=settleEnd(); setWorking(false);
      void catchUp(told.lost===true?bare:null);
-     // A follow asked while this read told a failed or stopped end (#1944) lets that end's line go, as any new follow does:
-     // unless a newer send named its own Turn meanwhile, that read asks for the told Turn by its name again, and is told its
-     // end again, so the line that says why stays. The Turn need not be the one asked for: a late sidebar poll asks while a
-     // rate limit's retry waits, and the person then cancels that retry (#4665).
-     const why=toldOwn??(told.refused||told.lost?null:endRun);
-     if(again.current&&why&&mineTurnRef.current===null) mineTurnRef.current=why;
-     if(end!=='none'||again.current) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent); }
-     else { again.current=false; setFollowing(false); }
+     // A follow asked while this read told the asked Turn's own failed or stopped end (#1944) lets that end's line go, as
+     // any new follow does: unless a newer send named its own Turn meanwhile, that read asks for the told Turn by its name
+     // again, and is told its end again, so the line that says why stays.
+     if(again.current&&toldOwn&&mineTurnRef.current===null) mineTurnRef.current=toldOwn;
+     if(end!=='none'||again.current) { const asked=again.current; again.current=null; if(!asked) setWorking(false); follow(!asked,asked==='poll'); }
+     else { again.current=null; setFollowing(false); }
      return;
     }
     // The live words stay until a read of the session holds the reply: a read that may answer later is asked again, one
@@ -364,7 +366,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     if(stopped.signal.aborted) return;
     settleEnd();
     // The next Run the row holds, if any: after one that ended, or after a send made meanwhile.
-    if(outcome==='read'&&(end!=='none'||again.current)) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent); } else { again.current=false; setWorking(false); setFollowing(false); }
+    if(outcome==='read'&&(end!=='none'||again.current)) { const asked=again.current; again.current=null; if(!asked) setWorking(false); follow(!asked,asked==='poll'); } else { again.current=null; setWorking(false); setFollowing(false); }
     return;
    }
    if(moved) { await read(0); return; }
@@ -386,7 +388,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    if(!stopped) return;
    // The read still waiting on the old connection is let go, and the same read is asked again now: its late end is
    // ignored, so it cannot overwrite the read that replaces it.
-   reading.current=null; stopped.abort(); again.current=false;
+   reading.current=null; stopped.abort(); again.current=null;
    follow(...followingNow.current);
   };
   window.addEventListener('offline',down); window.addEventListener('online',up);
