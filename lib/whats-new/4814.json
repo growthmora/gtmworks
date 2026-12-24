@@ -1,0 +1,5 @@
+{
+ "issue": 4814,
+ "date": "2026-12-24",
+ "en": { "title": "The Library opens faster after a year of work", "body": "The Library now looks only at the conversations and tasks that have a file, instead of reading every one each time you open it." }
+}

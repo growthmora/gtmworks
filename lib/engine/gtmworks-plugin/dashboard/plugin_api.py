@@ -25,7 +25,8 @@ Conversation's own messages, read where its next Turn would be written and never
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
 mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558), and which of a
 profile's sessions ended with a question to the person, with the Agent's last words (#4434), which the Engine's list never
-says; and, for one profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
+says, and which of them name a file, as the Tasks of a board that hold one (#4814, cards.py), so the Library reads those
+alone; and, for one profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
 webhooks made to work on the Engine's one listener (#4203, webhooks.py); and, for one
 profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
 the looks that woke nobody (#4204, look_store.py); and, for the
@@ -602,15 +603,25 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
 
 
-# Many Tasks of one board read whole in one answer (#4510, cards.py): those a board's own answer cannot say enough of.
-@router.get("/cards")
-def cards_whole(task: list[str] = Query(min_length=1, max_length=cards.MOST), board: str = Query(default="default", min_length=1, max_length=64)):
+def _of_board(board: str, read):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", board):
         raise HTTPException(status_code=422, detail="a board is named")
-    told = cards.whole(board, task)
+    told = read()
     if told is None:
         raise HTTPException(status_code=404, detail=f"board {board!r} does not exist")
     return {"cards": told}
+
+
+# Many Tasks of one board read whole in one answer (#4510, cards.py): those a board's own answer cannot say enough of.
+@router.get("/cards")
+def cards_whole(task: list[str] = Query(min_length=1, max_length=cards.MOST), board: str = Query(default="default", min_length=1, max_length=64)):
+    return _of_board(board, lambda: cards.whole(board, task))
+
+
+# The ids of a board's Tasks an Agent's file may be on, archived ones too (#4814, cards.py): those the Library reads.
+@router.get("/cards-with-files")
+def cards_with_files(board: str = Query(default="default", min_length=1, max_length=64)):
+    return _of_board(board, lambda: cards.with_files(board, session_reads.names_file))
 
 
 def _named(profile: list[str]) -> list[str]:
@@ -667,23 +678,34 @@ async def session_marks(asked: SessionMarks):
     return {"ok": True, "session_id": landed, "marked": marked}
 
 
-class LastWords(BaseModel):
+class SessionsAsked(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
     sessions: list[str] = Field(min_length=1, max_length=session_reads.MOST_ASKED)
 
 
-# Which of the named sessions ended with a question to the person, and each one's last words (#4434, session_reads.py
-# last_words): one row a session, from the profile's store opened read-only. A POST only for the length of the list.
-@router.post("/session-words")
-async def session_words(asked: LastWords):
+async def _of_sessions(asked: SessionsAsked, read):
     if not session_reads.PROFILE.match(asked.profile):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
     try:
         return {"sessions": await asyncio.to_thread(engine_sessions._with_db, asked.profile,
-                                                    lambda db: session_reads.last_words(db, asked.sessions, engine_sessions._project_for_display), read_only=True)}
+                                                    lambda db: read(db, asked.sessions, engine_sessions), read_only=True)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+# Which of the named sessions name a file of the Agent's (#4814, session_reads.py with_files): those the Library reads. A POST
+# only for the length of the list.
+@router.post("/sessions-with-files")
+async def sessions_with_files(asked: SessionsAsked):
+    return await _of_sessions(asked, lambda db, sessions, _engine: session_reads.with_files(db, sessions))
+
+
+# Which of the named sessions ended with a question to the person, and each one's last words (#4434, session_reads.py
+# last_words): one row a session, from the profile's store opened read-only. A POST only for the length of the list.
+@router.post("/session-words")
+async def session_words(asked: SessionsAsked):
+    return await _of_sessions(asked, lambda db, sessions, engine: session_reads.last_words(db, sessions, engine._project_for_display))
 
 
 # What each of these rows of a session's messages is now (#4477, session_reads.py rows_now): the message's own uid, and the row

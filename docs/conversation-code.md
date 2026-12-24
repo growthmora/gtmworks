@@ -63,7 +63,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Concern | File |
 |---|---|
 | A private Conversation's newest messages read as its page is opened and drawn with it, before the browser's own read (#3028) | `lib/conversation-messages/first.ts` |
-| A Conversation's files: one read by its key, and the Files tab's list, drawn from the rows gtmworks's plugin picks out of the whole session (`readSessionFiles`, `gtmworks-plugin/session_reads.py` `files`, #4482) | `lib/conversation-messages/files.ts` |
+| A Conversation's files: one read by its key, and the Files tab's list, drawn from the rows gtmworks's plugin picks out of the whole session (`readSessionFiles`, `gtmworks-plugin/session_reads.py` `files`, #4482); the Library (`lib/library.ts`) reads the same list (`sessionFiles`) of the Conversations the plugin says name a file (`readSessionsWithFiles`, `with_files`, #4814) | `lib/conversation-messages/files.ts` |
 | The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
 | A message the Engine folded its compaction summary into, a request it restated after one, and a summary alone: the reads of `lib/engine/sessions.mjs` go through `liveRows`, so a reader meets the live words (#4624); the Team chat reads the same | `lib/compaction-carrier.mjs` |
 | Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |

@@ -83,7 +83,7 @@ const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {sharedSkillNames}=await import(`${process.cwd()}/lib/shared-skills.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
-const {kanbanPlan,reviewRequested,passedAfterReview,handedIn}=await import(`${process.cwd()}/lib/install-kanban.mjs`);
+const {kanbanPlan,reviewRequested,passedAfterReview,handedIn,backToReady}=await import(`${process.cwd()}/lib/install-kanban.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 // A reply is read from the Conversation's Engine session through the Engine handle, as the Conversation reads it: nothing
 // of a Conversation is stored in gtmworks (#876, #883).
@@ -1275,15 +1275,20 @@ try {
   assert.ok(reviewed.runs.filter(run=>run.profile===worker).length>=2,'the answer started a second Run of the same Agent');
   clock.phase('Card A read the answer and is sent for review',{board:{card:card.id}});
   // The person returns the review with a reason: the reason is a comment (the move takes none), then a move to ready
-  // puts the Card back to the same Agent. A reviewer the Engine's own tick started meanwhile is stopped first.
+  // puts the Card back to the same Agent. A reviewer the Engine's own tick started meanwhile is stopped first, and the
+  // move is asked again when that tick came between the look and the move (#4841).
   await comment(card.id,`${tag.back}: make it shorter.`);
-  let reviewerStopped=false;
-  if((await read(card.id)).task.status==='running') {
-   await answered(await board(`/tasks/${encodeURIComponent(card.id)}/reclaim`,{method:'POST',body:JSON.stringify({reason:'A person returns the review.'})}),'stop the reviewer\'s Run');
-   reviewerStopped=(await reaches(card.id,['review','ready'],clock.within(30))).task.status;
-   clock.phase('the reviewer the Engine\'s own tick started on Card A is stopped',{board:{card:card.id,reviewer_stopped:reviewerStopped}});
-  }
-  const returned=reviewerStopped==='ready'?(await read(card.id)).task:(await move(card.id,{status:'ready'},'return Card A')).task;
+  const {task:returned,stopped:reviewerStopped}=await backToReady({
+   read:async()=>(await read(card.id)).task,
+   stop:async()=>{
+    await answered(await board(`/tasks/${encodeURIComponent(card.id)}/reclaim`,{method:'POST',body:JSON.stringify({reason:'A person returns the review.'})}),'stop the reviewer\'s Run');
+    const {task}=await reaches(card.id,['review','ready'],clock.within(30));
+    clock.phase('the reviewer the Engine\'s own tick started on Card A is stopped',{board:{card:card.id,reviewer_stopped:task.status}});
+    return task;
+   },
+   move:async()=>(await move(card.id,{status:'ready'},'return Card A')).task,
+   until:look=>until('Card A back to ready',look,clock.within(30)),
+  });
   assert.equal(returned.status,'ready','a return moves the Card to ready');
   assert.equal(returned.assignee,worker,'a return puts the Card back to the same Agent');
   clock.phase('the person returned Card A to the same Agent',{board:{card:card.id,returned_to:returned.assignee}});
