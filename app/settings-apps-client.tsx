@@ -638,7 +638,8 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
 }
 
 // A guide that says how to run a server the Owner runs themselves (Open Design, docs/open-design.md), in a new tab.
-// Before it is added the link says it comes first (#4458); on its own page it is the guide alone.
+// Before it is added the link says it comes first (#4458), or, for a server that starts by itself and asks for a key, where
+// the key comes from (#4833); on its own page it is the guide alone.
 function Guide({href,children}:{href:string,children:ReactNode}) {
  return <p className="set-hint"><a className="link-btn" id="app-guide" href={href} target="_blank" rel="noreferrer">{children}</a></p>;
 }
@@ -804,7 +805,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
   </header>
   <div className="apps-body apps-detail">
    {preset&&<div className="app-hero"><AppTile app={item} size="lg"/><p>{item.can}</p></div>}
-   {item.docs&&<Guide href={item.docs}>{named(say('guideFirst'),item.name)}</Guide>}
+   {item.docs&&<Guide href={item.docs}>{named(say(preset?.keys?.length?'guideKey':'guideFirst'),item.name)}</Guide>}
    <div className="panel-card own-form">
     <label className="set-field"><span>{say('name')}</span><input id="own-name" type="text" autoComplete="off" placeholder={say('nameHint')} aria-invalid={(errorKey==='ownRequired'||errorKey==='commandRequired')&&!name.trim()||errorKey==='error.appsNameInvalid'&&!keyOk||errorKey==='error.appsNameTaken'||undefined} aria-describedby="own-key-hint own-err" value={name} onChange={event=>{ setName(event.target.value); setTaken(null); }}/>
      {name.trim()&&!(keyOk&&key===name.trim())&&<span className={keyOk?'set-hint':'set-err'} id="own-key-hint" dir="auto">{keyOk?named(say('ownKeyAs'),key):say('error.appsNameInvalid')}</span>}</label>

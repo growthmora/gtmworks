@@ -3,8 +3,9 @@
    of 360 px under it at the bar's end, its head (title, Only unread), the kinds, the groups by card and the foot. */
 .gw .bell-place { position: relative; display: flex; }
 .gw .bell-btn { position: relative; }
+/* Held by its end, so "99+" grows over its own bell and never over the button beside it or past a phone's edge. */
 .gw .bell-count {
-  position: absolute; top: 2px; inset-inline-start: calc(50% + 4px); display: inline-flex; align-items: center; justify-content: center;
+  position: absolute; top: -2px; inset-inline-end: -6px; display: inline-flex; align-items: center; justify-content: center;
   min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary);
   font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 1; pointer-events: none;
 }

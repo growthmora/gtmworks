@@ -79,6 +79,23 @@ test('a page whose answer head passes 8 KB reaches the browser whole through eve
  }
 });
 
+test('an answer the gateway passes on from another service than the web server is drawn as data, never as a page of gtmworks (#4858)', { skip }, async () => {
+ // Every location of the file that passes to a service of the install, read from the file: one added later is held here too.
+ const locations=[...readFileSync(join(root,'scripts/install-nginx.conf'),'utf8').matchAll(/^ {4}location (?:= |~ |\^~ )?(\S+) \{([\s\S]*?)(?:^ {4}\}| \})$/gm)]
+  .map(([,path,block])=>({path,to:[...block.matchAll(/set \$\w+ (\w+):\d+;/g)].map(match=>match[1])}));
+ assert.equal(locations.flatMap(({to})=>to).length,(readFileSync(join(root,'scripts/install-nginx.conf'),'utf8').match(/proxy_pass /g)??[]).length,'every proxy_pass of the file is in a location read here');
+ const others=locations.filter(({to})=>to.some(name=>name!=='web'));
+ assert.ok(others.length>=4,`the locations that pass to another service: ${others.map(({path})=>path).join(', ')}`);
+ for(const {path} of others) {
+  const answer=await fetch(`http://127.0.0.1:${port}${path}`,{signal:AbortSignal.timeout(20000)});
+  assert.equal(answer.status,200,path); await answer.body?.cancel();
+  const policies=(answer.headers.get('content-security-policy')??'').split(',').map(policy=>policy.trim());
+  assert.ok(policies.includes("sandbox; default-src 'none'"),`${path}: ${policies.join(' | ')}`);
+  assert.ok(policies.includes("frame-ancestors 'self'"),`${path}: ${policies.join(' | ')}`);
+  assert.equal(answer.headers.get('x-content-type-options'),'nosniff',path);
+ }
+});
+
 test('the `Link` header a page sends is held to 1000 bytes, where Next allows 6000 (#3788)', () => {
  // Next's own default would let it alone fill most of nginx's 8 KB, before a single cookie.
  assert.equal(nextConfig.reactMaxHeadersLength,1000);

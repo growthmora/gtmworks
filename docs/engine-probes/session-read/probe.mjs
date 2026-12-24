@@ -8,7 +8,7 @@
 // empty sub-agent child is added newer than every other, and the plugin's second page is read. The answers are printed
 // without ids or times, so two runs print the same lines.
 import {createHash} from 'node:crypto';
-import {engine,main,must,manage,makeProfile,docker} from '../engine-stack/engine.mjs';
+import {engine,main,must,manage,makeProfile,docker,sleep} from '../engine-stack/engine.mjs';
 
 const PROFILE='chat';
 const answer=(id,label,value)=>console.log(`${id} ${label}: ${value}`);
@@ -200,6 +200,9 @@ db.publish_compression_child(parent_session_id='files-carried', child_session_id
     messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}] + tail + [{'role': 'user', 'content': 'After it'}, {'role': 'assistant', 'content': 'MEDIA:/work/${PROFILE}/after.pdf'}], require_compression_lease=False)
 print('{}')
 `);
+ // A store that takes seconds holds Node: a moment for it to see the sockets the Engine closed meanwhile, or the next read
+ // goes out on one and fails.
+ await sleep(50);
  const filesOf=async session=>{
   let rows=[]; let answers=0; let most=0;
   for(;;) {
@@ -228,5 +231,21 @@ print('{}')
  answer(`${line+8}`,'the files of a session the store does not hold',`${lost.status} ${JSON.stringify(lost.json)}`);
  const drawn=[]; for(let n=0;n<10;n++) { const from=performance.now(); await filesOf('files-long'); drawn.push(performance.now()-from); }
  drawn.sort((a,b)=>a-b); answer('time','the rows of the files of 10,000 messages over HTTP, 10 times',`median ${drawn[5].toFixed(0)} ms, slowest ${drawn[9].toFixed(0)} ms`);
+
+ // Phase 6 (#4814): which of many sessions name a file (session_reads.py with_files): 200 of 40 messages, every fiftieth of
+ // which names one, and the ones above, a compressed session's own among them.
+ store(`
+for each in range(200):
+    db.create_session(f'year-{each}', 'tui'); at(f'year-{each}')
+    db.append_messages_batch(f'year-{each}', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 60 + (f'MEDIA:/work/${PROFILE}/year-{each}.pdf' if each % 50 == 7 and n == 21 else '')} for n in range(40)])
+print('{}')
+`);
+ await sleep(50);
+ const withFiles=async sessions=>(await must('which name a file',manage('/api/plugins/gtmworks/sessions-with-files',{method:'POST',body:{profile:PROFILE,sessions}}))).sessions;
+ const year=Array.from({length:200},(_,n)=>`year-${n}`);
+ answer(`${line+9}`,'of 200 sessions, those that name a file',(await withFiles(year)).join(', '));
+ answer(`${line+9}`,'of the ones above',(await withFiles(['alone-p','nested-p','files-long','files-heavy','files-carried','no-such-session'])).join(', '));
+ const looked=[]; for(let n=0;n<20;n++) { const from=performance.now(); await withFiles(year); looked.push(performance.now()-from); }
+ looked.sort((a,b)=>a-b); answer('time','which of 200 sessions of 40 messages name a file over HTTP, 20 times',`median ${looked[10].toFixed(0)} ms, slowest ${looked[19].toFixed(0)} ms`);
 });
 process.exit(0);
