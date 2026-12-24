@@ -78,9 +78,12 @@ esac
  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands};
  const installer=spawn('sh',['scripts/install.sh','backup'],{cwd:directory,env,stdio:'ignore'});
  const exited=new Promise(resolve=>installer.on('exit',resolve));
- for(let tries=0;!existsSync(commands+'.held');tries++) { assert.ok(tries<200,'the backup reaches its held copy'); await new Promise(resolve=>setTimeout(resolve,50)); }
+ // The shell makes the file before it writes its process id there: read empty, that was 0, and the kill below ended the whole
+ // test run (process group 0).
+ const heldBy=()=>existsSync(commands+'.held')?Number(readFileSync(commands+'.held','utf8')):0;
+ for(let tries=0;!heldBy();tries++) { assert.ok(tries<200,'the backup reaches its held copy'); await new Promise(resolve=>setTimeout(resolve,50)); }
  process.kill(installer.pid,'SIGKILL');
- process.kill(Number(readFileSync(commands+'.held','utf8')),'SIGKILL');
+ process.kill(heldBy(),'SIGKILL');
  await exited;
  assert.equal(readFileSync(join(directory,'.install-paused'),'utf8'),'db-id\nstorage-id\n','the held containers are named');
  assert.equal(readFileSync(commands+'.paused','utf8'),'db-id\nstorage-id\n','and still paused');
