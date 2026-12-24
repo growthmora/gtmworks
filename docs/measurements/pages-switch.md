@@ -21,7 +21,7 @@ GitHub runners with 4 CPUs, which also ran the browser, the builds and the regis
 | Sending a message, as the worker changed | 1, 1 | 0 | 726 ms | 480 ms |
 | Answering the permission request, after it | 1, 1 | 0 | 255 ms | 250 ms |
 
-The message right after the takeover is the nearest to the limit: it is the first the new process handles, in the second in which it takes everything over. It waited 2080 ms in one run before the new version was asked several times over in private, and 1550 to 1792 ms in the three runs since.
+The message right after the takeover is the nearest to the limit: it is the first the new process handles, in the second in which it takes everything over. It waited 2080 ms in one run before the new version's pages were asked several times over in private, and 1550 to 1936 ms in the four runs after that. The pages were warm by then and the way a message is taken was not: a process that does not hold yet passes such requests on. Since then the check asks that too. On a machine of 4 CPUs kept busy by 6 loops, with a fresh new version each time, the first message then waited 96 to 171 ms in six switches, against 210 to 288 ms without it.
 
 | | Run 1 | Run 2 |
 |---|---|---|
