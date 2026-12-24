@@ -825,3 +825,36 @@ test('the install guide installs with the one line, keeps the source route under
  assert.doesNotMatch(guide,/repeat facts from one company/);
  assert.match(guide,/install job prints the memory one idle Engine uses/);
 });
+
+// A version whose pages never come up is not repaired by gtmworks install, which runs that same version again, and a full
+// backup is refused while an update is unfinished: so install, update and going back each refused, naming the other.
+test('an update by hand that does not come up names the way back until it is whole, and that way works from there', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const broken={FAIL_REF:ref('v1.3.0'),FAIL_AFTER_MIGRATE:'1'};
+ const failed=m.gtmworks(['update','--version','v1.3.0'],{extra:broken});
+ assert.equal(failed.status,3);
+ const line=/^If that does not bring it up, go back to gtmworks v1\.2\.3, with what was there at [0-9-]+ [0-9:]+ [A-Z+0-9]+: gtmworks restore '(.*\/backups\/gtmworks-[^']+\.tgz)' --version v1\.2\.3$/m;
+ assert.match(failed.stderr,line);
+ const archive=line.exec(failed.stderr)?.[1]??'';
+ for(const [args,extra,said] of [[['install'],broken,'stderr'],[['update'],{},'stderr'],[['status'],{},'stdout']]) {
+  const told=m.gtmworks(args,{extra});
+  assert.match(told[said],line,args[0]);
+ }
+ m.clear();
+ const back=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']);
+ ok(back);
+ assert.match(back.stdout,/^Copy of the current database: .*\/backups\/database-.*\.dump$/m,'what was written since is kept');
+ assert.doesNotMatch(m.installer().join('\n'),/ backup /);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/go back to gtmworks/);
+ // A copy that cannot be made changes nothing, and says how to go on without one.
+ assert.equal(m.gtmworks(['update','--version','v1.3.0'],{extra:broken}).status,3);
+ const stuck=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes'],{extra:{DUMP_FAILS:'1'}});
+ assert.equal(stuck.status,1);
+ assert.match(stuck.stderr,/The database could not be copied, so nothing was changed\. .* add --no-backup\./);
+ // An update whose migrations rolled back serves on its own files again: there is nothing to go back from.
+ ok(m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']));
+ assert.equal(m.gtmworks(['update','--version','v1.3.0'],{extra:{FAIL_REF:ref('v1.3.0')}}).status,3);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-way-back')),false);
+});

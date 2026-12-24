@@ -432,7 +432,9 @@ and every file in the install folder stays owned by you. Its last line is the
 exact command that goes back to the release you ran before:
 `gtmworks update --version <previous>` when the update applied no migration, or,
 when it did, `gtmworks restore <archive> --version <previous>`, with the time the backup
-was taken: what people wrote after it is lost. Before it changes
+was taken: what people wrote after it is lost. An update whose new version does not
+come up names it as well, and so do `gtmworks install` and `gtmworks status` until the install is whole; the
+database is then copied first in the place of a full backup. Before it changes
 anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own

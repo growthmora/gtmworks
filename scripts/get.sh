@@ -181,6 +181,26 @@ pending() { sed -n '1{/^v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$/p;/^main$/p;/^ma
 record_target() {
   case "$1" in main@*) echo main;; *) printf '%s\n' "$1";; esac > .gtmworks-version
   drop_pending
+  rm -f "$way_back_file"
+}
+# The way back from an update that ran its migrations and did not come up: what it copied before it, the release from
+# before and when the copy was taken, a line each, until the install is whole. A version that cannot serve is not repaired
+# by gtmworks install, which runs that same version again, and that was all its owner was told.
+way_back_file=.gtmworks-way-back
+keep_way_back() {
+  if [ -n "$back" ] && [ -n "$archive" ]; then printf '%s\n' "$archive" "$back" "$backup_at" > "$way_back_file"
+  elif [ -n "$back" ] && [ -n "$copy" ]; then printf '%s\n' "$copy" "$back" "$copy_at" > "$way_back_file"; fi
+}
+way_back() {
+  wb_kept=$(sed -n 1p "$dir/$way_back_file" 2> /dev/null || true)
+  [ -n "$wb_kept" ] && [ -f "$wb_kept" ] || return 0
+  wb_release=$(sed -n 2p "$dir/$way_back_file")
+  printf 'If that does not bring it up, go back to gtmworks %s, with what was there at %s: gtmworks restore %s --version %s' \
+    "$wb_release" "$(moment "$(sed -n 3p "$dir/$way_back_file")")" "$(quote "$wb_kept")" "$wb_release"
+}
+say_way_back() {
+  wb_line=$(way_back)
+  [ -z "$wb_line" ] || say "$wb_line"
 }
 drop_pending() { rm -f .gtmworks-pending; rm -rf .gtmworks-pending.d; }
 # The target's two files are saved before the run is recorded as pending, so an update or a first install the machine
@@ -749,7 +769,7 @@ op_install() {
     say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
     exit "$waits_status"
   fi
-  run_installer
+  run_installer || { status=$?; say_way_back >&2; exit "$status"; }
   record_target "$target"
   forget_update_dump
   own_data
@@ -773,7 +793,11 @@ op_update() {
   not_restoring
   previous=$(recorded)
   running=$(cat .install-release 2> /dev/null || true)
-  ! unfinished || fail "The files in $dir are not those of the release it runs: an install or update did not finish. Repair it first with: gtmworks install. Nothing was changed."
+  if unfinished; then
+    say "The files in $dir are not those of the release it runs: an install or update did not finish. Repair it first with: gtmworks install. Nothing was changed." >&2
+    say_way_back >&2
+    exit 1
+  fi
   if [ -n "$version" ]; then target=$version
   elif [ "$channel" = main ] || { [ -z "$channel" ] && [ "$previous" = main ]; }; then target=main
   else target=$(latest_release); fi
@@ -811,6 +835,7 @@ previous_files_back() {
   cp "$stage/previous-compose.yml" docker-compose.install.yml
   cp "$stage/previous-install.sh" install.sh
   drop_pending
+  rm -f "$way_back_file"
 }
 # The backup before the update could not take the install lock (exit 75): nothing was placed or run, so the update exits
 # 75 too, and the updater asks it again on its next run instead of recording it failed (#1596).
@@ -1083,6 +1108,7 @@ update_to() {
   report_stage install
   # With only the database copied, the installer asks again, before its first migration, that the Agents can follow (#4492,
   # #4493): one that finds otherwise stops there with waits_status, and the next try takes the full backup.
+  keep_way_back
   if GTMWORKS_DATABASE_COPY=$copy GTMWORKS_AGENTS_FOLLOW=$pages_alone run_installer update; then :; else
     status=$?
     # The installer records the release it runs only once that release serves whole: what failed after it is a step the
@@ -1145,6 +1171,8 @@ update_to() {
       [ "$status" -ne 75 ] || exec 6>&-
       case "$status" in 75|"$waits_status") status=1;; esac
       say "Its migrations may have been applied before it failed, so this install stays on $target: run gtmworks install to finish it." >&2
+      keep_way_back
+      say_way_back >&2
     fi
     say_copies >&2
     exit "$status"
@@ -1409,11 +1437,19 @@ op_restore() {
   missing=$(missing_from "$carried" "$archived" | tr '\n' ' ')
   [ -z "$missing" ] || fail "$archive holds migrations that gtmworks $version does not carry (${missing% }): a later release made it. Restore it with that release or a newer one. Nothing was changed."
   first=' The current data is backed up first.'
+  # An install whose files are not the release it last ran takes no full backup (install.sh backup), and going back is how
+  # its owner gets out of that: what people wrote is saved as a copy of the database.
+  copied=
+  if unfinished; then copied=yes first=' The database is copied first.'; fi
   [ "$backup" = yes ] || first=' The current data is not backed up first (--no-backup).'
   confirm "This replaces the data of the gtmworks install in $dir (its database, its files, and .env.install with its keys and settings) with the data in $archive, and runs gtmworks $version on it.$first The agent engine's data is kept."
   say "Going back to gtmworks $version with the data of $archive.$first"
   archive_made=
-  if [ "$backup" = yes ]; then
+  if [ "$backup" = yes ] && [ -n "$copied" ]; then
+    copy_database || fail 'The database could not be copied, so nothing was changed. To go back all the same, and lose what was written since that backup, add --no-backup.'
+    archive_made=$copy_made
+    say "Copy of the current database: $archive_made"
+  elif [ "$backup" = yes ]; then
     take_backup || fail 'The backup of the current data failed, so nothing was changed.'
     say "Backup of the current data: $archive_made"
   fi
@@ -1614,6 +1650,7 @@ ROW
     fi
     say "Update now button: $( [ "$button" = t ] && echo on || echo off). Automatic updates: $automatic."
     [ "$auto" = t ] || ! unfinished || say 'An update did not finish: Update now finishes it, or run gtmworks install.'
+    ! unfinished || say_way_back
     # Why it waits, as the updater last wrote it (#3096): a person's use, an Engine's live work, an Engine that could not
     # be checked, or the rest of the quiet hour, with any signals that disagree.
     if [ "$auto" = t ] && [ -f .gtmworks-auto-due ]; then
