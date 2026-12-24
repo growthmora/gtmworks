@@ -401,7 +401,11 @@ own 40 MiB cap stays under the install's gateway (51m) and middleware limits (`l
 ## 14. What the board first asked for in #4908
 
 Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/kanban.py`, `hermes_cli/kanban_db_boards.py`,
-`hermes_cli/kanban_db_dispatch.py`, `hermes_cli/kanban_transfer.py`, `hermes_cli/kanban_diagnostics.py`), unmodified:
+`hermes_cli/kanban_db_dispatch.py`, `hermes_cli/kanban_transfer.py`, `hermes_cli/kanban_diagnostics.py`), unmodified.
+Read again on `v1.1.0` (2026-12-24): every route and field below is as it was, and making, editing, archiving, exporting and importing a
+board, a Task with a model and a thinking level, and a comment were run with `lib/engine/board.mjs` against that image. Two things moved,
+and neither changes what gtmworks shows: a Task made with the Engine's key has the server's account as `created_by`, no longer `dashboard`, and a board's
+Project can name the Agent it belongs to (`project_profile`).
 
 | Route or field | What it does |
 | --- | --- |
