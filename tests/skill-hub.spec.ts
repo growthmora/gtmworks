@@ -49,7 +49,9 @@ const hubRows=async()=>(await laneRowsAsync(`select action,details->>'skill' as 
 test('an Administrator reads a hub Skill before installing it for every Agent, takes its update and removes it, each logged', async ({page}) => {
  await mkdir('test-results/screenshots',{recursive:true});
  await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await page.goto('/c/rs-learning/skills?add=1');
+ // The Skills page is seen first, so the browser holds it as it was before the install.
+ await page.goto('/c/rs-learning/skills');
+ await page.getByRole('link',{name:'Add a skill'}).click();
  const hub=page.locator('#skill-hub');
  await expect(hub.getByRole('heading',{name:'Skills hub'})).toBeVisible();
  await expect(page.locator('#skill-hub-installed-none')).toHaveText('No skill from the hub is installed.');
@@ -82,6 +84,10 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
  await expect(every.getByRole('listitem')).toContainText('one-three-one-rule');
  await expect(every.getByRole('listitem')).not.toContainText('An update is available.');
  expect(await leadSkills()).toContain('one-three-one-rule');
+ // Back on the Skills page, reached without a reload, it is among them.
+ await page.getByRole('link',{name:'Back to skills'}).click();
+ await page.getByRole('searchbox').fill('one-three-one');
+ await expect(page.locator('.sk-list').getByText('One three one rule',{exact:true})).toBeVisible();
 
  // The hub's newer version shows as an update; taking it changes the Skill the Engine holds.
  fake.settings.hubCatalogue.get(ID)!.version=2; fake.settings.hubCatalogue.get(ID)!.text=text('Version two.');

@@ -137,7 +137,7 @@ function installDirectory(t) {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-setup-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','lib','supabase/migrations','state']) mkdirSync(join(directory,folder),{recursive:true});
- for(const file of ['install.sh','install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ for(const file of ['install.sh','install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
  mkdirSync(join(directory,'lib'),{recursive:true}); copyFileSync('lib/repository.json',join(directory,'lib/repository.json'));
  writeFileSync(join(directory,'bin/docker'),dockerShim,{mode:0o755});

@@ -26,7 +26,7 @@ const ask=async input=>{
 };
 // The gateway as the pinned Engine names itself on identify, before and after its active-work answer.
 const gateway={kind:'hermes-gateway',pid:202,start_time:29429,hermes_home:'/opt/data'};
-const live=(work,{before=gateway,after=gateway,home='/opt/data'}={})=>JSON.stringify({home,before,work,after});
+const live=(work,{before=gateway,after=gateway,home='/opt/data',...more}={})=>JSON.stringify({home,before,work,after,...more});
 
 test('without a live answer (an updater from before #3096), engines-busy reads each Engine\'s saved count as before', async t => {
  const seen=[];
@@ -119,4 +119,18 @@ test('a kind named constructor or __proto__ still counts, so an Engine with work
  const reply=live({pid:202,active_agents:0,kinds:{constructor:2,['__proto__']:1}});
  const out=await ask(`127.0.0.1\tkey\t${zero.address().port}\t${reply}\n`);
  assert.equal(out,'Engine 127.0.0.1: 3 Agents working (1 __proto__, 2 constructor, on its live check)\nNote: Engine 127.0.0.1\'s saved count says none, though its live check finds work\n');
+});
+
+// #4492: a private Conversation's Turn runs in the Engine's other process, which the gateway's own report does not see
+// (docs/engine-probes/agents-update.md): the management listener's idle proof answers for it.
+test('a private Conversation at work holds the update though the gateway runs nothing, and one that cannot be asked about is no proof of idle', async t => {
+ const seen=[];
+ const zero=await answer(t,seen,{gateway_busy:false,active_agents:0},'127.0.0.1');
+ const says=async(work,management)=>ask(`127.0.0.1\tkey\t${zero.address().port}\t${live({pid:202,...work},{management})}\n`);
+ const none={active_agents:0,kinds:{}};
+ assert.equal(await says(none,{idle:true}),'');
+ assert.equal(await says(none,{idle:false}),'Engine 127.0.0.1: 1 Agent working (1 conversation, on its live check)\n','the gateway\'s saved count is no signal that disagrees');
+ assert.equal(await says({active_agents:1,kinds:{chat:1}},{idle:false}),
+  'Engine 127.0.0.1: 2 Agents working (1 chat, 1 conversation, on its live check)\nNote: Engine 127.0.0.1\'s saved count says none, though its live check finds work\n');
+ for(const unknown of [null,{idle:null},{}]) assert.equal(await says(none,unknown),'Unverified: Engine 127.0.0.1: its private Conversations could not be asked about, and its saved count alone is no proof it is idle\n');
 });

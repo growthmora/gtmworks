@@ -6516,7 +6516,11 @@ CREATE FUNCTION public.install_update() RETURNS json
     'attempt',coalesce(u.attempt,0),'generation',coalesce(u.generation,0),
     'stage',case when u.stage is not null then json_build_object('name',u.stage,'done',u.stage_done,'total',u.stage_total,'unit',u.stage_unit,'at',u.stage_at) end,
     'recovery',u.recovery,'reason',u.reason,
-    'backup',case when u.backup_failed_at is not null then json_build_object('failedAt',u.backup_failed_at,'lastGoodAt',u.backup_good_at) end)
+    'backup',case when u.backup_failed_at is not null then json_build_object('failedAt',u.backup_failed_at,'lastGoodAt',u.backup_good_at) end,
+    'agents',(select json_agg(json_build_object('company',c.name,'why',w.one->>'why') order by c.name,c.id)
+     from jsonb_array_elements(u.agents_waiting) w(one)
+     join public.company_engines e on e.address='http://'||(w.one->>'engine')||':8642'
+     join public.companies c on c.engine_id=e.id))
    from (select 1) one left join public.install_updates u on u.singleton)
  end;
 $$;
@@ -16465,6 +16469,8 @@ CREATE TABLE public.install_updates (
     generation integer DEFAULT 0 NOT NULL,
     backup_failed_at timestamp with time zone,
     backup_good_at timestamp with time zone,
+    agents_waiting jsonb,
+    CONSTRAINT install_updates_agents_waiting_check CHECK (((agents_waiting IS NULL) OR (jsonb_typeof(agents_waiting) = 'array'::text))),
     CONSTRAINT install_updates_attempt_check CHECK ((attempt >= 0)),
     CONSTRAINT install_updates_generation_check CHECK ((generation >= 0)),
     CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text, 'unfinished'::text]))),
