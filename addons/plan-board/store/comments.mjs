@@ -51,6 +51,8 @@ const notInHistory=Object.freeze(['comment.added','comment.edited','comment.dele
 /** A card's comments as its history reads them, newest first (#1376). @param {Connection} db @param {string} card */
 export const commentsOn=async(db,card)=>(await db.query(`select ${commentColumns} from plan_board.comments c where c.card_id=$1
  order by c.made_at desc,coalesce(c.copied_order,0) desc,c.id desc`,[card])).map(commentOf);
+/** The most of a card's other activity its history gives at once. */
+const entriesPage=200;
 /** The most comments a card's history gives at once (#1718), as many as a page of a board's activity. */
 export const commentsPage=50;
 /**
@@ -257,24 +259,27 @@ export const commentsStore=({inCompany})=>({
    * A Plan card's history (spec #1365 story 51), for whoever reads its board: its comments, newest first, at most
    * `commentsPage` of them with the cursor of the older ones (#1718), each with its author, its mentions and its
    * reactions; and its other activity on this board (what it did on a board it was moved from stays that board's, which
-   * its reader may not read), newest first, the last 200 entries, which the page interleaves with the comments when Show
-   * details is on. A page of older comments is those alone: the Runs and the activity come with the first. Who watches the
+   * its reader may not read), newest first, at most `entriesPage` of them with the id the older ones are read before, which
+   * the page interleaves with the comments when Show details is on. A page of older comments (`before`) or of older activity
+   * (`entries`) is those alone: the Runs come with the first. Who watches the
    * card is no one's history but their own.
-   * @param {Asker} by @param {string} cardId @param {{before?:{at:string,order:number,id:string}}} [page]
+   * @param {Asker} by @param {string} cardId @param {{before?:{at:string,order:number,id:string},entries?:number}} [page]
    */
-  history:(by,cardId,{before}={})=>inCompany(by,async db=>{
+  history:(by,cardId,{before,entries}={})=>inCompany(by,async db=>{
    const [card]=await db.query('select id,board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();
    const board=await readBoard(db,by,card.board);
-   const {comments,cursor}=await commentsPageOn(db,card.id,{before});
-   // A page of older comments is read while the person scrolls to one: the Runs and the activity are the first page's.
-   if(before) return {card:card.id,comments,cursor,runs:[],activity:[]};
-   const runs=by.role===guest?[]:await runsOn(db,card.id);
+   const older=Boolean(before||entries);
+   const {comments,cursor}=older&&!before?{comments:[],cursor:null}:await commentsPageOn(db,card.id,{before});
+   // A page of older comments is read while the person scrolls to one: the Runs and the newest activity are the first page's.
+   if(older&&!entries) return {card:card.id,comments,cursor,runs:[],activity:[],entriesBefore:null};
+   const runs=older||by.role===guest?[]:await runsOn(db,card.id);
    // Each with the name of the person it is about, who may be on the board no more, or never was (#4452).
    const activity=await db.query(`select ${entryColumns},${entryNames} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 and a.kind<>all($3::text[])
-    order by a.id desc limit 200`,[card.id,card.board,notInHistory]);
+    and ($4::bigint is null or a.id<$4) order by a.id desc limit $5`,[card.id,card.board,notInHistory,entries??null,entriesPage+1]);
+   const entriesBefore=activity.length>entriesPage?activity[entriesPage-1].id:null;
    // A vote names its voter as Hide votes lets the reader see it (#3074).
-   return {card:card.id,comments,cursor,runs,activity:activity.map(entry=>voterShown({...entry,at:new Date(entry.at).toISOString()},board.settings,by.person))};
+   return {card:card.id,comments,cursor,runs,entriesBefore,activity:activity.slice(0,entriesPage).map(entry=>voterShown({...entry,at:new Date(entry.at).toISOString()},board.settings,by.person))};
   },{snapshot:true}),
   /**
    * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board;

@@ -336,6 +336,7 @@ test('the three schedules Settings writes are read back, in the person\'s words 
  assert.equal(whenOf(en,'en-US','2026-11-22T07:00:00Z','Africa/Cairo',now),'Tomorrow 9:00 AM');
  assert.equal(whenOf(en,'en-US','2026-11-21T14:00:00Z','Africa/Cairo',now),'Today 4:00 PM');
  assert.equal(whenOf(en,'en-US','2026-11-24T07:00:00Z','Africa/Cairo',now),'Tuesday 9:00 AM');
+ assert.equal(whenOf(en,'en-US','2025-12-31T07:00:00Z','Africa/Cairo',now),'Wed, Dec 31, 2025 9:00 AM','a run of last year is not read as one of this year');
 });
 
 test('an Agent still on the Company\'s shared profile reaches no Routine: the main Agent\'s jobs are never read or changed as its own', async () => {
@@ -517,10 +518,34 @@ test('a Routine\'s earlier runs list their time, duration, outcome and result, a
   const shown=await readAgentRuns(db,{company,agent:ads,routine:routine.id});
   assert.equal(shown.state,'found'); assert.equal(shown.runs.length,5);
   const asked=fake.settings.managementRequests.length;
-  assert.deepEqual(await readAgentRuns(session({agents:[rows[1]]}).db,{company,agent:ads,routine:routine.id}),{state:'missing',runs:null});
+  assert.deepEqual(await readAgentRuns(session({agents:[rows[1]]}).db,{company,agent:ads,routine:routine.id}),{state:'missing',runs:null,next:null});
   assert.equal(fake.settings.managementRequests.length,asked,'nothing is asked of the Engine for an Agent hidden from the reader');
   assert.equal((await readAgentRuns(db,{company,agent:ads,routine:'../x'})).state,'invalid');
   assert.equal((await readAgentRuns(db,{company,agent:'nope',routine:routine.id})).state,'invalid');
+ } finally { await fake.close(); }
+});
+
+// An hourly Routine's run of last month is past the newest ten: the history reads on from the last one listed, to its end.
+test('a Routine\'s runs are read past the newest ten to the first there is, and an earlier plugin says it cannot', async () => {
+ const fake=await twoAgents();
+ try {
+  const {db}=session({agents:rows});
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Hourly check',prompt:'Check',schedule:'0 * * * *'});
+  const now=Math.floor(Date.now()/1000);
+  for(let n=0;n<33;n++) fake.settings.sessions.set(`cron_${routine.id}_${n}`,{profile:adsProfile,source:'cron',messages:[],started_at:now-n*3600,ended_at:now-n*3600+30,endedAs:n===21?'failed':'completed'});
+  const pages=[]; let before=null;
+  do {
+   const read=await readAgentRuns(db,{company,agent:ads,routine:routine.id,before});
+   assert.equal(read.state,'found'); pages.push(read.runs); before=read.next;
+  } while(before!==null&&pages.length<9);
+  assert.deepEqual(pages.map(page=>page.length),[10,20,3]);
+  assert.deepEqual(pages.flat().map(run=>run.session),Array.from({length:33},(_,n)=>`cron_${routine.id}_${n}`));
+  assert.deepEqual(pages.flat().map(run=>run.outcome).lastIndexOf('failed'),21,'the one run that failed is told as such');
+  // A plugin from before this one answers the newest runs whatever is asked: never told as older ones.
+  fake.settings.runsEarlier=true;
+  const first=await readAgentRuns(db,{company,agent:ads,routine:routine.id});
+  assert.deepEqual([first.runs.length,first.next],[10,now-9*3600]);
+  assert.equal((await readAgentRuns(db,{company,agent:ads,routine:routine.id,before:first.next})).state,'older');
  } finally { await fake.close(); }
 });
 

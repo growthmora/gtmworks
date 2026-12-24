@@ -61,7 +61,8 @@ function seed(info: TestInfo, { worker, again = false }: { worker: boolean, agai
 }
 
 // A file's beforeAll calls this before it prepares its data. `again` restores even in the worker that already did: a
-// test that inserts its own rows and runs again in the same file.
+// test that inserts its own rows and runs again in the same file, or the beforeAll of a parallel file, which Playwright
+// runs once for each group of its tests a worker takes (#3771).
 export function freshSeed(info: TestInfo, again = false) { seed(info, { worker: true, again }); }
 
 export const test = base.extend<{ seededFile: void }, { laneDb: void }>({

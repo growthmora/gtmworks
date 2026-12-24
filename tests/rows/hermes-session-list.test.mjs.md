@@ -3,6 +3,7 @@ promise: A profile's sessions listed on the fake Engine server (#881): one read 
 promise; a deleted profile lists missing (its sessions went with it)
 promise, a busy Engine unreachable and a wrong key refused; a session is renamed and archived on the Engine with that field alone sent, and a title another session holds, or an empty one, is refused.
 promise, the newest sessions of a profile come in one answer, then as unchanged until something is written to it, and page by page from a plugin without the route (#4302).
+promise: A session is read by its id with its title and archived mark however many are newer, and the Bot Chat comes with every list.
 runtime: 0.2 s
 also guarded by: conversation-list.spec.ts (the same list in the sidebar and All conversations)
 decision: new (#881)

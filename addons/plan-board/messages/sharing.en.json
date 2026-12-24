@@ -3,6 +3,7 @@
   "nameOrEmail": "Name or email address",
   "invite": "Share",
   "noOneFound": "No one in this Company matches that.",
+  "foundFirst": "The first of many. Type more of the name to find the others.",
   "joinRequests": "Join requests",
   "noJoinRequests": "No one has asked to join.",
   "approve": "Approve",

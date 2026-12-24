@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { keepConversationRows } from '../lib/conversation-drift.mjs';
+import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 import { upkeepSchedule } from '../lib/upkeep-schedule.mjs';
 
 // #881 (spec #864): a Conversation is its Engine session, and gtmworks keeps only its row. A row whose session is gone
@@ -32,8 +33,8 @@ test('a row whose session is gone from the Engine is forgotten; one still there,
   const db=database([{company_id:rs,profile:null,sessions:['agent-gone']},{company_id:rs,profile,sessions:['kept','shelved','gone']}]);
   assert.deepEqual(await keepConversationRows(db,fresh()),{forgotten:2});
   assert.deepEqual(db.forgotten,[{c:rs,sessions:['agent-gone']},{c:rs,sessions:['gone']}]);
-  const asked=fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/sessions'));
-  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`),[`GET /api/sessions?profile=${profile}&order=recent&archived=include&limit=100&offset=0`,`GET /api/sessions/gone?profile=${profile}`],'the list is read, and the one session it did not show is asked for on its own: nothing is written');
+  const asked=fake.settings.managementRequests.filter(request=>/^\/api\/(?:sessions|plugins\/gtmworks\/session)/.test(String(request.path)));
+  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`),['POST /api/plugins/gtmworks/sessions-named',`GET /api/sessions/gone?profile=${profile}`],'the rows\' sessions are asked for by their ids, and the one not held once more on its own: nothing is written');
  } finally { await fake.close(); }
 });
 
@@ -49,6 +50,20 @@ test('a session the paged list missed while the Engine still holds it is asked f
   const asked=fake.settings.managementRequests.filter(request=>/^\/api\/sessions\/(moved|gone)\?/.test(String(request.path))).map(request=>String(request.path).split('?')[0]).sort();
   assert.deepEqual(asked,['/api/sessions/gone','/api/sessions/moved'],'each session the list did not show is read on its own');
  } finally { await fake.close(); }
+});
+
+// A profile of more than 5,000 sessions was never read to its end: its rows were never checked, and an Engine that answered
+// well was left alone as one that does not.
+test('an Engine whose plugin cannot be asked by id forgets nothing and is not taken for one that does not answer',async()=>{
+ const fake=await engineServing(rs);
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /sessions-named']}; forgetOlderPlugins();
+  const db=database([{company_id:rs,profile,sessions:['gone']}]);
+  const options=fresh();
+  assert.deepEqual(await keepConversationRows(db,options),{forgotten:0});
+  assert.equal(options.health.ready(fake.address),true);
+ } finally { forgetOlderPlugins(); await fake.close(); }
 });
 
 test('an Agent deleted on the Engine has every row of its forgotten, once every five minutes',async()=>{

@@ -166,8 +166,7 @@ const checkProfile=async(engine,profile)=>{
  // profile. A key or provider they may still lack is another ticket of #1126; being offered is this release's.
  for(const name of ['x_search','video','video_gen']) assert.ok(enabled.includes(name),`${profile} offers ${name}`);
  // The main Agent's profile also offers its plugin's tool (#884). Any other profile the plugin is loaded on offers its
- // toolset for the Plan card tools of a mention (#1384) and a board member's tools (#3421) alone, none of the main
- // Agent's own.
+ // toolset for the tools every Agent gets alone (everyAgentTools, #4728), none of the main Agent's own.
  const ownSet=toolsets.data.find(toolset=>toolset.enabled&&toolset.name===mainAgentToolset);
  if(ownSet&&!isMainAgentProfile(profile)&&Array.isArray(ownSet.tools))
   assert.deepEqual(ownSet.tools.filter(tool=>!everyAgentTools.includes(tool)),[],`${profile} is offered no tool of the main Agent's own`);
