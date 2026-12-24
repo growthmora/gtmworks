@@ -265,7 +265,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   <HeadTools>
   <div className="board-tools">
    <span className="bt-lead">
-    <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)}/>
+    <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)} onSwitch={()=>{ if(open) closeCard(); }}/>
     <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={t('boardDocs')}><ShellIcon name="help"/></a>
    </span>
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/><span className="bt-summary__t">{t('boardReadOnly')}</span></span>}
