@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { generateLinkSecret, inviteLink, linkSecretHash, linkSecretShape } from '../lib/company-link.mjs';
+import { attemptSecret, generateLinkSecret, inviteLink, linkAlreadyMade, linkSecretHash, linkSecretShape } from '../lib/company-link.mjs';
 import { generateOwnerSecret, ownerSecretHash } from '../lib/owner-link.mjs';
 import { inviteLinkInput } from '../lib/first-run-input.mjs';
 import { inviteRoleKeys } from '../lib/member-roles.mjs';
@@ -121,7 +121,7 @@ test('the Invite link action takes no email or note and ignores them when a requ
   '@/lib/supabase':{supabase:async()=>db},
   '@/lib/route-permissions.mjs':{actionAllowed:async()=>true},
   '@/lib/app-origin.mjs':{appUrl:path=>new URL(path,'https://app.example.test')},
-  '@/lib/company-link.mjs':{generateLinkSecret,inviteLink,linkSecretHash},
+  '@/lib/company-link.mjs':{attemptSecret,inviteLink,linkAlreadyMade,linkSecretHash},
   '@/lib/member-roles.mjs':{inviteRoleKeys},
   '@/lib/uuid.mjs':{isUuid},
   '@/lib/invite-link-cancel':{cancelAnswer:()=>null},
@@ -148,4 +148,19 @@ test('a former Member recovers their own account through the link made for them,
  assert.ok(recoverClaim>0&&recoverClaim<recoverPassword,'claim the link, then set the recovered account\'s password');
  assert.doesNotMatch(route,/deleteUser\(recover/);
  assert.match(route,/if\(claimFailure\?\.code==='55000'\) return refused\(\)/);
+});
+
+test('a link sent for again by the same attempt is the same secret; other details, another attempt or no attempt is another',()=>{
+ const attempt='95000000-0000-4000-8000-000000000001', details=['company','Nour','viewer',[]], key='k'.repeat(40);
+ const first=attemptSecret(attempt,details,key);
+ assert.match(first,linkSecretShape);
+ assert.equal(attemptSecret(attempt,details,key),first);
+ for(const other of [attemptSecret(attempt,['company','Nour','manager',[]],key),attemptSecret('95000000-0000-4000-8000-000000000002',details,key),attemptSecret(attempt,details,'other'),attemptSecret('guess',details,key),attemptSecret(undefined,details,key)]) {
+  assert.match(other,linkSecretShape); assert.notEqual(other,first);
+ }
+ // Without an attempt the browser could name, each secret is new.
+ assert.notEqual(attemptSecret(undefined,details,key),attemptSecret(undefined,details,key));
+ assert.equal(linkAlreadyMade({code:'23505',message:'duplicate key value violates unique constraint "company_links_secret_hash_key"'}),true);
+ assert.equal(linkAlreadyMade({code:'23505',message:'alreadyMember'}),false);
+ assert.equal(linkAlreadyMade(null),false);
 });
