@@ -40,8 +40,9 @@
 /* Text for assistive technology only. */
 /* A page's loading frame (app/frame.tsx PageFrame, #771): while it shows, the page it replaces stays mounted out of sight.
    Its own attribute, never `aria-busy`: a rule from that to "any child" makes the browser style again all that is inside
-   every element whose `aria-busy` changes, as the sidebar's chats do twice at each poll (#4247). */
-.gw .app-content[data-opening] > :not(.page-loading) { display: none; }
+   every element whose `aria-busy` changes, as the sidebar's chats do twice at each poll (#4247). Nor `data-opening`, which
+   is the document's own (components/face-life): each press then styled the whole page again (#4510). */
+.gw .app-content[data-page-opening] > :not(.page-loading) { display: none; }
 /* The loading frame itself never fades: the page that takes its place does (lib/page-fade). */
 .gw .app-content.view-enter > .page-loading { animation: none; }
 .gw .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
