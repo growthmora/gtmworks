@@ -329,7 +329,12 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 new_stage() { stage=$(mktemp -d "$dir/.gtmworks-download.XXXXXX"); }
 
-fetch() { curl -fsSL --retry 3 -o "$2" "$1" || fail "Could not download $1. Check this machine's internet access, then run this again."; }
+fetch() {
+  curl -fsSL --retry 3 -o "$2" "$1" && return
+  # 22 is an answer that refuses: the internet is there, and the one thing a person can have wrong is the version.
+  [ $? -ne 22 ] || fail "Could not download $1: the server refused it, as the line above says. A 404 is a version that does not exist; the ones that do are at https://github.com/$repository/releases"
+  fail "Could not download $1. Check this machine's internet access, then run this again."
+}
 tag_names() { printf '%s\n' "$1" | tr ',' '\n' | grep '"tag_name"[[:space:]]*:' || true; }
 # The tag names of the releases GitHub does not mark as a prerelease: the rule of --exclude-pre-releases in the release
 # workflow that moves stable and latest, so a vX.Y.Z release marked prerelease is never installed or updated to. A

@@ -67,3 +67,13 @@ def _init_through_exit(self, *args, **kwargs):
 
 
 http.client.HTTPConnection.__init__ = _init_through_exit
+
+# An Agent's own code starts in the Agent's folder and ends when nobody waits for it (agent_code.py). Nothing of it may keep
+# a Python from starting.
+try:
+    import os
+    if os.getcwd().startswith('/tmp/hermes_'):
+        import agent_code
+        agent_code.begin()
+except Exception:
+    pass

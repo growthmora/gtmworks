@@ -177,10 +177,10 @@ Engine counts as healthy only while both its Run API and its management listener
 answer.
 
 **The work sandbox image ([ADR 0059](adr/0059-the-work-sandbox-image.md)).** Every Company's work sandbox runs it: one image,
-built on the Engine's own sandbox image with ffmpeg, Chromium, Node, Python and the
+built on the Engine's own sandbox image with ffmpeg, Chromium, LibreOffice, Node, Python and the
 Arabic fonts added and an ordinary user to work as. A release pins it by tag and digest
 and the install pulls it, so a release install builds nothing; a source checkout builds
-it from `sandbox/Dockerfile`. It takes about **3.26 GB** on disk, with no Open Design since #911 (the install job prints
+it from `sandbox/Dockerfile`. It takes about **3.71 GB** on disk, with no Open Design since #911 (the install job prints
 the measured size on every run). A Company's work folder is a volume, not a copy of the
 image, so the image is fetched once for the whole install.
 

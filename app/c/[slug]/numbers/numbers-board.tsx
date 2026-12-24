@@ -123,7 +123,7 @@ function useRoutineWeek(company:string,asked:number) {
 // since archived, so the week's cleanup takes none of them out. A done Task says its Agent's task is done, not who
 // finished it: a person may have moved it to Done while the Agent stays assigned. The week is seven days whatever
 // period the page shows.
-export function AgentsWeek({company,slug,role,asked=0,logUnread=false,logged}:{company:string,slug:string,role:string,asked?:number,logUnread?:boolean,logged:{id:number,at:string,node:ReactNode}[]}) {
+export function AgentsWeek({company,slug,role,asked=0,logUnread=false,unlisted=0,logged}:{company:string,slug:string,role:string,asked?:number,logUnread?:boolean,unlisted?:number,logged:{id:number,at:string,node:ReactNode}[]}) {
  const {t}=useI18n(); const router=useRouter();
  // A page left open overnight has the night's Routines and log lines in it when it is come back to: the server draws it again,
  // as it does after a Routine run from Settings.
@@ -154,14 +154,16 @@ export function AgentsWeek({company,slug,role,asked=0,logUnread=false,logged}:{c
  const [expandedFor,setExpandedFor]=useState<number|null>(null);
  const expanded=expandedFor===asked;
  const lines=expanded?all:all.slice(0,weekShown);
- const more=all.length-weekShown;
+ // The log's lines of a very busy week past the ones read here (`unlisted`) are counted with the rest, and named with the way
+ // to them once the rest is open.
+ const more=all.length-weekShown+unlisted;
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
   {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
   {routinesUnread&&<p className="wait-empty" role="status" data-routines-unread=""><span>{t('numbersRoutinesUnread')}</span></p>}
   {routines?.older&&<p className="wait-empty"><AgentsOlder company={company} onUpdated={()=>router.refresh()}/></p>}
   {logUnread&&<p className="wait-empty" role="status"><span>{t('numbersLogUnread')}</span></p>}
   {lines.length?<><ul className="feed">{lines.map(line=><li key={line.key}>{line.node}</li>)}</ul>
-   {all.length>weekShown&&<p className="feed__more">{expanded?<button type="button" className="link-btn" onClick={()=>setExpandedFor(null)}>{t('numbersWeekShowFewer')}</button>:<><span>{t('numbersWeekMore',more)}</span><button type="button" className="link-btn" onClick={()=>setExpandedFor(asked)}>{t('numbersWeekShowRest')}</button></>}</p>}</>
+   {all.length>weekShown&&<p className="feed__more">{expanded?<>{unlisted>0&&<span><Link href={`/c/${slug}/log?period=7`}>{t(...counted('numbersWeekInLog',unlisted))}</Link></span>}<button type="button" className="link-btn" onClick={()=>setExpandedFor(null)}>{t('numbersWeekShowFewer')}</button></>:<><span>{t('numbersWeekMore',more)}</span><button type="button" className="link-btn" onClick={()=>setExpandedFor(asked)}>{t('numbersWeekShowRest')}</button></>}</p>}</>
    :(!every.cards&&every.state==='failed')||routinesUnread||routines?.older||logUnread?null:(!every.cards&&every.state==='reading')||routines===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
    :<div className="wait-empty"><span>{t('numbersAgentsNone')}</span></div>}
  </section>;
