@@ -6,16 +6,16 @@ Everything here was measured on one machine with test data: one Company of 18 Ag
 
 ## Where it stands
 
-On the live install, Hermes read the pages two to seven times faster than on 23 December (Numbers 8.1 → 1.2 s, Apps 4.8 → 1.0, Settings › About 6.0 → 0.8, Models 7.0 → 2.7, the long chat 3.3 → 1.2). That was before the last five changes: the first opening after an update, the Models screen's image row, the board reads, what each press restyles, and the sidebar's question to the Engine.
+On the live install, Hermes read most pages two to seven times faster than on 23 December (Numbers 8.1 → 1.2 s, Apps 4.8 → 1.0, Settings › About 6.0 → 0.8, Models 7.0 → 2.7, the long chat 3.3 → 1.2). Team chat gained less (1.8 and 3.4 → 1.6). That was before the last five changes: the first opening after an update, the Models screen's image row, the board reads, what each press restyles, and the sidebar's question to the Engine.
 
 | Aim | Met? |
 |---|---|
 | A press shows content within 100 ms, complete within 1 s | Nearly. First content 26 to 165 ms for most pages, 200 to 360 for Apps and a chat opened for the first time. Complete within 1 s, except a chat the first time (1.3 s, with the details panel that was added meanwhile) |
 | No screen that was open before shows a placeholder again | Yes for the pages and Settings parts measured |
 | A fresh page settled within 1.5 s | 8 of 11 here. Not Team chat (1.2 and 1.7 s in two readings), the long chat (1.4 and 2.0) or Models (2.2 and 2.5) |
-| Half the requests, none twice | Half or fewer to the API on 7 of 11 pages; the two chats, Numbers and Models a third fewer. The Inbox still asks for one read twice on a press |
+| Half the requests, none twice | To the API, half or fewer on 9 of 11 pages; Team chat and Models a third fewer. All requests together fell less, as most are pictures and scripts. A press to the Inbox or to Models still asks for one read twice |
 | A message reaches the Engine in under 300 ms (p50), 1 s (p95) | Yes here: 69 to 235 ms median by case with everything slowed, 315 at worst. It needs reading on the live install |
-| No Settings section blocks the browser over 200 ms | Yes: 58 ms or less here; up to 0.7 s on a phone slowed four times |
+| No Settings section blocks the browser over 200 ms | Yes: 54 ms or less here; up to 0.7 s on a phone slowed four times |
 
 ## Before and after
 
@@ -127,7 +127,7 @@ Milliseconds unless said otherwise. "Processor" is work done, not time waited: o
 
 ## Two faults on the way
 
-- **#4718 brought a regression, which is mine.** On a cold visit to Models the row "Images are made with" could say "Reading…" for over a second after the rest was drawn, because it was asked last. The suite that runs after the merge caught it (#4749), and another session's #4764 fixes it by asking for it beside the others. The models still do not wait for it.
+- **#4718 brought a regression, which is mine.** On a cold visit to Models the row "Images are made with" could say "Reading…" for over a second after the rest was drawn, because it was asked last. The suite that runs after the merge caught it (#4749), and another session's #4764, merged, fixes it by asking for it beside the others. The models still do not wait for it.
 - **Presses slowed down during this work, and I found it only in the last reading.** Two style rules made each press restyle the whole page. One came with #4578; the other is in the Kanban board's stylesheet. #4770 removes both, and a test now refuses such a rule.
 
 ## What Hermes asked about
