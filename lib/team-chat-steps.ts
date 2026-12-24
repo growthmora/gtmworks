@@ -30,7 +30,7 @@ export function callsBefore(rows:SessionMessage[],at:number):SessionMessage[] {
 
 /** The Steps drawn above the reply, or a stopped Turn's closing row, at `at` of `rows`: none for any other row, or when no call
  * led to it. A question's call is its card, never a Step (#2834). What a call made (a Routine, a Task, a sign-in, an Agent) and
- * the profile it names are left out, but for the Apps a box asked to connect (#4561), which name no profile: the Team chat does not read them as its reader may see them. `seconds` is null when the
+ * the profile it names are left out, but for the Apps a box asked to connect (#4561) and the Skills one offered (#4563), which name no profile: the Team chat does not read them as its reader may see them. `seconds` is null when the
  * Turn's start is on no row read. `details`: each Step carries what it opens to, for the read of one Step alone. */
 export function replySteps(rows:SessionMessage[],at:number,{details=false}:{details?:boolean}={}):{steps?:{list:Step[],seconds:number|null}} {
  if(!isReply(rows[at])) return {};
@@ -39,7 +39,7 @@ export function replySteps(rows:SessionMessage[],at:number,{details=false}:{deta
  // The rows after `from` hold no start of a Turn, so they are read under one that stands for it, at its moment.
  const began={role:'user',content:'',timestamp:rows[Math.max(from,0)].timestamp} as SessionMessage;
  const read=stepsBetween([began,...rows.slice(from+1,at+1)],0,at-from,{details});
- const list=(read?.list??[]).filter(step=>step.tool!==questionTool).map(({tool,preview,state,label,error,detail,apps}):Step=>
-  ({tool,preview,state,...(label?{label}:{}),...(error?{error}:{}),...(detail?{detail}:{}),...(apps?{apps}:{})}));
+ const list=(read?.list??[]).filter(step=>step.tool!==questionTool).map(({tool,preview,state,label,error,detail,apps,skills}):Step=>
+  ({tool,preview,state,...(label?{label}:{}),...(error?{error}:{}),...(detail?{detail}:{}),...(apps?{apps}:{}),...(skills?{skills}:{})}));
  return list.length?{steps:{list,seconds:from<0?null:read!.seconds}}:{};
 }

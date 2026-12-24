@@ -576,8 +576,8 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   const card=ask?liveAskingOf('',ask,[]):null;
   // A question already answered here is told taken, with who answered; one this process never held, or no longer waits, gone.
   if(!ask) { const answered=target.engine.teamChat.answered(agent,prompt); return answered?{state:'taken',name:answered.name}:{state:'gone'}; }
-  // "Not now" on the box that connects an App (#4561): whoever may write in the chat may let the Turn go on without it.
-  if(ask.kind==='apps') {
+  // "Not now" on a box for a person's press (#4561, #4563): whoever may write in the chat may let the Turn go on without it.
+  if(ask.kind==='box') {
    if(!('skip' in given)) return {state:'invalid'};
    const left=await target.engine.teamChat.answer(agent,{prompt,leave:true,by:async()=>null});
    return left.state==='answered'?{state:'answered',name:null}:left;

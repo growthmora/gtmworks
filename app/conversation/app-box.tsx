@@ -19,7 +19,7 @@ import en from '@/lib/messages/app-box.en.json';
 // (gtmworks-plugin/app_box.py); a box pressed later sends one short message, so the Agent carries on then too.
 //
 // `RequestBox` is what any request for a person's press is drawn with: what is asked for, who may press it, its waiting, done
-// and refused states. `AppBox` is what an App adds to it.
+// and refused states. `AppBox` is what an App adds to it, and skill-box.tsx what a Skill does (#4563).
 
 const say=(key:string,...values:unknown[])=>(en as Record<string,string>)[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 
@@ -27,9 +27,9 @@ const say=(key:string,...values:unknown[])=>(en as Record<string,string>)[key].r
 export const ChatSay=createContext<((text:string)=>void)|null>(null);
 
 // Who may press a box in this Company, read when the first box that waits is shown and kept for the page's life.
-type Pressers={may:boolean,who:string[]};
+export type Pressers={may:boolean,who:string[]};
 const pressers=new Map<string,Promise<Pressers|null>>();
-function usePressers(company:string,person:string) {
+export function usePressers(company:string,person:string) {
  const [read,setRead]=useState<Pressers|null>(null);
  useEffect(()=>{
   let gone=false,again:ReturnType<typeof setTimeout>|undefined; const key=`${company}:${person}`;
@@ -45,27 +45,30 @@ function usePressers(company:string,person:string) {
  return read;
 }
 
-function RequestBox({tile,title,use,done,pressers:read=null,children,left,error,named:kind}:{tile:ReactNode,title:ReactNode,use?:string,done:boolean,pressers?:Pressers|null,children?:ReactNode,left?:{label:string,run:()=>void,busy:boolean},error?:ReactNode,named:string}) {
- const id=useId();
- return <section className="reply-card app-box card-in" aria-labelledby={id} data-box={kind} data-state={done?'done':'waiting'}>
-  <div className="app-box__head">{tile}<div className="card__titles"><h4 className="card__title" id={id}>{title}</h4>{!done&&use&&<p className="card__sub">{use}</p>}</div>
-   {done&&<span className="app-box__done" role="status"><ShellIcon name="check"/>{say('connected')}</span>}</div>
-  {!done&&read&&<>
-   {read.may?children:<p className="app-box__line">{named(say,'who',new Intl.ListFormat('en',{type:'disjunction'}).format(read.who))}</p>}
+/** `words`: what the one kind of request says of itself, done and of who may press it. `facts`: what every reader is told of it
+ * before the press. `closed`: nothing is left to press, and why. */
+export function RequestBox({tile,title,use,done,closed,facts,words,pressers:read=null,children,left,error,named:kind}:{tile:ReactNode,title:ReactNode,use?:ReactNode,done:boolean,closed?:string,facts?:ReactNode,words:{done:string,who:(names:string)=>ReactNode},pressers?:Pressers|null,children?:ReactNode,left?:{label:string,run:()=>void,busy:boolean},error?:ReactNode,named:string}) {
+ const id=useId(); const sub=closed??use;
+ return <section className="reply-card app-box card-in" aria-labelledby={id} data-box={kind} data-state={done?'done':closed?'closed':'waiting'}>
+  <div className="app-box__head">{tile}<div className="card__titles"><h4 className="card__title" id={id}>{title}</h4>{!done&&sub&&<p className="card__sub">{sub}</p>}</div>
+   {done&&<span className="app-box__done" role="status"><ShellIcon name="check"/>{words.done}</span>}</div>
+  {!done&&!closed&&facts}
+  {!done&&!closed&&read&&<>
+   {read.may?children:<p className="app-box__line">{words.who(new Intl.ListFormat('en',{type:'disjunction'}).format(read.who))}</p>}
    {error&&<p className="app-box__error" role="alert">{error}</p>}
   </>}
-  {!done&&left&&!read?.may&&<div className="card__actions"><button type="button" className="btn btn--secondary" aria-disabled={left.busy} onClick={left.run}>{left.label}</button></div>}
+  {!done&&!closed&&left&&!read?.may&&<div className="card__actions"><button type="button" className="btn btn--secondary" aria-disabled={left.busy} onClick={left.run}>{left.label}</button></div>}
  </section>;
 }
 
 // A sign-in belongs to the page, not to the box that started it: a Turn that ends while its person is in the vendor's window
 // draws its box again from the session, and that one goes on showing the same sign-in and its end.
-type Press={at:'connecting'|'connected'|'failed',error?:'connectBlocked'|'connectFailed',why?:string,stop?:()=>void,told?:boolean,read?:boolean};
-const presses=new Map<string,Press>(); const watching=new Set<()=>void>();
-const setPress=(key:string,press:Press|null)=>{ if(press) presses.set(key,press); else presses.delete(key); for(const one of watching) one(); };
+export type Press={at:'connecting'|'connected'|'failed',error?:string,why?:string,stop?:()=>void,told?:boolean,read?:boolean};
+export const presses=new Map<string,Press>(); const watching=new Set<()=>void>();
+export const setPress=(key:string,press:Press|null)=>{ if(press) presses.set(key,press); else presses.delete(key); for(const one of watching) one(); };
 // One that connected is let go once its Agent knows and the list of Apps says so itself: an App taken off later is asked for anew.
-const letGo=(key:string,part:'told'|'read')=>{ const now=presses.get(key); if(now?.at!=='connected') return; const next={...now,[part]:true}; if(next.told&&next.read) setPress(key,null); else presses.set(key,next); };
-const usePress=(key:string)=>useSyncExternalStore(changed=>{ watching.add(changed); return ()=>{ watching.delete(changed); }; },()=>presses.get(key),()=>undefined);
+export const letGo=(key:string,part:'told'|'read')=>{ const now=presses.get(key); if(now?.at!=='connected') return; const next={...now,[part]:true}; if(next.told&&next.read) setPress(key,null); else presses.set(key,next); };
+export const usePress=(key:string)=>useSyncExternalStore(changed=>{ watching.add(changed); return ()=>{ watching.delete(changed); }; },()=>presses.get(key),()=>undefined);
 
 /** One App for one Agent. `waits`: the Turn waits on this box, so its Agent carries on by itself once the App is there.
  * `live`: the Turn that asked is still running. `leave`: "Not now". */
@@ -74,9 +77,9 @@ export function AppBox({connected=false,...box}:Box&{connected?:boolean}) {
  // An App that was connected in the reply is said so from the session, with nothing read.
  return connected?<Frame app={box.app} agent={box.agent.name} done/>:<AppPress {...box}/>;
 }
-function Frame({app,agent,...box}:{app:string,agent:string,mark?:string,name?:string}&Omit<Parameters<typeof RequestBox>[0],'tile'|'title'|'named'>) {
+function Frame({app,agent,...box}:{app:string,agent:string,mark?:string,name?:string}&Omit<Parameters<typeof RequestBox>[0],'tile'|'title'|'named'|'words'>) {
  const entry=appByKey(app); const name=box.name??entry?.name??app;
- return <RequestBox {...box} named={app} tile={<AppTile app={{key:app,mark:box.mark??entry?.mark??name.slice(0,1).toUpperCase()}} size="lg"/>} title={named(say,'for',name,agent)}/>;
+ return <RequestBox {...box} named={app} words={{done:say('connected'),who:names=>named(say,'who',names)}} tile={<AppTile app={{key:app,mark:box.mark??entry?.mark??name.slice(0,1).toUpperCase()}} size="lg"/>} title={named(say,'for',name,agent)}/>;
 }
 function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
  const {t}=useI18n(); const reader=useAppsReader(company); const {person}=reader; const openSheet=useAppsSheet(); const chatSay=useContext(ChatSay);

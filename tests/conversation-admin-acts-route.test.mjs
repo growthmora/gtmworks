@@ -21,7 +21,7 @@ export const turnSettled=async()=>null;
 export const openTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
 export const stoppableTurn=()=>false;
 export const heldSession=()=>null;
-export const leaveApps=async()=>'answered';
+export const leaveBox=async()=>'answered';
 export const armRetry=()=>({turn:'run-retry',at:Date.now()+1000});
 export const askedTurn=({conversation,turn,request})=>globalThis.__act.askedTurn?.({conversation,turn,request})??null;
 export const cancelScheduledRetry=()=>{};
