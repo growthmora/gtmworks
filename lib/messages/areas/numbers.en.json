@@ -141,5 +141,9 @@
   "numbersTilesResetDone": "The tiles are back to the first layout",
   "numbersTilesNotSaved": "Your change may not be saved. Check the tiles, then try again.",
   "numbersTilesOthers": "Someone else changed the tiles too. This is the page now.",
-  "numbersAdAccountsTitle": "This Company’s ad accounts"
+  "numbersAdAccountsTitle": "This Company’s ad accounts",
+  "numbersWeekInLogOne": "One more is in the Activity log",
+  "numbersWeekInLogTwo": "Two more are in the Activity log",
+  "numbersWeekInLogFew": "{0} more are in the Activity log",
+  "numbersWeekInLogMany": "{0} more are in the Activity log"
 }
