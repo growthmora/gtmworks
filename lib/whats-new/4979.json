@@ -1,5 +1,5 @@
 {
  "issue": 4979,
  "date": "2026-12-24",
- "en": { "title": "A Kanban search on a phone goes to the task it found", "body": "The board moves to the first column with a match instead of saying “No tasks match” while the task is out of sight, and a second press of Shift and an arrow is no longer lost while the first move is on its way." }
+ "en": { "title": "A Kanban search on a phone goes to the task it found", "body": "The board moves to the first column with a match instead of saying “No tasks match” while the task is out of sight, and a task moved twice in a row with Shift and an arrow, or dragged quickly from low in a long column, ends where you sent it." }
 }
