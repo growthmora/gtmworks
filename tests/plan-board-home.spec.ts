@@ -553,13 +553,13 @@ test('every date a person\'s tables write stays on one line inside its badge, be
    const inside=text.top>=box.top-.5&&text.bottom<=box.bottom+.5&&text.left>=box.left-.5&&text.right<=box.right+.5;
    return [form,{lines:linesOf(words),inside,nameWraps:linesOf(row.querySelector('.my-card-name')!)>1}];
   })),cards);
-  const right={lines:1,inside:true,nameWraps:true};
+  const expected={lines:1,inside:true,nameWraps:true};
   for(const [path,body,table] of [['views','#company-views-body','#company-table'],['cards','#mine-body','#my-cards']] as const) for(const width of [1920,1440,390]) {
    await page.setViewportSize({width,height:1006});
    await page.goto(`${frame}/${path}`);
    await settled(inner.locator(body),`${path} at ${width} px`);
    await testInfo.attach(`${path}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
-   expect.soft(await drawn(table),`${path} at ${width} px`).toEqual(Object.fromEntries(Object.keys(dates).map(form=>[form,right])));
+   expect.soft(await drawn(table),`${path} at ${width} px`).toEqual(Object.fromEntries(Object.keys(dates).map(form=>[form,expected])));
    // Only the table's own scroller may scroll sideways, never the page.
    expect.soft(await inner.locator('html').evaluate(html=>html.scrollWidth-html.clientWidth),`${path} at ${width} px scrolls sideways`).toBe(0);
   }
