@@ -81,6 +81,14 @@ def _create(profile: str) -> int:
         return exc.code
 
 
+def there(profile: str) -> bool:
+    """Whether the profile has its Bot Chat now, asked and nothing changed."""
+    try:
+        return bool(_canonical(profile))
+    except Exception:  # noqa: BLE001 - an Engine that could not answer: the caller opens it, which says whether it is there
+        return False
+
+
 def open_chat(profile: str, name: str) -> bool:
     """Whether the profile has its Bot Chat now: marked a Bot with the Agent's name, then found or made. Any answer but
     the chat there is False, and the caller keeps the result with the task."""
