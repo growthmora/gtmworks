@@ -5,7 +5,7 @@ promise: Deleting the data also deletes the people's own colour-blind choices on
 runtime: 45 s
 also guarded by: addons.test.mjs (the catalogue and log lines)
 also guarded by, supabase/tests/addons.sql (the functions)
-also guarded by, get.test.mjs (the updater's step)
+also guarded by, get-updater.test.mjs (the updater's step)
 also guarded by, plan-board-turn-off.test.mjs (the poll's query)
 also guarded by, the install proof's backup and proxy areas (scripts/check-install-plan-board.mjs)
 decision: new (#1367)

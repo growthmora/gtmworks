@@ -16,12 +16,23 @@ import { nodeTests, run } from './ci-fast.mjs';
 // No round of a kind begins after `LIMIT`, so slow files are repeated less and the job says how often. The first red round ends
 // it, its failing tests named as the `node` and `fast` jobs name theirs.
 //
-//   node scripts/repeat-tests.mjs list <base sha>       writes `node=<n>` and `components=<n>`, how many files of each there are,
-//                                                       to GITHUB_OUTPUT (stdout without it)
-//   node scripts/repeat-tests.mjs run <base sha> <dir>  repeats them, the red round's logs under <dir>/<kind>-<round>
+//   node scripts/repeat-tests.mjs list <base sha> [<part>]       writes `node=<n>` and `components=<n>`, how many files of each
+//                                                                there are, to GITHUB_OUTPUT (stdout without it)
+//   node scripts/repeat-tests.mjs run <base sha> <dir> [<part>]  repeats them, the red round's logs under <dir>/<kind>-<round>
+//
+// <part> is a node shard's share, as `2/3` (partOf); without it, every file.
 export const ROUNDS = 10;
 /** No round of a kind begins this long after its first one did. */
 export const LIMIT = 2 * 60 * 1000;
+
+/** One node shard's share of the changed files (#4492), `<shard>/<shards>`: the node files dealt out in turn, so neighbours in
+ * name, often one long file split, go to different runners; the component files in the first, the one that gets a browser. */
+export function partOf(files, part = '1/1') {
+  const [shard, shards] = /^[1-9]\d*\/[1-9]\d*$/.test(part) ? part.split('/').map(Number) : [];
+  if (!shard || shard > shards) throw new Error(`"${part}" is no part of the changed tests: <shard>/<shards>, as 2/3`);
+  const node = files.filter(file => file.endsWith('.test.mjs')), components = files.filter(file => file.endsWith('.test.tsx'));
+  return { node: node.filter((_, at) => at % shards === shard - 1), components: shard === 1 ? components : [] };
+}
 
 const quoted = files => files.map(file => `'${file.replaceAll("'", "'\\''")}'`).join(' ');
 
@@ -61,15 +72,16 @@ export async function repeat(step, dir, { rounds = ROUNDS, limit = LIMIT, now = 
 /** The files, from the list the `specs` stage's own script reads (scripts/pr-specs.sh). */
 const changed = base => execFileSync('bash', ['scripts/pr-specs.sh', base, 'tests'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 
-async function main([mode, base, dir]) {
-  if (!['list', 'run'].includes(mode) || !base || (mode === 'run' && !dir)) throw new Error('usage: node scripts/repeat-tests.mjs list <base sha> | run <base sha> <folder>');
-  const files = changed(base), node = files.filter(file => file.endsWith('.test.mjs')), components = files.filter(file => file.endsWith('.test.tsx'));
+async function main([mode, base, ...rest]) {
+  const [dir, part] = mode === 'list' ? [undefined, rest[0]] : rest;
+  if (!['list', 'run'].includes(mode) || !base || (mode === 'run' && !dir)) throw new Error('usage: node scripts/repeat-tests.mjs list <base sha> [<part>] | run <base sha> <folder> [<part>]');
+  const { node, components } = partOf(changed(base), part);
   if (mode === 'list') {
     const lines = `node=${node.length}\ncomponents=${components.length}\n`;
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines); else process.stdout.write(lines);
     return;
   }
-  if (!files.length) { console.log('this pull request adds or changes no node or component test'); return; }
+  if (!node.length && !components.length) { console.log('this pull request adds or changes no node or component test for this part'); return; }
   let passed = true;
   if (components.length) {
     const each = copiesFor(components), copies = each.flatMap(one => one.copies);

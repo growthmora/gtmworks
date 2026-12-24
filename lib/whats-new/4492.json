@@ -1,0 +1,8 @@
+{
+ "issue": 4492,
+ "date": "2026-12-24",
+ "en": {
+  "title": "An update no longer waits for every company's agents",
+  "body": "On the main channel, the pages update while agents work, and each company's agents take the new version by themselves once they have finished. The updates window says which companies still wait and why."
+ }
+}

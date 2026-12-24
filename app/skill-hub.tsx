@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { send } from './settings-saved';
 import { toast } from './toast';
+import { useSettingsRedraw } from './settings-redraw';
 import { counted } from '@/lib/i18n.mjs';
 import { AgentsOlder, agentsOlder } from './agents-older';
 
@@ -27,6 +28,7 @@ async function read<T>(path:string):Promise<{ok:boolean,data:T|null}> {
 
 export function SkillHub({company,text}:{company:string,text:Record<string,string>}) {
  const s=useCallback((key:string,...values:unknown[])=>(text[key]??key).replace(/\{(\d+)\}/g,(_,at)=>String(values[Number(at)]??'')),[text]);
+ const redraw=useSettingsRedraw();
  const [query,setQuery]=useState(''); const [results,setResults]=useState<Listing[]|null>(null);
  const [searching,setSearching]=useState(false); const [searchFailed,setSearchFailed]=useState(false);
  const [open,setOpen]=useState<HubSkill|null>(null); const [opening,setOpening]=useState(''); const [openFailed,setOpenFailed]=useState(false);
@@ -82,6 +84,8 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   if(answer.ok) toast(done(String(answer.data?.name??''),answer.data?.openKept===true));
   else setError(answer.error===agentsOlder?agentsOlder:s(errors[answer.error]??'hubErrorFailed'));
   setAgain(value=>value+1);
+  // The Skills page the browser keeps from before shows what the engine holds now too.
+  redraw.inPlace();
  };
 
  return <section className="panel agents-panel section-title skills-controls" id="skill-hub" aria-labelledby="skill-hub-h">
