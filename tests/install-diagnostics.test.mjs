@@ -149,3 +149,17 @@ test('a failed install check prints the web and gateway summaries before teardow
  assert.deepEqual(leaked(unreadable.stdout+unreadable.stderr),[]);
  assert.match(unreadable.stderr,/web summary unavailable/);
 });
+
+// The updater and company-agents areas keep their install in a folder of its own, which holds no scripts/ (#4766).
+test('an install in a folder of its own is summed up with the checkout\'s own script', t => {
+ const {commands,run,directory}=sandbox(t);
+ mkdirSync(join(directory,'home/gtmworks'),{recursive:true});
+ copyFileSync(join(directory,'.env.install'),join(directory,'home/gtmworks/.env.install'));
+ const summed=run('cd home/gtmworks && bash "$OLDPWD/scripts/install-diagnostics.sh"');
+ assert.equal(summed.status,0,summed.stderr);
+ assert.match(summed.stderr,/^gateway request GET sign-in 500 x1$/m);
+ assert.match(summed.stderr,/^web error TypeError x1$/m);
+ assert.doesNotMatch(summed.stderr,/summary unavailable/);
+ assert.deepEqual(leaked(summed.stdout+summed.stderr),[]);
+ assert.match(readFileSync(commands,'utf8'),/^compose --env-file \.env\.install .*logs .*web$/m,'the logs are the ones of the install it stands in');
+});
