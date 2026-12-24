@@ -87,7 +87,19 @@ await main(async()=>{
   from=place.events.length; await place.send(`${enable('hootsuite-inbox')}\nREPLY all done`);
   const left=await until('a card',()=>cards(now())[0]); const closed=await place.close(left.payload.op_id);
   await until('the turn ends',()=>ends(now()),60);
-  answer('B5 Not now',{answered:closed.result?.settled??closed,settled:results(now())[0]?.settled_by,state:results(now())[0]?.targets?.[0]?.state,note:/the box stays in your reply/.test(results(now())[0]?.note??''),inTheProfile:(await profileApps()).includes('hootsuite-inbox')},{answered:true,settled:'continue',state:'not_connected',note:true,inTheProfile:false});
+  answer('B5 Not now',{answered:closed.result?.settled??closed,settled:results(now())[0]?.settled_by,state:results(now())[0]?.targets?.[0]?.state,note:/^The person chose Not now for /.test(results(now())[0]?.note??''),inTheProfile:(await profileApps()).includes('hootsuite-inbox')},{answered:true,settled:'continue',state:'not_connected',note:true,inTheProfile:false});
+  // 4b. Nobody presses, and a sign-in that began and takes its time.
+  if(name==='Team chat') {
+   from=place.events.length; await place.send(`${enable('hootsuite-inbox')}\nREPLY all done`);
+   await until('a card',()=>cards(now())[0]); const shown=Date.now(); await until('the turn ends',()=>ends(now()),150);
+   answer('B11 nobody presses',{settled:results(now())[0]?.settled_by,after:Math.round((Date.now()-shown)/10000)*10,note:/^Nobody pressed it: /.test(results(now())[0]?.note??'')},{settled:'deadline',after:90,note:true});
+   from=place.events.length; await place.send(`${enable('canva')}\n${echo('canva')}\nREPLY all done`);
+   await until('a card',()=>cards(now())[0]); await sleep(3000);
+   const stopped=await prepareServer(conn(MAIN),{key:'canva',url:`${VENDOR}/keep/mcp`,auth:'oauth',redirectUri:back('canva')}); if(stopped) fail('add canva',stopped);
+   await sleep(100_000); const waited=ends(now())===0;
+   if(await signIn('canva')!=='approved') fail('sign in','canva'); await until('the turn ends',()=>ends(now()),90);
+   answer('B12 a sign-in that took its time',{waited,state:results(now())[0]?.targets?.[0]?.state},{waited:true,state:'connected'});
+  }
   // 5. What gtmworks does not offer.
   from=place.events.length; await place.send('CALL manage_connections {"action":"connect","connectors":["gmail"]}\nREPLY all done'); await until('the turn ends',()=>ends(now()),60);
   answer('B6 an App gtmworks does not offer',{card:cards(now()).length,said:/no App called gmail/.test(await stored(place.session))},{card:0,said:true});

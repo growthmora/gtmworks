@@ -75,6 +75,7 @@
   "stepTook": "{0} · {1}",
   "agentMessageTo": "to {0}",
   "activityThinking": "Thinking",
+  "activityAsks": "Waiting for your answer",
   "activityRanFor": "Working for {0}",
   "activityWriting": "Writing the reply",
   "thoughtForOne": "Thought for {0}s",

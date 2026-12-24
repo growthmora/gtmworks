@@ -80,7 +80,8 @@ test('a message is a Turn on the socket: its Steps and its reply show live, then
  // The first Step ended and the second is the call made now, while the Turn waits on it.
  const live=page.locator('li[data-live]');
  await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
- await expect(page.locator('[data-live] .activity__t')).toContainText('web_search');
+ await expect(page.locator('li[data-live] .step--run')).toContainText('web_search');
+ await expect(page.locator('[data-live] .activity__t')).toHaveText('Waiting for your answer');
  // The row keeps the session the Engine made for the Conversation, by the Engine's own stored id.
  const stored=(await storedOf(conversation));
  expect(stored).not.toMatch(/^gtmworks-/);
@@ -113,7 +114,8 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
  for(const tab of [again,second]) {
   await open(tab,conversation);
   await expect(tab.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
-  await expect(tab.locator('[data-live] .activity__t')).toContainText('web_search');
+  await expect(tab.locator('li[data-live] .step--run')).toContainText('web_search');
+  await expect(tab.locator('[data-live] .activity__t')).toHaveText('Waiting for your answer');
  }
  allow(stored);
  for(const tab of [again,second,before]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});

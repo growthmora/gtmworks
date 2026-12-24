@@ -18,17 +18,20 @@ B1 to B6 were asked twice, in a private Conversation and in a Team chat, with th
 | B2 | And once the App is signed in from gtmworks? | The card closes by itself (`all_resolved`), the same turn gets the App's tools, and its next call uses them. |
 | B3 | An App with a key? | The same. The key is in no event of the chat. |
 | B4 | An App that works already? | It answers `connected`, with no press. |
-| B5 | "Not now"? | `connection.respond` with `continue`, or the watch's `connection`, closes the card; the turn goes on, told the box stays. |
+| B5 | "Not now"? | `connection.respond` with `continue`, or the watch's `connection`, closes the card (`continue`); the turn goes on, told that this was the person's answer. |
 | B6 | A service gtmworks has no App for? | No card, and the Agent reads which Apps there are. |
 | B7 | A run nobody watches (the Run API)? | No card and no wait; nothing is left in the profile. |
 | B8 | Is the typed key in a log? | No. |
 | B9 | A sign-in at a vendor that answers as GitHub documents it? | It fails (section 3). |
+| B11 | Nobody presses? | The card closes by its time (`deadline`) after a minute and a half, not the Engine's ten minutes; the turn goes on, told the box stays. |
+| B12 | A sign-in that began and takes longer? | The card keeps the Engine's ten minutes from the moment the profile holds anything of it. |
 | B10 | A report on gtmworks's own repository, through the App `github`? | One that names a Member, or carries `ready-for-agent`, is refused before the App's server is asked. The same words about nobody go. Another repository is not checked. |
 
 ## 2. How the card is held open
 
 - `manage_connections` opens a card for a session with a page on it (`tools/connectors/turn.py` `connection_surface`), and holds
-  the turn for ten minutes at most (`tools/connectors/run.py`, `operation.py`).
+  the turn for ten minutes at most (`tools/connectors/run.py`, `operation.py`). Its wait reads `deadline_at` at each look, so
+  the plugin shortens it to ninety seconds and gives it back once a sign-in or a key begins (#4665).
 - Of its actions, `enable` alone waits for a press and contacts nobody before it. The plugin writes each call that names an App
   so (`gtmworks-plugin/app_box.py`).
 - `validate_mcp_names` refuses a name the profile does not have. So an App that is not there yet is written, switched off and at
