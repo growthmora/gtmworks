@@ -6,7 +6,7 @@ broke, slowed or undid between them, and what was done about it.
 **Compared:** `main` of 19 December (`b5d2d3d5`) and of 24 December (`f115fec6`, `bbfc36b7`, `ec408e20`, and last `2d992187`, 08:00 UTC), as
 production builds with the same demo Company, the same people and an Engine that takes 350 ms an answer.
 
-**State:** 24 December, 08:40 UTC. All eighteen faults were reproduced first, and each fix has a test that fails without it.
+**State:** 24 December, 09:32 UTC. All eighteen faults were reproduced first, and each fix has a test that fails without it.
 All of the fixes are merged into `main`.
 
 ## Faults, by what they cost a team
@@ -49,6 +49,7 @@ Left, each in another session's part:
 Seen on the way, the same on 19 December, so not a fault of these days:
 
 - A Team chat reply blinks as it ends: the stored message fades in where the live words were. Filed on #4775.
+- Escape does not close the Plan board's "Card templates" menu. Filed on #4790.
 - An Agent page's "Working" or "Idle" line is drawn once and stays until the page is opened again. So does an Agent's old name
   on every page open while it is renamed.
 - `tests/conversation-turns-retry.test.mjs` can pass its 60 seconds on a loaded machine.
@@ -91,7 +92,9 @@ Engine restarted. The same script ran against 19 December where it can.
   three more, for what they newly show.
 - **Speed**, 17 pages opened six times each: first byte and first paint come sooner on every page, and so does the last text, but
   for Numbers (0.8 to 1.3 s), which now reads real figures. The Team chat's first message comes about 40 ms later (0.24 to 0.28 s).
-- **Every button** on the 45 screens, pressed one by one, as Administrator at both widths, and as Manager and Viewer at 1440. Nothing takes a press more or answers worse.
+- **Every button** on the 45 screens, pressed one by one, as Administrator and Manager at both widths, and as Member and
+  Viewer at 1440. Nothing answers worse. A Routine's last result, its
+  earlier runs and its Edit take one press more, since a row now opens for them, as #4575 says it means to.
 - **Who may read and do what**: about 700 direct asks as Manager, Member and Viewer, for a hidden Agent, another person's private
   Conversation and another Company. Nobody reads more than before, except where a pull request says so.
 - **The update of the data**: a database of 19 December with a day of work in it, taken through the 52 migrations since. No row
