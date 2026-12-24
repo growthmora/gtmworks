@@ -78,7 +78,7 @@ function drawEmails() {
         onchange: () => void save({ to: to.value }) }, ['me', ...sendsToAll() ? ['members'] : []].map(key => el('option', { value: key, selected: key === now.to, text: t(`reportTo_${key}`) })));
       return el('li', {}, el('span', { class: 'report-email-name', text: t(word) }), every, to);
     }));
-  }).catch(error => { rows.replaceChildren(el('li', { class: 'note', text: failedWith(error) })); });
+  }, error => rows.replaceChildren(el('li', { class: 'note', text: failedWith(error) })));
   return part;
 }
 directoryParts.push({ group: 'more', draw: () => !visiting && Boolean(document.body.dataset.person) && drawEmails() });

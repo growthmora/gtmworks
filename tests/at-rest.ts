@@ -14,7 +14,8 @@ import type { BrowserContext, ElementHandle, Locator, Page } from '@playwright/t
 // - A box is given to a hundredth of a pixel, so 43.99998 px of a 44 px button is 44 (#4362).
 //
 // An element that never comes to rest fails the measure, naming it and what still moves. A spec whose subject is the motion
-// itself (a place read mid-way) says so with `test.use({ measureInMotion: true })` (tests/offline-browser.ts).
+// itself (a place read mid-way) says so with `test.use({ measureInMotion: true })` (tests/offline-browser.ts), and one step of a
+// spec that follows what moves with `midway(…)`.
 
 /** The longest an element may take to come to rest, in milliseconds: the longest motion of the design system is under one second. */
 const patience = 10_000;
@@ -33,8 +34,9 @@ const untilAtRest = (element: Element, within: number) => new Promise<Rest>(reso
     return found;
   };
   const named = (animation: Animation) => animation instanceof CSSAnimation ? animation.animationName : animation instanceof CSSTransition ? `transition ${animation.transitionProperty}` : animation.id || 'a script animation';
-  // The browser tells an observer in the next frame it draws; a test's fake clock moves `requestAnimationFrame`, never this.
-  const frame = () => new Promise<void>(next => { const seen = new IntersectionObserver(() => { seen.disconnect(); next(); }); seen.observe(document.documentElement); });
+  // The browser tells an observer in the next frame it draws; a test's fake clock moves `requestAnimationFrame`, never this
+  // (nor `IntersectionObserver`, but a spec that stops the router's prefetch puts its own in its place).
+  const frame = () => new Promise<void>(next => { const seen = new ResizeObserver(() => { seen.disconnect(); next(); }); seen.observe(document.documentElement); });
   const place = () => { const { x, y, width, height } = element.getBoundingClientRect(); return [x, y, width, height]; };
   let over = false;
   AbortSignal.timeout(within).addEventListener('abort', () => { over = true; const still = moving().map(named); resolve({ moving: still.length ? still : ['its place'] }); });
@@ -69,6 +71,12 @@ async function atRest(what: string, element: Handle, until: number): Promise<boo
 let inMotion = false;
 /** A spec whose subject is the motion turns the wait off for its tests (tests/offline-browser.ts). */
 export function measureInMotion(on: boolean) { inMotion = on; }
+/** One step that measures what is moving now, on purpose: a finger that follows a card while the board scrolls under it. */
+export async function midway<T>(step: () => Promise<T>): Promise<T> {
+  const before = inMotion;
+  inMotion = true;
+  try { return await step(); } finally { inMotion = before; }
+}
 
 const installed = Symbol('measures wait until at rest');
 const measures = /\b(getBoundingClientRect|getClientRects|offset(Width|Height|Top|Left)|client(Width|Height))\b/;

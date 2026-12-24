@@ -8,4 +8,5 @@ decision: new (#4772)
 | `at-rest.spec.ts` "a size is given to a hundredth of a pixel, in the page and in a frame of it that slides in" | stays | New (#4772): 43.99998 px of a 44 px control (#4362), in a frame that moves. |
 | `at-rest.spec.ts` "a hidden element has no box, and one that never rests fails the measure, saying what moves it" | stays | New (#4772): a hidden element, and a motion that never ends. |
 | `at-rest.spec.ts` "a measure under a clock the test holds still reads the page's own frames" | stays | New (#4772): `page.clock` held. |
+| `at-rest.spec.ts` "one step that follows what moves measures it at once, and the next measure waits again" | stays | New (#4772): `midway`, for a finger that follows a card while the board scrolls. |
 | `at-rest.spec.ts` "a spec whose subject is the motion › measures at once, mid-way" | stays | New (#4772): the one way out, for a spec about motion. |

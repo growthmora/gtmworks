@@ -1,3 +1,4 @@
+import { midway } from './at-rest';
 import { test, expect } from './offline-browser';
 
 // #4772: a measure waits until what it measures is at rest, with nothing in the spec asking for it (tests/at-rest.ts). Each
@@ -47,6 +48,14 @@ test('a measure under a clock the test holds still reads the page\'s own frames'
   await page.setContent(page_('#box{position:absolute;left:7px;top:8px;width:90px;height:44px;transition:left .2s}', '<div id="box"></div>'));
   await page.locator('#box').evaluate(box => { box.getBoundingClientRect(); box.style.left = '107px'; });
   expect(await page.locator('#box').boundingBox()).toEqual({ x: 107, y: 8, width: 90, height: 44 });
+});
+
+test('one step that follows what moves measures it at once, and the next measure waits again', async ({ page }) => {
+  await page.setContent(page_('#box{position:absolute;left:0;top:0;width:90px;height:44px}', '<div id="box"></div>'));
+  const box = page.locator('#box');
+  await box.evaluate(node => { const slide = node.animate([{ transform: 'none' }, { transform: 'translateX(1000px)' }], { duration: 2000, fill: 'forwards' }); slide.id = 'slide'; });
+  expect((await midway(() => box.boundingBox()))!.x).toBeLessThan(1000);
+  expect((await box.boundingBox())!.x).toBe(1000);
 });
 
 test.describe('a spec whose subject is the motion', () => {
