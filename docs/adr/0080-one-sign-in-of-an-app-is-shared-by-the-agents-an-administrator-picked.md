@@ -24,12 +24,14 @@ profile", and leaves the rest of it: the Engine profile is still the Agent.
    and `.json.refresh.lock` are links. Hermes writes a renewed token through a link and holds its renewal lock on the file
    the link leads to, so every Agent renews one token, one at a time, in one process or in two.
 2. **No token is ever copied.** A sign-in made in one profile is moved to the shared place, and a link is left where it was.
-3. **A link to the lock is what says an Agent was picked.** Hermes's new sign-in removes the token, client and address
-   files of its profile and leaves the lock, so the links are made again from it when the sign-in finishes, and an Agent
-   nobody picked has none. gtmworks's database keeps nothing of it: the Agents that share a sign-in are read from the
+3. **A link to the lock is what says an Agent was picked.** The links are made again from it wherever one is missing, and an
+   Agent nobody picked has none. gtmworks's database keeps nothing of it: the Agents that share a sign-in are read from the
    Engine, and what is kept about people is only who started a sign-in, as before.
-4. **The sign-in still runs in one Agent's profile, by Hermes's own route,** the first picked. When it finishes, whichever of
-   the vendor's way back and the page that follows it comes first shares it; the other changes nothing more.
+4. **A new sign-in is Hermes's own, run in a folder made for it,** for the first Agent picked. Hermes begins one by removing the
+   sign-in of the profile it runs in, so in the Agent's profile (as this decision first had it) one that was left half way
+   took a working App from its Agents ([app-life](../engine-probes/app-life.md), H). Its files are moved into the
+   shared place once it has finished; one that does not finish goes with its folder. It is shared as it finishes, and
+   again, with nothing changed, when the vendor's way back or the page that follows it asks.
 5. **Turning an App off takes that profile's links. The last one takes the sign-in too,** and so does deleting the last Agent
    that had it.
 6. **Agents signed in on their own before this keep working as they are.** They move to the shared sign-in at the next
@@ -44,8 +46,10 @@ profile", and leaves the rest of it: the Engine profile is still the Agent.
   under one App name; it can be added as an own server at another address or name.
 - A Hermes release that keeps sign-ins elsewhere, or that writes a token without following a link, breaks this. The probe
   ([shared-app-sign-in](../engine-probes/shared-app-sign-in.md)) is run when the pinned version changes.
-- A sign-in that fails or is cancelled is put back by Hermes as files of that profile's own. The plugin makes them links
-  again, at once when gtmworks asks and at the Agent's next turn otherwise.
+- A sign-in that fails, is cancelled or is cut off by a restart touches nothing an Agent works on. One an earlier plugin left
+  half way in a profile is put right as the Engine starts, where the shared sign-in is still there.
+- The plugin starts the sign-in through private names of Hermes (`_run_dashboard_mcp_oauth`, its table of open sign-ins and of
+  connections being made), which the probe runs again at each new pin.
 - The Engine holds an App in memory for some minutes after it is turned off. An empty sign-in is left in the links' place until
   the Engine starts again, so what holds the App loads it and has nothing to renew. With no file there it renewed what it
   held: the token came back in the profile after Remove, and the Agents that kept the App were left with a refresh token

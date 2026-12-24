@@ -53,7 +53,7 @@ test('connecting installs the catalogue entry, writes it on with its way back an
   assert.equal(new URL(started.url).protocol,'https:');
   assert.equal(new URL(started.url).searchParams.get('redirect_uri'),back('klaviyo'));
   const steps=fake.settings.managementRequests.map(request=>`${request.method} ${request.path?.split('?')[0]}`);
-  assert.deepEqual(steps,['GET /api/mcp/catalog','POST /api/mcp/catalog/install','GET /api/config','PUT /api/config','POST /api/plugins/gtmworks/server-restarts','POST /api/mcp/servers/klaviyo/auth']);
+  assert.deepEqual(steps,['GET /api/mcp/catalog','POST /api/mcp/catalog/install','GET /api/config','PUT /api/config','POST /api/plugins/gtmworks/server-restarts','POST /api/plugins/gtmworks/app-sign-ins/start']);
   assert.equal(fake.settings.managementRequests[1].body.enable,false,'installed off, and turned on only with its config');
   assert.deepEqual(servers().klaviyo,{url:'https://mcp.klaviyo.example/mcp',auth:'oauth',enabled:true,oauth:{redirect_uri:back('klaviyo')}});
   assert.equal('tools' in servers().klaviyo,false,'no tool filter is written');
@@ -281,11 +281,18 @@ test('a space the profile is not, the form’s own card and a refused key are re
  } finally { await fake.close(); }
 });
 
-test('a second sign-in waits for the first, a cancelled or unknown one never finishes, and a bad answer is not passed on as text', async () => {
+test('a second sign-in takes the place of the first, a cancelled or unknown one never finishes, and a bad answer is not passed on as text', async () => {
  const {fake,target}=await companyEngine();
  try {
+  const left=await startAppSignIn(target,'airtable',back('airtable'));
   const first=await startAppSignIn(target,'airtable',back('airtable'));
+  assert.equal(first.state,'started','a window left open holds up no new press');
+  assert.deepEqual(await pollAppSignIn(target,left.flow),{state:'failed'});
+  // An earlier plugin starts none itself: the Engine's own route does, in the Agent's profile, one at a time.
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /app-sign-ins/start']}; forgetOlderPlugins();
   assert.equal((await startAppSignIn(target,'airtable',back('airtable'))).state,'busy');
+  assert.equal((await startAppSignIn(target,'klaviyo',back('klaviyo'))).state,'started');
+  fake.settings.earlierPlugin=null; forgetOlderPlugins();
   assert.deepEqual(await cancelAppSignIn(target,first.flow),{state:'cancelled'});
   assert.deepEqual(await pollAppSignIn(target,first.flow),{state:'failed'});
   assert.deepEqual(await finishAppSignIn(target,{key:'airtable',flow:first.flow,answer:{code:'c',state:signInState(first.url)}}),{state:'expired'});
@@ -862,6 +869,20 @@ test('a vendor that refuses only the way back is told from one that registers no
    fake.settings.appAuthFailure={status:502,detail:words};
    const said=await startAppSignIn(target,'klaviyo',back('klaviyo'));
    assert.equal(said.state==='vendorRefused'?said.reason:'other',reason,words);
+  }
+  // What the pinned Engine says of a flow that ended before there was a page (docs/engine-probes/app-life.md, K and P).
+  fake.settings.appAuthFailure=null;
+  for(const [words,state,reason] of [
+   ["MCP OAuth 'asana': this provider does not support automatic client registration (its authorization server advertises no registration_endpoint), so the SDK's fallback would POST https://app.asana.com/register and fail",'vendorRefused','registration'],
+   ["'klaviyo' only allows pre-approved OAuth clients — it rejected client registration (403), so no browser flow can start.",'vendorRefused','registration'],
+   ['Registration failed: 429 {"error":"too_many_requests"}','vendorRefused','other'],
+   ['Could not read authorization-server metadata (500 from https://mcp.klaviyo.com/.well-known/oauth-authorization-server); dynamic client registration then fell back to a guessed endpoint on the MCP host and failed: Registration failed: 404 {}','vendorRefused','other'],
+   ['Invalid registration response: expected value at line 1 column 1','vendorRefused','other'],
+   ['Timed out waiting for MCP authorization URL','vendorRefused','silent'],['All connection attempts failed','vendorRefused','silent'],
+   ['CancelledError','failed',undefined],['MCP event loop is not running','failed',undefined]]) {
+   fake.settings.appAuthError.klaviyo=words;
+   const said=await startAppSignIn(target,'klaviyo',back('klaviyo'));
+   assert.deepEqual([said.state,said.reason,said.detail],[state,reason,words]);
   }
  } finally { await fake.close(); }
 });

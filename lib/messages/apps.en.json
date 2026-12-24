@@ -88,6 +88,7 @@
  "error.appsClientNeeded": "{0} needs this install’s own {0} app. The install owner adds its ID first.",
  "error.appsRegistrationRefused": "{0} refused the sign-in: it needs this install’s own {0} app. The install owner adds its ID first.",
  "error.appsSignInRefused": "{0} refused to start the sign-in. Try again in a few minutes.",
+ "error.appsVendorSilent": "{0} didn’t answer. Try again in a few minutes.",
  "error.appsRegistrationUnsupported": "{0} refused the sign-in: it lets no new app register on its own, so it can’t be connected yet.",
  "error.appsVendorApproves": "{0} refused the sign-in: it accepts sign-ins only from apps it has approved.",
  "error.appsPasteWrong": "That isn’t the address this sign-in ended on. Copy the whole address of the last page, then paste it here.",
