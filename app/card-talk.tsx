@@ -9,6 +9,7 @@ import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
 import { CardDescription } from './card-description';
 import { boardChoice, boardQuery } from './board-read';
+import { toast } from './toast';
 import './card-talk.css';
 
 // Talking to the work on a Card (spec #831, #838; design-reference-card: cwCalloutHTML, cwComposerHTML, cwSideHTML's
@@ -23,7 +24,7 @@ import './card-talk.css';
 type Say=(key:string,...values:unknown[])=>string;
 type Done=(answer:BoardAnswer)=>void;
 
-type Sent={ok:boolean,status:number,body:(BoardAnswer&{error?:string})|null};
+type Sent={ok:boolean,status:number,body:(BoardAnswer&{error?:string,at?:string})|null};
 async function post(company:string,board:string,path:string,body:object):Promise<Sent> {
  try {
   const response=await fetch(`${path}?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -39,7 +40,15 @@ const sends=(event:KeyboardEvent<HTMLTextAreaElement>,go:()=>void)=>{
  if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); go(); }
 };
 
-/** The comment field (cwComposerHTML). On a Card stopped on a question a comment is the answer, and the Agent goes on. */
+// When the Agent reads a comment (#4908), said in the field's own placeholder: one at work is given it within seconds
+// (Hermes's tools/kanban_tools.py inject_new_comments_from_env), one stopped on a question goes on with it, and any other
+// reads it as it starts. A Card with no Agent, or a done one, has nobody to say it of.
+const hintOf=(card:CompanyCard)=>!card.agent||card.column==='done'?'cwCommentHint':card.column==='running'?'cwCommentLive':card.symbol?.kind==='question'?'cwCommentAnswer':'cwCommentNext';
+// Where a restart with a note stopped (app/api/board/card/recover, `at`).
+const halfway:Record<string,string>={note:'cwRestartNote',stop:'cwRestartStop',start:'cwRestartStart'};
+
+/** The comment field (cwComposerHTML). On a Card stopped on a question a comment is the answer, and the Agent goes on.
+ * Beside Post, a running Card's note can start it again (#4908): the comment, the Engine's reclaim and Ready in one press. */
 export function CommentField({company,board=boardChoice(company),card,person,c,onDone}:{company:string,board?:string,card:CompanyCard,person:string,c:Say,onDone:Done}) {
  const kept=useKeptText(person,`card:${card.id}:comment`); const text=kept.text;
  const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
@@ -55,12 +64,27 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
   setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
   if(sent.body?.error==='cardNotAsking') onDone({});
  }
+ async function restart() {
+  if(!text.trim()||busy) return;
+  setBusy(true); setSaid('');
+  const sent=await post(company,board,'/api/board/card/recover',{company,card:card.id,action:'restart',note:text});
+  setBusy(false);
+  if(sent.ok) { kept.clear(); toast(c('cwRestarted')); if(sent.body) onDone(sent.body); return; }
+  const access=accessRefusal(sent);
+  if(access) { setShut(true); setSaid(c(access)); return; }
+  const at=sent.body?.error==='cardRestartHalfway'?sent.body.at:null;
+  // Once the note is on the Task the field is empty, so a second press never posts it twice.
+  if(at&&at!=='note') kept.clear();
+  setSaid(c(at?halfway[at]??'cwActionFailed':sent.body?.error==='cardNotRunning'?'cwNotRunning':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
+  if(at&&at!=='note'||sent.body?.error==='cardNotRunning') onDone({});
+ }
  return <>
   {!shut&&<div className="composer note-composer" data-composer="note">
    <div className="composer__row">
     <label className="sr-only" htmlFor="ta-note">{c('cwWriteComment')}</label>
-    <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c('cwCommentHint')} value={text} disabled={busy} maxLength={commentLimit}
+    <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c(hintOf(card))} value={text} disabled={busy} maxLength={commentLimit}
      onChange={event=>kept.write(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
+    {card.column==='running'&&<button type="button" className="ib ib--sm" aria-label={c('cwRestart')} title={c('cwRestart')} disabled={!text.trim()||busy} onClick={()=>void restart()}><ShellIcon name="regen"/></button>}
     <button type="button" className="composer__send" aria-label={c('cwPost')} title={c('cwPostTip')} disabled={!text.trim()||busy} onClick={()=>void send()}><ShellIcon name="send"/></button>
    </div>
   </div>}
@@ -73,7 +97,7 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
  * A Card the provider's usage limit stopped says so (#2984): when the limit resets, when the Engine's error says, and that
  * Continue before then stops the same way. `at` writes a moment in the reader's language. `roleChanged` says the reader's
  * Role was lowered while the window was open (#4468): the line stands where the answer box was. */
-export function CardCallout({company,board=boardChoice(company),card,writer,roleChanged=false,person,c,sym,at,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,roleChanged?:boolean,person:string,c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done}) {
+export function CardCallout({company,board=boardChoice(company),card,writer,roleChanged=false,person,c,sym,at,onDone,onLog}:{company:string,board?:string,card:CompanyCard,writer:boolean,roleChanged?:boolean,person:string,c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done,onLog?:()=>void}) {
  const kept=useKeptText(person,`card:${card.id}:answer`); const answer=kept.text;
  const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
  const kind=card.archived?null:card.symbol?.kind;
@@ -116,13 +140,17 @@ export function CardCallout({company,board=boardChoice(company),card,writer,role
   </section>;
  }
  return <section className="cw-call cw-call--wait" aria-label={c('cwFailedCall')}>
-  {head(card.limit?<p className="cw-call__q" dir="auto">{c('cwLimitWhy')} {limitWhen(card.limit.resetsAt,c,at)}</p>:<p className="cw-call__q" dir="auto">{c('cwFailedWhy')}</p>)}
-  {writer&&<div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy}
+  {head(card.limit?<p className="cw-call__q" dir="auto">{c('cwLimitWhy')} {limitWhen(card.limit.resetsAt,c,at)}</p>:<p className="cw-call__q" dir="auto">{c('cwFailedWhy')} {c(causeKey[card.cause??'unknown'])}</p>)}
+  {(writer||onLog&&card.cause==='unknown')&&<div className="cw-call__acts">{onLog&&card.cause==='unknown'&&<button type="button" className="btn btn--secondary btn--sm" onClick={onLog}>{c('cwOpenLog')}</button>}
+   {writer&&<button type="button" className="btn btn--primary btn--sm" disabled={busy}
    onClick={()=>void act(()=>post(company,board,'/api/board/card/run',{company,card:card.id,action:'continue'}),{cardNotStopped:'cwNotStopped'},'cwContinueFailed')}>
-   <ShellIcon name="play"/><span>{c('cwContinue')}</span></button></div>}
+   <ShellIcon name="play"/><span>{c('cwContinue')}</span></button>}</div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </section>;
 }
+
+/** Why a Run failed, in the catalogue's words (lib/run-cause.mjs, #4908). */
+export const causeKey={limit:'causeLimit',signIn:'causeSignIn',time:'causeTime',worker:'causeWorker',gaveUp:'causeGaveUp',unknown:'causeUnknown'} as const;
 
 /** When the provider's limit resets, and what Continue does before then. A reset already past says Continue may go on. */
 function limitWhen(resetsAt:number|null,c:Say,at:(epoch:number)=>string) {

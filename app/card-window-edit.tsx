@@ -1,4 +1,5 @@
 'use client';
+import { effortLabelKey, effortLevels, knownEffort } from '@/lib/engine-effort.mjs';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -332,6 +333,33 @@ export function ModelEdit({company,board=boardChoice(company),card,model,provide
    {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
   </div>}
  </div>;
+}
+
+/** A Task's thinking level (#4908; the Engine's reasoning_effort), its own beside its model: a menu of the Engine's levels, with
+ * the Agent's own first, which clears it. A Viewer reads it, and only where the Task has one. */
+export function EffortEdit({company,board=boardChoice(company),card,effort,editable,c,onSaved}:{company:string;board?:string;card:string;effort:string|null;editable:boolean;c:Say;onSaved:Done}) {
+ const {t}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu(); const [saving,setSaving]=useState(false); const [said,setSaid]=useState('');
+ const words=(level:string|null)=>!level?c('cwEffortOwn'):knownEffort(level)?t(effortLabelKey(level)):level;
+ const icon=<span className="cwp__ic" title={c('cwEffort')} aria-hidden="true"><ShellIcon name="thought"/></span>;
+ async function choose(next:string|null) {
+  close(); if(next===effort||saving) return;
+  setSaving(true); setSaid('');
+  const answer=await changeCard(company,card,{effort:next},board);
+  setSaving(false);
+  if(answer.ok) { onSaved(answer); return; }
+  setSaid(c('cwEffortFailed')); onSaved({});
+ }
+ if(!editable) return effort?<div className="cwp" data-label={c('cwEffort')}>{icon}<span className="sr-only">{c('cwEffort')}:</span><span className="cwp__s">{words(effort)}</span></div>:null;
+ const levels=[null,...effort&&!knownEffort(effort)?[effort]:[],...effortLevels];
+ return <>
+  <div className="cwp cw-menu" data-label={c('cwEffort')}>{icon}
+   <button ref={buttonRef} type="button" className="cwp__b" aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined} aria-label={c('cwEffortIs',words(effort))} title={c('cwEffort')} disabled={saving} onClick={()=>setOpen(!open)}><span className="od-truncate">{words(effort)}</span></button>
+   {open&&<div ref={menuRef} className="menu cw-pop" id={id} role="menu" aria-label={c('cwEffort')} onKeyDown={keys}>
+    {levels.map(level=><button key={level??'own'} type="button" className="menu__item" role="menuitemradio" aria-checked={level===effort} onClick={()=>void choose(level)}><span className="menu__t">{words(level)}</span>{level===effort&&<ShellIcon name="check"/>}</button>)}
+   </div>}
+  </div>
+  {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
+ </>;
 }
 
 /**

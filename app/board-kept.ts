@@ -31,6 +31,8 @@ export const pinnedBoards=keptIn<string[]>('pins',[],stored=>words(stored).filte
 export const collapsedColumns=keptIn<string[]>('collapsed',[],words);
 /** null until the person chooses, when the Engine's own default stands. */
 export const lanesChoice=keptIn<boolean|null>('lanes',null,stored=>typeof stored==='boolean'?stored:null);
+/** Whether a Task's words are formatted where the Engine's own default shows them plain; null until the person chooses. */
+export const markdownChoice=keptIn<boolean|null>('markdown',null,stored=>typeof stored==='boolean'?stored:null);
 
 /** A kept value as a part sees it change; the first value on the server and until the page has its script. */
 export function useKept<T>(kept:Kept<T>,company:string):T {

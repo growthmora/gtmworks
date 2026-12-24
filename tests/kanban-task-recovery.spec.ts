@@ -112,7 +112,9 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  const warnings=sheet.getByRole('region',{name:'Warnings'});
  await expect(warnings.getByRole('heading',{name:'Warnings (1)'})).toBeVisible();
  await expect(warnings).toContainText('Worker stopped answering');
- await expect(warnings).toContainText(`Task ${stuck} was claimed but its worker went quiet.`);
+ // The Engine's own title and detail are never drawn (#4908): the flag is said in gtmworks's words.
+ await expect(warnings).toContainText('It still reads as running, but its worker is gone.');
+ await expect(warnings).not.toContainText(stuck);
  await page.screenshot({path:'test-results/screenshots/task-window-warnings-1280.png'});
  // Reassign needs an Agent picked; the Agents are the ones the person sees, by name.
  const pick=warnings.getByRole('combobox',{name:'Reassign to'});
@@ -220,10 +222,13 @@ test('a Viewer has none of these controls and the server refuses each one', asyn
  await signIn(page,'viewer@example.com',`${board}?card=${stuck}`);
  const sheet=windowOf(page);
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Viewer sees this');
+ // The flag is read, without its acts (#4908).
+ const flags=sheet.getByRole('region',{name:'Warnings'});
+ await expect(flags).toContainText('It still reads as running, but its worker is gone.');
  await sheet.getByRole('tab',{name:/^Runs/}).click();
  await expect(sheet.getByRole('tabpanel')).toContainText('Running');
  await expect(sheet.getByRole('button',{name:'End run'})).toHaveCount(0);
- await expect(sheet.getByRole('region',{name:'Warnings'})).toHaveCount(0);
+ await expect(flags.getByRole('combobox')).toHaveCount(0);
  await expect(sheet.getByRole('region',{name:/^Notify the paired phone/})).toHaveCount(0);
  await expect(sheet.getByRole('button',{name:/^(Reclaim|Reassign|Specify|Decompose)/})).toHaveCount(0);
  await page.goto(`${board}?card=${rough}`);
