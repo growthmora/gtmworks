@@ -65,8 +65,10 @@ export const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{ke
 export const partial=(state:Entry['state'])=>state==='mainAgentOnly'||state==='someAgentsOnly';
 // What the status part reads of each account: its provider, its switch and whether it is out. A sign-in only some Agents hold
 // (the main Agent's alone, or a few) is not known to serve any one Agent, so it is never read as a working account. A key is
-// each Agent's own copy (`key`), judged for an Agent from its own profile's pool when that was read (#3406).
-export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on,out:partial(entry.state)?null:entry.out,...entry.dead?{dead:true}:{},...entry.kind==='key'?{key:true}:{},...entry.reading?{reading:true}:{}}));
+// each Agent's own copy (`key`), judged for an Agent from its own profile's pool when that was read (#3406). Its switch takes
+// its models out of the lists they are chosen from and reaches no Agent: only a subscription's is given to the Engine
+// (lib/provider-switches.mjs), so an Agent on a switched-off key still answers on it, and stops when the key goes.
+export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on||entry.kind==='key',out:partial(entry.state)?null:entry.out,...entry.dead?{dead:true}:{},...entry.kind==='key'?{key:true}:{},...entry.reading?{reading:true}:{}}));
 // Every provider the Company connects through gtmworks: an Agent on one of them with no account left is said to be removed.
 export const knownProviders=(keys:KeyRow[]|null)=>[...subscriptions,...(keys??[]).map(row=>row.provider)];
 // A provider's name in the person's words: its account's, else its subscription's or its key's own, else the Engine's.
