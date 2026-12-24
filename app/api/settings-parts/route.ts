@@ -40,6 +40,8 @@ import { personConversations } from '@/lib/conversation-list';
 import { i18n } from '@/lib/i18n.mjs';
 import { roleAtLeast, type Role } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { memberRole } from '@/lib/shared-reads.mjs';
+import { asOneRequest } from '@/lib/one-request.mjs';
 
 // One part a screen draws from the Engine (#791, #898, ADR 0030), read by the browser after its page is drawn, so no
 // screen waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
@@ -135,7 +137,8 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  permissions:{agent:true,read:({db,company,agent})=>readAgentPermissions(db,{company,agent}).catch(()=>({state:'failed',permissions:null}))},
  agentModel:{agent:true,read:({db,company,agent,role})=>readCompanyModels(db,{company,agent,owner:roleAtLeast(role,'owner')}).catch(()=>({models:null}))},
 };
-export async function GET(request:NextRequest) {
+export const GET=(request:NextRequest)=>asOneRequest(()=>read(request));
+async function read(request:NextRequest) {
  const began=performance.now();
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -146,7 +149,7 @@ export async function GET(request:NextRequest) {
   const section=sectionOfPart(name);
   if(!isUuid(company)||!part||!section||(part.agent&&!isUuid(agent))||(part.skill&&!skillName.test(skill))) return reply({error:'settingInvalid'},400);
   if(!await routeAllowed(db,file,'GET',company,user.id)) return reply({error:'settingNotAllowed'},403);
-  const {data:member}=await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle();
+  const {data:member}=await memberRole(db,company,user.id);
   const role=String(member?.role??'');
   if(!visibleSections(role).some(([key])=>key===section)||(part.role&&!roleAtLeast(role,part.role))) return reply({error:'settingNotAllowed'},403);
   const days=query.get('period')==='90'?90:query.get('period')==='30'?30:7;

@@ -10,6 +10,7 @@ import { AgentNeeds } from '@/app/agent-usage';
 import { readRoutinesOf } from '@/app/agent-routines-read';
 import { newChatRead, type ChatRead } from '@/app/details-after';
 import '@/app/shell.css';
+import { readsApart } from './reads-apart';
 
 // #4510: the Agent's details beside a chat ask the Engine for a dozen parts. They come after the chat's own messages, only
 // while the panel is open, and the two parts that show the Agent's Routines ask for them once.
@@ -75,11 +76,13 @@ test('a person who reaches for the panel is not made to wait for the chat', asyn
 
 test('a first read of the Routines still out is shared, and one asked after a change is always its own', async () => {
  const answers: ((response: Response) => void)[] = [];
- vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(done => { answers.push(done); })));
- const first = readRoutinesOf('co-1', 'ag-9'), beside = readRoutinesOf('co-1', 'ag-9'), other = readRoutinesOf('co-1', 'ag-8'), after = readRoutinesOf('co-1', 'ag-9', true);
- expect(answers.length, 'one for the two, one for another Agent, one after the change').toBe(3);
+ vi.stubGlobal('fetch', readsApart(vi.fn(() => new Promise<Response>(done => { answers.push(done); }))));
+ const first = readRoutinesOf('co-1', 'ag-9'), beside = readRoutinesOf('co-1', 'ag-9'), other = readRoutinesOf('co-1', 'ag-8');
+ await expect.poll(() => answers.length, { message: 'one for the two, one for another Agent' }).toBe(2);
+ const after = readRoutinesOf('co-1', 'ag-9', true);
+ await expect.poll(() => answers.length, { message: 'one after the change, while the first is still out' }).toBe(3);
  answers.forEach((done, at) => done(Response.json({ routines: [{ id: `r-${at}` }] })));
  expect(await beside).toBe(await first);
  expect([await first, await other, await after].map(read => (read as { id: string }[])[0].id)).toEqual(['r-0', 'r-1', 'r-2']);
- void readRoutinesOf('co-1', 'ag-9'); expect(answers.length, 'nothing is kept once it has answered').toBe(4);
+ void readRoutinesOf('co-1', 'ag-9'); await expect.poll(() => answers.length, { message: 'nothing is kept once it has answered' }).toBe(4);
 });

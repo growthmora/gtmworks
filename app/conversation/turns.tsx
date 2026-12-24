@@ -1,5 +1,6 @@
 'use client';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
 import { knowledgeParts } from '@/lib/company-knowledge.mjs';
@@ -90,7 +91,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  useEffect(()=>{
   if(!writer) return;
   let gone=false;
-  fetch(partUrl(company,'knowledgePages'),{cache:'no-store'})
+  readRoute(partUrl(company,'knowledgePages'))
    .then(response=>response.ok?response.json() as Promise<{data?:{pages?:unknown}}>:null)
    .then(body=>{ if(!gone&&Array.isArray(body?.data?.pages)) setKnowledgePages(body.data.pages.filter((page): page is string=>typeof page==='string')); })
    .catch(()=>{});

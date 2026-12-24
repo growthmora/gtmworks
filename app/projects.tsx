@@ -1,6 +1,7 @@
 'use client';
 import './projects.css';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
@@ -70,7 +71,7 @@ export function markStyle(color:string|null):Record<string,string> {
 export const ProjectMark=({color,large=false}:{color:string|null,large?:boolean})=><span className={`prj-mark${large?' prj-mark--lg':''}`} style={markStyle(color)} aria-hidden="true"/>;
 
 async function readProjects(company:string,person:string):Promise<Read|null> {
- const answer=await fetch(`/api/projects?company=${encodeURIComponent(company)}&person=${encodeURIComponent(person)}`,{cache:'no-store'}).catch(()=>null);
+ const answer=await readRoute(`/api/projects?company=${encodeURIComponent(company)}&person=${encodeURIComponent(person)}`).catch(()=>null);
  return answer?.ok?await answer.json().catch(()=>null) as Read|null:null;
 }
 

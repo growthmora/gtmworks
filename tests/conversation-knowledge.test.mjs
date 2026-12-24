@@ -28,6 +28,8 @@ function loadRoute({role='contributor',parts={}}={}) {
   '@/lib/engine/handle.mjs':{inReadScope:work=>work(),readStats:()=>undefined,companyEngine:async()=>null,seenAgents:async()=>undefined},
   '@/lib/settings-part-sections.mjs':require('../lib/settings-part-sections.mjs'),
   '@/lib/uuid.mjs':require('../lib/uuid.mjs'),
+  '@/lib/one-request.mjs':require('../lib/one-request.mjs'),
+  '@/lib/shared-reads.mjs':require('../lib/shared-reads.mjs'),
   '@/lib/settings-sections.mjs':require('../lib/settings-sections.mjs'),
   // The part's read is measured and its log line written by the real modules (#2477); it has no Engine here to keep one from.
   '@/lib/settings-part-kept.mjs':require('../lib/settings-part-kept.mjs'),

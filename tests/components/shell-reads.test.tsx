@@ -7,6 +7,7 @@ import { ProjectsProvider } from '@/app/projects';
 import { RailMore } from '@/app/shell-rail';
 import { SidebarLive } from '@/app/sidebar-live';
 import { SidebarViewProvider } from '@/app/sidebar-view';
+import { readsApart } from './reads-apart';
 
 // What every page of a Company pays before it shows anything of its own: the Shell's reads. Each asks every Agent's
 // profile on the one Engine process, so each is asked once, and only when something on the page shows it. A page used to ask
@@ -21,7 +22,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); at.path = '/c/rs/ag
 
 function server() {
  const asked: string[] = [];
- vi.stubGlobal('fetch', async (url: string) => {
+ vi.stubGlobal('fetch', readsApart(async (url: string) => {
   const read = new URL(url, 'http://gtm.test'); const part = read.searchParams.get('part') ?? (read.searchParams.get('kept') ? 'kept' : '');
   asked.push(`${read.pathname.replace('/api/', '')}${part && ` ${part}`}`);
   if (read.pathname === '/api/sidebar') return Response.json({ agents: {}, chats: polledChats });
@@ -29,7 +30,7 @@ function server() {
   if (part === 'abouts') return Response.json({ data: { state: 'found', abouts: {} } });
   if (read.pathname === '/api/company-apps') return Response.json({ apps: [], person: 'p-1', ...part === 'kept' ? { kept: true } : {} });
   return new Response('{}', { status: 404 });
- });
+ }));
  return asked;
 }
 const shell = (page: ReactNode) => <AgentAboutsProvider company="co-1" person="p-1"><SidebarLive company="co-1" person="p-1" agents={ids} states={states}>

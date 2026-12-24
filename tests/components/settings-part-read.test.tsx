@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { DrawnParts, PartsReader, partUrl, useSettingsPart } from '@/app/settings-part-read';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
+import { readsApart } from './reads-apart';
 
 // #898: a part's kept read belongs to the signed-in reader who asked for it. Another person who signs in in the same tab
 // never sees it: not from the part still on screen, not from a read asked for the first person that lands after the
@@ -279,12 +280,12 @@ test('a part the page was drawn without asks the Engine at once and first, and t
 test('a secondary part is asked only after the screen\'s other parts have read', async () => {
  const asked:string[]=[]; let release=()=>{};
  const hold=new Promise<void>(done=>{ release=done; });
- vi.stubGlobal('fetch',(url:string)=> {
+ vi.stubGlobal('fetch',readsApart((url:string)=> {
   if(url.endsWith('&kept=1')) return Promise.resolve(new Response(JSON.stringify({kept:false}),{status:200}));
   asked.push(url);
   if(url.includes('part=about')) return hold.then(()=>new Response(JSON.stringify({data:{who:'primary'},readAt:Date.now()}),{status:200}));
   return Promise.resolve(new Response(JSON.stringify({data:{who:'secondary'},readAt:Date.now()}),{status:200}));
- });
+ }));
  function Primary() { useSettingsPart<{who:string}>(partUrl('co-after','about',{agent:'a'}),1,data=>typeof data?.who==='string'); return null; }
  function Secondary() { useSettingsPart<{who:string}>(partUrl('co-after','knowledge'),1,data=>typeof data?.who==='string',()=>false,true); return null; }
  const screen=await render(<><PartsReader person="person-a"/><Primary/><Secondary/></>);

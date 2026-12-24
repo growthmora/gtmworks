@@ -5,6 +5,7 @@ import { AgentConversations } from '@/app/agent-conversations';
 import { ChatView } from '@/app/conversation/chat-view';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+import { readsApart } from './reads-apart';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -55,7 +56,7 @@ test('the Agent Activity Conversations lists a chat with its gauge and changes i
 // beside every chat opened, 58 chats held the Engine for 12 s.
 test('a long list reads the gauges on the screen, one at a time, and the models only of the options opened', async () => {
  const asked: string[] = []; const waiting: (() => void)[] = []; let open = 0, most = 0;
- vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+ vi.stubGlobal('fetch', readsApart(vi.fn(async (url: string) => {
   const address = String(url);
   if (address.includes('kept=1')) return Response.json({ kept: false });
   if (address.includes('part=agentConversations')) return Response.json({ data: { state: 'found', conversations: Array.from({ length: 40 }, (_, at) => ({ id: `long-${at}`, title: `Chat ${at}` })) }, readAt: 1 });
@@ -64,7 +65,7 @@ test('a long list reads the gauges on the screen, one at a time, and the models 
   if (!address.includes('models=1')) await new Promise<void>(resolve => { waiting.push(resolve); });
   open--;
   return Response.json({ state: 'found', options: { model: 'gpt-5.5', provider: 'openai-codex', fast: false, showReasoning: false }, usage: { context: { used: 10, max: 100, percent: 10 } }, models: address.includes('models=1') ? [{ provider: 'openai-codex', providerName: 'ChatGPT', model: 'gpt-5.5-codex-max' }] : [] });
- }));
+ })));
  const screen = await render(<div className="gw"><div className="ag-panel" style={{ blockSize: 300, overflowY: 'auto' }}><AgentConversations company="co-1" agent="ag-long" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
  await expect.poll(() => asked).toEqual(['long-0']);
  // Every read on the screen is let go in turn; the rows past it are never asked for.

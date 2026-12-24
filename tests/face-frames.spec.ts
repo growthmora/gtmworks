@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { settled } from './settled';
+import { readsIn } from './reads-in';
 
 // #697 (spec #694): the faces' cost, measured as the spec says, with the machine to itself (project `alone`): sixteen
 // Agents in the sidebar, each a 56px face moving, two of them working, on a CPU slowed four times, the pointer resting
@@ -64,7 +65,7 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  const pathOf=(url:string)=>new URL(url).pathname;
  let firstPollAnswered=false; const projectsReads:Promise<unknown>[]=[];
  page.on('response',response=>{ if(pathOf(response.url())==='/api/sidebar') firstPollAnswered=true; });
- page.on('request',request=>{ if(request.method()==='GET'&&pathOf(request.url())==='/api/projects') projectsReads.push(request.response()); });
+ page.on('request',request=>{ if(request.method()==='GET'&&readsIn(request.url()).some(read=>read.pathname==='/api/projects')) projectsReads.push(request.response().then(answer=>answer?.finished())); });
  await page.goto('/c/rs-learning/home');
  const faces=page.locator('.sidebar .agent-tile .face--live');
  // Six of sixteen show until the rest is asked for (#4436).

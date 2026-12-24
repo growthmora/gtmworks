@@ -12,6 +12,7 @@ import { appsWithin, keepRead, keptKey, keptRead, measuredRead } from '@/lib/set
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { readAppHistory } from '@/lib/app-history.mjs';
+import { memberRole } from '@/lib/shared-reads.mjs';
 
 // The Company's apps (#30): any Member reads them, each with every Agent's state, in the reader's words (null when the
 // Engine cannot be read), for the Connect apps sheet and the sidebar's count (#201); with `agent`, that Agent's connected
@@ -49,7 +50,7 @@ export async function GET(request:NextRequest) {
   if(history!==null) { const read=await readAppHistory(db,{company,app:history}); return read?reply({history:read}):reply({error:'appsFailed'},503); }
     if(agent) return reply(await inReadScope(async()=>({tools:await agentToolItems(company,agent)})));
   // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
-  const [{data:member},seen,record]=await Promise.all([db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle(),seenAgents(db,company),engineOf(company)]);
+  const [{data:member},seen,record]=await Promise.all([memberRole(db,company,user.id),seenAgents(db,company),engineOf(company)]);
   const key=seen&&record?keptKey({company,engine:record.address,person:user.id,role:String(member?.role??''),seen,part:'apps'}):null;
   // An Engine read names its calls and its slowest route as a Settings part's does (#3266), so a slow list says what it waited on.
   const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats,authMs?:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:'apps',ms,profiles,source,engine,authMs})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
