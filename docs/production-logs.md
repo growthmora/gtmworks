@@ -123,8 +123,10 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   by their browser and reported to `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`. At most 120 lines
   a minute from the browser's reports; never a message's text.
 - `"event":"message_sent"`: a person's message on its way to the Engine (#4379), one line per send, written by the server.
-  Fields: `company`, `conversation`, `state` (`started`, or `refused`), `ms.open` (from the send until its Agent's session was
-  checked, open and marked) and `ms.done` (until the Engine took the words). The Agent's own work begins after it. The target
+  Fields: `company`, `conversation`, `state` (`started`, or `refused`), `session` (`held`: open already; `resumed` or `made` for
+  it), and from the send, `ms.checked` (until the database let it go to its Agent), `ms.session` (until its session was open on
+  the Engine), `ms.open` (until that was marked too) and `ms.done` (until the Engine took the words). `ms.open` less
+  `ms.session` is the mark, and the wait for the Engine's list of profiles where that ended later. The Agent's own work begins after it. The target
   is `ms.done` under 1 second at p95, whatever a provider's model list does. Never a message's text.
 - `"event":"reply_drawn"`: from the moment a Conversation's live read (#876) said a Run ended until its reply was
   painted, measured on the person's browser's own clock and reported to `POST /api/waits` (#1066). Fields: `company`,

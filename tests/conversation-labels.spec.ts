@@ -68,6 +68,15 @@ test('a person makes a label, labels two Conversations, groups and filters by it
   await expect(client).toBeVisible();
   await client.click();
   await expect(client).toBeChecked();
+  // A name as long as a label may have leaves Rename and Delete of every label in reach.
+  const long = 'x'.repeat(60);
+  await dialog.getByRole('textbox', { name: 'New label' }).fill(long);
+  await dialog.getByRole('button', { name: 'Make label' }).click();
+  await expect(dialog.getByRole('checkbox', { name: long })).toBeVisible();
+  for (const one of [labelName, long]) for (const act of ['Rename', 'Delete']) await expect(dialog.getByRole('button', { name: `${act} ${one}` })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole('button', { name: `Delete ${long}` }).click();
+  await dialog.getByRole('button', { name: 'Delete label' }).click();
+  await expect(dialog.getByRole('checkbox', { name: long })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(rowOf(page, 'Launch plan').locator('.thread-label-mark')).toHaveAttribute('aria-label', labelName);
