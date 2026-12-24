@@ -188,6 +188,11 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
   const axes=scrollAxes({x:element.scrollWidth-element.clientWidth,y:element.scrollHeight-element.clientHeight});
   return inEdgeBand(box,finger.current,axes);
  };
+ // Where the carried Card is let go: the place under the pointer now, not the one the last pointer move named, as a column or
+ // the board may have scrolled since, moving the Cards under a resting finger (design-reference: dragEnd's card under the
+ // pointer). Never dnd-kit's `over`: it measures the carried copy once it is drawn, and a hand already far by then is counted
+ // twice, so a Task from low in a long column is on no column for it (#4979).
+ const letGoAt=(id:I)=>finger.current?placeAt(finger.current.x,finger.current.y,id):dropped.current;
  const columnFor=(id:string|number|undefined)=>id===undefined?undefined:String(id).startsWith('column:')?String(id).slice(7):cards.find(card=>card.id===idOf(id))?.column;
  const putAway=()=>{ swallowUntil.current=performance.now()+60; carrying.current=null; dropped.current=nowhere; shown.current=nowhere; trashHere.current=false; setActiveId(null); setPlace(nowhere); setAlong(null); setOverTrash(false); };
  // A Card let go over nothing, over its own place, or cancelled with Escape flies back to its place over 220ms and is
@@ -208,24 +213,22 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
   ghost.style.transform=`translate(${active.rect.left-from.left}px, ${active.rect.top-from.top}px)`;
   return new Promise<void>(done=>window.setTimeout(()=>{ setReturning(current=>current===id?null:current); done(); },230));
  };
- return <DndContext id="work-board" sensors={sensors} autoScroll={{canScroll}} onDragStart={({active})=>{ flyBack.current=null; setReturning(null); carrying.current=idOf(active.id); setActiveId(idOf(active.id)); const id=idOf(active.id); setAlong(id===null?null:carried?.(id)??null); }} onDragCancel={({active})=>{ const id=idOf(active.id); if(id!==null) returnHome(id); putAway(); }} onDragEnd={({active,over})=>{
+ return <DndContext id="work-board" sensors={sensors} autoScroll={{canScroll}} onDragStart={({active})=>{ flyBack.current=null; setReturning(null); carrying.current=idOf(active.id); setActiveId(idOf(active.id)); const id=idOf(active.id); setAlong(id===null?null:carried?.(id)??null); }} onDragCancel={({active})=>{ const id=idOf(active.id); if(id!==null) returnHome(id); putAway(); }} onDragEnd={({active})=>{
   const id=idOf(active.id); if(id===null) { putAway(); return; }
   const card=cards.find(item=>item.id===id); const was=active.rect.current.translated; const together=carried?.(id)!=null;
-  // The place under the pointer now, not the one the last pointer move named: a column or the board may have scrolled
-  // since, moving the Cards under a resting finger (design-reference: dragEnd's card under the pointer).
-  const at=finger.current?placeAt(finger.current.x,finger.current.y,id):dropped.current;
+  const at=letGoAt(id);
   // A drop on the Trash zone (#2161) moves nothing: the Task flies back to its place, and the page asks whether to delete it.
   const trashed=!!onTrash&&!!card&&!!finger.current&&onTrashNow(finger.current.x,finger.current.y);
   putAway();
   if(trashed) { returnHome(id); onTrash?.(id); return; }
-  if(!card||!over||!at.column) { returnHome(id); return; }
+  if(!card||!at.column) { returnHome(id); return; }
   // A drop on the Card's own place changes nothing (design-reference: dragEnd's sameSpot).
   // Several chosen Tasks dropped on the column move all of them whichever place the carried one took (#2160).
   if(!together&&!placeChanges(cards.filter(item=>item.column===at.column).map(item=>item.id),id,at.before)) { returnHome(id); return; }
   // The page lands the Card from where it was let go once the server took the place and the Card is drawn there: a
   // refused move stays where it is, with no motion to say it went.
   void onMove(id,at.column,at.before as I|null,was?{left:was.left,top:was.top}:true);
- }} accessibility={{screenReaderInstructions:{draggable:t('boardDragHint')},announcements:{onDragStart:({active})=>t('dragStarted',cards.find(card=>card.id===idOf(active.id))?.title),onDragOver:({over})=>over?t('dragOver',columnName(columnFor(over.id)||'')):t('dragCancelled'),onDragEnd:({over})=>over?t('dragEnded',columnName(columnFor(over.id)||'')):t('dragCancelled'),onDragCancel:()=>t('dragCancelled')}}}>
+ }} accessibility={{screenReaderInstructions:{draggable:t('boardDragHint')},announcements:{onDragStart:({active})=>t('dragStarted',cards.find(card=>card.id===idOf(active.id))?.title),onDragOver:({over})=>over?t('dragOver',columnName(columnFor(over.id)||'')):t('dragCancelled'),onDragEnd:({active})=>{ const id=idOf(active.id); const to=id===null?null:letGoAt(id).column; return to?t('dragEnded',columnName(to)):t('dragCancelled'); },onDragCancel:()=>t('dragCancelled')}}}>
   <DropMark.Provider value={{place,carrying:activeId!==null,returning,along}}>
    <div ref={columns} className="board board-cols board--enter" id="board-cols" aria-label={label} aria-busy={busy}>{children}</div>
    {onTrash&&trash&&<KanbanTrash label={trash.label} hint={trash.hint} drop={trash.drop} over={overTrash} carrying={activeId!==null}/>}
@@ -233,6 +236,14 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
    <DragOverlay dropAnimation={returning===null?null:dropAnimation} style={{pointerEvents:'none'}}>{activeId!==null?renderOverlay(activeId):null}</DragOverlay>
   </DropMark.Provider>
  </DndContext>;
+}
+
+/** The board's columns, in their order. */
+export const columnsOf=(scroller:HTMLElement)=>[...scroller.querySelectorAll<HTMLElement>(':scope > .col')];
+/** The columns the board shows whole now, in their order. */
+export function columnsInSight(scroller:HTMLElement):HTMLElement[] {
+ const box=scroller.getBoundingClientRect();
+ return columnsOf(scroller).filter(column=>{ const r=column.getBoundingClientRect(); return Math.min(r.right,box.right)-Math.max(r.left,box.left)>=r.width-2; });
 }
 
 // Which columns are in view: the position text, the two arrows, and an edge fade where more columns wait
@@ -243,8 +254,8 @@ export function BoardPager() {
  useEffect(()=>{
   const scroller=document.getElementById('board-cols'); if(!scroller) return;
   const sync=()=>{
-   const columns=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')]; const box=scroller.getBoundingClientRect();
-   const full=columns.map((column,index)=>{const r=column.getBoundingClientRect();return Math.min(r.right,box.right)-Math.max(r.left,box.left)>=r.width-2?index:-1;}).filter(index=>index>=0);
+   const columns=columnsOf(scroller);
+   const full=columnsInSight(scroller).map(column=>columns.indexOf(column));
    const max=scroller.scrollWidth-scroller.clientWidth,position=Math.abs(scroller.scrollLeft);
    const atStart=position<=2,atEnd=position>=max-2;
    scroller.classList.toggle('has-more-start',max>2&&!atStart); scroller.classList.toggle('has-more-end',max>2&&!atEnd);
@@ -257,7 +268,7 @@ export function BoardPager() {
  },[]);
  const scroll=(direction:'prev'|'next')=>{
   const scroller=document.getElementById('board-cols'); if(!scroller) return;
-  const columns=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')]; const target=columns[direction==='next'?view.last:view.first-2]; if(!target) return;
+  const columns=columnsOf(scroller); const target=columns[direction==='next'?view.last:view.first-2]; if(!target) return;
   const box=scroller.getBoundingClientRect(),r=target.getBoundingClientRect(),pad=parseFloat(getComputedStyle(scroller).paddingInlineStart)||0;
   const delta=direction==='next'?r.right-(box.right-pad):r.left-(box.left+pad);
   scroller.scrollBy({left:delta,behavior:prefersReducedMotion()?'auto':'smooth'});
