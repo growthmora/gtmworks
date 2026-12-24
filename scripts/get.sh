@@ -1688,6 +1688,21 @@ ROW
     esac
     printf '%-10s %s\n' "$service" "$shown"
   done
+  # The one cause of a stop that no repair helps, and that nothing else here names: the disk of this folder, or the one
+  # Docker keeps the database on, with no room left. Docker itself cannot look into a container then, so what follows
+  # would read as an app that is down.
+  disk_low=
+  for place in "$dir" "$(docker info --format '{{.DockerRootDir}}' 2> /dev/null || true)"; do
+    case "$place" in /*) ;; *) continue;; esac
+    disk_free=$(backup_free_bytes "$place")
+    backup_space_readable "$disk_free" || continue
+    disk_free=$((disk_free / 1048576))
+    [ "$disk_free" -lt 2048 ] || continue
+    say "The disk of $place has $disk_free MB left. Free space: with too little there is no backup, and when it is full the database stops until there is room."
+    [ "$disk_free" -ge 200 ] || disk_low=yes
+    break
+  done
+  [ -z "$disk_low" ] || fail "The disk is full.${unhealthy:+ Not healthy:$unhealthy.} Free space on it, and what stopped starts again by itself."
   if [ -z "$unhealthy" ]; then
     compose exec -T web node --input-type=module -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in']) { const response=await fetch(url); console.log(url+' '+response.status); if(response.status!==200) process.exitCode=1; }" < /dev/null \
       || unhealthy=' the app'
