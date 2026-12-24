@@ -3,7 +3,8 @@ import type { ComponentProps } from 'react';
 import { page, userEvent } from 'vitest/browser';
 import { renderToString } from 'react-dom/server';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
-import { AgentDetails, useDetailsPanel } from '@/app/agent-details';
+import { AgentDetails } from '@/app/agent-details';
+import { useDetailsPanel } from '@/app/details-panel';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { AgentRoutines } from '@/app/agent-routines';
 import { AgentNeeds } from '@/app/agent-usage';
@@ -25,7 +26,7 @@ const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const view = { status: 'idle', tab: 'activity', tabs: { tasks: null, files: null, memory: null, log: null,
  activity: <><p data-activity>Latest</p><AgentNeeds company="co-1" agent="ag-1" slug="rs"/><AgentRoutines company="co-1" agent="ag-1" name="Mona" canManage canWrite/></> } } as unknown as AgentDetailsView;
 function Chat({ chat }: { chat?: ChatRead }) {
- const panel = useDetailsPanel();
+ const panel = useDetailsPanel(mona.id);
  return <><button type="button" onClick={() => panel.toggle()}>Details</button><AgentDetails panel={panel} agent={mona} details={view} slug="rs" chat={chat}/></>;
 }
 const box = (html = '') => { const made = document.createElement('div'); made.dataset.chat = ''; made.className = 'gw'; made.innerHTML = html; document.body.append(made); return made; };

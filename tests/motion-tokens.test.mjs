@@ -104,6 +104,65 @@ test('no stylesheet under app/ gives a part transition: all or a transition with
   for (const file of stylesheets) assert.deepEqual(unlistedTransitions(css(file).toLowerCase()), [], file);
 });
 
+/**
+ * A selector list as the plain selectors it stands for, with no functional pseudo-class left: one for each alternative of
+ * an `:is()` or `:where()`. A `:not()` that holds `aria-busy` reads as `[aria-busy]`, unless it stands in the part styled;
+ * any other, and what stands in `:has()`, does not say what the part is and reads as `:x`.
+ * @param {string} list
+ * @param {boolean} [ends] whether the list's last part is the part styled
+ * @returns {string[]}
+ */
+const plainSelectors = (list, ends = true) => topLevel(list, /,/).flatMap(one => {
+  const call = /:([\w-]+)\(/.exec(one);
+  if (!call) return [one];
+  const open = call.index + call[0].length;
+  let end = open;
+  for (let depth = 1; depth && end < one.length; end++) depth += one[end] === '(' ? 1 : one[end] === ')' ? -1 : 0;
+  const before = one.slice(0, call.index), inside = one.slice(open, end - 1), after = one.slice(end);
+  const styled = ends && topLevel(`x${after}`, /[\s>+~]/).length === 1;
+  if (call[1] !== 'is' && call[1] !== 'where') {
+    const busy = call[1] === 'not' && !styled && plainSelectors(inside, false).some(inner => inner.includes('[aria-busy'));
+    return plainSelectors(`${before}${busy ? '[aria-busy]' : ':x'}${after}`, ends);
+  }
+  // `.a:is(.b *)` is an `.a` inside a `.b`: only an alternative's last part is the part the `:is()` stands on.
+  const lastPartAt = /** @param {string} selector */ selector => selector.search(/[^\s>+~]*$/);
+  const own = before.slice(lastPartAt(before));
+  return plainSelectors(inside, styled).flatMap(inner => {
+    const part = inner.slice(lastPartAt(inner));
+    const whole = /^\w/.test(part) ? part + own : own + part;
+    return plainSelectors(before.slice(0, lastPartAt(before)) + inner.slice(0, lastPartAt(inner)) + whole + after, ends);
+  });
+});
+
+/**
+ * Rules that go from `aria-busy` to a part they do not name (`[aria-busy="true"] > :not(.x)`, `[aria-busy] *`). Chromium
+ * then styles again all that is inside every element whose `aria-busy` changes, wherever it is: the sidebar's chats
+ * change theirs twice at each poll (#4247). A part named by a class, an id, an attribute or a tag is found directly, and
+ * what stands in `:has()` is not the part styled.
+ * @param {string} text the stylesheet, comments removed
+ */
+const busyToAnyPart = text => [...text.matchAll(/(?<=^|[{};])([^{};]*\[aria-busy[^{};]*)\{/g)]
+  // An attribute's value says nothing here, and may hold a comma, a bracket or a space.
+  .flatMap(match => plainSelectors(match[1].replace(/\[\s*([\w-]+)[^\]]*\]/g, '[$1]')))
+  .filter(one => /\[aria-busy\][^\s>+~]*[\s>+~]+(?:.*[\s>+~])?(?:\*|:)[^\s>+~.#[]*$/.test(one));
+
+test('the guard catches a rule from aria-busy to a part it does not name', () => {
+  assert.equal(busyToAnyPart('.gw .app-content[aria-busy="true"] > :not(.page-loading) { display: none; }').length, 1);
+  assert.equal(busyToAnyPart('.gw .a { color: red; } .gw .b, .gw [aria-busy] * { opacity: 0; }').length, 1);
+  assert.equal(busyToAnyPart('.gw [aria-busy] > :is(.part, *) { opacity: 0; }').length, 1);
+  assert.equal(busyToAnyPart('.gw :not([aria-busy]) > * { opacity: 0; }').length, 1);
+  assert.deepEqual(busyToAnyPart('.gw .switch[role="switch"][aria-busy="true"] { opacity: .6; }'), []);
+  assert.deepEqual(busyToAnyPart('.gw .a[aria-busy="true"] > .part { opacity: .6; }'), []);
+  assert.deepEqual(busyToAnyPart('.gw [aria-busy] > :is(.part, div:hover) { opacity: 0; }'), []);
+  assert.deepEqual(busyToAnyPart('.gw .part:is([aria-busy] *) { opacity: 0; }'), []);
+  assert.deepEqual(busyToAnyPart('.gw .list > :not([aria-busy]) { opacity: 0; }'), []);
+  assert.deepEqual(busyToAnyPart('.gw .head:has(+ .a:not([aria-busy="true"]) .chat) { display: none; }'), []);
+});
+
+test('no stylesheet under app/ styles unnamed parts from aria-busy, so a poll does not style the sidebar again', () => {
+  for (const file of stylesheets) assert.deepEqual(busyToAnyPart(css(file)), [], file);
+});
+
 test('no component of ours outside the Paperclip copies uses Tailwind transition-all', () => {
   /** @param {string} dir @returns {string[]} */
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {

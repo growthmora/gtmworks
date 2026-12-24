@@ -1,18 +1,23 @@
 import 'server-only';
 import { replyFileTags } from './media-tags.mjs';
+import { referenceValue } from './attachments.mjs';
+import { pictureType } from './file-preview.mjs';
+import { attachedFile } from './engine/handle.mjs';
+import type { MessageFile } from './conversations';
 import { inAttachments } from './reply-files.mjs';
 import { earlierFiles, filesNamed, heldFiles, listOnce, type FolderFiles, type Listings, type NamedFile } from './reply-message-files';
 
 // The files an Agent's message in a Team chat hands over (#4445), read as a private Conversation's are
 // (lib/reply-message-files.ts), each message with the profile of the Agent that wrote it: another Agent's message names files
 // of that Agent's own folder. lib/team-chat.ts draws the messages and reads one file by its key.
+// The files a Member's message carried (#4534) are named by its own `@file:` lines, and stay where the Engine put them.
 
 /** By profile, the files named alone beside a full path that their folder holds. */
 export type HeldByProfile=ReadonlyMap<string,ReadonlySet<string>>;
 /** What drawing a page needs and learns of its files. `profile`: the chat's own Agent's. `named`: the profile and the path
- * behind each file's key, the only way a key becomes a path. `beside`: by profile, the files named alone, whose folders the
+ * behind each file's key, the only way a key becomes a path (`attached`: a Member's file, on the Engine's own disk). `beside`: by profile, the files named alone, whose folders the
  * page lists. */
-export type TeamFiles={profile:string,held?:HeldByProfile,named:Map<string,{profile:string,path:string}>,beside:Map<string,string[]>};
+export type TeamFiles={profile:string,held?:HeldByProfile,named:Map<string,{profile:string,path:string,attached?:true}>,beside:Map<string,string[]>};
 export const teamFiles=(profile:string,held?:HeldByProfile):TeamFiles=>({profile,held,named:new Map(),beside:new Map()});
 
 /** A stored message's words, as the Engine keeps them. */
@@ -23,6 +28,15 @@ export const textOf=(content:unknown)=>{
 };
 /** A stored message's words with no control character but a tab and a line's end. */
 export const clean=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g,' ').trim();
+
+/** The files the `@file:` lines (`ref`) over a Member's message name, each the Engine keeps in the `attachments/` of the chat's own
+ * Agent under a key of the message drawn as `id`: gtmworks writes those lines, above the head no person's words come before. */
+export const attachedFiles=(sent:MessageFile[],id:number,files:TeamFiles):MessageFile[]=>sent.map((file,n)=>{
+ const path=referenceValue((file.ref??'').slice('@file:'.length));
+ if(!attachedFile(path,files.profile)) return file;
+ const key=`f${id}-${n}`; files.named.set(key,{profile:files.profile,path,attached:true});
+ return {...file,key,...(pictureType(file.name)?{image:true as const}:{})};
+});
 
 /** An Agent's words without the files they name, and those files, for the message drawn as `id`. */
 export function handedOver(text:string,id:number,profile:string,files:TeamFiles):{body:string,files?:NamedFile[],missed?:string[]} {

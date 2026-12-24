@@ -19,9 +19,9 @@ happens in the sandbox, as the profile's own ssh user, and never on the Engine's
 - `remove(target, folder, name)`: one file, or one folder that holds nothing.
 
 Every place is named by the profile, a folder of plain names inside its own folder of the work folder (`/work/<profile>`)
-and one more plain name, never by a path: no `..`, no hidden name, no slash, backslash, colon or control character. In the
-sandbox the folder is entered first and must be exactly the one asked for once every link is resolved (`pwd -P`): a
-folder that is, or lies behind, a link is missing. The write is then made relative to it, so a link swapped in afterwards
+and one more plain name, never by a path: no `..`, no hidden name, no slash, backslash or control character, and no
+colon in a new name. In the sandbox the folder is entered first and must be exactly the one asked for once every link is
+resolved (`pwd -P`): a folder that is, or lies behind, a link is missing. The write is then made relative to it, so a link swapped in afterwards
 does not move it. A name that is itself a link is never written through, nor deleted."""
 from __future__ import annotations
 
@@ -43,7 +43,9 @@ WORK = "/work"
 LIMIT = 25 * 1024 * 1024
 # The most names a folder is, as the Library opens one (lib/engine/files.mjs workSegments).
 DEPTH = 8
+# A name a new file or folder is given, and the name of one already there, which an Agent may have given a colon (#4615).
 NAME = re.compile(r"^[^./\\:\x00-\x1f\x7f][^/\\:\x00-\x1f\x7f]{0,127}$")
+HELD = re.compile(r"^[^./\\\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]{0,127}$")
 MARK = "__GTMWORKS_LIBRARY__:"
 # One lock per file a replace writes, held while its script runs: the plugin's replaces of one file never interleave.
 _replacing: dict[tuple[str, str, str], asyncio.Lock] = {}
@@ -79,14 +81,15 @@ class Changed(Exception):
     """The file to replace is no longer the one the writer read (`expect`)."""
 
 
-def place(target: str, folder: str, name: str, *, depth: int = DEPTH) -> tuple[str, str, str]:
-    """The profile's own folder, the folder asked for under it, and the name, each checked; ValueError otherwise."""
+def place(target: str, folder: str, name: str, *, depth: int = DEPTH, held: bool = False) -> tuple[str, str, str]:
+    """The profile's own folder, the folder asked for under it, and the name, each checked; ValueError otherwise.
+    `held`: the name is of something already there, not of something to make."""
     if not isinstance(target, str) or not TARGET.match(target):
         raise ValueError("target must be a Company's or an Agent's profile")
     parts = [] if folder in (None, "") else str(folder).split("/")
-    if len(parts) > depth or any(not NAME.match(part) for part in parts):
+    if len(parts) > depth or any(not HELD.match(part) for part in parts):
         raise ValueError("folder must be plain names inside the Agent's folder")
-    if not isinstance(name, str) or not NAME.match(name):
+    if not isinstance(name, str) or not (HELD if held else NAME).match(name):
         raise ValueError("name must be one plain name")
     return target, "/".join(parts), name
 
@@ -339,7 +342,7 @@ async def make(target: str, folder: str, name: str, *, command=None, work: str =
 
 async def remove(target: str, folder: str, name: str, *, command=None, work: str = WORK) -> dict:
     """One file, or one folder that holds nothing, of the folder."""
-    target, folder, name = place(target, folder, name)
+    target, folder, name = place(target, folder, name, held=True)
     command = command if command is not None else await _dial(target)
     kind = _answer(await _run(command, remove_script(work, target, folder, name)))
     return {"path": f"{folder}/{name}" if folder else name, "kind": kind}

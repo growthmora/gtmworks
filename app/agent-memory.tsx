@@ -5,6 +5,7 @@ import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { afterDrawn, toast, toastTime } from '@/app/toast';
 import { InfoTip } from '@/app/settings-info';
+import { searchFold } from '@/lib/arabic-search.mjs';
 import type { MemoryNote } from '@/lib/engine.mjs';
 import { useSettingsRedraw } from './settings-redraw';
 
@@ -23,13 +24,23 @@ export type AgentMemoryProps={company:string,agent:{id:string,name:string},notes
 // The reference's toast with an action stays six seconds (design-reference/app.js: toast); the removal happens then, on
 // the toast's own clock, which runs from the frame it is drawn in (#561), so Undo never shows after the note is gone.
 // The action's accessible name carries the note's first line, as the reference's does (design-reference: memNoteHTML).
+// A note's id says its place among the notes and its text (`memory:<source>:<index>:<fingerprint>`), and its place moves
+// when a note before it goes. The Engine finds a note by its text, and so does this page: a note being edited, or hidden
+// while its Undo shows, stays itself when the notes are read again.
+const keyOf=(id:string)=>id.replace(/:\d+(?=:[0-9a-f]{12}$)/,'');
 const short=(text:string)=>text.length>40?`${text.slice(0,40)}…`:text;
-export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
+export function AgentMemory({company,agent,notes:read,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw(); const again=()=>{ if(reread) reread(); else redraw.inPlace(); };
  const [asking,setAsking]=useState(false); const [pending,setPending]=useState(false); const [failed,setFailed]=useState(false);
- const [editing,setEditing]=useState<string|null>(null); const [draft,setDraft]=useState(''); const [editError,setEditError]=useState<'empty'|'tooLong'|'stale'|'failed'|null>(null); const [saving,setSaving]=useState(false);
+ const [editing,setEditing]=useState<{note:MemoryNote,at:number,agent:string}|null>(null); const [draft,setDraft]=useState(''); const [editError,setEditError]=useState<'empty'|'tooLong'|'stale'|'failed'|null>(null); const [saving,setSaving]=useState(false);
  const [hidden,setHidden]=useState<string[]>([]); const [forgetError,setForgetError]=useState(false);
  const [query,setQuery]=useState('');
+ // A note gone from the memory is no longer hidden, so one the Agent writes again in the same words shows.
+ const [last,setLast]=useState(read);
+ if(last!==read) { setLast(read); setHidden(keys=>keys.filter(key=>read.some(note=>keyOf(note.id)===key))); }
+ // A note open in the editor stays in its place with its words if the memory loses it meanwhile: saving it then says it changed.
+ const edited=editing?.agent===agent.id?editing:null; const editedKey=edited&&keyOf(edited.note.id);
+ const notes=edited&&!read.some(note=>keyOf(note.id)===editedKey)?read.toSpliced(edited.at,0,edited.note):read;
  // Where the focus goes after the next draw: back to a note's Edit — by its id, or by its place in the notes when the
  // Engine gives it a new one (a note's id is a digest of its text, so a saved note comes back under another) — or to a
  // note's Forget this (the search when none), or to the search field when a saved note no longer matches the query.
@@ -64,7 +75,7 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
    const note=notes[request.editAt.at];
    if(note?.text!==request.editAt.text) return;
    focusAfter.current=null;
-   editButtons.current.get(note.id)?.focus();
+   editButtons.current.get(keyOf(note.id))?.focus();
    return;
   }
   focusAfter.current=null;
@@ -84,10 +95,10 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
    setAsking(false); setPending(false); again();
   } catch { setFailed(true); setPending(false); }
  };
- const openEdit=(note:MemoryNote)=>{ setEditError(null); setDraft(note.text); setEditing(note.id); };
+ const openEdit=(note:MemoryNote)=>{ setEditError(null); setDraft(note.text); setEditing({note,at:notes.findIndex(each=>each.id===note.id),agent:agent.id}); };
  // A note refused as changed is read again as its editor closes (#4222), so the next try is on what the Agent holds now; never
  // while the editor is open, whose words would go with the note they were written over.
- const closeEdit=(note:MemoryNote)=>{ setEditing(null); setEditError(null); focusAfter.current={edit:note.id}; if(editError==='stale') again(); };
+ const closeEdit=(note:MemoryNote)=>{ setEditing(null); setEditError(null); focusAfter.current={edit:keyOf(note.id)}; if(editError==='stale') again(); };
  const save=async(note:MemoryNote)=>{
   if(saving) return;
   // The text is saved as the reference saves it, trimmed; an empty note is refused here, before the Engine, with the
@@ -103,7 +114,7 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
     // where the person can widen the query, takes the focus instead.
     const at=notes.findIndex(each=>each.id===note.id);
     setEditing(null); setSaving(false);
-    focusAfter.current=found&&!text.toLowerCase().includes(found.toLowerCase())?{search:true}:at<0?null:{editAt:{at,text}};
+    focusAfter.current=found&&!searchFold(text).includes(searchFold(found))?{search:true}:at<0?null:{editAt:{at,text}};
     toast(t('memoryUpdated')); again(); return;
    }
    const body=await response.json().catch(()=>null) as {error?:string}|null;
@@ -111,7 +122,7 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
    setSaving(false); editor.current?.focus();
   } catch { setEditError('failed'); setSaving(false); editor.current?.focus(); }
  };
- const reveal=(id:string)=>setHidden(shown=>shown.filter(each=>each!==id));
+ const reveal=(id:string)=>setHidden(shown=>shown.filter(each=>each!==keyOf(id)));
  const removeNote=async(target:ForgetTarget,note:MemoryNote,keepalive=false)=>{
   try {
    const response=await fetch('/api/agent-memory',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({company:target.company,agent:target.agent,note:note.id}),cache:'no-store',keepalive});
@@ -138,7 +149,7 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
   const target={company,agent:agent.id};
   const at=matched.findIndex(each=>each.id===note.id);
   const next=matched[at+1]??matched[at-1]??null;
-  setHidden(ids=>[...ids,note.id]); setForgetError(false); focusAfter.current={forget:next?.id??'search'};
+  setHidden(keys=>[...keys,keyOf(note.id)]); setForgetError(false); focusAfter.current={forget:next?keyOf(next.id):'search'};
   const stop=afterDrawn(toastTime.action,()=>{ forgetting.current=null; void removeLatest.current(target,note); });
   forgetting.current={note,target,stop};
   toast(t('memoryForgot',agent.name),{time:toastTime.action,action:{label:t('memoryUndo'),run:()=>undo()}});
@@ -146,13 +157,13 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
  const undo=()=>{
   const waiting=forgetting.current; if(!waiting) return;
   forgetting.current=null; waiting.stop();
-  reveal(waiting.note.id); focusAfter.current={forget:waiting.note.id};
+  reveal(waiting.note.id); focusAfter.current={forget:keyOf(waiting.note.id)};
   toast(t('memoryRestored'));
  };
- const visible=notes.filter(note=>!hidden.includes(note.id));
+ const visible=notes.filter(note=>!hidden.includes(keyOf(note.id)));
  // The search is the person's text, compared without case to each note's own; a query of spaces filters nothing.
  const found=query.trim();
- const matched=found?visible.filter(note=>note.text.toLowerCase().includes(found.toLowerCase())):visible;
+ const matched=found?visible.filter(note=>searchFold(note.text).includes(searchFold(found))):visible;
  const clearSearch=()=>{ setQuery(''); search.current?.focus(); };
  const errorLine=editError==='empty'?t('memoryNoteEmpty'):editError==='tooLong'?t('memoryTooLong'):editError==='stale'?t('memoryStale'):editError==='failed'?t('memoryEditFailed'):null;
  const intro=t('memoryIntro');
@@ -178,8 +189,8 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
     ?<div className="panel-card"><div className="mem-empty"><p className="panel-empty">{t('memoryNoMatch',agent.name,found)}</p>
      <button type="button" className="link-btn" onClick={clearSearch}>{t('memoryClearSearch')}</button></div></div>
     :matched.length
-    ?<ul className="panel-card">{matched.map(note=><li key={note.id} className="panel-row mem-note" data-mem-row={note.id}>
-     {editing===note.id
+    ?<ul className="panel-card">{matched.map(note=><li key={keyOf(note.id)} className="panel-row mem-note" data-mem-row={note.id}>
+     {editedKey===keyOf(note.id)
       ?<div className="panel-form">
        <label className="set-label" htmlFor={`mem-edit-${note.id}`}>{t('memoryEditNote')}</label>
        <textarea className="set-input set-textarea" id={`mem-edit-${note.id}`} ref={editor} rows={3} value={draft} aria-describedby={`mem-edit-err-${note.id}`} aria-invalid={!!editError} onChange={event=>setDraft(event.target.value)}/>
@@ -191,8 +202,8 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
       :<>
        <span className="mem-note__t" dir="auto">{note.text}</span>
        {(canEdit||canForget)&&<span className="mem-note__meta"><span className="mem-note__acts">
-        {canEdit&&<button type="button" className="link-btn" ref={button=>{ if(button) editButtons.current.set(note.id,button); else editButtons.current.delete(note.id); }} aria-label={`${t('memoryEdit')}: ${short(note.text)}`} onClick={()=>openEdit(note)}>{t('memoryEdit')}</button>}
-        {canForget&&<button type="button" className="link-btn" ref={button=>{ if(button) forgetButtons.current.set(note.id,button); else forgetButtons.current.delete(note.id); }} aria-label={`${t('memoryForget')}: ${short(note.text)}`} onClick={()=>forget(note)}>{t('memoryForget')}</button>}
+        {canEdit&&<button type="button" className="link-btn" ref={button=>{ if(button) editButtons.current.set(keyOf(note.id),button); else editButtons.current.delete(keyOf(note.id)); }} aria-label={`${t('memoryEdit')}: ${short(note.text)}`} onClick={()=>openEdit(note)}>{t('memoryEdit')}</button>}
+        {canForget&&<button type="button" className="link-btn" ref={button=>{ if(button) forgetButtons.current.set(keyOf(note.id),button); else forgetButtons.current.delete(keyOf(note.id)); }} aria-label={`${t('memoryForget')}: ${short(note.text)}`} onClick={()=>forget(note)}>{t('memoryForget')}</button>}
        </span></span>}
       </>}
     </li>)}</ul>

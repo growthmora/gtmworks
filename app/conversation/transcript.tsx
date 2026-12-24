@@ -11,6 +11,7 @@ import { rowInRead, sameMessage } from '@/lib/conversation-same-message.mjs';
 import { notOwnSends } from './own-sends';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere, sentTurn, takeSent } from '@/lib/sending';
+import { handImagesOver } from '@/lib/sent-images';
 import { useReplyWait } from '@/lib/waits';
 import { isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { postMessage, postMessageAnswer } from '@/app/conversation-composer';
@@ -155,7 +156,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    // The message stays drawn even when its Run ended before the Engine stored it (#1101); an ended one only stops
    // counting as waiting where the Agent's working state is read.
    if(!found) return true;
-   used.add(found.id); held.push({id:message.id,by:found.id}); return false;
+   used.add(found.id); held.push({id:message.id,by:found.id}); handImagesOver(message.files,found.files); return false;
   // One the Engine queued waits its turn (#877) until the live read begins its own Run.
   }).map(message=>message.behind&&message.run&&run.begun.has(message.run)?{...message,behind:undefined}:message);
   return {waiting,held};
@@ -445,7 +446,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!drawnPage&&engine.mode==='unread'?<ConversationNotRead company={company} needsNewer={engine.needsNewer} again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,wait:run.wait,working:run.working,noConnection:run.noConnection,
-   card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
+   card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} agent={{id:conversation.agent_id??'',name:conversation.agent_name}} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!rateLimited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&rateLimited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{}),...(run.unfinished?.armable&&writer?{arm:()=>void armRetry()}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?run.asking.card.run:undefined}}

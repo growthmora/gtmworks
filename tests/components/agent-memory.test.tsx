@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
+import { AgentMemoryWorks } from '@/app/agent-memory-works';
 import { ToastHost } from '@/app/toast';
 import { companyKnowledgeHref } from '@/lib/settings-sections.mjs';
 import { twoFrames } from './two-frames';
@@ -307,6 +308,12 @@ test('typing in Search memory keeps only the notes that hold the text, and the h
  expect(screen.container.querySelectorAll('.mem-note__t')).toHaveLength(3);
 });
 
+test('a note is found however its Arabic was typed', async () => {
+ const screen = await drawn({ notes: [{ id: 'm-1', text: 'حملة أحمد على إنستجرام' }, { id: 'm-2', text: 'Omar works in Cairo.' }] });
+ await userEvent.fill(screen.getByRole('searchbox', { name: 'Search memory' }), 'حمله احمد علي');
+ expect([...screen.container.querySelectorAll('.mem-note__t')].map(node => node.textContent)).toEqual(['حملة أحمد على إنستجرام']);
+});
+
 test('a search with no match says so, and Clear search empties the field, gives it the focus and shows every note', async () => {
  const screen = await drawn({ notes: three });
  const field = screen.getByRole('searchbox', { name: 'Search memory' });
@@ -400,4 +407,58 @@ test('a note refused as changed is read again once its editor closes, never unde
  await screen.getByRole('button', { name: /^Forget this: Omar works/ }).click();
  window.dispatchEvent(new Event('pagehide'));
  await expect.poll(() => reread.mock.calls.length).toBe(2);
+});
+
+test('a note forgotten while another is open in the editor leaves the editor open with its words and the focus', async () => {
+ vi.stubGlobal('fetch', responder({ forgotten: true }));
+ const screen = await drawn({ notes: three, canEdit: true, canForget: true, reread: () => {} });
+ await screen.getByRole('button', { name: /^Forget this: Prefers short/ }).click();
+ await screen.getByRole('button', { name: /^Edit: Never mention/ }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit note' });
+ await field.fill('Never mention prices before the offer is approved.');
+ // The memory as the Engine lists it once the first note is gone: every note after it has moved up one place.
+ const moved = [{ ...three[1], id: 'memory:profile:0:7a1b2c3d4e5f' }, { ...three[2], id: 'memory:memory:1:9e8d7c6b5a4f' }];
+ await screen.rerender(view({ notes: moved, canEdit: true, canForget: true, reread: () => {} }));
+ await expect.element(field).toHaveValue('Never mention prices before the offer is approved.');
+ await expect.element(field).toHaveFocus();
+ // Gone from the memory altogether, the note keeps its editor and the words typed over it; another Agent's memory never shows it.
+ await screen.rerender(view({ notes: [moved[0]], canEdit: true, canForget: true, reread: () => {} }));
+ await expect.element(field).toHaveValue('Never mention prices before the offer is approved.');
+ await screen.rerender(view({ notes: [moved[0]], agent: { id: 'ag-2', name: 'Research' }, canEdit: true, canForget: true, reread: () => {} }));
+ await expect.element(field).not.toBeInTheDocument();
+});
+
+test('a forgotten note stays hidden while the notes before it move, and shows if the Agent writes it again', async () => {
+ vi.stubGlobal('fetch', responder({ forgotten: true }));
+ const texts = () => [...screen.container.querySelectorAll('.mem-note__t')].map(node => node.textContent);
+ const props = { canForget: true, reread: () => {} };
+ const screen = await drawn({ notes: three, ...props });
+ await screen.getByRole('button', { name: /^Forget this: Prefers short/ }).click();
+ await screen.getByRole('button', { name: /^Forget this: Omar works/ }).click();
+ const moved = { ...three[1], id: 'memory:profile:0:7a1b2c3d4e5f' }; const last = { ...three[2], id: 'memory:memory:1:9e8d7c6b5a4f' };
+ await screen.rerender(view({ notes: [moved, last], ...props }));
+ expect(texts()).toEqual(['Never mention prices before the offer.']);
+ await screen.rerender(view({ notes: [{ ...last, id: 'memory:memory:0:9e8d7c6b5a4f' }], ...props }));
+ await screen.rerender(view({ notes: [moved, last], ...props }));
+ expect(texts()).toEqual(['Omar works in Cairo.', 'Never mention prices before the offer.']);
+});
+
+test('what is typed to set up one long-term memory is not sent to another opened after it', async () => {
+ const field = (value: string) => ({ key: 'base_url', label: 'Base Url', kind: 'text', description: '', value, set: false, options: [] });
+ const sent = vi.fn();
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+  if (init?.method && init.method !== 'GET') { sent(JSON.parse(String(init.body))); return Response.json({ ok: true }); }
+  const provider = new URL(url, location.href).searchParams.get('provider');
+  if (provider) return Response.json({ fields: [field(`https://${provider}.example.com`)] });
+  const row = (name: string) => ({ name, description: name, status: 'needs_config' });
+  return Response.json({ state: 'found', own: true, settings: null, provider: { active: '', providers: [row('first'), row('second')] } });
+ }));
+ const screen = await render(<><div className="gw"><AgentMemoryWorks company="co-1" agent="ag-1" name="Ads" owner/></div><ToastHost/></>);
+ await screen.getByRole('radio', { name: /first/ }).click();
+ await screen.getByRole('textbox', { name: 'Base Url' }).fill('https://mine.example.com');
+ await screen.getByRole('radio', { name: /second/ }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Base Url' })).toHaveValue('https://second.example.com');
+ await screen.getByRole('button', { name: 'Test, then use it' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ expect(sent.mock.calls[0][0]).toEqual({ company: 'co-1', agent: 'ag-1', provider: 'second', values: {} });
 });

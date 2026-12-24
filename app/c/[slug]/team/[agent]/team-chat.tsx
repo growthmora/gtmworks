@@ -1,17 +1,19 @@
 'use client';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { newChatRead, useChatRead } from '@/app/details-after';
-import { AgentDetails, HeadPill, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
+import { AgentDetails, HeadPill, type DetailsAgent } from '@/app/agent-details';
+import { useDetailsPanel } from '@/app/details-panel';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import { useTeamLive } from './team-live';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
-import { referenceText, sameSentWords } from '@/lib/reference-text.mjs';
+import { ChatSay } from '@/app/conversation/app-box';
+import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
@@ -21,9 +23,10 @@ import { useAgentLost } from '@/app/sidebar-live';
 import { AgentNoAccess } from '@/app/agent-no-access';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useHydrated } from '@/lib/hydrated';
+import { handImagesOver, keepSentImages, sentImageName } from '@/lib/sent-images';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
-import { keepRun, keepSent, notAnswered, readRun, readSent, sentPlace, withSent, type SentMessage } from './team-sent';
+import { keepRun, keepSent, notAnswered, notHeld, readRun, readSent, sentAs, sentPlace, withSent, type SentMessage } from './team-sent';
 import type { NotAnswered } from '@/lib/model-causes';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
@@ -62,17 +65,17 @@ const withUnanswered=(messages:ConversationMessage[],failed:FailedTurn|null,owne
 // The session's past cards (#2834) the live read also draws, told by the question's words or the command asked for.
 const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):ConversationRecord=>{
  if(!asking.length) return record;
- const live=new Set(asking.flatMap(({card})=>card.kind==='question'?(card.parts??[{text:card.text}]).map(part=>`question:${part.text}`):[`permission:${card.command}`]));
+ const live=new Set(asking.flatMap(({card})=>card.kind==='question'?(card.parts??[{text:card.text}]).map(part=>`question:${part.text}`):card.kind==='permission'?[`permission:${card.command}`]:[]));
  const drawnLive=(message:ConversationMessage)=>message.kind==='asked'&&!!message.cards?.some(each=>each.kind==='reply'&&live.has(each.card.kind==='question'?`question:${each.card.question}`:`permission:${each.card.command}`));
  return record.messages.some(drawnLive)?{...record,messages:record.messages.filter(message=>!drawnLive(message))}:record;
 };
 
-export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst,details=null,detailsOpen=true}:{slug:string,company:string,agent:{id:string,name:string,connection_id?:string,main?:boolean,made?:DetailsAgent['made']},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number,details?:Promise<AgentDetailsView>|AgentDetailsView|null,detailsOpen?:boolean}) {
+export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst,details=null}:{slug:string,company:string,agent:{id:string,name:string,connection_id?:string,main?:boolean,made?:DetailsAgent['made']},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number,details?:Promise<AgentDetailsView>|AgentDetailsView|null}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
- const panel=useDetailsPanel(detailsOpen); const [chatRead]=useState(newChatRead);
+ const [chatRead]=useState(newChatRead);
  const renamed=useAgentRenames(); const agentName=shownName(renamed,agent.id,agent.name);
  const detailsAgent=useMemo<DetailsAgent>(()=>({id:agent.id,connection_id:agent.connection_id??'',name:agentName,main:agent.main===true,made:agent.made??null}),[agent.id,agent.connection_id,agent.main,agent.made,agentName]);
- const lost=useAgentLost(agent.id);
+ const lost=useAgentLost(agent.id); const panel=useDetailsPanel(!lost&&details?agent.id:null);
  const [record,setRecord]=useState(first);
  // The messages just sent, drawn with the stored ones until the session holds them: a send is answered before its turn starts,
  // and the Engine queues it behind the turn already working the chat. One the Engine never stored stays (./team-sent.ts).
@@ -126,24 +129,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The chat could not be read a few times in a row: what is drawn is what was last read, and nobody can say who is writing.
  const [unread,setUnread]=useState(false); const missed=useRef(0);
 
- // A message the person sent leaves the page's own list once the session holds it: the same words by the same Member, at
- // or after the moment they were sent, with the same files (#2084), each matched by the name the Engine kept it under.
- const sentAs=(message:ConversationMessage)=>message.files?.length?`${message.files.map(file=>file.ref??'').join('\n')}\n\n${message.body}`:message.body;
- const covered=(stored:ConversationMessage[])=>{
-  changeSent(list=>{
-   const free=[...stored]; const held=new Map<number,number>();
-   const left=list.filter(({message:mine,known,end})=>{
-    if(end) return true;
-    // The words as the session stores them, not a clock, and only a message this send put there: a browser a few seconds
-    // fast no longer keeps its copy, and an older or another Member's identical words are not taken for it.
-    const at=free.findIndex(one=>one.author==='person'&&sameSentWords(sentAs(one),sentAs(mine))&&!known.includes(one.id)&&(!one.author_name||one.author_name===mine.author_name));
-    if(at<0) return true;
-    held.set(mine.id,free[at].id); free.splice(at,1); return false;
-   });
-   // One sent after it keeps its place after the stored message, whose id is another.
-   return held.size?left.map(one=>({...one,known:one.known.map(id=>held.get(id)??id)})):list;
-  });
- };
+ // A message the person sent leaves the page's own list once the session holds it (notHeld), and its images go with it (#4534)
+ // once it is certain which message it is.
+ const covered=(stored:ConversationMessage[])=>changeSent(list=>[...notHeld(stored,list,(mine,one,certain)=>{ if(certain) handImagesOver(mine.files,one.files); })]);
 
  // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
  // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
@@ -292,9 +280,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return ()=>watch.disconnect();
  },[lost]);
 
+ // A copy this tab kept through a reload is not drawn beside the stored message the page came with, before any read lets it go.
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
  // poll meanwhile, waits until the Turn's end lets the live one go; so does the Turn's reply (#2731, ./team-turn-reply.ts).
- const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(record.messages,live.working?turnHeld:null),failedTurn,owner),sent,owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,failedTurn,owner]);
+ const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(record.messages,live.working?turnHeld:null),failedTurn,owner),notHeld(record.messages,sent),owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,failedTurn,owner]);
  // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
  // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
  const stopTurn=async():Promise<string|null>=>{
@@ -319,7 +308,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  };
  // Each card the Turn asked, in order, each settled one saying who answered it.
  const card=live.asking.length?<>{live.asking.map(asking=><Fragment key={asking.card.id}>
-  <AskingCard company={company} conversation={agent.id} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
+  <AskingCard company={company} conversation={agent.id} agent={{id:agent.id,name:agentName}} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
   {asking.settled?.by&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',asking.settled.by)}</p>}
  </Fragment>)}</>:undefined;
  const send=async(message:string,sendKey:string,files:File[]=[]):Promise<string|null>=>{
@@ -328,7 +317,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const id=Math.min(nextId.current,...sent.map(one=>one.message.id-1)); nextId.current=id-1;
   // A message's files are named under it at once (#2084), each by the name the page has and the line it would be sent as,
   // matched to the one the Engine kept it under once the session holds the message (sentAs).
-  const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name)}));
+  // An image is drawn from this browser's own copy from now on (#4534).
+  keepSentImages(sendKey,files);
+  const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name),own:sentImageName(sendKey,n)}));
   const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...(named.length?{files:named}:{})};
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.
@@ -349,9 +340,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   let response=await post();
   if(!response&&!offline) { await new Promise(resolve=>setTimeout(resolve,askAgainAfter)); response=await post(); }
   if(response?.ok) {
-   const body=await response.json().catch(()=>null) as {run?:string}|null;
-   const started=body?.run;
-   if(typeof started==='string') { run.current=started; changeSent(list=>list.map(one=>one.message.id===id?{...one,run:started}:one)); }
+   const body=await response.json().catch(()=>null) as {run?:string,refs?:string[]}|null;
+   const started=body?.run; const refs=body?.refs;
+   if(typeof started==='string') { run.current=started; changeSent(list=>list.map(one=>one.message.id===id?{...one,run:started,...(refs?{refs}:{})}:one)); }
   }
   if(!response?.ok) {
    changeSent(list=>[...replaced,...list.filter(one=>one.message.id!==id)]);
@@ -364,7 +355,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return null;
  };
 
- const box=useRef<MessageBoxHandle>(null);
+ const box=useRef<MessageBoxHandle>(null); const say=useCallback((text:string)=>box.current?.say(text),[]);
  const writing=open&&!unread;
  if(lost) return <div className="convo team-chat"><AgentNoAccess name={agentName}/></div>;
  return <div className="convo team-chat">
@@ -375,7 +366,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
-      <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/>
+      <ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/></ChatSay>
      </div>
     </div>
     <div className="composer-area">

@@ -78,7 +78,8 @@ test.each([
  expect(sent.getAttribute('data-kind')).toBe('sending');
  expect(sent.getAttribute('aria-busy'), 'marked as sending until the send is answered').toBe('true');
  expect(sent.classList.contains('is-sending')).toBe(true);
- expect(sent.querySelector('.file-chip')?.textContent).toBe('brief.png');
+ // The image itself (#4534); these bytes are no image a browser can draw, so its name takes its place.
+ await expect.poll(() => sent.querySelector('.msg-files')?.textContent).toBe('brief.png');
  expect(userTurns().at(-1), 'after everything already said').toBe(sent);
  await expect.poll(()=>liveLine()?.textContent).toContain(thinking);
  expect(document.querySelector('.thinking'), 'not the "is working on a reply" line').toBeNull();

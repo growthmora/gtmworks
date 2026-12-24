@@ -7,7 +7,7 @@ export type AppAuth='oauth'|'header'|'none'|'command';
 /** A vendor that refuses OAuth dynamic client registration (#914): the install settings that hold its own client, and the
  *  page that tells the install's Owner how to make it. */
 export type AppOAuthClient={readonly id:string,readonly secret:string,readonly guide:string};
-export type App={readonly key:string,readonly name:string,readonly mark:string,readonly category:AppCategory,readonly source:AppSource,readonly url?:string,readonly docs?:string,readonly auth?:AppAuth,readonly care?:'customers'|'money',readonly preset?:AppPreset,readonly oauthClient?:AppOAuthClient};
+export type App={readonly key:string,readonly name:string,readonly mark:string,readonly category:AppCategory,readonly source:AppSource,readonly url?:string,readonly docs?:string,readonly tokenPage?:string,readonly auth?:AppAuth,readonly care?:'customers'|'money',readonly preset?:AppPreset,readonly oauthClient?:AppOAuthClient};
 export type OAuthClient={id:string,secret?:string};
 export type AppState='connected'|'waiting'|'attention'|'unchecked'|'off'|'checking';
 /** One visible Agent's view of one app. `state` null: its profile could not be read now. `own` false: the Agent still

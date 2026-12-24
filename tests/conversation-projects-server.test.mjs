@@ -161,6 +161,28 @@ test('IDEA.md is written and read back, and "Generate idea" fills it, never over
  assert.deepEqual(await writeIdea(db,{company,agent,id,text:'later'}),{error:'projectSandboxStopped',status:503});
 });
 
+test('an idea typed over an older one never replaces words saved meanwhile, and a save sent twice is one save',async()=>{
+ const db=database(); const file=`${work}/tidewater/launch/IDEA.md`;
+ const {project:id}=/** @type {any} */(await actOnProject(db,{company,agent,act:'make',folder:'tidewater/launch'}));
+ // Two people open it while there is none: the second to save is told, and the first one's words stay.
+ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'Mine.',was:null}),{saved:true});
+ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'Theirs.',was:null}),{error:'projectIdeaChanged',status:409});
+ assert.deepEqual(await readIdea(db,{company,agent,id}),{text:'Mine.',exists:true});
+ // The next save, over the one just kept; and that save sent again as its answer was lost.
+ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'Mine, longer.',was:'Mine.'}),{saved:true});
+ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'Mine, longer.',was:'Mine.'}),{saved:true});
+ // The Agent wrote it from its own side.
+ fake.settings.fileBytes.set(file,{body:Buffer.from('The Agent wrote this.')});
+ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'Mine, longest.',was:'Mine, longer.'}),{error:'projectIdeaChanged',status:409});
+ assert.deepEqual(await readIdea(db,{company,agent,id}),{text:'The Agent wrote this.',exists:true});
+ // A file holding a byte that is no letter, which reading stands in for, is still the idea that was read.
+ fake.settings.fileBytes.set(file,{body:Buffer.from([0x43,0x61,0x66,0xe9])});
+ const read=/** @type {any} */(await readIdea(db,{company,agent,id}));
+ assert.equal(read.text,'Caf\ufffd');
+ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'Edited here.',was:read.text}),{saved:true});
+ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'x',was:7}),{error:'projectInvalid',status:400});
+});
+
 test('a Viewer and an Agent the person does not see get no project',async()=>{
  assert.deepEqual(await sidebarProjects(database({writer:false}),{company}),{error:'projectNotAllowed',status:403});
  assert.deepEqual(await actOnProject(database({writer:false}),{company,agent,act:'make',folder:'tidewater/launch'}),{error:'projectNotAllowed',status:403});

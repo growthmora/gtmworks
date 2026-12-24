@@ -230,7 +230,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
    const branchMadeAt=message.author==='agent'?branching?.lines?.branches.find(branch=>branch.reply===message.id)?.conversation:undefined;
    const fromThis=from&&message.author==='agent'&&message.id===from.reply?from:null;
    const props:TurnProps={
-    message,slug,company,writer,details,names,showNames,agentName:conversation.agent_name,face:conversation.face,conversationId:conversation.id,zone,
+    message,slug,company,writer,details,names,showNames,agentName:conversation.agent_name,agentId:conversation.agent_id,face:conversation.face,conversationId:conversation.id,zone,
     drawnKey:drawn[index].element,rise:rise(index),open:row.open===drawn[index].element,editing:editing===message.id,setEditing,
     latest:message.id===readable?.id||(message.id===newest&&!working),stepsOpened:landing.opened(message.id),regenerateFrom,later:laterAfter[index],
     reaction:reacting.shown(message.reaction),artifactKey:message.author==='agent'?beforeKeys[index]:undefined,

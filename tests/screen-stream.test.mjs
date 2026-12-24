@@ -222,3 +222,50 @@ test('an open socket whose session has run out is closed for the page to sign in
   assert.equal(await live.closed(),4401);
  } finally { await at.close(); }
 });
+
+// The Engine with a take whose answer is held on its way back until the test lets it go, as a slow Engine's is.
+const slowTake=(gate,taken,controls=[])=>connection=>{
+ const real=engineFor(connection);
+ return {...real,screenViewer:async()=>{
+  const opened=await real.screenViewer();
+  if(opened.state!=='open') return opened;
+  const viewer=opened.viewer;
+  return {...opened,viewer:{...viewer,take:async()=>{ const answer=await viewer.take(); taken.push(answer.state); if(taken.length===1) await gate; return answer; },
+   control:async()=>{ const who=await viewer.control(); controls.push(who); return who; }}};
+ }};
+};
+
+test('two people who take control at once: one has it with the Engine\'s lease, and the other is told who',async()=>{
+ let letGo; const taken=[]; const at=await streams({engine:slowTake(new Promise(resolve=>{ letGo=resolve; }),taken)});
+ try {
+  const first=at.open(), second=at.open('omar');
+  await first.heard('the stream',{stream:'open'}); await second.heard('the stream',{stream:'open'});
+  first.send({take:true});
+  await until('the Engine gave the lease',()=>taken.length===1);
+  second.send({take:true});
+  // The second take reaches the Engine, or waits for the first: either way the first's answer arrives after it was sent.
+  second.ws.ping(); await new Promise(resolve=>second.ws.once('pong',resolve));
+  letGo();
+  await first.heard('control taken',{control:'mine'});
+  await second.heard('who holds it',{refused:'held',by:'Mona'});
+  assert.equal(at.lease(),'human','the person told they have control has it');
+  assert.deepEqual(at.rows,['taken']);
+ } finally { await at.close(); }
+});
+
+test('a Screen opened while another person\'s take is on its way leaves it theirs',async()=>{
+ let letGo; const taken=[], controls=[]; const at=await streams({engine:slowTake(new Promise(resolve=>{ letGo=resolve; }),taken,controls)});
+ try {
+  const first=at.open();
+  await first.heard('the stream',{stream:'open'});
+  first.send({take:true});
+  await until('the Engine gave the lease',()=>taken.length===1);
+  const second=at.open('omar');
+  await until('the second asked the Engine who holds it',()=>controls.at(-1)==='other');
+  for(let round=0;round<3;round++) { second.ws.ping(); await new Promise(resolve=>second.ws.once('pong',resolve)); }
+  letGo();
+  await first.heard('control taken',{control:'mine'});
+  await second.heard('who holds it',{control:'other',by:'Mona'});
+  assert.equal(at.lease(),'human','the person told they have control has it');
+ } finally { await at.close(); }
+});

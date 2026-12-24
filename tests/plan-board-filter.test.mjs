@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../addons/plan-board/public/card-filter.mjs';
-import { folded } from '../addons/plan-board/public/folded.mjs';
+import { folded, holds } from '../addons/plan-board/public/folded.mjs';
 
 // #1390: the board's filter, as the page reads it from the board's address and applies it to each Plan card, and text
 // folded as the filter and search compare it.
@@ -26,6 +26,11 @@ test('text is folded: case, Latin accents and Arabic marks, tatweel and the hamz
  assert.equal(folded('إعلانُ الأسبوعِ'),folded('اعلان الاسبوع'));
  assert.equal(folded('آخر مـــوعد'),'اخر موعد');
  assert.equal(folded(null),'');
+ // The same letters the rest of gtmworks reads as one: alef maqsura and ya, teh marbuta and ha (lib/arabic-search.mjs).
+ assert.equal(folded('حملة على ٱلعيد'),'حمله علي العيد');
+ assert.ok(holds('Ahmed أحمد على',' احمد علي '));
+ assert.ok(holds('أحمد',''),'nothing typed hides nothing');
+ assert.ok(!holds(null,'احمد'));
 });
 
 test('no filter shows every card; each option of the reading narrows them (#1390)',()=>{

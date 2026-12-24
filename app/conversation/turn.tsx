@@ -13,9 +13,10 @@ import { ownDirection } from '@/lib/bidi';
 import { AgentBubble } from '@/app/agent-reply';
 import { referenceIcons } from '@/app/conversation-composer';
 import { leadingReferences } from '@/lib/reference-text.mjs';
-import { LinkedChatChip } from '@/app/conversation/linked-chat';
+import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
+import { AppBoxes } from '@/app/conversation/app-box';
 import { StepsList } from '@/app/run-steps';
 import { ThinkingBlock } from '@/app/thinking-block';
 import { MadeCard } from '@/app/agent-card';
@@ -26,7 +27,6 @@ import { MessageActions } from '@/app/message-actions';
 import { ReactionRow } from '@/app/message-reactions';
 import { ReplyCard } from '@/app/reply-card';
 import { CompactedLine, FilesChanged, SubagentCard, withRelay } from '@/app/turn-cards';
-import { linkLabel, pastedContent } from '@/lib/attachments.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Arrival } from '@/lib/arrivals';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -78,7 +78,7 @@ const stepLoader=(company:string,chat:'conversation'|'team',id:string,reply:numb
 export type TurnProps={
  message:ConversationMessage,
  slug:string,company:string,writer:boolean,details:boolean,names:boolean,showNames:boolean,
- agentName:string,face:string,conversationId:string,zone:string|undefined,
+ agentName:string,agentId?:string|null,face:string,conversationId:string,zone:string|undefined,
  drawnKey:string,rise:string,open:boolean,editing:boolean,setEditing:(id:number|null)=>void,
  latest:boolean,stepsOpened:boolean,regenerateFrom?:ConversationMessage,later:boolean,
  reaction:MessageReaction|undefined,artifactKey?:string,knowledge:string,relay:SubagentViews,drawnCards:ReadonlySet<number>,
@@ -100,7 +100,7 @@ const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:n
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
-export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
+export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
  const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId);
@@ -138,23 +138,7 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
    {editing&&rerun?<EditBox c={c} message={message} time={clock} agent={agentName} later={later} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
    :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}><Words text={words}/></Bubble>}
   </>; })()}
-  {/* A message being sent has no stored files to open yet: their names alone (#756). */}
-  {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
-   ?<span key={file.id} className="file-chip file-chip--ref"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.name)}</bdi></span>
-   :<span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{pastedContent.test(file.name)?t('attachPasted'):file.name}</bdi></span>)}</div>}
-  {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
-      itself; it has no name of its own there. */}
-  {!!message.files?.length&&message.kind!=='sending'&&<div className="msg-files">{message.files.map(file=>file.key
-   ?<a key={file.key} className="file-thumb" href={fileHref(file)} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name||c('conversationImage',file.id+1))} data-file={file.key}>
-     {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
-     <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
-   // A Turn's link (#1494) is a filled chip that opens the person's own address; a file it carried stays the Engine's,
-   // in the session's attachments, and is named only, a large paste as "Pasted content".
-   // A Conversation it linked (#1505) is a filled chip that opens it, when it is one of the reader's own.
-   :file.linked?<LinkedChatChip key={file.id} chat={file.chat} team={file.team} slug={slug}/>
-   :file.link?<a key={file.id} className="file-chip file-chip--ref" href={file.link} target="_blank" rel="noopener noreferrer"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.link)}</bdi></a>
-   :file.ref?<span key={file.id} className="file-chip" data-ref="file"><ShellIcon name="clip"/><bdi dir="auto">{file.pasted?t('attachPasted'):file.name}</bdi></span>
-   :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
+  <SentFiles message={message} slug={slug} href={fileHref}/>
   {/* An Outside assistant's mark under the message it sent (#2135): the marker line the reader took off the Turn's text. */}
   {message.via&&<span className="msg-via" data-via={message.via}>{t('conversationViaAssistant',message.via)}</span>}
   {/* The Agent's own reaction to the person's message (#1492), with its face. */}
@@ -213,6 +197,8 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={lead} may={permit}/>)}
+   {/* The Apps the reply asked to connect (#4561): each in its box, to press now or later. */}
+   {agentId&&message.steps?.list.some(step=>step.apps)&&<AppBoxes steps={message.steps.list} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}
    {/* Who answered a Team chat's past question or Permission request (#2834), as the live card says it (#2083). */}
    {message.answeredBy&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',message.answeredBy)}</p>}
    {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every

@@ -142,6 +142,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/ad_spend.py',
   'lib/engine/gtmworks-plugin/app_read.py',
   'lib/engine/gtmworks-plugin/app_sign_ins.py',
+  'lib/engine/gtmworks-plugin/app_box.py',
   'lib/engine/gtmworks-plugin/apps.py',
   'lib/engine/gtmworks-plugin/auto_load.py',
   'lib/engine/gtmworks-plugin/board.py',
@@ -165,6 +166,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/quick_commands.py',
   'lib/engine/gtmworks-plugin/removals.py',
   'lib/engine/gtmworks-plugin/reserved.py',
+  'lib/engine/gtmworks-plugin/reports.py',
   'lib/engine/gtmworks-plugin/routine_looks.py',
   'lib/engine/gtmworks-plugin/routine_week.py',
   'lib/engine/gtmworks-plugin/routines.py',
@@ -383,6 +385,8 @@ const SPEC_NAMES = {
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',
   'lib/engine/sessions.mjs': 'conversation',
+  // A sent image on the sender's screen and on another Member's (#4534).
+  'lib/sent-images.ts': 'team-chat',
   // The door every send and live read passes (#4494); the takeover itself is measured alone (tests/takeover.spec.ts).
   'lib/holding': 'conversation',
   'lib/takeover.mjs': 'conversation',

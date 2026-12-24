@@ -1,4 +1,5 @@
 import type { ConversationMessage } from '@/lib/conversations';
+import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { NotAnswered } from '@/lib/model-causes';
 
 // The messages this page sent to a Team chat, until the Engine's session holds them (#1027). A Run that fails before its
@@ -7,11 +8,32 @@ import type { NotAnswered } from '@/lib/model-causes';
 // sessionStorage, for its person alone, and goes once the session holds it: a reload shows the words the Engine dropped.
 
 /** `known`: the messages on the page as it was sent, so an older one in the same words is never taken for it, and it keeps
- * its place after them. `run`: the Run that carries it, once the send is answered. `end`: that Run ended, the message never stored. */
-export type SentMessage={message:ConversationMessage,known:number[],run?:string,end?:NotAnswered};
+ * its place after them. `run`: the Run that carries it, and `refs` the
+ * lines the Engine kept its files under, once the send is answered. `end`: that Run ended, the message never stored. */
+export type SentMessage={message:ConversationMessage,known:number[],run?:string,refs?:string[],end?:NotAnswered};
 
 /** A message marked as not answered: with the cause, and whether its reader is who can fix it, or with neither. */
 export const notAnswered=(message:ConversationMessage,{cause,resets}:NotAnswered,owner:boolean):ConversationMessage=>({...message,unanswered:cause?{cause,owner,...(resets?{resets}:{})}:true});
+
+// A message's words with its files, each by the name the Engine kept it under (#2084).
+export const sentAs=(message:ConversationMessage)=>message.files?.length?`${message.files.map(file=>file.ref??'').join('\n')}\n\n${message.body}`:message.body;
+/** This page's own messages the session does not hold yet. One it holds has the same words by the same Member with the same
+ * files: the words as the session stores them, not a clock, and only a message this send put there, so a browser a few
+ * seconds fast keeps no copy, and an older or another Member's identical words are not taken for it. Each stored message
+ * stands for one of them. `held` is told each pair, and whether it is certain: by the names the Engine kept its files under,
+ * or, before the send is answered, as the one message on its way that it can be. */
+export function notHeld(stored:readonly ConversationMessage[],sent:readonly SentMessage[],held?:(mine:ConversationMessage,one:ConversationMessage,certain:boolean)=>void):readonly SentMessage[] {
+ const free=[...stored]; const ids=new Map<number,number>();
+ const left=sent.filter(({message:mine,known,refs,end})=>{
+  if(end) return true;
+  const at=free.findIndex(one=>one.author==='person'&&sameSentWords(sentAs(one),sentAs(mine))&&!known.includes(one.id)&&(!one.author_name||one.author_name===mine.author_name)&&(!refs||(one.files??[]).map(file=>file.ref).join('\n')===refs.join('\n')));
+  if(at<0) return true;
+  held?.(mine,free[at],!!refs||sent.filter(one=>!one.end&&sameSentWords(sentAs(free[at]),sentAs(one.message))).length===1);
+  ids.set(mine.id,free[at].id); free.splice(at,1); return false;
+ });
+ // One sent after it keeps its place after the stored message, whose id is another.
+ return ids.size?left.map(one=>({...one,known:one.known.map(id=>ids.get(id)??id)})):sent;
+}
 
 // A stored message that begins another Turn than the one before it.
 const beginsTurn=(message:ConversationMessage)=>message.author==='person'||message.kind==='routine'||message.kind==='routineFailed';

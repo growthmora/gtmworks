@@ -151,7 +151,7 @@ test('the first message in an empty chat brings that chat into its Agent\'s Conv
  const details = page.getByRole('complementary', { name: 'Details: Lead', exact: true });
  const pill = page.locator('#btn-details');
  await expect(pill).toBeWired();
- if (await pill.getAttribute('aria-expanded') === 'false') await pill.click();
+ if (await pill.getAttribute('aria-pressed') === 'false') await pill.click();
  const listed = details.locator(`[data-conversation="${conversation}"]`);
  await expect(details.getByRole('region', { name: 'Conversations' })).not.toHaveAttribute('aria-busy', 'true', { timeout: 20000 });
  await expect(listed).toHaveCount(0);

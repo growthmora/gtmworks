@@ -434,7 +434,7 @@ def _engine():
     import types
     from hermes_cli import profiles
     import hermes_state_registry
-    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=hermes_state_registry.acquire,
+    return types.SimpleNamespace(home=lambda name: profiles.get_profile_dir(name) if profiles.profile_exists(name) else None, acquire=hermes_state_registry.acquire,
                                  release=hermes_state_registry.release)
 
 
@@ -446,11 +446,12 @@ def restore_profile_marks(profile: str, session_id: str, *, engine=None):
     if not isinstance(session_id, str) or not SESSION.match(session_id):
         raise ValueError("a stored session is named")
     engine = engine or _engine()
-    found = next((one for one in engine.profiles() if str(getattr(one, "name", "")) == profile), None)
-    if found is None:
-        return None
+    # The one profile's folder by its name: the Engine's list of profiles reads every profile's settings (#4510).
     import pathlib
-    path = pathlib.Path(getattr(found, "path")) / "state.db"
+    home = engine.home(profile)
+    if home is None:
+        return None
+    path = pathlib.Path(home) / "state.db"
     if not path.is_file():
         return None
     db = engine.acquire(path)

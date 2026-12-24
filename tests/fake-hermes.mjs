@@ -799,6 +799,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
   // in the run's profile's command_allowlist (#166), and a later request whose kept key is there is not asked: it reads
   // as allowed (`standing`), as tools/approval.py _approval_scope does, at once after the list changes.
+  // The Apps a Team chat's Turn asks to be connected, by its input (#4561, tests/fake-hermes-socket/cards.mjs).
+  boxes:/** @type {(input:string)=>string[]} */(()=>[]),
   approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
   // at the top of its body instead of under `error`. The route takes exactly the body the pinned release takes
@@ -843,7 +845,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   adAnswers:/** @type {Record<string,(body:any)=>any>} */({}),adAsked:/** @type {{path:string,body:any}[]} */([]),
   bundledPlugin:true,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
-  ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number,tools?:string[]}>>} */(new Map()),
+  ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number,tools?:string[],pending?:number}>>} */(new Map()),
+  // The models offered each mark was given, as they came (#1134, #4510): with the mark, or after it.
+  ownerModels:/** @type {{session:string,access:{provider:string,models:string[]|null}[]|null}[]} */([]),
   // #1384: the grant of each session a Run of an Agent mentioned on a Plan card works in, by profile, as the plugin's
   // route keeps it (gtmworks-plugin/plan.py), and the app the Agent's tools call with it (the lane's own, as the Engine
   // reaches `web`). A Run on a granted session reads its card and comments on it, with a file, through the app's route
@@ -1049,10 +1053,6 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // another is held fails with it (500), and `appTestsAtOnce` is the most tests it held at once.
   appTestPause:/** @type {number|PromiseLike<unknown>} */(0),appTestsOpen:/** @type {Set<{cancelled:boolean}>} */(new Set()),appTestsAtOnce:0,
   appFlows:/** @type {Map<string,{server:string,profile:string,status:string,state:string,redirect:string}>} */(new Map()),appCallbacks:/** @type {string[]} */([]),appAuthScheme:/** @type {'https'|'http'} */('https'),
-  // #1133: a sign-in Hermes's own connections tool left waiting, as the plugin's route finds it after the tool ran: by
-  // `profile:server`, the state the flow expects. The tool's answer carries the vendor's link, and the plugin's relay
-  // route hands the person's answer to it; a wrong state is the receiver's 400.
-  oauthReceivers:/** @type {Map<string,string>} */(new Map()),
   // A vendor that refuses OAuth dynamic client registration (#914; Meta's Ads MCP): Hermes's sign-in start fails with the
   // vendor's answer unless the server's config names a fixed client (tools/mcp_oauth.py, oauth.client_id), and a
   // vendor's own sign-in page by server name, which the fixed client's id is sent to.
@@ -1745,6 +1745,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    watched?.prompt('approval',asking);
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
+  }
+  // The box that connects an App (#4561), which the Turn waits on until its App is there or a viewer closes it.
+  const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
+  if(boxed.length) {
+   const box=watched.box(boxed); const args={action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:'manage_connections',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
+   let answer=null; void box.answer.then(said=>{ answer=said; });
+   while(!answer&&!run.stopped) await wait(20);
+   if(!answer) box.settle('interrupt');
+   settings.chat.cards.delete(box.op);
+   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:'manage_connections',content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
   }
   // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
   for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
@@ -2626,20 +2637,6 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    if(url.pathname.startsWith('/api/plugins/gtmworks/app-sign-ins/')&&!pluginLoaded(settings,'default')) return send(response,404,{detail:'Plugin not found'});
    if(answerAppSignIns(settings,{url,method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
-   // #1133: the plugin's relay route, as the plugin serves it (lib/engine/gtmworks-plugin/dashboard/plugin_api.py): the
-   // person's answer goes to the flow waiting in the gateway's loopback receiver, which checks the state itself and saves
-   // the App's token. Only `found` and the receiver's status leave it.
-   const relayed=url.pathname.match(/^\/api\/plugins\/gtmworks\/oauth-relay\/([^/]+)$/);
-   if(relayed) {
-    const named=url.searchParams.get('profile')||'default';
-    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
-    const server=decodeURIComponent(relayed[1]);
-    const state=settings.oauthReceivers.get(`${named}:${server}`);
-    if(state===undefined) return send(response,200,{found:false,why:'no receiver kept'});
-    if(url.searchParams.get('state')!==state) return send(response,200,{found:true,receiver:400});
-    settings.appTokens.add(`${named}:${server}`);
-    return send(response,200,{found:true,receiver:200});
-   }
    // #1384: a Plan card Run's grant given and taken back, as the plugin's route does (gtmworks-plugin/plan.py).
    if(url.pathname==='/api/plugins/gtmworks/plan-grants') {
     const named=url.searchParams.get('profile')||'default';
@@ -2683,14 +2680,23 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(turn==='lose') { request.socket.destroy(); return; }
     return send(response,200,{ok:true,profile:target,old,name});
    }
-   const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/(owner-sessions)$/);
+   const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/owner-sessions(\/offered)?$/);
    if(pluginRoute) {
     const named=url.searchParams.get('profile')||'default';
     if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
     const held=settings.ownerSessions.get(named)??new Map(); settings.ownerSessions.set(named,held);
     const now=Date.now()/1000;
     if(request.method==='GET') return send(response,200,{sessions:[...held].filter(([,mark])=>mark.until>now).map(([session_id,mark])=>({session_id,...mark}))});
+    // #4510: the models offered, given to the one mark that waits for them.
+    if(pluginRoute[1]) {
+     if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+     const mark=held.get(body?.session_id); const settled=!!mark&&mark.pending===body.marked;
+     if(settled) { delete mark.pending; settings.ownerModels.push({session:body.session_id,access:body.access??null}); }
+     return send(response,200,{ok:true,session_id:body?.session_id,settled});
+    }
     if(request.method==='POST') {
+     // A plugin that has no route to give the models later knows no mark that waits for them.
+     const waits=body?.pending===true&&!lacksRoute(settings,'POST','/owner-sessions/offered');
      if(typeof body?.session_id!=='string'||!body.session_id||typeof body?.person!=='string'||!body.person) return send(response,422,{detail:'session_id, person'});
      // #3371: the Company's Members and the Agents each may talk to, as the plugin's route takes them; a malformed list
      // is refused for the whole call, as the route's own model refuses it.
@@ -2699,8 +2705,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const until=now+Math.min(Math.max(Number.isInteger(body.seconds)?body.seconds:900,1),3600);
      const tools=Array.isArray(body.tools)&&body.tools.every(tool=>['make','connections'].includes(tool))?body.tools:undefined;
      const effort=typeof body.effort==='string'&&['low','medium','high'].includes(body.effort)?body.effort:undefined;
-     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{}),...(effort?{effort}:{})});
-     return send(response,200,{ok:true,session_id:body.session_id,until});
+     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{}),...(effort?{effort}:{}),...(waits?{pending:now}:{})});
+     if(!waits) settings.ownerModels.push({session:body.session_id,access:body.access??null});
+     return send(response,200,{ok:true,session_id:body.session_id,until,...(waits?{pending:now}:{})});
     }
     // #886: a person's every mark taken off, as the plugin's DELETE route does. #3903: one session's mark taken off
     // before a non-Administrator's Turn (`session_id`).
@@ -2844,9 +2851,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const act=folders?'folder':request.method==='DELETE'?'delete':'upload';
     if(!(folders&&request.method==='POST')&&!(!folders&&['POST','DELETE'].includes(request.method))) return send(response,405,{detail:'Method Not Allowed'});
     const given=folders?{target:body?.target,folder:body?.folder??'',name:body?.name}:{target:url.searchParams.get('target'),folder:url.searchParams.get('folder')??'',name:url.searchParams.get('name')};
-    const plain=part=>typeof part==='string'&&/^[^./\\:\u0000-\u001f\u007f][^/\\:\u0000-\u001f\u007f]{0,127}$/.test(part);
+    const plain=part=>typeof part==='string'&&/^[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,127}$/.test(part);
     const parts=given.folder===''?[]:String(given.folder).split('/');
-    if(typeof given.target!=='string'||!/^(co|ag)-[0-9a-f]{32}$/.test(given.target)||parts.length>(folders?7:8)||!parts.every(plain)||!plain(given.name)) return send(response,422,{detail:{code:'invalid'}});
+    if(typeof given.target!=='string'||!/^(co|ag)-[0-9a-f]{32}$/.test(given.target)||parts.length>(folders?7:8)||!parts.every(plain)||!plain(given.name)||act!=='delete'&&given.name.includes(':')) return send(response,422,{detail:{code:'invalid'}});
     settings.libraryWrites.push({act,target:given.target,folder:parts.join('/'),name:given.name});
     if(settings.sandboxDown) return send(response,503,{detail:{code:'unavailable'}});
     // An upload whose bytes did not match its Content-Length (library.py Cut).
@@ -3494,7 +3501,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const stored=settings.boardArchives.get(archivePath)??settings.fileBytes.get(archivePath)?.body;
    if(!stored) return send(response,404,{detail:`Archive not found: ${archivePath}`});
    let parsed,root;
-   try { parsed=parseTarGz(stored,{maxTotal:64*1024*1024,maxFile:10*1024*1024,maxEntries:1000}); root=archiveRoot(parsed); }
+   try { parsed=parseTarGz(stored,{maxTotal:512*1024*1024,maxFile:512*1024*1024,maxEntries:20000}); root=archiveRoot(parsed); }
    catch(error) { return send(response,400,{detail:`Bad profile archive: ${/** @type {Error} */(error).message}`}); }
    if(!root) return send(response,400,{detail:'Profile archive must contain exactly one top-level directory.'});
    const requested=typeof body?.name==='string'&&body.name.trim()?body.name.trim():root;
@@ -4682,8 +4689,14 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // the session's `clarify.respond` and `approval.respond`; each on the profile's own Bot Chat, whatever session a caller
    // names. Every other is refused.
    settings.teamCalls.push({profile,method:call.method,params:call.params});
-   const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond'}[/** @type {'interrupt'} */(call.method)];
-   if(!Object.hasOwn({interrupt:1,clarify:1,approve:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
+   const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond',connection:'connection.respond'}[/** @type {'interrupt'} */(call.method)];
+   if(!Object.hasOwn({interrupt:1,clarify:1,approve:1,connection:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
+   // The box that connects an App is closed by its own id, with the Engine's Continue and nothing else (#4561).
+   if(call.method==='connection') {
+    chat.call(ws,named,{session_id:bot.id,owner:{type:'session',session_id:bot.id},op_id:String(call.params?.op_id??''),result:{settled_by:'continue'}},
+     result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; });
+    return;
+   }
    const generation=call.params?.execution_generation;
    if(!Number.isSafeInteger(generation)||generation<0) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'generation'}})); return; }
    const answer=call.method==='interrupt'?{}:{prompt_id:String(call.params?.prompt_id??''),...(call.method==='clarify'?{answer:String(call.params?.answer??'')}:{choice:String(call.params?.choice??'')})};

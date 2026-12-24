@@ -1,10 +1,8 @@
-import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
 import { agentDetails } from '@/app/agent-details-server';
-import { panelCookies } from '@/lib/panel-cookies';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import Page from '@/app/page-frame';
 import { teamChatPage } from '@/lib/team-chat';
@@ -33,16 +31,15 @@ export default async function TeamChatPageView({params}:{params:Promise<{slug:st
  // The Agent's details stream in as the Conversation page's do (#4171): the chat is drawn beside them, never behind their reads.
  const details=detailsAgent?agentDetails(db,{company:company.id,companyName:company.name,agent:detailsAgent.id,name:detailsAgent.name,slug,me:user.id,role}):null;
  details?.catch(()=>{});
- const detailsOpen=(await cookies()).get(panelCookies.details)?.value!=='0';
  // Opening an Agent's Team chat is opening the Agent (#2080), whether or not its chat could be read: its "new" mark goes (#13)
  // and it wakes for this reader (#699), as in a private chat.
  const opened=<>{row&&isNewFor(row,user.id)&&<OpenedMark company={company.id} agent={id}/>}{row&&<OpenedHere company={company.id} agent={id}/>}</>;
  if(chat.state==='unread'||chat.state==='failed')
-  return <Page title={t('chats')} heading={<span className="heading">{t('chats')}</span>} agent={id}><main className="convo-page h-full">{opened}<TeamChatNotRead slug={slug} company={company.id} agent={id} personName={person?.name??''} details={details} detailsAgent={detailsAgent} detailsOpen={detailsOpen}/></main></Page>;
+  return <Page title={t('chats')} heading={<span className="heading">{t('chats')}</span>} agent={id}><main className="convo-page h-full">{opened}<TeamChatNotRead slug={slug} company={company.id} agent={id} personName={person?.name??''} details={details} detailsAgent={detailsAgent}/></main></Page>;
  return <Page title={t('chats')} heading={<span className="heading">{t('chats')}</span>} agent={chat.agent.id}>
   <main className="convo-page h-full">
    {opened}
-   <TeamChat slug={slug} company={company.id} agent={detailsAgent??{id:chat.agent.id,name:chat.agent.name}} personName={person?.name??''} record={chat.record} writer={chat.writer} writing={chat.writing} more={chat.more} nextOffset={chat.nextOffset} details={details} detailsOpen={detailsOpen}/>
+   <TeamChat slug={slug} company={company.id} agent={detailsAgent??{id:chat.agent.id,name:chat.agent.name}} personName={person?.name??''} record={chat.record} writer={chat.writer} writing={chat.writing} more={chat.more} nextOffset={chat.nextOffset} details={details}/>
   </main>
  </Page>;
 }

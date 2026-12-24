@@ -32,6 +32,7 @@ Start with the [README](../README.md) for what gtmworks is, and the [install gui
 ## Connections and the Plan board
 
 - [`connect-meta-ads.md`](connect-meta-ads.md): how the install owner makes a Meta app and connects Meta Ads.
+- [`connect-github.md`](connect-github.md): making the token an Agent works with GitHub by, and how it reports a fault of gtmworks.
 - [`google-analytics.md`](google-analytics.md): connecting Google Analytics through a command MCP server.
 - [`meta-page.md`](meta-page.md): connecting a Facebook Page through a command MCP server.
 - [`odoo.md`](odoo.md): connecting Odoo through a command MCP server.

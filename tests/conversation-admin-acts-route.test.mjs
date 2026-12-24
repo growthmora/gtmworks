@@ -21,6 +21,7 @@ export const turnSettled=async()=>null;
 export const openTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
 export const stoppableTurn=()=>false;
 export const heldSession=()=>null;
+export const leaveApps=async()=>'answered';
 export const armRetry=()=>({turn:'run-retry',at:Date.now()+1000});
 export const askedTurn=({conversation,turn,request})=>globalThis.__act.askedTurn?.({conversation,turn,request})??null;
 export const cancelScheduledRetry=()=>{};
@@ -209,7 +210,7 @@ function fresh(actor) {
    download:async({name})=>({state:'found',name,type:'text/plain',size:5,body:new TextEncoder().encode('notes')}),
    list:async()=>({state:'found',entries:[]}),
   },
-  models:{read:async()=>({state:'found',models:[]})},
+  models:{read:async()=>({state:'found',models:[]}),own:async()=>({state:'found',held:true,current:null,at:performance.now()})},
   plugin:{markOwner:async()=>({state:'marked'}),forgetOwnerSession:async()=>({state:'forgotten'})},
   sessions:{
    all:async()=>({state:'found',messages:[{id:1,role:'user',content:'Hello',timestamp:1},{id:2,role:'assistant',content:'Hi',timestamp:2}]}),

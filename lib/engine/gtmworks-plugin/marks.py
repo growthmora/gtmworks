@@ -6,11 +6,16 @@ When a person stops being an Owner, gtmworks takes every mark of theirs off thro
 A mark has a short life: gtmworks marks a session again before each Run it starts, so a mark that was never taken off
 (a missed removal) ends by itself.
 
-A mark names the tools it lets the session use (#1133): an Owner's Conversation with any Agent may start an App's
-sign-in, and only the Owner's Conversation with the main Agent may use the team tools: make an Agent, change an Agent's setting or
-remove an Agent (#885, #1134, #1136). A mark written by an earlier release names no tool, and lets every one. It also
+A mark names the tools it lets the session use (#1133): the Owner's Conversation with the main Agent may use the team tools:
+make an Agent, change an Agent's setting or remove an Agent (#885, #1134, #1136). A mark written by an earlier release names
+no tool, and lets every one. It also
 carries the Company's offered models and Members for the tools to answer from (#1134, #3371), never kept past the mark's
 life.
+
+The models are read of every provider the Company signed in to, which can take the Engine seconds, and one tool alone
+chooses from them. So a mark is written `pending` before the message goes, and gtmworks gives it the list after
+(`settle`, #4510): only to the very mark that waits for it, by the time it was written, so a list that comes late never
+brings back a mark taken off since, nor one written since for another person's message. The tool waits for it (`settled`).
 
 When a mark was written tells the removal tool which turn a new message from the Administrator started (#1136): gtmworks
 marks the session before each Run it starts for their message, and the plugin keeps the mark each turn began under
@@ -22,14 +27,18 @@ import time
 
 NAME = "gtmworks"
 # The tools a mark can name: `make` the main Agent's team tools (making an Agent, changing an Agent's setting, putting a
-# recurring task on an Agent and removing an Agent, #885, #1134, #1352, #1136), `connections` Hermes's own sign-in tool
-# (#1133).
+# recurring task on an Agent and removing an Agent, #885, #1134, #1352, #1136). `connections` was Hermes's own sign-in tool (#1133), which no mark
+# rules any more (#4561, app_box.py): an earlier gtmworks still names it, and a mark that named only an unknown tool would be
+# read as naming none, which lets every one.
 TOOLS = ("make", "connections")
 # The Company's default thinking levels a mark may carry so the make tool writes it into a new Agent's profile (#3986).
 EFFORTS = ("low", "medium", "high")
 # How long a mark lasts when gtmworks names no life, and the longest it may name.
 DEFAULT_SECONDS = 900
 LONGEST_SECONDS = 3600
+# How long the settings tool waits for the models a mark still waits for, and how often it looks.
+PENDING_SECONDS = 30.0
+PENDING_LOOK = 0.25
 
 
 def _db():
@@ -37,7 +46,7 @@ def _db():
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS owner_sessions (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
                "marked REAL NOT NULL, until REAL NOT NULL, tools TEXT NOT NULL DEFAULT '', access TEXT, "
-               "unread INTEGER NOT NULL DEFAULT 0, members TEXT, effort TEXT)")
+               "unread INTEGER NOT NULL DEFAULT 0, members TEXT, effort TEXT, pending INTEGER NOT NULL DEFAULT 0)")
     # A mark set before #1133 or #1134 has no tool list, access list or unread flag; a release adds them to the
     # profile's own store in place.
     columns = {row[1] for row in db.execute("PRAGMA table_info(owner_sessions)")}
@@ -52,6 +61,8 @@ def _db():
         db.execute("ALTER TABLE owner_sessions ADD COLUMN members TEXT")
     if "effort" not in columns:
         db.execute("ALTER TABLE owner_sessions ADD COLUMN effort TEXT")
+    if "pending" not in columns:
+        db.execute("ALTER TABLE owner_sessions ADD COLUMN pending INTEGER NOT NULL DEFAULT 0")
     return db
 
 
@@ -104,7 +115,9 @@ def _members(members):
     return rows
 
 
-def mark(session_id: str, person: str, seconds=None, tools=None, access=None, unread=False, members=None, effort=None) -> float:
+def mark(session_id: str, person: str, seconds=None, tools=None, access=None, unread=False, members=None, effort=None,
+         pending=False) -> tuple[float, float]:
+    """The session's mark written; answers when it ends and when it was written, which `settle` names it by."""
     now = time.time()
     until = now + life(seconds)
     offered = _access(access)
@@ -115,13 +128,36 @@ def mark(session_id: str, person: str, seconds=None, tools=None, access=None, un
     try:
         with db:
             db.execute("INSERT OR REPLACE INTO owner_sessions (session_id, person, marked, until, tools, access, unread, "
-                       "members, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       "members, effort, pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (session_id, person, now, until, _named(tools),
                         None if offered is None else json.dumps(offered, separators=(",", ":")), 1 if unread else 0,
-                        None if team is None else json.dumps(team, separators=(",", ":"), ensure_ascii=False), level))
+                        None if team is None else json.dumps(team, separators=(",", ":"), ensure_ascii=False), level,
+                        1 if pending else 0))
     finally:
         db.close()
-    return until
+    return until, now
+
+
+def settle(session_id: str, marked: float, access=None, unread=False) -> bool:
+    """The models given to the mark that waits for them, written at `marked`; False when it is no longer that mark."""
+    offered = _access(access)
+    db = _db()
+    try:
+        with db:
+            return db.execute("UPDATE owner_sessions SET access = ?, unread = ?, pending = 0 "
+                              "WHERE session_id = ? AND marked = ? AND pending = 1",
+                              (None if offered is None else json.dumps(offered, separators=(",", ":")),
+                               1 if unread or offered is None else 0, session_id, float(marked))).rowcount == 1
+    finally:
+        db.close()
+
+
+def settled(session_id: str) -> dict | None:
+    """The live mark once its models are known, waited for a while; one still waiting then says it could not read them."""
+    until = time.monotonic() + PENDING_SECONDS
+    while (found := read(session_id)) and found.get("pending") and time.monotonic() < until:
+        time.sleep(PENDING_LOOK)
+    return found
 
 
 def read(session_id: str) -> dict | None:
@@ -130,7 +166,7 @@ def read(session_id: str) -> dict | None:
         return None
     db = _db()
     try:
-        row = db.execute("SELECT person, until, tools, access, unread, marked, members, effort FROM owner_sessions "
+        row = db.execute("SELECT person, until, tools, access, unread, marked, members, effort, pending FROM owner_sessions "
                          "WHERE session_id = ?", (session_id,)).fetchone()
     finally:
         db.close()
@@ -144,7 +180,8 @@ def read(session_id: str) -> dict | None:
             return None
 
     return {"person": row[0], "until": row[1], "tools": [tool for tool in (row[2] or "").split(",") if tool],
-            "access": kept(row[3]), "unread": bool(row[4]), "marked": row[5], "members": kept(row[6]), "effort": row[7]}
+            "access": kept(row[3]), "unread": bool(row[4] or row[8]), "marked": row[5], "members": kept(row[6]), "effort": row[7],
+            "pending": bool(row[8])}
 
 
 def allows(mark_: dict | None, tool: str) -> bool:
