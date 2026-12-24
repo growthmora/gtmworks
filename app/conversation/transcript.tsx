@@ -11,6 +11,7 @@ import { rowInRead, sameMessage } from '@/lib/conversation-same-message.mjs';
 import { notOwnSends } from './own-sends';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere, sentTurn, takeSent } from '@/lib/sending';
+import { handImagesOver } from '@/lib/sent-images';
 import { useReplyWait } from '@/lib/waits';
 import { isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { postMessage, postMessageAnswer } from '@/app/conversation-composer';
@@ -155,7 +156,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    // The message stays drawn even when its Run ended before the Engine stored it (#1101); an ended one only stops
    // counting as waiting where the Agent's working state is read.
    if(!found) return true;
-   used.add(found.id); held.push({id:message.id,by:found.id}); return false;
+   used.add(found.id); held.push({id:message.id,by:found.id}); handImagesOver(message.files,found.files); return false;
   // One the Engine queued waits its turn (#877) until the live read begins its own Run.
   }).map(message=>message.behind&&message.run&&run.begun.has(message.run)?{...message,behind:undefined}:message);
   return {waiting,held};

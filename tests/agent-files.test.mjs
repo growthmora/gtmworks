@@ -173,6 +173,21 @@ test('a listed file the Engine refuses to read (403) is missing, in both roots; 
  } finally { await fake.close(); }
 });
 
+test('a file and a folder an Agent named with a colon are listed, opened and downloaded (#4615)', async () => {
+ const {fake,at}=await engine();
+ try {
+  fake.settings.files.set(work,[{name:'Q1: launch',isFolder:true}]);
+  fake.settings.files.set(`${work}/Q1: launch`,[{name:'Report 10:30.md',size:3,mtime}]);
+  fake.settings.fileBytes.set(`${work}/Q1: launch/Report 10:30.md`,{body:'ten'});
+  const root=await agentLibrary(database().db,{company,agent});
+  assert.deepEqual(root.entries?.map((/** @type {any} */ entry)=>[entry.name,entry.files]),[['Q1: launch',1]],'the folder says it holds a file, not that it is empty');
+  assert.deepEqual((await listAgentFiles(at,'Q1: launch')).entries?.map(entry=>entry.name),['Report 10:30.md']);
+  const file=await downloadAgentFile(at,{folder:'Q1: launch',name:'Report 10:30.md'});
+  assert.equal(file.state,'found');
+  assert.equal(new TextDecoder().decode(/** @type {any} */(file).body),'ten');
+ } finally { await fake.close(); }
+});
+
 test('a name that could leave the work folder is refused in gtmworks before the Engine is asked', async () => {
  const {fake,at}=await engine();
  try {

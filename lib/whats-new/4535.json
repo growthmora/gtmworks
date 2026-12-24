@@ -1,0 +1,8 @@
+{
+ "issue": 4535,
+ "date": "2026-12-24",
+ "en": {
+  "title": "Add-ons say when there is a newer version",
+  "body": "Settings › Add-ons names the version you have and the one an update would bring, and shows Update only when there is one."
+ }
+}

@@ -1,11 +1,11 @@
 import { createServerClient } from '@supabase/ssr';
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { supabaseConfig } from './lib/supabase-config';
 import { personAction } from './lib/person-use.mjs';
 import { tokenClaims } from './lib/session-token.mjs';
 import { drawnForHeader, drawnForAnother } from './lib/drawn-for.mjs';
 
-export async function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // An Outside assistant's client reads the protected resource metadata at RFC 9728's well-known path (#2134, ADR 0051).
   // Next's route folders cannot start with a dot, so the route that answers it lives under /well-known and this path is
   // rewritten there; the answer is public, so no session is read for it.
@@ -42,8 +42,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.json({ error: 'sessionOther' }, { status: 409, headers: { 'Cache-Control': 'no-store' } });
   // A signed-in person's own action marks the install used, so an automatic update waits for a quiet hour (#2889, ADR
   // 0020); the database moves the time at most once a minute. A tab left open that only polls is not use. A mark that
-  // fails is not the person's problem: the request goes on.
-  if (session && personAction(request)) await client.rpc('note_install_use').then(() => undefined, () => undefined);
+  // fails is not the person's problem, and no request waits for it (#4510).
+  if (session && personAction(request)) event.waitUntil(Promise.resolve(client.rpc('note_install_use')).then(() => undefined, () => undefined));
   return response;
 }
 
