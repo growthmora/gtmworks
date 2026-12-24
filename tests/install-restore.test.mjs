@@ -374,6 +374,11 @@ esac
   assert.match(refused.stderr,/The backup does not hold an Engine for every Company\./,label);
   refusedBefore(refused,label);
  }
+ // An archive holding one Company's work folder and not the other's is refused the same way (#399, #4830).
+ const oneWorkFolder=run(`${base}\nengines/first/\n.engines/first/.env\nengines/second-company/\n.engines/second-company/.env\nwork/first/\nengines.list`,{manifest:'first\nsecond-company'});
+ assert.equal(oneWorkFolder.status,1,oneWorkFolder.stderr);
+ assert.match(oneWorkFolder.stderr,/The backup does not hold a work folder for every Company's Engine\./);
+ refusedBefore(oneWorkFolder,'an Engine without its work folder');
  // A symbolic or hard link member is refused with the unsafe-path check before anything stops or changes (#378, C15).
  for(const [label,listing] of [
   ['a symbolic link','lrwxrwxrwx root/root 0 var/lib/storage/link -> /etc/passwd'],
