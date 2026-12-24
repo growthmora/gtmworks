@@ -25,8 +25,8 @@ import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
 import { callsBefore, madeCall, replySteps, rowsBefore } from './team-chat-steps';
-import { voiceNoteKey, voiceNotePaths, voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
-import { rowReactions } from './message-reactions.mjs';
+import { readVoiceNote, voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
+import { agentReaction } from './message-reactions.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
@@ -200,7 +200,7 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
 /** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}} read */
 export function drawn({messages,context,from,newest,names,agentName,agents,waits,files:handed}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}):PageMessage[] {
  // The voice notes a Turn left on its way to the reply at `at` of `context` (#4567), with the reply's files.
- const spoken=<Reply extends {files?:MessageFile[]}>(reply:Reply,at:number)=>{
+ const withSpoken=<Reply extends {files?:MessageFile[]}>(reply:Reply,at:number)=>{
   const notes=voiceNotes(rowsBefore(context,at),handed.profile,idOf);
   return notes.length?{...reply,files:withVoiceNotes(reply.files??[],notes)}:reply;
  };
@@ -232,8 +232,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     const words=clean(rest.slice(head[0].length));
     const id=idOf(message); const files=attachedFiles(named,id,handed);
     // The Agent's own reaction to it (#4567), as the Engine keeps it on the message's row.
-    const agent=rowReactions(message.display_metadata)?.agent;
-    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(agent?{reaction:{mine:null,agent}}:{})}];
+    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...agentReaction(message.display_metadata)}];
    }
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
@@ -243,7 +242,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   // the Steps the Turn made before the stop, as a reply keeps its Turn's (#4530).
   if(message?.role==='assistant'&&isStopRow(message)&&!isCutRow(message)) {
    const id=idOf(message);
-   return [{id,author:'agent' as const,author_name:agentName,...spoken(handedOver(textOf(message?.content),id,handed.profile,handed),from+at),created_at:atOf(message),...replySteps(context,from+at),stoppedBy:''}];
+   return [{id,author:'agent' as const,author_name:agentName,...withSpoken(handedOver(textOf(message?.content),id,handed.profile,handed),from+at),created_at:atOf(message),...replySteps(context,from+at),stoppedBy:''}];
   }
   // A call that asked a question or a Member's permission is drawn as its card once the Turn moved on (#2834).
   const cards=message?.role==='assistant'?pastCards(context,from+at,newest,agentName):[];
@@ -254,7 +253,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
   if(message?.role==='assistant'&&!madeCall(message)) {
    const id=idOf(message); const said=textOf(message?.content);
-   const reply=spoken(withEarlierFiles(handedOver(said,id,handed.profile,handed),callsBefore(context,from+at).map(call=>({id:idOf(call),text:textOf(call.content)})),handed,said),from+at);
+   const reply=withSpoken(withEarlierFiles(handedOver(said,id,handed.profile,handed),callsBefore(context,from+at).map(call=>({id:idOf(call),text:textOf(call.content)})),handed,said),from+at);
    return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...replySteps(context,from+at)}]:[];
   }
   return [];
@@ -433,13 +432,8 @@ export async function readTeamChatFile(db:Database,{company,agent,file,look}:{co
  if(chat.state!=='found') return {state:chat.state};
  const {target}=chat; const {engine}=target;
  // A voice note (#4567) is the chat's own Agent's, found by the row that recorded it.
- const note=voiceNoteKey.exec(file);
- if(note) {
-  const [,row,n]=note.map(Number); const pathsOf=(each:SessionMessage)=>voiceNotePaths(each,engine.profile);
-  const spoken=await engine.sessions.find(chat.session,(each:SessionMessage)=>idOf(each)===row&&n<pathsOf(each).length,{message:row});
-  if(spoken.state!=='found') return {state:spoken.state==='missing'?'missing':'notNow'};
-  return readReplyFile(engine,pathsOf(spoken.message)[n],company,{look});
- }
+ const note=await readVoiceNote(engine,chat.session,file,{company,idOf,look});
+ if(note) return note;
  // A message to several Agents is drawn as one line for each, numbered from the message's own id (agentLines).
  const at=await engine.sessions.find(chat.session,(each:SessionMessage)=>{ const line=id-idOf(each); return line===0||line>0&&line<=mostLines&&(agentTurn(each,[each])?.length??0)>line; },{message:id,below:mostLines});
  if(at.state!=='found') return {state:at.state==='missing'?'missing':'notNow'};

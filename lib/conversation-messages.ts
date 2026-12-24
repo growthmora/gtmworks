@@ -18,7 +18,7 @@ import { namedMessages, type PageMessage } from './conversation-steps';
 import { permissionAsked, questionTool, questionsAt } from './conversation-questions';
 import { agentWords, isCutRow, isFailedRow, isStopRow, limitOf, stoppedTurn } from './stopped-turn';
 import { voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
-import { rowReactions } from './message-reactions.mjs';
+import { agentReaction, rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedSession, linkedTeamChats } from './conversation-links.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
@@ -217,8 +217,8 @@ const uidOf=(message?:SessionMessage)=>{ const uid=(message as {message_uid?:unk
 // carries its row, which its person reacts to, and what is on it; a person's message carries only the Agent's own
 // reaction: a person does not react to their own words (design-reference-conversation/NOTES.md, "The row under a message").
 const reactionOn=(message:SessionMessage|undefined,whose:'reply'|'person'):{reaction?:ConversationMessage['reaction']}=>{
+ if(whose==='person') return agentReaction(message?.display_metadata);
  const held=rowReactions(message?.display_metadata);
- if(whose==='person') return held?.agent?{reaction:{mine:null,agent:held.agent}}:{};
  // An Agent reacts only to the person's message (design-reference-conversation/NOTES.md, "Reactions"): under a reply
  // only the person's own is drawn.
  const row=rowOf(message);
@@ -375,7 +375,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   if(endsHere&&steerRow(all.slice(index+1).find(startsTurn))) {
    const steps=stepsBetween(all,turn,index,{details});
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
-   if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...replyParts(all.slice(turn,index+1),'',reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
+   // A voice note recorded before the steer is on no reply of its own either (#4567).
+   const notes=voiceNotes(all.slice(turn,index+1),profile,idOf);
+   if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...(notes.length?{files:notes}:{}),...replyParts(all.slice(turn,index+1),'',reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...turnCards(all,turn,index,profile,newest)});
    if(limitNote) shown.push(limitNote);
    continue;

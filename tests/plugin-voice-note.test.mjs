@@ -35,7 +35,7 @@ said['nowhere'] = [send({'text': 'x'}, one) for one in ('api_server', 'subagent'
 said['asked_when_refused'] = len(asked)
 said['outside'] = send({'text': 'x'}, speak=made('tts_3.mp3', at=elsewhere))
 said['faults'] = [send({'text': 'x'}, speak=one) for one in (failed('No TTS provider available. Enable Edge TTS'), failed('ELEVENLABS_API_KEY not set'), failed('TTS generation failed (openai): 500 at /opt/data/x'), broken, lambda text: 'not json')]
-surface.began('s1', 'cli'); during = surface.platform_of('s1'); surface.over('s1')
+surface.began('s1', 'cli'); during = surface.platform_of('s1'); surface.ended('s1')
 print(json.dumps({'said': said, 'spoken': spoken, 'folder': str(folder), 'schema': voice.SCHEMA, 'platform': [during, surface.platform_of('s1')]}))
 `],{encoding:'utf8'});
  assert.equal(ran.status,0,ran.stderr);

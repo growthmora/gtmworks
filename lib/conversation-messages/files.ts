@@ -5,7 +5,7 @@ import { ownReplyFile, readReplyFile } from '../reply-files.mjs';
 import { listOnce } from '../reply-message-files';
 import { diffFiles } from '../turn-cards.mjs';
 import { sharedSpace } from '../shared-skills.mjs';
-import { voiceNotePaths } from '../reply-voice-notes.mjs';
+import { readVoiceNote } from '../reply-voice-notes.mjs';
 import { fileKey, heldBeside, idOf, messageParts, pageMessages, personImageTrust, type Database } from '../conversation-messages';
 import { readableConversation } from '../conversation-access';
 
@@ -49,11 +49,8 @@ export async function readConversationFile(db:Database,{company,person,conversat
   if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
   return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company,{look});
  }
- if(key[1]==='v') {
-  const spoken=await sessions.find(session,(each:SessionMessage)=>idOf(each)===id&&n<voiceNotePaths(each,target.engine.profile).length,{message:id});
-  if(spoken.state!=='found') return {state:spoken.state==='missing'?'missing':'notNow'};
-  return readReplyFile(target.engine,voiceNotePaths(spoken.message,target.engine.profile)[n],company,{look});
- }
+ const note=await readVoiceNote(target.engine,session,file,{company,idOf,look});
+ if(note) return note;
  const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id,{message:id});
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
  const {paths,beside}=messageParts(reply.message,target.engine.profile);

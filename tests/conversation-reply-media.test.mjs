@@ -68,4 +68,7 @@ test('a voice note is drawn first among its reply\'s files, with its words, and 
  assert.deepEqual(replied.files.map(({name,media,said,key})=>[name,media??null,said??null,key]),[['tts_1.mp3','audio','تلات حاجات النهارده',`v${idOf(told)}-0`],['plan.pdf',null,null,replied.files[1].key]]);
  const stopped=answers({role:'assistant',content:'Here',display_metadata:{interrupted:true},...at()});
  assert.deepEqual([stopped.stopped,stopped.files.map(each=>each.name)],[true,['tts_1.mp3']]);
+ // A person steered the Turn once it was recorded: the note is with the Steps made before their words.
+ const steered=pageMessages([asked,call,told,{role:'user',content:'and shorter',display_kind:'steer',...at()},{role:'assistant',content:'Done.',finish_reason:'stop',...at()}],[],[],'Lead',{profile,socket:true},true).filter(message=>message.author==='agent');
+ assert.deepEqual(steered.map(message=>(message.files??[]).map(each=>each.name)),[['tts_1.mp3'],[]]);
 });

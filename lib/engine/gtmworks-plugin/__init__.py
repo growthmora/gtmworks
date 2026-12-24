@@ -1230,7 +1230,7 @@ def _handed_over(conversation_history=None, platform="", **_kwargs):
 
 
 def _turn_ended(**kwargs) -> None:
-    surface.over(str(kwargs.get("session_id") or ""))
+    surface.ended(str(kwargs.get("session_id") or ""))
     servers.turn_ended(_home(), _turn(kwargs))
 
 

@@ -80,7 +80,7 @@ def began(session_id: str, platform: str) -> None:
         _here[session_id] = platform
 
 
-def over(session_id: str) -> None:
+def ended(session_id: str) -> None:
     _here.pop(session_id, None)
 
 
