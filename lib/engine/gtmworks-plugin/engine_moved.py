@@ -83,3 +83,28 @@ def app_call(ctx):
         from hermes_cli.plugins import get_plugin_manager
         return type(ctx)(ctx.manifest, get_plugin_manager()).call_mcp(*args, **kwargs)
     return call
+
+
+def sign_in_home(place, home) -> str:
+    """The home a sign-in's flow says it is of. v1 shows a flow to the profile that asks for its own alone
+    (hermes_cli/web_routers/mcp.py ``_lookup_mcp_oauth_flow``), and runs its worker in a folder named beside it; before, the
+    flow's home was the folder the worker ran in."""
+    return str(home if _worker_takes_a_folder() else place)
+
+
+def _worker_takes_a_folder() -> bool:
+    try:
+        import tools.mcp.auth.flows  # noqa: F401 - v1's own place for it
+    except ModuleNotFoundError:
+        return False
+    return True
+
+
+def run_sign_in(flow, place, cfg: dict) -> None:
+    """The Engine's own worker of a sign-in, in the folder ``place``."""
+    if _worker_takes_a_folder():
+        from tools.connectors.mcp_oauth import run_worker
+        run_worker(str(place), flow.server_name, cfg, False, flow=flow)
+        return
+    from hermes_cli.web_server_mcp import _run_dashboard_mcp_oauth
+    _run_dashboard_mcp_oauth(flow, cfg)

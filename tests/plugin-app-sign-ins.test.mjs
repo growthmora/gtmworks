@@ -242,7 +242,7 @@ said(split=split, refused=refused, off=tokens(D).exists())
 });
 
 // A new sign-in runs in a folder of its own. The Engine's worker is stood in for by one that does what the pinned one does to the
-// files (hermes_cli/web_server_mcp.py _run_dashboard_mcp_oauth): it removes those of the home it runs in, registers a client,
+// files (tools/connectors/mcp_oauth.py run_worker): it removes those of the home it runs in, registers a client,
 // waits for the person, and writes the token. On the pinned Engine: docs/engine-probes/app-life/run.sh.
 const opened=String.raw`
 import asyncio, threading, time
@@ -262,9 +262,9 @@ class Flow:
         if self.status != 'approved': self.status, self.error = 'error', self.error or error
         self._callback_ready.set()
 flows, connecting, seen = {}, set(), []
-def worker(flow, cfg):
-    folder = pathlib.Path(flow.hermes_home) / 'mcp-tokens'; folder.mkdir()
-    seen.append({'cfg': cfg, 'connecting': len(connecting), 'mode': oct(pathlib.Path(flow.hermes_home).stat().st_mode & 0o777)})
+def worker(place, name, cfg, reconnect, *, flow):
+    flow.place = place; folder = pathlib.Path(place) / 'mcp-tokens'; folder.mkdir()
+    seen.append({'cfg': cfg, 'connecting': len(connecting), 'mode': oct(pathlib.Path(place).stat().st_mode & 0o777)})
     (folder / 'miro.client.json').write_text('{"client_id": "new"}'); (folder / 'miro.meta.json').write_text('{}')
     try:
         asyncio.run(flow.wait_for_callback())
@@ -274,8 +274,7 @@ def worker(flow, cfg):
 stub('hermes_cli.web_routers')
 stub('hermes_cli.web_routers.mcp', _mcp_oauth_flows=flows, _mcp_oauth_flows_lock=threading.Lock(), _gc_mcp_oauth_flows=lambda: None)
 sys.modules['hermes_cli.web_routers'].mcp = sys.modules['hermes_cli.web_routers.mcp']
-stub('hermes_cli.web_server_mcp', _run_dashboard_mcp_oauth=worker)
-stub('tools'); stub('tools.mcp'); stub('tools.mcp.auth'); stub('tools.mcp.auth.flows', DashboardOAuthFlow=Flow)
+stub('tools'); stub('tools.connectors'); stub('tools.connectors.mcp_oauth', run_worker=worker); stub('tools.mcp'); stub('tools.mcp.auth'); stub('tools.mcp.auth.flows', DashboardOAuthFlow=Flow)
 stub('tools.mcp_oauth_manager', get_manager=lambda: types.SimpleNamespace(evict=lambda app, hermes_home=None: None))
 stub('tools.mcp.models', get_runtime_store=lambda: types.SimpleNamespace(lock=threading.Lock(), servers={}, connecting=connecting, scope_keys={}))
 CFG = {'url': URL, 'oauth': {'redirect_uri': 'https://gtm.example/api/apps/callback/miro', 'client_id': 'own', 'redirect_host': 'localhost', 'redirect_port': 27890}}
@@ -297,7 +296,7 @@ before = files()
 left = begin(A)
 during = [holds(A), holds(B), own(A)]
 # A press again ends the one left open, and its end leaves the new one as it is.
-again = begin(A); until(lambda: not (pathlib.Path(left.hermes_home)).exists())
+again = begin(A); until(lambda: not (pathlib.Path(left.place)).exists())
 replaced = [left.status, left.cancelled, again.status, len(connecting)]
 again.deliver_callback(code=None, state='s', error='access_denied')
 refused = [again.status, again.cancelled]

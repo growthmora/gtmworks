@@ -98,9 +98,9 @@ await main(async()=>{
 
  // O. What a vendor's bad hour leaves. The Engine looks at a server it gave up on every five minutes.
  await shared('down','rot.down',A,B); await vendor('rot.down',{token:500}); await ended(); await both('down'); await works('down');
- await vendor('rot.down',{token:null}); const from=Date.now(); let back=null;
- while(Date.now()-from<400000&&JSON.stringify(back=await look('down'))!=='["connected","connected"]') await sleep(10000);
- answer('O renewals refused with 500, then well again, within six minutes',[back,await works('down')],[['connected','connected'],[true,true]]);
+ await vendor('rot.down',{token:null}); const from=Date.now(); let well=null;
+ while(Date.now()-from<400000&&JSON.stringify(well=await look('down'))!=='["connected","connected"]') await sleep(10000);
+ answer('O renewals refused with 500, then well again, within six minutes',[well,await works('down')],[['connected','connected'],[true,true]]);
  await shared('cut','rot.cut',A,B); await vendor('rot.cut',{cut:true}); await ended();
  answer('O a renewal the vendor made and whose answer was lost',[...new Set((await both('cut')))],['attention']);
 

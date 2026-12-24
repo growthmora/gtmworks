@@ -13,7 +13,7 @@ docs/engine-probes/shared-app-sign-in.md measures it on the pinned Engine.
 - **Who has it.** A profile whose lock is a link into the shared folder was picked: ``join`` makes the links and nothing
   else does, so an Agent nobody picked has no way to the sign-in. The link may be made before there is a sign-in; the
   Agent then waits, and gets the App with the others when one finishes.
-- **A new sign-in** (``begin``) is the Engine's own (hermes_cli/web_server_mcp.py ``_run_dashboard_mcp_oauth``), run in a
+- **A new sign-in** (``begin``) is the Engine's own (tools/connectors/mcp_oauth.py ``run_worker``), run in a
   folder made for it, never in the Agent's profile: the Engine starts by removing the sign-in of the place it runs in, so in
   the profile one that was left half way took the App from an Agent that had it. Once it has finished, ``share`` moves its
   files to the shared folder and links every Agent that has the App. One that does not finish is thrown away with its
@@ -54,12 +54,13 @@ APP = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 PROFILE = re.compile(r"^(?:co|ag)-[0-9a-f]{32}$")
 FOLDER = "mcp-tokens"
 TOKEN = ".json"
-# What a sign-in is on disk, beside its token: the registered client, the vendor's addresses, and the mark of a vendor that
-# takes no client-id document (HermesTokenStorage._state_paths).
-FILES = (TOKEN, ".client.json", ".meta.json", ".cimd-off")
+# What a sign-in is on disk, beside its token: the registered client, the vendor's addresses, the mark of a vendor that takes no
+# client-id document, and since v1 which vendor's server a client of the Company's own is for (HermesTokenStorage._state_paths).
+FILES = (TOKEN, ".client.json", ".meta.json", ".cimd-off", ".client-binding.json")
 LOCK = ".json.refresh.lock"
-# What the Engine may leave beside them when it drops a client the vendor no longer knows (poison_client_registration).
-LEFT = (".client.json.bak",)
+# What the Engine may leave beside them: a client it dropped as the vendor no longer knows it (poison_client_registration),
+# and the lock of the last of them.
+LEFT = (".client.json.bak", ".client-binding.lock")
 # How long a renewal under way is waited for.
 RENEWAL_SECONDS = 30.0
 # How long a person has at the vendor: the Engine forgets a sign-in after fifteen minutes (_MCP_DASHBOARD_OAUTH_TTL), and the
@@ -247,9 +248,9 @@ def _settle(root: Path, home: Path, app: str, sign_in: Path) -> None:
 
 class _Open:
     """A sign-in a person has open at the vendor: the Engine's own flow, the folder it runs in, and whose it is."""
-    def __init__(self, flow, root: Path, app: str, profile: str, sign_in: Path):
+    def __init__(self, flow, root: Path, app: str, profile: str, sign_in: Path, place: Path):
         self.flow, self.root, self.app, self.profile, self.sign_in = flow, root, app, profile, sign_in
-        self.place = Path(flow.hermes_home)
+        self.place = place
 
     def end(self) -> None:
         """As the Engine's own cancel ends it. What it still comes to is thrown away with its folder."""
@@ -322,8 +323,9 @@ def begin(app: str, profile: str, cfg: dict, *, root: Path | None = None):
     engine._gc_mcp_oauth_flows()
     place = _shared(root) / APART / secrets.token_hex(8)
     place.mkdir(mode=0o700, parents=True)
-    one = _Open(_flow(flow_id=secrets.token_urlsafe(24), server_name=app, profile=profile, hermes_home=str(place), redirect_uri=back),
-                root, app, profile, sign_in)
+    one = _Open(_flow(flow_id=secrets.token_urlsafe(24), server_name=app, profile=profile,
+                      hermes_home=_beside("engine_moved").sign_in_home(place, home_of(profile, root=root)), redirect_uri=back),
+                root, app, profile, sign_in, place)
     with _opening:
         for left in list(_open.values()):
             if left.flow.flow_id not in engine._mcp_oauth_flows:
@@ -362,11 +364,10 @@ def _connecting(one: _Open):
 
 def _work(one: _Open, cfg: dict) -> None:
     """The Engine's own worker. A sign-in it finished is every Agent's at once, whoever still follows it."""
-    from hermes_cli.web_server_mcp import _run_dashboard_mcp_oauth
     from tools.mcp_oauth_manager import get_manager
     try:
         with _connecting(one):
-            _run_dashboard_mcp_oauth(one.flow, cfg)
+            _beside("engine_moved").run_sign_in(one.flow, one.place, cfg)
         if one.flow.status == "approved":
             share(one.app, one.profile, root=one.root)
     except Exception:  # noqa: BLE001 - its folder is kept: gtmworks asks for the share itself, and says what came of it
