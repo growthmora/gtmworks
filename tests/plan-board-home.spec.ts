@@ -393,6 +393,9 @@ test('through the gate, Home\'s feed, template categories and dismissal, the wor
   expect(exports.slice(0,2).map(one=>one.format)).toEqual(['json','csv']);
   expect(exports[0].boards).toBe(json.boards.length);
   expect(exports[0].by).toBeTruthy();
+  // Every export made is listed, however many: a year of weekly ones is more than 50.
+  await query(`insert into plan_board.workspace_exports (company_id,person_id,format,boards,made_at) select company_id,person_id,format,boards,made_at-n*interval '7 days' from (select * from plan_board.workspace_exports order by made_at desc limit 1) last,generate_series(1,55) n`);
+  expect(((await call(owner.request,'GET','workspace/exports')).body as unknown[]).length).toBeGreaterThan(55);
   for(const asker of [member,viewer]) {
    expect((await call(asker.request,'GET','workspace/exports')).status).toBe(404);
    expect((await asker.request.get(`${addon}/api/workspace/export.csv`)).status()).toBe(404);
