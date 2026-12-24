@@ -4,6 +4,7 @@ import { ConnectedTools, type AgentToolItem } from '@/app/connected-tools';
 import { appsChanged, readApps, retestApp, useHeldApps } from '@/app/company-apps-read';
 import { AppsContext } from '@/app/apps-sheet-open';
 import type { AppItem } from '@/app/settings-apps-client';
+import '@/app/tokens.css';
 import '@/app/shell.css';
 
 const { toast, signInToApp } = vi.hoisted(() => ({ toast: vi.fn(), signInToApp: vi.fn() }));
@@ -378,6 +379,24 @@ for (const [width] of [[280], [340]] as const) test(`at ${width}px a waiting row
  expect(brokenWords(text), 'broken words').toEqual([]);
 });
 
+// #4843: a button at a row's end is taller than the name's line, so the name's line grows to it: the button covers neither
+// the end of the description under it nor the line above the row.
+for (const width of [280, 340, 390]) for (const [state, name] of [['waiting', 'Sign in to Canva'], ['missing', 'Connect']] as const) test(`at ${width}px the ${name} button of a row covers neither its description nor the line above it`, async () => {
+ const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open: vi.fn() }}><>
+  <style>{'*, ::before, ::after { box-sizing: border-box; }'}</style>
+  <div className="gw"><div className="details is-open" style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" owner
+   tools={[tools[0], { ...tools[0], state, use: 'Create, search and manage designs, templates, folders and brand kits.' }]}/></div></div></div>
+ </></AppsContext.Provider>);
+ await expect.element(screen.getByRole('button', { name, exact: true })).toBeVisible();
+ const row = screen.container.querySelectorAll('.panel-card > .panel-row')[1];
+ const button = row.querySelector('button')!.getBoundingClientRect(); const description = row.querySelector('.panel-row__d')!;
+ const range = document.createRange(); range.selectNodeContents(description);
+ const first = range.getClientRects()[0];
+ expect(first.right, 'the description runs under the button').toBeGreaterThan(button.left);
+ expect(first.top, 'the description starts below the button').toBeGreaterThanOrEqual(button.bottom);
+ expect(button.top, 'the button starts below the row\'s top line').toBeGreaterThan(row.getBoundingClientRect().top + parseFloat(getComputedStyle(row).borderTopWidth));
+});
+
 // #770: the list shows at once; each connected app reads "Checking…", in the row's waiting style, until its own test
 // answers, and one slow test holds no other row. The last good list stays while a new read fails, and is read again.
 test('a connected app reads Checking… until its own test answers, and the rest of the list does not wait for it', async () => {
@@ -395,6 +414,32 @@ test('a connected app reads Checking… until its own test answers, and the rest
   expect(screen.container.querySelector('.panel-row__meta--wait')?.textContent).toBe('Checking…');
   answer(Response.json({ state: 'connected' }));
   await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Connected', 'Turned off for it', 'Needs attention']);
+ } finally { fetch.mockRestore(); }
+});
+
+// #4843: a test whose own request fails is no answer to wait for: the row says Couldn’t check, and the next read of the
+// list asks the test again.
+for (const [how, company, failed] of [['is answered 500', 'co-500', async () => new Response('{}', { status: 500 })], ['gets no answer', 'co-silent', async () => { throw new TypeError('Failed to fetch'); }]] as const) test(`an App whose test's request ${how} reads Couldn’t check, and the next read of the list asks it again`, async () => {
+ let failing = true; const asked: string[] = [];
+ const listed: AgentToolItem[] = [{ ...tools[0], state: 'checking' }, tools[1], { ...tools[2], state: 'checking' }];
+ const fetch = vi.spyOn(window, 'fetch').mockImplementation(async input => {
+  const url = new URL(String(input), 'http://gtm.test');
+  const app = url.searchParams.get('test');
+  if (app) { asked.push(app); return app === 'canva' && failing ? failed() : Response.json({ state: 'connected' }); }
+  if (url.searchParams.has('agent')) return Response.json({ tools: listed });
+  // The Company's list names an App this Agent's list lacks, so the Agent's list is read again (#2697).
+  return Response.json({ apps: [{ key: 'own-docs', name: 'own-docs', mark: 'OD', state: 'connected',
+   agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state: 'connected' }] }] });
+ });
+ try {
+  const screen = await drawn({ tools: undefined, company });
+  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Couldn’t check', 'Turned off for it', 'Connected']);
+  expect(screen.container.textContent).not.toContain('Checking…');
+  expect(asked, 'the failed test is not asked in a loop').toEqual(['canva', 'klaviyo']);
+  failing = false;
+  await readApps({ company, person: '' }, { tests: false });
+  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Connected', 'Turned off for it', 'Connected']);
+  expect(asked, 'the next read asks it once more, and no App that answered').toEqual(['canva', 'klaviyo', 'canva']);
  } finally { fetch.mockRestore(); }
 });
 
