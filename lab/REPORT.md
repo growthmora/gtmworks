@@ -1,6 +1,6 @@
 # A Company a year old: what stops being true, and what was done
 
-24 December 2026. Kept current while the work goes on.
+24 December 2026. The work is finished: every repair below is merged.
 
 A Company of a year was built on the local app and used: 60 people in every Role and 30 who left, 40 Agents, 3,000 chats, a Team chat of 15,000 messages, a private one of 5,000, 25 Plan boards with 4,000 cards (one of 1,200), 1,210 Kanban Tasks, 300 Routines with a year of runs (about 50,000 sessions in the Engine), 200 Skills and 40,000 Activity log rows, in Arabic and English, over 14 months.
 
@@ -12,7 +12,7 @@ A Company of a year was built on the local app and used: 60 people in every Role
 
 ## Faults, by what they cost a team
 
-State: **merged** is on `main`; **open** has a pull request on its way.
+State: the pull request that repaired it. All are on `main`.
 
 ### 1. An act that reached only part of what it said, or data that is there and could not be reached
 
@@ -45,7 +45,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | "Cards found: 50" with 2,143 there | Merged, #4759 |
 | Numbers' "more this week" counted the newest 500 log lines only: 812 instead of 1,418 | Merged, #4838 |
 | The list of past exports, an Agent's learning and the Screen notes each ended at a number unsaid; the skills hub shows 30 and now says so | Merged, #4823 |
-| A day of last year was written as this year's on ten screens: a chat of October 2025 read "Oct 27", like one of two months ago (All conversations, the sidebar, search, the Activity log, the Inbox, a Task, archived Tasks, the bell, the Plan board) | Merged, #4890 |
+| A day of last year was written as this year's on ten screens: a chat of October 2025 read "Oct 27", like one of two months ago (All conversations, the sidebar, search, the Activity log, the Inbox, a Task, archived Tasks, the bell, the Plan board) | Merged, #4890 (a test that still expected the day alone: #4929) |
 
 ### 3. Something that breaks, times out or freezes
 
@@ -73,7 +73,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 |---|---|
 | The Library read every chat and every Task one by one | Filed as #4814; repaired by #4851, merged. It now reads only the chats and Tasks that hold a file. For a person whose 500 chats each hold one, that is still 500 reads, four at a time: 16 s here, of which 14 s are the stand-in Engine's own work, so a real one has to say (step 6 below). An ordinary Member with 290 files: 5 s |
 
-Met on the way, and not of this size: a star pressed in the Plan board's Switch boards took the focus back from the search a person had gone on to type in. Open, #4907.
+Met on the way, and not of this size: a star pressed in the Plan board's Switch boards took the focus back from the search a person had gone on to type in. Merged, #4907.
 
 ## Left, with the reason
 
@@ -142,7 +142,7 @@ What each place cuts, whether the screen says so, and what was done. "Right" is 
 | app/conversation-archive-actions.ts:20,:94 | ids, 500 | archive: partial toast; read: looped by client | Fixed, #4734 |
 | app/recent-chats.tsx:88 | parts of 500 | n/a (loops) | Right |
 | lib/conversation-list.ts:62,:64 | sessions 100 then 1,000; confirm 50 | no | Fixed, #4719 |
-| app/c/[slug]/numbers/page.tsx:66 | agent log, 500 | no | Repaired, not merged yet |
+| app/c/[slug]/numbers/page.tsx:66 | agent log, 500 | no | Fixed, #4838 |
 | lib/command-search.mjs:49,:104,:112 | 4 per group; recents | no | Stays: settled in #1476. A question below |
 | app/api/screen-notes/route.ts:37; lib/outside-assistant-notes.ts:46 | 500 notes | no | Fixed, #4823 |
 | lib/agent-seers.mjs:99 | pages of 1,000, unstable order | n/a | Fixed, #4706 |
@@ -170,7 +170,7 @@ What each place cuts, whether the screen says so, and what was done. "Right" is 
 | lib/screen-note-pictures.mjs:14,:26 | unpaged 1,000; drops 100 a pass | worker | Fixed, #4706 |
 | lib/agent-replies.mjs:22 ; lib/company-work-faults.mjs:26 ; lib/session-word-reads.ts:15 ; lib/holding.mjs:63 ; lib/together.mjs:24 ; SQL *_work / *_due batch limits (100/200/500) | worker/batch sizes, repeated | n/a | Right |
 | lib/conversation-writers.mjs:43 ; lib/conversation-links.mjs:51,142,156 ; app/agent-details-server.tsx:55 ; lib/conversation-turns-resume.mjs:32 ; lib/conversation-session-marks.ts:71 | `.in()` of one page or of open turns | n/a | Right |
-| SQL adopt_engine_agents stops at 100 added (schema.sql:221) | one call | n/a | Not reached at this size not at 40 Agents |
+| SQL adopt_engine_agents stops at 100 added (schema.sql:221) | one call | n/a | Not reached at this size  |
 | SQL channel_list 500 | channels off | n/a | Right |
 | Text-length cuts: lib/error-reporting, diagnostics, redact, activity-log.mjs:71, agent-routines titles 200, company-board-cards limits, company-card-files, outside-assistant-mark, media-tags, screen-notes-layer, toasts/previews 40-50 chars, hashes `.slice(0,8/10/16)`, dates `.slice(0,10)`, parser `.slice(0,at)` | text, not lists | n/a | Not a list (a text's or a file's size) |
 
