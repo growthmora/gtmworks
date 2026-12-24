@@ -12,6 +12,14 @@
 .gw .md ul { list-style: disc; }
 .gw .md ol { list-style: decimal; }
 .gw .md li::marker { color: var(--gw-text-3); }
+.gw .md ul > li.is-task { list-style: none; }
+.gw .md-box { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-inline-end: 6px; vertical-align: -3px; border: 1.5px solid var(--gw-border-1); border-radius: var(--gw-r-xs); color: var(--gw-on-primary); }
+.gw .md ul > li.is-task > .md-box { margin-inline-start: -22px; }
+/* An item in the other language than its list has its start where the list keeps no room for a mark. */
+.gw .md :is(ul:dir(rtl) > li.is-task:dir(ltr), ul:dir(ltr) > li.is-task:dir(rtl)) > .md-box { margin-inline-start: 0; }
+.gw .md-box.is-done { border-color: transparent; background: var(--gw-primary); }
+.gw .md-box > .gw-icon { width: 12px; height: 12px; }
+.gw .md blockquote { display: grid; gap: 8px; min-width: 0; margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--gw-border-1); color: var(--gw-text-2); } /* as a Card's editor draws one (card-window.css) */
 .gw .md strong { font-weight: var(--gw-fw-semibold); }
 .gw .md :not(pre) > code { padding: 1px 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); font-family: var(--gw-font-mono); font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
 .gw .flink {

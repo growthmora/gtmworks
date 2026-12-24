@@ -5,7 +5,8 @@ import { writeSkill } from './skill-actions';
 import type { SkillAnswer } from './skill-answer';
 
 // As drawn: a saved Skill also names the Agent it was saved for, as chosen when it was saved.
-type Shown=null|Exclude<SkillAnswer,{state:'written'}>|{state:'written',name:string,agent:string,openKept?:true};
+// A name that is taken keeps what was sent, for the person to send again once they agree to replace that Skill (#4709).
+type Shown=null|Exclude<SkillAnswer,{state:'written'|'taken'}>|{state:'written',name:string,agent:string,openKept?:true}|{state:'taken',name:string,agent:string,sent:FormData};
 // The header a new Skill starts from: the SKILL.md fields the Engine reads. What it takes in them is the Engine's to say.
 const starter='---\nname: \ndescription: \n---\n\n';
 
@@ -15,19 +16,35 @@ const starter='---\nname: \ndescription: \n---\n\n';
 // Its words come from the server component (skills.en.json), so no catalogue reaches the browser.
 // The form is sent from its own submit, never as `<form action>`: React resets such a form once its action answers, which
 // puts the select back on the first Agent while the page still holds the one chosen, and the next save went to the wrong
-// Agent. A file is taken out once answered: one changed on disk since it was picked can no longer be read.
+// Agent. A file is taken out once answered: one changed on disk since it was picked can no longer be read. So its text is
+// read here and sent in its place, and is still at hand when the person agrees to replace a Skill of its name. That
+// question goes once anything in the form changes: it was asked of what was sent. A file past 128 KB, which no Skill is,
+// is never read, and its empty text is refused with the limit.
 export default function SkillWrite({company,slug,agents,file,words}:{company:string,slug:string,agents:{id:string,name:string}[],file:boolean,words:Record<string,string>}) {
  const s=(key:string,...values:unknown[])=>words[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
  const [agent,setAgent]=useState(agents[0]?.id||''); const [text,setText]=useState(starter); const [round,setRound]=useState(0);
- const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{ const done:SkillAnswer=await writeSkill(form).catch(()=>({state:'failed'} as const)); if(file) setRound(now=>now+1); if(done?.state!=='written') return done; if(!file) setText(starter); return {...done,agent:agents.find(one=>one.id===form.get('agent'))?.name||''}; },null);
+ const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{
+  const send=async()=>{ const picked=form.get('file'); if(picked instanceof File) { form.set('content',picked.size>128*1024?'':await picked.text()); form.delete('file'); } return writeSkill(form); };
+  const done:SkillAnswer=await send().catch(()=>({state:'failed'} as const));
+  if(file) setRound(now=>now+1);
+  if(done?.state!=='written'&&done?.state!=='taken') return done;
+  const named=agents.find(one=>one.id===form.get('agent'))?.name||'';
+  if(done.state==='taken') return {...done,agent:named,sent:form};
+  if(!file) setText(starter);
+  return {...done,agent:named};
+ },null);
+ // The question the person left by changing the form.
+ const [left,setLeft]=useState<Shown>(null);
  // Read-only until hydrated, and while a save is on its way: text typed into the server-drawn form before this chunk
  // arrives would be lost, and so would text typed during a save that then succeeds and starts the box again.
  const hydrated=useHydrated();
  const why=answer?.state==='rejected'?<li dir="auto">{answer.reason}</li>:answer?.state==='problem'&&Object.hasOwn(words,answer.problem)?<li>{s(answer.problem)}</li>:null;
- const notice=answer===null?null:answer.state==='written'?<p className="agent-notice" role="status">{s(answer.openKept?'skillSavedOpenKept':'skillSaved',answer.name,answer.agent)}</p>
+ const replace=(taken:{name:string,sent:FormData})=>{ if(pending) return; taken.sent.set('replace',taken.name); startTransition(()=>write(taken.sent)); };
+ const notice=answer===null||answer===left?null:answer.state==='taken'?<section className="panel agent-notice" role="alert"><p>{s('skillTaken',answer.name,answer.agent)}</p><button type="button" className="button" disabled={pending} onClick={()=>replace(answer)}>{s('skillReplace')}</button></section>
+  :answer.state==='written'?<p className="agent-notice" role="status">{s(answer.openKept?'skillSavedOpenKept':'skillSaved',answer.name,answer.agent)}</p>
   :<section className="panel agent-notice" role="alert">{why?<><p>{s('skillNotInstalled')}</p><ul>{why}</ul>{answer.state==='rejected'&&<p>{s('skillEngineRefused')}</p>}</>:<p>{answer.state==='unsure'?s('skillUnsure',answer.name):answer.state==='stopped'&&Object.hasOwn(words,answer.problem)?s(answer.problem):s('skillCouldNotBeChanged')}</p>}</section>;
  return <>
-  <form onSubmit={event=>{ event.preventDefault(); if(pending) return; const form=event.currentTarget; const sent=new FormData(form); startTransition(()=>write(sent)); }} className={file?'agent-create-form':'agent-webhook-form'}>
+  <form onSubmit={event=>{ event.preventDefault(); if(pending) return; const form=event.currentTarget; const sent=new FormData(form); startTransition(()=>write(sent)); }} onChange={()=>{ if(answer?.state==='taken') setLeft(answer); }} className={file?'agent-create-form':'agent-webhook-form'}>
    <input type="hidden" name="company" value={company}/><input type="hidden" name="slug" value={slug}/>
    <label>{s('skillAgent')}{' '}<select className="field" name="agent" required value={agent} onChange={event=>setAgent(event.target.value)}>{agents.map(one=><option key={one.id} value={one.id}>{one.name}</option>)}</select></label>
    {file?<label>{s('skillFile')}{' '}<input key={round} name="file" type="file" accept=".md,text/markdown" required/></label>

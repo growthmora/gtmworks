@@ -192,10 +192,12 @@ test('a refused key or Engine refusal is refused, and an error answer or a close
 });
 
 const own='ag-a0000000000000000000000000000001';
+// The voice an Agent that saved none is given (#4758).
+const voiced={tts:{edge:{voice:'en-US-AvaMultilingualNeural'}}};
 // A root profile signed in to a model provider, whose model block a new profile copies, as in the install.
 const signedIn=fake=>{ fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'}; fake.settings.defaultCredentials['openai-codex']='root-codex-token'; };
 
-test('providing an Agent its own profile makes it with its soul, the key and its start folder, and asks whether it can answer',async()=>{
+test('providing an Agent its own profile makes it with its soul, the key, its start folder and its voice, and asks whether it can answer',async()=>{
  const fake=await fakeHermes(); signedIn(fake);
  try {
   const engine=engineFor(connection(fake));
@@ -203,11 +205,12 @@ test('providing an Agent its own profile makes it with its soul, the key and its
   const profile=fake.settings.profiles.get(own);
   assert.equal(profile.soul,'Run the Meta ads.');
   assert.equal(profile.key,'test-only-key');
-  assert.deepEqual(profile.config,profileConfig(own),'its start folder only: the managed configuration holds every Agent\'s tools');
+  assert.deepEqual(profile.config,{...profileConfig(own),...voiced},'its start folder and its voice only: the managed configuration holds every Agent\'s tools');
   assert.deepEqual(fake.settings.managementRequests.map(({method,path,body})=>({method,path,body})),[
    {method:'POST',path:'/api/profiles',body:{name:own,soul:'Run the Meta ads.'}},
    {method:'PUT',path:`/api/env?profile=${own}`,body:{key:'API_SERVER_KEY',value:'test-only-key'}},
-   {method:'PUT',path:`/api/config?profile=${own}`,body:{config:profileConfig(own)}},
+   {method:'GET',path:`/api/config?profile=${own}&include_defaults=false`,body:null},
+   {method:'PUT',path:`/api/config?profile=${own}`,body:{config:{...profileConfig(own),...voiced}}},
    {method:'GET',path:`/api/model/options?profile=${own}`,body:null},
   ]);
   assert.deepEqual(fake.settings.requests.map(request=>request.path),[],'no tool list is read back');

@@ -191,6 +191,8 @@ TEAM_RULE = ("## Managing the team\n"
 # as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
 SETTING_TOOL = "gtmworks_change_agent_setting"
 SETTINGS = json.loads((Path(__file__).with_name("settings.json")).read_text(encoding="utf-8"))["settings"]
+# The voice of an Agent that saved none (#4758, lib/engine/speech.mjs agentVoice, written here by scripts/plugin-settings.mjs).
+VOICE = json.loads((Path(__file__).with_name("voice.json")).read_text(encoding="utf-8"))["edge"]
 SETTING_KEYS = [entry["key"] for entry in SETTINGS]
 # What the install's managed configuration holds for every Agent (scripts/engine-managed.yml, ADR 0040): no profile write
 # moves it, so the tool refuses one with that reason rather than telling the person a change happened.
@@ -353,8 +355,9 @@ def _same_tools(path, effort=None) -> None:
     Fallback model, image and video backends and side jobs' models too (#937, #1131, #3707, #1262): the model, the fallback
     chain in both of the Engine's keys for it, the Engine's own `image_gen.provider` and `video_gen.provider`, and each
     side job's provider and model the main Agent's profile holds. Its Company's default thinking level is written into
-    its own `agent.reasoning_effort` (#3986). Its two write approvals are not given (#1483): the managed configuration holds both off for
-    every profile, so it learns by itself whatever the main Agent's profile holds."""
+    its own `agent.reasoning_effort` (#3986), and its voice into `tts.edge.voice` (#4758). Its two write
+    approvals are not given (#1483): the managed configuration holds both off for every profile, so it learns by itself
+    whatever the main Agent's profile holds."""
     from pathlib import Path
     from hermes_cli.config import read_user_config_raw
     from hermes_constants import get_hermes_home
@@ -420,6 +423,9 @@ def _same_tools(path, effort=None) -> None:
     if agent:
         config["agent"] = agent
     config["terminal"] = {**(config.get("terminal") or {}), "cwd": f"/work/{Path(str(path)).name}"}
+    # A voice that reads Arabic and English (#4758), the one lib/engine/speech.mjs gives: the Engine's own default makes
+    # no sound for words that are only Arabic. A new profile has no `tts` of its own, so there is never one to look into.
+    config.setdefault("tts", {"edge": {"voice": VOICE}})
     atomic_yaml_write(target, config, sort_keys=False)
 
 
@@ -511,7 +517,18 @@ def read_team(args: dict, **kwargs) -> str:
     members = mark.get("members")
     answer = {"agents": agents}
     if isinstance(members, list):
-        answer["members"] = members
+        # The mark is as old as the turn and the team is read now (#4709): an Agent the turn removed is in no Member's
+        # list, and one it made is in none yet, which is said, so nobody is told that no one sees it.
+        # shortcut: an Agent removed and made again under one name in one turn keeps the first one's readers until the
+        # next turn; upgrade by sending the Agents' profiles with the mark.
+        team = {one["name"] for one in agents}
+        known = {name for member in members for name in member["agents"]}
+        answer["members"] = [{**member, "agents": [name for name in member["agents"] if name in team]} for member in members]
+        joined = [one["name"] for one in agents if one["name"] not in known]
+        if joined:
+            answer["members_note"] = (f"The Members' Agents are as of the start of this turn, before {', '.join(joined)} "
+                                      f"joined the team: who sees {', '.join(joined)} is not in this answer. Never say "
+                                      "that nobody does.")
     else:
         answer["members_error"] = "The Company's Members could not be read just now. Say so, and never guess who sees an Agent."
     return _answer(True, **answer)
