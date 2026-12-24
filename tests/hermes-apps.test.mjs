@@ -983,9 +983,10 @@ test('a test the Engine never answered keeps its turn for the Engine’s whole p
   const first=testServer(target,'meta-ads');
   const second=testServer(target,'alltrails');
   assert.equal((await first).state,'unreachable','its caller is answered when its own bound runs out');
+  const failed=Date.now();
   assert.ok(Date.now()-started<appTestTimes.probe,'well before the Engine’s probe bound');
   assert.equal((await second).state,'connected');
   assert.deepEqual(tests.map(one=>one.key),['meta-ads','alltrails']);
-  assert.ok(tests[1].at-tests[0].at>=appTestTimes.answer+appTestTimes.probe-20,`the next test waited the probe bound from the failure (${tests[1].at-tests[0].at} ms)`);
+  assert.ok(tests[1].at-failed>=appTestTimes.probe-20,`the next test waited the probe bound from the failure (${tests[1].at-failed} ms)`);
  } finally { Object.assign(appTestTimes,times); release(); await fake.close(); }
 });
