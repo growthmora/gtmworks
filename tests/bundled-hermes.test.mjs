@@ -172,6 +172,21 @@ test('an Engine publishes no host port, joins its install network and its work n
  for(const [name,service] of Object.entries(compose.services)) for(const port of service.ports||[]) assert.match(port,/^127\.0\.0\.1:/,name);
 });
 
+// A hook that fails stops the Engine for good: an unreadable config kept a Company's Engine down for the sake of a theme.
+test('an Engine whose dashboard theme cannot be chosen starts all the same', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-theme-')); t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const run=(/** @type {string} */ python,/** @type {string} */ hermes)=>{
+  for(const [name,script] of [['python',python],['hermes',hermes]]) writeFileSync(join(directory,name),`#!/bin/sh\n${script}\n`,{mode:0o755});
+  const hook=readFileSync('scripts/engine-dashboard-theme.sh','utf8').replaceAll('/opt/hermes/.venv/bin',directory).replace('/command/s6-setuidgid hermes ','');
+  return spawnSync('sh',['-c',hook],{encoding:'utf8'});
+ };
+ const said=[run('cat > /dev/null; exit 1','exit 9'),run('cat > /dev/null; echo','exit 1'),run('cat > /dev/null; echo','exit 0'),run('cat > /dev/null; echo mine','exit 9')];
+ assert.deepEqual(said.map(one=>one.status),[0,0,0,0]);
+ assert.match(said[0].stderr,/config could not be read\. The Engine starts without it\./);
+ assert.match(said[1].stderr,/config could not be written\. The Engine starts without it\./);
+ assert.deepEqual(said.slice(2).map(one=>one.stderr),['','']);
+});
+
 // #872 (spec #866): the Engine's own dashboard is in gtmworks's colours with no choice made by the person. Every Engine,
 // new or brought up by an update, carries gtmworks's theme (read from <home>/dashboard-themes/, as Hermes reads a user
 // theme) and a hook that, at each start, makes it the dashboard's default only where none is set, so an Owner's own pick
