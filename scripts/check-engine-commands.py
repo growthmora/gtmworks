@@ -127,6 +127,20 @@ def an_arabic_invoice() -> None:
     told("an Arabic PDF reads as it is written", "الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
 
 
+def a_background_command_stopped() -> None:
+    """A command left in the background ends when it is stopped, and one that is not ends by itself with its own status."""
+    from tools.process_registry import process_registry
+    env = terminal("background")
+    left = process_registry.spawn_via_env(env=env, command="sleep 1234", cwd="/work", task_id="background")
+    ends = process_registry.spawn_via_env(env=env, command="sleep 2; echo made; exit 3", cwd="/work", task_id="background")
+    stopped = process_registry.kill_process(left.id)
+    ended = process_registry.wait(ends.id, timeout=30)
+    time.sleep(2)
+    running = env.execute("pgrep -xc -f 'sleep 1234'")["output"].strip()
+    told("a background command that is stopped ends", stopped["status"] == "killed" and running == "0", running)
+    told("and one that is not ends by itself", ended.get("exit_code") == 3 and "made" in ended["output"], ended)
+
+
 def a_patch_of_files_by_name() -> None:
     """A patch of several files, the form Hermes offers an OpenAI model, finds a file by its name alone
     (gtmworks-plugin/patch_paths.py), through Hermes's own dispatch of a tool call for the first Agent there is."""
@@ -149,5 +163,6 @@ a_command_out_of_time()
 code_in_the_chats_folder()
 a_skills_script()
 an_arabic_invoice()
+a_background_command_stopped()
 a_patch_of_files_by_name()
 sys.exit(1 if failed else 0)

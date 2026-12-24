@@ -225,6 +225,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/read-scope.mjs',
   'lib/engine/runs.mjs',
   'lib/engine/sales.mjs',
+  'lib/engine/same-read.mjs',
   'lib/engine/secret-scan.mjs',
   'lib/engine/souls.mjs',
   'lib/engine/speech.mjs',
