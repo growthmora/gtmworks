@@ -1,6 +1,6 @@
 # What a stranger, a page or a person with little standing can reach
 
-A security review of gtmworks on a local copy with its demo data, begun on 24 December 2026. It starts where `lab/access-bugs-report` stopped. No live install and no service of anybody else's was asked anything. This page is kept current until the work ends.
+A security review of gtmworks on a local copy with its demo data, begun on 24 December 2026 and finished in a second session the same day. It starts where `lab/access-bugs-report` stopped. No live install and no service of anybody else's was asked anything. This page is kept current until the work ends.
 
 A fault is written here only as what is now checked, and an install has a check once it is updated. What is not fixed, or needs a decision, went to the owner privately and is not described here.
 
@@ -12,9 +12,13 @@ A fault is written here only as what is now checked, and an install has a check 
 | An answer in the main Agent's Team chat is held to ADR 0085, as in a private Conversation. | #4868, merged |
 | A password link asks about every place its Member has, a Guest's standing included. | #4869, merged |
 | The answers of Auth, REST and Storage, served at gtmworks's own address, carry the headers of the app's own files. | #4859, merged |
-| A page draws its pictures, fonts and stylesheets from gtmworks alone. | #4905, open |
-| A Company Viewer comments on no Plan card, whichever way the comment comes. | #4876, open |
+| A page draws its pictures, fonts and stylesheets from gtmworks alone. | #4905, merged |
+| A Company Viewer comments on no Plan card, whichever way the comment comes. | #4876, merged |
 | A write from a page of another site is refused once, for every route. | #4906, open |
+| The pages' switch takes a build's name only in a build's own letters. | #4950, open |
+| The gateway runs nginx's current stable release, 1.30.9. | #4954, open |
+| The threat model and the production log page say what the code does today. | #4955, open |
+| The database runs PostgreSQL's current minor release, 17.12. | branch `claude/database-17-12`, its pull request waits for a free place among three |
 
 **One thing a person may notice.** In a Team chat, a Routine or a Task, an Agent no longer brings up words from a private Conversation, since everybody there reads the answer (#4873). A Member who is also a Guest of another Company needs someone with a place in both to make their password link (#4869).
 
@@ -31,11 +35,15 @@ A fault is written here only as what is now checked, and an install has a check 
 - **The sandbox and its exit:** the exit's rules run here; two Companies and the probe from inside a real sandbox run by the install jobs on this review's own pull requests.
 - **The host:** the installer, updater, backup and restore, compose and template files, what a request from the database can make the host do, workflows, how images and actions are pinned, and the repository's history.
 
+- **What `main` took in while the review ran** (24 December, 12:00 to 17:06 UTC): the server, plugin, sandbox, installer and Plan board changes, read for the same questions. One place needed a check (#4950). The rest held: the files brought into the sandbox, the search inside chats, the sub-agents' marks, the live boards, the shared reads of a board, and the names told apart. Changes of looks and tests alone were not read line by line.
+- **The images an install runs:** nginx, PostgreSQL, Auth, Storage and Node, held against what their makers and one web search say is fixed. Auth and Storage are past the fixes found; for the REST service the search found none. The move of the database was tried here on one set of data, forward, back and from nothing.
+- **The whole history for keys:** every branch since the first public commit, for the common shapes of a key. Ten lines matched, all test markers or Supabase's public key for local use.
+
 ## Promises of the threat model that hold
 
 - No Company reached another's rows, files, Engine or keys by any way tried.
 - No server action, route or function did an act above the caller's Role.
-- The Engine's key and the install's secrets are in no answer, log line or error report found, and in no commit of the history that was available here.
+- The Engine's key and the install's secrets are in no answer, log line or error report found, and in no commit of the repository's history.
 - The sandbox's exit refuses private, shared, link-local, loopback and metadata addresses in every form tried, checks the address it connects to, and lets out ports 80 and 443 alone.
 - The web app has no way to the host but the few numbers and names the updater checks, and no container mounts the Docker socket.
 - Link cards, imports and push messages open no private address, by redirect or by a name that changes.
@@ -43,16 +51,17 @@ A fault is written here only as what is now checked, and an install has a check 
 
 ## Promises that did not hold as written
 
-Each fix above restores one. The threat model is being corrected where the code has moved on: which routes an Engine calls, the limits of the two anonymous log routes, and functions that are gone. Some of its sentences wait for the owner's decision, and are left as they are until then.
+Each fix above restores one. The threat model is corrected in #4955 where the code has moved on: which routes an Engine calls, the limits of the two anonymous log routes, and functions that are gone. Some of its sentences wait for the owner's decision, and are left as they are until then.
 
 ## Not judged here
 
 - What a real model does when words in a page or an event try to lead it. Only what its tools allow was judged.
-- Safari and Firefox.
+- Safari and Firefox: neither is on the machine this ran on.
 - A live install: its proxy, its provider's network and firewall, and its GitHub settings.
-- The history before 12 November 2026, which this copy does not hold.
-- Known faults in the images of nginx, Auth, REST and Storage. The two dependency warnings in the app's own packages concern Windows and a cloud function, and are not reached here.
+- Anything before 12 November 2026: the repository begins there, with its first public commit.
+- The known faults of the Engine's and the sandbox's own images, and of the system packages inside every image.
+- The warnings GitHub lists for the app's own packages concern Windows, a cloud function and tools used only to build and test. None is reached in an install. Node is one release behind (22.23.5; 22.24.0 is out), whose fixes are, by their titles, mostly for uses gtmworks does not have.
 
 ## Waiting for the owner
 
-No private report could be sent from this session. What needs one is in the session's last message.
+Five private reports were written in the first session, and the owner has them. One more question is in the second session's last message, which is not public.
