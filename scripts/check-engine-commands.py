@@ -139,6 +139,22 @@ def a_background_command_stopped() -> None:
     told("and one that is not ends by itself", ended.get("exit_code") == 3 and "made" in ended["output"], ended)
 
 
+def what_a_command_leaves_running() -> None:
+    """A script that leaves a server behind is over when it ends, and a start in the background does not wait."""
+    from tools.process_registry import process_registry
+    env = terminal("left")
+    began = time.monotonic()
+    answer = env.execute("(sleep 45 &); echo ready", timeout=30)
+    told("a command is over when it ends, whatever it left running",
+         answer["returncode"] == 0 and answer["output"].strip() == "ready", f"{answer['output'].strip()} ({time.monotonic() - began:.1f} s)")
+    began = time.monotonic()
+    left = process_registry.spawn_via_env(env=env, command="sleep 46", cwd="/work", task_id="left")
+    took = time.monotonic() - began
+    process_registry.kill_process(left.id)
+    env.execute("pkill -xf 'sleep 45'")
+    told("and a command starts in the background at once", took < 5, f"{took:.1f} s")
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
@@ -147,4 +163,5 @@ code_in_the_chats_folder()
 a_skills_script()
 an_arabic_invoice()
 a_background_command_stopped()
+what_a_command_leaves_running()
 sys.exit(1 if failed else 0)
