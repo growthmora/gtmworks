@@ -481,9 +481,6 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   // A Turn this process just stopped is read once its boundary carries the stop's mark (#3194), so it reads stopped.
   if(offset===0) await stopMarked(found.id);
-  // Who wrote each person's message is read beside the session read (#3903): the Engine never waits on it, and a
-  // Conversation with one writer still draws its messages the same.
-  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id}).catch(()=>()=>null):null;
   const read=await target.engine.sessions.messages(session,{offset,limit});
   if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
@@ -498,6 +495,10 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // The Engine answered a sub-agent's session for this one (#3400): its rows are never drawn as the Conversation's.
   if(read.state!=='found'&&read.strayed) logActionFailure('conversation',new Error('The agent engine answered a sub-agent\'s session in place of the Conversation\'s'));
   if(read.state!=='found') return {state:read.state};
+  // Who wrote each person's message of the page (#3903), by the rows and uids the session read names them by (#4542), read
+  // beside what the page asks next. A Conversation with one writer draws its messages the same.
+  const persons=read.messages.flatMap(message=>message?.role==='user'?[{row:rowOf(message)??undefined,uid:uidOf(message)}]:[]);
+  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id,messages:persons}).catch(()=>()=>null):null;
   // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
   // kept is never opened again, and nothing here fails the page. It is kept before the page answers, so the link it draws
