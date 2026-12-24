@@ -50,8 +50,8 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
  const rowMenu=(entry:Queued):MoreMenuItem[]=>{
   const editingThis=editing===entry.id;
   return [
-   {key:'steer',icon:'steer',label:c('queueSteer'),note:canSteer(entry)?c('queueSteerNow'):c('queueSteerOnly',agent),off:editingThis||!canSteer(entry),run:()=>acts.steer?.(entry)},
-   {key:'send-next',icon:'sendNext',label:c('queueSendNext'),note:c(busy?'queueSendNextAfter':'queueSendNextNow'),off:editingThis,run:()=>sendNext(entry)},
+   {key:'steer',icon:'steer',label:c('queueSteer'),note:canSteer(entry)||entry.pressed?undefined:c('queueSteerOnly',agent),off:editingThis||!canSteer(entry),run:()=>acts.steer?.(entry)},
+   {key:'send-next',icon:'sendNext',label:c('queueSendNext'),note:busy?undefined:c('queueSendNextNow'),off:editingThis,run:()=>sendNext(entry)},
    {key:'edit',icon:'pencil',label:c('queueEdit'),off:editingThis||!acts.edit,apart:true,run:()=>acts.edit?.(entry)},
    {key:'delete',icon:'trash',label:c('queueDelete'),danger:true,run:()=>remove(entry)},
   ];

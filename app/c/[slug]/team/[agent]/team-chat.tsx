@@ -372,7 +372,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
-      <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/></ChatSay></PageTalkPlace>
+      <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names details={!!details}/></ChatSay></PageTalkPlace>
      </div>
     </div>
     <div className="composer-area">
@@ -384,7 +384,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      {writer
       ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
-     {writer&&<p className="team-hint">{t('teamChatHint')}</p>}
     </div>
    </div>
   </div>

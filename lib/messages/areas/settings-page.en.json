@@ -19,7 +19,7 @@
   "settingsKnowledgeSub": "What every Agent knows about the Company.",
   "settingsAccountSub": "Your role, Plan board choices, password and leaving.",
   "settingsAssistants": "Assistants with access",
-  "settingsAssistantsUnread": "Your assistants could not be read. Try again.",
+  "settingsAssistantsUnread": "Your assistants could not be read.",
   "settingsAgentsRO": "Agent settings are changed by Administrators and Managers only.",
   "settingsCompanyName": "Company name",
   "settingsMode": "Alone or with a team",

@@ -100,8 +100,7 @@ export function useDrawing(text:string,asked:boolean,ref:RefObject<HTMLElement|n
 }
 // A Mermaid block drawn as its diagram: the reply's own words, drawn in the page, shown as a picture. One it cannot draw
 // shows its words, with a line that says so.
-// It is drawn when its person asks (design-reference-layout, #3706: "The preview draws when you ask."), as a video or a
-// link loads; Mermaid is a format, not a site, so the line says the preview is drawn, not that something loads.
+// It is drawn when its person asks (design-reference-layout, #3706), as a video or a link loads.
 function DiagramCard({card,writing,c}:{card:Extract<Card,{kind:'diagram'}>,writing:boolean,c:Text}) {
  const ref=useRef<HTMLElement>(null);
  const [asked,setAsked]=useState(false);
@@ -109,14 +108,13 @@ function DiagramCard({card,writing,c}:{card:Extract<Card,{kind:'diagram'}>,writi
  const generating=card.open&&writing;
  const done=useDrawing(card.text,asked&&!generating,ref);
  const meta=generating?<Generating lines={card.text.split('\n').length} c={c}/>
-  :!asked?c('diagramMeta'):!done?<span className="gen">{c('diagramDrawing')}</span>:done.svg?c('diagramMeta'):c('diagramFailed');
+  :!asked||done?.svg?null:!done?<span className="gen">{c('diagramDrawing')}</span>:c('diagramFailed');
  return <section ref={ref} className="tcard" aria-label={c('diagramTitle')} data-card="diagram">
   <div className="tcard__head"><span className="tcard__ic"><ShellIcon name="diagram"/></span>
    <span className="tcard__titles"><span className="tcard__t">{c('diagramTitle')}</span><span className="tcard__m" role="status">{meta}</span></span>
    {!card.open&&<span className="tcard__end"><button type="button" className="tcard__btn" onClick={event=>openMade({card,version:0},event.currentTarget)}>{c('artifactOpen')}</button></span>}</div>
   {!asked&&!generating?<div className="gate gate--diagram">
    <span className="gate__ic"><ShellIcon name="diagram"/></span>
-   <p className="gate__t">{c('diagramGate')}</p>
    <div className="gate__acts"><button type="button" className="tcard__btn" onClick={()=>setAsked(true)}><ShellIcon name="play"/><span>{c('embedLoadLink')}</span></button></div>
   </div>
   :!done?<Placeholder/>:<div className="tcard__body">{done.svg
@@ -171,12 +169,13 @@ function EmbedCard({card,c}:{card:Extract<Card,{kind:'embed'}>,c:Text}) {
  const video=card.type==='video';
  if(!video&&!agreed) return <LinkRow url={card.url} host={card.host} onLoad={()=>{ asked.current=true; agree(); }} c={c}/>;
  const host=<b><bdi>{card.host}</bdi></b>;
- const title=video?(agreed?c('embedVideoTitle'):c('embedVideoFrom',card.host)):c('embedLinkTitle');
+ const title=c(video?'embedVideoTitle':'embedLinkTitle');
+ // The site is said once on the card, under Load or beside the title once it loaded; whoever hears it hears the site first.
+ const label=video&&!agreed?c('embedVideoFrom',card.host):title;
  const open=<a ref={opens} className="tcard__link" href={card.url} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer"><ShellIcon name="external"/><span>{c('embedOpenLink')}</span></a>;
- return <Frame icon={video?'video':'link'} title={<bdi>{title}</bdi>} meta={agreed?<bdi>{c('embedLoadedFrom',card.host)}</bdi>:c('embedNotLoaded')} end={open} label={title} kind={`embed-${card.type}`}>
+ return <Frame icon={video?'video':'link'} title={<bdi>{title}</bdi>} meta={agreed?<bdi>{c('embedLoadedFrom',card.host)}</bdi>:null} end={open} label={label} kind={`embed-${card.type}`}>
   {!agreed?<div className="gate gate--video">
    <span className="gate__ic"><ShellIcon name="lock"/></span>
-   <p className="gate__t">{around(c,'embedVideoGate',host)}</p>
    <div className="gate__acts"><button type="button" className="tcard__btn" onClick={agree}><ShellIcon name="play"/><span>{c('embedLoadVideo')}</span></button></div>
    <p className="gate__kept">{around(c,'embedKept',host)}</p>
   </div>

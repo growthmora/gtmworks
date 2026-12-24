@@ -79,7 +79,7 @@ test('A person archives their Conversation from its head while its Agent replies
   fake.settings.sessionMarkStatus=503;
   const archiveFromHead=async()=>{
    await page.getByRole('button',{name:'More: this conversation'}).click();
-   await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
+   await page.getByRole('menuitem',{name:'Archive'}).click();
   };
   await archiveFromHead();
   const dialog=page.getByRole('dialog',{name:'Archive the conversation?'});
@@ -103,7 +103,7 @@ test('A person archives their Conversation from its head while its Agent replies
   await page.getByRole('dialog',{name:'Archive the conversation?'}).getByRole('button',{name:'Archive and stop'}).click();
   const toast=page.locator('.toast').filter({hasText:'Archived'});
   await expect(toast).toBeVisible();
-  await expect(page.locator('.arc-line')).toHaveText('This conversation is archived. Writing in it brings it back to your recent chats.');
+  await expect(page.locator('.arc-line')).toHaveText('Archived. Writing here brings it back.');
   await expect(recent).toHaveCount(0);
   expect(fake.settings.archivedSessions.has(`${nour.profile}:${session}`)).toBe(true);
   expect((await laneRowsAsync(`select archived_at from public.conversations where id='${conversation}'`))[0].archived_at).toBeNull();
@@ -126,7 +126,7 @@ test('A person archives their Conversation from its head while its Agent replies
   // A message written in it brings it back, and the Engine's mark is taken off.
   await page.getByLabel('Message',{exact:true}).fill('Back to it\nREPLY Welcome back.');
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await expect(page.locator('.toast').filter({hasText:'The conversation is back in your recent chats'})).toBeVisible();
+  await expect(page.locator('.toast').filter({hasText:'Back in your recent chats'})).toBeVisible();
   await expect(page.locator('.arc-line')).toHaveCount(0);
   await expect(recent).toHaveCount(1);
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Welcome back.'})).toBeVisible({timeout:20000});

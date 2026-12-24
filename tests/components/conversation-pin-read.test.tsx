@@ -49,7 +49,7 @@ test('the open Conversation is never unread, its own menu cannot mark it unread,
  await screen.getByRole('button', { name: 'More: Ad copy for the March sale' }).click();
  const here = screen.getByRole('menuitem', { name: /Mark as unread/ });
  await expect.element(here).toHaveAttribute('aria-disabled', 'true');
- expect(here.element().textContent).toContain('This is the conversation you are in');
+ expect(here.element().textContent).toContain('You are in this conversation');
 });
 
 test('Pin, Mark as unread and Mark all as read change the list at once, each with Undo', async () => {

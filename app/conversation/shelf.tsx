@@ -151,7 +151,7 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  const section=useRef<HTMLElement>(null);
  useEffect(()=>{ if(unfolded) section.current?.focus(); },[unfolded]);
  if(!goal&&!showTodos&&!processes.length) return null;
- if(kept.hidden) return <div className="strip"><button type="button" className="shelf-pill" data-shelf-show onClick={()=>kept.hide(false)} title={c('shelfHiddenWhere')}>
+ if(kept.hidden) return <div className="strip"><button type="button" className="shelf-pill" data-shelf-show onClick={()=>kept.hide(false)}>
   <ShellIcon name="eye"/>{c('shelfShow',agent)}</button></div>;
  if(narrow&&!unfolded) {
   const running=processes.filter(each=>each.state==='running').length;
@@ -185,7 +185,7 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
   stopping={stopping[process.id]} stop={()=>void stop(process)} dismiss={()=>kept.dismiss(process.id)}/>);
  return <div className="strip"><section ref={section} tabIndex={-1} className="shelf" aria-label={c('shelfPanel',agent)} data-shelf>
   <div className="shelf__head"><h2 className="shelf__t"><AgentFace agent={agentId} name={agent} size={16}/>{c('shelfPanel',agent)}</h2>
-   <button type="button" className="link-btn" aria-label={c('shelfHideLabel',agent)} title={c('shelfHiddenWhere')} onClick={()=>kept.hide(true)}><ShellIcon name="eyeOff"/>{c('shelfHide')}</button></div>
+   <button type="button" className="link-btn" aria-label={c('shelfHideLabel',agent)} onClick={()=>kept.hide(true)}><ShellIcon name="eyeOff"/>{c('shelfHide')}</button></div>
   <ul className="shelf__rows">{rows}</ul>
  </section></div>;
 }

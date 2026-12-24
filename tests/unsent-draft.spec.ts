@@ -98,7 +98,7 @@ test('a message the Engine took whose answer was lost, sent again from its resto
  await box(page).fill('Draft the Friday post');
  await box(page).press('Enter');
  await expect.poll(()=>first?.run).toBeTruthy();
- await expect(page.getByRole('alert').filter({hasText:'your message may be in the chat already'})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('alert').filter({hasText:'Maybe sent: the answer was lost.'})).toBeVisible({timeout:20000});
  await expect(box(page)).toHaveValue('Draft the Friday post');
  // Back after a reload, the words are the unsent draft; sent again unchanged, they are the same message, and the server
  // answers with the Turn it already started.
@@ -134,7 +134,7 @@ test('a message with a file still being sent when the page closes is back in the
  await openConversation(page,conversation);
  await expect(box(page)).toHaveValue('Read the report');
  // One line or the other, by whether the browser told the page of the cut before it left: it is back either way.
- await expect(page.locator('.composer__ctx')).toContainText(/This message was on its way when the page closed|Restored your unsent message/);
+ await expect(page.locator('.composer__ctx')).toContainText(/Maybe sent as the page closed|Restored your unsent message/);
  await expect(page.locator('.att-row')).toContainText('تقرير.csv');
  expect(fake.settings.chat.prompts.slice(starts)).toEqual([]);
  await box(page).press('Enter');
@@ -205,7 +205,7 @@ test('a new chat\'s first message whose answer was lost, sent again after a relo
  const starts=fake.settings.chat.prompts.length;
  await box(page).fill('Name the spring campaign'); await box(page).press('Enter');
  await expect.poll(()=>first?.run).toBeTruthy();
- await expect(page.getByRole('alert').filter({hasText:'your message may be in the chat already'})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('alert').filter({hasText:'Maybe sent: the answer was lost.'})).toBeVisible({timeout:20000});
  await expect(box(page)).toHaveValue('Name the spring campaign');
  cut=false;
  await page.reload(); await ready(page);
@@ -247,7 +247,7 @@ test('Undo empties the box; an image the browser no longer holds is named and th
  await page.evaluate(()=>new Promise(done=>{ const gone=indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess=gone.onerror=gone.onblocked=()=>done(null); }));
  await page.reload(); await ready(page);
  await expect(box(page)).toHaveValue('The new can shot');
- await expect(page.locator('.composer__ctx--lost')).toHaveText(/1 attachment could not be restored: can-shot\.png\. Attach it again\./);
+ await expect(page.locator('.composer__ctx--lost')).toHaveText(/1 attachment was not restored: can-shot\.png\. Attach it again\./);
  await expect(page.locator('.composer__ctx--lost').getByRole('button',{name:'Attach a file'})).toBeVisible();
  // Undo empties the box, and the next open finds nothing.
  await restoredLine(page).getByRole('button',{name:'Undo'}).click();

@@ -63,7 +63,7 @@ test('a chat shows its Engine session\'s token use, cached input included, and n
  await page.goto(`/c/rs-learning/conversations/${known}`);
  await expect(page.getByText('Here is the week.')).toBeVisible();
  const usage=page.locator('[data-usage]');
- await expect(usage).toHaveText('34,505,338 tokens used (33,878,975 in, 626,363 out)');
+ await expect(usage).toHaveText('34,505,338 tokens (33,878,975 in, 626,363 out)');
  await expect(usage).toHaveAttribute('title','Read from cache: 30,514,502 input tokens');
  await mkdir('test-results/screenshots',{recursive:true});
  await page.screenshot({path:'test-results/screenshots/conversation-usage-cached.png'});
