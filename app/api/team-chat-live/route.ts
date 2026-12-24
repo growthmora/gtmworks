@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
-import { adoptAgentActs, teamTools } from '@/lib/agent-acts.mjs';
+import { actsDue, adoptAgentActs } from '@/lib/agent-acts.mjs';
 import type { LiveMade } from '@/lib/made-agents.mjs';
 import { agentEngine } from '@/lib/engine/handle.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
@@ -33,8 +33,8 @@ const line=(value:object)=>encoder.encode(`${JSON.stringify(value)}\n`);
 
 // What the main Agent's team tools did in a Turn an Administrator's message started (#4607), kept as a private Conversation's is
 // (lib/agent-acts.mjs): written into the Activity log under the person each act names, and an Agent made or removed told to the
-// page at once (`{made}`). Read only once a call of one of those tools is done, at the end of a Turn that made one, and each
-// time the watch attaches: a Turn that ended before then is in no line of it.
+// page at once (`{made}`). Read when a line calls for it (actsDue), and each time the watch attaches: a Turn that ended
+// before then is in no line of it.
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 function teamActs(engine:Engine,company:string) {
  const read=async():Promise<LiveMade|null>=>{
@@ -45,13 +45,8 @@ function teamActs(engine:Engine,company:string) {
    return added.length||removed.length?{made:added,...(removed.length?{removed}:{})}:null;
   } catch { logActionFailure('conversation',new Error('Main Agent act not logged')); return null; }
  };
- let called=0;
- const after=async(value:object):Promise<LiveMade|null>=>{
-  const done='steps' in value&&Array.isArray(value.steps)?value.steps.filter((step:{tool?:unknown,state?:unknown})=>teamTools.has(step.tool as string)&&step.state==='done').length:null;
-  const due=done!==null?done>called:'end' in value&&called>0;
-  if(done!==null) called=done; else if('end' in value) called=0;
-  return due?read():null;
- };
+ const due=actsDue();
+ const after=async(value:object):Promise<LiveMade|null>=>due(value)?read():null;
  return {read,after};
 }
 
