@@ -18,7 +18,7 @@ const kept=(key:string):unknown=>{ try { return JSON.parse(localStorage.getItem(
 const keep=(key:string,value:object)=>{ try { localStorage.setItem(key,JSON.stringify(value)); return true; } catch { return false; } };
 
 /** Where a Task stands that a person would want to hear of, or null while it goes on by itself. */
-export const newsOf=(card:Pick<BoardCard,'column'|'symbol'>):News['what']|null=>card.column==='done'?'done':card.symbol?.kind==='failed'?'failed'
+const newsOf=(card:Pick<BoardCard,'column'|'symbol'>):News['what']|null=>card.column==='done'?'done':card.symbol?.kind==='failed'?'failed'
  :card.column==='blocked'||card.column==='triage'&&card.symbol?.kind==='question'?'blocked':null;
 
 /** A person's own move of Tasks to Done or Blocked is no news to them: said before it is asked, for the minute it takes. */
