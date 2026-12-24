@@ -280,12 +280,13 @@ async function journey(page) {
  // profile, which the worker made again for the seed put back.
  await waitForProfiles();
  await page.goto(`${origin}/c/${seeded.company}/settings?section=apps`);
- await expect(page.locator('.apps-count')).toHaveText('0 connected',{timeout:30000});
+ await expect(page.locator('#apps-h-off')).toBeVisible({timeout:30000});
  await expect(page.locator('.app__name').filter({hasText:/^Notion$/})).toBeVisible();
  // The catalogue the fake Engine offers, each app off for Lead.
  const listed=await page.locator('.app__name').count();
  expect(listed,'Settings → Apps lists the catalogue').toBeGreaterThan(30);
- await expect(page.locator('.app__state')).toHaveText(Array(listed).fill('Not connected'));
+ await expect(page.locator('.apps-sec'),'every app is under Available to connect').toHaveCount(1);
+ await expect(page.locator('#apps-h-off .num')).toHaveText(String(listed));
  await screenshot(page,'apps');
  step(`Settings → Apps lists the ${listed} apps the Company's Engine offers, none connected`);
 
@@ -301,6 +302,8 @@ async function journey(page) {
   await expect(routine).toBeVisible({timeout:30000});
   await routine.getByRole('button',{name:`Run “${brief}” now`}).click();
   await expect(routine.locator('.panel-row__d')).toContainText('Last run',{timeout:30000});
+  // The last result waits in the row, opened by its name (#4465).
+  await routine.getByRole('button',{name:brief,exact:true}).click();
   await routine.getByRole('button',{name:`Show the last result of “${brief}”`}).click();
   await expect(routine.getByText('Here is what ran overnight.')).toBeVisible();
   await routine.getByRole('link',{name:'Open the run'}).click();

@@ -1,0 +1,5 @@
+{
+ "issue": 4549,
+ "date": "2026-12-23",
+ "en": { "title": "Files from your Agents arrive", "body": "A file, image or video an Agent hands you now shows in the chat however the Agent wrote it, with its size. When one cannot be opened you read which and why, and the Agent is told too, so ask again and it can fix it. A recurring task's result page shows its files as well." }
+}

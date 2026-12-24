@@ -89,13 +89,45 @@ test('any other file stays a chip, a file that cannot be read now stays the quie
  }
 });
 
-test('an image, a video or a sound the route will not give (too large, gone) is the quiet chip with its name, not a dead player', async () => {
+// The route's HEAD answers as `answers` says, by the file's key; every other request is the browser's own.
+const answering = (answers: Record<string, () => Response>) => {
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  const key = String(url).split('/').at(-1) ?? '';
+  asked.push(`${init?.method} ${key}`);
+  return answers[key]?.() ?? new Response(null, { status: 503 });
+ });
+ return asked;
+};
+
+test('a file shows its size beside its name, asked for only once its chip is on the screen', async () => {
+ const asked = answering({ 'f9-0': () => new Response(null, { headers: { 'X-File-Size': '250000' } }), 'f8-0': () => new Response(null, { headers: { 'X-File-Size': '9' } }) });
+ const screen = await render(<div className="gw" style={{ height: 200, overflow: 'auto' }}>
+  <ReplyFiles files={[{ id: 0, name: 'تقرير المبيعات.pdf', key: 'f9-0' }]} href={href}/><div style={{ height: 3000 }}/>
+  <ReplyFiles files={[{ id: 0, name: 'far.pdf', key: 'f8-0' }]} href={href}/></div>);
+ await expect.element(screen.getByText('244 KB')).toBeVisible();
+ expect(screen.container.querySelector('a.file-chip')?.getAttribute('download')).toBe('تقرير المبيعات.pdf');
+ expect(asked).toEqual(['HEAD f9-0']);
+});
+
+test('a file that is gone, too large or outside the Agent\'s folders says which and why, and leaves no dead link', async () => {
+ answering({ 'f9-0': () => new Response(null, { status: 404 }), 'f9-1': () => new Response(null, { status: 413 }) });
+ const screen = await drawn([{ id: 0, name: 'gone.pdf', key: 'f9-0' }, { id: 1, name: 'big.zip', key: 'f9-1' }, { id: 2, name: 'wait.pdf', key: 'f9-2' }], ['secret.txt']);
+ await expect.poll(() => screen.container.querySelector('[data-outcome=file-gone]')?.textContent).toMatch(/gone\.pdf.* is not there/);
+ await expect.poll(() => screen.container.querySelector('[data-outcome=file-too-large]')?.textContent).toMatch(/big\.zip.* is over 25 MB/);
+ expect(screen.container.querySelector('[data-outcome=file-missed]')?.textContent).toMatch(/secret\.txt.* outside the folders/);
+ // An answer that says nothing of the file leaves its chip a link: pressing it asks again.
+ expect([...screen.container.querySelectorAll('a.file-chip')].map(chip => chip.textContent)).toEqual(['wait.pdf']);
+});
+
+test('an image, a video or a sound the route will not give (too large, gone) is the chip with its name and why, not a dead player', async () => {
+ answering({ 'nothing-serves-this': () => new Response(null, { status: 413 }) });
  const screen = await drawn([
   { id: 0, name: 'big.mp4', media: 'video', key: 'f9-0' },
   { id: 1, name: 'gone.png', image: true, key: 'f9-1' },
   { id: 2, name: 'long.mp3', media: 'audio', key: 'f9-2' },
  ], [], () => '/nothing-serves-this');
- await expect.poll(() => screen.container.querySelectorAll('[data-outcome=media-unavailable]').length).toBe(3);
+ await expect.poll(() => screen.container.querySelectorAll('[data-outcome=file-too-large]').length).toBe(3);
  expect([...screen.container.querySelectorAll('.file-chip.is-off')].map(chip => chip.textContent)).toEqual(['big.mp4', 'gone.png', 'long.mp3']);
  expect(screen.container.querySelectorAll('video, audio, img')).toHaveLength(0);
 });

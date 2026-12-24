@@ -14,12 +14,12 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103) | `turns/model.mjs` |
 | A Conversation's own options and context gauge (#3707), read by its Agent's Activity Conversations section (#4042): its session's model, fast mode, reasoning display and context count, read with `session.usage` and changed with `config.set` on the session alone | `turns/options.mjs` |
 | Sending and queueing a message, the Engine's row of it, a send whose answer was lost | `send.mjs` |
-| The person's message of each Turn, by the Engine's row and by its own uid, asked of gtmworks's plugin (`session-rows`, `lib/engine/gtmworks-plugin/session_reads.py` `rows_now`), and the row that holds it now: the Engine writes a session's rows again in the middle of a Turn (#4477) | `message-rows.mjs` |
+| The person's message of each Turn, by the Engine's row and by its own uid, asked of gtmworks's plugin (`session-rows`, `lib/engine/gtmworks-plugin/session_reads.py` `rows_now`), and the row that holds it now: the Engine writes a session's rows again in the middle of a Turn (#4477); both told to the one that keeps who wrote the message, as each is learned (`onRow`, #4482) | `message-rows.mjs` |
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, the Engine's wait line (#2520), Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
 | Stop | `stop.mjs` |
 | Steer: a person's words sent into the running Turn, where each lands, or the next Turn (#1499) | `steer.mjs` |
-| The rate limit's retry at its reset (#1493), sent only while the message's writer may still send (#4324, `lib/conversation-writers.mjs` writerMaySend), and the press that arms one a day or more away (#2520) | `retry.mjs` |
+| The rate limit's retry at its reset (#1493), sent only while the message's writer may still send (#4324, `lib/conversation-writers.mjs` writerMaySend), whose record goes with the message to its new row (`moveConversationWriter`, #4482), and the press that arms one a day or more away (#2520) | `retry.mjs` |
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
 | The Turns passed from one web process to another while they run (#4494, ADR 0081): what a Conversation's record carries, taken into the process that takes over, and what one that only follows lets go of. Which process may act is `lib/holding.mjs`, the asking between the two `lib/takeover.mjs`, and the web server's door that passes requests on `lib/holding-door.mjs`; a read here that ends with `{moved:true}` is asked again at once (`app/conversation/engine-run.ts`) | `handover.mjs` |
@@ -56,7 +56,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Concern | File |
 |---|---|
 | A private Conversation's newest messages read as its page is opened and drawn with it, before the browser's own read (#3028) | `lib/conversation-messages/first.ts` |
-| A Conversation's files: one read by its key, and the Files tab's list | `lib/conversation-messages/files.ts` |
+| A Conversation's files: one read by its key, and the Files tab's list, drawn from the rows gtmworks's plugin picks out of the whole session (`readSessionFiles`, `gtmworks-plugin/session_reads.py` `files`, #4482) | `lib/conversation-messages/files.ts` |
 | The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
 | Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
 | The Steps a Team chat's reply keeps once it lands, and a stopped Turn's (`replySteps`), read from the page's own rows; one opened is `teamChatStep` in `lib/team-chat.ts`, behind `app/api/team-chat-step/route.ts` (#4530) | `lib/team-chat-steps.ts` |
@@ -67,7 +67,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
 | The Engine's Kanban wake (`[kanban] Task …`) read as its Task, title and state, drawn as an Engine line over the Agent's answer, never as the person's message (#2882) | `lib/kanban-notice.mjs` |
-| Who wrote each person's message (#3903): conversation_writers joined by the send key or the Engine's row, never its words; the row maps an old or unmapped message to the owner | `lib/conversation-writers.mjs` |
+| Who wrote each person's message (#3903): conversation_writers joined by the send key, then by the message's own uid, or the Engine's row where either side knows none (#4482), never its words, read for the messages a page draws alone (#4542); an old or unmapped message is the owner's | `lib/conversation-writers.mjs` |
 | The one server gate on reading a Conversation: its owner or an Administrator of its Company, the same clause as the database's read policies (#3902) | `lib/conversation-access.ts` |
 
 ## The page
@@ -102,7 +102,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
 | The Apps a made Agent's card names (`app/agent-card-apps.tsx`): each App the make tool gave it with its state read now, and the Owner's Undo through the one remove the App's page makes (`app/agent-app-remove.ts`, #2517) | | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
-| The files a message carries (`app/reply-files.tsx`) | | `files.css` |
+| The files a message carries (`app/reply-files.tsx`), each with its size or why it cannot be opened (`app/reply-file-chip.tsx`, #4549); the ways a reply may write one (`lib/media-tags.mjs`); what the Agent is told of one that did not arrive (`gtmworks-plugin/handed.py`) | | `files.css` |
 | The images, videos and sounds an Agent made, drawn in its reply itself, from its own or the Company's shared folder; read by the Conversation's file route, which answers a `Range` (`app/reply-media.tsx`, #2481) | | `files.css` |
 | The lines in the thread: stopped, a rate limit and its retry (the day it resets, #2520), cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |

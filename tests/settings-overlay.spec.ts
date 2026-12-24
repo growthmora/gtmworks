@@ -549,7 +549,7 @@ test('Company settings say what every agent can use and offer no level choice',a
   const overlay=page.getByRole('main',{name:'Settings'});
   const line=overlay.locator('section[aria-labelledby="co-h-tools"]');
   await expect(line.locator('#co-h-tools')).toHaveText('What every agent can use');
-  await expect(line).toContainText('Every Agent works in the Company’s sandbox with a terminal, files and code. Publishing and spending wait for a person.');
+  await expect(line).toContainText('A terminal, files and code in the Company’s sandbox. Publishing and spending wait for a person.');
   // What they are is the section's help behind its "i" (#614); no level, policy or switch of any kind is left where the
   // level choice was.
   await expect(line.locator('input,select,button:not(.info__btn),[role=radio],[role=combobox],[role=slider]')).toHaveCount(0);

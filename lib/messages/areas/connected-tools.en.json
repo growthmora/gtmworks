@@ -3,5 +3,5 @@
   "connectConnecting": "Connecting…",
   "connectConnected": "{0} connected",
   "connectFailed": "The sign-in didn’t finish. Try again.",
-  "connectBlocked": "Your browser blocked the sign-in window. Allow pop-ups for this site and try again."
+  "connectBlocked": "Your browser blocked the sign-in window. Allow pop-ups, then try again."
 }

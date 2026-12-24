@@ -220,7 +220,7 @@ async function agentPage(page:Page,narrow:boolean) {
   ['/api/agent-learning',{company,agent:scout,action:'pause'}],['/api/agent-learning',{company,agent:scout,action:'run'}],
   // How a Routine runs and a Routine from a blueprint (#3707, the Routines slice).
   ['/api/agent-routines',{company,agent:scout,action:'options',routine:'3707b0000001',options:{repeat:null}}],['/api/agent-routines',{company,agent:scout,action:'blueprint',blueprint:'custom-reminder',values:{},timezone:'UTC'}],
-  // When it asks first, the sites it never opens, and every Agent's web search (#3707, the Tools and safety slice).
+  // Before a risky step, the sites it never opens, and every Agent's web search (#3707, the Tools and safety slice).
   ['/api/agent-settings',{company,agent:scout,setting:'approvals.mode',value:'off'}],['/api/agent-settings',{company,agent:scout,settings:{'security.website_blocklist.domains':['example.com'],'security.website_blocklist.enabled':true}}],
   ['/api/web-search',{company,value:'exa'}],
   // Its personality, and every Agent's video backend and Mixture of Agents (#3707, the Models slice).

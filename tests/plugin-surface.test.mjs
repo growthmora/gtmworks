@@ -1,0 +1,92 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { load } from 'js-yaml';
+import { replyFileTags } from '../lib/media-tags.mjs';
+import { ownReplyFile } from '../lib/reply-files.mjs';
+import { parseReply } from '../lib/reply-markdown.mjs';
+import { splitReply } from '../lib/reply-embeds.mjs';
+
+// What an Agent is told of the place it is read in (surface.py), and the Engine's own profile that is no teammate (ADR
+// 0082). Over the plugin's own Python; docs/engine-probes/chat-surface/ asks the same of the pinned Engine.
+const plugin='lib/engine/gtmworks-plugin';
+const python=(code,...args)=>{ const ran=spawnSync('python3',['-c',code,...args],{encoding:'utf8'}); assert.equal(ran.status,0,ran.stderr); return JSON.parse(ran.stdout); };
+const head="import json, sys\nsys.path.insert(0, sys.argv[1])\nimport surface\n";
+const profile=`ag-${'a'.repeat(32)}`;
+const said=python(`${head}print(json.dumps({one: surface.text(one, sys.argv[2]) for one in ('tui','cli','kanban','cron','api_server','subagent','webhook','')}))`,plugin,profile);
+
+test('the managed configuration replaces the Engine\'s words on a terminal with the plugin\'s own, on every platform a person is read on', () => {
+ const {hint}=python(`${head}print(json.dumps({'hint': surface.HINT}))`,plugin);
+ const hints=load(readFileSync('scripts/engine-managed.yml','utf8')).platform_hints;
+ assert.deepEqual(hints,{tui:{replace:hint},cli:{replace:hint},api_server:{replace:hint}},'a Routine\'s own words (cron) are true and stay');
+ assert.match(hint,/"Where you are"/);
+ for(const text of [said.tui,said.cli,said.api_server]) assert.match(text,/^## Where you are\n/,'the section those words send the Agent to');
+});
+
+test('a chat is told of files, pages and choices; a Card, a Routine and the Run API of what is true there; no other session is told anything', () => {
+ assert.equal(said.tui,said.cli,'a private Conversation and a Team chat are drawn alike');
+ for(const held of [/Markdown is drawn/,/MEDIA:\/work\//,/html, svg or mermaid/,/clarify/,/a path is never an answer/]) assert.match(said.tui,held);
+ assert.match(said.kanban,/artifacts of kanban_complete/);
+ assert.doesNotMatch(said.kanban,/shared folder/,'a Card never hands over a file of the shared folder (company-card.mjs)');
+ assert.doesNotMatch(said.cron,/clarify/,'nobody is there to answer a Routine');
+ assert.match(said.api_server,/no file is attached/);
+ assert.deepEqual([said.subagent,said.webhook,said['']],['','','']);
+ // Paid for on every turn, and read from the 8,000 characters all of a plugin's sections share.
+ assert.ok(said.tui.length<1500,`${said.tui.length} characters`);
+});
+
+test('what the Agent is told to write is what the chat reads: the file line and the named page', () => {
+ const line=/MEDIA:\S+\.pdf/.exec(said.tui)?.[0]??'';
+ const {paths}=replyFileTags(`Here it is.\n${line}`,[profile]);
+ assert.deepEqual(paths,[`/work/${profile}/report.pdf`]);
+ assert.deepEqual(ownReplyFile(paths[0],profile),{root:'work',folder:'',name:'report.pdf'});
+ const mark=/html title="report\.html"/.exec(said.tui)?.[0];
+ assert.ok(mark);
+ const page=splitReply(parseReply(`\`\`\`${mark}\n<!doctype html><title>x</title>\n\`\`\``)).cards[0];
+ assert.deepEqual([page?.kind,page?.kind==='artifact'&&page.type,page?.kind==='artifact'&&page.name],['artifact','page','report.html']);
+});
+
+test('a message to the Engine\'s own profile is refused by any of its names, and to any other profile is not', () => {
+ const asked=['hermes','@hermes','Hermes',' default ','@Default',`${profile},hermes`,profile,'nova',`cs-${'1'.repeat(32)}`,'hermes-helper',''];
+ const answers=python(`${head}print(json.dumps([surface.nobody({'target': one, 'message': 'm'}) for one in json.loads(sys.argv[2])] + [surface.nobody({'target': 'hermes', 'cancel': 'd1'}), surface.nobody(None)]))`,plugin,JSON.stringify(asked));
+ assert.deepEqual(answers.map(Boolean),[true,true,true,true,true,true,false,false,false,false,false,false,false]);
+ for(const answer of answers.slice(0,6)) assert.match(answer,/nothing was sent\. Ask one of the company's Agents/);
+});
+
+test('words changed since a profile last loaded them are read by its open chats once, and unchanged words ask nothing', () => {
+ const folder=mkdtempSync(join(tmpdir(),'prompt-renew-'));
+ const out=(()=>{ try { return python(String.raw`
+import json, pathlib, sys, types
+sys.path.insert(0, sys.argv[1])
+import prompts
+root = pathlib.Path(sys.argv[2])
+asked = []
+class Store:
+    def __init__(self, path): self.path = path
+    def request_prompt_refresh(self, session): asked.append([self.path.parent.name[:2], session])
+broken = {'on': False}
+def acquire(path):
+    if broken['on']: raise OSError('locked')
+    return Store(path)
+engine = types.SimpleNamespace(acquire=acquire, release=lambda db: None)
+def home(name, held=True):
+    made = root / name; made.mkdir()
+    if held: (made / 'state.db').write_bytes(b'')
+    return made
+agent, fresh, space = home('ag-' + 'a' * 32), home('co-' + 'b' * 32, False), home('cs-' + 'c' * 32)
+renew = lambda where, *texts: prompts.renew(str(where), texts, engine=engine)
+out = {'first': renew(agent, 'one'), 'same': renew(agent, 'one'), 'changed': renew(agent, 'two')}
+broken['on'] = True
+out['failed'] = renew(agent, 'three')
+broken['on'] = False
+out['again'] = renew(agent, 'three')
+out['fresh'], out['space'] = renew(fresh, 'one'), renew(space, 'one')
+out['asked'], out['noted'] = asked, [(root / one / 'plugin-data').exists() for one in (fresh.name, space.name)]
+print(json.dumps(out))
+`,plugin,folder); } finally { rmSync(folder,{recursive:true,force:true}); } })();
+ assert.deepEqual(out,{first:true,same:false,changed:true,failed:false,again:true,fresh:false,space:false,
+  asked:[['ag',null],['ag',null],['ag',null]],noted:[true,false]});
+});

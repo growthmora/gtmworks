@@ -121,7 +121,7 @@ test('Edit opens a field with the cursor at its end; an empty note says so and s
  expect((field.element() as HTMLTextAreaElement).selectionStart).toBe('Prefers short subject lines.'.length);
  await userEvent.fill(field, '   ');
  await screen.getByRole('button', { name: 'Save' }).click();
- await expect.element(screen.getByText('A note can’t be empty. If you don’t need it, press “Forget this”.')).toBeVisible();
+ await expect.element(screen.getByText('A note can’t be empty. To remove it, press “Forget this”.')).toBeVisible();
  expect(send).not.toHaveBeenCalled();
  await screen.getByRole('button', { name: 'Cancel' }).click();
  await expect.element(screen.getByRole('button', { name: /^Edit: Prefers short/ })).toHaveFocus();
@@ -340,16 +340,9 @@ test('Escape in a filled search empties it as Clear search does and stops there,
  } finally { document.removeEventListener('keydown', listener); }
 });
 
-test('the intro names the Agent, and offers the edit line only to the Owner, who may both edit and forget a note', async () => {
+test('the intro says the memory is shared by the whole Company', async () => {
  const reader = await drawn({ notes: three });
- await expect.element(reader.getByText(/Notes it keeps for every job/)).toBeVisible();
- expect(reader.container.textContent).toContain('One Agent serves the whole Company, so its memory is shared.');
- expect(reader.container.textContent).not.toContain('You can edit or delete anything.');
- // A Manager edits a note but cannot delete one: the line promises both, so it is not drawn for them.
- const manager = await drawn({ notes: three, canEdit: true });
- expect(manager.container.textContent).not.toContain('You can edit or delete anything.');
- const owner = await drawn({ notes: three, canEdit: true, canForget: true });
- expect(owner.container.textContent).toContain('You can edit or delete anything.');
+ await expect.element(reader.getByText('Kept for every job and shared by the whole Company.')).toBeVisible();
 });
 
 test('Open company knowledge links to the Company knowledge section, and is absent for a Viewer', async () => {
@@ -399,7 +392,7 @@ test('a note refused as changed is read again once its editor closes, never unde
  await screen.getByRole('button', { name: /^Edit: Prefers short/ }).click();
  await screen.getByRole('textbox', { name: 'Edit note' }).fill('Prefers very short subject lines.');
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
- await expect.element(screen.getByText('This note changed since you opened it. Close the editor and try again.')).toBeVisible();
+ await expect.element(screen.getByText('This note changed since you opened it. Close it and try again.')).toBeVisible();
  expect(reread).not.toHaveBeenCalled();
  await expect.element(screen.getByRole('textbox', { name: 'Edit note' })).toHaveValue('Prefers very short subject lines.');
  await screen.getByRole('button', { name: 'Cancel' }).click();

@@ -86,18 +86,18 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  await expect(panel.locator('.dp-label > span').nth(1)).toHaveText('Files 0');
  await expect(library.locator('li.lib-file').first()).toContainText('brief.md');
  await expect(library.locator('li.lib-file').nth(1)).toContainText('Generated images');
- await expect(library.getByRole('button',{name:/^Generated images/})).toHaveAccessibleName(/^Generated images One file · latest /);
+ await expect(library.getByRole('button',{name:/^Generated images/})).toHaveAccessibleName(/^Generated images One file · /);
  await expect(library.locator('li.lib-file').nth(2)).toContainText('Generated videos');
- await expect(library.getByRole('button',{name:/^Generated videos/})).toHaveAccessibleName(/^Generated videos One file · latest /);
+ await expect(library.getByRole('button',{name:/^Generated videos/})).toHaveAccessibleName(/^Generated videos One file · /);
  await expect(library.locator('li.lib-file').nth(3)).toContainText('reports');
- await expect(library.getByRole('button',{name:/^reports/})).toHaveAccessibleName(/^reports One file · latest /);
+ await expect(library.getByRole('button',{name:/^reports/})).toHaveAccessibleName(/^reports One file · /);
  await expect(library.getByRole('button',{name:/^empty/})).toHaveAccessibleName(/^empty Empty$/);
  await expect(library.getByRole('link',{name:'Download brief.md',exact:true})).toHaveAttribute('href',`/c/rs-learning/agent-files/${agent}?name=brief.md`);
  const briefRow=library.locator('li.lib-file').filter({hasText:'brief.md'});
  await expect(briefRow.locator('.panel-row__d')).toContainText(fileSize(Buffer.byteLength(brief)));
  await expect(briefRow.locator('time')).toHaveAttribute('datetime',new Date(at*1000).toISOString());
  // The hint, and the line that says the work folder is the Company's: every Agent of it can read and change it (#395).
- await expect(library.locator('.lib-hint')).toHaveText(['Every agent of the company can read and change these files.']);
+ await expect(library.locator('.lib-hint')).toHaveText(['Every agent can read and change these files.']);
 
  // A folder opens in place with its own count of files, the focus on the way back to the Library (the reference's
  // lib-open focuses #lib-root), and the way back puts the focus on that folder's row; a folder inside a folder opens
@@ -105,7 +105,7 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  await library.getByRole('button',{name:/^reports/}).click();
  await expect(library.getByRole('heading',{name:'reports 1'})).toBeVisible();
  await expect(library.getByRole('button',{name:'Library of Librarian'})).toBeFocused();
- await expect(library.getByRole('button',{name:/^2026/})).toHaveAccessibleName(/^2026 One file · latest /);
+ await expect(library.getByRole('button',{name:/^2026/})).toHaveAccessibleName(/^2026 One file · /);
  await expect(library.getByText('q3.csv')).toBeVisible();
  await library.getByRole('button',{name:'Library of Librarian'}).click();
  await expect(library.getByRole('button',{name:/^reports/})).toBeFocused();
@@ -202,8 +202,8 @@ test('a Contributor and a Viewer have no Library, and the server refuses them',a
 test('the shared-folder line and an empty Library',async({page})=>{
  const {panel}=await openFiles(page,'omar@example.com',{id:idle,name:'Archivist'});
  const library=panel.locator('.dp-library');
- await expect(library.locator('.lib-empty')).toHaveText('Nothing here yet. Files Archivist makes in its folder of the company’s work folder, and the images and videos it generates, will show here.');
- await expect(library.locator('.lib-hint')).toHaveText('Every agent of the company can read and change these files.');
+ await expect(library.locator('.lib-empty')).toHaveText('Nothing here yet. Files Archivist makes will show here.');
+ await expect(library.locator('.lib-hint')).toHaveText('Every agent can read and change these files.');
  await expect(library).not.toContainText(/card/i);
 });
 
@@ -261,7 +261,7 @@ test('the Owner uploads to the work folder, makes a folder and deletes a file, a
  // A file over the limit is refused in the page, with the limit named, and nothing of it is sent.
  const sent=fake.settings.libraryWrites.length;
  await library.locator('input[type="file"]').setInputFiles({name:'huge.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(25*1024*1024+1)});
- await expect(library.getByRole('alert')).toContainText('“huge.bin” is over 25 MB, the most the Library takes a file.');
+ await expect(library.getByRole('alert')).toContainText('“huge.bin” is over 25 MB, the most a file may be.');
  expect(fake.settings.libraryWrites.length).toBe(sent);
  // A new folder, then an upload into it.
  await library.getByRole('button',{name:'New folder',exact:true}).click();

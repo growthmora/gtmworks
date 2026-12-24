@@ -1,0 +1,8 @@
+{
+ "issue": 4482,
+ "date": "2026-12-24",
+ "en": {
+  "title": "A long conversation's Files tab lists all its files",
+  "body": "The Files tab left out files older than a conversation's newest 1,000 messages. It now lists every one, and a message sent again after a usage limit keeps the name of the person who wrote it."
+ }
+}

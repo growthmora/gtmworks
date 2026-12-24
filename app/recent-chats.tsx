@@ -93,11 +93,8 @@ const isAhead=(time:string)=>Date.parse(time)>Date.now();
 // whichever clock timed that activity.
 const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
 const inBrowser=typeof window!=='undefined';
-export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead,leadId,admin=false,writer=true,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string,leadId?:string,admin?:boolean,writer?:boolean,people?:readonly PersonPhoto[]}) {
+export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,admin=false,writer=true,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,admin?:boolean,writer?:boolean,people?:readonly PersonPhoto[]}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
- // A name saved for the main Agent at Settings' own address shows in the empty list at once (#3173).
- const renamed=useAgentRenames();
- const leadName=leadId?shownName(renamed,leadId,lead):lead;
  // The Shell's list until the sidebar's poll has read them again (#789: a page move does not draw the Shell again).
  const polled=useSidebarChats(); const read=polled!==undefined?polled:drawnChats;
  // A Conversation opened that the list does not hold (one just started, an older one) asks the poll at once, so a new
@@ -215,7 +212,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[],everyone:false,people:[],labels:[]})}/></div>:null;
  // The head is drawn whatever the list holds: its view options open Customize, which may be the one way back to a section.
  if(!chats) return <>{head}{savedDialogs}<p className="sb-empty">{t('sidebarNotRead')}</p></>;
- if(!chats.length) return <>{head}{savedDialogs}<p className="sb-empty">{writer?t('noChatsYet',leadName):t('noChatsYetViewer')}</p></>;
+ if(!chats.length) return <>{head}{savedDialogs}<p className="sb-empty">{writer?t('noChatsYet'):t('noChatsYetViewer')}</p></>;
  if(!browser||folded) return <>{head}{notice}{dialogs}{savedDialogs}</>;
  const named=(group:{key:string,name?:string})=>labels[group.key]?t(labels[group.key]):group.key==='project:'?t('sbViewNoProject'):group.key==='label:'?t('sbViewNoLabel'):group.name||'';
  // A group: its head, which says its name and how many it holds and folds it, and its rows, or the groups inside it.

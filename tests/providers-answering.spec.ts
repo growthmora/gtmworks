@@ -52,7 +52,8 @@ test.afterAll(async()=>{ await fake?.close(); });
 const models='/c/rs-learning/settings?section=models';
 const heading=(page:Page)=>page.locator('#md-status-h');
 const line=(page:Page)=>page.locator('#md-status-line');
-const agentRows=(page:Page)=>page.locator('#md-status .pvs-agent').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
+// Each state some Agents are in, said once with their names; none when the heading speaks for them all (#4465).
+const agentRows=(page:Page)=>page.locator('#md-status .pvs-states > li').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
 const accountRows=(page:Page)=>page.locator('#md-providers .pv-row').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
 const chainAt=(profile:string)=>fake.settings.profiles.get(profile)?.config?.fallback_providers??[];
 // The Engine's word that ChatGPT ran out until its reset: its pool marks the account exhausted, its model options carry the reset.
@@ -70,7 +71,7 @@ test('every account working: all agents are answering, last check and Check now,
  await expect(heading(page)).toHaveText('All agents are answering',{timeout:30000});
  await expect(line(page)).toContainText('Last check');
  await expect(page.locator('#md-status-check')).toHaveText('Check now');
- expect((await agentRows(page)).sort()).toEqual(['Critic Answering · gpt-5.5','Lead Answering · gpt-5.5']);
+ expect(await agentRows(page)).toEqual([]);
  await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','Claude Working','Add an account']);
  await expect(page.locator('#md-status .pvs-card')).toHaveAttribute('data-state','all');
 });
@@ -81,8 +82,7 @@ test('ChatGPT out of usage: both stopped, the reason and the back time; Continue
  await expect(heading(page)).toHaveText('Two agents aren’t answering',{timeout:30000});
  await expect(line(page)).toContainText('The ChatGPT subscription hit its limit and is back at');
  await expect(line(page)).toContainText('There’s no fallback model to continue on.');
- // Stopped first, each saying until when.
- expect(await agentRows(page)).toEqual([expect.stringMatching(/^(Lead|Critic) Stopped until /),expect.stringMatching(/^(Lead|Critic) Stopped until /)]);
+ expect(await agentRows(page)).toEqual([]);
  await expect.poll(()=>accountRows(page)).toEqual([expect.stringMatching(/^ChatGPT Email not known Hit its limit · back at /),'Claude Working','Add an account']);
 
  // The status part brings the ChatGPT account into view, and its inline details name the Agents on it now.
@@ -105,7 +105,7 @@ test('ChatGPT out of usage: both stopped, the reason and the back time; Continue
  await expect(heading(page)).toHaveText('All agents are answering');
  await expect(line(page)).toHaveText(new RegExp(`^Two of them are on ${model} until ChatGPT is back at `));
  await expect(page.locator('#md-fallback-value')).toHaveText(model);
- expect(await agentRows(page)).toEqual([expect.stringContaining(`Answering · ${model} for now`),expect.stringContaining(`Answering · ${model} for now`)]);
+ expect(await agentRows(page)).toEqual([]);
 
  // Undo gives every Agent back the None it held.
  const undo=page.locator('.toast').getByRole('button',{name:'Undo'});
@@ -182,7 +182,7 @@ test('a key out in Lead\'s own pool alone: Lead stopped until its reset, the Cri
  try {
   await signIn(page,'omar@example.com',models);
   await expect(heading(page)).toHaveText('One agent isn’t answering',{timeout:30000});
-  await expect.poll(()=>agentRows(page),{timeout:30000}).toEqual([expect.stringMatching(/^Lead Stopped until /),'Critic Answering · kimi-k2']);
+  await expect.poll(()=>agentRows(page),{timeout:30000}).toEqual([expect.stringMatching(/^Stopped until .* Lead$/)]);
   await expect(line(page)).toContainText('The OpenRouter key hit its limit and is back at');
  } finally {
   for(const [name,profile] of kept) fake.settings.profiles.set(name,profile);

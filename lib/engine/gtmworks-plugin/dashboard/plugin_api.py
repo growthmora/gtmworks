@@ -35,7 +35,7 @@ root profile's subscription accounts, each entry's email and whether the one pro
 (#4163, subscription_accounts.py), and, for any profile, what each of its AI accounts can do now (#4438,
 account_states.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
 Engine's own hub routes do, and the subscription accounts route asks Anthropic's own profile route for a Claude token's
-email."""
+email. As the dashboard starts, what its first reads would wait for is loaded (#4510, warm.py)."""
 from __future__ import annotations
 
 import asyncio
@@ -44,6 +44,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import sys
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -86,6 +87,8 @@ webhooks = _beside("webhooks")
 subscription_accounts = _beside("subscription_accounts")
 account_states = _beside("account_states")
 settings_files = _beside("settings_files")
+warm = _beside("warm")
+routine_week = _beside("routine_week")
 
 router = APIRouter()
 
@@ -555,6 +558,23 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
 
 
+# The rows of a session its files are listed from, however long it is (#4482, session_reads.py files), as `session-messages`
+# shows them: the Files tab's list. `more` says older ones are left, asked for with how many were told (`skip`).
+@router.get("/session-files")
+async def session_files(profile: str = Query(min_length=1, max_length=64), session: str = Query(min_length=1, max_length=200),
+                        skip: int = Query(default=0, ge=0)):
+    if not session_reads.PROFILE.match(profile) or not session_reads.SESSION.match(session):
+        raise HTTPException(status_code=422, detail="a profile and a stored session are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    home = engine_sessions._history_profile_home(profile)
+    read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.files(
+        db, session, skip=skip, show=lambda rows: engine_sessions._project_for_display(rows, home=home, inline_images=False)), read_only=True)
+    if read is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    landed, messages, more = read
+    return {"session_id": landed, "profile": engine_sessions._serving_profile(profile), "messages": messages, "more": more}
+
+
 class SessionMarks(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
     session: str = Field(min_length=1, max_length=200)
@@ -659,6 +679,20 @@ def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), li
     return {"runs": [{**row, "ended_as": ended.get(row.get("cron_execution_id"))} for row in rows], "limit": limit}
 
 
+# What the profile's Routines did since a time, in one answer (#4510, routine_week.py).
+@router.get("/routine-week")
+def routine_week_of(profile: str = Query(min_length=1, max_length=64), since: int = Query(ge=0)):
+    from cron.executions import list_executions
+    from hermes_cli.web_routers import cron
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    jobs = cron._list_cron_jobs_sync(profile)
+    with _config_profile_scope(profile):
+        claims = list_executions(limit=routine_week.LEDGER)
+    def history(job: dict) -> list:
+        return routine_runs(job["id"], profile, routine_week.RUNS, job.get("script") == look_store.script_name(job["id"]))["runs"]
+    return routine_week.read(jobs, claims, history, since)
+
+
 # The profile's sessions of the last `days`, only the columns Settings › Usage counts by, in one answer.
 @router.get("/usage-sessions")
 async def get_usage_sessions(profile: str = Query(min_length=1, max_length=64), days: int = Query(ge=1, le=365)):
@@ -681,12 +715,14 @@ class Reads(BaseModel):
 LINES = "application/x-ndjson"
 
 
-def _store_mark(profile: str):
+def _store_mark(profile: str, route: str = ""):
     """What says a profile's session store was written: its database's and write-ahead log's times and sizes."""
     from hermes_cli.web_server_sessions import _session_db_path_for_profile
     store = pathlib.Path(_session_db_path_for_profile(profile))
+    # A week of Routines is made from the profile's jobs and the Engine's ledger of their runs too.
+    cron = [store.parent / "cron" / name for name in ("jobs.json", "executions.db", "executions.db-wal")] if route.endswith("/routine-week") else []
     marks = []
-    for file in (store, store.with_name(store.name + "-wal")):
+    for file in (store, store.with_name(store.name + "-wal"), *cron):
         try:
             at = file.stat()
             marks.append((at.st_mtime_ns, at.st_size))
@@ -695,9 +731,13 @@ def _store_mark(profile: str):
     return tuple(marks) if marks[0] else None
 
 
-unchanged = profile_reads.Unchanged(profile_reads.Unchanged.USAGE, lambda profile, _route: _store_mark(profile))
+unchanged = profile_reads.Unchanged(profile_reads.Unchanged.USAGE, _store_mark, stands=lambda path, body: "/routine-week?" not in path or not routine_week.going(body))
 # A Company of 40 Agents, each with its seven settings reads, and as many again.
 settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_files.of, most=600)
+
+# Only in the dashboard itself, which mounts this file: a test or a tool that imports it loads nothing.
+if "hermes_cli.web_server" in sys.modules:
+    warm.start()
 
 # What gtmworks reads of a listed session (lib/engine/sessions.mjs sessionOf).
 LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_at", "archived", "message_count", "input_tokens",

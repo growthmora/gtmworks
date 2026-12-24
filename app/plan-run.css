@@ -11,6 +11,9 @@
 .plan-run-who { font-weight: var(--gw-fw-semibold); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .plan-run-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan-run-step.tool { background: none; padding-block: 0; color: var(--gw-text-2); font-size: var(--gw-fs-sm); }
+/* A Routine's result, drawn as the Agent's reply is, with the files it hands over. */
+.plan-run-reply { display: grid; gap: var(--s2); justify-items: start; min-width: 0; }
+.plan-run-reply .msg-files--reply { justify-content: flex-start; }
 .plan-run-note { color: var(--gw-text-2); }
 .plan-run-earlier { display: grid; gap: var(--s2); }
 .plan-run-earlier .plan-run-who { margin: 0; }

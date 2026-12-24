@@ -9,7 +9,7 @@ import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName, replyFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { withoutWorkCopies } from './team-chat-words.mjs';
-import { filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
+import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { outsideAssistantOf } from './outside-assistant-mark.mjs';
 import { importedSources } from './foreign-log.mjs';
@@ -393,7 +393,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile,images)&&!stoppedLater) {
    const steps=stepsBetween(all,turn,index,{details});
-   const {files,missed}=namedFiles(message,idOf(message),reader);
+   const {files:own,missed}=namedFiles(message,idOf(message),reader);
+   // What the Turn handed over beside a call, whose words are not drawn; a row drawn on its own (besideAsk) keeps its own.
+   const calls=all.slice(turn,index).filter((each,at)=>toolTurn(each)&&!besideAsk(each,turn+at));
+   const files=[...earlierFiles(calls.map(each=>({id:idOf(each),text:textOf(each.content)})),textOf(message.content),profile,({id})=>namedFiles(calls.find(each=>idOf(each)===id)!,id,reader).files),...own];
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
   }
@@ -478,9 +481,6 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   // A Turn this process just stopped is read once its boundary carries the stop's mark (#3194), so it reads stopped.
   if(offset===0) await stopMarked(found.id);
-  // Who wrote each person's message is read beside the session read (#3903): the Engine never waits on it, and a
-  // Conversation with one writer still draws its messages the same.
-  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id}).catch(()=>({byRow:new Map(),owner:null})):null;
   const read=await target.engine.sessions.messages(session,{offset,limit});
   if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
@@ -495,13 +495,17 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // The Engine answered a sub-agent's session for this one (#3400): its rows are never drawn as the Conversation's.
   if(read.state!=='found'&&read.strayed) logActionFailure('conversation',new Error('The agent engine answered a sub-agent\'s session in place of the Conversation\'s'));
   if(read.state!=='found') return {state:read.state};
+  // Who wrote each person's message of the page (#3903), by the rows and uids the session read names them by (#4542), read
+  // beside what the page asks next. A Conversation with one writer draws its messages the same.
+  const persons=read.messages.flatMap(message=>message?.role==='user'?[{row:rowOf(message)??undefined,uid:uidOf(message)}]:[]);
+  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id,messages:persons}).catch(()=>()=>null):null;
   // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
   // kept is never opened again, and nothing here fails the page. It is kept before the page answers, so the link it draws
   // always finds its sign-in; a page that cannot hold one asks the Engine nothing more (newestTurnMaySignIn, #3078).
   if(offset===0&&newestTurnMaySignIn(read.prefix,read.messages)) {
-   const newestRow=read.messages.findLast(message=>message?.role==='user'&&!engineNote(message)&&message.id!==undefined&&Number.isSafeInteger(message.id)&&message.id>0)?.id;
-   const writer=await conversationWriterAt(db,{company,conversation:found.id,row:newestRow,fallback:found.person_id??''});
+   const newest=read.messages.findLast(message=>message?.role==='user'&&!engineNote(message)&&message.id!==undefined&&Number.isSafeInteger(message.id)&&message.id>0);
+   const writer=await conversationWriterAt(db,{company,conversation:found.id,row:newest?.id,uid:uidOf(newest),fallback:found.person_id??''});
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:writer,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
   }
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
@@ -519,10 +523,10 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   }
   named=await withLinkedChats(db,company,found.person_id,named);
   if(written) {
-   const {byRow,owner}=await written;
+   const writerOf=await written;
    named=named.map(message=>{
     if(message.author!=='person') return message;
-    const who=(message.row!==undefined?byRow.get(message.row):undefined)??owner;
+    const who=writerOf(message);
     return who?{...message,author_id:who.id,author_name:who.name,author_photo:who.photo}:message;
    });
   }

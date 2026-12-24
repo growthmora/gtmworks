@@ -52,6 +52,8 @@ export function WakeEar() {
   const capture=await startWakeCapture({
    frame:pcm=>{ if(mine.socket?.readyState===WebSocket.OPEN) mine.socket.send(pcm); },
    sending:()=>mine.listening&&!document.hidden&&!pausedBy.current.live&&!pausedBy.current.dictating,
+   // A microphone that went away hears no phrase: the ear says it stopped, not that it listens.
+   gone:()=>{ if(held.current===mine) off(c('wakeFailed')); },
   });
   if(held.current!==mine) { capture?.stop(); return; }
   if(!capture) { off(c('liveMicDenied')); return; }

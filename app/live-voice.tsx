@@ -72,7 +72,7 @@ function levelOf(analyser:AnalyserNode,buffer:Uint8Array<ArrayBuffer>) {
  let sum=0; for(const sample of buffer) { const value=(sample-128)/128; sum+=value*value; }
  return Math.sqrt(sum/buffer.length);
 }
-type Ends='ended'|'stopPhrase'|'denied'|'unavailable'|'failed'|'off'|'lost';
+type Ends='ended'|'stopPhrase'|'denied'|'micGone'|'unavailable'|'failed'|'off'|'lost';
 // A send's failure, or every name of the request the Engine took it as (app/read-aloud requestNamesOf), where it says.
 type Sending=(text:string)=>Promise<{failure:string|null,requests:string[]}>;
 type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,zone:string|undefined,
@@ -102,15 +102,18 @@ const answered=(mine:Mine,requests:string[],reply:(ended:Ended|null,settled?:str
 };
 
 // The microphone, with the browser's echo cancelling so the Agent's own voice is not heard as the person's; null when
-// it cannot be opened. One opened after the conversation already ended is let go at once.
-async function microphone(over:()=>boolean):Promise<MediaStream|null> {
+// it cannot be opened. One opened after the conversation already ended is let go at once. `gone`: it was unplugged, or the
+// browser took it back, so nothing said from here on is heard.
+async function microphone(over:()=>boolean,gone:()=>void):Promise<MediaStream|null> {
  try {
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder) return null;
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   if(over()) { for(const track of stream.getTracks()) track.stop(); return null; }
+  for(const track of stream.getAudioTracks()) track.addEventListener('ended',()=>{ if(!over()) gone(); });
   return stream;
  } catch { return null; }
 }
+const micGone=(stream:MediaStream|null)=>!!stream&&!stream.getAudioTracks().some(track=>track.readyState==='live');
 
 // Hermes's chained loop in the page: listen, hear the turn end, words by the Engine, a message, the reply said.
 const ROLL_MS=2000;
@@ -137,7 +140,7 @@ function chainedCall(hooks:Hooks):Call {
  const set=(next:Phase,change:Partial<View>={})=>{ phase=next; show({phase:next,...change}); };
  const letGo=(recording:{made:MediaRecorder})=>{ recording.made.ondataavailable=null; try { recording.made.stop(); } catch {} };
  const roll=()=>{
-  if(!stream) return;
+  if(!stream||micGone(stream)) return;
   const Recorder=window.MediaRecorder; let made:MediaRecorder;
   try { made=new Recorder(stream,{mimeType:'audio/webm'}); } catch { made=new Recorder(stream); }
   const recording={made,chunks:[] as Blob[],at:performance.now()};
@@ -166,6 +169,7 @@ function chainedCall(hooks:Hooks):Call {
  // recording that rolled while the reply played.
  const listen=(started=false)=>{
   if(over) return;
+  if(micGone(stream)) { ended('micGone'); return; }
   heard=started; if(!started) detector.reset();
   set(muted?'muted':'listening',{you:'',heard:started});
   // Muted, nothing is recorded until Unmute starts a fresh recording.
@@ -239,7 +243,8 @@ function chainedCall(hooks:Hooks):Call {
  let buffer=new Uint8Array(new ArrayBuffer(256));
  return {
   async start() {
-   stream=await microphone(()=>over);
+   // What was already said when the microphone went is still sent, and its reply said, before the conversation ends (listen).
+   stream=await microphone(()=>over,()=>{ if(phase!=='listening'&&phase!=='muted') return; if(heard) void turn(); else ended('micGone'); });
    if(!stream) { if(!over) ended('denied'); return; }
    try {
     context=new AudioContext(); analyser=context.createAnalyser(); analyser.fftSize=512;
@@ -320,7 +325,7 @@ function liveCall(hooks:Hooks):Call {
  }
  return {
   async start() {
-   const stream=await microphone(()=>over);
+   const stream=await microphone(()=>over,()=>ended('micGone'));
    if(!stream) { if(!over) ended('denied'); return; }
    session=new LiveSession({
     delegated:(id,prompt)=>{ if(prompt&&!over) void ask(prompt,id); },
@@ -357,25 +362,26 @@ function liveCall(hooks:Hooks):Call {
 }
 
 const faceOf:Record<Phase,FaceState>={connecting:'idle',listening:'listening',muted:'idle',thinking:'thinking',speaking:'working'};
-const endLines:Partial<Record<Ends,string>>={denied:'liveMicDenied',unavailable:'liveNotSetUp',failed:'liveFailed',off:'liveOff',lost:'liveLost'};
+const endLines:Partial<Record<Ends,string>>={denied:'liveMicDenied',micGone:'liveMicGone',unavailable:'liveNotSetUp',failed:'liveFailed',off:'liveOff',lost:'liveLost'};
 
 /** "Talk with {Agent}" for the box, and the panel that takes the box's place while the conversation is held. Only in the
  * person's own Conversation with an Agent (where Read aloud works): `target` is the Agent the mic dictates for, `send`
- * the box's own send. `starting` lets the box finish what it was doing (a dictation). */
-export function useLiveVoice({target,send,starting}:{target?:DictationTarget,send:Sending,starting:()=>void}):{button:ReactNode,panel:ReactNode} {
+ * the box's own send. `starting` lets the box finish what it was doing (a dictation), and `over` gives it back what was
+ * said and never sent. `closed`: none starts now (the box holds a queued message being edited). */
+export function useLiveVoice({target,send,starting,over,closed=false}:{target?:DictationTarget,send:Sending,starting:()=>void,over:()=>void,closed?:boolean}):{button:ReactNode,panel:ReactNode} {
  const where=useReadAloudPlace(); const zone=useZone(); const c=textOf();
  const [view,setView]=useState<View|null>(null);
  const [said,setSaid]=useState('');
  const call=useRef<Call|null>(null);
  const talkButton=useRef<HTMLButtonElement>(null); const endButton=useRef<HTMLButtonElement>(null); const muteButton=useRef<HTMLButtonElement>(null);
- const sendNow=useRef(send); const startingNow=useRef(starting);
+ const sendNow=useRef(send); const startingNow=useRef(starting); const overNow=useRef(over);
  const conversation=where?.conversation;
  const finish=(how:Ends,seconds:number)=>{
   const held=call.current; if(!held) return;
   call.current=null; held.stop(); conversingIn(null);
   const talked=held.exchanges();
   put({held:null,lines:store.lines.flatMap(line=>line.conversation!==conversation||line.length!==null?[line]:talked?[{...line,length:clock(seconds)}]:[])});
-  setView(null);
+  setView(null); overNow.current();
   const line=endLines[how];
   if(line) toast(c(line,where?.agent.name??''),{icon:'alert'});
   setSaid(talked?c('liveSaidEnded',clock(seconds)):c('liveSaidEndedEmpty'));
@@ -383,9 +389,9 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
  };
  const seconds=useRef(0);
  const finishNow=useRef(finish);
- useEffect(()=>{ sendNow.current=send; startingNow.current=starting; finishNow.current=finish; });
+ useEffect(()=>{ sendNow.current=send; startingNow.current=starting; overNow.current=over; finishNow.current=finish; });
  async function start(woke?:string) {
-  if(!where||!target||call.current) { if(woke!==undefined) put({declined:store.declined+1}); return; }
+  if(!where||!target||closed||call.current) { if(woke!==undefined) put({declined:store.declined+1}); return; }
   startingNow.current(); stopReading({quiet:true});
   seconds.current=0;
   setView({phase:'connecting',muted:false,you:'',agent:'',heard:false,seconds:0,sound:'none',woke});
@@ -432,7 +438,7 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
  useEffect(()=>()=>{ if(call.current) finishNow.current('ended',seconds.current); },[conversation]);
  if(!where||!target) return {button:null,panel:null};
  const name=where.agent.name;
- const button=view?null:<button ref={talkButton} type="button" className="composer__btn composer__mic composer__live" aria-label={c('liveTalkWith',name)} title={c('liveTalkWithTitle',name)} onClick={()=>void start()}><ShellIcon name="live"/></button>;
+ const button=view||closed?null:<button ref={talkButton} type="button" className="composer__btn composer__mic composer__live" aria-label={c('liveTalkWith',name)} title={c('liveTalkWithTitle',name)} onClick={()=>void start()}><ShellIcon name="live"/></button>;
  const status=<p className="sr-only" role="status" aria-live="polite">{said}</p>;
  if(!view) return {button:<>{button}{status}</>,panel:null};
  const {phase}=view; const muted=view.muted;

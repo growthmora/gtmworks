@@ -16,7 +16,7 @@ import { readableConversation } from '../conversation-access';
 // folder in the Company's work sandbox, through the Engine's file routes. The Conversation's owner or an Administrator of
 // its Company reads it (lib/conversation-access). `notNow` is an Engine or a work sandbox that cannot be read now, never
 // a file that is gone.
-export async function readConversationFile(db:Database,{company,person,conversation,file}:{company:string,person:string,conversation:string,file:string}):Promise<{state:'found',name:string,type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'notNow'|'tooLarge'}> {
+export async function readConversationFile(db:Database,{company,person,conversation,file,look}:{company:string,person:string,conversation:string,file:string,look?:boolean}):Promise<{state:'found',name:string,type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'notNow'|'tooLarge'}> {
  const key=fileKey.exec(file);
  if(!key) return {state:'missing'};
  const id=Number(key[2]); const n=Number(key[3]);
@@ -46,13 +46,13 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(key[1]==='c') {
   const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length,{message:id});
   if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
-  return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company);
+  return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company,{look});
  }
  const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id,{message:id});
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
  const {paths,beside}=messageParts(reply.message,target.engine.profile);
  const path=[...paths,...beside][n];
- return path?readReplyFile(target.engine,path,company):{state:'missing'};
+ return path?readReplyFile(target.engine,path,company,{look}):{state:'missing'};
 }
 
 // One file of a Conversation as its Files tab lists it (#1331): its key under its message (the thread's own, so it opens
@@ -64,8 +64,8 @@ export async function readConversationFile(db:Database,{company,person,conversat
 export type ConversationFile={key:string,name:string,author:'person'|'agent',image:boolean,size:number|null,at:string,state:'found'|'notNow'|'gone'};
 
 // Every file attached to a message of one Conversation (#1331), newest first: the thread's own files, the person's images
-// and the files the Agent's replies named (pageMessages over the whole session), read from the Engine's session each time
-// and kept nowhere (#880, ADR 0033). The Conversation's owner or an Administrator of its Company reads them
+// and the files the Agent's replies named (pageMessages over the rows of the whole session that decide them, #4482), read
+// from the Engine's session each time and kept nowhere (#880, ADR 0033). The Conversation's owner or an Administrator of its Company reads them
 // (lib/conversation-access); another Member's Conversation with the same Agent is missing. An Agent's file is looked for
 // in the folder it lies in, one listing a folder, for its size, and is `gone` when the folder no longer holds it.
 export async function conversationFiles(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}):Promise<{state:'found',files:ConversationFile[]}|{state:'missing'|'notNow'}> {
@@ -80,7 +80,7 @@ export async function conversationFiles(db:Database,{company,person,conversation
  if(target.state==='invalid'||target.state==='profileMissing') return {state:'found',files:[]};
  if(target.state!=='found') return {state:'notNow'};
  const {engine}=target;
- const read=await engine.sessions.all(found.hermes_session_id);
+ const read=await engine.sessions.files(found.hermes_session_id);
  if(read.state==='missing') return {state:'found',files:[]};
  if(read.state!=='found') return {state:'notNow'};
  // A message read twice (a page moved under a Run that wrote meanwhile) is taken once, so its files are listed once.

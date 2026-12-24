@@ -42,14 +42,16 @@ test.afterAll(async()=>{ await fake?.close(); });
 // The microphone: a tone through the browser's own audio, silent until the test talks. The page's sounds: each one's
 // state, ended by the test.
 const stubs=()=>{
- type Voice={talk:()=>void,quiet:()=>void,opened:number};
- const voice:Voice={talk:()=>{},quiet:()=>{},opened:0};
+ type Voice={talk:()=>void,quiet:()=>void,unplug:()=>void,opened:number};
+ const voice:Voice={talk:()=>{},quiet:()=>{},unplug:()=>{},opened:0};
  (window as unknown as {voice:Voice}).voice=voice;
  navigator.mediaDevices.getUserMedia=async()=>{
   const context=new AudioContext(); await context.resume();
   const tone=context.createOscillator(); const gain=context.createGain(); gain.gain.value=0;
   const out=context.createMediaStreamDestination(); tone.connect(gain).connect(out); tone.start();
   voice.talk=()=>{ gain.gain.value=0.6; }; voice.quiet=()=>{ gain.gain.value=0; }; voice.opened+=1;
+  // Unplugged, its track ends and says so, as the browser's own does.
+  voice.unplug=()=>{ for(const track of out.stream.getAudioTracks()) { track.stop(); track.dispatchEvent(new Event('ended')); } };
   return out.stream;
  };
  const sounds:{state:string,end:()=>void}[]=[];
@@ -71,6 +73,7 @@ const stubs=()=>{
 };
 const talk=(page:Page)=>page.evaluate(()=>(window as unknown as {voice:{talk:()=>void}}).voice.talk());
 const quiet=(page:Page)=>page.evaluate(()=>(window as unknown as {voice:{quiet:()=>void}}).voice.quiet());
+const unplug=(page:Page)=>page.evaluate(()=>(window as unknown as {voice:{unplug:()=>void}}).voice.unplug());
 const playing=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{state:string}[]}).sounds.filter(sound=>sound.state==='playing').length);
 const endSound=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{state:string,end:()=>void}[]}).sounds.find(sound=>sound.state==='playing')?.end());
 // The recorders recording now, by the order they were made.
@@ -381,6 +384,65 @@ test('a spoken message whose send answer was lost goes again with its key when s
   expect(turnsOf('Plan the launch')).toBe(1);
   expect(turnsOf('plan the launch!')).toBe(0);
  } finally { losing=false; await page.unroute('**/api/conversations'); }
+});
+
+test('words said that could not be sent are in the Message box once the conversation ends',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ fake.settings.transcriptionTranscript='Book the printer for Sunday';
+ await page.route('**/api/conversations',async route=>{ if(route.request().method()==='POST') await route.abort('connectionreset'); else await route.fallback(); });
+ try {
+  await startTalking(page);
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await expect(page.getByText('Couldn’t send what you said. Say it again.')).toBeVisible({timeout:30000});
+  await panel(page).getByRole('button',{name:'End',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'Message'})).toHaveValue('Book the printer for Sunday');
+ } finally { await page.unroute('**/api/conversations'); }
+});
+
+test('a microphone that goes away ends the conversation with a line that says so, and what was being said is sent first',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:10});
+ await openConversation(page);
+ await startTalking(page);
+ await unplug(page);
+ await expect(page.getByText('The microphone went away, so the voice conversation ended.',{exact:false})).toBeVisible();
+ await expect(panel(page)).toHaveCount(0);
+ // Mid-sentence: the words heard until then go, their reply is said, and then it ends.
+ fake.settings.transcriptionTranscript='Check the stock of brochures';
+ await startTalking(page);
+ await talk(page);
+ await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+ await unplug(page);
+ await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Check the stock of brochures/,{timeout:20000});
+ await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+ await endSound(page);
+ await expect(panel(page)).toHaveCount(0);
+});
+
+test('while a queued message is being edited no voice conversation starts, and while one is held no queued message is edited',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:10});
+ const {session}=await openConversation(page);
+ const box=page.getByRole('textbox',{name:'Message'});
+ try {
+  await box.fill('Hold on\nDELAY 60'); await box.press('Enter');
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  await box.fill('Send the invoice'); await box.press('Enter');
+  await page.getByRole('button',{name:/1 queued/}).click();
+  const edit=page.getByRole('button',{name:'Edit queued message 1'});
+  await edit.click();
+  await expect(box).toHaveValue('Send the invoice');
+  await expect(page.getByRole('button',{name:'Talk with Lead'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await startTalking(page);
+  await expect(edit).toBeDisabled();
+  await panel(page).getByRole('button',{name:'End',exact:true}).click();
+  await expect(edit).toBeEnabled();
+ } finally { release(session); }
 });
 
 test('a spoken message whose send answer was lost, said again while its Turn still runs, waits in the queue under its key, so the Engine runs it once',async({page})=>{

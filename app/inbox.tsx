@@ -54,7 +54,6 @@ export function InboxPanel({slug,company,plan,drawnCount,drawnDone}:{slug:string
     {plan&&entry('updates','inboxBoardUpdates',notes?.updates)}
     {entry('done','inboxDone',drawnDone)}
    </div>
-   <p className="inbox-note inbox-note--plain">{t('inboxOrangeNote')}</p>
   </nav>
  </>;
 }
@@ -88,7 +87,7 @@ export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean
   {!failed&&!items.length&&<div className="board-bare" role="note"><p>{t('inboxNoDone')}</p></div>}
   {!failed&&items.map(item=><article key={`${item.kind}:${item.id}`} className="inbox-card inbox-card--done" data-kind={item.kind}>
    <div className="inbox-card__body">
-    <p className="inbox-card__t"><span className="inbox-done__tag">{t('inboxDone')}</span>{' '}<bdi dir="auto">{item.title}</bdi>{item.body&&<> <span className="inbox-card__sub" dir="auto">{item.body}</span></>}</p>
+    <p className="inbox-card__t"><bdi dir="auto">{item.title}</bdi>{item.body&&<> <span className="inbox-card__sub" dir="auto">{item.body}</span></>}</p>
     {item.asked_by&&<p className="inbox-card__sub"><bdi dir="auto">{item.asked_by}</bdi></p>}
    </div>
    <time className="inbox-card__at" dateTime={item.resolved_at}>{when(item.resolved_at)}</time>
