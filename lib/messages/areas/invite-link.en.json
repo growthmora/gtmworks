@@ -21,10 +21,11 @@
   "inviteLinkCancelFailed": "Couldn’t cancel the link. Try again.",
   "inviteLinkAlreadyUsed": "{0} already joined with this link.",
   "inviteLinkAlreadyEnded": "This link had already ended.",
-  "inviteLinkNeedsNew": "This link no longer works. Ask your Administrator for a new one.",
+  "inviteLinkNeedsNew": "This link no longer works. If you joined with it, sign in. If not, ask your Administrator for a new one.",
   "inviteLinkEmailTaken": "This email already has an account. Sign in with it, or use another email.",
   "inviteLinkHaveAccount": "I already have an account",
   "inviteLinkMakeAccount": "Make a new account",
   "inviteLinkSignInJoin": "Sign in and join",
+  "inviteLinkJoinedWith": "You already joined with this link.",
   "inviteLinkAlreadyMember": "You’re already a Member of this Company. Your Role and Agents stay as they are."
 }
