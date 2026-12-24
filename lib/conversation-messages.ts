@@ -25,11 +25,11 @@ import { changedFiles, compactedMessage, delegationRow, subagentCards } from './
 import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
 import { conversationWriters } from './conversation-writers.mjs';
 import { engineNote } from './engine-notes.mjs';
+import { agentRowSummary, carriedId, carriedSummary, liveRows, summaryAlone, summaryIn } from './compaction-carrier.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
 export type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
 type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'older'};
-const summary=/^\s*\[CONTEXT COMPACTION/i;
 /** @param {unknown} content */
 export function textOf(content:unknown) {
  if(typeof content==='string') return content.toWellFormed();
@@ -47,10 +47,6 @@ export function idOf(message:SessionMessage) {
  const key=message?.message_uid??message?.id??`${message?.role}:${Number(message?.timestamp)||0}:${textOf(message?.content)}:${JSON.stringify(message?.tool_calls??message?.tool_call_id??message?.display_kind??'')}`;
  return Number.parseInt(createHash('sha1').update(String(key)).digest('hex').slice(0,10),16);
 }
-/** The Engine's summary without its own marker, which names the Engine's rule rather than anything a person wrote. */
-function summaryText(content:unknown) {
- return textOf(content).replace(/\[CONTEXT COMPACTION[^\]]*\]/gi,'').trim();
-}
 // The Engine's own notes start no turn (lib/engine-notes.mjs): what the Engine does after the one a turn its restart cut is run
 // again with (auto_continue, #1486) is the cut turn's, drawn under the person's message, which a Try again asks again; a model or
 // a personality switched in the middle of a Turn (#4477) leaves it the same Turn.
@@ -58,7 +54,7 @@ function summaryText(content:unknown) {
 // landed after (`display_kind: steer`, docs/engine-probes/conversation-socket.md line 2.3), and the Turn answers them. It
 // starts the turn its answer is drawn under, so the Steps before it stay above it, where they were made.
 const steerRow=(message?:SessionMessage)=>message?.role==='user'&&message.display_kind==='steer';
-const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&!engineNote(message)&&(message.display_kind!=='hidden'||summary.test(textOf(message.content)));
+const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&!engineNote(message)&&(message.display_kind!=='hidden'||summaryAlone(message));
 // An assistant message that made a call is no reply, even when it carries narrative words: the Engine marks it
 // finish_reason tool_calls, and the turn's reply comes after its results.
 const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.finish_reason==='tool_calls'||(Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop'));
@@ -288,13 +284,15 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
 // `details` (#1475): each Step carries what it opens to, for the read of one Step; a page never asks for them.
 export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,reader:Reader,newest:boolean,thoughtMsOf:ThoughtMsOf=()=>null,details=false):PageMessage[] {
  const {profile,images}=reader;
- const all=[...prefix,...page,...suffix];
+ const all=liveRows([...prefix,...page,...suffix]);
  const shown:PageMessage[]=[];
  // A message the Engine archived with no words left (#1488): one line where it was, for each run of them in a row.
  const compacted=(message:SessionMessage,turn:number)=>{
   if(shown.at(-1)?.kind==='compacted') return;
   shown.push({id:idOf(message),author:'engine',author_name:'',body:'',created_at:atOf(message),kind:'compacted',turn:turnKey(turn)});
  };
+ // The Engine's compaction summary: one folded line, opened to its text (#2142).
+ const folded=(id:number,body:string,message:SessionMessage,turn:number)=>{ shown.push({id,author:'engine',author_name:'',body,created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); };
  // The turn a message belongs to, by its first message's own key, so a page read later names the same turn.
  const turnKey=(at:number)=>String(all[at]?.message_uid??all[at]?.id??idOf(all[at]));
  // The last message of each turn that has words is its reply: Hermes keeps the interim narration ("Let me check…")
@@ -310,7 +308,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  for(let index=0;index<all.length;index++) {
   if(startsTurn(all[index])) turn=index;
   // A person's row the page does not draw (the Engine's hidden row) is no place to draw the turn at.
-  else if(all[index]?.role!=='user') lastOf.set(turn,index);
+  else if(all[index]?.role!=='user'&&agentRowSummary(all[index])===null) lastOf.set(turn,index);
   turnAt[index]=turn;
   if(isStopRow(all[index])) stopRow.set(turn,index);
   else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&!isFailedRow(all[index])&&hasReply(all[index],profile,images)) lastText.set(turn,index);
@@ -326,7 +324,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   if(startsTurn(message)) turn=index;
   const body=replyText(message,reader);
   if(message?.role==='user') {
-   if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
+   if(summaryAlone(message)) { folded(idOf(message),summaryIn(message.content)??'',message,turn); continue; }
+   // A summary folded into this row (#4624) is a line of its own, above the words it carried.
+   const carried=carriedSummary(message);
+   if(carried!==null) folded(carriedId(idOf(message)),carried,message,turn);
    // One of the Engine's notes (startsTurn) is not the person's words, and the Engine's row of a
    // sub-agent's result (#1488) is the Engine's, never the person's: its card says it.
    if(message.display_kind==='hidden'||engineNote(message)||delegationRow(message)) continue;
@@ -341,6 +342,8 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
    continue;
   }
+  const compaction=agentRowSummary(message);
+  if(compaction!==null) { folded(idOf(message),compaction,message,turn); continue; }
   if(compactedMessage(message)) { compacted(message,turn); continue; }
   // Only a Turn a person's message or the Engine's summary started is the person's: the Engine's Kanban notice wakes a Turn
   // of its own, and a sub-agent's result is the Engine's (#2882).

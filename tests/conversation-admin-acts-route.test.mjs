@@ -19,8 +19,9 @@ export const inReadScope=work=>work();
 export const sendOpening=(_c,fn)=>Promise.resolve().then(fn);
 export const turnSettled=async()=>null;
 export const openTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
-export const stoppableTurn=()=>false;
+export const stoppableTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
 export const heldSession=()=>null;
+export const turnsWriter=()=>undefined; export const claimTurns=()=>()=>{};
 export const leaveApps=async()=>'answered';
 export const armRetry=()=>({turn:'run-retry',at:Date.now()+1000});
 export const askedTurn=({conversation,turn,request})=>globalThis.__act.askedTurn?.({conversation,turn,request})??null;
@@ -331,6 +332,8 @@ test('a press goes as the presser\'s message under its own mark, and one too lon
  await refused({pressed:{page:'x'}},400,'conversationFailed');
  await refused({conversation:'c3903000-0000-4000-8000-000000000009'},404,'pagePressChatGone');
  act.archived=true; await refused({},409,'pagePressArchived'); act.archived=false;
+ // Another tab's Turn runs: the press waits in the queue, and that Turn's mark is not touched.
+ act.openTurns.set(conversation,'run-1'); await refused({idle:true},409,'queueBusy'); act.openTurns.clear();
  act.row.agent_id=null; await refused({},409,'pagePressAgentGone');
 });
 
