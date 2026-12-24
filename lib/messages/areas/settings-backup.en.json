@@ -22,6 +22,8 @@
   "settingsBackupExcludeImagesD": "The next update downloads them again.",
   "settingsBackupExcludeCaches": "The tool caches in a work folder",
   "settingsBackupExcludeCachesD": "Folders like .cache and node_modules, recreated by the next command.",
+  "settingsBackupExcludeLinks": "Links between files",
+  "settingsBackupExcludeLinksD": "A link, or a second name of a file, is left out; the file itself is kept.",
   "settingsBackupCommands": "Commands",
   "settingsBackupCommandBackup": "Take a backup",
   "settingsBackupCommandRestore": "Restore a backup",

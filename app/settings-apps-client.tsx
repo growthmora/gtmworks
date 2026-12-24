@@ -15,7 +15,7 @@ import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { toast } from './toast';
 import { AgentsOlder, agentsOlder } from './agents-older';
-import { askedAgain, lostAsk } from './sign-in-followed';
+import { askedAgain, cancelLeft, lostAsk } from './sign-in-followed';
 import { AppSignInPaste, type PasteResult } from './app-sign-in-paste';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
@@ -356,16 +356,16 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  const retest=()=>{ retestApp(reader,item.key); };
  const retried=useRef(false);
  useEffect(()=>{ if(retried.current||state!=='unchecked') return; retried.current=true; retestApp(reader,item.key); },[state,reader,item.key]);
- // The vendor's window, and the sign-in being followed in it, for the page closing under it (the sheet closed, Settings
- // left): that sign-in is cancelled, its window closed, and the person told.
- const vendor=useRef<Window|null>(null);
+ // The sign-in being followed, for the page closing under it (the sheet closed, Settings left): it is cancelled and the
+ // person told. A browser lets no page close the vendor's window once it shows the vendor (its opener is cut, so the vendor
+ // can never move this page), so it is theirs to close (#4791).
  const followed=useRef<{company:string,agent:string,app:string,said:string}|null>(null);
+ // Cancel was pressed: its own answer says how the sign-in ended, not a poll already on its way nor the page closing.
+ const cancelling=useRef(false);
  useEffect(()=>{ followed.current=run.following?{company,agent:run.following,app:item.key,said:say('signInCancelled',item.name)}:null; });
  useEffect(()=>()=>{
-  const left=followed.current; if(!left) return;
-  void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company:left.company,agent:left.agent,app:left.app,action:'cancel'})}).catch(()=>{});
-  vendor.current?.close();
-  toast(left.said,{icon:'x'});
+  const left=followed.current; if(!left||cancelling.current) return;
+  cancelLeft({company:left.company,agent:left.agent,app:left.app},left.said);
  },[]);
  // While the vendor's window is open the sign-in is followed until it connects, fails, or the page closes. It follows the
  // Agent, not the render: the poll reads the latest run and words from a ref, so a draw that changes nothing about the
@@ -384,7 +384,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   let stopped=false, timer:ReturnType<typeof setTimeout>|undefined; const until=Date.now()+pollFor, again=askedAgain();
   const poll=async()=>{
    const answer=await ask({company,agent,app:item.key,action:'poll'});
-   if(stopped) return;
+   if(stopped||cancelling.current) return;
    const now=following.current;
    const status=String(answer.body.status||'');
    if((again(answer.lost)||answer.ok&&status==='waiting')&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
@@ -394,8 +394,6 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     setRun(idle); now.refreshApps();
     return;
    }
-   // A vendor's last page that did not open is left in its window: nothing is to be read there any more.
-   if(now.run.paste) vendor.current?.close();
    setRun(idle); now.connected(havingIn(answer.body,now.run.agents),now.run.one);
   };
   timer=setTimeout(poll,pollEvery);
@@ -447,12 +445,22 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   opened??=window.open('about:blank','_blank');
   if(!opened) { windowFirst.current=true; setError('popupBlocked'); await ask({company,agent,app:item.key,action:'cancel'}); return; }
   windowFirst.current=false;
-  opened.opener=null; opened.location.href=answer.body.url; vendor.current=opened; setRun({agents:ids,following:agent,one,paste:answer.body.paste===true});
+  opened.opener=null; opened.location.href=answer.body.url; cancelling.current=false; setRun({agents:ids,following:agent,one,paste:answer.body.paste===true});
  });
- const cancel=()=>startTransition(async()=>{
-  if(run.following) await ask({company,agent:run.following,app:item.key,action:'cancel'});
-  setRun(idle); refreshApps();
- });
+ // The page follows the sign-in no more from the press, and says what the server answers: one that had just finished is
+ // connected, never cancelled. No transition: one stays pending through the refresh, and the page would say "Connecting…".
+ const cancel=async()=>{
+  const agent=run.following; if(!agent||cancelling.current) return;
+  cancelling.current=true;
+  const answer=await ask({company,agent,app:item.key,action:'cancel'});
+  // Which Agents have it is the poll's to say: another tab may have signed in for others than the ones picked here.
+  const ended=answer.ok&&answer.body.status==='connected'?await ask({company,agent,app:item.key,action:'poll'}):null;
+  setRun(idle);
+  if(ended?.ok&&ended.body.status==='connected') { connected(havingIn(ended.body,run.agents),run.one); return; }
+  if(ended) { refreshApps(); return; }
+  if(answer.ok) toast(say('signInCancelled',item.name),{icon:'x'}); else setError(`error.${String(answer.body.error||'appsFailed')}`);
+  refreshApps();
+ };
  // A rotated key (#1023): only the values typed are sent, by name, to each Agent that has the server on and reads that
  // key, one after the other; a key left empty keeps its value. An Agent with it off is left to its switch, which asks for
  // every value, since its keys were removed when it was turned off.
@@ -616,7 +624,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     :<div><button type="button" className="link-btn" id="app-off" onClick={()=>setAsking(true)}>{say(custom?'remove':'disconnect')} <bdi>{item.name}</bdi></button></div>)}
   </div>
   <footer className="modal__foot modal__foot--end">
-   {owner&&(state!=='connected'&&state!=='checking'||waiting)?<>{waiting?<button type="button" className="btn btn--secondary" id="app-wait-cancel" disabled={pending} onClick={cancel}>{say('cancel')}</button>:back}
+   {owner&&(state!=='connected'&&state!=='checking'||waiting)?<>{waiting?<button type="button" className="btn btn--secondary" id="app-wait-cancel" disabled={pending} onClick={()=>void cancel()}>{say('cancel')}</button>:back}
     {state==='unchecked'
      ?<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{ if(!busy) retest(); }}>{say('retry')}</button>
      :!clientNeeded&&<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{
@@ -662,11 +670,11 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  const [failed,setFailed]=useState<{agent:string,reason:string}[]>([]);
  // Which press runs (#2701): only the pressed button says so.
  const [error,setError]=useState<string|Failure>(''); const [busy,setBusy]=useState<false|'test'|'add'>(false);
- const [following,setFollowing]=useState<{key:string,agent:string,paste:boolean}|null>(null);
+ const [following,setFollowing]=useState<{key:string,agent:string,name:string,paste:boolean}|null>(null);
  // The App of the name typed, when the name is taken (#2607): its page is where it is given to more Agents.
  const [taken,setTaken]=useState<string|null>(null);
  const nameOf=(id:string)=>item.agents.find(agent=>agent.id===id)?.name??'';
- const vendor=useRef<Window|null>(null); const left=useRef(following);
+ const left=useRef<{key:string,agent:string,said:string}|null>(null);
  const addressPage=place.kind==='address';
  // An App to open is the page drawn again, at its own address; with none, this page is (#3063).
  const refreshApps=async(open?:string)=>{ await appsChanged(reader,{tests:true}); if(open) openApp(open); else if(addressPage) redraw.inPlace(); };
@@ -683,12 +691,11 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  useEffect(()=>{ if(!reveal) return; const shown=document.getElementById(reveal.id); if(!shown) return;
   shown.scrollIntoView?.({block:'nearest'}); shown.focus({preventScroll:true}); },[reveal]);
  const refuse=(said:string|Failure,field?:string)=>{ setError(said); show(field??'own-err'); };
- useEffect(()=>{ left.current=following; });
- // Closing the page under an OAuth sign-in cancels it, as every app's page does.
+ useEffect(()=>{ left.current=following?{key:following.key,agent:following.agent,said:say('signInCancelled',following.name)}:null; });
+ // Closing the page under an OAuth sign-in cancels it and says so, as every app's page does.
  useEffect(()=>()=>{
   const gone=left.current; if(!gone) return;
-  void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:gone.agent,app:gone.key,action:'cancel'})}).catch(()=>{});
-  vendor.current?.close();
+  cancelLeft({company,agent:gone.agent,app:gone.key},gone.said);
  },[company]);
  useEffect(()=>{
   const agent=following?.agent, key=following?.key;
@@ -701,9 +708,8 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
    if((again(answer.lost)||answer.ok&&status==='waiting')&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
    setFollowing(null);
    if(answer.ok&&status==='connected') {
-    if(following?.paste) vendor.current?.close();
     // Its one sign-in is every picked Agent's (#4449); the form finishes on the new App's own page (#2696).
-    toast(say('ownAdded',name.trim()||key));
+    toast(say('ownAdded',following.name));
     await refreshApps(key);
    // A sign-in that did not finish has no Engine test answer to show: its own line, never a guessed reach (#947); a
    // failed request keeps the code its route answered, as every app's poll does.
@@ -756,8 +762,8 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     if(answer.ok&&answer.body.status==='connected') { popup?.close(); setToken(''); setBusy(false); toast(say('ownAdded',name.trim())); await refreshApps(String(answer.body.key||'')); return; }
     const url=answer.ok&&typeof answer.body.url==='string'?answer.body.url:null;
     if(!url) { popup?.close(); setBusy(false); if(answer.body.error==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${String(answer.body.error||'appsFailed')}`); return; }
-    const added=String(answer.body.key||''); popup!.opener=null; popup!.location.href=url; vendor.current=popup; setToken('');
-    setFollowing({key:added,agent,paste:answer.body.paste===true}); setBusy(false); return;
+    const added=String(answer.body.key||''); popup!.opener=null; popup!.location.href=url; setToken('');
+    setFollowing({key:added,agent,name:name.trim()||added,paste:answer.body.paste===true}); setBusy(false); return;
    }
    // Every picked Agent is asked, whatever the one before answered (#2608): each ends with its own outcome. A refusal of
    // the request itself (a name in use, a token or command that can't be used) is the same for every Agent, so it stops
@@ -828,8 +834,8 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
      return <button key={agent.id} type="button" className="panel-row tm-pick" role="checkbox" id={`own-pick-${agent.id}`} aria-checked={picked} aria-disabled={Boolean(busy)||undefined} onClick={()=>pick(agent.id)}>
       {face(agent)}<span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
       <span className="tm-check" aria-hidden="true">{picked&&<ShellIcon name="check"/>}</span></button>; })}</div></section>}
-   {following&&(following.paste?<AppSignInPaste key={following.key} hint={named(say('pasteWaiting'),name.trim()||following.key)} say={say} finish={finishSignIn(company,following.agent,following.key)}/>
-    :<p className="set-hint" role="status">{say('waiting',name.trim())}</p>)}
+   {following&&(following.paste?<AppSignInPaste key={following.key} hint={named(say('pasteWaiting'),following.name)} say={say} finish={finishSignIn(company,following.agent,following.key)}/>
+    :<p className="set-hint" role="status">{say('waiting',following.name)}</p>)}
    {error===`error.${agentsOlder}`?<p className="set-hint" id="own-err" tabIndex={-1}><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:error&&<p className="set-err" role="alert" id="own-err" tabIndex={-1}>{say(errorKey,name.trim())}<Why said={failureReason(error)}/>
     {taken&&<>{' '}<button type="button" className="link-btn" id="own-taken-open" onClick={()=>openApp(taken)}>{named(say('takenOpen'),taken)}</button></>}</p>}
    {results&&<AddResultsPanel results={results} setResults={setResults} company={company} nameOf={nameOf} say={say} open={openApp}/>}

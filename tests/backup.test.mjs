@@ -56,6 +56,16 @@ test('every archive path belongs to one item the section names, and every item n
   }
 });
 
+// ADR 0048: a copy an Agent's Git made on the same disk shares its files by second names, and misses them after a restore.
+test('what the installer leaves out of the folders it copies is named as not included', () => {
+  const installer = readFileSync('scripts/install.sh', 'utf8');
+  const named = new Set(backupExcludes.map(item => item.title));
+  for (const [leavesOut, title] of [[/-type f -links \+1/, 'settingsBackupExcludeLinks'], [/node_modules/, 'settingsBackupExcludeCaches']]) {
+    assert.match(installer, leavesOut);
+    assert.ok(named.has(title), title);
+  }
+});
+
 test('no backup or restore route exists: both stay on the host (#33)', () => {
   const walk = dir => readdirSync(dir).flatMap(name => {
     const path = join(dir, name);
