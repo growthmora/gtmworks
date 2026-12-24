@@ -520,3 +520,48 @@ test(`an Administrator reads Home's feed, files and filters templates, puts Most
   await testInfo.attach(`company-filters-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
  } finally { await context.close(); }
 });
+
+// #4878: a table beside long names, lists and labels squeezes its Due date column; the date's words stay on one line, in their box.
+test('every date a person\'s tables write stays on one line inside its badge, beside long names, lists and labels, at 1920, 1440 and 390 px (#4878)',async({browser},testInfo)=>{
+ const {context,page,request}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:'Launch plan of the autumn season for every channel'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Waiting for the last review of the texts and the pictures before they go out'})).body.id as string;
+  const labels:string[]=[];
+  for(const [name,colour] of [['Photography and retouching','green'],['Waiting for approval','red'],['Autumn season launch','sky_bold']]) labels.push((await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string);
+  const year=new Date().getFullYear();
+  const dates={
+   'one date':{start:null,due:`${year}-12-20T10:00:00.000Z`},
+   'a start and a due date':{start:`${year}-11-18T10:00:00.000Z`,due:`${year}-12-20T10:00:00.000Z`},
+   'dates with their year':{start:`${year+1}-11-18T10:00:00.000Z`,due:`${year+1}-12-20T10:00:00.000Z`},
+  };
+  const cards:Record<string,string>={};
+  for(const [form,{start,due:at}] of Object.entries(dates)) {
+   const id=cards[form]=(await call(request,'POST',`lists/${list}/cards`,{name:`A card with ${form} and a name long enough to need more than one line of its own column, however wide the page that shows it is, so that it takes all the room the other columns leave it`})).body.id as string;
+   expect((await call(request,'PATCH',`cards/${id}`,{dates:{...due(at).dates,start}})).status).toBe(200);
+   for(const label of labels) expect((await call(request,'POST',`cards/${id}/labels`,{label})).status).toBe(200);
+   expect((await call(request,'POST',`cards/${id}/members`,{person:people.reviewer})).status).toBe(200);
+  }
+  expect((await call(request,'PUT','company-views',{boards:[board],view:'table',due:'any',completed:true})).status).toBe(200);
+
+  const inner=page.frameLocator('iframe');
+  /** Each card's badge: how many lines its words take, whether their box lies inside the badge's, and the name's lines. */
+  const drawn=(table:string)=>inner.locator(table).evaluate((element,ids)=>Object.fromEntries(Object.entries(ids).map(([form,id])=>{
+   const row=element.querySelector(`[data-card="${id}"]`)!, badge=row.querySelector('.dates-badge')!, words=badge.lastElementChild!;
+   const linesOf=(of:Element)=>{ const range=document.createRange(); range.selectNodeContents(of); return new Set([...range.getClientRects()].map(box=>Math.round(box.top))).size; };
+   const box=badge.getBoundingClientRect(), text=words.getBoundingClientRect();
+   const inside=text.top>=box.top-.5&&text.bottom<=box.bottom+.5&&text.left>=box.left-.5&&text.right<=box.right+.5;
+   return [form,{lines:linesOf(words),inside,nameWraps:linesOf(row.querySelector('.my-card-name')!)>1}];
+  })),cards);
+  const right={lines:1,inside:true,nameWraps:true};
+  for(const [path,body,table] of [['views','#company-views-body','#company-table'],['cards','#mine-body','#my-cards']] as const) for(const width of [1920,1440,390]) {
+   await page.setViewportSize({width,height:1006});
+   await page.goto(`${frame}/${path}`);
+   await settled(inner.locator(body),`${path} at ${width} px`);
+   await testInfo.attach(`${path}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
+   expect.soft(await drawn(table),`${path} at ${width} px`).toEqual(Object.fromEntries(Object.keys(dates).map(form=>[form,right])));
+   // Only the table's own scroller may scroll sideways, never the page.
+   expect.soft(await inner.locator('html').evaluate(html=>html.scrollWidth-html.clientWidth),`${path} at ${width} px scrolls sideways`).toBe(0);
+  }
+ } finally { await context.close(); }
+});
