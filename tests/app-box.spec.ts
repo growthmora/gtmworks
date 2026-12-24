@@ -53,10 +53,13 @@ for(const kind of ['private','team'] as const) {
   await expect(box(page,'canva')).toContainText('Canva for Mona',{timeout:20000});
   // Nothing was asked of anybody and nothing written before the press, and the Turn waits.
   expect(servers()).toEqual({}); await expect(reply(page,'Here is what I found in it.')).toHaveCount(0);
+  // The line under it says whom the Agent waits for, never the tool's name and a clock (#4665).
+  const line=page.locator('main .activity');
+  await expect(line).toHaveText(/Waiting for your answer$/); await expect(line).not.toContainText(/manage_connections|\d:\d\d/);
   const [vendor]=await Promise.all([page.waitForEvent('popup'),box(page,'canva').getByRole('button',{name:'Connect Canva for Mona'}).click()]);
   await expect(box(page,'canva')).toContainText('Connected',{timeout:30000});
   await vendor.close().catch(()=>{});
-  await expect(reply(page,'Here is what I found in it.')).toHaveCount(1,{timeout:20000});
+  await expect(reply(page,'Here is what I found in it.')).toHaveCount(1,{timeout:20000}); await expect(line).toHaveCount(0);
   expect(Object.keys(servers())).toEqual(['canva']);
   // Nobody wrote a message for it, and a page opened again draws the same one box, connected.
   await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);

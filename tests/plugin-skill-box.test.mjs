@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 // name, what the card shows before anything is installed, and the words the Agent goes on with. The plugin's own Python with
 // stand-ins for the Engine's hub, scan and card; docs/engine-probes/skill-box/ asks the same of the pinned Engine.
 const script=String.raw`
-import contextlib, importlib.util, json, pathlib, sys, tempfile, types
+import contextlib, importlib.util, json, pathlib, sys, tempfile, time, types
 plugin = pathlib.Path(sys.argv[1])
 root = pathlib.Path(tempfile.mkdtemp())
 home, space = root / ('ag-' + 'c' * 32), root / ('cs-' + 'd' * 32)
@@ -56,10 +56,10 @@ class Target:
     def __init__(self, name, kind, action, extra): self.name, self.kind, self.action, self.extra, self.state = name, kind, action, extra, 'pending'
 stub('tools.connectors.operation', Target=Target)
 press = {'do': lambda: 'continue'}
-drawn = []
+drawn, waits = [], []
 class Operation:
     settled = False
-    def __init__(self, targets): self.targets = targets
+    def __init__(self, targets): self.targets, self.deadline_at = targets, time.time() + 600
     def transition(self, name, to, actor, **extra):
         self.targets[0].state = to
         if extra: self.targets[0].extra = extra
@@ -71,6 +71,7 @@ def run_operation(targets, kind, *, session_key, tool_call_id, connection_callba
     kind.prepare(operation)
     done = lambda: operation.targets[0].state in ('connected', 'failed')
     operation.by = 'all_resolved'
+    waits.append(round(operation.deadline_at - time.time(), -1))
     if not done():
         connection_callback(dict(operation.targets[0].extra, name=operation.targets[0].name, kind=operation.targets[0].kind))
         operation.by = press['do']() or 'all_resolved'
@@ -149,9 +150,20 @@ restarted = ask(id='official/ads/brief')
 rows.clear(); agent.session_id = 's2'
 other = ask(id='official/ads/brief')
 say(first=first, again=again, restarted=restarted, other=other, cards=len(drawn))`);
- assert.equal(out.first.settled_by,'continue'); assert.match(out.first.note,/Do not offer it again in this chat/);
+ assert.equal(out.first.settled_by,'continue'); assert.match(out.first.note,/do not offer it again in this chat/);
  for(const one of [out.again,out.restarted]) { assert.equal(one.success,false); assert.match(one.error,/passed over, so it is not offered again/); }
  assert.equal(out.other.settled_by,'continue'); assert.equal(out.cards,2);
+});
+
+test('Not now is told to the Agent as the person\'s answer, and a box nobody pressed ends after a minute and a half and stays', () => {
+ const {no,quiet,waits}=python(`
+no = ask(id='official/ads/brief')
+press['do'] = lambda: 'deadline'
+quiet = ask(id='someone/tools/busy')
+say(no=no, quiet=quiet, waits=waits)`);
+ assert.match(no.note,/^The person chose Not now for brief\. .*Do not say that it waits for anyone/);
+ assert.match(quiet.note,/^Nobody pressed it: busy is not installed, and its box stays in your reply/);
+ assert.deepEqual(waits,[90,90]);
 });
 
 test('a web address, an id the hub lacks, a call that names nothing and a run nobody watches open no card', () => {
