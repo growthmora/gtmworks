@@ -32,7 +32,9 @@ import { labelNames } from './issue-state.mjs';
 // each of, by its name (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that
 // names no test is held back by the fault its log names (`logFault`, an install area's failed check), when the closed
 // incident held that same fault of that same job (#4902: #4898 opened for the fault #4866 held): the job's name alone is
-// not its fault, so another fault of the job, or a log that names none or cannot be read, is a new ticket.
+// not its fault, so another fault of the job, or a log that names none or cannot be read, is a new ticket. The closed
+// incident holds what its body lists and what the workflow's own comments of later runs do (#4953: #4947 named its fault
+// in a comment alone, and #4952 opened for it).
 // The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
 // A test whose file an open findings ticket names (scripts/finding.mjs), in a line not ticked yet or in that line's brief,
@@ -390,20 +392,22 @@ export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl, faultIn =
   return out;
 }
 
-/** The number of the newest CI incident closed as completed whose body holds each of `heldLines`, the failing tests a
- * job names (#3873) or the fault its log does (#4902), or undefined; a job that names neither is held by none. */
-export function closedIncident(heldLines, issues) {
+/** The number of the newest CI incident closed as completed that holds each of `heldLines`, the failing tests a job names
+ * (#3873) or the fault its log does (#4902), or undefined; a job that names neither is held by none. Its body is looked in
+ * first, then, when that does not hold them all, what later runs wrote on it (`commentsOf`, #4953). */
+export function closedIncident(heldLines, issues, commentsOf) {
   if (!heldLines?.length) return undefined;
-  return newestClosed(issues, INCIDENT_TITLE, issue => heldLines.every(line => String(issue.body ?? '').includes(line)));
+  const holds = text => heldLines.every(line => text.includes(line));
+  return newestClosed(issues, INCIDENT_TITLE, issue => holds(String(issue.body ?? '')) || holds(`${issue.body ?? ''}\n${commentsOf(issue)}`));
 }
 
 /** The number of the newest issue closed as completed that holds `title` (any issue without one), by its own title or its
- * "## Also records" list, and that `holds` says yes to; undefined when none. */
+ * "## Also records" list, and that `holds` says yes to; undefined when none. `holds` is asked newest first, and of none past the first yes. */
 function newestClosed(issues, title, holds = () => true) {
   const fixed = issues.filter(issue => issue.state === 'closed' && issue.state_reason === 'completed'
-    && (title === undefined || issue.title === title || alsoRecords(issue.body).includes(title)) && holds(issue));
+    && (title === undefined || issue.title === title || alsoRecords(issue.body).includes(title)));
   fixed.sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at) || b.number - a.number);
-  return fixed[0]?.number;
+  return fixed.find(holds)?.number;
 }
 
 /** The number of the newest issue closed as completed that holds `title`, by its own title or its "## Also records"
@@ -515,6 +519,27 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     }
     return findings;
   };
+  let committedAt;
+  /** When the run's commit was made; NaN, which no close is after, when it cannot be read. */
+  const runCommittedAt = () => {
+    if (committedAt !== undefined) return committedAt;
+    try { committedAt = Date.parse(JSON.parse(gh(['api', `repos/${repository}/git/commits/${sha}`])).committer.date); }
+    catch (error) { log(`::warning::could not read when ${sha} was committed (${firstLineOf(error)}); a closed incident is looked in by its body alone`); committedAt = NaN; }
+    return committedAt;
+  };
+  const written = new Map();
+  /** What later runs wrote on a closed incident (#4953): the workflow's own comments alone, so nobody else's holds a failure
+   * back. One closed before the run's commit has its fix in the run, so it is not asked for, and what cannot be read holds nothing. */
+  const runsWroteOn = ({ number, closed_at }) => {
+    if (!(Date.parse(closed_at) >= runCommittedAt())) return '';
+    if (!written.has(number)) {
+      let comments = [];
+      try { comments = pages(gh, `repos/${repository}/issues/${number}/comments`); }
+      catch (error) { log(`::warning::could not read the comments of #${number} (${firstLineOf(error)}); only its body is read for what it held`); }
+      written.set(number, comments.filter(comment => comment.user?.login === 'github-actions[bot]').map(comment => comment.body ?? '').join('\n'));
+    }
+    return written.get(number);
+  };
   const status = path => { try { return JSON.parse(gh(['api', path])).status; } catch { return undefined; } };
   const post = (path, data) => write(gh, 'POST', path, data);
   /** The fix of a closed ticket read over REST alone: its last close's commit, or one referenced just before it, else the
@@ -599,7 +624,7 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     // job takes it first, above.
     const unheld = [];
     for (const job of rest) {
-      const heldBy = closedIncident(job.heldLines, closedList());
+      const heldBy = closedIncident(job.heldLines, closedList(), runsWroteOn);
       const fix = heldBy === undefined ? undefined : fixOf(heldBy, INCIDENT_TITLE);
       if (!runLacksFix(fix)) { unheld.push(job); continue; }
       try { log(post(`repos/${repository}/issues/${heldBy}/comments`, { body: job.olderThanFix.replaceAll('@FIX@', fix) }).html_url); }

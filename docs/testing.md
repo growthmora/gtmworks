@@ -590,13 +590,16 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   close names, or the one that referenced it in the minute before, as a merge-queue close does), read from every page
   of its events, a history past the page cap holding nothing back; GitHub's compare says the run's commit is `behind`
   the fix and `main` is `ahead` of it or `identical`. A job of an incident that names failing tests is held back
-  the same way when the newest closed incident whose body holds each of those tests was fixed after the run's commit, a test
+  the same way when the newest closed incident that holds each of those tests was fixed after the run's commit, a test
   matched by its name, whatever job listed it and wherever a fix moved its line: it comments there and is left out of the
   incident (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that names no
   test is held back the same way by the fault its log names: the sentence of the line an install area's `fail` ends it
   with (`install check failed: …`), with the checks it missed (`MISSED: …`) and the message of the assertion above it, the ids and times a run makes anew masked. The
   incident lists it under the job's line, and only a closed incident that held the same fault of the same job holds
-  the job back (#4902: #4898 opened for the fault #4866 held). Another fault of the job, a log that cannot be read, or
+  the job back (#4902: #4898 opened for the fault #4866 held). A closed incident holds what its body lists and what the
+  workflow itself wrote on it for later runs, never anyone else's comment (#4953: #4947 named its fault in such a comment
+  alone, and #4952 opened for it); the comments are read newest incident first, only of one closed after the run's commit
+  whose body does not hold the job, and comments that cannot be read hold nothing. Another fault of the job, a log that cannot be read, or
   one that names no such line opens the incident; so does the next run, which has the fix, when a second fault was
   behind the first. A comment on the closed ticket that fails opens the ticket instead (#2927).
   A test whose file an open findings ticket
