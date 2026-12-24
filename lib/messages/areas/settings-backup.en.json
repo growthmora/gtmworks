@@ -16,6 +16,8 @@
   "settingsBackupWorkD": "Each Company’s Agents’ files from the work sandbox.",
   "settingsBackupExcludeModel": "The model provider's account and keys outside the install",
   "settingsBackupExcludeApps": "The connected apps' own data",
+  "settingsBackupExcludeScreen": "What an Agent's screen is signed in to",
+  "settingsBackupExcludeScreenD": "After a restore, sign in on its browser again.",
   "settingsBackupExcludeImages": "The Docker images",
   "settingsBackupExcludeImagesD": "The next update downloads them again.",
   "settingsBackupExcludeCaches": "The tool caches in a work folder",
