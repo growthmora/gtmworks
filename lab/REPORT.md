@@ -89,7 +89,7 @@ Driven in the running app:
 - **Files**: zero-byte, a picture that is not one, HTML, SVG, PDF, CSV and Arabic Markdown; over 25 MB and duplicates refused; an upload cut by a lost connection leaves nothing behind.
 - **Screen notes on a phone**: made, edited, saved with no connection, sent, answered.
 - **Add-ons**: installed and removed from two tabs at once; the Plan board's data is there after it is installed again; words typed in a Card while the Add-on is removed stay.
-- **Pages left and come back to**: a Card made on the Kanban board, and an Agent's description, instructions, personality and compression.
+- **Pages left and come back to**, by a link or by Back: a Card made on the Kanban board; the Company's name and description; Your profile; and an Agent's name, description, instructions, personality, compression, thinking level, archive and loop.
 - **On a phone**: the pages of these areas opened at 390 px, with nothing wider than the screen or out of reach.
 
 Read in the code, or held by tests that were already there, and **not driven by hand**:
