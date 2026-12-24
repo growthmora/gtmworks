@@ -33,15 +33,11 @@ const line=(value:object)=>encoder.encode(`${JSON.stringify(value)}\n`);
 
 // What the main Agent's team tools did in a Turn an Administrator's message started (#4607), kept as a private Conversation's is
 // (lib/agent-acts.mjs): written into the Activity log under the person each act names, and an Agent made or removed told to the
-// page at once (`{made}`). Read only once a call of one of those tools is done, or at the end of a Turn that made one.
+// page at once (`{made}`). Read only once a call of one of those tools is done, at the end of a Turn that made one, and once as
+// the read opens: a Turn that ended before the watch was attached is in no line of it.
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 function teamActs(engine:Engine,company:string) {
- let called=0;
- return async(value:object):Promise<LiveMade|null>=>{
-  const done='steps' in value&&Array.isArray(value.steps)?value.steps.filter((step:{tool?:unknown,state?:unknown})=>teamTools.has(step.tool as string)&&step.state==='done').length:null;
-  const due=done!==null?done>called:'end' in value&&called>0;
-  if(done!==null) called=done; else if('end' in value) called=0;
-  if(!due) return null;
+ const read=async():Promise<LiveMade|null>=>{
   try {
    const chat=await engine.botChat.held(); if(!('session' in chat)) return null;
    const service=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -49,6 +45,14 @@ function teamActs(engine:Engine,company:string) {
    return added.length||removed.length?{made:added,...(removed.length?{removed}:{})}:null;
   } catch { logActionFailure('conversation',new Error('Main Agent act not logged')); return null; }
  };
+ let called=0;
+ const after=async(value:object):Promise<LiveMade|null>=>{
+  const done='steps' in value&&Array.isArray(value.steps)?value.steps.filter((step:{tool?:unknown,state?:unknown})=>teamTools.has(step.tool as string)&&step.state==='done').length:null;
+  const due=done!==null?done>called:'end' in value&&called>0;
+  if(done!==null) called=done; else if('end' in value) called=0;
+  return due?read():null;
+ };
+ return {read,after};
 }
 
 export async function GET(request:NextRequest) {
@@ -95,11 +99,14 @@ export async function GET(request:NextRequest) {
    lines=untilMoved(whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)),params.get('following')==='1')),allowed,{refused:finish}));
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
+   start(controller) {
+    if(acts) void watch.attached().then(()=>acts.read()).then(made=>{ if(made) controller.enqueue(line(made)); }).catch(()=>{ /* the page left meanwhile */ });
+   },
    async pull(controller) {
     try {
      const next=await lines.next();
      if(next.done) { controller.close(); finish(); return; }
-     const made=await acts?.(next.value as object); if(made) controller.enqueue(line(made));
+     const made=await acts?.after(next.value as object); if(made) controller.enqueue(line(made));
      controller.enqueue(line(next.value as object|LiveBeat));
     } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); finish(); }
    },

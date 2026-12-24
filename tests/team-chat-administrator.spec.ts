@@ -65,6 +65,20 @@ test('an Administrator asks in the Team chat for an Agent and gets it: it is in 
  expect(marks.get(`team-chat:${run.author!.split(':')[2]}`)?.person).toBe(omar);
 });
 
+test('an Agent made while the page was not yet watching the chat is in the sidebar all the same',async({page})=>{
+ test.setTimeout(120000);
+ // The live read reaches the server only once the Turn is over, as on a slow first page or a connection that dropped.
+ let over=()=>{}; const ended=new Promise<void>(resolve=>{ over=resolve; });
+ await page.route('**/api/team-chat-live?*',async route=>{ await ended; await route.continue().catch(()=>{}); });
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Make News please');
+ await expect.poll(()=>runOf('Make News')?.liveDone,{timeout:30000}).toBe(true);
+ over();
+ await openNavigation(page);
+ await expect(tile(page,'News')).toBeVisible({timeout:30000});
+ expect((await laneRowsAsync(`select l.actor_id::text as who from public.company_log l join public.hermes_agents a on a.id=l.agent_id where a.name='News'`)).map(row=>row.who)).toEqual([omar]);
+});
+
 test('a Member who asks in the same chat right after is refused with the reason, and one who asks while an Administrator\'s Turn runs is too',async({page,browser})=>{
  test.setTimeout(180000);
  await signIn(page,'manager@example.com',`/c/rs-learning/team/${lead}`);
