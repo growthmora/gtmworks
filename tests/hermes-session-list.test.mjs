@@ -180,3 +180,20 @@ test('whether many Agents wrote since is one read, and only one that did is list
   assert.deepEqual(paths(),['session-marks','session-list','session-list']);
  } finally { await fake.close(); }
 });
+
+// #4803: the plugin's answer names the profiles alone, so of two readers of one Agent who read it at different times, the one
+// that is behind was told that nothing was written.
+test('two readers of the same Agent in the same moment, one of them behind, are each answered for what they last read',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const [one,other]=['a','b'].map(each=>`ag-${each.repeat(32)}`); const on=(/** @type {string} */ name)=>({...connection(fake),profile:name});
+  for(const name of [one,other]) { fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}}); fake.settings.sessions.set(`s-${name}`,{profile:name,messages:[user(1000,'Hello')]}); }
+  const markOf=async(/** @type {string} */ name)=>{ const read=await readNewestSessions(on(name)); return read.state==='found'?read.mark:''; };
+  const behind=await markOf(one);
+  fake.settings.sessions.get(`s-${one}`).messages.push(replied(9000,'Written since.'));
+  const now=await markOf(one); assert.notEqual(now,behind);
+  const others=await markOf(other);
+  assert.deepEqual(await Promise.all([storeSince(on(one),now),storeSince(on(one),behind),storeSince(on(other),others),storeSince(on(one),now)]),['unchanged','written','unchanged','unchanged']);
+  assert.deepEqual((await Promise.all([readNewestSessions(on(one),{mark:behind}),readNewestSessions(on(one),{mark:now})])).map(read=>read.state),['found','unchanged']);
+ } finally { await fake.close(); }
+});
