@@ -251,7 +251,7 @@ case "$*" in
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
-${archiveReadArm({entries:`printf '%s\\n' "$ARCHIVE_ENTRIES"`,listing:`printf '%s\\n' "\${ARCHIVE_LISTING:-drwxr-xr-x root/root 0 var/lib/storage/}"`,
+${archiveReadArm({entries:`printf '%s\\n' "$ARCHIVE_ENTRIES"`,listing:`if [ -n "$ARCHIVE_LISTING" ]; then printf '%s\\n' "$ARCHIVE_LISTING"; else sed 's/^/-rw-r--r-- root\\/root 0 2026-12-12 00:00:00 /' .install-lock/checked/entries; fi`,
  manifest:`printf '%s\\n' "\${ARCHIVE_MANIFEST:-}"`,engine:`printf 'ENGINE_KEY=%s\\n' "\${ARCHIVE_ENGINE_KEY:-${'a'.repeat(64)}}"`})}
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
@@ -845,6 +845,12 @@ esac
  assert.ok(refused.ran.lastIndexOf('\nunpause sandbox-container\n')<refused.ran.indexOf('tar -czf'),refused.ran);
  assert.equal(existsSync(join(directory,'.install-paused')),false,'nothing is left held');
  assert.doesNotMatch(refused.ran,/ up -d|--force-recreate|build web/);
+ // The newest failed archive alone is kept: one a night would fill the disk. A file a person named stays.
+ const [failedBefore]=archives(),named='gtmworks-20200101T000000Z-1-mine.tgz.failed-check';
+ writeFileSync(join(directory,'backups',named),'a person kept this');
+ assert.notEqual(run().status,0);
+ assert.equal(archives().length,2,archives().join());
+ assert.ok(archives().includes(named)&&!archives().includes(failedBefore),archives().join());
  writeFileSync(join(directory,'entries'),entries.join('\n')+'\n');
  // A cutover the database already applied, and a fresh database, take no backup.
  for(const extra of [{APPLIED:cutover},{RECORDED:'f'}]) {

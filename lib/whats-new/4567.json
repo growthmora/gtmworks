@@ -1,0 +1,5 @@
+{
+ "issue": 4567,
+ "date": "2026-12-24",
+ "en": { "title": "An agent answers with a voice note, and reacts to your message", "body": "Ask an agent for a voice note and it sends one in its own saved voice, played in its reply, in a private chat or a team chat, with the words under it to read. Where a reaction says enough, it puts one of the six reactions on your message." }
+}

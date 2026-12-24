@@ -52,7 +52,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // a Member told whom to ask for an Agent on a fresh Lead's chat, or reading the main Agent's empty chat, and a refused read fails the page.
  // The details are started beside it, since either may be drawn first.
  const main=!!agent?.is_default, fresh=main&&visible.length===1;
- const asks=!owner&&fresh&&!!writer;
+ const asks=!owner&&fresh;
  const factsRead=agent?emptyChatFacts(db,{company:company.id,agent:agent.id,me:user.id,main,fresh,alone,owner,asks}):Promise.resolve(null);
  const detailsRead=agent?agentDetails(db,{company:company.id,companyName:company.name,agent:agent.id,name:agent.name,slug,me:user.id,role,tab}):Promise.resolve(null);
  // A Company with no model at all says so above the composer before anyone writes (#422); only a writer has a composer,

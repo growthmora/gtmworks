@@ -13,7 +13,7 @@
   "conversationImportTaken": "Someone else already brought this session to this Agent. Bring it to another Agent.",
   "conversationImportElsewhere": "You already brought this session to another Agent. Open it there.",
   "conversationImportUnknown": "No answer came, so it may be imported. Try again: the same file is safe to bring twice.",
-  "conversationImportUnreachable": "Nothing was imported: the agent engine didn’t answer. Ask the install owner to start it.",
+  "conversationImportUnreachable": "Nothing was imported: the agent engine didn’t answer. The install owner can start it from the server.",
   "conversationImportAgentGone": "Nothing was imported: this agent is gone.",
   "conversationImportFailed": "Nothing was imported. Try again.",
   "conversationImportWhereClaude": "A .jsonl file in ~/.claude/projects",

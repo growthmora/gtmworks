@@ -1597,6 +1597,26 @@ test('the installer run as another user than the one who installed stops before 
  }
 });
 
+// A run that is whole is no failure for want of a clean-up: a folder of an earlier release that could not be removed once
+// sent a healthy update back, at every try.
+test('a folder of an earlier release that cannot be removed fails no run', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-old-release-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['.engines/first','.engines/.releases/old','.engines/.releases/now','bin']) mkdirSync(join(directory,folder),{recursive:true});
+ writeFileSync(join(directory,'.engines/first/.env'),'ENGINE_TEMPLATE=.engines/.releases/now/scripts/t.yml\n');
+ writeFileSync(join(directory,'.engines/.release'),'ENGINE_TEMPLATE=.engines/.releases/now/scripts/t.yml\n');
+ writeFileSync(join(directory,'bin/rm'),'#!/bin/sh\necho "rm: cannot remove: Permission denied" >&2; exit 1\n',{mode:0o755});
+ const install=readFileSync('scripts/install.sh','utf8'),start=install.indexOf('\ndrop_old_agents_releases() {\n')+1;
+ const script=`set -eu\nagents_releases=.engines/.releases agents_release_file=.engines/.release\n${install.slice(start,install.indexOf('\n}\n',start)+3)}drop_old_agents_releases\necho whole`;
+ const kept=spawnSync('sh',['-c',script],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`}});
+ assert.equal(kept.status,0,kept.stderr);
+ assert.equal(kept.stdout,'whole\n');
+ assert.match(kept.stderr,/earlier release in \.engines\/\.releases\/old\/ could not be removed/);
+ assert.doesNotMatch(kept.stderr,/releases\/now/);
+ assert.equal(spawnSync('sh',['-c',script],{cwd:directory,encoding:'utf8'}).stderr,'');
+ assert.deepEqual(readdirSync(join(directory,'.engines/.releases')),['now']);
+});
+
 // #3079: running is not working. The install waits for the worker's first pass without an error since the running
 // worker started (the line the image's boot proof waits for, #2807), and fails before the cutover when none comes.
 test('the installer waits for the worker\'s first pass since it started, and fails when none comes', t => {

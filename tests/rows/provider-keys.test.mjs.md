@@ -1,6 +1,7 @@
 file: `provider-keys.test.mjs`
 promise: A Company's model-provider API key (#124): the driver lists the providers the Engine takes a key for from its primary password rows, with a name and a yes or no only, never the Engine's redacted preview, the key or its variable; a refused, missing, failing or silent Engine is a state; a profile outside the Company's `cs-`/`co-`/`ag-` set, the root and a malformed key are refused before any request.
 promise: A set writes the space first, then each Agent profile its key before its model, reaches no other Company's profile and never the root, names each Agent and whether it was written, and the next set writes one that failed; a removal takes it from the same profiles, keeps their models and forgets the key's name (#618).
+promise: A key given again, or one of another provider, leaves each Agent on the model it answers with; only an Agent with no model, or whose own provider has no sign-in, takes the key's first model.
 promise: An Agent made after a set gets a fresh profile (never a clone)
 promise, is named as waiting on the Owner, and gets the key on the next set.
 promise: Only an active Owner sets or removes a key; every member reads only names and states.

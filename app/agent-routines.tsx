@@ -121,7 +121,7 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
   {routines&&<>
     {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent} agentName={name} routine={routine} canManage={canManage} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id} names={routineNames(routines)}/>)}{form}</ul>}
     {!count&&<div className="panel-card"><div className="rt-empty">
-     <p className="panel-empty"><bdi>{t('agentRoutinesNone',name)}</bdi></p>
+     <p className="panel-empty"><bdi>{canWrite?t('agentRoutinesNone',name):t('agentRoutinesNoneRead')}</bdi></p>
      {canWrite&&suggest&&<button type="button" className="rt-try" onClick={()=>suggest(example)}><span className="rt-try__l">{t('agentRoutineTry')}</span><span className="rt-try__t"><bdi>{example}</bdi></span></button>}
     </div></div>}
    </>}
