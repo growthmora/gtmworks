@@ -562,7 +562,7 @@ test('every date a person\'s tables write stays on one line inside its badge, be
     if(chip.querySelector('.visually-hidden')) return {unnamedWide:box.width>=40};
     // An ellipsis is drawn only by a block that clips its own words, never by a flex box.
     const style=getComputedStyle(chip), cuts=style.overflowX==='hidden'&&style.textOverflow==='ellipsis'&&['block','inline-block'].includes(style.display);
-    const clear=boxes.every((other,of)=>of===at||other.left>=box.right-.5||other.right<=box.left+.5||other.top>=box.bottom-.5||other.bottom<=box.top+.5);
+    const clear=boxes.every((other,place)=>place===at||other.left>=box.right-.5||other.right<=box.left+.5||other.top>=box.bottom-.5||other.bottom<=box.top+.5);
     return {lines:linesOf(chip),inside:within(wordsOf(chip).getBoundingClientRect(),box,!cuts),inCell:within(box,chip.closest('td')!.getBoundingClientRect()),clear,readable:box.width>=100};
    });
    return [form,{lines:linesOf(words),inside:within(words.getBoundingClientRect(),badge.getBoundingClientRect()),nameWraps:linesOf(name)>1,nameReadable:name.closest('th')!.getBoundingClientRect().width>=100,labels}];
