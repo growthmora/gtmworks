@@ -48,4 +48,7 @@
 .gw .reply-media__image, .gw .reply-media__video { display: block; width: 100%; height: auto; border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); }
 .gw .reply-media__image { outline: 1px solid var(--gw-border-2); outline-offset: -1px; }
 .gw .reply-media__audio { display: block; width: 100%; }
+/* The words of a voice note (#4567), folded under its sound. */
+.gw .reply-media__said summary { width: fit-content; color: var(--gw-text-2); min-height: 24px; font-size: var(--gw-fs-sm); cursor: pointer; }
+.gw .reply-media__said p { margin: 4px 0 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .gw .reply-media__name { font-size: var(--gw-fs-sm); color: var(--gw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

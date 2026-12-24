@@ -11,7 +11,7 @@
 .gw .fr :where(h1, p) { margin: 0; letter-spacing: normal; text-transform: none; }
 .gw .fr__bar { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .fr__body { display: flex; flex-direction: column; align-items: center; overflow-y: auto; min-height: 0; overscroll-behavior: contain; padding: 48px 24px 64px; }
-.gw .fr__col { width: min(640px, 100%); margin-block: auto; display: grid; gap: 24px; }
+.gw .fr__col { width: min(640px, 100%); margin-block: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .gw .fr__col > * { animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out) both; }
 /* The reference's second and third parts (.fr__col > :nth-child(2) and (3)) by name: the form's own hidden fields come
    first in the server's HTML, and the question's error sits above its actions (#130). */
@@ -56,7 +56,7 @@
 .gw .fr .link-btn .gw-icon { width: 14px; height: 14px; }
 @media (hover: hover) { .gw .fr .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .fr__back { justify-self: start; margin-inline-start: -6px; margin-bottom: 4px; }
-.gw .fr-rows { display: grid; gap: 16px; }
+.gw .fr-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .gw .fr-row { display: grid; grid-template-columns: minmax(0, 1fr) 168px 36px; gap: 12px; align-items: start; }
 .gw .fr-row:first-child .fr-row__rm { margin-top: 23px; }
 /* A made link's row: the link and its Copy side by side, at both sizes. */
@@ -64,8 +64,8 @@
 .gw .fr-link .btn { --od-icon-size: 16px; }
 .gw .fr-row__rm.od-spacer { display: block; width: 36px; height: 36px; }
 .gw .fr-add { margin-inline-start: -6px; }
-.gw .fr .set-field { display: grid; gap: 6px; }
-.gw .fr .set-label { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .fr .set-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.gw .fr .set-label { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); overflow-wrap: anywhere; }
 .gw .fr .set-input {
   display: block; width: 100%; height: 34px; min-height: 0; padding-block: 0; padding-inline-start: 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
   background-color: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); outline: none; box-shadow: none;

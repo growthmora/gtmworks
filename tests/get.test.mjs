@@ -647,6 +647,57 @@ test('a failed update puts the previous release back when its migrations rolled 
  assert.deepEqual(m.installer(),[]);
 });
 
+// An update run once with sudo ended well, and from then on the install's own user could read neither the release it runs nor
+// its compose file: the updater and the nightly backup stopped without a word.
+test('a command run as another user is refused before it changes anything, and what an earlier one took is given back', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const mine=String(process.getuid()),bin=m.env.PATH.split(':')[0];
+ // The machine as another user sees it, and one file of the install that is another user's.
+ writeFileSync(join(bin,'id'),`#!/bin/sh\ncase "$*" in -u) echo "\${AS:-${mine}}";; -nu) [ -z "\${AS:-}" ] && echo keeper || echo root;; "-nu ${mine}") echo keeper;; *) echo 1000;; esac\n`,{mode:0o755});
+ writeFileSync(join(bin,'stat'),`#!/bin/sh\n${join(tools,'stat')} "$@"; status=$?\ncase "$*" in *install.sh*) [ -z "\${TAKEN:-}" ] || echo 4242;; esac\nexit $status\n`,{mode:0o755});
+ for(const [args,again] of [[['update','--version','v1.3.0'],'gtmworks update --version v1.3.0'],[['backup'],'gtmworks backup'],[['updater'],'gtmworks updater'],[['install'],'gtmworks install']]) {
+  m.clear();
+  const refused=m.gtmworks(args,{extra:{AS:'4242'}});
+  assert.equal(refused.status,1,args.join(' '));
+  assert.match(refused.stderr,/belongs to keeper, and this command was run as root\. It would leave files that keeper cannot read, .* Nothing was changed\./);
+  assert.ok(refused.stderr.endsWith(`Run it as keeper: sudo -iu keeper ${again}\n`),refused.stderr);
+  assert.deepEqual(m.installer(),[]); assert.doesNotMatch(m.docker(),/^(run|pull|volume)/m);
+ }
+ m.clear();
+ const line=m.line(['--version','v1.2.3'],{extra:{AS:'4242'}});
+ assert.equal(line.status,1); assert.match(line.stderr,/Run it as keeper: sudo -iu keeper gtmworks install$/m); assert.deepEqual(m.installer(),[]);
+ // The updater's own run gives them back, and never what a Company's work disk holds.
+ m.clear();
+ const given=m.gtmworks(['updater'],{extra:{TAKEN:'1'}});
+ ok(given);
+ assert.match(given.stdout,/^Some files of the install in .* belonged to another user, as a command run with sudo leaves them: they are keeper's again\.$/m);
+ const helper=m.docker().split('\n').filter(one=>one.includes(' find /install '));
+ assert.equal(helper.length,1);
+ assert.match(helper[0],/^run --rm -v \S+:\/install alpine:3\.21@sha256:[a-f0-9]{64} find /);
+ assert.equal(helper[0].slice(helper[0].indexOf(' find ')+1),`find /install -xdev ( -path /install/.work-disks/*/fs -o -path /install/.install-lock ) -prune -o ! -user ${mine} -exec chown -h ${mine}:1000 {} +`);
+ m.clear();
+ ok(m.gtmworks(['updater']));
+ assert.doesNotMatch(m.docker(),/ find \/install /);
+});
+
+test('an update whose release came up whole keeps it when a later step fails, with a new migration or none', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ // The database takes nothing new here, which once read as a release whose migrations rolled back: it was put back.
+ for(const [from,to] of [['v1.2.3','v1.3.0'],['v1.3.0','v1.10.0']]) {
+  writeFileSync(m.env.DB_FILE,readFileSync(join(m.env.FIXTURE,'migrations',ref(to).split(':').at(-1)),'utf8'));
+  m.clear();
+  const late=m.gtmworks(['update','--version',to],{extra:{LATE_FAIL_REF:ref(to)}});
+  assert.equal(late.status,5,late.stderr);
+  assert.deepEqual(m.installer().slice(1).map(line=>line.split(' ')[1]),['update'],`${from} is not put back`);
+  assert.match(late.stderr,new RegExp(`^gtmworks ${to.replaceAll('.','\\.')} is running: .* A later step of its update stopped \\(exit 5, above\\): run gtmworks install`,'m'));
+  assert.equal(m.file('.install-release'),`${ref(to)}\n`);
+  assert.equal(m.file('.gtmworks-version'),`${to}\n`);
+  assert.equal(existsSync(join(m.dir,'.gtmworks-pending')),false);
+ }
+});
+
 test('when putting the previous release back does not finish, gtmworks install restores it on its own files', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));

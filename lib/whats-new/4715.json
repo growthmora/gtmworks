@@ -1,0 +1,5 @@
+{
+ "issue": 4715,
+ "date": "2026-12-24",
+ "en": { "title": "The install owner is no longer told to ask the install owner", "body": "When the agent engine or a Company's work sandbox isn't running, gtmworks now says that the install owner can start it from the server." }
+}

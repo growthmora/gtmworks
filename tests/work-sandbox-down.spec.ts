@@ -10,7 +10,7 @@ const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001';
-const english='This Company’s work sandbox is not running. Ask the install owner to start it.';
+const english='This Company’s work sandbox is not running. The install owner can start it from the server.';
 const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let lead:string;

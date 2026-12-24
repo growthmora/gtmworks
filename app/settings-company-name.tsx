@@ -18,10 +18,10 @@ export function CompanyName({company,name}:{company:string,name:string}) {
   try {
    const response=await fetch('/api/company-name',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,name:value})});
    const body=await response.json() as {name?:string,error?:string};
-   if(!response.ok) { setError(body.error||'companyNameInvalid'); return; }
+   if(!response.ok) { setError(body.error||'companyNameFailed'); return; }
    const renamed=body.name||value;
    setValue(renamed); setError(''); focusBack(document.getElementById('co-name'),saveButton.current); toast(t('settingsCompanyRenamed',renamed)); redraw.inPlace();
-  } catch { setError('companyNameInvalid'); }
+  } catch { setError('companyNameFailed'); }
  }); };
  const trimmed=value.trim();
  return <form className="co-name-form" onSubmit={event=>{event.preventDefault(); save();}}>

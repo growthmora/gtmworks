@@ -30,6 +30,8 @@ afterEach(async () => { document.documentElement.dir = ''; vi.restoreAllMocks();
 test('with an App reporting figures the empty state never says no App is connected', async () => {
  const screen = await render(numbers('7', ads(400)));
  await expect.element(screen.getByText('No app reports figures here yet')).toBeVisible();
+ // Which apps would: Settings › Apps offers dozens that report nothing here.
+ await expect.element(screen.getByText('Spend is read from Meta Ads, and leads, sales and revenue from Odoo.')).toBeVisible();
  expect(screen.getByText('No app connected yet').elements()).toHaveLength(0);
  expect(screen.getByText(/Read from the Company’s connected apps/).elements()).toHaveLength(0);
 });
@@ -67,7 +69,7 @@ test('a Routine that ran this week is a line naming its Agent, the Routine and i
  await expect.element(screen.getByText('Meta ads manager ran “Weekly recap” once')).toBeVisible();
  expect(screen.getByText('Its last run failed').elements()).toHaveLength(1);
  expect(document.querySelector('.feed li .feed__m--failed')!.closest('li')!.textContent).toContain('Weekly recap');
- expect(screen.getByText('Nothing yet this week.').elements()).toHaveLength(0);
+ expect(screen.getByText('No task or routine yet this week.').elements()).toHaveLength(0);
 });
 
 // #3996: the week list no longer stops silently at six lines: it says how many more there are and opens the rest in
@@ -92,7 +94,7 @@ test('the week says how many more lines there are and opens the rest', async () 
 for (const [name, options] of [['failed', { routinesFail: true }], ['answered in part', { partial: true }]] as const) test(`a Routine read that ${name} says the week may show less, never that nothing ran`, async () => {
  const screen = await week({}, options);
  await expect.element(screen.getByText('This week may be incomplete: some routines couldn’t be read.')).toBeVisible();
- expect(screen.getByText('Nothing yet this week.').elements()).toHaveLength(0);
+ expect(screen.getByText('No task or routine yet this week.').elements()).toHaveLength(0);
 });
 
 test('a Routine read to the Engine\'s limit says it ran at least that many times', async () => {

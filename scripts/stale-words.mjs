@@ -1,17 +1,17 @@
-// A browser spec that still asserts words the change took off the screen is named before the push (#4675). A pull request
-// runs no browser suite (#2494), so a spec left on an old label was found by a full run, one round of CI at a time: #4290
-// took two pushes more to find the last of ten. This reads the interface's English catalogues at the branch's merge base
-// with origin/main, and names each line of a spec that quotes, in a string or a regular expression of two words or more,
-// a message that is gone or says something else now. Words another message still says, or a file under app/, components/,
-// lib/ or addons/ still holds, are never named, and neither is a line that says the words are not there (`toHaveCount(0)`,
-// `.not.toContainText`): it is how a change that takes words out proves it. A test's own data that happens to say what a
-// message said is named too; it says something else, and the line is gone. Where the merge base cannot be read, it says
-// so and passes.
+// A browser spec that still asserts words the change took off the screen is named before the push (#4675). A pull
+// request runs no browser suite (#2494), so a spec left on an old label was found by a full run, one round of CI at a
+// time: #4290 took two pushes more to find the last of ten. This reads the interface's English catalogues at the
+// branch's merge base with origin/main, the app's and the Plan board's own (#4712), and names each line of a spec that
+// quotes, in a string or a regular expression of two words or more, a message that is gone or says something else now.
+// Words another message still says, or a file under app/, components/, lib/ or addons/ still holds, are never named,
+// and neither is a line that says the words are not there (`toHaveCount(0)`, `.not.toContainText`): it is how a change
+// that takes words out proves it. A test's own data that happens to say what a message said is named too; it says
+// something else, and the line is gone. Where the merge base cannot be read, it says so and passes.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
 
-const CATALOGUES = 'lib/messages';
+const CATALOGUES = ['lib/messages', 'addons/plan-board/messages'];
 const SOURCES = ['app', 'components', 'lib', 'addons'];
 const twoWords = /[\p{L}\p{N}][^\s]*\s+(?:[^\p{L}\p{N}\s]+\s+)*[^\p{L}\p{N}\s]*[\p{L}\p{N}]/u;
 
@@ -120,7 +120,7 @@ function main() {
   let old;
   try {
     const base = mergeBase();
-    const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '--diff-filter=MD', base, '--', CATALOGUES]).split('\n').filter(file => file.endsWith('.en.json'));
+    const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '--diff-filter=MD', base, '--', ...CATALOGUES]).split('\n').filter(file => file.endsWith('.en.json'));
     old = changed.map(file => git(['show', `${base}:${file}`]));
   } catch (error) {
     console.log(`stale words: not checked, the merge base with origin/main cannot be read: ${error instanceof Error ? error.message.trim() : error}`);
@@ -128,13 +128,13 @@ function main() {
   }
   const stale = staleLines({
     before: messages(old),
-    now: messages(files(CATALOGUES, /\.en\.json$/).map(read)),
+    now: messages(CATALOGUES.flatMap(folder => files(folder, /\.en\.json$/)).map(read)),
     sources: () => SOURCES.flatMap(folder => files(folder)).map(read),
     specs: () => files('tests', /\.spec\.ts$/).map(file => [file, read(file)]),
   });
   for (const line of stale) console.error(line);
   if (stale.length) console.error('Write the words the screen shows now, or, where the words are the test\'s own data, other words (#4675).');
-  console.log(`stale words: ${stale.length} line(s) of a spec quote words this change took out of ${CATALOGUES}/`);
+  console.log(`stale words: ${stale.length} line(s) of a spec quote words this change took out of ${CATALOGUES.map(folder => `${folder}/`).join(' or ')}`);
   process.exitCode = stale.length ? 1 : 0;
 }
 
