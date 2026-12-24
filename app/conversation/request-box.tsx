@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { createContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 
@@ -12,19 +13,22 @@ export const ChatSay=createContext<((text:string)=>void)|null>(null);
 // Who may press a box in this Company, read when the first box that waits is shown and kept for the page's life.
 export type Pressers={may:boolean,who:string[]};
 const pressers=new Map<string,Promise<Pressers|null>>();
+function pressersOf(company:string,person:string) {
+ const key=`${company}:${person}`;
+ const reading=pressers.get(key)??fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null).catch(()=>null);
+ pressers.set(key,reading);
+ void reading.then(answer=>{ if(!answer&&pressers.get(key)===reading) pressers.delete(key); });
+ return reading;
+}
 export function usePressers(company:string,person:string) {
- const [read,setRead]=useState<Pressers|null>(null);
+ const [read,setRead]=useState<Pressers|null>(null); const [reads]=useState(readOrder);
  useEffect(()=>{
-  let gone=false,again:ReturnType<typeof setTimeout>|undefined; const key=`${company}:${person}`;
-  const ask=()=>{
-   const reading=pressers.get(key)??fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null).catch(()=>null);
-   pressers.set(key,reading);
-   // One that failed is asked again while the box is on the page: without it nobody could press.
-   void reading.then(answer=>{ if(!answer&&pressers.get(key)===reading) pressers.delete(key); if(gone) return; if(answer) setRead(answer); else again=setTimeout(ask,4000); });
-  };
+  let leave=()=>{},again:ReturnType<typeof setTimeout>|undefined;
+  // One that failed is asked again while the box is on the page: without it nobody could press.
+  const ask=()=>{ leave=reads.ask(()=>pressersOf(company,person),setRead,{failed:()=>{ again=setTimeout(ask,4000); }}); };
   ask();
-  return ()=>{ gone=true; clearTimeout(again); };
- },[company,person]);
+  return ()=>{ leave(); clearTimeout(again); };
+ },[company,person,reads]);
  return read;
 }
 

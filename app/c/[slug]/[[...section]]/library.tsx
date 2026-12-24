@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import '@/app/library.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from '@/lib/link';
@@ -46,16 +47,13 @@ export default function Library({slug,company}:{slug:string,company:string}) {
  // A file's own address opens it once the list holds it: a shared link, a reload, or Back to it. The list is read after
  // the first draw, so the server's draw and the browser's agree while it is.
  const [open,setOpen]=useState<string|null>(()=>typeof window==='undefined'?null:new URLSearchParams(location.search).get('file'));
- const pushed=useRef(false);
+ const pushed=useRef(false); const [reads]=useState(readOrder);
  const search=useRef<HTMLInputElement>(null);
 
  const load=useCallback(()=>{
-  let live=true;
-  void fetch(`/c/${encodeURIComponent(slug)}/files/library`,{cache:'no-store'})
-   .then(response=>response.ok?response.json():null).catch(()=>null)
-   .then(body=>{ if(!live) return; setRead(Array.isArray(body?.files)?{state:'found',files:body.files,agents:Array.isArray(body.agents)?body.agents:[],partial:body.partial===true}:{state:'failed'}); });
-  return ()=>{ live=false; };
- },[slug]);
+  const lay=(body:{files?:unknown,agents?:unknown,partial?:unknown}|null)=>setRead(Array.isArray(body?.files)?{state:'found',files:body.files,agents:Array.isArray(body.agents)?body.agents:[],partial:body.partial===true}:{state:'failed'});
+  return reads.ask(()=>fetch(`/c/${encodeURIComponent(slug)}/files/library`,{cache:'no-store'}).then(response=>response.ok?response.json():null),lay,{failed:()=>lay(null)});
+ },[slug,reads]);
  useEffect(()=>load(),[load]);
  useEffect(()=>{
   const fromAddress=()=>setOpen(new URLSearchParams(location.search).get('file'));
@@ -140,20 +138,18 @@ function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:str
  const {t}=useI18n();
  const href=libraryFileHref(slug,file);
  const drawn=file.image?'image':filePreviewKind(file.name,'');
+ const [reads]=useState(readOrder);
  const [content,setContent]=useState<Content>(drawn==='image'?{state:'image'}:drawn==='text'||drawn==='table'?{state:'reading'}:{state:'other'});
  // The keyboard starts on Copy, or Download, never on the way out: a focused link would prepare its page.
  const first=useRef<HTMLElement>(null);
  useEffect(()=>{
   if(drawn!=='text'&&drawn!=='table') return;
-  let live=true;
-  void fetch(href,{cache:'no-store'}).then(async response=>{
-   if(!live) return;
-   if(!response.ok) { setContent({state:'failed',gone:response.status===404}); return; }
+  return reads.ask<Content>(()=>fetch(href,{cache:'no-store'}).then(async response=>{
+   if(!response.ok) return {state:'failed',gone:response.status===404};
    const text=await response.text();
-   if(live) setContent(drawn==='table'?{state:'table',text}:{state:'text',text});
-  }).catch(()=>{ if(live) setContent({state:'failed',gone:false}); });
-  return ()=>{ live=false; };
- },[href,drawn]);
+   return drawn==='table'?{state:'table',text}:{state:'text',text};
+  }),setContent,{failed:()=>setContent({state:'failed',gone:false})});
+ },[href,drawn,reads]);
  const table=useMemo(()=>content.state==='table'?csvTable(content.text.slice(0,textLimit)):null,[content]);
  const cut=(content.state==='text'||content.state==='table')&&content.text.length>textLimit;
  const copyable=content.state==='text'||content.state==='table'?content.text:null;

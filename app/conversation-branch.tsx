@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useRouter } from 'next/navigation';
@@ -20,20 +21,22 @@ export type Branching={lines:ConversationBranches|null,ask:(reply:ConversationMe
 
 const empty:ConversationBranches={may:false,complete:true,from:null,branches:[]};
 export function useConversationBranches(company:string,conversation:string) {
- const [lines,setLines]=useState<ConversationBranches|null>(null);
+ const [lines,setLines]=useState<ConversationBranches|null>(null); const [reads]=useState(readOrder);
  // Read once each time the Conversation opens (it reads every branch's session): a read that failed, or that the Engine
  // could not answer whole yet, is asked again.
  const asked=useRef(false);
  const read=async()=>{
   if(asked.current) return; asked.current=true;
-  try {
+  const taken=await reads.take(async()=>{
    const response=await readRoute(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=branches`);
-   if(!response.ok) { asked.current=false; await response.arrayBuffer().catch(()=>{}); return; }
-   const body=await response.json() as Partial<ConversationBranches>;
-   setLines({...empty,...body,may:body.may===true});
-   // A read the Engine could not answer whole is asked again with the next read of the messages.
-   if(body.complete===false) asked.current=false;
-  } catch { asked.current=false; }
+   if(!response.ok) { await response.arrayBuffer().catch(()=>{}); return null; }
+   return await response.json() as Partial<ConversationBranches>;
+  });
+  if(!taken) return;
+  const body=taken.answer;
+  if(body) setLines({...empty,...body,may:body.may===true});
+  // A read the Engine could not answer whole is asked again with the next read of the messages.
+  if(!body||body.complete===false) asked.current=false;
  };
  return {lines,read};
 }
