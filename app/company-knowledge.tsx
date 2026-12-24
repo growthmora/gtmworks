@@ -4,12 +4,11 @@ import { supabase } from '@/lib/supabase';
 import { agentsMainFirst, memoryAgent, settingsHref } from '@/lib/settings-sections.mjs';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { knowledgeParts, pickPart } from '@/lib/company-knowledge.mjs';
-import { SettingsIcon } from './settings-icons';
 import { KnowledgeText } from './settings-section-parts';
 
-// The Company knowledge section of the settings overlay (#27; design-reference: sovKnowHTML): how it differs from an
-// Agent's memory, one tab per part (?section=knowledge&part=<key>), and the chosen part with who last edited it and the
-// Agents that read it. The text is the shared Skill company-knowledge in the Engine (#344), read for a Member only; who
+// The Company knowledge section of the settings overlay (#27; design-reference: sovKnowHTML): one tab per part
+// (?section=knowledge&part=<key>), the chosen part with who last edited it and the Agents that read it, and the way to an
+// Agent's own memory. The text is the shared Skill company-knowledge in the Engine (#344), read for a Member only; who
 // last edited the part is the Company's log, read with the reader's own session (RLS). An Owner or a Manager gets the
 // editor, and check_company_knowledge checks the Role again. The text keeps its own direction.
 // What gtmworks stores of the chosen part: its last edit and the Agents the reader sees. The overlay reads it with its
@@ -39,9 +38,6 @@ export async function CompanyKnowledge({slug,company,canManage,person,stored:{pa
   <div className="od-rail know-tabs" role="group" aria-label={t('knowPages')}>{knowledgeParts.map(([key,label])=>
    <Link key={key} replace className="chip" id={`know-tab-${key}`} href={settingsHref(slug,'knowledge',{part:key})} aria-pressed={key===part}>{t(label)}</Link>)}</div>
   <KnowledgeText company={company} part={part} title={title} canManage={canManage} person={person} edit={edit} agents={agents.map(agent=>({id:agent.id}))} asked={asked}/>
-  {/* What the pages are and what they are not, under them: the pages are what a person opens this for. */}
-  <div className="know-vs"><div className="know-vs__c"><b><SettingsIcon name="book"/>{t('settingsKnowledge')}</b><p>{t('settingsKnowCompanyD')}</p></div>
-   <div className="know-vs__c"><b><SettingsIcon name="bulb"/>{t('settingsKnowMemory')}</b><p>{t('settingsKnowMemoryD')}</p>
-    {memAgent&&<Link className="link-btn" href={agentPageHref(slug,memAgent.id,'memory')}>{t('knowOpenMemory',memAgent.name)}</Link>}</div></div>
+  {memAgent&&<Link className="link-btn know-memory" href={agentPageHref(slug,memAgent.id,'memory')}>{t('knowOpenMemory',memAgent.name)}</Link>}
  </>;
 }

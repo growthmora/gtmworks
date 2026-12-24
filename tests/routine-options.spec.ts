@@ -2,6 +2,7 @@ import { test, expect, laneRunAsync, laneRowsAsync, type Page } from './fresh-se
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
+import {openedRow} from './opened-row';
 
 // The Routines slice of #3707: how a Routine runs beyond its schedule ("How it runs": how many times, how late a missed run
 // may start, catching up, effort, tools, where its result and failures go, the page it watches and the Routines it
@@ -48,7 +49,7 @@ test('a Manager sets how a Routine runs on the Agent\'s Routines tab, the Engine
  fake.settings.cronTargets=[{id:'telegram',name:'Telegram',home_target_set:true,home_env_var:null}];
  await access(manager,id);
  await signIn(page,'manager@example.com',`/c/rs-learning/agents/${id}/routines`);
- const row=tabRow(page,'Weekly report');
+ const row=await openedRow(tabRow(page,'Weekly report'));
  await row.getByRole('button',{name:'How Weekly report runs'}).click();
  const form=row.getByRole('form',{name:'How it runs'});
  await form.getByRole('radio',{name:'A set number of times, then it stops'}).check();
@@ -129,7 +130,7 @@ test('a one-time Routine is added and says Once, and the Activity log names how 
  expect(fake.settings.cron.get(profile)!.some(each=>each.prompt==='Too late')).toBe(false);
  await overlay.getByRole('button',{name:'Cancel'}).click();
  // How a Routine runs, changed in Settings, is one line of the Activity log naming the parts in words.
- const weekly=mine.locator('.rt-row').filter({hasText:'Weekly report'});
+ const weekly=await openedRow(mine.locator('.rt-row').filter({hasText:'Weekly report'}));
  await weekly.getByRole('button',{name:'How Weekly report runs'}).click();
  await weekly.getByRole('combobox',{name:'How hard it thinks'}).selectOption({label:'Low'});
  await weekly.getByRole('button',{name:'Save'}).click();
@@ -156,6 +157,7 @@ test('an Owner makes a Routine from a blueprint at their own time, sent to the t
  await expect(form).toBeHidden();
  const row=own(page,name).locator('.rt-row').filter({hasText:'Custom reminder'});
  await expect(row).toBeVisible();
+ await openedRow(row);
  await expect(row.getByRole('switch',{name:'Send the result of “Custom reminder” to the team chat'})).toHaveAttribute('aria-checked','true');
  const made=fake.settings.cron.get(profile)!.find(each=>each.name==='Custom reminder')!;
  expect([made.prompt,made.schedule.expr,made.deliver]).toEqual(['Remind the user: post the weekly numbers','0 16 * * 1-5','bot-chat']);
@@ -194,7 +196,7 @@ test('a Manager opens the Agent\'s chat with /loop or /heartbeat started, and a 
  await access(viewer,id);
  try {
   await signIn(page,'viewer@example.com',`/c/rs-learning/agents/${id}/routines`);
-  const row=tabRow(page,'Weekly report');
+  const row=await openedRow(tabRow(page,'Weekly report'));
   await expect(row).toContainText('Runs 5 times, 2 done');
   await expect(row).toContainText('Thinking: High');
   await expect(row).toContainText('Runs a script on the engine');
@@ -215,7 +217,7 @@ test('a Manager has a Routine run only when something is new, the row says so wi
   lookFields:[{id:'state',name:'Status',type:'selection',compares:['is','not'],options:[{id:'sale',name:'Sales Order'}]}]});
  await access(manager,id); await access(viewer,id);
  await signIn(page,'manager@example.com',`/c/rs-learning/agents/${id}/routines`);
- const row=tabRow(page,'Weekly report');
+ const row=await openedRow(tabRow(page,'Weekly report'));
  await row.getByRole('button',{name:'How Weekly report runs'}).click();
  const form=row.getByRole('form',{name:'How it runs'});
  await form.getByRole('checkbox',{name:'Only when something is new'}).check();

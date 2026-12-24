@@ -38,7 +38,7 @@ test('a person snoozes a Conversation from its menu, sees it under Snoozed and U
   { id: 'other', title: 'Mona plan', owner: 'p-2', ownerName: 'Mona', at: new Date(now - 120000).toISOString() },
  ];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" admin initial={{ known: true, view: { conversations: { everyone: true } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} lead="Lead" admin people={[{ id: 'p-2', name: 'Mona', photo: null }]}/><ToastHost/>
+  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} admin people={[{ id: 'p-2', name: 'Mona', photo: null }]}/><ToastHost/>
  </SidebarViewProvider></div>);
  const rowOf = (title: string) => [...screen.container.querySelectorAll('.thread-row')].find(row => row.textContent?.includes(title)) as HTMLElement;
 

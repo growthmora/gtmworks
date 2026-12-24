@@ -18,7 +18,7 @@ test('Update now warns that gtmworks stops for a minute, records one request wit
  const onAsked = vi.fn();
  const screen = await render(shown({ initial: idle, onAsked }));
  await screen.getByRole('button', { name: 'Update now' }).click();
- await expect.element(screen.getByText(/stops for about a minute while it updates/)).toBeVisible();
+ await expect.element(screen.getByText(/stops for everyone for about a minute/)).toBeVisible();
  expect(fetch).not.toHaveBeenCalled();
  await screen.getByRole('group').getByRole('button', { name: 'Update now' }).click();
  await expect.poll(() => asked).toEqual([{ state: 'requested', attempt: 5 }]);
@@ -44,7 +44,7 @@ test('a request the server refuses says why, in the conversation\'s error style'
  const screen = await render(shown({ initial: idle }));
  await screen.getByRole('button', { name: 'Update now' }).click();
  await screen.getByRole('group').getByRole('button', { name: 'Update now' }).click();
- await expect.poll(textOf(screen.getByRole('alert'))).toContain('Update now is turned off on this server.');
+ await expect.poll(textOf(screen.getByRole('alert'))).toContain('Update now is off on this server.');
  await screen.unmount();
  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'updateFailedRecently' }, { status: 403 })));
  const again = await render(shown({ initial: idle }));

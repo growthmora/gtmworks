@@ -251,7 +251,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    <span className="panel-row__icon"><ShellIcon name="folder"/></span>
    <span className="panel-row__text"><span className="panel-row__t lib-1l" title={entry.name}><FileName name={entry.name}/></span>
     <span className="panel-row__d lib-1l">{entry.files===null?null:entry.files===0?t('agentLibraryFolderEmptyRow')
-     :<>{filesWord(entry.files)}{entry.latest?<> {t('agentLibraryLatest')} <FeedWhen value={entry.latest}/></>:null}</>}</span></span>
+     :<>{filesWord(entry.files)}{entry.latest?<>{' · '}<FeedWhen value={entry.latest}/></>:null}</>}</span></span>
    <ShellIcon name="chevron" className="lib-chev"/>
   </button>{deleteButton(item)}</li>
   :<li key={entry.name} className="panel-row lib-file">

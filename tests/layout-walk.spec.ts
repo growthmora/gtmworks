@@ -9,6 +9,7 @@ import { motionEnded, settled } from './settled';
 import { createServer, type Server } from 'node:http';
 import { photosHostOf } from './lane.mjs';
 import { consoleErrors, counts, expectNoFaults, faultsIn, measure, measureLayout, measureScrolled, plantFaults, shellParts, type Fault } from './layout-walk';
+import {openedRow} from './opened-row';
 
 // #3701: the layout walk of the layout design (design-reference-layout/NOTES.md, Round 10 §E) over the shell's own
 // screens: every place the rail (on a phone the tab bar) and its More menu open, and the states the shell opens over a
@@ -47,7 +48,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  // Its quick commands alias (#3707 closing slice): the walk measures the rows and, for an Administrator, the forms.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{quick_commands:{weekly:{type:'alias',target:'/goal Write the weekly report'}}},credentials:{}});
- // Usage's Insights (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
+ // Usage's busiest hours (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
  fake.settings.sessions.set('walk-usage',{profile,messages:[{role:'assistant',tool_calls:[
   {function:{name:'web_search',arguments:'{"query":"weekly report"}'}},
   {function:{name:'skill_view',arguments:'{"name":"weekly-report"}'}},
@@ -206,7 +207,7 @@ for(const [role,email] of roles) for(const size of sizes){
   const found:Fault[]=[];
   const walk=async(state:string,parts?:string,beyond?:string)=>{ for(const fault of faultsIn(await measureScrolled(page,{...(parts?{parts}:{}),...(beyond?{beyond}:{})}))) found.push({state,fault}); };
   // The Routines and Tools tabs' own parts (#3707, the Routines and the Tools and safety slices) are measured with the shell:
-  // a Routine's facts, its "How it runs" form, the In a chat card, "When it asks first" and "Safety and network" are drawn in
+  // a Routine's facts, its "How it runs" form, the In a chat card, "Before a risky step" and "Safety and network" are drawn in
   // the page, which the shell's parts do not hold.
   const routinesTab=`/c/${slug}/agents/${scout}/routines`, toolsTab=`/c/${slug}/agents/${scout}/tools`, settingsTab=`/c/${slug}/agents/${scout}/settings`, withPage=`${shellParts}, .ag-page`;
   // Settings' own content, its panels and controls, with no part left out: the closing slice's changed parts are measured
@@ -235,6 +236,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await walk('the long-term memory setup');
    // How a Routine runs, open on its row, and a Routine from a blueprint with its slots (#3707, the Routines slice).
    await page.goto(routinesTab);
+   await openedRow(page.locator('.rt-row').filter({hasText:'Write the weekly report'}));
    await page.getByRole('button',{name:/^How Write the weekly report/}).click();
    await expect(page.getByRole('form',{name:'How it runs'})).toBeVisible();
    await expect(page.getByRole('checkbox',{name:'Telegram'})).toBeVisible();
@@ -286,7 +288,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await walkPart('the Engine logs and system','.sov-page');
   }
   // The closing slice's Settings sections (#3707), measured with their own panels and controls at every stop: Apps'
-  // Editors and the API, Providers' sub-agent routing list, Usage's Insights, and Your profile's pets note.
+  // Editors and the API, Providers' sub-agent routing list, Usage's busiest hours, and Your profile's pets note.
   if(role!=='Viewer'){
    await page.goto(`/c/${slug}/settings?section=apps`);
    await expect(page.getByRole('region',{name:'Editors and the API'}).getByRole('button',{name:'Copy address'})).toHaveCount(2,{timeout:20000});
@@ -300,9 +302,8 @@ for(const [role,email] of roles) for(const size of sizes){
   }
   if(role==='Administrator'||role==='Manager'){
    await page.goto(`/c/${slug}/settings?section=usage`);
-   const insights=page.getByRole('region',{name:'Insights'});
-   await expect(insights.getByRole('group',{name:'Tool use'})).toBeVisible({timeout:30000});
-   await walkPart('Settings Usage insights','section[aria-labelledby="use-h-insights"]');
+   await expect(page.getByRole('region',{name:'Busiest hours'}).getByRole('group')).toBeVisible({timeout:30000});
+   await walkPart('Settings Usage busiest hours','section[aria-labelledby="use-h-hours"]');
   }
   // #4130: Your profile no longer draws a pets box. #3706: the Chats screens the rail does not name: All conversations, Inbox's mentions and Board updates, the new-chat
   // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and

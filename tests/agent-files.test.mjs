@@ -93,6 +93,18 @@ test('an Agent\'s library is the folders and files in its own folder of the Comp
  } finally { await fake.close(); }
 });
 
+test('a file is looked at by its folder\'s listing alone: its size, too large, or not there, with no byte asked for', async () => {
+ const {fake,at}=await engine();
+ try {
+  fake.settings.files.set(work,[{name:'a.pdf',size:250000,mtime},{name:'big.zip',size:26*1024*1024,mtime}]);
+  const look=async name=>{ const {state,size,body}=await downloadAgentFile(at,{name,look:true}); return [state,size,body?.byteLength]; };
+  assert.deepEqual(await look('a.pdf'),['found',250000,0]);
+  assert.deepEqual(await look('big.zip'),['tooLarge',undefined,undefined]);
+  assert.deepEqual(await look('gone.pdf'),['missing',undefined,undefined]);
+  assert.ok(!fake.settings.managementRequests.some(request=>/download|read-/.test(request.path)),'no file is read');
+ } finally { await fake.close(); }
+});
+
 test('an Agent\'s work root is the empty folder it is before its first command, not a missing one', async () => {
  const {fake,at}=await engine();
  try {

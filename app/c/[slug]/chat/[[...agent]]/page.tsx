@@ -98,7 +98,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // closes back to that chat, whose box still holds its words.
  const query=typeof askedQuery==='string'?askedQuery.slice(0,200):null;
  const category=askedCategory==='ads'||askedCategory==='content'||askedCategory==='numbers'||askedCategory==='code'?askedCategory:null;
- const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat',query,category}:null;
+ const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,roles:readyRoles(alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat',query,category}:null;
  const detailsOpen=(await cookies()).get(panelCookies.details)?.value!=='0';
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.

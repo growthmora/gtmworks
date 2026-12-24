@@ -57,7 +57,7 @@ test('Copy whose answer is cut with no board named says the board was made, and 
   only('POST', 'boards/b1/copy').answerCut(201);
   await drawn();
   assert.ok(went().endsWith('/b/b1'), 'the page stays where it is');
-  assert.ok(menuText().includes('The board was made, but its answer was lost on the way. Look for “Plan for June” in your boards.'), menuText());
+  assert.ok(menuText().includes('The board was made. Look for “Plan for June” in your boards.'), menuText());
   menu.closeBoardMenu();
 });
 
@@ -90,7 +90,7 @@ test('Board Email whose renewal answer is cut reads the address back and shows t
   only('GET', 'boards/b1/email').answer({ address: 'plan-new@in.test', list: 'l1', position: 'bottom' });
   await drawn();
   assert.equal(document.getElementById('board-email-address').value, 'plan-new@in.test', 'the renewed address is shown');
-  assert.ok(menuText().includes('A new address is ready.'));
+  assert.ok(menuText().includes('New address made.'));
   menu.closeBoardMenu();
 });
 
@@ -117,7 +117,7 @@ test('Share\'s Guest invitation whose answer is cut says the link was lost, offe
   only('GET', 'boards/b1/members').answer({ you: { id: 'p1', role: 'admin', mayAdd: true }, members: [], requests: [], link: null, visibility: 'company' });
   await drawn();
   assert.equal(document.getElementById('guest-link-address'), null, 'no address is shown');
-  assert.ok(textOf(document.getElementById('share')).includes('was invited, but the link was lost on the way'), textOf(document.getElementById('share')));
+  assert.ok(textOf(document.getElementById('share')).includes('was invited, but the link was lost'), textOf(document.getElementById('share')));
   assert.ok(document.getElementById('invite-guest'), 'the offer to invite them again stays');
 });
 

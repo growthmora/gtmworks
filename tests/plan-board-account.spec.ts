@@ -74,7 +74,7 @@ test(`a Member's account pages and the shortcuts dialog are drawn as Trello's (#
   await chevron.click();
   await expect(inner.locator('#st-app')).not.toHaveClass(/is-collapsed/);
   await expect(inner.getByText(/billing|premium|upgrade|الفاتورة|بريميوم|ترقية/i)).toHaveCount(0);
-  // The keyboard shortcuts: ? opens Trello's dialog, every shortcut with its keys and what it does, the person's own
+  // The keyboard shortcuts: ? opens Trello's dialog, every shortcut with its keys, the person's own
   // "Shortcuts enabled" switch, and Escape closes it.
   await page.keyboard.press('?');
   const dialog=inner.getByRole('dialog',{name:t.shortcutsTitle});
@@ -84,7 +84,7 @@ test(`a Member's account pages and the shortcuts dialog are drawn as Trello's (#
    const found=dialog.locator('.sc-row').nth(index===0?0:shortcutRows.length-1);
    await expect(found.locator('h3')).toHaveText(t[row.title]);
    await expect(found.locator('kbd')).toHaveText(row.keys.map(key=>key==='@click'?t.keyClick:key));
-   await expect(found.locator('p')).toHaveText(t[row.said].split('\n'));
+   await expect(found.locator('p')).toHaveText(row.said?[t[row.said]]:[]);
   }
   await expect(dialog.getByRole('checkbox',{name:t.shortcutsEnabled})).toBeChecked();
   // The label-by-number help the old list named is still there (#2362).
@@ -123,7 +123,6 @@ test(`a Member's account pages and the shortcuts dialog are drawn as Trello's (#
   await personal.getByRole('link',{name:t.myCards}).click();
   await expect(inner.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
   await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
-  await expect(inner.getByText(t.cardsSaid)).toBeVisible();
   await expect(inner.getByLabel(t.keywordLabel)).toBeVisible();
   await page.screenshot({path:test.info().outputPath(`account-cards-en-dark.png`)});
  } finally {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ShellIcon } from '@/components/shell-icon';
+import { ReplyFileChip } from '@/app/reply-file-chip';
 import { useI18n } from '@/lib/i18n-client';
 import { PreviewDialog } from '@/app/preview-dialog';
 import type { MessageFile } from '@/lib/conversations';
@@ -12,7 +12,8 @@ import type { MessageFile } from '@/lib/conversations';
 // in (#1327); a video as a player and a sound as a player, each with its name, both loading only their first part until
 // played, since the route answers a Range. Several sit in a row that wraps. Every other file is a chip (app/reply-files.tsx).
 // A file the work sandbox cannot give now is not drawn here: it is listed with its quiet line, as any file is. One the route
-// will not give (over 25 MB, or gone since) fails to load in its element, and is then the quiet chip with its name alone.
+// will not give (over 25 MB, or gone since) fails to load in its element, and is then a chip that says why; one the browser
+// cannot play is a chip to download.
 export const isReplyMedia=(file:MessageFile)=>file.state!=='notNow'&&!!file.key&&(!!file.image||!!file.media);
 
 export function ReplyMedia({files,href}:{files:MessageFile[],href:(file:MessageFile)=>string}) {
@@ -24,7 +25,7 @@ function ReplyMediaItem({file,src}:{file:MessageFile,src:string}) {
  const {t}=useI18n();
  const [shown,setShown]=useState(false); const [failed,setFailed]=useState(false);
  const opener=useRef<HTMLButtonElement>(null);
- if(failed) return <span className="file-chip is-off" data-file={file.key} data-outcome="media-unavailable"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>;
+ if(failed) return <ReplyFileChip file={file} src={src}/>;
  const name=<figcaption className="reply-media__name"><bdi dir="auto">{file.name}</bdi></figcaption>;
  if(file.media==='video') return <figure className="reply-media__item reply-media__item--video" data-file={file.key}>
   <video className="reply-media__video" src={src} controls preload="metadata" aria-label={file.name} onError={()=>setFailed(true)}/>{name}</figure>;

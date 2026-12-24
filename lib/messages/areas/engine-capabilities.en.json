@@ -1,5 +1,5 @@
 {
   "settingsCapabilities": "Everything the Engine can do",
-  "settingsCapabilitiesSub": "Every Engine capability and where it lives in gtmworks.",
-  "settingsFind.capabilities": "engine, capability, capabilities, everything, held, adr, where is"
+  "settingsCapabilitiesSub": "Where each Engine capability lives in gtmworks.",
+  "settingsFind.capabilities": "engine, capability, capabilities, everything, held, where is"
 }

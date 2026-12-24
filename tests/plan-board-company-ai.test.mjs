@@ -29,5 +29,5 @@ test('Company AI off reaches the Add-on\'s pages, which offer no AI act or board
  const on=cameThroughGate(base,key);
  assert.ok(on);
  assert.doesNotMatch(page(on,'Boards','<main></main>',true),/data-company-ai/);
- assert.equal(wordsOf()('actCompanyAiOff'),'Your Company\'s Administrator turned AI off for the Company.');
+ assert.equal(wordsOf()('actCompanyAiOff'),'An Administrator turned AI off for the Company.');
 });

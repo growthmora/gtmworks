@@ -53,6 +53,7 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
    <button type="button" className="top-btn" aria-label={t('dockClose',name)} title={t('dockClose',name)} onClick={()=>setDock(false)}><ShellIcon name="x"/></button>
   </div>
   <iframe ref={frame} key={shown} className="dock-frame" name={dockFrameName} src={src} title={t(shown==='team'?'dockTeamFrame':'dockPrivateFrame',name)}/>
-  <p className="dock-foot" role="note">{viewer?t('dockViewer'):shown==='team'?t('dockTeamFoot',name):t('dockPrivateFoot',name)}</p>
+  {/* A Viewer's own chat says that they only read. */}
+  {!viewer&&<p className="dock-foot" role="note">{t(shown==='team'?'dockTeamFoot':'dockPrivateFoot',name)}</p>}
  </aside>;
 }

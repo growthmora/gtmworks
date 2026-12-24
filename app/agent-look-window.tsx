@@ -8,7 +8,7 @@ import { playMoment, sampleFace } from '@/components/face-life';
 import { ShellIcon } from '@/components/shell-icon';
 import { LooksProvider, useKeptLook, useLookChanger } from '@/lib/agent-looks-client';
 import { changeLook, lookPicked, shownLook, type LookPart } from '@/lib/agent-look-saves';
-import { lookChoices, lookPartKey, lookValueKey, temperamentNameKey, temperamentSayKey } from '@/lib/agent-look-words.mjs';
+import { lookChoices, lookPartKey, lookValueKey, temperamentNameKey } from '@/lib/agent-look-words.mjs';
 import type { AgentLook } from '@/lib/agent-look';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { useLeave, prefersReducedMotion } from '@/lib/motion';
@@ -105,8 +105,7 @@ function AgentLookWindow({agent,inSettings=false,onClose}:{agent:Agent,inSetting
      <div className="lk-sws">{lookChoices.colour.map(colour=><label key={colour} className="lk-sw"><span className="lk-sw__o">{variant({colour:colour as AgentLook['colour']},22)}</span>
       <input {...radio('colour',colour)}/><span className="sr-only">{t(lookValueKey('colour',colour))}</span></label>)}</div></fieldset>
     <fieldset className="lk-grp"><legend className="lk-lg">{t(lookPartKey('temperament',false))}</legend>
-     <div className="lk-tiles lk-tiles--t">{lookChoices.temperament.map(temperament=>tile('temperament',temperament,variant({temperament:temperament as AgentLook['temperament']},32),t(temperamentNameKey(temperament))))}</div>
-     <p className="lk-say" aria-live="polite">{t(temperamentSayKey(look.temperament))}</p></fieldset>
+     <div className="lk-tiles lk-tiles--t">{lookChoices.temperament.map(temperament=>tile('temperament',temperament,variant({temperament:temperament as AgentLook['temperament']},32),t(temperamentNameKey(temperament))))}</div></fieldset>
    </div>
    <div className="lk-foot">
     <button type="button" className="link-btn" disabled={reset} onClick={resetLook}>{t('lookReset')}</button>

@@ -15,7 +15,7 @@ registerHooks({resolve(specifier,context,next) {
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
  return next(specifier,context);
 }});
-const {pageMessages}=await import('../lib/conversation-messages.ts');
+const {idOf,pageMessages}=await import('../lib/conversation-messages.ts');
 
 const profile='ag-8823e92ef312f4867aa523e5d9fd5108';
 const space='cs-a5a2f105251341eaae233ac77b92f26a';
@@ -43,4 +43,17 @@ test('a video and a sound are files of their own kind, an Agent\'s own folder an
 test('a path in another Agent\'s folder is still a file that could not be attached, named without its path',()=>{
  const message=reply(`See:\nMEDIA:/work/ag-00000000000000000000000000000000/secret.png`);
  assert.deepEqual([message.files??[],message.missed],[[],['secret.png']]);
+});
+
+// #4549: the words an Agent writes beside a call are not drawn, so a file it hands over there comes with the Turn's reply.
+test('a file handed over beside a call is drawn with the reply that ends the Turn, once, under its own message\'s key',()=>{
+ const call=text=>({role:'assistant',content:text,finish_reason:'tool_calls',tool_calls:[{id:`c${row}`,type:'function',function:{name:'terminal',arguments:'{}'}}],...at()});
+ const result=()=>({role:'tool',tool_call_id:`c${row-2}`,content:'ok',...at()});
+ const before=[{role:'user',content:'one',...at()},call(`MEDIA:/work/${profile}/old.pdf`),result(),{role:'assistant',content:'First.',finish_reason:'stop',...at()}];
+ const chart=call(`Here is the chart.\nMEDIA:/work/${profile}/chart.png\nNow I read /work/${profile}/data.csv`);
+ const thread=pageMessages([...before,{role:'user',content:'two',...at()},chart,result(),call(`MEDIA:/work/${profile}/chart.png\nMEDIA:/opt/data/auth.json`),result(),
+  {role:'assistant',content:`Done.\nMEDIA:/work/${profile}/end.pdf`,finish_reason:'stop',...at()}],[],[],'Lead',{profile,socket:true},true).filter(message=>message.author==='agent');
+ assert.deepEqual(thread.map(message=>[message.body,message.files.map(each=>each.name)]),[['First.',['old.pdf']],['Done.',['chart.png','end.pdf']]]);
+ assert.equal(thread[1].files[0].key,`f${idOf(chart)}-0`);
+ assert.ok(!JSON.stringify(thread).includes('/work/'));
 });

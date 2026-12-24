@@ -9,6 +9,7 @@ import { signIn } from './sign-in';
 import { lane, workdirOf } from './lane.mjs';
 import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
 import { workerPasses } from './server-time';
+import {openedRow} from './opened-row';
 
 // #1030 (spec #1017): Good morning is a Routine of the main Agent with "send the result to the team chat" on, and its own
 // machinery is gone. An install the release before made holds the job on the main Agent's profile, marked at the head
@@ -100,7 +101,7 @@ test('its run lands in the main Agent\'s team chat with the Agent\'s answer, and
 test('it is listed among the main Agent\'s Routines and paused, resumed, re-timed and deleted there; the main Agent\'s page has no row of it',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=routines');
- const row=morningRow(page);
+ const row=await openedRow(morningRow(page));
  await expect(row.getByRole('switch',{name:'Send the result of “Good morning” to the team chat'})).toHaveAttribute('aria-checked','true');
  await expect(row.locator('.panel-row__d')).toHaveText(/^Every day · 8:30 AM/);
  await row.getByRole('switch',{name:'Good morning',exact:true}).click();
@@ -120,6 +121,7 @@ test('it is listed among the main Agent\'s Routines and paused, resumed, re-time
  await expect(page.getByRole('main').locator('#set-checkin')).toHaveCount(0);
  await expect(page.getByRole('main').getByText('Good morning',{exact:true})).toHaveCount(0);
  await page.goto('/c/rs-learning/settings?section=routines');
+ await openedRow(morningRow(page));
  await morningRow(page).getByRole('button',{name:'Change when “Good morning” runs'}).click();
  await morningRow(page).getByRole('button',{name:'Delete “Good morning”'}).click();
  await expect(morningRow(page)).toHaveCount(0);

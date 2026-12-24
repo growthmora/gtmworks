@@ -35,7 +35,7 @@ root profile's subscription accounts, each entry's email and whether the one pro
 (#4163, subscription_accounts.py), and, for any profile, what each of its AI accounts can do now (#4438,
 account_states.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
 Engine's own hub routes do, and the subscription accounts route asks Anthropic's own profile route for a Claude token's
-email."""
+email. As the dashboard starts, what its first reads would wait for is loaded (#4510, warm.py)."""
 from __future__ import annotations
 
 import asyncio
@@ -44,6 +44,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import sys
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -86,6 +87,7 @@ webhooks = _beside("webhooks")
 subscription_accounts = _beside("subscription_accounts")
 account_states = _beside("account_states")
 settings_files = _beside("settings_files")
+warm = _beside("warm")
 routine_week = _beside("routine_week")
 
 router = APIRouter()
@@ -749,6 +751,10 @@ def _store_mark(profile: str, route: str = ""):
 unchanged = profile_reads.Unchanged(profile_reads.Unchanged.USAGE, _store_mark, stands=lambda path, body: "/routine-week?" not in path or not routine_week.going(body))
 # A Company of 40 Agents, each with its seven settings reads, and as many again.
 settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_files.of, most=600)
+
+# Only in the dashboard itself, which mounts this file: a test or a tool that imports it loads nothing.
+if "hermes_cli.web_server" in sys.modules:
+    warm.start()
 
 # What gtmworks reads of a listed session (lib/engine/sessions.mjs sessionOf).
 LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_at", "archived", "message_count", "input_tokens",

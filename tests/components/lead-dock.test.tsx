@@ -38,8 +38,8 @@ test('Escape pressed on the page closes the dock; with a menu open it stays', as
 });
 
 // CRITIQUE Fix 8: the dock opens on Private for a person who writes; a Company Viewer's opens on Team, offers no Private
-// and says why the chat is read-only.
-test('a writer\'s dock opens on Private; a Viewer\'s on Team, with no Private and the reason it is read-only', async () => {
+// and no line on who reads it: the Viewer's own chat inside says the account is view-only (#4463).
+test('a writer\'s dock opens on Private; a Viewer\'s on Team, with no Private', async () => {
  await page.viewport(1440, 900);
  const dock = (viewer: boolean) => render(<LeadDock slug="rs-learning" lead="a3701000-0000-4000-8000-000000000002" name="Lead" viewer={viewer} face={null}/>);
  const writer = await dock(false);
@@ -50,6 +50,6 @@ test('a writer\'s dock opens on Private; a Viewer\'s on Team, with no Private an
  const viewer = await dock(true);
  await expect.element(viewer.getByRole('button', { name: 'Team', exact: true })).toHaveAttribute('aria-pressed', 'true');
  await expect.element(viewer.getByRole('button', { name: 'Private', exact: true })).not.toBeInTheDocument();
- expect(document.querySelector('.dock-foot')?.textContent).toMatch(/^You read here\. A Viewer doesn/);
+ expect(document.querySelector('.dock-foot')).toBeNull();
  expect(document.querySelector('.dock-frame')?.getAttribute('src')).toBe('/c/rs-learning/team/a3701000-0000-4000-8000-000000000002');
 });

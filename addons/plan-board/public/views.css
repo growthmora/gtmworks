@@ -83,7 +83,7 @@ button.view-bar-title:hover { background: var(--pb-hover); }
 tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked="true"] { opacity: 1; }
 .row-complete[aria-checked="true"] { color: var(--pb-done-icon); }
 .row-name { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; text-align: start; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-list-fg);
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+  overflow-wrap: anywhere; cursor: pointer; }
 .row-name:hover { text-decoration: underline; }
 .board-table tr.complete .row-name { color: var(--pb-list-fg-subtle); }
 .table-cell { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px; min-width: 0; overflow: hidden; }
@@ -139,7 +139,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .cal-open { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: flex-start; text-align: start;
   font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-card-fg); }
 .cal-open:hover { text-decoration: underline; }
-.cal-card .cal-open { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.cal-card .cal-open { overflow-wrap: anywhere; display: block; }
 .cal-of { display: block; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-style: italic; color: var(--pb-list-fg-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-card.done .cal-open, .cal-item.done .cal-item-name { text-decoration: line-through; color: var(--pb-list-fg-subtle); }
 .cal-item { margin: 0 4px; padding: 4px 8px; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; border-radius: var(--pb-r-4); }
@@ -177,8 +177,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
   .day-composer-close { width: var(--pb-row-touch); height: var(--pb-row-touch); }
 }
 .calendar-empty { margin: 8px 12px; padding: 12px; border-radius: var(--pb-r-8); background: var(--pb-view-off); }
-.calendar-empty-title { margin: 0 0 4px; font-weight: var(--pb-fw-600); }
-.calendar-empty .note { margin: 0; }
+.calendar-empty-title { margin: 0; font-weight: var(--pb-fw-600); }
 .month-picker { position: absolute; z-index: 6; inset-block-start: 53px; inset-inline-start: 8px; width: 304px; padding: 8px 12px 12px; border-radius: var(--pb-r-8);
   background: var(--pb-view-panel); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
 .month-picker-title { margin: 0 0 8px; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
@@ -213,7 +212,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .timeline-unscheduled-cards button { padding: 2px 6px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-raised); font-size: var(--pb-fs-12); }
 .tl-lane { flex: none; position: relative; z-index: 1; border-block-end: 1px solid var(--pb-divider); }
 .tl-today { position: absolute; inset-block: 0; background: var(--pb-selected-bg); pointer-events: none; }
-.tl-none { padding-inline-start: 8px; }
+.tl-none { margin: 8px 12px; }
 .timeline-bar { position: absolute; height: 32px; padding: 0 8px; border-radius: var(--pb-r-4); display: flex; align-items: center; gap: 6px; min-width: 24px;
   background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-raised); cursor: grab; touch-action: none; overflow: hidden; text-align: start; }
 .timeline-bar:hover { box-shadow: var(--pb-shadow-raised), inset 0 0 0 2px var(--pb-card-hover-ring); }
@@ -308,7 +307,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
   /* A day is about 43 px wide: a card there is its name first, on two lines, then its box and its faces. */
   .cal-card { margin: 0 1px; padding: 4px; }
   .cal-card-row { flex-wrap: wrap; }
-  .cal-card .cal-open { order: -1; flex: 1 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: var(--pb-fs-2xs); line-height: 1.3; }
+  .cal-card .cal-open { order: -1; flex: 1 0 100%; font-size: var(--pb-fs-2xs); line-height: 1.3; }
   .table-scroll { padding: 0 8px 72px; }
   .cal-cell { min-height: 96px; }
   .dash-scroll { padding: 40px 8px 80px; }

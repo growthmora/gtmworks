@@ -2,7 +2,7 @@ import 'server-only';
 import type { ConversationMessage, MessageFile } from './conversations';
 import type { LibraryRoot } from './engine/files.mjs';
 import { replyMediaKind } from './file-preview.mjs';
-import { fileTagName } from './media-tags.mjs';
+import { fileTagName, replyFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { sharedSpace } from './shared-skills.mjs';
 
@@ -31,6 +31,20 @@ export function filesNamed(id:number,{paths,beside}:{paths:string[],beside:strin
   files.push({id:n,name,...(kind==='image'?{image:true as const}:kind==='video'||kind==='audio'?{media:kind}:{}),key:`f${id}-${n}`,...(at.root==='work'?{work:true as const}:{})});
  });
  return {files,missed};
+}
+
+/** The files an Agent handed over before a call it made in the same Turn, for the reply that ends it (Omar, 2026-12-23): the words
+ * beside a call are not drawn, and a file in them was lost with them. Only a `MEDIA:` tag counts there: a path in those words
+ * is what the Agent is about to work on. Each keeps the key of the message that named it (`read` reads one message's files);
+ * one the reply (`said`) names again is the reply's own. */
+export function earlierFiles(calls:{id:number,text:string}[],said:string,profile:string,read:(call:{id:number,text:string})=>NamedFile[]):NamedFile[] {
+ const again=new Set(replyFileTags(said,[profile]).paths);
+ return calls.flatMap(call=>{
+  if(!/media:/i.test(call.text)) return [];
+  // With no folder of the Agent's given, only the tags are read.
+  const tagged=new Set(replyFileTags(call.text,[]).paths); const {paths}=replyFileTags(call.text,[profile]);
+  return read(call).filter(file=>{ const path=paths[file.id]; const take=!!path&&tagged.has(path)&&!again.has(path); if(take) again.add(path); return take; });
+ });
 }
 
 type Listed={state:string,entries:{name:string,isFolder:boolean}[]|null};

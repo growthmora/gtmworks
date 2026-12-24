@@ -493,7 +493,7 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  for(const fields of [{visibility:'everyone'},{visibility:'everyone',template:'campaign-plan'},{visibility:'everyone',template:'70000000-0000-4000-8000-000000000009'}]) {
   const unseen=await form(writer,'Seen by whom',fields);
   assert.equal(unseen.status,400,JSON.stringify(fields));
-  assert.match(await unseen.text(),/Choose who sees the board: private, the Company or public\./);
+  assert.match(await unseen.text(),/Choose who sees the board\./);
  }
  assert.equal(boardName('x'.repeat(201)),null);
  assert.equal(boardName('<b>'),'<b>');
@@ -562,7 +562,7 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  assert.match(html,/<h1 id="board-name"><bdi>Open plan<\/bdi><\/h1>/);
  assert.match(html,/data-can-change="false"/);
  assert.match(html,/data-visitor="true"/);
- assert.match(html,/This is a public board\. You can see it but not change it\./);
+ assert.match(html,/Public board: you can see it but not change it\./);
  assert.doesNotMatch(html,/<a class="back"/,'a visitor is offered no way to the Company\'s boards');
  // Any board that is not public is the missing page to a visitor, as is anything that does not exist.
  for(const path of [`/b/${plan.id}`,`/api/boards/${plan.id}`,'/b/70000000-0000-4000-8000-000000000009']) {

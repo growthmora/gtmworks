@@ -1,5 +1,5 @@
 /* Inbox (#3706; design-reference-layout #/inbox): its context panel (Waiting on you, Mentions, Board updates with their
-   counts, and its two notes), its head (the title, the pill of what is there, Mark all as read) and its lists of the
+   counts), its head (the title, the pill of what is there, Mark all as read) and its lists of the
    person's mentions and board updates, as cards of the waiting list's width. */
 .gw .inbox-nav .sb-nav { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; }
 .gw .inbox-entry { display: flex; align-items: center; gap: 8px; }
@@ -7,8 +7,6 @@
 .gw .inbox-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--gw-r-full);
   background: var(--gw-bg-hover); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); }
 .gw .inbox-count.is-wait { background: var(--gw-wait); color: var(--gw-on-primary); }
-.gw .inbox-note { display: flex; gap: 6px; margin: 8px 16px 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw .inbox-note .gw-icon { flex: none; width: 12px; height: 12px; margin-top: 3px; }
 .gw .inbox-head { display: flex; align-items: center; align-self: center; gap: 8px; min-width: 0; flex: 1 1 0; margin: 0; }
 .gw .inbox-head .page-title { min-width: 0; }
 .gw .inbox-pill { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs);
@@ -22,7 +20,6 @@
 .gw .inbox-card.is-unread .inbox-card__t { font-weight: var(--gw-fw-semibold); }
 /* Done (#3997): a decided item is quiet, as the reference's .ibx-row.is-done. */
 .gw .inbox-card--done { opacity: .6; }
-.gw .inbox-done__tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: color-mix(in srgb, var(--gw-ok) 12%, transparent); color: var(--gw-ok); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); vertical-align: 1px; }
 .gw .inbox-card__body { flex: 1 1 0; min-width: 0; }
 .gw .inbox-card__t { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .inbox-card__sub { margin: 2px 0 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }

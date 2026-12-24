@@ -363,13 +363,21 @@ function ranSaid(run) {
   return card ? t('ruleRanOn', run.ruleName ?? '…', card, did) : t('ruleRanList', run.ruleName ?? '…', did);
 }
 
-/** One rule in the list: its name and switch, what it does, who made it, and its controls. */
-const ruleItem = rule => el('li', { class: 'rule', 'data-rule': rule.id, 'data-state': rule.stopped ? 'stopped' : rule.enabled ? 'on' : 'off' },
+/** The person every one of these rules runs as, said once above them; null when they differ, or there is one alone. */
+const sharedMaker = rules => rules.length > 1 && rules.every(rule => rule.maker.id === rules[0].maker.id) ? rules[0].maker : null;
+/** The rules listed: who they run as above them when it is the same person for all, else on each. */
+const ruleList = rules => {
+  const shared = sharedMaker(rules);
+  return [shared && el('p', { class: 'note rules-maker', text: t('ruleMadeBy', shared.name ?? '…') }), el('ul', { class: 'rules' }, rules.map(rule => ruleItem(rule, !shared)))];
+};
+/** One rule in the list: its name and switch, what it does, who it runs as (`said`) and when it last ran, and its controls. */
+const ruleItem = (rule, said) => el('li', { class: 'rule', 'data-rule': rule.id, 'data-state': rule.stopped ? 'stopped' : rule.enabled ? 'on' : 'off' },
     el('div', { class: 'rule-head' }, el('strong', { dir: 'auto', id: `rule-name-${rule.id}`, text: rule.name }),
       el('button', { type: 'button', role: 'switch', class: 'check', id: `rule-on-${rule.id}`, 'aria-checked': String(rule.enabled && !rule.stopped), 'aria-labelledby': `rule-name-${rule.id}`,
-        disabled: !mayChange(), text: stateSaid(rule), onclick: () => turn(rule, !(rule.enabled && !rule.stopped)) })),
+        disabled: !mayChange(), title: stateSaid(rule), onclick: () => turn(rule, !(rule.enabled && !rule.stopped)) })),
+    rule.stopped && el('p', { class: 'note rule-stopped', text: stateSaid(rule) }),
     el('p', { class: 'rule-says', dir: 'auto', text: `${triggerSaid(rule.trigger)}: ${rule.actions.map(actionSaid).join(t('ruleJoiner'))}` }),
-    el('p', { class: 'note', text: rule.lastRun ? t('ruleMadeByRan', rule.maker.name ?? '…', when(rule.lastRun.at)) : t('ruleMadeBy', rule.maker.name ?? '…') }),
+    (said || rule.lastRun) && el('p', { class: 'note', text: [said && t('ruleMadeBy', rule.maker.name ?? '…'), rule.lastRun && t('ruleLastRan', when(rule.lastRun.at))].filter(Boolean).join(' · ') }),
     mayChange() && el('div', { class: 'row' },
       el('button', { type: 'button', class: 'ibtn', id: `rule-edit-${rule.id}`, 'aria-label': t('ruleEdit'), title: t('ruleEdit'), onclick: () => editRule({ id: rule.id, name: rule.name, trigger: rule.trigger, actions: rule.actions }) }, icon('pencil')),
       rule.trigger.kind === 'schedule' && rule.enabled && !rule.stopped && el('button', { type: 'button', class: 'ibtn', id: `rule-run-${rule.id}`, 'aria-label': t('ruleRunNow'), title: t('ruleRunNow'), onclick: () => runNow(rule) }, icon('play')),
@@ -382,8 +390,8 @@ const ruleItem = rule => el('li', { class: 'rule', 'data-rule': rule.id, 'data-s
     mayChange() && held.ruleConfirm === rule.id && deleteWords(rule).said && el('p', { class: 'note', role: 'alert', text: t(deleteWords(rule).said) }));
 /** What deleting a rule asks, and warns of: a button's own words (#1393), or a rule's. */
 const deleteWords = rule => moreTriggers.find(one => one.of(rule.trigger))?.deleteWords ?? { sure: 'ruleDeleteSure' };
-/** What runs of the log say of how they went: Error for one that failed, Warning for one stopped or doing nothing, else Info. */
-const severities = { error: 'ruleSeverityError', warning: 'ruleSeverityWarning', info: 'ruleSeverityInfo' };
+/** What runs of the log say of how they went: Error for one that failed, Warning for one stopped or doing nothing; one that went well says nothing. */
+const severities = { error: 'ruleSeverityError', warning: 'ruleSeverityWarning' };
 
 /** The views of the panel, in the side menu's order. */
 const views = [['rules', 'rule', 'rulesTitle', 'automations'], ['scheduled', 'calendar', 'rulesScheduled', 'automations'], ['due', 'clock', 'rulesDue', 'automations'],
@@ -415,23 +423,20 @@ function drawList(main) {
       onclick: () => editRule(null, view) }))));
   if (!mayChange()) main.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'rulesAdminsOnly') }));
   if (!held.rules) { main.append(el('p', { class: 'empty', text: t('rulesLoading') })); return; }
-  if (buttonView) main.append(el('p', { class: 'st-lede', text: t(view === 'cardBtns' ? 'buttonCardSaid' : 'buttonBoardSaid') }));
-  else if (!items.length) main.append(el('div', { class: 'au-explain' }, el('div', {},
-    el('h2', { text: t(view === 'rules' ? 'automationRulesSaid' : view === 'scheduled' ? 'automationScheduledSaid' : 'automationDueSaid') }),
-    el('h3', { text: t('automationExamples') }),
+  if (!buttonView && !items.length) main.append(el('div', { class: 'au-explain' }, el('div', {},
+    el('h2', { text: t('automationExamples') }),
     el('ol', {}, (view === 'rules' ? ['automationExample1', 'automationExample2', 'automationExample3'] : view === 'scheduled' ? ['automationScheduledExample1', 'automationScheduledExample2'] : ['automationDueExample1', 'automationDueExample2']).map(said => el('li', { text: t(said) })))),
     drawVideo()));
   if (items.length) main.append(el('section', { class: 'rule-section', 'data-section': view === 'rules' ? 'card' : view === 'scheduled' ? 'schedule' : view === 'due' ? 'due' : view === 'cardBtns' ? 'cardButtons' : 'boardButtons' },
-    el('ul', { class: 'rules' }, items.map(ruleItem))));
+    ruleList(items)));
   else if (buttonView) main.append(el('p', { class: 'empty', 'data-empty': view, text: t(view === 'cardBtns' ? 'buttonsCardNone' : 'buttonsBoardNone') }));
 }
 /** The reports: the four templates, then the rules and buttons that make one. */
 function drawReports(main) {
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('rulesReports') })));
-  main.append(el('p', { class: 'st-lede', text: t('automationReportsSaid') }));
   for (const part of directoryParts.filter(one => one.group === 'more')) main.append(part.draw() || '');
   const reports = (held.rules ?? []).filter(rule => rule.actions.some(action => action.do === 'report'));
-  if (reports.length) main.append(el('section', { class: 'rule-section', 'data-section': 'reports' }, el('ul', { class: 'rules' }, reports.map(ruleItem))));
+  if (reports.length) main.append(el('section', { class: 'rule-section', 'data-section': 'reports' }, ruleList(reports)));
 }
 /** The directory's Activity: every run of every rule and button, or of one rule picked, each with how it went. */
 function drawActivity(main) {
@@ -441,8 +446,7 @@ function drawActivity(main) {
     : log.length ? held.ruleLogMore ? el('button', { type: 'button', class: 'btn', id: 'rule-log-more', text: t('ruleLogMore'), disabled: loadingFor === logGeneration, 'aria-busy': String(loadingFor === logGeneration), onclick: loadMore })
       : el('p', { class: 'empty', text: t('ruleLogNoMore') })
     : el('p', { class: 'empty', text: t('ruleLogNone') });
-  main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('ruleActivity') })),
-    el('div', { class: 'au-quota' }, el('strong', { text: t('ruleNoQuota') })));
+  main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('ruleActivity') })));
   main.append(el('section', { class: 'rule-activity', id: 'rule-activity' },
     held.rules?.length > 0 && choose('rule-log-of', t('ruleLogOf'), held.ruleLogOf ?? '', [['', t('ruleLogAll')], ...held.rules.map(rule => [rule.id, rule.name])], rule => {
       held.ruleLogOf = rule || null;
@@ -455,7 +459,7 @@ function drawActivity(main) {
       readRules().then(() => document.getElementById('rule-log-problems')?.focus());
     } }), el('span', { text: t('ruleLogProblems') })),
     log.length > 0 && el('ul', { class: 'rule-log' }, log.map(run => el('li', { tabindex: '-1', 'data-outcome': run.outcome, 'data-severity': run.severity },
-      el('span', { class: 'rule-severity', text: t(severities[run.severity] ?? 'ruleSeverityInfo') }), el('p', { dir: 'auto', text: runSaid(run) }), el('time', { datetime: run.at, text: when(run.at) })))),
+      severities[run.severity] ? el('span', { class: 'rule-severity', text: t(severities[run.severity]) }) : null, el('p', { dir: 'auto', text: runSaid(run) }), el('time', { datetime: run.at, text: when(run.at) })))),
     end));
 }
 
