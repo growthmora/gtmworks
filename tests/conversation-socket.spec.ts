@@ -402,7 +402,15 @@ test('a sidebar read that lands after the Cancel leaves the rate limit\'s line a
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  const gate=()=>{ let open=()=>{}; const passed=new Promise<void>(resolve=>{ open=resolve; }); return {open,passed}; };
  const waits=gate(),read=gate(),ended=gate();
- await page.route('**/api/sidebar?**',async route=>{ await waits.passed; const answer=await route.fetch(); read.open(); await ended.passed; await route.fulfill({response:answer}); });
+ // The answer kept is the first that names this Conversation's Turn. The sidebar draws only its newest read, so each read asked
+ // until this one is drawn gets it.
+ let late:Awaited<ReturnType<Page['request']['get']>>|null=null;
+ await page.route('**/api/sidebar?**',async route=>{
+  await waits.passed; const answer=late??await route.fetch();
+  if(!late&&(await answer.json() as {chats:{id:string,turn?:string}[]}).chats.find(chat=>chat.id===conversation)?.turn) { late=answer; read.open(); }
+  if(late) await ended.passed;
+  await route.fulfill({response:late??answer});
+ });
  await send(page,'LIMIT 600\nREPLY never retried');
  const retry=page.locator('[data-outcome="retry-at"]');
  await expect(retry).toBeVisible({timeout:20000});
@@ -410,8 +418,11 @@ test('a sidebar read that lands after the Cancel leaves the rate limit\'s line a
  await retry.getByRole('button',{name:'Cancel'}).click();
  const again=page.locator('[data-outcome="rate-limit"]').getByRole('button',{name:'Try again'});
  await expect(again).toBeVisible();
- const looked=page.waitForResponse(answer=>answer.url().includes('/api/conversation-live?'));
- ended.open(); await (await looked).finished();
+ // Settled once that answer is drawn; the read after it, 5 seconds later, names no Turn, and by then the page has looked.
+ const sidebar=page.locator('.sidebar section[aria-busy]').first();
+ await expect(sidebar).toHaveAttribute('aria-busy','true');
+ ended.open(); await expect(sidebar).toHaveAttribute('aria-busy','false'); late=null;
+ await page.waitForResponse(answer=>answer.url().includes('/api/sidebar?'));
  await expect(again).toBeVisible();
  await expect(retry).toHaveCount(0);
  await page.unrouteAll({behavior:'ignoreErrors'});
