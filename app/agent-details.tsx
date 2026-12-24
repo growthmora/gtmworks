@@ -18,7 +18,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import { panelCookies } from '@/lib/panel-cookies';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
-import { useMadeBeside } from '@/app/made-area';
+import { useMadeBeside } from '@/app/artifact-area';
 import { AfterChat, useGateAfterChat, type ChatRead, type Gate } from '@/app/details-after';
 
 export type DetailsAgent={id:string,connection_id:string,name:string,main:boolean,made?:Made|null};

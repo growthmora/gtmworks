@@ -6,7 +6,7 @@ import type { PreviewKind } from '@/app/reply-cards';
 
 // What an Agent made, opened large (#4562): a page, a drawing, a diagram or code its reply holds, or a file it handed over.
 // It opens beside the chat, in the place of the Agent's details, and over the whole screen where the chat is narrow
-// (app/made-pane.tsx). Nothing opens by itself, and the pane's code and content are fetched when it is opened, never as the
+// (app/artifact-pane.tsx). Nothing opens by itself, and the pane's code and content are fetched when it is opened, never as the
 // chat is.
 
 export type MadeCard=Extract<Card,{kind:'artifact'|'diagram'}>;
@@ -16,7 +16,7 @@ type Open=(what:Made,from:HTMLElement)=>void;
 const Place=createContext<Open>(()=>{});
 export const useOpenMade=()=>useContext(Place);
 
-const MadePane=lazy(()=>import('@/app/made-pane'));
+const MadePane=lazy(()=>import('@/app/artifact-pane'));
 
 /** The replies of one chat, whose made things open here. `texts`: every reply's words, in order, whose artifacts are the
  * versions. `files`: every file of the chat as it was handed over or changed, so that an open one is read again. */

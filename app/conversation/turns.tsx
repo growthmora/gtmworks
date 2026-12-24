@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
 import { knowledgeParts } from '@/lib/company-knowledge.mjs';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
-import { MadeArea } from '@/app/made-area';
+import { MadeArea } from '@/app/artifact-area';
 import { useConversationText } from '@/app/conversation/text';
 import { partUrl } from '@/app/settings-part-read';
 import { readAloudable, isAsked, type ConversationMessage, type MessageReaction, type Thought } from '@/lib/conversations';

@@ -8,7 +8,7 @@ import type { MessageFile, RunSteps } from '@/lib/conversations';
 import type { RoutineRunSummary } from '@/lib/engine.mjs';
 import { RunHistoryList } from '@/app/routine-runs';
 import { AgentBubble } from '@/app/agent-reply';
-import { MadeArea } from '@/app/made-area';
+import { MadeArea } from '@/app/artifact-area';
 import { ReplyFiles } from '@/app/reply-files';
 
 // One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the

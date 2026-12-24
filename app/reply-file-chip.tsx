@@ -7,7 +7,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { named } from '@/lib/bidi';
 import { fileSize } from '@/lib/agent-details.mjs';
 import { previewKind } from '@/lib/reply-embeds.mjs';
-import { useOpenMade } from '@/app/made-area';
+import { useOpenMade } from '@/app/artifact-area';
 import type { MessageFile } from '@/lib/conversations';
 
 // The chip of one file an Agent handed over: its name and size, and why when it cannot be opened (Omar, 2026-12-23). Its
@@ -39,7 +39,7 @@ function useFacts(src:string,asked:boolean) {
 
 export function ReplyFileChip({file,src}:{file:MessageFile,src:string}) {
  const {t}=useI18n(); const {c}=useConversationText(); const openMade=useOpenMade();
- // Words, a table or a drawing are read here too (app/made-pane.tsx); a page has its own card with Open (FilePreview).
+ // Words, a table or a drawing are read here too (app/artifact-pane.tsx); a page has its own card with Open (FilePreview).
  const kind=previewKind(file.name); const viewed=kind&&kind!=='page'?kind:null;
  const {at,facts}=useFacts(src,!!file.key&&file.state!=='notNow');
  const state=file.state==='notNow'?'notNow' as const:facts.state;

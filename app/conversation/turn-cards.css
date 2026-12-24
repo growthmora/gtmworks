@@ -138,7 +138,7 @@
   .gw .copy::before { content: ""; position: absolute; inset: -10px 0; }
   .gw .bubble--md { width: auto; padding: 12px 14px; }
 }
-/* What the Agent made, large (app/made-pane.tsx, #4562): beside the chat in the details' place, or over the screen. */
+/* What the Agent made, large (app/artifact-pane.tsx, #4562): beside the chat in the details' place, or over the screen. */
 .gw .convo:has(> .made) { grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr); }
 .gw .made { display: grid; outline: none; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--gw-bg-chrome); border-inline-start: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-size: var(--gw-fs-sm); }
 .gw .made--over:not([open]) { display: none; }

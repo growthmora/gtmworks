@@ -6,7 +6,7 @@ import { useSiteConsent } from '@/lib/embed-consent';
 import { artifactKey, pageDocument, svgAddress, videoDocument, type Card } from '@/lib/reply-embeds.mjs';
 import { MdBlock, MarkdownBlocks } from '@/app/reply-markdown';
 import { parseReply } from '@/lib/reply-markdown.mjs';
-import { useOpenMade } from '@/app/made-area';
+import { useOpenMade } from '@/app/artifact-area';
 import type { MessageFile } from '@/lib/conversations';
 
 // The cards a reply leaves under its words (#1489, spec #1460 B15, B17 and G19; design-reference-conversation/
@@ -52,7 +52,7 @@ const artifactIcons={page:'page',svg:'image',code:'code'} as const;
 const artifactKinds={page:'artifactPage',svg:'artifactSvg',code:'replyBlockCode'} as const;
 // An artifact: "Generating… N lines" while its block is written, never a guessed share; "Not finished" when its run
 // stopped first; finished, its name and lines, its version in the Conversation, and Open, which draws it large beside the
-// chat, or over it on a phone (app/made-pane.tsx, #4562).
+// chat, or over it on a phone (app/artifact-pane.tsx, #4562).
 function ArtifactCard({card,version,writing,c}:{card:Extract<Card,{kind:'artifact'}>,version:number,writing:boolean,c:Text}) {
  const openMade=useOpenMade();
  const generating=card.open&&writing;

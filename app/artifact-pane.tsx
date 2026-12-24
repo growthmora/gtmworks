@@ -8,7 +8,7 @@ import type { MessageFile } from '@/lib/conversations';
 import { csvTable } from '@/lib/file-preview.mjs';
 import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.mjs';
 import { parseReply } from '@/lib/reply-markdown.mjs';
-import { setMadeBeside, type Made } from '@/app/made-area';
+import { setMadeBeside, type Made } from '@/app/artifact-area';
 import { AgentPage, SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
 import { MarkdownBlocks, replyDirection } from '@/app/reply-markdown';
 
