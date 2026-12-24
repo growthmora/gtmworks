@@ -59,7 +59,10 @@ boundary, in the store's own write transaction
 (`SessionDB._execute_write`, as `set_message_reaction` writes a reaction into the same column). The Engine may have
 written the session's rows again since the send, each message on a new row with the same `message_uid`
 (`session-read.md`): the plugin reads the message's row by its uid first, and passes over the Engine's own `user` notes
-(#4477). `lib/stopped-turn.ts`
+(#4477). A session compacted in the middle of the Turn has the message on its own new row, or restated behind the summary on a
+row that names the message's uid in `absorbed_message_uids`; the plugin finds either, and passes over a summary that carries
+no one's words (`_compressed_summary`). Both shapes were written with the pinned Engine's own
+`_reappend_inflight_user_task` and `SessionDB.archive_and_compact` and marked (#4650). `lib/stopped-turn.ts`
 then reads a marked boundary as a stop, and a bare one as a Turn that did not finish, with Try again. A read of the
 Conversation's session waits, at most 3 s, for a mark still on its way (`lib/engine/turns/read.mjs` `stopMarked`), so the
 read that follows the Turn's end draws it stopped. A mark the plugin could not write leaves the bare row, drawn as did
@@ -67,7 +70,7 @@ not finish: the honest reading when gtmworks cannot prove the stop, never a gues
 
 What it leans on, checked again at each Engine pin bump: `hermes_cli.profiles.list_profiles`,
 `hermes_state_registry.acquire`/`release`, `SessionDB._execute_write`, the `messages` columns `session_id`, `role`,
-`active`, `display_kind` and `display_metadata`, and the order `_close_durable_failed_turn` then `message.complete`.
+`active`, `display_kind`, `display_metadata`, `content`, `message_uid`, `absorbed_message_uids` and `_compressed_summary`, and the order `_close_durable_failed_turn` then `message.complete`.
 A Stop whose Turn ends while gtmworks is not following it (its socket dropped and the end never read) leaves the bare
 row, drawn as did not finish.
 

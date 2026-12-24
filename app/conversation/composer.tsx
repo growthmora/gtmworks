@@ -285,11 +285,12 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
    acts={{...(talking?{}:{edit}),sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} escStops={!record?.asking} history={history} anyFile agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
-   editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:(words:string)=>steer.steer!(words)}:undefined} slash={slash} references={references} linkChats={conversation.id} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
+   editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:(words:string)=>steer.steer!(words)}:undefined} slash={slash} references={references} linkChats={conversation.id} send={async(message,sendKey,files,_after,links,chats,chatsOwn=false):Promise<Sent>=>{
    const typed=message.trim();
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
-   // another tab sent meanwhile is queued again as these words.
-   if(editing) {
+   // another tab sent meanwhile is queued again as these words. What the chat says by itself (an App that finished
+   // connecting) is a message of its own, never the edit's words nor an answer to the Turn's question (#4650).
+   if(editing&&!chatsOwn) {
     // A queued message is words alone: a file, a link or a linked Conversation added while editing is not dropped
     // quietly, Save is refused with the line.
     if(files.length||links.length||chats.length) return 'queueSaveFiles';
@@ -299,7 +300,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    }
    // While the Turn waits on its question, the box's words answer it (#138): Send keeps its name, never queued. A typed
    // session command is never the answer to a question (#1509): it does what its button does.
-   if(steer?.answer&&!files.length&&!links.length&&!chats.length&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
+   if(steer?.answer&&!chatsOwn&&!files.length&&!links.length&&!chats.length&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
    // One with files or links, and a command, goes to the Engine as before. It waits under the box's send key (#3696): the
    // same message sent again after its answer was lost keeps its first key, so its hand-off replays the Turn it started.

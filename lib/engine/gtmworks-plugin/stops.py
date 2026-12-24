@@ -14,13 +14,18 @@ read after. A boundary nobody asked to mark stays bare and reads as a Turn that 
 The mark goes only on the stopped Turn's own closing row: the last row before the next person's message after the row of
 the message that Turn answered (`after`, the Engine's row id gtmworks was told at its send), else the session's newest
 row; and only when that row is a bare failed-turn boundary. The Engine may have written the session's rows again since the
-send (#4477): the message is then found on the row that holds it now, by its own `message_uid`. A note the Engine writes for
-the Agent as a `user` row (a model or a personality switched, a cut Turn run again) is no person's message. A reply, a failure that names its error, a boundary already
+send (#4477): the message is then found on the row that holds it now, by its own `message_uid`, or by the uids a row absorbed
+(`absorbed_message_uids`): a session compacted in the middle of the Turn may restate the message behind its summary (#4650,
+agent/context_compressor.py `_reappend_inflight_user_task`). A message on no row any more has no Turn left to mark. A note the
+Engine writes for the Agent as a `user` row (a model or a personality switched, a cut Turn run again) is no person's message,
+nor is a compaction's summary that carries no one's words. A summary in front of or behind a person's words, one that restates
+another message, and a `hidden` prompt, which begins a Turn of its own, all end the Turn. A reply, a failure that names its error, a boundary already
 marked, or a later Turn's boundary are left as they are, so a late or repeated ask changes nothing. The write is the Engine's own store's (`SessionDB._execute_write`, the transaction its
 reactions are written in, hermes_state_messages.py `set_message_reaction`); what it leans on is listed in
 docs/engine-probes/stopped-turn.md."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import pathlib
 import re
@@ -30,15 +35,25 @@ import re
 AGENT = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 MARK = json.dumps({"interrupted": True})
-AFTER = ("SELECT id, role, display_kind, display_metadata FROM messages WHERE session_id = ? AND active = 1 AND id > ? "
-         "ORDER BY id")
-
-
-# The row that holds the message of row `?` now, when the Engine wrote it again on another.
-NOW = ("SELECT held.id FROM messages AS told JOIN messages AS held ON held.session_id = ? AND held.message_uid = told.message_uid "
-       "AND held.active = 1 WHERE told.id = ? AND told.message_uid IS NOT NULL ORDER BY held.id DESC LIMIT 1")
+AFTER = ("SELECT id, role, display_kind, display_metadata, _compressed_summary, content FROM messages "
+         "WHERE session_id = ? AND active = 1 AND id > ? ORDER BY id")
+UID = "SELECT message_uid FROM messages WHERE id = ?"
+# The row that holds the message of this uid now, its own or one that absorbed it.
+NOW = ("SELECT id FROM messages WHERE session_id = :session AND active = 1 AND (message_uid = :uid OR CASE WHEN "
+       "json_valid(absorbed_message_uids) THEN EXISTS (SELECT 1 FROM json_each(absorbed_message_uids) WHERE value = :uid) END) "
+       "ORDER BY id DESC LIMIT 1")
 # The Engine's own `user` rows no person wrote: the same kinds as gtmworks's lib/engine-notes.mjs.
 NOTES = ("model_switch", "personality_switch", "auto_continue")
+# What the Engine opens a row with that holds someone's words before the summary (agent/context_compressor.py
+# `_MERGED_PRIOR_CONTEXT_HEADER`), and how its store writes a message made of parts (`_encode_content`).
+PRIOR = "[PRIOR CONTEXT"
+PARTS = "\x00json:"
+# The line that closes the summary, said once in session_reads.py, loaded as names.py loads its neighbour: the dashboard loads
+# this file on its own, outside the plugin's package.
+_spec = importlib.util.spec_from_file_location("gtmworks_plugin_stops_reads", pathlib.Path(__file__).with_name("session_reads.py"))
+_reads = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_reads)
+SUMMARY_END = _reads.SUMMARY_END
 
 
 def _engine():
@@ -60,16 +75,33 @@ def _bare(metadata) -> bool:
     return read in (None, {}, "")
 
 
+def _summary_alone(content) -> bool:
+    """Whether a compaction's summary carries no one's words: none it folded before it, none after its closing line."""
+    text = str(content or "")
+    if text.startswith(PARTS):
+        try:
+            text = _reads._text(json.loads(text[len(PARTS):]))
+        except ValueError:
+            return False
+    _, closed, rest = text.rpartition(SUMMARY_END)
+    return not text.lstrip().startswith(PRIOR) and not (closed and rest.strip())
+
+
 def _closing(conn, session_id, after):
     """The stopped Turn's closing row: the last row before the next person's message after `after` (none when the Turn
-    wrote nothing after it, or no row is named)."""
+    wrote nothing after it, no row is named, or the message is on no row now)."""
     if after is None:
         return None
-    now = conn.execute(NOW, (session_id, after)).fetchone()
+    uid = conn.execute(UID, (after,)).fetchone()
+    if uid is not None and uid[0] is not None:
+        now = conn.execute(NOW, {"session": session_id, "uid": uid[0]}).fetchone()
+        if now is None:
+            return None
+        after = now[0]
     last = None
-    for row in conn.execute(AFTER, (session_id, after if now is None else now[0])):
+    for row in conn.execute(AFTER, (session_id, after)):
         if row[1] == "user":
-            if row[2] in NOTES:
+            if row[2] in NOTES or row[4] and _summary_alone(row[5]):
                 continue
             break
         last = row

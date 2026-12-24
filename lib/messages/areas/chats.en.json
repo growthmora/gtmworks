@@ -4,7 +4,7 @@
   "conversationNew": "New",
   "conversationMessage": "Message",
   "conversationSend": "Send",
-  "conversationPrivate": "Just you and {0}",
+  "conversationPrivate": "A private chat with {0}",
   "conversationNoAgent": "No agent yet. An Administrator can attach one on the Agents page.",
   "conversationMessages": "Messages",
   "conversationReplyFailed": "The agent didn’t finish this reply. Send the message again.",
