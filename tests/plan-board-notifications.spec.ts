@@ -198,6 +198,17 @@ test('through the gate, each notification reaches the people it is about and no 
   expect((await call(observer.request,'PUT',`notifications/${mention.id}`,{read:true})).status).toBe(404);
   expect((await call(owner.request,'GET','notifications')).body.notifications.map((one:{kind:string})=>one.kind)).toEqual(['boardVisibility']);
   expect((await call(member.request,'PUT',`notifications/${mention.id}`,{read:'yes'})).status).toBe(400);
+  // How many are unread on each card and in all, and a board's own marked together, however far past the newest fifty they are.
+  const queued=async()=>(await call(member.request,'GET','notifications?cards=1')).body as {unread:number,cards:Record<string,number>};
+  const counted=await queued();
+  await query(`insert into plan_board.notifications(company_id,person_id,board_id,card_id,actor_id,kind) select n.company_id,n.person_id,n.board_id,case when g>60 then n.card_id end,n.actor_id,case when g>60 then n.kind else 'boardReopened' end from plan_board.notifications n,generate_series(1,62) g where n.id=${mention.id}`);
+  expect(await queued()).toMatchObject({unread:counted.unread+62,cards:{...counted.cards,[card]:counted.cards[card]+2}});
+  const {marked}=(await call(member.request,'POST',`boards/${board}/notifications/read`,{})).body;
+  expect(marked.length).toBeGreaterThanOrEqual(60);
+  expect((await queued()).cards).toEqual({...counted.cards,[card]:counted.cards[card]+2});
+  // As it was before them.
+  await call(member.request,'POST','notifications/unread',{ids:marked});
+  await query(`delete from plan_board.notifications where id>${mine.notifications[0].id} and person_id='${people.manager}'`);
   // A card's all read, then all of them; a Viewer marks their own.
   const ofCard=mine.notifications.filter((one:{card:{id:string}|null})=>one.card?.id===card).length;
   expect((await call(member.request,'POST','notifications/read',{card})).body).toEqual(expect.objectContaining({unread:mine.unread-ofCard}));
