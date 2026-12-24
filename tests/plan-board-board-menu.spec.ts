@@ -95,13 +95,13 @@ test('through the gate, each board setting changes what every role may do, and a
   expect((await call(member.request,'PATCH',`boards/${board}`,{name:'  Content   plan '})).body).toEqual({id:board,name:'Content plan'});
   expect((await call(member.request,'PATCH',`boards/${board}`,{description:'The plan for December.\n'})).body).toEqual({id:board,description:'The plan for December.'});
 
-  // Who may comment, for each role: its Admin, Member, Observer, Company Viewer (an Observer), a Member of the Company
-  // not on it, and a Company Administrator not on it.
+  // Who may comment, for each role: its Admin, Member, Observer, Company Viewer (who only reads, whatever the setting), a
+  // Member of the Company not on it, and a Company Administrator not on it.
   const roles=[admin,member,observer,viewer,outsider,owner];
   const comments=async()=>Promise.all(roles.map(async who=>(await call(who.request,'GET',`boards/${board}`)).body.you.mayComment));
   expect(await comments()).toEqual([true,true,false,false,false,true]);
-  for(const [commenting,may] of [['disabled',[false,false,false,false,false,false]],['observers',[true,true,true,true,false,true]],
-   ['company',[true,true,true,true,true,true]],['public',[true,true,true,true,true,true]],['members',[true,true,false,false,false,true]]] as const) {
+  for(const [commenting,may] of [['disabled',[false,false,false,false,false,false]],['observers',[true,true,true,false,false,true]],
+   ['company',[true,true,true,false,true,true]],['public',[true,true,true,false,true,true]],['members',[true,true,false,false,false,true]]] as const) {
    expect((await call(admin.request,'PATCH',`boards/${board}`,{commenting})).status).toBe(200);
    expect(await comments(),commenting).toEqual(may);
   }
