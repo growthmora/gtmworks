@@ -94,6 +94,10 @@ export const steps={
  'sessions are read by their ids, as the list gives them':{routes:['POST /sessions-named'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const said=await sessions.named([session,'no-such-session']); const list=await sessions.newest({limit:50}); return said.state==='found'?{...said,listed:list.sessions?.find((/** @type {any} */ one)=>one.id===session)}:said; },
   works:said=>said.state==='found'&&said.sessions.length===1&&JSON.stringify(said.sessions[0])===JSON.stringify(said.listed)},
+ // With a plugin that lacks it the Engine's own search answers its 100 best hits, those of the sessions named kept.
+ 'the words of the sessions named are found, and of no other':{routes:['POST /session-search'],
+  does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return {own:await sessions.search('repl',[session]),other:await sessions.search('repl',['no-such-session'])}; },
+  works:({own,other})=>own.state==='found'&&own.hits[0]?.role==='assistant'&&/the reply/.test(own.hits[0].snippet)&&other.state==='found'&&!other.hits.length},
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},
