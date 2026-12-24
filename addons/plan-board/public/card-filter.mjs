@@ -1,4 +1,4 @@
-import { folded } from './folded.mjs';
+import { holds } from './folded.mjs';
 
 // The board's filter (#1390, spec #1365 story 75): which of a board's Plan cards are shown while it is on. Its choices
 // are a keyword; members (no members, the person's own cards, each member); complete or not; due dates (no dates,
@@ -78,9 +78,7 @@ export function shownBy(card,filter,{me=null,now=Date.now(),labelName=()=>'',per
  if(!filterOn(filter)) return true;
  const members=card.members??[], labels=card.labels??[];
  if(filter.keyword) {
-  const words=[card.name,card.description,...labels.map(labelName),...members.map(personName)].map(folded);
-  const keyword=folded(filter.keyword);
-  if(!words.some(word=>word.includes(keyword))) return false;
+  if(!holds([card.name,card.description,...labels.map(labelName),...members.map(personName)].join('\n'),filter.keyword)) return false;
  }
  const due=card.due?Date.parse(card.due):null, touched=card.touched?Date.parse(card.touched):null;
  const inMonth=new Date(now); inMonth.setMonth(inMonth.getMonth()+1);
