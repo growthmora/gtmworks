@@ -38,7 +38,7 @@ async function open(first: ConversationMessage[]) {
   screen, rose: () => { note(); return [...rose]; },
   // Lines sent together come in one chunk, as a busy server sends a Turn's end with the next Turn's first lines.
   live: (...sent: unknown[]) => stream.enqueue(new TextEncoder().encode(sent.map(line => `${JSON.stringify(line)}\n`).join(''))),
-  holds: (next: ConversationMessage[], open = false) => { messages = next; writing = open; },
+  holds: (next: ConversationMessage[], stillWriting = false) => { messages = next; writing = stillWriting; },
   liveTurn: () => screen.container.querySelector('li[data-live]'),
  };
 }
@@ -72,4 +72,15 @@ test('a reply no live words stood for rises in as it lands', async () => {
  chat.live({ end: 'ended', run: 'a' });
  await expect.element(chat.screen.getByText('Here is the plan')).toBeVisible();
  expect(chat.rose()).toEqual(['Here is the plan']);
+});
+
+test('a Routine\'s result stored just after a reply read word by word rises in, and the reply stays still', async () => {
+ const asked = [person(1, 'Plan the launch')];
+ const chat = await open(asked);
+ chat.live({ run: 'a', steps: [], now: null }, { delta: 'Here is the plan' });
+ await expect.poll(() => chat.liveTurn()?.textContent).toContain('Here is the plan');
+ chat.holds([...asked, agent(2, 'Here is the plan'), { ...agent(3, 'Two new leads today'), kind: 'routine' }]);
+ chat.live({ end: 'ended', run: 'a' });
+ await expect.element(chat.screen.getByText('Two new leads today')).toBeVisible();
+ expect(chat.rose()).toEqual(['Two new leads today']);
 });

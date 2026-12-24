@@ -126,7 +126,8 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  const newest=messages.findLast(message=>message.author==='agent'&&!isAsked(message))?.id??null;
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
  const steps=engineLive.view;
- const landing=useLanding({working,live:steps,reply:engineLive.reply,newest});
+ // The reply that lands is the Turn's own: a Routine's result or another Agent's exchange stored after it (`kind`) is none.
+ const landing=useLanding({working,live:steps,reply:engineLive.reply,newest:messages.findLast(message=>message.author==='agent'&&!message.kind)?.id??null});
  // Read replies aloud (#1482): the newest reply that can be read, read as it lands while the person's switch is on.
  const readable=messages.findLast(readAloudable);
  // The newest reply whose turn has ended: the Agent is done, or a later turn has started (a message that waited its turn).
