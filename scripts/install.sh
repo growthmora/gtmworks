@@ -3574,6 +3574,15 @@ elif [ "$operation" = engines ]; then
 elif [ "$operation" != install ]; then
   echo 'Usage: sh scripts/install.sh [update [ref] | backup [directory] | restore <archive> | company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>] | company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | company link <Company> | company password-link <Company> --email <email> | company list | install-owner --email <email> | engines]' >&2; exit 1
 fi
+# The services' and the Engines' health checks ask often only while a container starts (`start_interval`, #4071), which
+# Docker has from Engine 25 (its API 1.44); Compose makes no container with it on an older one. Said here, before anything
+# is pulled or replaced, so an update leaves the release that serves running. One Docker does not answer goes on.
+docker_api=$(docker version --format '{{.Server.APIVersion}}' 2> /dev/null) || docker_api=
+case "$docker_api" in
+  1.[0-9]|1.[0-3][0-9]|1.4[0-3])
+    echo "gtmworks needs Docker Engine 25 or newer; this machine has $(docker version --format '{{.Server.Version}}' 2> /dev/null || echo 'an older one'). Update Docker (https://docs.docker.com/engine/install/), then run this again. No migration ran: a release that serves here still serves." >&2
+    exit 1;;
+esac
 # A plain install run on an install the previous release made (its `hermes` container, previous_release_engine) would
 # move it to this release as an update does, so it is refused the same way, before anything is pulled, migrated or
 # replaced.
