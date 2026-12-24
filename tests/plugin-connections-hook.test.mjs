@@ -208,6 +208,33 @@ print(json.dumps(out))
  assert.deepEqual([quiet,begun],[90,600]);
 });
 
+test('a press as gtmworks makes it, whose files are links to a sign-in not there yet, is seen to have begun and connects the App in the same Turn (#4927)', () => {
+ const out=python(String.raw`
+held = read(config)
+held['mcp_servers']['canva'] = {'url': 'https://mcp.canva.com/mcp', 'auth': 'oauth', 'enabled': True}
+write(config, held)
+out = []
+shared = home.parent / 'shared'
+shared.mkdir()
+# The second card is for an App whose links an earlier press left, with nobody signed in.
+for call in ('c1', 'c2'):
+    approved.clear()
+    (shared / 'canva.json').unlink(missing_ok=True)
+    ask({'action': 'enable', 'connectors': [{'name': 'canva', 'mcp': True}]}, call=call)
+    card = cards['key-s'] = Card(call, ['canva'])
+    until(lambda: card.deadline_at < time.time() + 100)
+    # As the press's join gives an Agent the shared sign-in, whether or not its files are there.
+    module.app_sign_ins._link(home, 'canva', shared / 'canva')
+    until(lambda: card.deadline_at > time.time() + 500)
+    (shared / 'canva.json').write_text(json.dumps({'access_token': 'x'}))
+    until(lambda: card.settled)
+    out.append(list(approved))
+    module._post_tool_call(tool_name='manage_connections', session_id='s', tool_call_id=call)
+print(json.dumps(out))
+`);
+ assert.deepEqual(out,[[{name:'canva',status:'approved'}],[{name:'canva',status:'approved'}]]);
+});
+
 test('the card\'s answer tells the Agent to carry on, that the person chose Not now, or what still waits; any other tool\'s answer is left alone', () => {
  const settled=(state,note,by='deadline')=>JSON.stringify({status:'settled',settled_by:by,targets:[{name:'canva',state}],note});
  const [done,open,left,other,text]=python(String.raw`
