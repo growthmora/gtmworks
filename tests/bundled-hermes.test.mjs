@@ -143,7 +143,7 @@ test('an Engine publishes no host port, joins its install network and its work n
   // What Hermes v1 would do unasked: propose Routines, download plugins, move a plugin on.
   // ADR 0046: the management process runs the private Conversations.
   dashboard:{sessions:'legacy'},
-  cron:{proactive:false},security:{allow_lazy_installs:false},
+  cron:{proactive:false},goals:{max_turns:20},security:{allow_lazy_installs:false},
   // ADR 0082: no chat is told it is a terminal; the words are the plugin's (tests/plugin-surface.test.mjs).
   platform_hints:managed.platform_hints,
   platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},

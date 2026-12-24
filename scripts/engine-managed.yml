@@ -109,6 +109,9 @@ dashboard:
 # makes a Routine when a person asks.
 cron:
   proactive: false
+# A goal (`/goal`, whoever writes in a Conversation) goes on for twenty Turns by itself, as before Hermes v1.1 made it 250.
+goals:
+  max_turns: 20
 # Hermes puts nothing in an Engine by itself. Since v1 it downloads the plugins its catalogue marks as everyone's into each
 # profile and switches them on, at an Engine's start and as an Agent is made (the first is its phone app's connector). An
 # Agent's plugins are the ones an Administrator put on it (ADR 0087). The image brings every package gtmworks's screens need.

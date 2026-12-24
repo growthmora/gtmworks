@@ -12,5 +12,6 @@
   "heldPlaces": "gtmworks tells every Agent what its chats can show.",
   "heldUnasked": "Hermes adds or changes nothing by itself for any Agent.",
   "heldQuestion": "A question an Agent asks waits an hour for its person.",
-  "heldChats": "Every Agent’s private Conversations run in one place, set for the whole install."
+  "heldChats": "Every Agent’s private Conversations run in one place, set for the whole install.",
+  "heldGoals": "A goal goes on for at most 20 Turns by itself."
 }
