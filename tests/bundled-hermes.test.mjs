@@ -287,6 +287,14 @@ test('every container checks every 5 s while starting and every 30 s once health
  }
 });
 
+// Docker keeps a container's log whole unless it is told otherwise, and the gateway's alone grew by 90 MB a day with nobody
+// signed in: an install left alone filled its own disk within the year.
+test('every container that keeps running has a log of a fixed size', () => {
+ for(const [name,service] of Object.entries({...compose.services,...template.services})) {
+  if(service.restart!=='no') assert.deepEqual(service.logging,{driver:'json-file',options:{'max-size':'20m','max-file':'5'}},name);
+ }
+});
+
 test('no container of the install mounts the Docker socket', () => {
  const mounted=service=>(service.volumes||[]).some(volume=>String(volume).includes('docker.sock'));
  for(const [name,service] of Object.entries({...compose.services,...template.services})) {
