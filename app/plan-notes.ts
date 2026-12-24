@@ -1,6 +1,7 @@
 'use client';
-import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useState } from 'react';
+import { readOrder } from '@/lib/read-order';
+import { yearSaid } from '@/lib/work-date.mjs';
 
 // The person's own Plan board notifications (#3706), read and marked through the Plan board Add-on's routes behind this
 // Company's gate (addons/plan-board/routes/notifications.mjs), which answer only the signed-in person's. The top bar's bell
@@ -78,7 +79,6 @@ export function usePlanNotes(slug:string,filter:string,unreadOnly:boolean,on=tru
  return {held:notes,reread,next};
 }
 
-const short=new Intl.DateTimeFormat('en',{month:'short',day:'numeric'});
 /** When a notification came, as the bell says it: minutes or hours today, Yesterday, else its date. */
 export function noteWhen(at:string,t:(name:string,...values:string[])=>string):string {
  const then=new Date(at), now=new Date(), minutes=Math.max(0,Math.round((now.getTime()-then.getTime())/60000));
@@ -87,7 +87,7 @@ export function noteWhen(at:string,t:(name:string,...values:string[])=>string):s
  if(then.toDateString()===now.toDateString()) return t('bellHours',String(Math.floor(minutes/60)));
  const yesterday=new Date(now); yesterday.setDate(now.getDate()-1);
  if(then.toDateString()===yesterday.toDateString()) return t('bellYesterday');
- return short.format(then);
+ return then.toLocaleDateString('en',{month:'short',day:'numeric',...yearSaid(then)});
 }
 
 // Where a note opens on the Plan board: its card, or its board when it is about the board (#3706).

@@ -29,7 +29,7 @@ const dayText = (day, options) => new Intl.DateTimeFormat(locale, { timeZone: 'U
 /** A column's heading, as its scale reads it. */
 function headingOf(scale, column) {
   if (scale === 'day') return dayText(column.from, { weekday: 'short', day: 'numeric' });
-  if (scale === 'week') return dayText(column.from, { day: 'numeric', month: 'short' });
+  if (scale === 'week') return dayText(column.from, { day: 'numeric', month: 'short', ...new Date(column.from * 86400000).getUTCFullYear() !== new Date().getFullYear() && { year: 'numeric' } });
   if (scale === 'month') return dayText(column.from, { month: 'short', year: 'numeric' });
   if (scale === 'quarter') { const at = new Date(column.from * 86400000); return t('timelineQuarter', String(Math.floor(at.getUTCMonth() / 3) + 1), dayText(column.from, { year: 'numeric' })); }
   return dayText(column.from, { year: 'numeric' });

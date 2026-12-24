@@ -1,0 +1,8 @@
+{
+ "issue": 4878,
+ "date": "2026-12-24",
+ "en": {
+  "title": "A due date on the Plan board's Table stays on one line",
+  "body": "In the workspace's Table a due date, alone, with its start date or with its year, stays on one line inside its coloured box, and so does each due date in Your cards; a long card name wraps in its own column instead."
+ }
+}

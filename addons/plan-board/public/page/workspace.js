@@ -40,7 +40,7 @@ function localTime(time) {
   const at = new Date(time.getAttribute('datetime') ?? '');
   if (Number.isNaN(at.getTime())) return;
   time.textContent = time.getAttribute('data-local') === 'date'
-    ? at.toLocaleDateString(language, { day: 'numeric', month: 'short' })
+    ? at.toLocaleDateString(language, { day: 'numeric', month: 'short', ...at.getFullYear() !== new Date().getFullYear() && { year: 'numeric' } })
     : at.toLocaleString(language, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 document.querySelectorAll('time[data-local]').forEach(localTime);

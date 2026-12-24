@@ -54,6 +54,7 @@ class Context:
         sections[id] = render
     def register_hook(self, name, hook, **kwargs):
         hooks.setdefault(name, []).append(hook)
+    def register_middleware(self, *a, **k): pass
     def register_tool(self, *args, **kwargs):
         pass
     def register_platform_handler(self, *args, **kwargs):
