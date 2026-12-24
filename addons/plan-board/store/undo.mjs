@@ -26,29 +26,40 @@ import { dateKinds, repeatable, undoable } from '../public/page/undo-kinds.js';
 /** @typedef {{id:number,kind:string,stamp:string,list:string|null,card:string|null,before:any,after:any,undo:'undo'|'redo'|null,reverses:number|null}} Row */
 /** @typedef {{key:number,undo:'undo'|'redo'|null,entries:Row[]}} Act */
 
-/** How many of the person's newest acts are read, and how many tried before there is nothing to undo, redo or repeat. */
-const largestRead=500, largestTries=20;
+/** How many entries of the person's acts are read at a time, and how many acts tried before there is nothing to undo or redo. */
+const entriesPage=500, largestTries=20;
+
+/**
+ * The acts of a person's entries, newest first, each whole: the entries are read a page at a time (`page(before)`, those of
+ * smaller ids) as long as the caller goes on, and an act that a page's end cuts waits for the rest of it. An act on every card
+ * of a long list is one act of more entries than a page.
+ * @param {(before:number|null)=>Promise<Row[]>} page @returns {AsyncGenerator<Act>}
+ */
+export async function* wholeActs(page) {
+ /** @type {Act|null} */
+ let act=null;
+ for(let before=/** @type {number|null} */(null);;) {
+  const rows=await page(before);
+  for(const row of rows) {
+   if(act&&act.entries[0].stamp===row.stamp) { act.entries.push(row); continue; }
+   if(act) yield finished(act);
+   act={key:row.id,undo:row.undo,entries:[row]};
+  }
+  const last=rows.at(-1);
+  if(!last) break;
+  before=last.id;
+ }
+ if(act) yield finished(act);
+}
+/** An act with its entries in the order they were written, known by its first. @param {Act} act @returns {Act} */
+const finished=act=>{ act.entries.reverse(); return {...act,key:act.entries[0].id}; };
 
 /**
  * The person's own acts on the board since the page opened, newest first: what a rule they made did as them, or an Agent for
  * them (its entry names it), is not their last act, which Z would take back on a card they never touched (#4179). @param {Connection} db @param {Asker} by @param {string} board @param {number} since */
-async function actsOf(db,by,board,since) {
- /** @type {Row[]} */
- const rows=await db.query(`select a.id,a.kind,a.at::text as stamp,a.list_id as list,a.card_id as card,a.before,a.after,a.undo,a.reverses
-  from plan_board.activity a where a.board_id=$1 and a.person_id=$2 and a.rule_id is null and a.agent_id is null and a.id>$3 order by a.id desc limit ${largestRead+1}`,[board,by.person,since]);
- // One row more than is read tells whether the oldest act read goes on beyond it: an act read in part is left out, so
- // none is undone in part.
- const more=rows.length>largestRead;
- /** @type {Act[]} */
- const acts=[];
- for(const row of rows) {
-  const last=acts.at(-1);
-  if(last&&last.entries[0].stamp===row.stamp) { last.entries.unshift(row); last.key=row.id; }
-  else acts.push({key:row.id,undo:row.undo,entries:[row]});
- }
- if(more) acts.pop();
- return acts;
-}
+const actsOf=(db,by,board,since)=>wholeActs(before=>db.query(`select a.id,a.kind,a.at::text as stamp,a.list_id as list,a.card_id as card,a.before,a.after,a.undo,a.reverses
+  from plan_board.activity a where a.board_id=$1 and a.person_id=$2 and a.rule_id is null and a.agent_id is null and a.id>$3 and ($4::bigint is null or a.id<$4)
+  order by a.id desc limit ${entriesPage}`,[board,by.person,since,before]));
 
 /** The dates a card has now, as the dates popover sends them, with some of them given. @param {any} card the card as read locked @param {Record<string,unknown>} given */
 const datesWith=(card,given)=>({start:iso(card.start_at),due:iso(card.due_at),repeat:card.repeat,reminder:card.reminder,...given,zone:given.zone??card.repeat_zone??'UTC'});
@@ -245,10 +256,11 @@ export const undoStore=({inCompany})=>({
    */
   undo:(by,boardId,body)=>inCompany(by,async db=>{
    const board=await lockedBoard(db,by,boardId);
-   const acts=await actsOf(db,by,board,sinceOf(body.since));
-   const reversed=new Set(acts.flatMap(act=>act.entries.map(entry=>entry.reverses)));
+   // What an undo or a redo reversed is older than it is, so it is known before its act is read.
+   const reversed=new Set();
    let tries=0;
-   for(const act of acts) {
+   for await(const act of actsOf(db,by,board,sinceOf(body.since))) {
+    for(const entry of act.entries) reversed.add(entry.reverses);
     // A redo of a move between boards also takes its checklist items' members off again (item.member_changed), which is
     // undone with it; a person's own change to an item is not.
     if(act.undo==='undo'||reversed.has(act.key)||!act.entries.every(entry=>undoable.includes(entry.kind)||(act.undo==='redo'&&entry.kind==='item.member_changed'))) continue;
@@ -265,10 +277,11 @@ export const undoStore=({inCompany})=>({
    */
   redo:(by,boardId,body)=>inCompany(by,async db=>{
    const board=await lockedBoard(db,by,boardId);
-   const acts=await actsOf(db,by,board,sinceOf(body.since));
-   const reversed=new Set(acts.flatMap(act=>act.entries.map(entry=>entry.reverses)));
+   // What an undo or a redo reversed is older than it is, so it is known before its act is read.
+   const reversed=new Set();
    let tries=0;
-   for(const act of acts) {
+   for await(const act of actsOf(db,by,board,sinceOf(body.since))) {
+    for(const entry of act.entries) reversed.add(entry.reverses);
     // Any new act of theirs ends what is left to redo, of a kind undone or not.
     if(act.undo===null) break;
     if(act.undo==='redo'||reversed.has(act.key)) continue;
@@ -288,8 +301,10 @@ export const undoStore=({inCompany})=>({
    if(target.board!==board) throw new Refused(400,'cardInvalid');
    // Their newest act that is not an undo: one of a kind that is not repeated (a rename), or that gives this card
    // nothing new (it has the label already), is nothing to repeat, never an older act in its place.
-   const act=(await actsOf(db,by,board,sinceOf(body.since))).find(one=>one.undo!=='undo');
-   const made=act?.entries.some(entry=>repeatable.includes(entry.kind))&&await tried(db,()=>repeatOn(db,by,board,act.entries,target.id));
+   /** @type {Act|undefined} */
+   let act;
+   for await(const one of actsOf(db,by,board,sinceOf(body.since))) if(one.undo!=='undo') { act=one; break; }
+   const made=act?.entries.some(entry=>repeatable.includes(entry.kind))&&await tried(db,()=>repeatOn(db,by,board,/** @type {Act} */(act).entries,target.id));
    if(made) return {act:'repeat',entries:made.filter(change=>change.entry.board===board).length};
    throw new Refused(409,'nothingToRepeat');
   }),
