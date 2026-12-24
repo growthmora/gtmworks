@@ -1322,8 +1322,10 @@ def read_zip(args: dict, **kwargs) -> str:
 
 
 def register(ctx) -> None:
-    # Before the Engine connects an App: a renewed sign-in astray in its own home is in its Agent's again (#4551).
+    # Before the Engine connects an App: after a restore each sign-in is its Agents' again, as a backup holds no link; then a
+    # renewed sign-in astray in the Engine's own home is in its Agent's again (#4551).
     try:
+        app_sign_ins.give_back()
         app_sign_ins.bring_back()
     except Exception:  # noqa: BLE001 - the plugin is there without it; it is tried again at the next start
         app_sign_ins.logger.warning("gtmworks: no App's renewed sign-in was looked for", exc_info=True)
