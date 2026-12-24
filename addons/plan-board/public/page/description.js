@@ -1,4 +1,4 @@
-import { el, notice, say, t } from './shared.js';
+import { el, notice, say, showOptions, t } from './shared.js';
 import { icon } from '../card-icons.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
@@ -11,7 +11,7 @@ import { calledApart } from './faces.js';
 
 // A Plan card's description (#1373, #1701): its Markdown drawn as elements, and its editor, with the list `/`, `@` and
 // `:` open, and images pasted, dropped or chosen.
-const { read: readMarkdown, emoji } = globalThis.planBoardMarkdown;
+const { read: readMarkdown, direction, emoji } = globalThis.planBoardMarkdown;
 /** What is being written in each card's description, by the card's id. */
 const drafts = new Map();
 // The images on their way to each card, so a card closed and opened again still waits for them before it saves.
@@ -76,8 +76,8 @@ export function drawMarkdown(markdown, known = [], agents = []) {
       case 'heading': return el('p', { class: `heading h${part.level}`, role: 'heading', 'aria-level': String(3 + part.level), dir: 'auto' }, inline(part.inline));
       case 'paragraph': return el('p', { dir: 'auto' }, inline(part.inline));
       // A list reads in the direction of its own words, its marks on the side it starts from.
-      case 'list': return el(part.ordered ? 'ol' : 'ul', { dir: 'auto', start: part.ordered && part.start !== 1 ? String(part.start) : undefined }, part.items.map(item => el('li', {}, item.map(block))));
-      case 'quote': return el('blockquote', {}, part.blocks.map(block));
+      case 'list': return el(part.ordered ? 'ol' : 'ul', { dir: direction(part), start: part.ordered && part.start !== 1 ? String(part.start) : undefined }, part.items.map(item => el('li', {}, item.map(block))));
+      case 'quote': return el('blockquote', { dir: direction(part) }, part.blocks.map(block));
       case 'code': return el('pre', { dir: 'ltr' }, el('code', { text: part.text }));
       case 'rule': return el('hr');
       default: return null;
@@ -385,6 +385,7 @@ function editorFor(card) {
       : kind === 'mention' ? [el('span', { class: 'face', 'aria-hidden': 'true' }, initials(item.name)), el('bdi', { text: calledApart(item) })]
         : [el('span', { class: 'emoji', 'aria-hidden': 'true', text: item.character }), el('span', { dir: 'ltr', text: `:${item.name}:` })])));
     area.setAttribute('aria-activedescendant', `suggestion-${index}`);
+    showOptions(suggestions, index);
   }
   function pick() {
     const { kind, from, items, index } = editor.suggest;

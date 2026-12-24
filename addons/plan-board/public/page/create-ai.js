@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, failedWith, later, say, t } from './shared.js';
 
 // Create › Create board with AI (#2451, design-reference-plan-board a/header-menus.html #create-ai): the person
@@ -30,9 +31,13 @@ export function createAiPanel(menu) {
       if (menu.isOpen()) menu.redraw();
     }, later(Math.min(st.tries, 3)));
   };
+  const actReads = readOrder();
   const read = async () => {
     try {
-      const answer = await api('GET', 'board-acts');
+      const taken = await actReads.take(() => api('GET', 'board-acts'));
+      // The draft was asked for, or decided, while this read was on its way: that answer is the newer one.
+      if (!taken) return poll();
+      const answer = taken.answer;
       st.act = answer.act; st.administrator = answer.administrator;
     } catch (error) { st.act ??= null; st.said = failedWith(error); }
     poll();
@@ -43,6 +48,7 @@ export function createAiPanel(menu) {
     menu.redraw();
     try {
       st.act = await api('POST', 'board-acts', { prompt: st.text.trim() });
+      actReads.fence();
       st.tries = 0;
       say(t('boardDrafting'));
     } catch (error) { st.said = failedWith(error); }
@@ -57,6 +63,7 @@ export function createAiPanel(menu) {
     menu.redraw();
     try {
       const answer = await api('POST', `acts/${st.act.id}/${how}`);
+      actReads.fence();
       st.busy = false;
       if (how === 'add') {
         say(t('boardMade', answer.board.name));

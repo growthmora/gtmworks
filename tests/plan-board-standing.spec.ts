@@ -46,7 +46,15 @@ test('a person taken off a board, or whose board is deleted, is shown none of it
    await theirs.locator(`[data-card="${card}"] .card-name`).click();
    await expect(theirs.getByRole('dialog',{name:'Launch post'})).toBeVisible();
    if(end==='removed') expect((await admin.call('DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
-   else { expect((await admin.call('PATCH',`boards/${board}`,{closed:true})).status).toBe(200); expect((await admin.call('DELETE',`boards/${board}`)).status).toBe(200); }
+   else {
+    expect((await admin.call('PATCH',`boards/${board}`,{closed:true})).status).toBe(200);
+    // Closing loads their page anew. A delete heard before that load is answered gives the missing page, which has no
+    // board to say it on (#4972): the board is deleted once it stands closed on their page, its card open on it.
+    await expect(theirs.locator('#board')).toHaveAttribute('data-closed','true');
+    await expect(theirs.locator('#live')).toHaveAttribute('data-live','open');
+    await expect(theirs.getByRole('dialog',{name:'Launch post'})).toBeVisible();
+    expect((await admin.call('DELETE',`boards/${board}`)).status).toBe(200);
+   }
    await expect(theirs.locator('body')).not.toContainText('Launch post');
    await expect(theirs.locator('#canvas')).toHaveText(en.boardMissing);
   }

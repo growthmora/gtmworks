@@ -44,6 +44,10 @@ export const apart = {
   'addons/plan-board/public/page/live.js#dropped': 'asks only whether the person and the board are still there, before the socket opens again',
   'addons/plan-board/public/page/notes-live.js#connect': 'asks only whether the person is still who they were, before the socket opens again',
   'addons/plan-board/public/page/mention-links.js#askSoon': 'one batch of names at a time, each kept by the id it is of',
+  'addons/plan-board/public/page/create-board.js#openCreateBoard': 'the empty form itself, read once and one at a time, before it is first shown',
+  'addons/plan-board/public/page/menus.js#readProfile': 'the person\'s own name and photo, asked once for the life of the page',
+  'addons/plan-board/public/page/push-client.js#api': 'whether this browser may be sent notifications; nothing is drawn from it',
+  'addons/plan-board/public/page/workspace.js: fetch(new URL(`api/workspace/export.': 'a file the person saves',
   'lib/plan-board-open.ts#workAddress': 'where a press goes, asked once for each press, which `wanted` lets go of when the person went elsewhere',
   'lib/session-reaches-server.mjs#sessionReachesServer': 'asks only whether the sign-in just made reached the server',
 };
@@ -125,6 +129,8 @@ function unitsOf(source, file) {
   for (const statement of source.statements) {
     if (ts.isVariableStatement(statement)) for (const made of statement.declarationList.declarations) units.push({ file, name: made.name.getText(source), node: made, source });
     else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement))) units.push({ file, name: statement.name?.text ?? 'default', node: statement, source });
+    // What a page's module runs as it loads: its listeners, and the reads they make.
+    else if (!ts.isImportDeclaration(statement)) units.push({ file, name: 'loaded', node: statement, source });
   }
   return units;
 }
@@ -150,7 +156,7 @@ function importsOf(source, file, files) {
  * answer back (`readRuns`) is a read itself wherever it is called, in its own file or another; a component or a hook holds
  * a screen's state, so a read it makes must be inside an `ask`.
  * @param {Map<string, string>} texts each file's text by its path
- * @param {{ page?: boolean }} [options] `page`: the Plan board's page, whose modules hold their state themselves, so any `api('GET', …)` there must be inside an `ask`
+ * @param {{ page?: boolean }} [options] `page`: the Plan board's page, whose modules hold their state themselves, so any `api('GET', …)` or `fetch` of a read there must be inside an `ask`
  * @returns {Found[]}
  */
 export function unorderedReads(texts, { page = false } = {}) {
@@ -167,7 +173,7 @@ export function unorderedReads(texts, { page = false } = {}) {
   const readOf = (call, unit) => {
     const { source, file } = unit, callee = call.expression;
     const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) && ['window', 'globalThis'].includes(callee.expression.getText(source)) ? callee.name.text : '';
-    if (page) return name === 'api' && call.arguments[0]?.getText(source) === "'GET'" ? `api('GET', ${call.arguments[1]?.getText(source) ?? ''})` : null;
+    if (page && name !== 'fetch') return name === 'api' && call.arguments[0]?.getText(source) === "'GET'" ? `api('GET', ${call.arguments[1]?.getText(source) ?? ''})` : null;
     if (name === 'fetch') {
       const init = call.arguments[1]?.getText(source) ?? '';
       // In a component a method worked out at run time is a press's; a module's helper that takes one may be given GET.
