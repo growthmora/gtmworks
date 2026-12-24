@@ -439,17 +439,17 @@ test('a new chat that calls another Agent names it before Send, and Lead again o
  </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  const line = () => screen.container.querySelector('.priv-line')?.textContent;
- await expect.poll(line).toBe('Just you and Lead');
+ await expect.poll(line).toBe('A private chat with Lead');
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
  await userEvent.type(field, '@Meta');
  await screen.getByRole('option', { name: /Meta Ads/ }).click();
  await expect.element(field).toHaveValue('@Meta Ads ');
  await userEvent.type(field, 'Plan the launch');
  await expect.element(field).toHaveValue('@Meta Ads Plan the launch');
- await expect.poll(line).toBe('Just you and Meta Ads');
+ await expect.poll(line).toBe('A private chat with Meta Ads');
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Meta Ads…');
  await userEvent.clear(field);
- await expect.poll(line).toBe('Just you and Lead');
+ await expect.poll(line).toBe('A private chat with Lead');
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
 });
 
@@ -499,7 +499,7 @@ test('the new-agent box names the Agent a mention calls', async () => {
  await userEvent.type(field, '@Meta');
  await screen.getByRole('option', { name: /Meta Ads/ }).click();
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Meta Ads…');
- await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('Just you and Meta Ads');
+ await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('A private chat with Meta Ads');
  await userEvent.clear(field);
  await expect.element(field).toHaveAttribute('placeholder', 'e.g. I want someone to follow up on WhatsApp leads');
 });
@@ -520,7 +520,7 @@ test('a mention added after a send that may have gone keeps naming the Agent the
  await screen.getByRole('option', { name: /Meta Ads/ }).click();
  await userEvent.type(field, 'help');
  await expect.element(field).toHaveValue('Plan the launch @Meta Ads help');
- await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('Just you and Lead');
+ await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('A private chat with Lead');
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
 });
 

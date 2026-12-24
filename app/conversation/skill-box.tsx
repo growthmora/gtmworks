@@ -5,7 +5,7 @@ import { useAppsReader } from '@/app/apps-sheet-open';
 import { ShellIcon } from '@/components/shell-icon';
 import { named } from '@/lib/bidi';
 import type { SkillOffer, SkillOffered } from '@/lib/engine/skill-offers.mjs';
-import { ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/request-box';
+import { boxOfEach, ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/request-box';
 import en from '@/lib/messages/skill-box.en.json';
 
 // The box an Agent puts in its reply when a Skill of the hub would do what was asked (#4563, ADR 0083): the App's box with a
@@ -92,7 +92,5 @@ function SkillPress({company,agent,card,skill,live=false,waits=false,writer,leav
 
 /** The Skills a reply offered (its steps' `skills`): one box for each, as its last call left it, installed if any of them did. */
 export function SkillBoxes({skills,...box}:{skills:SkillOffered[],company:string,agent:{id:string,name:string},writer:boolean}) {
- const offered=new Map<string,SkillOffered>();
- for(const skill of skills) if(!offered.get(skill.id)?.installed) offered.set(skill.id,skill);
- return [...offered.values()].map(skill=><SkillBox key={skill.id} {...box} card={skill.card} skill={skill} installed={skill.installed}/>);
+ return boxOfEach(skills,skill=>skill.id,skill=>skill.installed).map(skill=><SkillBox key={skill.id} {...box} card={skill.card} skill={skill} installed={skill.installed}/>);
 }

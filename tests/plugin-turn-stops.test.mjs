@@ -23,7 +23,8 @@ home = root / agent; home.mkdir()
 path = home / 'state.db'
 conn = sqlite3.connect(str(path))
 conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, "
-             "active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT, message_uid TEXT)")
+             "active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT, message_uid TEXT, absorbed_message_uids TEXT, "
+             "_compressed_summary INTEGER NOT NULL DEFAULT 0, tool_calls TEXT)")
 def add(session, role, content, kind=None, meta=None):
     row = conn.execute("INSERT INTO messages (session_id, role, content, display_kind, display_metadata) VALUES (?, ?, ?, ?, ?)", (session, role, content, kind, meta)).lastrowid
     conn.commit()
@@ -53,6 +54,43 @@ held('Earlier', 'u-0', 0); again = held('Make it', 'u-1', 0)
 held('Earlier', 'u-0', 1); held('Make it', 'u-1', 1); held('[System: The active model', 'u-2', 1, kind='model_switch')
 held(notice, 'u-3', 1, 'assistant', 'failed_turn'); held('Next', 'u-4', 1); held(notice, 'u-5', 1, 'assistant', 'failed_turn')
 open_turn = conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('s-open', 'user', 'C')").lastrowid; conn.commit()
+# #4650: the Engine compacted the session in the middle of the stopped Turn: every row is archived and the kept ones written
+# again, with a summary among them (the shapes of the pinned Engine's agent/context_compressor.py).
+end = '--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
+summary = '[CONTEXT COMPACTION — REFERENCE ONLY] What was said.'
+again_head = '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]'
+def compacted(session, *rows, uid='m-1'):
+    """The stopped Turn's message on its archived row, and the rows the Engine wrote after it. Answers the archived row."""
+    was = conn.execute("INSERT INTO messages (session_id, role, content, message_uid, active) VALUES (?, 'user', 'Make it', ?, 0)", (session, uid)).lastrowid
+    for role, content, more in (('user', 'Earlier', {'message_uid': 'm-0'}), *rows):
+        given = {'session_id': session, 'role': role, 'content': content, **more}
+        conn.execute(f"INSERT INTO messages ({', '.join(given)}) VALUES ({', '.join('?' * len(given))})", tuple(given.values()))
+    conn.commit()
+    return was
+bare = ('assistant', notice, {'display_kind': 'failed_turn'})
+kept = ('user', 'Make it', {'message_uid': 'm-1'})
+def carrying(words, **more): return ('user', f'{summary}\n\n{end}\n\n{words}', {'_compressed_summary': 1, 'message_uid': 'm-9', **more})
+tasks = '[Your active task list was preserved across context compression]\n- [>] 1. Draft it (in_progress)'
+standin = 'Continue from the compressed conversation context above. This marker exists because no human user turn was available.'
+squeezed = {
+    'alone': compacted('c-alone', kept, carrying('', display_kind='hidden'), bare),
+    'restated': compacted('c-restated', carrying(f'{again_head}\nMake it', absorbed_message_uids=json.dumps(['m-1'])), bare),
+    'parts': compacted('c-parts', kept, ('user', '\x00json:' + json.dumps([{'type': 'text', 'text': f'{summary}\n\n{end}\n\n'}]), {'_compressed_summary': 1}), bare),
+    'tasks': compacted('c-tasks', kept, carrying('', display_kind='hidden'), ('assistant', '', {'tool_calls': '[{"id": "1"}]'}), ('tool', 'Read', {}), ('user', tasks, {}), bare),
+    'standin': compacted('c-standin', kept, ('user', standin, {}), bare),
+    'folded': compacted('c-folded', kept, ('user', f'And the budget?\n\n{tasks}', {}), bare),
+    # After the Turn's last word the same words are a person's own, pasted: the later Turn's boundary is not the stopped one's.
+    'pasted': compacted('c-pasted', kept, ('assistant', 'Half a rep', {}), ('user', tasks, {}), bare),
+    'pasted-in': compacted('c-pasted-in', kept, ('assistant', 'Half a rep', {}), ('user', standin, {}), bare),
+    # A person's next message ends the stopped Turn, its words after the summary, before it, or behind another's restated request.
+    'next': compacted('c-next', kept, carrying('And the budget?'), bare),
+    'before': compacted('c-before', kept, ('user', f'[PRIOR CONTEXT — for reference only; not a new message]\nAnd the budget?\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n{summary}\n\n{end}', {'_compressed_summary': 1}), bare),
+    'other': compacted('c-other', kept, carrying(f'{again_head}\nAnd the budget?', absorbed_message_uids=json.dumps(['m-2'])), bare),
+    # A hidden prompt begins a Turn of its own, and a message no row holds any more has none left.
+    'prompt': compacted('c-prompt', kept, ('user', 'Go on with the goal.', {'display_kind': 'hidden'}), bare),
+    'gone': compacted('c-gone', carrying('', display_kind='hidden'), bare),
+}
+conn.execute("DELETE FROM messages WHERE session_id = 'c-gone' AND content = 'Earlier'"); conn.commit()
 conn.close()
 
 class Store:
@@ -72,6 +110,7 @@ for name in ('s-stopped', 's-stopped', 's-failed', 's-replied', 's-newer', 's-mi
     out.setdefault(name, []).append(stops.mark(agent, name, asked[name], engine=engine))
 out['first'] = [stops.mark(agent, 's-two', first, engine=engine), stops.mark(agent, 's-two', first, engine=engine)]
 out['again'] = [stops.mark(agent, 's-again', again, engine=engine), stops.mark(agent, 's-again', again, engine=engine)]
+out['compacted'] = {name: stops.mark(agent, f'c-{name}', row, engine=engine) for name, row in squeezed.items()}
 out['open'] = stops.mark(agent, 's-open', open_turn, engine=engine)
 out['no-store'] = stops.mark('ag-' + 'b' * 32, 's-stopped', asked['s-stopped'], engine=engine)
 out['unknown'] = stops.mark('ag-' + 'c' * 32, 's-stopped', asked['s-stopped'], engine=engine)
@@ -82,7 +121,8 @@ for name, args in (('default', ('default', 's-stopped')), ('session', (agent, 'a
     except ValueError:
         out[name] = 'ValueError'
 conn = sqlite3.connect(str(path))
-out['rows'] = conn.execute("SELECT session_id, role, display_metadata FROM messages WHERE active = 1 ORDER BY id").fetchall()
+out['rows'] = conn.execute("SELECT session_id, role, display_metadata FROM messages WHERE active = 1 AND session_id NOT LIKE 'c-%' ORDER BY id").fetchall()
+out['marked'] = [row[0] for row in conn.execute("SELECT session_id FROM messages WHERE session_id LIKE 'c-%' AND display_metadata IS NOT NULL ORDER BY id")]
 out['acquired'] = acquired; out['released'] = released
 print(json.dumps(out))
 `;
@@ -101,6 +141,8 @@ test('the plugin marks a bare boundary on the session\'s tail as its person\'s s
   // Bound to the stopped Turn by the row it answered: its own boundary is marked, never the later Turn's (#3194 review).
   assert.deepEqual(out.first,[true,false]);
   assert.deepEqual(out.again,[true,false],'found on the row that holds the message now');
+  assert.deepEqual(out.compacted,{alone:true,restated:true,parts:true,tasks:true,standin:true,folded:false,pasted:false,'pasted-in':false,next:false,before:false,other:false,prompt:false,gone:false});
+  assert.deepEqual(out.marked,['c-alone','c-restated','c-parts','c-tasks','c-standin'],'and nothing else of a compacted session is touched');
   assert.equal(out.open,false,'a Turn that wrote nothing after its message has no boundary to mark');
   // #3225: an ask that names no row marks nothing, though the session's newest row is a bare boundary: a delayed ask could
   // otherwise take a later Turn's boundary for the stopped one.
