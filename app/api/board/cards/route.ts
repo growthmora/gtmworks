@@ -5,7 +5,7 @@ import { reading, reply, withBoard, writing } from '../guard';
 
 // New Task and a Task's Assignee (spec #831, #836, #2157; ADR 0050 items 4 and 5): GET is whom a Task may be given to (the
 // Agents the reader sees), POST makes a Task on the Company's Engine with every field Hermes's create form asks (title, Agent,
-// priority, skills, workspace and path, parent, triage and goal mode) under one of the Company's Business lines (`line`, its
+// description, priority, skills, workspace and path, parent, triage, goal mode, model and thinking level) under one of the Company's Business lines (`line`, its
 // slug; a typed `project` name is refused, #1161) or Whole Company, and PATCH gives one to an Agent or to nobody (`assignee`).
 // A Task is given to an Agent only: there is no Member Assignee and no publishing date. An Owner, a Manager or a Contributor;
 // a Viewer is refused here, before anything reaches the Engine, and a person who is no Member finds no such board. The request
@@ -30,8 +30,8 @@ export async function POST(request:NextRequest) {
   if(Object.hasOwn(sent,'project')) return reply({error:'cardLineInvalid'},400);
   const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,
    priority:sent.priority,skills:sent.skills,workspaceKind:sent.workspace_kind,workspacePath:sent.workspace_path,parents:sent.parents,triage:sent.triage,
-   goalMode:sent.goal_mode,goalMaxTurns:sent.goal_max_turns,line:sent.line,board:who.board});
-  if(made.state==='made') return await withBoard(who,{made:made.id});
+   goalMode:sent.goal_mode,goalMaxTurns:sent.goal_max_turns,model:sent.model,provider:sent.provider,effort:sent.effort,line:sent.line,board:who.board});
+  if(made.state==='made') return await withBoard(who,{made:made.id,...made.waits?{waits:true}:{}});
   // A retry whose key had made a Task, sent changed (#1744): nothing is changed, and the answer names that Task.
   if(made.state==='alreadyMade') return reply({error:'cardAlreadyMade',made:made.id},409);
   const [error,status]=failures[made.state]; return reply({error},status);

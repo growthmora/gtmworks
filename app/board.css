@@ -482,7 +482,23 @@
 .gw .board-view .bsw__plan { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s2) 0; }
 .gw .board-view .bsw__plan .gw-icon { --b-icon: 16px; flex: none; }
 .gw .board-view .bsw__buttons { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); }
+.gw .board-view .bsw__about { display: block; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .board-view .bsw__acts .ib.is-on { color: var(--gw-text-1); }
+.gw .board-view .bsw__form .bsw__icon { width: 72px; text-align: center; }
+.gw .board-view .bsw__form .bsw__check { display: flex; align-items: center; gap: var(--s2); min-height: 36px; color: var(--gw-text-1); }
+.gw .board-view .bsw__form .bsw__check input { min-height: 0; accent-color: var(--gw-primary); }
+.gw .board-view .bsw__form p { margin: 0; }
 @media (hover: hover) { .gw .board-view .bsw__pick:hover { background: var(--gw-bg-elevated-hover); } }
+/* The boards a person pinned as tabs (#4908), above the columns. */
+.gw .board-mark { flex: none; width: 18px; text-align: center; line-height: 1; }
+.gw .board-view .board-pins { display: flex; gap: var(--s1); padding: var(--s2) var(--s4) 0; overflow-x: auto; scrollbar-width: none; flex: none; }
+.gw .board-view .board-pin { display: inline-flex; align-items: center; gap: var(--s2); flex: none; max-width: 200px; height: 32px; padding: 0 var(--s3); border: 0; border-radius: var(--gw-r-md); background: transparent; color: var(--gw-text-2); font: inherit; font-size: var(--gw-fs-sm); touch-action: manipulation; }
+.gw .board-view .board-pin .gw-icon { --b-icon: 16px; flex: none; }
+.gw .board-view .board-pin.is-current { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .board-view .board-pin.is-carried { position: relative; z-index: 1; background: var(--gw-bg-elevated); }
+.gw .board-view .board-pin.is-over { box-shadow: var(--gw-ring-hairline); }
+@media (hover: hover) { .gw .board-view .board-pin:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+@media (pointer: coarse) { .gw .board-view .board-pin { height: 44px; } }
 @media (max-width: 767px) {
   /* The switcher is a mark and the chevron on a phone, where the one row of tools has no room for a board's name (#2162). */
   .gw .board-view .bsw__button .bsw__label, .gw .board-view .bsw__button .bsw__n, .gw .board-view .bsw__button > .gw-icon:last-child { display: none; }
