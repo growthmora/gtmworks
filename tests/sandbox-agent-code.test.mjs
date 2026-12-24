@@ -78,4 +78,11 @@ test('the login shell tells the code where its chat works, and marks that Hermes
   assert.ok(Date.now() - statSync(join(folder, 'waited')).mtimeMs < 60000, 'each ask is a new one');
   command(`${from}builtin cd -- / || exit 126\neval 'rm -f ${folder}/cells/cell_res_000001.json'`);
   assert.ok(!existsSync(join(folder, 'waited')), 'the answer is there: nobody waits, and nothing runs');
+  // Hermes takes what a command says of its folder as it ends for where the chat works. Its own, from the root, say so too;
+  // an Agent's own command says where it is.
+  const ends = `printf '__HERMES_CWD_${terminal}__%s__HERMES_CWD_${terminal}__' "$(pwd -P)"`;
+  const said = text => command(`${from}builtin cd -- / || exit 126\neval '${text}'\n${ends}`).stdout.split('__').at(2 - 5);
+  assert.equal(said(`rm -f ${folder}/cells/cell_res_000002.json`), '/work/ag-none/مشروع جديد');
+  assert.equal(said('command -v python3 >/dev/null 2>&1 && echo OK'), '/work/ag-none/مشروع جديد');
+  assert.equal(said('cd /usr; true'), '/usr');
 });

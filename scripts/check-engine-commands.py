@@ -77,8 +77,10 @@ def code_in_the_chats_folder() -> None:
                                                 sandbox_tools=frozenset({"terminal"}), max_tool_calls=5)
     env.execute('mkdir -p "/work/تقارير يناير" && cd "/work/تقارير يناير"')
     answer = run(f"import os; open('{name}', 'w').write('whole'); print(os.getcwd())")
+    at = env.cwd
     seen = env.execute(f"cat '/work/تقارير يناير/{name}'; rm -r '/work/تقارير يناير'", cwd="/")["output"].strip()
     told("a file an Agent's code makes by name is in the chat's folder", seen == "whole", answer["stdout"].strip())
+    told("and the chat's other tools still look there", at == "/work/تقارير يناير", at)
     told("and the code goes on where it was", run("print(os.path.basename('a/b'))")["stdout"].strip() == "b", "")
     shutdown_all_remote_kernels()
 
