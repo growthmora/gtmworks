@@ -1,9 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { closedBy } from './closing-keywords.mjs';
+import { TICKET, untickedFindings } from './finding.mjs';
 import { alsoRecords, recordingIssue } from './flaky-record.mjs';
 import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
+import { charterWith } from './hermes-charter.mjs';
+import { labelNames } from './issue-state.mjs';
 
 // `Full suite after merge` (.github/workflows/full-suite.yml, #2800, decision 0175, ADR 0055) runs the whole suite after
 // the merge and blocks nothing, so its failures become tickets: one `priority:p0`, `ready-for-agent` issue for the failing
@@ -30,13 +33,16 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // names no test never is: its title names the job, not the fault, so a new fault of the same job is a new ticket.
 // The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
+// A test whose file an open findings ticket names (scripts/finding.mjs), in a line not ticked yet or in that line's brief,
+// has a session already: its evidence is a comment there and it opens no ticket, so one fault is not built twice (#4592:
+// #4574 named the file, #4580 was opened for the same failure while #4574 was being built, and two pull requests came).
 // The reports folder holds each shard's browser-times-<shard>/times.json, the fast job's fast-tests/ (#3633) and each
 // failed shard of the node tests' node-tests-<shard>/, of the same shape (#4182).
 // Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <reports folder> <sha> <run url>
-//          prints one line of JSON per ticket: { title, body, comment, olderThanFix? }
+//          prints one line of JSON per ticket: { title, body, comment }, and a test's { olderThanFix, onFinding, tests, files }
 //        node scripts/full-suite-tickets.mjs file <jobs jsonl> <reports folder> <sha> <run url>
 //          (the `tickets` job) files each ticket: a comment on its open ticket, on the closed one whose fix the run lacks,
-//          or a new ticket; exits 1 when one could not be filed. Needs GH_TOKEN and GITHUB_REPOSITORY; calls `gh api` alone.
+//          on the findings ticket that names its file, or a new ticket; exits 1 when one could not be filed. Needs GH_TOKEN and GITHUB_REPOSITORY; calls `gh api` alone.
 
 const ansi = /\u001b\[[0-9;]*m/g;
 const firstLine = message => (message ?? '').replace(ansi, '').split('\n').map(line => line.trim()).find(Boolean) ?? 'no error message';
@@ -141,23 +147,9 @@ export function ticketTitle(what) {
   return title.length > 256 ? `${title.slice(0, 255)}…` : title;
 }
 
-/** The Hermes charter every ticket carries (docs/agents/issue-tracker.md), with its Home line as the writer fills it. */
-export const charterWith = home => [
-  '## Hermes charter',
-  '',
-  'Every gtmworks ticket carries these lines, and they are part of its acceptance list.',
-  '',
-  `- [ ] **Home.** ${home}`,
-  '- [ ] Nothing in the change is a second copy of something Hermes already has, and gtmworks stores nothing that Hermes keeps.',
-  '- [ ] Hermes\'s own code and image are not changed: no patch, no fork. The Engine stays the pinned release as published.',
-  '- [ ] Anything met on the way that Hermes lacks and that is not about people (who they are, their Role, what they may see, who wrote, who approved) is not built here: it is written on this issue for Omar.',
-  '',
-  'The pull request is opened only when every line of this ticket\'s acceptance list, these four included, is ticked in the pull request\'s body with where it was proved (a test, a file and line, a screenshot).',
-].join('\n');
-
 export const charter = charterWith('The fault is in gtmworks\'s own code or test, named above; the session that fixes it writes here which of the four answers its fix is ("Hermes has it: …" · "New work of Agents: built in gtmworks\'s plugin, beside Hermes\'s code" · "About people: …" · "A removal") before it starts.');
 
-function ticket({ title, what, detail, sha, runUrl, lines, checks, perTest }) {
+function ticket({ title, what, detail, sha, runUrl, lines, checks, perTest, files }) {
   const body = [
     `${what} failed in \`Full suite after merge\` on \`main\` at ${sha} ([run](${runUrl})). That workflow runs the whole suite after each merge and blocks nothing (decision 0175, ADR 0055, #2800), so this ticket is how its failure reaches a fix. Each later run where it fails again adds a comment below.`,
     '',
@@ -174,8 +166,16 @@ function ticket({ title, what, detail, sha, runUrl, lines, checks, perTest }) {
   if (!perTest) return { title, body, comment };
   // The fix's commit is known only once the closed ticket's events are read, so the filing puts it in place of @FIX@.
   const olderThanFix = [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this ticket: the run did not have the fix, so this ticket stays closed and no new one is opened (#3033).`, '', ...lines].join('\n');
-  return { title, body, comment, olderThanFix, tests: perTest };
+  const onFinding = [`Failed in \`Full suite after merge\` on \`main\` at ${sha} ([run](${runUrl})). This findings ticket already names the test's file, so the evidence is here and no ticket of its own is opened (#4592); if the test still fails once this ticket is closed, the next run opens one.`, '', ...lines].join('\n');
+  return { title, body, comment, olderThanFix, onFinding, tests: perTest, files };
 }
+
+/** Whether a text names each of these files, by its whole path or its whole name: `frame.spec.ts` is not named by
+ * `app-frame.spec.ts`, nor by a file of that name in another folder. */
+const namesFiles = (text, files) => {
+  const words = new Set((text.match(/[\w./-]+/g) ?? []).map(word => word.replace(/^\.\/|\.+$/g, '')));
+  return files.every(file => words.has(file) || words.has(basename(file)));
+};
 
 /** Whether a test's ticket holds each of these tests, by its title or its acceptance lines (#4182): tests that failed
  * together share a ticket named for how they failed, so a later run where fewer of them fail finds it by their names. */
@@ -297,13 +297,13 @@ export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl }) {
       const lines = group.map(test => `- \`${test.name}\`, ${/^\d+$/.test(test.shard ?? '') ? `shard ${test.shard}` : `job \`${test.job}\``}: ${quote(test.failure)}`);
       if (group.length === 1) {
         out.push(ticket({
-          title: ticketTitle(first.name), what: `The ${first.kind} test \`${first.where}\``, detail: 'The test', sha, runUrl, perTest: [first.name], lines,
+          title: ticketTitle(first.name), what: `The ${first.kind} test \`${first.where}\``, detail: 'The test', sha, runUrl, perTest: [first.name], files: [fileOf(first)], lines,
         }));
         continue;
       }
       const files = [...new Set(group.map(fileOf))];
       out.push(ticket({
-        title: ticketTitle(files.length === 1 ? `${files[0]} › ${first.failure}` : first.failure), what: `The ${first.kind} tests in ${files.map(file => `\`${file}\``).join(', ')}`, sha, runUrl, perTest: group.map(test => test.name), lines,
+        title: ticketTitle(files.length === 1 ? `${files[0]} › ${first.failure}` : first.failure), what: `The ${first.kind} tests in ${files.map(file => `\`${file}\``).join(', ')}`, sha, runUrl, perTest: group.map(test => test.name), files, lines,
         checks: group.map(test => `- [ ] \`${test.name}\` passes again on \`main\` (\`${test.where}\`): the fault is fixed at its cause, never by skipping, quarantining or weakening the test.`),
       }));
     }
@@ -421,8 +421,8 @@ export const onMain = status => status === 'ahead' || status === 'identical';
 
 
 /** Files each ticket (`tickets`' items) on GitHub through `gh api` alone: a comment on the open ticket that holds its title,
- * or, for a test's ticket, on the newest closed one whose fix `main` holds and the run lacks; otherwise a new ticket. A
- * failure that could not be filed is a warning, and `failed` is true. */
+ * or, for a test's ticket, on the newest closed one whose fix `main` holds and the run lacks, or on the open findings
+ * ticket that names the test's file (#4592); otherwise a new ticket. A failure that could not be filed is a warning, and `failed` is true. */
 export function fileTickets({ repository, sha, items, gh, log = console.log }) {
   const notPullRequest = issue => !issue.pull_request;
   const open = pages(gh, `repos/${repository}/issues?labels=priority:p0&state=open`).filter(notPullRequest);
@@ -436,6 +436,26 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
       closed = [];
     }
     return closed;
+  };
+  let findings;
+  /** Each open findings ticket with what its unticked lines and their briefs say. The mark is text any reporter can write,
+   * so its `area:` label is asked for too (#3185). What cannot be read names nothing, so its failures open their tickets. */
+  const findingsTickets = () => {
+    if (findings) return findings;
+    try {
+      findings = pages(gh, `repos/${repository}/issues?state=open`)
+        .filter(issue => notPullRequest(issue) && String(issue.body ?? '').includes(TICKET) && labelNames(issue).some(label => label.startsWith('area:')))
+        .map(({ number, body }) => {
+          let comments = [];
+          try { comments = pages(gh, `repos/${repository}/issues/${number}/comments`); }
+          catch (error) { log(`::warning::could not read the comments of #${number} (${firstLineOf(error)}); only its lines are read for a failing test's file`); }
+          return { number, says: untickedFindings(body, comments) };
+        });
+    } catch (error) {
+      log(`::warning::could not read the open findings tickets (${firstLineOf(error)}); each failure is filed as if none named it`);
+      findings = [];
+    }
+    return findings;
   };
   const status = path => { try { return JSON.parse(gh(['api', path])).status; } catch { return undefined; } };
   const post = (path, data) => write(gh, 'POST', path, data);
@@ -588,6 +608,11 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
         try { log(post(`repos/${repository}/issues/${held}/comments`, { body: item.olderThanFix.replaceAll('@FIX@', fix) }).html_url); continue; }
         catch (error) { log(`::warning::could not comment on #${held} for ${item.title} (${firstLineOf(error)}); a ticket is opened instead`); }
       }
+    }
+    const named = item.files && findingsTickets().find(({ says }) => says.some(text => namesFiles(text, item.files)))?.number;
+    if (named !== undefined) {
+      try { log(post(`repos/${repository}/issues/${named}/comments`, { body: item.onFinding }).html_url); continue; }
+      catch (error) { log(`::warning::could not comment on #${named} for ${item.title} (${firstLineOf(error)}); a ticket is opened instead`); }
     }
     try { log(post(`repos/${repository}/issues`, { title: item.title, body: item.body, labels: TICKET_LABELS }).html_url); }
     catch (error) { log(`::warning::could not open an issue for ${item.title}: ${firstLineOf(error)}`); failed = true; }
