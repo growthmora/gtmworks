@@ -134,7 +134,7 @@ export function unorderedReads(texts, { page = false } = {}) {
     }
     const key = imports.get(file)?.get(name) ?? (own.get(file)?.has(name) ? `${file}#${name}` : '');
     // A helper that takes its method (`addon(slug, 'PUT', …)`) reads only where it is given none, or GET.
-    return readers.has(key) && !call.arguments.some(given => ts.isStringLiteral(given) && /^(POST|PUT|PATCH|DELETE)$/.test(given.text)) ? `${name}(…)` : null;
+    return readers.has(key) && !call.arguments.some(given => writes.test(given.getText(source)) || (ts.isStringLiteral(given) && /^(POST|PUT|PATCH|DELETE)$/.test(given.text))) ? `${name}(…)` : null;
   };
   for (let again = true; again;) {
     again = false;
