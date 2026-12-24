@@ -69,10 +69,10 @@ test('a skill is written into the Agent\'s own profile, rewritten whole, and nev
   fake.settings.skills.set(space,new Map([['company-knowledge',skillMd('company-knowledge')]]));
   const {db}=sessions(fake);
   const driver=driverAt(fake);
-  const change=(agent,content)=>withDriver(DRIVER,driver,()=>changeCompanySkill(db,{company,agent,content}));
+  const change=(agent,content,replace)=>withDriver(DRIVER,driver,()=>changeCompanySkill(db,{company,agent,content,replace}));
   assert.deepEqual(await change(writer,skillMd('weekly-recap')),{state:'written',name:'weekly-recap'});
   assert.equal(fake.settings.skills.get(agentProfile(writer))?.get('weekly-recap'),skillMd('weekly-recap'),'the fake Hermes holds the write');
-  assert.deepEqual(await change(writer,skillMd('weekly-recap','Three lines only.')),{state:'written',name:'weekly-recap'});
+  assert.deepEqual(await change(writer,skillMd('weekly-recap','Three lines only.'),'weekly-recap'),{state:'written',name:'weekly-recap'});
   assert.equal(fake.settings.skills.get(agentProfile(writer))?.get('weekly-recap'),skillMd('weekly-recap','Three lines only.'));
   assert.equal(fake.settings.skills.get(companyProfile(company)),undefined,'no other profile is written');
   // The shared folder is the team's: its skill is never rewritten from one Agent's profile.
@@ -84,6 +84,26 @@ test('a skill is written into the Agent\'s own profile, rewritten whole, and nev
    assert.deepEqual(await change(writer,content),{state:'invalid',name:null});
   }
   assert.deepEqual(await change('not-an-id',skillMd('weekly-recap')),{state:'invalid',name:null});
+ } finally { await fake.close(); }
+});
+
+// #4709: a file made from another Skill's copy keeps its header's name, and took the older Skill's place without a word.
+test('a Skill under a name the Agent already has is written only once the person agrees to replace that name',async()=>{
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,agentProfile(writer));
+  fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap','The old steps.')],['month-recap',skillMd('month-recap','The month.')]]));
+  const session=sessions(fake); const {db}=session;
+  const held=name=>fake.settings.skills.get(agentProfile(writer)).get(name);
+  const change=(name,replace)=>withDriver(DRIVER,driverAt(fake),()=>changeCompanySkill(db,{company,agent:writer,content:skillMd(name,'The new steps.'),replace}));
+  assert.deepEqual(await change('weekly-recap'),{state:'taken',name:'weekly-recap'});
+  assert.equal(held('weekly-recap'),skillMd('weekly-recap','The old steps.'),'nothing is written before the person agrees');
+  assert.deepEqual(await change('month-recap','weekly-recap'),{state:'taken',name:'month-recap'},'agreeing to one name replaces no other');
+  assert.equal(held('month-recap'),skillMd('month-recap','The month.'));
+  assert.deepEqual([session.logged,session.changes.held.size],[[],0],'a question logs nothing and leaves nothing held');
+  assert.deepEqual(await change('weekly-recap','weekly-recap'),{state:'written',name:'weekly-recap'});
+  assert.equal(held('weekly-recap'),skillMd('weekly-recap','The new steps.'));
+  assert.deepEqual(session.logged.map(row=>[row.skill,row.act]),[['weekly-recap','written']]);
  } finally { await fake.close(); }
 });
 
@@ -212,7 +232,7 @@ test('a SKILL.md the Engine refuses answers the Engine\'s own sentence, is not w
   fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap')]]));
   fake.settings.skillTextRefusals.set('weekly-recap',`Security scan blocked this skill: /opt/data/profiles/${agentProfile(writer)}/skills/weekly-recap/SKILL.md sends data out.`);
   const rewritten=sessions(fake);
-  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(rewritten.db,{company,agent:writer,content:skillMd('weekly-recap','Post it all.')})),
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(rewritten.db,{company,agent:writer,content:skillMd('weekly-recap','Post it all.'),replace:'weekly-recap'})),
    {state:'rejected',name:'weekly-recap',reason:'Security scan blocked this skill: skills/weekly-recap/SKILL.md sends data out.'},'the profile\'s folder never reaches the page');
   assert.equal(fake.settings.skills.get(agentProfile(writer))?.get('weekly-recap'),skillMd('weekly-recap'));
   assert.equal(rewritten.changes.held.size,0);
@@ -221,15 +241,15 @@ test('a SKILL.md the Engine refuses answers the Engine\'s own sentence, is not w
   const target=driverTarget(fake,agentProfile(writer));
   for(const body of [{},{detail:''},{detail:'   '},{detail:['not a sentence']}]) {
    fake.settings.skillTextRefusals.set('weekly-recap',body);
-   assert.deepEqual(await writeSkill(target,{name:'weekly-recap',content:skillMd('weekly-recap','x')}),{state:'failed'},JSON.stringify(body));
+   assert.deepEqual(await writeSkill(target,{name:'weekly-recap',content:skillMd('weekly-recap','x'),replace:true}),{state:'failed'},JSON.stringify(body));
   }
   fake.settings.skillTextRefusals.delete('weekly-recap');
   fake.settings.skillWriteFail.add('weekly-recap');
-  assert.deepEqual(await writeSkill(target,{name:'weekly-recap',content:skillMd('weekly-recap','x')}),{state:'failed'},'a 500');
+  assert.deepEqual(await writeSkill(target,{name:'weekly-recap',content:skillMd('weekly-recap','x'),replace:true}),{state:'failed'},'a 500');
   fake.settings.skillWriteFail.delete('weekly-recap');
   fake.settings.skillTextRefusals.set('weekly-recap',{detail:'  '});
   const kept=sessions(fake);
-  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(kept.db,{company,agent:writer,content:skillMd('weekly-recap','x')})),{state:'failed',name:'weekly-recap',unsure:true});
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(kept.db,{company,agent:writer,content:skillMd('weekly-recap','x'),replace:'weekly-recap'})),{state:'failed',name:'weekly-recap',unsure:true});
   assert.equal(kept.changes.held.size,1,'a 400 with no sentence says nothing of what the Engine did: the record stays held');
  } finally { await fake.close(); }
 });
