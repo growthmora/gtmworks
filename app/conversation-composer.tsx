@@ -271,7 +271,7 @@ const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // .boxchips), sent before the words as "/skill words"; a command is written at the start of the message. A command sent
 // that the person's Role does not allow comes back to the box with the line that says who can run it (`blocked`), and
 // a command with an attachment or a link is not sent: the line says so, with the press that takes the files off.
-// `send`'s last word, `chatsOwn`: the chat sends these words itself after a press of the person's (`say`), so they are neither
+// `send`'s last word, `saidByChat`: the chat sends these words itself after a press of the person's (`say`), so they are neither
 // the box's edit nor its answer to a question (#4650).
 // `sendLabel` names Send where it does something else than send now: while a Turn runs it queues (#1500). `editing`: a
 // queued message is in the box (design-reference-conversation: 3-steer-queue-shelf, "Editing queued message"): the line
@@ -282,7 +282,7 @@ export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
 // the place has no Turn of its own to stop that way (a Card's sheet, the Team chat), and while the Turn waits on its
 // person's answer, which Esc must never throw away.
 const openBoxes=new Map<string,(words:string)=>void>();
-export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,escStops=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],chatsOwn?:boolean)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,escStops=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],saidByChat?:boolean)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).

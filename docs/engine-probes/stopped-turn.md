@@ -60,8 +60,9 @@ boundary, in the store's own write transaction
 written the session's rows again since the send, each message on a new row with the same `message_uid`
 (`session-read.md`): the plugin reads the message's row by its uid first, and passes over the Engine's own `user` notes
 (#4477). A session compacted in the middle of the Turn has the message on its own new row, or restated behind the summary on a
-row that names the message's uid in `absorbed_message_uids`; the plugin finds either, and passes over a summary that carries
-no one's words (`_compressed_summary`). Both shapes were written with the pinned Engine's own
+row that names the message's uid in `absorbed_message_uids`; the plugin finds either, and passes over what the
+compaction wrote with no one's words: a bare summary (`_compressed_summary`), the kept task list (`TODO_INJECTION_HEADER`) and the
+stand-in line (`COMPRESSION_CONTINUATION_USER_CONTENT`), both read by their words, to check at each Engine pin bump. Both shapes were written with the pinned Engine's own
 `_reappend_inflight_user_task` and `SessionDB.archive_and_compact` and marked (#4650). `lib/stopped-turn.ts`
 then reads a marked boundary as a stop, and a bare one as a Turn that did not finish, with Try again. A read of the
 Conversation's session waits, at most 3 s, for a mark still on its way (`lib/engine/turns/read.mjs` `stopMarked`), so the

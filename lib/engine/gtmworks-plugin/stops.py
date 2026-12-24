@@ -18,7 +18,8 @@ send (#4477): the message is then found on the row that holds it now, by its own
 (`absorbed_message_uids`): a session compacted in the middle of the Turn may restate the message behind its summary (#4650,
 agent/context_compressor.py `_reappend_inflight_user_task`). A message on no row any more has no Turn left to mark. A note the
 Engine writes for the Agent as a `user` row (a model or a personality switched, a cut Turn run again) is no person's message,
-nor is a compaction's summary that carries no one's words. A summary in front of or behind a person's words, one that restates
+nor is what a compaction writes with no one's words in it: a bare summary, the task list it kept, the line that stands in for a
+person's message. A summary in front of or behind a person's words, one that restates
 another message, and a `hidden` prompt, which begins a Turn of its own, all end the Turn. A reply, a failure that names its error, a boundary already
 marked, or a later Turn's boundary are left as they are, so a late or repeated ask changes nothing. The write is the Engine's own store's (`SessionDB._execute_write`, the transaction its
 reactions are written in, hermes_state_messages.py `set_message_reaction`); what it leans on is listed in
@@ -48,6 +49,12 @@ NOTES = ("model_switch", "personality_switch", "auto_continue")
 # `_MERGED_PRIOR_CONTEXT_HEADER`), and how its store writes a message made of parts (`_encode_content`).
 PRIOR = "[PRIOR CONTEXT"
 PARTS = "\x00json:"
+# What a compaction writes as a `user` row beside its summary, with no kind and no flag kept: the Agent's task list
+# (tools/todo_tool.py `TODO_INJECTION_HEADER`; folded behind a person's words, the row opens with theirs) and the line that
+# stands in when no person's message was left (agent/context_compressor.py `COMPRESSION_CONTINUATION_USER_CONTENT`).
+TASKS = "[Your active task list was preserved across context compression]\n"
+CONTINUE = ("Continue from the compressed conversation context above. This marker exists because no human user turn was "
+            "available.")
 # The line that closes the summary, said once in session_reads.py, loaded as names.py loads its neighbour: the dashboard loads
 # this file on its own, outside the plugin's package.
 _spec = importlib.util.spec_from_file_location("gtmworks_plugin_stops_reads", pathlib.Path(__file__).with_name("session_reads.py"))
@@ -75,14 +82,17 @@ def _bare(metadata) -> bool:
     return read in (None, {}, "")
 
 
-def _summary_alone(content) -> bool:
-    """Whether a compaction's summary carries no one's words: none it folded before it, none after its closing line."""
+def _wordless(content, summary) -> bool:
+    """Whether a row a compaction wrote carries no one's words: its task list, its stand-in line, or a summary with none
+    folded before it and none after its closing line."""
     text = str(content or "")
     if text.startswith(PARTS):
         try:
             text = _reads._text(json.loads(text[len(PARTS):]))
         except ValueError:
             return False
+    if not summary:
+        return text.startswith(TASKS) or text.strip() == CONTINUE
     _, closed, rest = text.rpartition(SUMMARY_END)
     return not text.lstrip().startswith(PRIOR) and not (closed and rest.strip())
 
@@ -101,7 +111,7 @@ def _closing(conn, session_id, after):
     last = None
     for row in conn.execute(AFTER, (session_id, after)):
         if row[1] == "user":
-            if row[2] in NOTES or row[4] and _summary_alone(row[5]):
+            if row[2] in NOTES or _wordless(row[5], row[4]):
                 continue
             break
         last = row
