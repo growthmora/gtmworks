@@ -522,15 +522,16 @@ test("a label's long name shown on a card's front stays on one line inside its c
    await page.setViewportSize({width,height:900});
    await expect(front.locator('.front-labels.named .chip')).toHaveCount(2);
    // An ellipsis is drawn only by a block that clips its own words, never by a flex box. The card front's label is 16 px high.
-   await expect.poll(()=>front.evaluate(element=>{
-    const whole=element.getBoundingClientRect();
+   // On a phone the pencil always shows, so it has its own place beside the names.
+   await expect.poll(()=>front.evaluate((element,narrow)=>{
+    const whole=element.getBoundingClientRect(), pencil=element.querySelector('.front-edit')!.getBoundingClientRect();
     return [...element.querySelectorAll('.front-labels.named .chip')].map(chip=>{
      const box=chip.getBoundingClientRect(), style=getComputedStyle(chip), words=document.createRange();
      words.selectNodeContents(chip);
-     return {inCard:box.left>=whole.left&&box.right<=whole.right&&box.top>=whole.top&&box.bottom<=whole.bottom,height:box.height,
+     return {inCard:box.left>=whole.left&&box.right<=whole.right&&box.top>=whole.top&&box.bottom<=whole.bottom,clear:narrow?box.right<=pencil.left||box.top>=pencil.bottom:true,height:box.height,
       lines:new Set([...words.getClientRects()].map(line=>Math.round(line.top))).size,ellipsis:style.display==='block'&&style.textOverflow==='ellipsis',cut:chip.scrollWidth>chip.clientWidth};
     });
-   }),{message:`${width} px`}).toEqual([true,false].map(cut=>({inCard:true,height:16,lines:1,ellipsis:true,cut})));
+   },width===390),{message:`${width} px`}).toEqual([true,false].map(cut=>({inCard:true,clear:true,height:16,lines:1,ellipsis:true,cut})));
    await page.screenshot({path:test.info().outputPath(`long-labels-${width}.png`)});
   }
  } finally { await context.close(); }

@@ -553,8 +553,8 @@ test("a label's long name on the Table view stays on one line inside its chip, 2
  try {
   const board=(await call(request,'POST','boards',{name:'Long labels'})).body.id as string;
   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Autumn pictures'})).body.id as string;
   for(const [name,colour] of [['Photography and retouching of every picture in the autumn campaign','green'],['Waiting for approval','red']]) {
-   const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Card, ${colour}`})).body.id as string;
    const label=(await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string;
    expect((await call(request,'POST',`cards/${card}/labels`,{label})).status).toBeLessThan(300);
   }
