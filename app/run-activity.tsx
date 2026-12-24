@@ -53,7 +53,13 @@ const beforeTheRun:LiveRun={run:'',steps:[],now:null};
 // `senderAbove` (#4442): the live Turn's sender line stands just above and shows the name, so the line keeps it for a screen
 // reader alone.
 // `thinking` (#1487): the model reasons now, after a Step too, so the line says "Thinking" rather than "Writing the reply".
-export function WorkingLine({view,senderAbove,writing,thinking,wait,working,agent,face,c,cb}:{view:LiveRun|null,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+// `asks` (#4665): the Turn waits on a person for a box, a permission or an answer, and the line says so in place of a tool's name
+// and a time that counts nobody's work.
+export function WorkingLine({view,senderAbove,writing,thinking,wait,asks,working,agent,face,c,cb}:{view:LiveRun|null,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,asks?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+ if(asks) return <p className="activity convo-status" role="status" aria-live="polite" data-live data-asks>
+  <span className="dot dot--waiting" aria-hidden="true"/><span aria-hidden="true"><AgentFace agent={face} size={16}/></span>
+  <bdi className={`activity__who${senderAbove?' sr-only':''}`}>{agent}</bdi><span className="activity__t">{c('activityAsks')}</span>
+ </p>;
  return <ActivityLine view={view??beforeTheRun} senderAbove={senderAbove} writing={writing} thinking={thinking} wait={wait} working={working} agent={agent} face={face} c={c} cb={cb}/>;
 }
 
