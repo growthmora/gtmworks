@@ -2,6 +2,7 @@ import type { PermissionChoice } from './engine.mjs';
 import type { Reaction } from './message-reactions.mjs';
 import type { KanbanNotice } from './kanban-notice.mjs';
 import type { ModelCause } from './model-causes';
+import type { SkillOffered } from './engine/skill-offers.mjs';
 export type { PermissionChoice };
 // The conversation record as the page shows it: run ids stay on the server. A note is a person's message addressed to
 // another Member (`to`, no run); a queued message waits for the Agent to finish the current reply (`queued`), or was
@@ -36,8 +37,9 @@ export type RunStepRoutine={name:string,schedule:string,agent?:{id:string,name:s
 export type RunStepSignIn={app:string,agent:{id:string,name:string}};
 // The Apps a box asked to connect (#4561), and whether each was connected by the time the Turn went on.
 export type RunStepApp={app:string,connected:boolean};
+// `skills`: the Skills a box offered (#4563), as its card closed.
 // `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
-export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,signIns?:RunStepSignIn[],apps?:RunStepApp[]};
+export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[]};
 export type RunSteps={list:RunStep[],seconds:number|null};
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):
 // its name, the id its own route serves it by, and whether it is a raster image the page draws as a thumbnail.
@@ -82,7 +84,8 @@ export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null}
 // in a Team chat, the Member who stopped the Turn this line closes, read through the row gtmworks keeps (lib/team-chat-stops.mjs).
 // `uid` (#4477): the person's message's own on the Engine, the same when the Engine writes it on another `row` (lib/conversation-same-message.mjs).
 // `limit` (#3028): the Engine's line under the person's message a provider's rate limit left with no reply, `resets` when the limit lifts.
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string};
+// `pressed` (#4565): the page whose button the person pressed; the words are the button's (lib/page-press.mjs).
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};

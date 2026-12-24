@@ -20,6 +20,7 @@ import { companyPageReads } from './company-page-reads';
 import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
+import { pressMark, pressOf } from './page-press.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
@@ -232,9 +233,11 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     const delivery=deliveryOf(message);
     // A message an Outside assistant sent carries its name in the head after the Member's (#2137): drawn as the mark under it.
     const {assistant}=teamChatHeadOf(head[1]);
-    const words=clean(rest.slice(head[0].length));
+    // A press on a button of an Agent's page (#4565) carries its marker line after the head, said under it the same way.
+    const said=rest.slice(head[0].length); const press=assistant?null:pressOf(said);
+    const words=clean(press?.text??said);
     const id=idOf(message); const files=attachedFiles(named,id,handed);
-    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{})}];
+    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{})}];
    }
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
@@ -491,8 +494,9 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  * whose key the Engine refuses for other words, is `unresolved`: the message may be in the chat already (lib/team-chat-sends.mjs).
  * `refs`: the `@file:` lines the stored message names its files by, told by the try that put them on the Engine.
  * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}} send
+ * `pressed` (#4565): the page whose button the Member pressed, whose words these are; the marker line says so to the Agent.
  * @returns {Promise<{state:'started',run:string,refs?:string[],engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}>} */
-export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}> {
+export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,pressed,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,pressed?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
@@ -507,7 +511,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  let kept:string[]|undefined;
  const sent=await sendOnce({key:`${agent}:${person}:${sendKey}`,files,
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
-  start:({refs,paths})=>{ if(refs.length) kept=refs; return target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${message}`,paths)}`,idempotencyKey:`team-chat:${sendKey}`}); }});
+  start:({refs,paths})=>{ if(refs.length) kept=refs; return target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${message}`,paths)}`,idempotencyKey:`team-chat:${sendKey}`}); }});
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();
@@ -593,8 +597,8 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   const card=ask?liveAskingOf('',ask,[]):null;
   // A question already answered here is told taken, with who answered; one this process never held, or no longer waits, gone.
   if(!ask) { const answered=target.engine.teamChat.answered(agent,prompt); return answered?{state:'taken',name:answered.name}:{state:'gone'}; }
-  // "Not now" on the box that connects an App (#4561): whoever may write in the chat may let the Turn go on without it.
-  if(ask.kind==='apps') {
+  // "Not now" on a box for a person's press (#4561, #4563): whoever may write in the chat may let the Turn go on without it.
+  if(ask.kind==='box') {
    if(!('skip' in given)) return {state:'invalid'};
    const left=await target.engine.teamChat.answer(agent,{prompt,leave:true,by:async()=>null});
    return left.state==='answered'?{state:'answered',name:null}:left;

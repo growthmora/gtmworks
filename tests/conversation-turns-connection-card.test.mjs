@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { leaveApps, openTurns, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { leaveBox, openTurns, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, until, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The box that connects an App (#4561, ADR 0083): Hermes's own connection card (tui_gateway's connection_callback, on every
@@ -22,21 +22,21 @@ async function opened() {
 
 test('a box is a request the Turn waits on, and it closes by itself once the Agent has the App',async()=>{
  const {turn,asked,ended,conversation}=await opened();
- assert.deepEqual([asked.turn,asked.ask.kind,asked.ask.apps],[turn,'apps',['canva']]);
+ assert.deepEqual([asked.turn,asked.ask.kind,asked.ask.apps],[turn,'box',['canva']]);
  assert.equal(fake.settings.chat.cards.size,1,'the Engine\'s card is left open for the press');
  const profile=connection.profile??'default';
  const config=profile==='default'?fake.settings.defaultConfig:fake.settings.profiles.get(profile).config;
  config.mcp_servers={...config.mcp_servers,canva:{url:'https://mcp.canva.com/mcp',enabled:true}};
  assert.equal((await ended()).outcome,'done');
- assert.deepEqual(turnEvents(conversation,0).find(event=>event.kind==='settled')?.settled,{id:asked.ask.id,kind:'apps',connected:['canva']});
+ assert.deepEqual(turnEvents(conversation,0).find(event=>event.kind==='settled')?.settled,{id:asked.ask.id,kind:'box',connected:['canva']});
  delete config.mcp_servers.canva;
- assert.equal(await leaveApps({conversation,turn,request:asked.ask.id}),'gone','nothing is left to answer');
+ assert.equal(await leaveBox({conversation,turn,request:asked.ask.id}),'gone','nothing is left to answer');
 });
 
 test('"Not now" closes the box and the Turn goes on; a box of another Turn, Conversation or request is gone',async()=>{
  const {conversation,turn,asked,ended}=await opened();
- for(const wrong of [{conversation:randomUUID(),turn,request:asked.ask.id},{conversation,turn:randomUUID(),request:asked.ask.id},{conversation,turn,request:'op-other'}]) assert.equal(await leaveApps(wrong),'gone');
- assert.equal(await leaveApps({conversation,turn,request:asked.ask.id}),'answered');
+ for(const wrong of [{conversation:randomUUID(),turn,request:asked.ask.id},{conversation,turn:randomUUID(),request:asked.ask.id},{conversation,turn,request:'op-other'}]) assert.equal(await leaveBox(wrong),'gone');
+ assert.equal(await leaveBox({conversation,turn,request:asked.ask.id}),'answered');
  assert.equal((await ended()).outcome,'done');
  assert.equal(fake.settings.chat.cards.size,0,'no card is left open');
 });
@@ -55,4 +55,19 @@ test('a card for anything but an App\'s box is answered with Continue at once, a
  assert.deepEqual(answers,[{settled_by:'continue'}]);
  assert.equal(turnEvents(conversation,0).some(event=>event.kind==='asking'),false,'no page is asked for a press');
  assert.equal(fake.settings.chat.cards.size,0,'no card is left open');
+});
+
+// #4563: the box that offers a Skill is the same request, with what the Engine resolved of the Skill on it.
+test('a Skill offered is the same box, with the Engine\'s facts of it, and closes by itself once the Agent has the Skill',async()=>{
+ const id='someone/tools/brief'; const profile=connection.profile??'default';
+ fake.settings.hubCatalogue.set(id,{name:'brief',description:'Writes a brief.',source:'github',trust_level:'trusted',policy:'allow',findings:[{file:'SKILL.md',line:3,description:'Looks odd.'}]});
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const {turn}=await sendTurn({conversation,text:`CALL gtmworks_offer_skill ${JSON.stringify({id})}\nREPLY done`});
+ const asked=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='asking'),'the box');
+ assert.deepEqual(asked.ask,{id:asked.ask.id,kind:'box',apps:[],skills:[{id,name:'brief',description:'Writes a brief.',source:'verified',check:{status:'warnings',found:['SKILL.md:3: Looks odd.']}}]});
+ fake.settings.hubInstalled.set(profile,new Map([['brief',{identifier:id}]]));
+ assert.equal((await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===turn),'the Turn\'s end')).outcome,'done');
+ assert.deepEqual(turnEvents(conversation,0).find(event=>event.kind==='settled')?.settled,{id:asked.ask.id,kind:'box',connected:[id]});
+ fake.settings.hubInstalled.clear();
 });
