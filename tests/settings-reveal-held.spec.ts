@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
+import { readsIn } from './reads-in';
 
 // #2818: React's server puts a finished part of more than 500 bytes in a hidden segment after the page's first bytes
 // (`<div hidden id="S:n">`), and the browser reveals it later: each segment's script marks its part queued, and React's
@@ -57,7 +58,7 @@ const holdReveals=()=>{
 const take=(page:Page)=>page.evaluate(()=>{ const read={twice:window.__twice,changes:window.__changes}; window.__twice={}; window.__changes=0; return read; });
 // The page has stopped changing: its count of changes is the same on two reads made a poll apart.
 const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=await page.evaluate(()=>window.__changes??-2); const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
-const partRead=(page:Page,part:string)=>page.waitForResponse(response=>{ const url=new URL(response.url()); return url.pathname==='/api/settings-parts'&&url.searchParams.get('part')===part&&!url.searchParams.has('kept'); },{timeout:60000});
+const partRead=(page:Page,part:string)=>page.waitForResponse(response=>readsIn(response.url()).some(url=>url.pathname==='/api/settings-parts'&&url.searchParams.get('part')===part&&!url.searchParams.has('kept')),{timeout:60000});
 
 // Of the Settings pages, Your account is the one whose part (the note for the Agents) the server sends in a segment of its own
 // on every load: the other lazy parts are small enough to be sent in place, and Models has no boundary of its own (#2811).

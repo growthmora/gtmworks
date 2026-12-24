@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useI18n } from '@/lib/i18n-client';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { sectionOfPart } from '@/lib/settings-part-sections.mjs';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useReadOpen } from './settled';
 
 // One part of Settings that the Engine backs (ADR 0030, #791, #898), read by the browser after its section is drawn
@@ -74,7 +75,7 @@ function shareAsk(key:string,ask:(signal:AbortSignal)=>Promise<Asked|null>) {
  const used=entry; used.users++; let left=false;
  return {answer:used.answer,leave:()=>{ if(left) return; left=true; if(--used.users===0) { used.stop.abort(); if(inflight.get(key)===used) inflight.delete(key); } }};
 }
-const readOf=(url:string,signal:AbortSignal)=>fetch(url,{cache:'no-store',signal}).then(response=>response.ok?response.json() as Promise<Asked>:null);
+const readOf=(url:string,signal:AbortSignal)=>readRoute(url,{signal}).then(response=>response.ok?response.json() as Promise<Asked>:null);
 function share(url:string,round:string,behind:boolean,since:number) {
  const asked=since>0&&url.startsWith(settingsPartsPath)?`${url}&since=${since}`:url;
  return shareAsk(`${keyOf(url)}#${round}`,signal=>(behind?refreshReads:settingsReads)(()=>readOf(asked,signal),signal));

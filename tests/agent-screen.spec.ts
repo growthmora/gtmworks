@@ -6,6 +6,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { framesDrawn, pageRequests } from './page-quiet';
+import { readsIn } from './reads-in';
 
 // #712: the "Agent's screen" card in an Agent's details shows its real Screen, read through gtmworks from the fake
 // Engine: Asleep with "Wake it", Waking up while the start is on its way, then Awake with its picture and "Watch", which
@@ -110,7 +111,7 @@ test('the Owner wakes an Agent\'s Screen from its card, watches it refresh in th
 
  // Everything came from gtmworks: no request left for the Engine, and no page or answer names it or its address.
  const origin=new URL(page.url()).origin;
- expect(asked.filter(url=>url.includes('agent-screen')).every(url=>url.startsWith(`${origin}/api/agent-screen`))).toBe(true);
+ expect(asked.filter(url=>url.includes('agent-screen')).every(url=>new URL(url).origin===origin&&readsIn(url).some(read=>read.pathname.startsWith('/api/agent-screen')))).toBe(true);
  expect(asked.some(url=>url.startsWith(fake.address)||url.startsWith(fake.managementAddress))).toBe(false);
  const html=await page.content();
  for(const leak of [fake.address,fake.managementAddress,new URL(fake.managementAddress).host,adsProfile]) expect(html).not.toContain(leak);

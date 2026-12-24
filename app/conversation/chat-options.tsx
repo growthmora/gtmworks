@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
+import { mostTogether, read as readRoute } from '@/lib/together.mjs';
 
 // A Conversation's context gauge and own options (#3707, #4042; design-reference-layout/app/agent-settings.js AG.gauge
 // and "This chat's options"), drawn in its Agent's Activity Conversations section (app/agent-conversations.tsx): the
@@ -11,7 +12,8 @@ import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 // Each read resumes that chat's session on the Engine, and the list holds every chat its reader has with the Agent: read all
 // at once, beside every chat opened, 58 of them were 50 resumes and 49 lists of the Agent's models (0.8 s of the Engine's own
 // work each), which held the chat's own reads and every other call to that Engine for 12 s and marked it slow. So a row is
-// read once it is on the screen, one at a time and behind every read that has nothing to show yet; it shows what this tab
+// read once it is on the screen, behind every read that has nothing to show yet, with the rows shown beside it in one request that
+// asks the Engine for one after another (app/api/reads); it shows what this tab
 // last read of it meanwhile; and the models, which only the open options draw, are asked for when they are opened.
 type Options={model:string|null,provider:string|null,fast:boolean,showReasoning:boolean,reasoningEffort?:string};
 type Usage={input?:number,output?:number,context?:{used:number,max:number,percent:number}};
@@ -19,12 +21,12 @@ type Model={provider:string,providerName:string,model:string};
 type Read={state:'reading'|'found'|'gone'|'failed',options:Options|null,usage:Usage,models:Model[]};
 const compact=(value:number)=>value>=1_000_000?`${(value/1_000_000).toFixed(1).replace(/\.0$/,'')}M`:value>=1000?`${(value/1000).toFixed(value>=100000?0:1).replace(/\.0$/,'')}k`:String(value);
 const keyOf=(model:string|null,provider:string|null)=>model&&provider?`${provider}/${model}`:model??'';
-const optionReads=partQueue(1,{after:settingsReads});
+const optionReads=partQueue(mostTogether,{after:settingsReads});
 // What this tab last read of each chat, the oldest let go past `mostKept`.
 const last=new Map<string,Read>(); const mostKept=200;
 async function fetchOptions(company:string,conversation:string,models:boolean,signal:AbortSignal):Promise<Read>{
  try {
-  const response=await fetch(`/api/conversation-options?${new URLSearchParams({company,conversation,...(models?{models:'1'}:{})})}`,{cache:'no-store',signal});
+  const response=await readRoute(`/api/conversation-options?${new URLSearchParams({company,conversation,...(models?{models:'1'}:{})})}`,{signal});
   const body=await response.json().catch(()=>({})) as {state?:string,options?:Options,usage?:Usage,models?:Model[]};
   if(!response.ok) return {state:'failed',options:null,usage:{},models:[]};
   if(body.state!=='found'||!body.options) return {state:'gone',options:null,usage:{},models:[]};

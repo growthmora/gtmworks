@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { asAdmin } from './slow-reads';
+import { readsIn } from './reads-in';
 
 // The Agents place (#3707; design-reference-layout: app/agents.js): the rail's Agents lists the Agents a person works
 // with, and each opens its page with nine tabs at their own addresses. A Viewer sees only the Agents they work with, reads
@@ -103,7 +104,7 @@ test('the Agents list asks once for what every tile shows, and reads the Engine 
  const made=await agents('Scout','Writer','Reader');
  try {
   const asked={kept:0,engine:0};
-  page.on('request',request=>{ const url=new URL(request.url()); if(url.searchParams.get('part')==='presence') asked[url.searchParams.has('kept')?'kept':'engine']++; });
+  page.on('request',request=>{ for(const url of readsIn(request.url())) if(url.searchParams.get('part')==='presence') asked[url.searchParams.has('kept')?'kept':'engine']++; });
   await signIn(page,'omar@example.com','/c/rs-learning/agents');
   // The profiles were never made on the Engine, so the read's answer is drawn on every tile.
   await expect(page.getByRole('main').getByRole('list',{name:'Agents'}).locator('[data-missing]')).toHaveCount(3);
