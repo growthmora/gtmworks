@@ -568,7 +568,7 @@ test("a label's long name on the Table view stays on one line inside its chip, 2
    range.selectNodeContents(chip);
    const words=range.getBoundingClientRect();
    return {height:box.height,widest:box.width<=88,lines:new Set([...range.getClientRects()].map(line=>Math.round(line.top))).size,inside:words.top>=box.top-.5&&words.bottom<=box.bottom+.5,
-    ellipsis:style.display==='block'&&style.overflowX==='hidden'&&style.textOverflow==='ellipsis',cut:chip.scrollWidth>chip.clientWidth,whole:chip.getAttribute('title')===chip.textContent};
+    ellipsis:style.display==='block'&&['hidden','clip'].includes(style.overflowX)&&style.textOverflow==='ellipsis',cut:chip.scrollWidth>chip.clientWidth,whole:chip.getAttribute('title')===chip.textContent};
   }))).toEqual(Array(2).fill({height:20,widest:true,lines:1,inside:true,ellipsis:true,cut:true,whole:true}));
   await page.screenshot({path:test.info().outputPath('long-labels-table.png')});
  } finally { await context.close(); }
