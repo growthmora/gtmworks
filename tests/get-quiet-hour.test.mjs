@@ -732,6 +732,16 @@ test('Update now writes its stages on the row while it runs, and a failure says 
  assert.equal(failing.gtmworks(['updater'],{extra:{PULL_FAILS:'1'}}).status,1);
  assert.deepEqual(failing.stages(),['download   ']);
  assert.deepEqual(failing.outcomes(),['download kept ']);
+ // The disk had no room for the download: Docker's own words are the reason, and never the machine's internet access.
+ const full={PULL_FAILS:'failed to copy: write /var/lib/docker/ingest/data: no space left on device',NOT_HELD:'1'};
+ failing.setRow('button=t auto=f state=requested used=');
+ failing.clear(); failing.clearUpdates();
+ assert.equal(failing.gtmworks(['updater'],{extra:full}).status,1);
+ assert.deepEqual(failing.outcomes(),['download kept space']);
+ const told=failing.gtmworks(['update','--version','v1.3.0'],{extra:full});
+ assert.equal(told.status,1);
+ assert.match(told.stderr,/no space left on device\nDocker could not download gtmworks v1\.3\.0 \(.*\): the reason is above\. Nothing was changed\./);
+ assert.doesNotMatch(told.stderr,/internet access/);
  // Too little space for the backup: kept, and the reason says so.
  mkdirSync(join(failing.dir,'backups'),{recursive:true});
  writeFileSync(join(failing.dir,'backups/gtmworks-20261212T090000Z-1.tgz'),Buffer.alloc(1048576));
