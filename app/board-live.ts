@@ -11,9 +11,11 @@ import { movedCode } from '@/lib/holding.mjs';
 // `changed` is called with the ids of the Cards that changed, or with null when anything may have: the stream opened (a
 // change may have come between the page's read and the socket), the socket was refused for a session that needs
 // refreshing (the read refreshes it), or the person may no longer read the board. `live` says whether changes are
-// arriving; while they are not, a follower reads again on its own slow timer. A socket that drops is opened again after
+// arriving; while they are not, a follower reads again on its own slow timer. A follower that names `opened` is told so
+// instead when the stream opened, with the moment from which a read holds all that came before (`since`, #4510), or null when
+// the server names none. A socket that drops is opened again after
 // a pause, longer each time; one closed because the person is no longer a Member is not.
-export type BoardFollower = { changed: (cards: string[] | null) => void, live?: (on: boolean) => void };
+export type BoardFollower = { changed: (cards: string[] | null) => void, live?: (on: boolean) => void, opened?: (since: number | null) => void };
 const againAfter = [1000, 3000, 10000, 30000];
 const closed = { signedOut: 4401, notFound: 4404 };
 
@@ -27,9 +29,13 @@ function connect(company: string, board: string, channel: Channel) {
   const everyone = (cards: string[] | null) => { for (const follower of channel.followers) follower.changed(cards); };
   socket.addEventListener('message', event => {
     if (channel.socket !== socket || typeof event.data !== 'string') return;
-    let message: { stream?: string, changed?: unknown } | null = null;
+    let message: { stream?: string, since?: unknown, changed?: unknown } | null = null;
     try { message = JSON.parse(event.data); } catch { return; }
-    if (message?.stream === 'open') { channel.tries = 0; told(true); everyone(null); }
+    if (message?.stream === 'open') {
+      channel.tries = 0; told(true);
+      const since = typeof message.since === 'number' ? message.since : null;
+      for (const follower of channel.followers) if (follower.opened) follower.opened(since); else follower.changed(null);
+    }
     else if (message?.stream === 'down') told(false);
     else if (Array.isArray(message?.changed)) everyone(message.changed.filter((id): id is string => typeof id === 'string'));
   });
