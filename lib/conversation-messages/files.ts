@@ -1,8 +1,8 @@
 import 'server-only';
 import type { SessionMessage } from '../engine.mjs';
-import { agentEngine } from '../engine/handle.mjs';
+import { agentEngine, type ProfileEngine } from '../engine/handle.mjs';
 import { ownReplyFile, readReplyFile } from '../reply-files.mjs';
-import { listOnce } from '../reply-message-files';
+import { listOnce, type FolderFiles, type Listings } from '../reply-message-files';
 import { diffFiles } from '../turn-cards.mjs';
 import { sharedSpace } from '../shared-skills.mjs';
 import { readVoiceNote } from '../reply-voice-notes.mjs';
@@ -82,19 +82,31 @@ export async function conversationFiles(db:Database,{company,person,conversation
  // An Engine the Company cannot reach now is no Conversation without files; an Agent whose profile is gone holds none.
  if(target.state==='invalid'||target.state==='profileMissing') return {state:'found',files:[]};
  if(target.state!=='found') return {state:'notNow'};
- const {engine}=target;
- const read=await engine.sessions.files(found.hermes_session_id);
+ return sessionFiles(filesOf(target.engine),{company,agentName:found.agent_name,session:found.hermes_session_id});
+}
+
+/** One Agent's folders and its Company's work sandbox, each asked of the Engine once however many Conversations are read
+ * through it. `listings`: shared by the Agents of one read, so the Company's shared folder is listed once for all of them. */
+export type AgentFiles={engine:ProfileEngine,list:FolderFiles['list'],sandbox:()=>Promise<{state:string}|null>};
+export function filesOf(engine:ProfileEngine,listings?:Listings):AgentFiles {
+ let asked:Promise<{state:string}|null>|undefined;
+ return {engine,list:listOnce(engine,listings),sandbox:()=>asked??=engine.files.sandbox().catch(()=>null)};
+}
+
+/** The files of one Conversation's session, as `conversationFiles` lists them: for a caller that knows the Conversation is
+ * its reader's and has its Agent's Engine (the Library, which reads many, #4814). */
+export async function sessionFiles({engine,list,sandbox:asked}:AgentFiles,{company,agentName,session}:{company:string,agentName:string,session:string}):Promise<{state:'found',files:ConversationFile[]}|{state:'notNow'}> {
+ const read=await engine.sessions.files(session);
  if(read.state==='missing') return {state:'found',files:[]};
  if(read.state!=='found') return {state:'notNow'};
  // A message read twice (a page moved under a Run that wrote meanwhile) is taken once, so its files are listed once.
  const raw=new Map<number,SessionMessage>(read.messages.map((message:SessionMessage)=>[idOf(message),message]));
  const taken=new Set<number>();
  const once=read.messages.filter((message:SessionMessage)=>{ const id=idOf(message); if(taken.has(id)) return false; taken.add(id); return true; });
- const trusted=await personImageTrust(engine,found.hermes_session_id,once);
+ const trusted=await personImageTrust(engine,session,once);
  // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
- const list=listOnce(engine);
  const held=await heldBeside(once,{profile:engine.profile,files:{list}},company);
- const shown=pageMessages(once,[],[],found.agent_name,{profile:engine.profile,images:trusted===null?new Set<string>():trusted,held},true).filter(message=>message.files?.length);
+ const shown=pageMessages(once,[],[],agentName,{profile:engine.profile,images:trusted===null?new Set<string>():trusted,held},true).filter(message=>message.files?.length);
  const places=new Map<string,{root:import('../engine/files.mjs').LibraryRoot,folder:string,space?:string}>();
  const placeOf=new Map<string,{place:string,name:string}>();
  // A file in another Company's shared folder is never readable: it is left out of the list, not told as waiting on the sandbox.
@@ -114,7 +126,7 @@ export async function conversationFiles(db:Database,{company,person,conversation
   Promise.all([...places].map(async([place,{root,folder,space}])=>[place,await list(folder,root,space).catch(()=>({state:'unreachable',entries:null}))] as const)),
   // A file of the Agent's work folder is read from the work sandbox, and cannot be while it is stopped; one the Engine
   // generated (its images and videos roots) is read from the Engine itself, sandbox or not.
-  [...places.values()].some(place=>place.root==='work')?engine.files.sandbox().catch(()=>null):Promise.resolve(null),
+  [...places.values()].some(place=>place.root==='work')?asked():null,
  ]);
  const folders=new Map(listed);
  const running=sandbox?.state==='running';
