@@ -603,11 +603,14 @@ function kanbanState(slug='default') {
 /** @returns {ReturnType<typeof kanbanState>&{
  *  on:(slug:string)=>ReturnType<typeof kanbanState>|null,
  *  list:()=>{slug:string,name:string,total:number,archived:boolean,is_current:boolean}[],
- *  makeBoard:(made:{slug:string,name?:string})=>{code:number,detail?:string,board?:{slug:string,name:string}},
- *  renameBoard:(slug:string,name?:string)=>{code:number,detail?:string,board?:{slug:string,name:string}},
+ *  makeBoard:(made:{slug:string,name?:string,description?:string,icon?:string,default_workdir?:string,project_id?:string})=>{code:number,detail?:string,board?:{slug:string,name:string}},
+ *  editBoard:(slug:string,fields?:Record<string,any>)=>{code:number,detail?:string,board?:{slug:string,name:string}},
+ *  folders:Set<string>,importWarnings:string[],
+ *  projects:{id:string,slug:string,name:string,primary_path:string,icon:string,color:string}[],
+ *  config:{default_tenant:string,lane_by_profile:boolean,include_archived_by_default:boolean,render_markdown:boolean},
  *  removeBoard:(slug:string,hard?:boolean)=>{code:number,detail?:string,result?:{slug:string,action:string,new_path:string}},
  *  exportBoard:(slug:string)=>{code:number,detail?:string,archive?:Uint8Array,counts?:Record<string,number>},
- *  importBoard:(text:string,requested?:string|null)=>{code:number,detail?:string,board?:string,name?:string,requested_board?:string,renamed?:boolean}
+ *  importBoard:(text:string,requested?:string|null)=>{code:number,detail?:string,board?:string,name?:string,requested_board?:string,renamed?:boolean,warnings?:string[]}
  * }} */
 function kanbanBoard() {
  const states=/** @type {Map<string,ReturnType<typeof kanbanState>>} */(new Map([['default',kanbanState('default')]]));
@@ -615,34 +618,60 @@ function kanbanBoard() {
  const archivedBoards=new Set();
  const valid=slug=>typeof slug==='string'&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug);
  const root=Object.assign({},states.get('default'));
+ // A board's own fields beside its name (board.json), the folders that exist on the Engine's disk, the Projects its GET
+ // /projects lists and its GET /config, as a test sets them (#4908).
+ const metas=/** @type {Map<string,Record<string,string>>} */(new Map());
+ const folders=/** @type {Set<string>} */(new Set());
+ const projects=/** @type {{id:string,slug:string,name:string,primary_path:string,icon:string,color:string}[]} */([]);
+ const config={default_tenant:'',lane_by_profile:true,include_archived_by_default:false,render_markdown:true};
+ const folderOf=(/** @type {unknown} */ path)=>typeof path==='string'&&path.startsWith('/')&&(folders.has(path)||projects.some(found=>found.primary_path===path));
+ const write=(/** @type {string} */ slug,/** @type {Record<string,string|undefined>} */ fields)=>{ metas.set(slug,{...metas.get(slug),...Object.fromEntries(Object.entries(fields).filter(([,value])=>typeof value==='string'))}); };
+ const metaOf=(/** @type {string} */ slug)=>{ const meta=metas.get(slug)??{};
+  return {slug,name:names.get(slug)??slug,description:meta.description??'',icon:meta.icon??'',color:'',default_workdir:meta.default_workdir||null,default_workspace_kind:meta.default_workdir?'dir':'scratch',
+   project_id:meta.project_id||null,project_name:projects.find(found=>found.id===meta.project_id)?.name??null,db_path:`/opt/data/kanban/boards/${slug}/kanban.db`}; };
  Object.assign(root,{
   slug:'default',states,names,archivedBoards,
   /** @param {string} slug the board's state, or null. The default is this wrapper itself, so a test's late setting on
    * `settings.kanban` (a lost answer, an after-reclaim tick) reaches the route that serves the default board. */
   on(slug) { return slug==='default'?root:archivedBoards.has(slug)?null:states.get(slug)??null; },
   /** The Engine's GET /boards answer: every board, the default first. */
-  list(includeArchived=false) { return [...states.values()].filter(state=>includeArchived||!archivedBoards.has(state.slug)).map(state=>({slug:state.slug,name:names.get(state.slug)??state.slug,total:state.tasks.filter(task=>task.status!=='archived').length,archived:archivedBoards.has(state.slug),is_current:state.slug==='default'})); },
-  /** POST /boards: idempotent under an existing slug, as create_board is. @param {{slug:string,name?:string}} made */
-  makeBoard({slug,name}) {
+  list(includeArchived=false) { return [...states.values()].filter(state=>includeArchived||!archivedBoards.has(state.slug)).map(state=>({...metaOf(state.slug),total:state.tasks.filter(task=>task.status!=='archived').length,archived:archivedBoards.has(state.slug),is_current:state.slug==='default'})); },
+  folders,projects,config,
+  /** What a test says the next import warns about (kanban_transfer.py _relocate_imported_rows). @type {string[]} */
+  importWarnings:[],
+  /** POST /boards: idempotent under an existing slug, as create_board is. A slug an archived board left is a new empty board
+   * that keeps every field of the old one the request does not name (kanban_db_boards.py remove_board leaves the archived
+   * board's metadata at the slug and create_board clears only its `archived`).
+   * @param {{slug:string,name?:string,description?:string,icon?:string,default_workdir?:string,project_id?:string}} made */
+  makeBoard({slug,name,description,icon,default_workdir,project_id}) {
    if(!valid(slug)) return {code:400,detail:'invalid board slug'};
-   if(!states.has(slug)) { states.set(slug,kanbanState(slug)); }
+   if(default_workdir&&!folderOf(default_workdir)) return {code:400,detail:`Project directory must be an ${default_workdir.startsWith('/')?'existing directory':'absolute path'}.`};
+   const project=project_id?projects.find(found=>found.id===project_id):null;
+   if(project_id&&!project) return {code:400,detail:`project ${project_id} not found`};
+   if(!states.has(slug)||archivedBoards.has(slug)) states.set(slug,kanbanState(slug));
    archivedBoards.delete(slug);
    if(typeof name==='string'&&name.trim()) names.set(slug,name.trim());
-   return {code:200,board:{slug,name:names.get(slug)??slug}};
+   write(slug,{description,icon,default_workdir:default_workdir||project?.primary_path||undefined,project_id:project?.id});
+   return {code:200,board:metaOf(slug)};
   },
-  /** PATCH /boards/{slug}: the name only, the slug never changes. @param {string} slug @param {string} name */
-  renameBoard(slug,name) {
-   if(!states.has(slug)) return {code:404,detail:`board ${slug} does not exist`};
-   if(typeof name!=='string'||!name.trim()) return {code:400,detail:'name is required'};
-   names.set(slug,name.trim());
-   return {code:200,board:{slug,name:names.get(slug)}};
+  /** PATCH /boards/{slug}: only the fields named, "" clearing one; the slug never changes. A Project's folder comes with it
+   * unless a folder is named. @param {string} slug @param {Record<string,any>} [body] */
+  editBoard(slug,{name,description,icon,default_workdir,project_id}={}) {
+   if(!states.has(slug)||archivedBoards.has(slug)) return {code:404,detail:`board ${slug} does not exist`};
+   if(default_workdir&&!folderOf(default_workdir)) return {code:400,detail:`Project directory must be an ${default_workdir.startsWith('/')?'existing directory':'absolute path'}.`};
+   const project=project_id?projects.find(found=>found.id===project_id):null;
+   if(project_id&&!project) return {code:400,detail:`project ${project_id} not found`};
+   if(typeof name==='string'&&name.trim()) names.set(slug,name.trim());
+   write(slug,{description,icon,default_workdir:default_workdir??project?.primary_path,project_id});
+   return {code:200,board:metaOf(slug)};
   },
   /** DELETE /boards/{slug}: with `hard` the board and every Task on it go, as the Engine's ?delete=true does. */
   removeBoard(slug,hard=false) {
    if(slug==='default') return {code:400,detail:"the 'default' board cannot be removed"};
    // The pinned Engine's remove_board raises ValueError("board ... does not exist") and delete_board answers it 400.
    if(!states.has(slug)) return {code:400,detail:`board ${slug} does not exist`};
-   if(hard) { states.delete(slug); names.delete(slug); archivedBoards.delete(slug); } else archivedBoards.add(slug);
+   if(archivedBoards.has(slug)&&!hard) return {code:400,detail:`board ${slug} does not exist`};
+   if(hard) { states.delete(slug); names.delete(slug); metas.delete(slug); archivedBoards.delete(slug); } else archivedBoards.add(slug);
    return {code:200,result:{slug,action:hard?'deleted':'archived',new_path:''}};
   },
   /** POST /boards/{slug}/export: the archive's bytes, as the Engine writes them to `output`. @param {string} slug */
@@ -668,7 +697,7 @@ function kanbanBoard() {
    state.events.push(...(parsed.events??[])); state.runs.push(...(parsed.runs??[]));
    // What was imported keeps its own numbers; the sequences go on after the highest of each.
    for(const [kind,rows] of /** @type {[keyof typeof state.next,{id?:unknown}[]][]} */([['event',state.events],['comment',state.comments],['run',state.runs]])) state.next[kind]=Math.max(0,...rows.map(row=>Number(row.id)||0));
-   return {code:200,board:slug,name:names.get(slug),requested_board:wanted,renamed:slug!==wanted};
+   return {code:200,board:slug,name:names.get(slug),requested_board:wanted,renamed:slug!==wanted,warnings:this.importWarnings};
   },
  });
  return root;
@@ -4517,7 +4546,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!bytes) return send(response,404,{detail:`archive not found: ${path}`});
     const read=settings.kanban.importBoard(Buffer.from(bytes).toString('utf8'),typeof body?.slug==='string'&&body.slug?body.slug:null);
     if(read.code!==200) return send(response,read.code,{detail:read.detail});
-    return send(response,200,{board:read.board,requested_board:read.requested_board,renamed:read.renamed,name:read.name,current:'default'});
+    return send(response,200,{board:read.board,requested_board:read.requested_board,renamed:read.renamed,name:read.name,warnings:read.warnings,counts:{},current:'default'});
    }
    const boardExport=url.pathname.match(/^\/api\/plugins\/kanban\/boards\/([^/]+)\/export$/);
    if(boardExport&&request.method==='POST') {
@@ -4530,7 +4559,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const boardOne=url.pathname.match(/^\/api\/plugins\/kanban\/boards\/([^/]+)$/);
    if(boardOne&&request.method==='PATCH') {
-    const renamed=settings.kanban.renameBoard(decodeURIComponent(boardOne[1]),body?.name);
+    const renamed=settings.kanban.editBoard(decodeURIComponent(boardOne[1]),body??{});
     if(renamed.code!==200) return send(response,renamed.code,{detail:renamed.detail});
     return send(response,200,{board:renamed.board});
    }
@@ -4539,6 +4568,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(removed.code!==200) return send(response,removed.code,{detail:removed.detail});
     return send(response,200,{result:removed.result,current:'default'});
    }
+   // The board page's own defaults (get_config) and the Projects a board can be scoped to (list_kanban_projects), #4908.
+   if(url.pathname==='/api/plugins/kanban/config'&&request.method==='GET') return send(response,200,settings.kanban.config);
+   if(url.pathname==='/api/plugins/kanban/projects'&&request.method==='GET') return send(response,200,{projects:settings.kanban.projects});
    // The orchestration settings (#2163; get_orchestration_settings and set_orchestration_settings): the explicit names,
    // the two switches and what an unset name resolves to, and a write of only the fields it sends.
    if(url.pathname==='/api/plugins/kanban/orchestration') {

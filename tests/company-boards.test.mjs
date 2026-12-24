@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { readCompanyBoard, readCompanyCards } from '../lib/company-board.mjs';
-import { deleteCompanyBoard, exportCompanyBoard, importCompanyBoard, makeCompanyBoard, readCompanyBoards, renameCompanyBoard } from '../lib/company-boards.mjs';
+import { archiveCompanyBoard, editCompanyBoard, exportCompanyBoard, importCompanyBoard, makeCompanyBoard, readCompanyBoards, readCompanyBoardStart } from '../lib/company-boards.mjs';
 
 // Spec #2118 (#2162): a Company's boards, made, renamed, deleted, exported and imported as the pinned Engine allows, each
 // act on its own board and written in the Activity log under the person's name. The board a person reads is their own
@@ -80,15 +80,12 @@ test('what waits on the reader is read from every board, each Card naming its bo
  } finally { fake.settings.managementStatus=null; await fake.close(); }
 });
 
-test('a board made under a slug the Engine already holds is refused and writes no Activity row, an archived board\'s slug included', async () => {
+test('a board made under a slug the Engine already holds is refused and writes no Activity row', async () => {
  const fake=await engineServing(company);
  const logged=[]; const db=reader(logged);
  try {
   fake.settings.kanban.makeBoard({slug:'launch',name:'Launch'});
-  fake.settings.kanban.makeBoard({slug:'old-plan',name:'Old plan'});
-  fake.settings.kanban.removeBoard('old-plan');
-  assert.ok(fake.settings.kanban.archivedBoards.has('old-plan'),'archived on the Engine, so GET /boards leaves it out');
-  for(const slug of ['default','launch','old-plan']) assert.deepEqual(await makeCompanyBoard(db,{company,slug,name:'Another name'}),{state:'taken'},slug);
+  for(const slug of ['default','launch']) assert.deepEqual(await makeCompanyBoard(db,{company,slug,name:'Another name'}),{state:'taken'},slug);
   assert.deepEqual(logged,[],'no board_made row for a board nobody made');
   assert.ok(!fake.settings.managementRequests.some(request=>request.method==='POST'&&String(request.path).startsWith('/api/plugins/kanban/boards')),'the Engine is not asked to make it');
   assert.equal((await readCompanyBoards(db,{company})).boards.find(board=>board.slug==='launch')?.name,'Launch','the name already held stays');
@@ -97,7 +94,7 @@ test('a board made under a slug the Engine already holds is refused and writes n
  } finally { await fake.close(); }
 });
 
-test('make, rename, export, import and delete each reach the Engine on the board they name and write the Activity log', async () => {
+test('make, rename, export, import and archive each reach the Engine on the board they name and write the Activity log', async () => {
  const fake=await engineServing(company);
  const logged=[]; const db=reader(logged);
  try {
@@ -105,8 +102,8 @@ test('make, rename, export, import and delete each reach the Engine on the board
   assert.equal(made.state,'made');
   assert.deepEqual(logged.at(-1),{c:company,act:'board_made',slug:'launch',name:'Launch',old_name:null});
 
-  const renamed=await renameCompanyBoard(db,{company,board:'launch',name:'Product launch'});
-  assert.equal(renamed.state,'renamed');
+  const renamed=await editCompanyBoard(db,{company,board:'launch',name:'Product launch'});
+  assert.equal(renamed.state,'edited');
   assert.deepEqual(logged.at(-1),{c:company,act:'board_renamed',slug:'launch',name:'Product launch',old_name:'Launch'});
 
   fake.settings.kanban.on('launch').task({title:'Plan the launch',status:'todo'});
@@ -122,10 +119,14 @@ test('make, rename, export, import and delete each reach the Engine on the board
   assert.equal(imported.board.slug,'launch-2');
   assert.deepEqual(logged.at(-1),{c:company,act:'board_imported',slug:'launch-2',name:'Product launch',old_name:null});
 
-  const deleted=await deleteCompanyBoard(db,{company,board:'launch',name:'Product launch'});
-  assert.equal(deleted.state,'deleted');
-  assert.deepEqual(logged.at(-1),{c:company,act:'board_deleted',slug:'launch',name:'Product launch',old_name:null});
+  const archived=await archiveCompanyBoard(db,{company,board:'launch',name:'Product launch'});
+  assert.equal(archived.state,'archived');
+  assert.deepEqual(logged.at(-1),{c:company,act:'board_archived',slug:'launch',name:'Product launch',old_name:null});
   assert.equal(fake.settings.kanban.on('launch'),null);
+  // Archived, never deleted (#4908): the Engine keeps the board's files, so the one call names no `delete`.
+  assert.deepEqual(fake.settings.managementRequests.filter(request=>request.method==='DELETE'&&String(request.path).includes('/kanban/boards/')).map(request=>request.path),['/api/plugins/kanban/boards/launch']);
+  assert.ok(fake.settings.kanban.archivedBoards.has('launch'));
+  assert.ok(!(await readCompanyBoards(db,{company})).boards.some(board=>board.slug==='launch'),'it leaves the list');
   const paths=kanbanPaths(fake);
   assert.ok(!paths.some(path=>path.includes('/switch')),'the Engine\'s current board is never switched');
   // A board act names the board in its own path; every other Kanban call names the chosen board in its query.
@@ -133,13 +134,13 @@ test('make, rename, export, import and delete each reach the Engine on the board
  } finally { await fake.close(); }
 });
 
-test('the Engine\'s default board cannot be deleted, and an empty name or a bad slug is refused before the Engine', async () => {
+test('the Engine\'s default board cannot be archived, and an empty name or a bad slug is refused before the Engine', async () => {
  const fake=await engineServing(company);
  try {
-  assert.equal((await deleteCompanyBoard(reader(),{company,board:'default',name:'Default'})).state,'invalid');
+  assert.equal((await archiveCompanyBoard(reader(),{company,board:'default',name:'Default'})).state,'invalid');
   assert.equal((await makeCompanyBoard(reader(),{company,slug:'Not A Slug',name:'Launch'})).state,'invalid');
   assert.equal((await makeCompanyBoard(reader(),{company,slug:'launch',name:'  '})).state,'invalid');
-  assert.equal((await renameCompanyBoard(reader(),{company,board:'launch',name:'  '})).state,'invalid');
+  assert.equal((await editCompanyBoard(reader(),{company,board:'launch',name:'  '})).state,'invalid');
   assert.deepEqual(kanbanPaths(fake),[]);
  } finally { await fake.close(); }
 });
@@ -148,22 +149,22 @@ test('a board the Engine never held writes no Activity row, and an act whose row
  const fake=await engineServing(company);
  const logged=[]; const db=reader(logged); const noLog=reader(logged,{logFails:true});
  try {
-  // A delete of a board that never was is not an act: no row under the person's name.
-  assert.equal((await deleteCompanyBoard(db,{company,board:'never-was',name:'Never was'})).state,'missing');
+  // An archive of a board that never was is not an act: no row under the person's name.
+  assert.equal((await archiveCompanyBoard(db,{company,board:'never-was',name:'Never was'})).state,'missing');
   assert.deepEqual(logged,[]);
-  // The Engine deletes and the row does not write: the act answers failed, and its retry writes the one row it earned.
+  // The Engine archives and the row does not write: the act answers failed, and its retry writes the one row it earned.
   await makeCompanyBoard(db,{company,slug:'gone',name:'Gone'});
-  assert.equal((await deleteCompanyBoard(noLog,{company,board:'gone',name:'Gone'})).state,'failed');
+  assert.equal((await archiveCompanyBoard(noLog,{company,board:'gone',name:'Gone'})).state,'failed');
   assert.equal(fake.settings.kanban.on('gone'),null);
   assert.deepEqual(logged.map(row=>row.act),['board_made']);
-  assert.equal((await deleteCompanyBoard(db,{company,board:'gone',name:'Gone'})).state,'deleted');
-  assert.deepEqual(logged.at(-1),{c:company,act:'board_deleted',slug:'gone',name:'Gone',old_name:null});
+  assert.equal((await archiveCompanyBoard(db,{company,board:'gone',name:'Gone'})).state,'archived');
+  assert.deepEqual(logged.at(-1),{c:company,act:'board_archived',slug:'gone',name:'Gone',old_name:null});
   // A rename's row says the name before it: the Engine's own, never one the request makes up.
   await makeCompanyBoard(db,{company,slug:'rename-me',name:'Before'});
-  assert.equal((await renameCompanyBoard(db,{company,board:'rename-me',name:'After',was:'Never read'})).state,'renamed');
+  assert.equal((await editCompanyBoard(db,{company,board:'rename-me',name:'After',was:'Never read'})).state,'edited');
   assert.deepEqual(logged.at(-1),{c:company,act:'board_renamed',slug:'rename-me',name:'After',old_name:'Before'});
-  assert.equal((await renameCompanyBoard(noLog,{company,board:'rename-me',name:'Later',was:'After'})).state,'failed');
-  assert.equal((await renameCompanyBoard(db,{company,board:'rename-me',name:'Later',was:'After'})).state,'renamed');
+  assert.equal((await editCompanyBoard(noLog,{company,board:'rename-me',name:'Later',was:'After'})).state,'failed');
+  assert.equal((await editCompanyBoard(db,{company,board:'rename-me',name:'Later',was:'After'})).state,'edited');
   assert.deepEqual(logged.at(-1),{c:company,act:'board_renamed',slug:'rename-me',name:'Later',old_name:'After'});
  } finally { await fake.close(); }
 });
@@ -186,5 +187,98 @@ test('a board is exported whole or not at all: a Manager who cannot see one of i
   const seen=await exportCompanyBoard(db,{company,board:'seen',me:manager});
   assert.equal(seen.state,'exported','a board whose every Task they see is theirs to export');
   await seen.body.cancel(); await seen.engine.boards.removeArchive(seen.path);
+ } finally { await fake.close(); }
+});
+
+test('an archived board\'s name can be used again: the new board is empty and has nothing of the old one but its name (#4908)', async () => {
+ const fake=await engineServing(company);
+ const logged=[]; const db=reader(logged);
+ try {
+  fake.settings.kanban.folders.add('/work/old');
+  assert.equal((await makeCompanyBoard(db,{company,slug:'launch',name:'Launch',description:'The spring one',icon:'🚀',folder:'/work/old'})).state,'made');
+  fake.settings.kanban.on('launch').task({title:'Old work',status:'todo'});
+  assert.equal((await archiveCompanyBoard(db,{company,board:'launch',name:'Launch'})).state,'archived');
+  const again=await makeCompanyBoard(db,{company,slug:'launch',name:'Launch'});
+  assert.equal(again.state,'made');
+  const board=(await readCompanyBoards(db,{company,folders:true})).boards.find(one=>one.slug==='launch');
+  assert.deepEqual(board,{slug:'launch',name:'Launch',description:'',icon:'',folder:'',project:null,total:0});
+  assert.equal(fake.settings.kanban.on('launch').tasks.length,0);
+  assert.deepEqual(logged.map(row=>row.act),['board_made','board_archived','board_made']);
+ } finally { await fake.close(); }
+});
+
+test('a board keeps a description, an icon and a default work folder, set when it is made and changed later (#4908)', async () => {
+ const fake=await engineServing(company);
+ const logged=[]; const db=reader(logged);
+ try {
+  for(const path of ['/work/launch','/work/second']) fake.settings.kanban.folders.add(path);
+  const made=await makeCompanyBoard(db,{company,slug:'launch',name:'Launch',description:' The spring one ',icon:'🚀',folder:'/work/launch'});
+  assert.equal(made.state,'made');
+  const read=async()=>(await readCompanyBoards(db,{company,folders:true})).boards.find(one=>one.slug==='launch');
+  assert.deepEqual(await read(),{slug:'launch',name:'Launch',description:'The spring one',icon:'🚀',folder:'/work/launch',project:null,total:0});
+  // The folder is a path on the server: a read that does not ask for it, a Viewer's, has none.
+  assert.ok((await readCompanyBoards(db,{company})).boards.every(one=>!('folder' in one)));
+  // Only what a change names is changed, and an emptied field is cleared.
+  assert.equal((await editCompanyBoard(db,{company,board:'launch',description:'',folder:'/work/second'})).state,'edited');
+  assert.deepEqual(await read(),{slug:'launch',name:'Launch',description:'',icon:'🚀',folder:'/work/second',project:null,total:0});
+  assert.deepEqual(logged.at(-1),{c:company,act:'board_edited',slug:'launch',name:'Launch',old_name:null});
+  // A folder that is not there, or no whole path, is said apart from any other refusal, and nothing is changed or logged.
+  const before=logged.length;
+  for(const folder of ['/work/not-there','work/launch']) assert.deepEqual(await editCompanyBoard(db,{company,board:'launch',folder}),{state:'folderInvalid'},folder);
+  assert.deepEqual(await makeCompanyBoard(db,{company,slug:'third',name:'Third',folder:'/work/not-there'}),{state:'folderInvalid'});
+  assert.equal(logged.length,before); assert.equal((await read()).folder,'/work/second');
+  assert.equal((await editCompanyBoard(db,{company,board:'launch',icon:'far too long for an icon'})).state,'invalid');
+  // A change that changes nothing writes nothing.
+  assert.equal((await editCompanyBoard(db,{company,board:'launch',name:'Launch',icon:'🚀'})).state,'edited');
+  assert.equal(logged.length,before);
+ } finally { await fake.close(); }
+});
+
+test('a board takes a Project the Engine lists, and its folder with it (#4908)', async () => {
+ const fake=await engineServing(company);
+ const db=reader([]);
+ try {
+  assert.deepEqual((await readCompanyBoardStart(db,{company})).projects,[]);
+  fake.settings.kanban.projects.push({id:'p_site',slug:'site',name:'The site',primary_path:'/work/site',icon:'',color:''});
+  const start=await readCompanyBoardStart(db,{company});
+  assert.deepEqual(start.projects,[{id:'p_site',name:'The site'}]);
+  assert.equal((await makeCompanyBoard(db,{company,slug:'site',name:'Site',project:'p_site'})).state,'made');
+  const board=(await readCompanyBoards(db,{company,folders:true})).boards.find(one=>one.slug==='site');
+  assert.deepEqual([board.project,board.folder],[{id:'p_site',name:'The site'},'/work/site']);
+  assert.equal((await editCompanyBoard(db,{company,board:'site',project:'p_gone'})).state,'invalid','a Project the Engine does not list');
+  assert.equal((await editCompanyBoard(db,{company,board:'site',project:'',folder:''})).state,'edited');
+  const cleared=(await readCompanyBoards(db,{company,folders:true})).boards.find(one=>one.slug==='site');
+  assert.deepEqual([cleared.project,cleared.folder],[null,'']);
+ } finally { await fake.close(); }
+});
+
+test('the board starts from the Engine\'s own defaults, or from Hermes\'s when the Engine does not say (#4908)', async () => {
+ const fake=await engineServing(company);
+ const db=reader([]);
+ try {
+  assert.deepEqual((await readCompanyBoardStart(db,{company})).defaults,{line:'',lanes:true,archived:false,markdown:true});
+  Object.assign(fake.settings.kanban.config,{default_tenant:'shop',lane_by_profile:false,include_archived_by_default:true,render_markdown:false});
+  assert.deepEqual((await readCompanyBoardStart(db,{company})).defaults,{line:'shop',lanes:false,archived:true,markdown:false});
+  fake.settings.managementStatus=503;
+  assert.equal((await readCompanyBoardStart(db,{company})).state,'unreachable');
+ } finally { fake.settings.managementStatus=null; await fake.close(); }
+});
+
+test('an import says when the Engine changed the board\'s name and what it left out, in no words of the Engine\'s (#4908)', async () => {
+ const fake=await engineServing(company);
+ const db=reader([]);
+ try {
+  await makeCompanyBoard(db,{company,slug:'launch',name:'Launch'});
+  const exported=await exportCompanyBoard(db,{company,board:'launch',me});
+  const body=new Uint8Array(await new Response(exported.body).arrayBuffer());
+  fake.settings.kanban.importWarnings=['2 attachment record(s) dropped — the files were not in the archive','1 task(s) moved to triage — their workspace was a directory or git worktree on the exporting machine and needs to be pointed somewhere on this one','a new warning naming /opt/data/kanban'];
+  const imported=await importCompanyBoard(db,{company,file:{body}});
+  assert.equal(imported.state,'imported');
+  assert.deepEqual(imported.renamed,{from:'launch',to:'launch-2'});
+  assert.deepEqual(imported.warnings,[{kind:'files',count:2},{kind:'triage',count:1},{kind:'other',count:1}]);
+  assert.doesNotMatch(JSON.stringify(imported),/opt\/data|worktree/);
+  fake.settings.kanban.importWarnings=[];
+  const kept=await importCompanyBoard(db,{company,file:{body,slug:'elsewhere'}});
+  assert.deepEqual([kept.renamed,kept.warnings],[null,[]]);
  } finally { await fake.close(); }
 });

@@ -5,9 +5,9 @@ import { signIn } from './sign-in';
 
 // Spec #2118 (#2162): the Company's boards on the Kanban board. A Member switches between the Engine's boards from the
 // board's own switcher; the choice lives in their browser alone and goes as `board` on every Kanban call, and the Engine
-// never hears `/boards/{slug}/switch`. An Administrator or a Manager makes, renames, deletes, exports and imports a board
+// never hears `/boards/{slug}/switch`. An Administrator or a Manager makes, changes, archives, exports and imports a board
 // from the switcher, and each act is in the Activity log under their name; a Contributor and a Viewer read the list and
-// are refused by the server. Deleting asks once and says what goes.
+// are refused by the server. Archiving asks once and says what becomes of it (#4908).
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001';
@@ -76,12 +76,12 @@ test('switching boards closes the Task open beside the board, which is not on th
  await expect(peek.getByRole('heading',{name:'Plan the launch'})).toBeVisible();
 });
 
-test('an Administrator makes, renames, exports, imports and deletes a board, each in the Activity log under their name',async({page})=>{
+test('an Administrator makes, changes, exports, archives and imports a board, each in the Activity log under their name',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await page.getByRole('button',{name:'Boards'}).click();
- // The default board cannot be deleted, so it is offered no delete at all.
- await expect(boards(page).getByRole('button',{name:'Delete “Default”'})).toHaveCount(0);
- await expect(boards(page).getByRole('button',{name:'Delete “Launch”'})).toBeVisible();
+ // The default board cannot be archived, so it is offered no archive at all.
+ await expect(boards(page).getByRole('button',{name:'Archive “Default”'})).toHaveCount(0);
+ await expect(boards(page).getByRole('button',{name:'Archive “Launch”'})).toBeVisible();
  await boards(page).getByRole('button',{name:'New board'}).click();
  // An address the Engine already holds is refused and logged as nothing: the Engine would answer the board it has as if
  // it were new, and the Activity log checked below holds no row for it.
@@ -94,10 +94,12 @@ test('an Administrator makes, renames, exports, imports and deletes a board, eac
  await boards(page).getByRole('button',{name:'Make board'}).click();
  await expect(boards(page).getByRole('button',{name:/^Product launch/})).toBeVisible();
  // Rename it.
- await boards(page).getByRole('button',{name:'Rename “Product launch”'}).click();
+ await boards(page).getByRole('button',{name:'Settings of “Product launch”'}).click();
  await boards(page).getByLabel('Board name').fill('Launch plan');
- await boards(page).getByRole('button',{name:'Rename',exact:true}).click();
+ await boards(page).getByLabel('Description').fill('What we ship in May');
+ await boards(page).getByRole('button',{name:'Save'}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toBeVisible();
+ await expect(boards(page).getByText('What we ship in May')).toBeVisible();
  // Export it, and keep the file for the import below.
  const downloading=page.waitForEvent('download');
  await boards(page).getByRole('button',{name:'Export “Launch plan”'}).click();
@@ -105,18 +107,19 @@ test('an Administrator makes, renames, exports, imports and deletes a board, eac
  expect(download.suggestedFilename()).toBe('product-launch.tar.gz');
  const archive=await download.path();
  expect(archive).toBeTruthy();
- // Delete it once the one question says what goes with it.
- await boards(page).getByRole('button',{name:'Delete “Launch plan”'}).click();
- await expect(boards(page).getByText('Every task on it, with its comments, files and runs, is deleted too.')).toBeVisible();
- await boards(page).getByRole('button',{name:'Delete for good'}).click();
+ // Archive it once the one question says what becomes of it: the Engine is asked to archive, never to delete.
+ await boards(page).getByRole('button',{name:'Archive “Launch plan”'}).click();
+ await expect(boards(page).getByText('It leaves gtmworks with its tasks. Its files stay on the server, and only whoever runs the server can bring it back.')).toBeVisible();
+ await boards(page).getByRole('button',{name:'Archive',exact:true}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toHaveCount(0);
+ expect(fake.settings.managementRequests.filter(request=>request.method==='DELETE').map(request=>String(request.path)).filter(path=>path.includes('/kanban/boards/'))).toEqual(['/api/plugins/kanban/boards/product-launch']);
  // Bring the file back as a new board; its Tasks and their names return with it.
  await boards(page).getByRole('button',{name:'Import board'}).click();
  await boards(page).getByLabel('Board file').setInputFiles(String(archive));
  await boards(page).getByRole('button',{name:'Import',exact:true}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toBeVisible();
  const logged=await rows(`select action,details,actor_id from public.company_log where company_id='${rs}' and action like 'board_%' order by id`);
- expect(logged.map(row=>row.action)).toEqual(['board_made','board_renamed','board_exported','board_deleted','board_imported']);
+ expect(logged.map(row=>row.action)).toEqual(['board_made','board_renamed','board_edited','board_exported','board_archived','board_imported']);
  for(const row of logged) expect(row.actor_id).toBe(omar);
  expect((logged[1].details as {old_name:string,name:string})).toMatchObject({old_name:'Product launch',name:'Launch plan'});
 });
@@ -148,12 +151,12 @@ test('a Manager makes a board; a Contributor and a Viewer read the list and are 
  }
 });
 
-test('a board deleted elsewhere is replaced by the default board on the next load, without opening the switcher',async({page})=>{
+test('a board archived elsewhere is replaced by the default board on the next load, without opening the switcher',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await page.getByRole('button',{name:'Boards'}).click();
  await boards(page).getByRole('button',{name:'Launch 1 task'}).click();
  await expect(page.getByRole('button',{name:'Boards: Launch'})).toBeVisible();
- // Another Manager deletes the board this browser chose; the load itself puts the choice back on the default board.
+ // Another Manager archives the board this browser chose; the load itself puts the choice back on the default board.
  const gone=await page.request.delete(`/api/board/boards?company=${rs}&board=launch`,{data:{company:rs,board:'launch',name:'Launch'}});
  expect(gone.status()).toBe(200);
  await page.reload();

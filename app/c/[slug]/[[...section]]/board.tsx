@@ -18,6 +18,8 @@ import { CardWindow } from '@/app/card-window';
 import { boardChoice, boardQuery, chooseBoard, rereadBoard, useBoard, useBoardChoice, type BoardCard, type BoardLine } from '@/app/board-read';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
 import BoardSwitcher from '@/app/board-switcher';
+import { BoardTabs } from '@/app/board-tabs';
+import { lanesChoice, useBoards, useKept } from '@/app/board-kept';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
@@ -88,7 +90,11 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  useLayoutEffect(()=>{ if(askedBoard&&askedBoard!==boardChoice(company)) chooseBoard(company,askedBoard); },[company,askedBoard]);
  // The window reads and writes the board the page read has, named by the address only once they agree: never another one.
  const cardOn=askedBoard===board?askedBoard:undefined;
- const [chosen,setFilter]=useState<BoardFilter>(everything);
+ // What the board starts from until the person chooses otherwise is the Engine's own (#4908; its GET /config, read with the
+ // boards): its Business line, whether archived Tasks show, and whether Running is grouped by Agent, a choice this browser keeps.
+ const defaults=useBoards(company)?.defaults;
+ const start:BoardFilter=defaults?.line?{...everything,line:`line:${defaults.line}`}:everything;
+ const [picking,setFilter]=useState<BoardFilter|null>(null); const chosen=picking??start;
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
  // It is drawn by the page's script only, never in the server's answer (#1251): the server's copy was a closed dialog that
  // could still be typed in before the page was ready, and what was typed there was lost when the script drew it again.
@@ -103,7 +109,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const filter:BoardFilter=lineValues.some(choice=>choice.key===chosen.line)?chosen:{...chosen,line:'all'};
  // The search words are the board's own while the live columns show, and the archived list's own while it shows: one box.
  const [query,setQuery]=useState('');
- const [lanes,setLanes]=useState(true);
+ const lanes=useKept(lanesChoice,company)??defaults?.lanes??true; const setLanes=(on:boolean)=>lanesChoice.write(company,on);
  const filtered=filter.who!=='all'||filter.line!=='all'||!!query.trim();
  const drawn=(cards??[]).filter(card=>shown(card,filter)&&matchesSearch(card,query));
  const accept=(answer:{cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,
@@ -117,11 +123,11 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // a Task the bar's count does not show.
  const selected=new Set([...picked].filter(id=>drawn.some(card=>card.id===id)));
  const filterMenu=useRef<HTMLButtonElement>(null);
- const [showArchived,setShowArchived]=useState(false); const [searching,setSearching]=useState(false);
+ const [archivedChoice,setShowArchived]=useState<boolean|null>(null); const showArchived=archivedChoice??defaults?.archived??false; const [searching,setSearching]=useState(false);
  const [archivedTotal,setArchivedTotal]=useState<number|null>(null); const [version,setVersion]=useState(0); const searchField=useRef<HTMLInputElement>(null);
  // A selection belongs to the board it was made on (#2162): another board starts with nothing selected and its own rows.
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the chosen board is an external store, so its change resets the page's own tools
- useEffect(()=>{ setSelected(new Set()); setAnchor(null); setShowArchived(false); setQuery(''); setSearching(false); setVersion(0); },[board]);
+ useEffect(()=>{ setSelected(new Set()); setAnchor(null); setShowArchived(null); setQuery(''); setSearching(false); setVersion(0); },[board]);
  // The board's orchestration settings, opened only by an Administrator (#2163). The server refuses every other Role.
  const [orchestrating,setOrchestrating]=useState(false); const orchOpener=useRef<HTMLButtonElement>(null);
  const archiving=useArchive({company,cards:cards??[],onBoard:accept,onChange:()=>setVersion(now=>now+1)});
@@ -286,6 +292,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({}); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>
   </HeadTools>
+  <BoardTabs company={company} choice={board} choose={to=>{ if(to===board) return; if(open) closeCard(); chooseBoard(company,to); }}/>
   {writer&&!showArchived&&selected.size>0&&<BulkBar company={company} count={selected.size} columnName={columnName} busy={bulk.busy}
    onMove={to=>void act(bulk.move([...selected],to))} onComplete={summary=>void act(bulk.move([...selected],'done',{summary}))}
    onArchive={()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())})}
