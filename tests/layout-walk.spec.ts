@@ -38,7 +38,10 @@ const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning'
 // tests spread over the lanes and, by the line each loop is declared at, over the shards (#4182).
 test.describe.configure({mode:'parallel'});
 test.beforeAll(async({},testInfo)=>{
- freshSeed(testInfo);
+ // From the seed every time (#3771): Playwright hands a parallel file out in groups, and runs this again for each group a
+ // lane takes, in the same worker. Without it the activity and the notifications below, which have no key of their own,
+ // were added once more for each group.
+ freshSeed(testInfo,true);
  library=createServer((request,response)=>{
   const path=new URL(request.url??'/','http://library').pathname;
   response.writeHead(200,{'content-type':'application/json'}).end(path==='/search/photos'?'{"total_pages":0,"results":[]}':'[]');
@@ -574,7 +577,8 @@ for(const [role,email] of roles) for(const size of sizes){
     const inner=page.frameLocator('iframe[name="gw-plan"]');
     if(['','home','templates','cards','activity','export'].includes(path)) await expect(page.locator('.top-bell .bell-count')).toBeVisible();
     if(path==='cards') await expect(inner.locator('.my-card-name',{hasText:'Brief the next reel'})).toBeVisible();
-    if(path==='activity') await expect(inner.locator('#my-activity a',{hasText:'Walked board'}).first()).toBeVisible();
+    // The two entries seeded for them and no more: rows left by an earlier group of this file would be counted here.
+    if(path==='activity') await expect(inner.locator('#my-activity a',{hasText:'Walked board'})).toHaveCount(2);
    }
    await walk(`/${path}`);
   }
