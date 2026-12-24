@@ -17,7 +17,6 @@ export function learningSkillHref(slug: string, role: string, skill?: { agent: s
 export function companyKnowledgeHref(slug: string, role: string): string | undefined;
 export function activityLogHref(slug: string, role: string, link?: { kind: 'app', key: string } | { kind: 'routine', agent: string, id: string } | { kind: 'agent', id: string, tab?: 'advanced' } | { kind: 'member', id: string } | null): string | undefined;
 export const agentToolsAnchor: string;
-export function agentsMainFirst<T extends { is_default: boolean }>(agents: T[]): T[];
 export function memoryAgent<T extends { is_default: boolean }>(agents: T[]): T | null;
 export type UsageModel={model:string,input:number,output:number,sessions:number,cost:number|null};
 export type UsageDay={day:string,sessions:number,cost:number|null,input:number,output:number,apiCalls:number};

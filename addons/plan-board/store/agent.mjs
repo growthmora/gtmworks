@@ -9,6 +9,7 @@ import { takeFile } from './copies.mjs';
 import { claimKey, keptFor } from './request-keys.mjs';
 import { aboutCard, cardRead } from './rows.mjs';
 import { origin, step } from './positions.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // An Agent mentioned on a Plan card (#1384, spec #1365, ADR 0045 item 4): the Agents a person may mention, and what the
 // Agent's three tools reach in its Run, acting for the Member who mentioned it. gtmworks's route for the tools
@@ -110,7 +111,7 @@ export const agentStore=({inCompany})=>({
   agentBoards:by=>inCompany(by,async db=>{
    if(by.role!==agentRole||!await agentActive(db,by)) throw new Refused(403,'notAMember');
    return (await db.query(`select b.id,b.name,case when m.role='admin' then 'member' else m.role end as role,b.closed_at is not null as closed
-    from plan_board.members m join plan_board.boards b on b.id=m.board_id where m.person_id=$1 and b.company_id=$2 order by b.name,b.id`,
+    from plan_board.members m join plan_board.boards b on b.id=m.board_id where m.person_id=$1 and b.company_id=$2 order by ${nameOrder('b.name')},b.id`,
    [by.person,by.company])).map(row=>({...row,closed:Boolean(row.closed)}));
   },{snapshot:true}),
 

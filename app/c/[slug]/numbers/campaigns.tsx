@@ -70,7 +70,7 @@ function Table({read,heading,company,period,reading,again,stale}:{read:Extract<C
  const {t,locale}=useI18n(); const id=useId();
  const [by,setBy]=useState<Column>(read.ads.state==='read'?'spend':'sales'); const [down,setDown]=useState(true);
  const [whole,setWhole]=useState(false); const [open,setOpen]=useState<ReadonlySet<string>>(new Set());
- const rows=ordered(read.rows,by,down,locale), busy=rows.filter(row=>!row.idle), shown=whole?rows:busy.slice(0,shownRows);
+ const rows=ordered(read.rows,by,down), busy=rows.filter(row=>!row.idle), shown=whole?rows:busy.slice(0,shownRows);
  const press=(column:Column)=>{ if(column===by) setDown(!down); else { setBy(column); setDown(column!=='name'); } };
  const toggle=(name:string)=>setOpen(now=>{ const next=new Set(now); if(!next.delete(name)) next.add(name); return next; });
  // The parts of Odoo that could not be read: its leads, its sales, or which campaigns it knows, when only some rows lack them.
