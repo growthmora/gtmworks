@@ -337,8 +337,9 @@ case "$*" in
   case "$step" in
    read) if [ -n "\${READ_ROW:-}" ]; then printf '%s\n' "$READ_ROW"; else echo "$button|$auto|$state|$used|$attempt|$generation"; fi;;
    button-on) button=t;; button-off) button=f;; auto-on) auto=t;; auto-off) auto=f;;
-   ignore) state=idle;; updating) state=updating;; checked) ;; updated|failed|current) state=$step;;
+   ignore) state=idle;; updating) state=updating; [ -z "\${AT_UPDATING:-}" ] || sh -c "$AT_UPDATING";; checked) ;; updated|failed|current) state=$step;;
    requested) [ "$state" != updating ] || state=requested;;
+   settled) [ "$state" != failed ] || state=idle;;
    generation) generation=$wrote_generation;; backup-good|backup-failed) ;;
    generation-column) [ -z "\${NO_GENERATION_COLUMN:-}" ] || { printf 'f\\n'; exit 0; }; printf 't\\n'; exit 0;;
   esac

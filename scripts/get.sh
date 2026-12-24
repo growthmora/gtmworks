@@ -165,7 +165,12 @@ lock_update() {
   mkdir -p "${update_lock%/*}" 2> /dev/null \
     || fail "Could not make the folder for gtmworks's update lock (${update_lock%/*}): set HOME or XDG_STATE_HOME to a folder this user can write, then run this again. Nothing was changed."
   exec 9>"$update_lock"
-  flock -n 9 || fail "Another gtmworks update, or the nightly backup, is running on this machine: wait for it to finish, then run this again. Nothing was changed."
+  flock -n 9 && return
+  echo "Another gtmworks update, or the nightly backup, is running on this machine: wait for it to finish, then run this again. Nothing was changed." >&2
+  # The updater found the lock free and a person's own run took it since: its update waits for the next run (75), as one
+  # that met the install lock does. It is no failed update.
+  [ -z "${GTMWORKS_UPDATE_PROGRESS:-}" ] || exit 75
+  exit 1
 }
 need_curl() {
   command -v curl > /dev/null 2>&1 || fail "gtmworks needs curl to download its release files. Install curl, then run this again. Nothing was changed."
@@ -628,6 +633,8 @@ install_command() {
 
 update_command() { if [ "$1" = main ] || [ "$1" = stable ]; then echo "gtmworks update --channel $1"; else echo "gtmworks update --version $1"; fi; }
 
+# After a person's own install or update came up whole. The updater's own runs say how they ended themselves.
+settle_failure() { [ -n "${GTMWORKS_UPDATE_PROGRESS:-}" ] || updates settled > /dev/null 2>&1 || true; }
 op_install() {
   [ -n "${HOME:-}" ] || fail 'HOME is not set, so the gtmworks command has no ~/.local/bin to go in.'
   check_prerequisites
@@ -719,6 +726,7 @@ op_install() {
       install_command
       install_updater
       own_data
+      settle_failure
       publish_generation_pending
       return
     fi
@@ -749,6 +757,7 @@ op_install() {
   record_target "$target"
   forget_update_dump
   own_data
+  settle_failure
   publish_generation_pending
 }
 
@@ -801,6 +810,7 @@ op_update() {
   install_updater
   update_to
   own_data
+  settle_failure
 }
 
 previous_files_back() {
@@ -1681,6 +1691,9 @@ updates() {
     requested) sql="update public.install_updates set state='requested', changed_at=now() where state='updating';";;
     updating) sql="update public.install_updates set state='updating', changed_at=now(), auto_checked_at=now();";;
     checked) sql="update public.install_updates set auto_checked_at=now();";;
+    # A person's own update or install came up whole, so what the last failed one says is no longer so: which version runs,
+    # that it waits to be finished, that it needs a repair.
+    settled) sql="update public.install_updates set state='idle', changed_at=now() where state='failed';";;
     restored) sql="update public.install_updates set state='idle', changed_at=now() where state in ('requested','updating');";;
     updated|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now()$claimed;";;
     # A failed update also says the stage it failed in, whether the previous version was kept, put back or could not be
