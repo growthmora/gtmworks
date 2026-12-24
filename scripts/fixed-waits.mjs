@@ -218,13 +218,30 @@ export function componentTestFiles() {
     .filter(file => file.endsWith('.ts') || file.endsWith('.tsx'));
 }
 
-/** @returns {Map<string, string[]>} each browser or component test file that waits a fixed time or a fixed count, with its waits */
+/**
+ * The line each of a file's fixed waits stands on: the first place its text is written that no earlier wait of the list took.
+ * @param {string} text @param {string[]} waits as `fixedWaits` gives them, their white space joined @returns {number[]}
+ */
+export function linesOf(text, waits) {
+  /** @type {Map<string, number>} */
+  const after = new Map();
+  return waits.map(wait => {
+    const written = new RegExp(wait.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'g');
+    written.lastIndex = after.get(wait) ?? 0;
+    const at = written.exec(text)?.index ?? 0;
+    after.set(wait, at + 1);
+    return text.slice(0, at).split('\n').length;
+  });
+}
+
+/** @returns {string[]} each fixed wait of the browser and component tests, as `file:line: the wait` */
 export function treeWaits() {
-  const waits = new Map();
+  /** @type {string[]} */
+  const waits = [];
   for (const [files, options] of /** @type {const} */ ([[browserTestFiles(), {}], [componentTestFiles(), { timers: false }]])) {
     for (const file of files) {
-      const found = fixedWaits(readFileSync(file, 'utf8'), file, options);
-      if (found.length) waits.set(file, found);
+      const text = readFileSync(file, 'utf8'), found = fixedWaits(text, file, options), lines = linesOf(text, found);
+      waits.push(...found.map((wait, at) => `${file}:${lines[at]}: ${wait}`));
     }
   }
   return waits;
