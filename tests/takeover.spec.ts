@@ -180,3 +180,19 @@ test('the Screen, the board and the Team chat go on in their open pages, and con
  expect(await second.phases()).toEqual(['holder','follower']);
  await expect(view.getByRole('button',{name:'Take control'})).toBeVisible(); await expect.poll(()=>fake.settings.screens.get(profile)?.holder).not.toBe('human');
 });
+
+// #4495: an open page holds one socket to the build that drew it, which is how a version kept beside a newer one knows it
+// is still in use. It lasts as long as the page, and names the build of the page's own files.
+test('an open page of a signed-in person holds one socket to its own build',async({page})=>{
+ /** The sockets opened, by the build each names. */
+ const opened:{build:string|null,closed:boolean}[]=[];
+ page.on('websocket',socket=>{ const at=new URL(socket.url()); if(at.pathname!=='/api/page-open') return; const one={build:at.searchParams.get('dpl'),closed:false}; opened.push(one); socket.on('close',()=>{ one.closed=true; }); });
+ await page.goto('/sign-in'); await expect(page.locator('html[data-wired=true]')).toBeAttached(); expect(opened).toEqual([]);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await expect.poll(()=>opened.filter(one=>!one.closed).length).toBe(1);
+ const own=await page.evaluate(()=>{ const file=document.querySelector<HTMLScriptElement>('script[src*="dpl="]'); return file?new URL(file.src).searchParams.get('dpl'):null; });
+ expect(own).toMatch(/^g[0-9a-f]+$/); expect(opened.at(-1)?.build).toBe(own);
+ // Going to another page inside the app is the same page to it.
+ const before=opened.length; await page.locator('a[href="/c/rs-learning/numbers"]').first().click(); await expect(page).toHaveURL(/\/numbers$/); await expect(page.getByRole('heading',{name:'Numbers'}).first()).toBeVisible();
+ expect(opened.length).toBe(before); expect(opened.at(-1)?.closed).toBe(false);
+});
