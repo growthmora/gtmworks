@@ -2,7 +2,7 @@
 
 2026-12-24.
 
-**Not merged yet:** #4757 is in the merge queue; #4785 and #4899 are built and in their checks. Everything else is on `main`.
+**Not merged yet:** #4785 and #4899 are built and in their checks. Everything else is on `main`.
 
 Everything here was tested on the local app with the fake Engine and in a real browser, and on the pinned Engine image where the claim is about the Engine. No real model was asked anywhere. What a real model does is in "The live script", and what Hermes already saw live is marked there.
 
