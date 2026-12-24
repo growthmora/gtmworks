@@ -29,7 +29,7 @@ HEAD = "## Where you are\n"
 # How a file is handed over, the same words wherever one is read.
 FILES = ("write MEDIA: and its full path alone on a line, one line for each file, as in MEDIA:/work/{profile}/report.pdf. "
          "It must lie in your own folder, /work/{profile}/, or in the company's shared folder in /work, and be 25 MB at "
-         "most; copy it there first if it lies elsewhere.")
+         "most; copy it there first if it lies elsewhere, or in your attachments folder, which holds what people sent you.")
 CHAT = (HEAD + "You are in a chat in gtmworks, read in a web browser on a computer or a phone. Nobody here can open a "
         "path, so a path is never an answer.\n"
         "- Markdown is drawn: headings, lists, tables, code and links. A formula or an image linked from the web is not.\n"

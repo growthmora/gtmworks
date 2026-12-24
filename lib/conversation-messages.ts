@@ -8,7 +8,8 @@ import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName, replyFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
-import { withoutWorkCopies } from './team-chat-words.mjs';
+import { withoutAttachedContext, withoutWorkCopies } from './team-chat-words.mjs';
+import { referencesIn } from './reference-text.mjs';
 import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { outsideAssistantOf } from './outside-assistant-mark.mjs';
@@ -87,7 +88,7 @@ const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // A Conversation the message links (#1505) heads it the same way, as an `@session:<profile>/<id>` line (lib/conversation-links.mjs).
 const refLine=new RegExp(`^@(file|url):${referencePattern}$|^@session:\\S+$`);
 const unquoted=referenceValue;
-type MessageRef={kind:'file'|'url'|'session',value:string,line:string};
+type MessageRef={kind:'file'|'url'|'session',value:string,line:string,copy?:string};
 // Who a page is read for: the Agent's profile, and — for a session imported from another app (#2009) — the images a
 // Turn of this session staged (`images`), the only ones its rows may draw. `images` absent: every marker is read as it
 // always was. `held`: the files a reply names alone, beside a full path, that their folder holds (#4445, heldBeside).
@@ -98,17 +99,27 @@ function socketParts(text:string,images?:ReadonlySet<string>):{body:string,image
  const marked=outsideAssistantOf(text);
  if(marked) text=marked.text;
  const taken=(path:string)=>engineImagePath(path)&&(!images||images.has(path));
- const lines=text.split('\n'); const shown:string[]=[]; const refs:MessageRef[]=[];
+ let lines=text.split('\n'); const shown:string[]=[]; const refs:MessageRef[]=[];
  for(let found=imageRefLine.exec(lines.at(-1)??'');found&&taken(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { shown.unshift(unquoted(found[1])); lines.pop(); }
+ // Once the Turn begins, the Engine writes what it read of each reference after the words, in the row itself (#4633,
+ // agent/context_references.py): a file's text or its place on the Engine's disk, never the person's words.
+ const whole=lines.join('\n'); const written=whole.search(/\n\n--- (?:Attached Context|Context Warnings) ---\n/);
+ const own=written<0?whole:withoutAttachedContext(whole,referencesIn(whole.slice(0,written)).map(reference=>reference.raw));
+ lines=own.split('\n');
  let head=0;
  for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { const session=found[1]?null:linkedSession(found[0]);
   if(!found[1]&&!session) break;
   refs.push(session?{kind:'session',value:session.session,line:found[0]}:{kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
  if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
- if(!shown.length&&!refs.length) return marked?{body:text,images:[],refs:[],via:marked.assistant}:null;
- // The block naming where the Agent's tools open the images' copies (#3558, lib/conversation-references.mjs) is the
- // Agent's to read, never the person's words: cut in its exact shape, one path line for each image.
- const body=withoutWorkCopies(lines.slice(head?head+1:0).join('\n'),shown.length,{upTo:true});
+ if(!shown.length&&!refs.length) return marked||own!==whole?{body:own,images:[],refs:[],...(marked?{via:marked.assistant}:{})}:null;
+ // The block naming where the Agent's tools open the copies of the images (#3558) and the files (#4633,
+ // lib/conversation-references.mjs) is the Agent's to read, never the person's words: cut in its exact shape, one path line for each.
+ // The files' come first: each keeps its path, so the message sent again tells it again. One that names fewer names the images alone.
+ const said=lines.slice(head?head+1:0).join('\n');
+ const body=withoutWorkCopies(said,shown.length+refs.filter(ref=>ref.kind==='file').length,{upTo:true});
+ const copied=refs.filter(ref=>ref.kind==='file'&&!pastedContent.test(ref.value));
+ const paths=said.slice(body.length).split('\n').flatMap(line=>line.startsWith('- /work/')?[line.slice(2)]:[]);
+ if(paths.length===copied.length+shown.length) copied.forEach((ref,n)=>{ ref.copy=paths[n]; });
  return {body:body===engineQuestion&&shown.length?'':body,images:shown,refs,...(marked?{via:marked.assistant}:{})};
 }
 /** @param {SessionMessage} [message] */
@@ -234,7 +245,7 @@ function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:Named
  // Each keeps its reference as the Engine holds it (`ref`), so Try again sends it again as it was.
  // A linked Conversation (#1505) is named by its session, which the page's read turns into the reader's own Conversation.
  refs.forEach((ref,n)=>files.push(ref.kind==='session'?{id:shown.length+n,name:'',linked:ref.value,ref:ref.line}:ref.kind==='url'?{id:shown.length+n,name:ref.value,link:ref.value,ref:ref.line}
-  :{id:shown.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
+  :{id:shown.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(ref.copy?{copy:ref.copy}:{}),...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
  const named=filesNamed(id,{paths,beside},reader);
  return {files:[...files,...named.files],missed:named.missed,...(via?{via}:{})};
 }

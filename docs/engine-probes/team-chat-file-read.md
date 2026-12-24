@@ -42,8 +42,8 @@ An answer other than the recorded one exits non-zero. It is run again at each bu
   the Member's role checked by `conversation_can_write`, a Viewer refused before anything is written); no path typed in the
   message is ever read or copied.
 - **The Agent's folder only.** The copy lands in the Agent's own folder of the Company's work folder, the folder the Agent's Library
-  shows, never another Agent's or the Company's shared space. Private Conversations are
-  not touched: their files still go only to the Engine.
+  shows, never another Agent's or the Company's shared space. A private Conversation's
+  files are copied the same way since #4633 (`zip-read.md`, line 6).
 - **No app storage.** gtmworks keeps no copy: the bytes pass through on their way to the Engine and the sandbox.
 
 # 2. The run
