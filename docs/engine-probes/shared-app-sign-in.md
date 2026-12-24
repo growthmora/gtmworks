@@ -29,7 +29,8 @@ A is the main Agent; B, C, D and E are others. D has the App in its settings fro
 | S8 | Turned off for A while its vendor window is open, B deleted, then off for C and D? | The others go on after each; no file is left after the last. |
 | S9 | An Agent signed in on its own before, then a second Agent? | The first works as it is; the second is given its sign-in with no window; both work. No file is left when both are deleted. |
 
-S8 found a fault while it was built: the worker of an ended sign-in goes on for some seconds, and where it finds no file it
+Since [app-life](app-life.md), a new sign-in runs in a folder of its own, so S5 and S8 meet no file of it in the profile; S9 and `idle` sign
+an Agent in on its own by the Engine's route, as every one was before #4449. S8 found a fault while it was built: the worker of an ended sign-in goes on for some seconds, and where it finds no file it
 writes back those it read before it began (`hermes_cli/web_server_mcp.py`, `_run_dashboard_mcp_oauth`). The plugin removes
 them once that worker has ended.
 
@@ -49,7 +50,7 @@ App only with a loopback way back, and its `shut` App, which takes none. A and B
 
 | # | Question | Answer |
 | --- | --- | --- |
-| L1 | A sign-in started with gtmworks's own way back? | Refused with `invalid_redirect_uri`. The Engine's own test of the App then says `Registration failed: 400 …`, no longer that there is no token; gtmworks reads `waiting` from the plugin. |
+| L1 | A sign-in started with gtmworks's own way back? | Refused with `invalid_redirect_uri`. The Engine's own test of the App still says that there is no token, as the sign-in ran apart from the profile ([app-life](app-life.md), H); gtmworks reads `waiting` from the plugin. |
 | L2 | Started again at once with `http://127.0.0.1:47613/callback` in the entry? | It starts, and the vendor's link carries that address. A list read while it is open leaves it alone. Asked with no plugin, the Engine's own test took over the open sign-in: it waited 30 s, and the person's answer was then refused. |
 | L3 | The address of the vendor's last page, handed on? | With another `state` it is refused and the sign-in stays open; with its own it is approved, and A and B are both `connected`. |
 | L4 | A vendor that takes neither? | Both are refused the same way, and the App waits for a sign-in. |

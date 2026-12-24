@@ -1,5 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import { onThisClock } from '@/app/conversation/engine-run';
 import type { EngineLive } from '@/app/conversation/turns';
 import type { Asking } from '@/app/conversation/engine-run';
@@ -47,6 +49,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
  const [asking,setAsking]=useState<readonly Asking[]>([]);
  const settle=useCallback((settled:LiveSettled)=>setAsking(now=>now.map(each=>settledOver(each,settled))),[]);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
+ const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
  const beganRef=useRef(began); useEffect(()=>{ beganRef.current=began; });
 
  useEffect(()=>{
@@ -76,6 +79,8 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        got=true;
        if('beat' in line) continue;
        if('moved' in line) { moved=true; continue; }
+       // The main Agent made or removed an Agent (#4607): the lists that show the team are read again.
+       if('made' in line) { invalidateAgentAbouts(); routerRef.current.refresh(); continue; }
        if(!open) { open=true; beganRef.current?.(); }
        if('end' in line) {
         open=false;
@@ -95,6 +100,8 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
         const card:LiveAsking=told.kind==='question'&&!told.parts?{...told,parts:[{text:told.text,choices:told.choices,multiple:told.multiple}]}:told;
         setAsking(now=>now.some(each=>each.card.id===card.id)?now.map(each=>each.card.id!==card.id||each.settled?each:{...each,card}):[...now,{card,settled:null,at:null}]); setWorking(true);
        }
+       // The Agent reacted to a message (#4567): the session holds it on the message's row, so the chat is read again.
+       else if('reacted' in line) void endedRef.current();
        else if('settled' in line&&line.settled&&typeof line.settled==='object') { const settled=line.settled as LiveSettled; setAsking(now=>now.map(each=>settledOver(each,settled))); }
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }

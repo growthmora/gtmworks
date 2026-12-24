@@ -1,8 +1,11 @@
 'use client';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { ArchiveConfirm } from '@/app/archive-confirm';
+import { LeftLine } from '@/app/board-left';
+import { inParts } from '@/lib/in-parts.mjs';
+import { bulkLimit } from '@/lib/task-id.mjs';
 import { toast } from '@/app/toast';
 import type { ArchiveStop } from '@/lib/archive-stops';
 import type { BoardAnswer, BoardCardSeen } from '@/app/card-window';
@@ -25,16 +28,17 @@ export function useDeleteText():Say {
  return (key,...values)=>(text[key]??key).replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 }
 
-type Why='missing'|'engine'|'unlogged';
+type Why='missing'|'engine'|'unlogged'|'unanswered';
 type Answer=BoardAnswer&{deleted?:string[],left?:{id:string,why:'missing'|'engine'}[],unlogged?:string[],error?:string};
-async function send(company:string,board:string,cards:string[]):Promise<{status:number,answer:Answer|null}> {
+type Sent={status:number,answer:Answer|null};
+async function send(company:string,board:string,cards:string[]):Promise<Sent> {
  try {
   const response=await fetch(`/api/board/delete?board=${encodeURIComponent(board)}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards})});
   return {status:response.status,answer:await response.json().catch(()=>null) as Answer|null};
  } catch { return {status:0,answer:null}; }
 }
 
-const leftKey:Record<Why,string>={missing:'deleteLeftMissing',engine:'deleteLeftEngine',unlogged:'deleteLeftUnlogged'};
+const leftKey:Record<Exclude<Why,'unanswered'>,string>={missing:'deleteLeftMissing',engine:'deleteLeftEngine',unlogged:'deleteLeftUnlogged'};
 // The confirmation names this many Tasks; the rest are counted.
 const named=8;
 
@@ -62,20 +66,20 @@ export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:
  async function run({ids,board,done}:{ids:string[],board:string,done?:(deleted:string[])=>void}) {
   busy.current=true;
   try {
-   const {status,answer}=await send(company,board,ids);
+   const {taken,unanswered}=await inParts(ids,bulkLimit,part=>send(company,board,part),({status,answer}:Sent)=>status===200&&!!answer);
+   const answers=taken.flatMap(({answer})=>answer?[answer]:[]), last=answers.at(-1);
    // A call that failed may have deleted Tasks whose answer was lost: the board is read again, as the message says.
-   if(status!==200||!answer) { toast(d('deleteFailed'),{icon:'x'}); refresh(); return; }
-   if(boardChoice(company)===board) onBoard(answer);
-   const deleted=answer.deleted??[];
-   const groups:{why:Why,ids:string[]}[]=[{why:'missing',ids:(answer.left??[]).filter(one=>one.why==='missing').map(one=>one.id)},{why:'engine',ids:(answer.left??[]).filter(one=>one.why==='engine').map(one=>one.id)},{why:'unlogged',ids:answer.unlogged??[]}];
+   if(!last) { toast(d('deleteFailed'),{icon:'x'}); refresh(); return; }
+   if(boardChoice(company)===board) onBoard(last);
+   if(unanswered.length) refresh();
+   const deleted=answers.flatMap(answer=>answer.deleted??[]), left=answers.flatMap(answer=>answer.left??[]);
+   const groups:{why:Why,ids:string[]}[]=[...(['missing','engine'] as const).map(why=>({why,ids:left.filter(one=>one.why===why).map(one=>one.id)})),{why:'unlogged',ids:answers.flatMap(answer=>answer.unlogged??[])},{why:'unanswered',ids:unanswered}];
    setLeft(groups.map(group=>({why:group.why,titles:group.ids.map(titleOf)})).filter(group=>group.titles.length));
    if(deleted.length) { done?.(deleted); toast(d(...counted('deleted',deleted.length)),{icon:'trash'}); }
    else toast(d('deleteNothing'),{icon:'x'});
   } finally { busy.current=false; }
  }
- const quoted=(title:string)=><>“<bdi>{title}</bdi>”</>;
- const line=left.length>0&&<div className="bulk-left">{left.map(group=>{ const [before,after]=d(leftKey[group.why],'\u0000').split('\u0000');
-  return <p key={group.why} role="alert" className="work-error">{before}{group.titles.map((title,n)=><Fragment key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</Fragment>)}{after}</p>; })}</div>;
+ const line=left.length>0&&<div className="bulk-left">{left.map(({why,titles})=><LeftLine key={why} sentence={why==='unanswered'?t('boardNoAnswer','\u0000'):d(leftKey[why],'\u0000')} titles={titles}/>)}</div>;
  let confirm:ReactNode=null;
  if(asking) {
   const more=asking.ids.length-asking.stops.length;

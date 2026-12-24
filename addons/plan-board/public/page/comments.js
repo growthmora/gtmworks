@@ -74,6 +74,12 @@ const composerNow = () => {
 };
 /** Whether a comment comes after another in the card's history, newest first with the id as its tie-break (#1718). */
 const olderThan = (one, other) => one.madeAt < other.madeAt || (one.madeAt === other.madeAt && one.id < other.id);
+/** A page read anew with the older activity already loaded kept below it, when the page still meets it. */
+function keepOlderEntries(read) {
+  const held = cardHistory?.card === read.card ? cardHistory.activity : [], last = read.activity.at(-1);
+  const older = last && held.some(entry => entry.id === last.id) ? held.filter(entry => entry.id < last.id) : [];
+  return older.length ? { ...read, activity: [...read.activity, ...older], entriesBefore: cardHistory.entriesBefore } : read;
+}
 /**
  * A page read anew with the older comments already loaded kept below it, when the page still meets them: the cursor of
  * the last page loaded rather than the first page's (#1718). Null when none is kept, so the history starts again from the
@@ -98,6 +104,7 @@ export function readHistory() {
       loadedOlder = kept !== null;
       if (kept) read = kept;
     }
+    read = keepOlderEntries(read);
     // A read that brings nothing new draws nothing: drawing the same history again under a press would lose it.
     history.draw(mine);
     if (!historyFailed && JSON.stringify(read) === JSON.stringify(cardHistory)) return;
@@ -117,8 +124,8 @@ export function readHistory() {
  * pages are read until the comment the card's address names is in, or none is left to say it is gone.
  */
 async function readOlder(untilLinked = false) {
-  const id = held.opened, from = cardHistory?.cursor;
-  if (!id || !from || readingOlder) return;
+  const id = held.opened, from = cardHistory?.cursor, entries = details && !untilLinked ? cardHistory?.entriesBefore : null;
+  if (!id || !(from || entries) || readingOlder) return;
   const page = cardHistory, mine = olderReads.next();
   readingOlder = true;
   let failed = false;
@@ -126,12 +133,13 @@ async function readOlder(untilLinked = false) {
   const done = hold('card');
   try {
     try {
-      const read = await api('GET', `cards/${id}/history?before=${encodeURIComponent(from)}`);
+      const read = await api('GET', `cards/${id}/history?${new URLSearchParams({ ...(from ? { before: from } : {}), ...(entries ? { entries } : {}) })}`);
       // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
       if (held.opened === id && cardHistory === page && cardHistory?.cursor === from) {
         cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
         cardHistory.cursor = read.cursor;
         if (read.comments.length) loadedOlder = true;
+        if (entries) { cardHistory.activity = [...cardHistory.activity, ...read.activity]; cardHistory.entriesBefore = read.entriesBefore; }
       }
     } catch { failed = true; }
     finally { if (!olderReads.older(mine)) readingOlder = false; }
@@ -209,8 +217,9 @@ function drawHistory() {
       : el('button', { type: 'button', class: 'comment-write', 'data-focus': 'compose', text: t('writeComment'),
         onclick: () => { composing = true; drawHistory(); historyBox.querySelector('.comment-input')?.focus(); } });
   historyBox.replaceChildren(head, composer, items);
-  if (cardHistory?.cursor) historyBox.append(el('button', { type: 'button', id: 'history-more', 'data-focus': 'history-more', disabled: readingOlder,
-    text: t('loadOlderComments'), onclick: () => readOlder() }));
+  const olderEntries = details && cardHistory?.entriesBefore;
+  if (cardHistory?.cursor || olderEntries) historyBox.append(el('button', { type: 'button', id: 'history-more', 'data-focus': 'history-more', disabled: readingOlder,
+    text: t(olderEntries ? 'loadOlderActivity' : 'loadOlderComments'), onclick: () => readOlder() }));
   // Focus stays where it was: in the same box being typed in, or on the control drawn in the place of the one pressed.
   if (focusedIn?.isConnected) { focusedIn.focus(); if (keptAt) focusedIn.setSelectionRange(...keptAt); }
   else if (focusedIn) (focusKey && historyBox.querySelector(`[data-focus="${focusKey}"]`) || historyBox.querySelector('.details'))?.focus();

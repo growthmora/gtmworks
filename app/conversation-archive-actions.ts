@@ -17,7 +17,9 @@ import { isUuid } from '@/lib/uuid.mjs';
 export const archiveConversations=withActionLog('archiveConversations',async function archiveConversations(company:string,intent:ArchiveIntent,chats:string[],pin:string[]=[]):Promise<ArchiveAnswer<string>> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user||!archiveIntents.includes(intent)||!await actionAllowed(db,'archiveConversations',company,undefined,user.id)) return {state:'refused'};
- const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,500);
+ const ids=(Array.isArray(chats)?chats:[]).filter(isUuid);
+ // The page asks for `archiveAtOnce` at a time: a longer list is refused, never cut unsaid.
+ if(ids.length>500) return {state:'refused'};
  if(intent==='stops') {
   // The work archiving stops is a Turn open on the Engine's socket (#1473): every private Conversation's since #1511.
   const {turnsNow}=await import('@/lib/conversation-session-marks');

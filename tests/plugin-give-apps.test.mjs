@@ -180,7 +180,7 @@ test('an Agent the main Agent makes starts with its Apps, and the make tool\'s a
  assert.deepEqual(made.apps,[{app:'meta-ads',state:'sign_in'},{app:'klaviyo',state:'working'},{app:'odoo',state:'working'}]);
  assert.match(made.note,/on its next turn/);
  // Who sees the new Agent, and where an Administrator chooses (#1548): the plugin states gtmworks's rule, it reads no row.
- assert.equal(made.seen,'Only the Company\'s Administrators see Researcher until someone chooses who else does: tell the person so, and that they choose under "Who sees it" on the card under your reply, or in Settings › Members.');
+ assert.equal(made.seen,'Only the Company\'s Administrators see Researcher until someone chooses who else does: tell the person so, and that they choose under "Who sees it" on the card under your reply in a private conversation, or in Settings › Members.');
  assert.deepEqual(Object.keys(made_home.config.mcp_servers),['meta-ads','klaviyo','odoo']);
  assert.match(made_home.config.mcp_servers.odoo.args.at(-1),new RegExp(`^builtin cd -- /work/${made.profile} `));
  assert.ok(made_home.env.includes('MCP_KLAVIYO_API_KEY=klaviyo-secret-value'));

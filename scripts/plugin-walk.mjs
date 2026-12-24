@@ -86,6 +86,10 @@ export const steps={
  'a session is listed, read, and its last words told':{routes:['GET /session-list','GET /session-messages','POST /session-words'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return [await sessions.newest({limit:50}),await sessions.messages(session),await sessions.words([session]).then((/** @type {any} */ said)=>({...said,sessions:said.sessions&&Object.fromEntries(said.sessions)})),session]; },
   works:([list,page,words,session])=>list.state==='found'&&!!list.mark&&list.sessions.some((/** @type {any} */ one)=>one.id===session)&&page.messages?.some((/** @type {any} */ one)=>one.content==='the reply')&&/the reply/.test(words.sessions?.[session]?.words??'')},
+ // With a plugin that lacks it the newest sessions are read, and one older than those is drawn from its row, as before.
+ 'sessions are read by their ids, as the list gives them':{routes:['POST /sessions-named'],
+  does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const said=await sessions.named([session,'no-such-session']); const list=await sessions.newest({limit:50}); return said.state==='found'?{...said,listed:list.sessions?.find((/** @type {any} */ one)=>one.id===session)}:said; },
+  works:said=>said.state==='found'&&said.sessions.length===1&&JSON.stringify(said.sessions[0])===JSON.stringify(said.listed)},
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},
@@ -131,6 +135,12 @@ export const steps={
  'an App nobody signed in to is told of':{routes:['GET /app-sign-ins/waiting'],
   does:async({on})=>{ const {apps}=on(main), key='unsigned'; const stopped=await apps.prepareServer({key,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); return stopped?{state:stopped}:apps.test(key); },
   works:said=>said.state==='waiting'},
+ // Nothing answers at its address, so the Engine's words of that come back. With a plugin that lacks the step, the Engine's own
+ // route begins it, and any other step here that tests an App ends it (docs/engine-probes/app-life.md, T).
+ 'a sign-in of an App is begun':{routes:['POST /app-sign-ins/start'],
+  does:async({on})=>{ const {apps,plugin}=on(main), key='beginning', back='https://app.example/api/company-apps/callback', url='http://127.0.0.1:9/mcp'; const stopped=await apps.prepareServer({key,url,auth:'oauth',redirectUri:back}); if(stopped) return {state:stopped};
+   const said=await apps.startSignIn(key,back,{url,auth:'oauth',prepared:true}); return said.state==='failed'&&!await plugin.knows('POST','/app-sign-ins/start')?{state:'older'}:said; },
+  works:said=>said.state==='vendorRefused'&&said.reason==='silent'},
  'an App with a sign-in is turned off, and removed':{routes:['POST /app-sign-ins/leave'],
   does:async({on})=>{ const {apps}=on(main), key='leaving'; const stopped=await apps.prepareServer({key,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); return stopped?{state:stopped}:[await apps.turnOff(key),await apps.disconnect(key)]; },
   works:said=>Array.isArray(said)&&said.every(one=>one.state==='disconnected')},

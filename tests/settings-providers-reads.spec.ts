@@ -89,7 +89,7 @@ test('a stopped Engine\'s answer replaces the Providers list read before, and sa
  try {
   // The page draws at once with the list the web process kept, and the new read replaces it.
   await page.goto('/c/rs-learning/settings?section=models');
-  await expect(page.locator('#sub-no-engine')).toHaveText('The Agents’ Engine isn’t running. Ask the install owner to start it.',{timeout:30000});
+  await expect(page.locator('#sub-no-engine')).toHaveText('The Agents’ Engine isn’t running. The install owner can start it from the server.',{timeout:30000});
   await expect(page.locator('#md-providers').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#pv-read-again')).toHaveCount(0);
  } finally { await fake.start(); }

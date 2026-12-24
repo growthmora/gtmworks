@@ -4,11 +4,11 @@ import { useI18n } from '@/lib/i18n-client';
 import { AppTile } from '@/components/app-tile';
 import { appByKey } from '@/lib/app-catalogue.mjs';
 import { named } from '@/lib/bidi';
-import type { RunStep, RunStepApp } from '@/lib/conversations';
+import type { RunStep } from '@/lib/conversations';
 import { signInToApp, type SignInOutcome } from '@/app/app-sign-in';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { appsChanged, onForAnother, retestApp, useCompanyApps } from '@/app/company-apps-read';
-import { ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/request-box';
+import { boxOfEach, ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/request-box';
 import en from '@/lib/messages/app-box.en.json';
 
 // The box an Agent puts in its reply when what was asked needs an App it does not have (#4561, ADR 0083): Hermes's own
@@ -22,9 +22,9 @@ import en from '@/lib/messages/app-box.en.json';
 
 const say=(key:string,...values:unknown[])=>(en as Record<string,string>)[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 
-/** One App for one Agent. `waits`: the Turn waits on this box, so its Agent carries on by itself once the App is there.
+/** One App for one Agent. `card`: the Engine's own id of the card, the same while the Turn waits and in the session after it. `waits`: the Turn waits on this box, so its Agent carries on by itself once the App is there.
  * `live`: the Turn that asked is still running. `leave`: "Not now". */
-type Box={company:string,agent:{id:string,name:string},app:string,live?:boolean,waits?:boolean,writer:boolean,leave?:()=>Promise<string|null>};
+type Box={company:string,agent:{id:string,name:string},card:string,app:string,live?:boolean,waits?:boolean,writer:boolean,leave?:()=>Promise<string|null>};
 export function AppBox({connected=false,...box}:Box&{connected?:boolean}) {
  // An App that was connected in the reply is said so from the session, with nothing read.
  return connected?<Frame app={box.app} agent={box.agent.name} done/>:<AppPress {...box}/>;
@@ -33,9 +33,10 @@ function Frame({app,agent,...box}:{app:string,agent:string,mark?:string,name?:st
  const entry=appByKey(app); const name=box.name??entry?.name??app;
  return <RequestBox {...box} named={app} words={{done:say('connected'),who:names=>named(say,'who',names)}} tile={<AppTile app={{key:app,mark:box.mark??entry?.mark??name.slice(0,1).toUpperCase()}} size="lg"/>} title={named(say,'for',name,agent)}/>;
 }
-function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
+function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:Box) {
  const {t}=useI18n(); const reader=useAppsReader(company); const {person}=reader; const openSheet=useAppsSheet(); const chatSay=useContext(ChatSay);
- const key=`${company}:${agent.id}:${app}`; const press=usePress(key);
+ // A press is its own box's: another box of the same App neither shows it nor tells the Agent of it (#4650).
+ const key=`${card}:${app}`; const press=usePress(key);
  const items=useCompanyApps(reader,{tests:false});
  const item=items?.find(one=>one.key===app); const name=item?.name??appByKey(app)?.name??app;
  const state=item?.agents.find(one=>one.id===agent.id)?.state;
@@ -99,7 +100,5 @@ function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
 
 /** The boxes a reply left (its steps' `apps`): one for each App, connected if any of its calls ended so. */
 export function AppBoxes({steps,company,agent,writer}:{steps:RunStep[]|undefined,company:string,agent:{id:string,name:string},writer:boolean}) {
- const asked=new Map<string,RunStepApp>();
- for(const step of steps??[]) for(const one of step.apps??[]) if(!asked.get(one.app)?.connected) asked.set(one.app,one);
- return [...asked.values()].map(one=><AppBox key={one.app} company={company} agent={agent} app={one.app} connected={one.connected} writer={writer}/>);
+ return boxOfEach((steps??[]).flatMap(step=>step.apps??[]),one=>one.app,one=>one.connected).map(one=><AppBox key={one.app} company={company} agent={agent} card={one.card} app={one.app} connected={one.connected} writer={writer}/>);
 }

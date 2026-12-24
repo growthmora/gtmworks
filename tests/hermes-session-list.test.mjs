@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
-import { markSession, readNewestSessions, readSessionList, storeSince, titleSession } from '../lib/engine/sessions.mjs';
+import { markSession, readNamedSessions, readNewestSessions, readSessionList, storeSince, titleSession } from '../lib/engine/sessions.mjs';
 
 // #881 on the fake Engine server, which serves a profile's sessions as the pinned release lists them
 // (hermes_cli/web_routers/sessions.py get_sessions) and takes a session's title and archived mark on the API listener
@@ -108,6 +108,27 @@ test('the newest sessions come in one answer, then as unchanged until something 
   assert.deepEqual(paths().slice(0,3),['/api/plugins/gtmworks/session-list','/api/sessions','/api/sessions']);
   fake.settings.pluginRouteGone=false;
   assert.equal((await readNewestSessions({...connection(fake),profile:'co-nobody'})).state,'missing','a profile the Engine does not know');
+ } finally { await fake.close(); }
+});
+
+// An Agent whose Routines run for a year has thousands of sessions newer than a Conversation, and than its Bot Chat.
+test('a session is read by its id with its title and archived mark however many are newer, and the Bot Chat comes with every list',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.sessions.set('old',{profile,messages:[user(1000,'Plan the season'),replied(1001,'Done.')]});
+  fake.settings.sessions.set('chat',{profile,messages:[user(1002,'Hello team')]});
+  fake.settings.sessionTitles.set(`${profile}:old`,'Pomegranate season'); fake.settings.sessionTitles.set(`${profile}:chat`,'Bot Chat');
+  fake.settings.archivedSessions.add(`${profile}:old`);
+  for(let at=0;at<5;at++) fake.settings.sessions.set(`run${at}`,{profile,source:'cron',messages:[user(2000+at,'Run')]});
+  const list=await readNewestSessions(connection(fake),{limit:3});
+  assert.deepEqual(list.state==='found'&&list.sessions.map(session=>session.id),['run4','run3','run2']);
+  assert.deepEqual(list.state==='found'&&[list.chat?.id,list.chat?.messages],['chat',1]);
+  const named=await readNamedSessions(connection(fake),['old','gone','run0','old']);
+  assert.deepEqual(named.state==='found'&&named.sessions.map(session=>[session.id,session.title,session.archived]).sort(),[['old','Pomegranate season',true],['run0',null,false]],'the one the Engine does not hold is absent');
+  assert.equal((await readNamedSessions({...connection(fake),profile:'co-nobody'},['old'])).state,'missing');
+  fake.settings.sessionListStatus=503;
+  assert.equal((await readNamedSessions(connection(fake),['old'])).state,'unreachable');
  } finally { await fake.close(); }
 });
 

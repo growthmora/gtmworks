@@ -7,8 +7,8 @@ import { id } from './requests.mjs';
 // Observer too), saved as a file. A visitor to a public board is not offered it: its page has no board menu, and the
 // gate passes a visitor none of these paths (contract.mjs visitorPath). Printing and the QR code of its link are the page's own (public/page/board-export.js).
 /** @typedef {import('./requests.mjs').Route} Route */
-/** The most activity entries a JSON export holds, newest first. */
-const exportedActivity=1000;
+/** How many activity entries an export reads at a time, the most the store gives at once. */
+const activityPage=200;
 /** How a file is answered: saved, by a name made of the board's. @param {string} name @param {string} type */
 export const saved=(name,type)=>({'Content-Type':type,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`});
 
@@ -23,19 +23,18 @@ export async function exportedRead(store,by,board) {
 }
 
 /**
- * A board's activity as its JSON export holds it: a page at a time, as its Activity panel reads it, up to the most an
- * export holds, newest first. @param {any} store @param {any} by @param {string} board
+ * A board's activity as its JSON export holds it, newest first: all of it, read a page at a time as its Activity panel
+ * reads it. @param {any} store @param {any} by @param {string} board
  */
 export async function exportedActivityOf(store,by,board) {
  /** @type {any[]} */
  const activity=[];
- for(let before;activity.length<exportedActivity;) {
-  const page=await store.activity(by,board,{before,limit:200});
+ for(let before;;) {
+  const page=await store.activity(by,board,{before,limit:activityPage});
   activity.push(...page);
-  if(page.length<200) break;
+  if(page.length<activityPage) return activity;
   before=page.at(-1).id;
  }
- return activity.slice(0,exportedActivity);
 }
 
 /** @type {Route[]} */

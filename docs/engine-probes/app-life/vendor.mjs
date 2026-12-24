@@ -12,6 +12,7 @@
 //   shut403    its registration answers 403          gone404   its registration answers 404
 //   html       its registration answers a page        few       it registers two clients and then answers 429
 //   nodoor     its metadata names no registration address
+//   own        it knows one client, `own-client`, whose secret is `own-secret`
 //   noend      its tokens do not say when they end   form      its token answers are form-encoded
 //
 // What /set takes, for one kind: `token` (the status its token endpoint answers), `mcp` (the status its server answers),
@@ -29,6 +30,8 @@ const json=(response,status,body,headers={})=>{ response.writeHead(status,{'Cont
 const readBody=request=>new Promise(resolve=>{ let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>resolve(raw)); });
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const now=mode=>set.get(mode)??{};
+
+clients.set('own-client',{mode:'nodoor.own',secret:'own-secret'});
 
 createServer(async(request,response)=>{
  try {

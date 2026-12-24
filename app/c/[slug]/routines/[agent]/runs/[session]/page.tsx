@@ -35,8 +35,8 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
  </main></Page>;
  const run=read.run;
  const history=await readRoutineRuns(db,{company:reader.company.id,agent,routine:run.routine});
- // The run shown above is not repeated among the earlier runs; a history that could not be read says so.
- const earlier=history.state==='found'?history.runs.filter(one=>one.session!==session):history.state==='missing'||history.state==='invalid'?[]:null;
+ // A history that could not be read says so.
+ const earlier=history.state==='found'?{runs:history.runs,next:history.next}:history.state==='missing'||history.state==='invalid'?{runs:[],next:null}:null;
  return <Page title={t('routineRunTitle',run.routineName)}>
   <main className="plan-run">
    <header className="plan-run-head">

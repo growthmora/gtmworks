@@ -1,0 +1,5 @@
+{
+ "issue": 4607,
+ "date": "2026-12-24",
+ "en": { "title": "Manage the team from the main Agent's Team chat", "body": "An Administrator can now ask the main Agent in its Team chat for what it did only in a private conversation: make an Agent, change one, give it apps, add a Routine or remove one. It acts only for the Administrator who wrote that message, and still asks before removing." }
+}

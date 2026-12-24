@@ -104,7 +104,9 @@ test('a malformed ask and one from another site are refused before the Engine',a
 });
 
 test('an amount under 100 keeps its cents, so a small spend is never shown as 0',()=>{
- assert.deepEqual([0,0.4,99.99,100,1234.56].map(moneyDigits),[0,2,2,0,0]);
+ assert.deepEqual([0,0.4,99.99,100,1234.56].map(value=>moneyDigits(value,'EGP')),[0,2,2,0,0]);
+ // A currency with no decimals, or with three, is written with its own; a part of one is still never a zero.
+ assert.deepEqual([[57,'JPY'],[0.4,'JPY'],[12.345,'KWD'],[0.345,'KWD'],[-5,'USD'],[5,'not one'],[5,undefined]].map(([value,currency])=>moneyDigits(value,currency)),[0,2,3,3,2,2,2]);
 });
 
 test('the spend is asked with the reader\'s time zone (#4341)',async()=>{
