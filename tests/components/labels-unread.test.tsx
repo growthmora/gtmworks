@@ -23,7 +23,7 @@ const answering = (read: () => Response, act: (body: Act) => Response | Promise<
  !String(url).startsWith('/api/conversation-labels') ? json({}, 404) : init?.method === 'POST' ? act(JSON.parse(String(init.body)) as Act) : read()));
 const now = new Date().toISOString();
 const show = (conversations: Record<string, unknown> = {}) => render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations }, revision: 1 }} agents={[]} drawn={['conversations']}>
- <ConversationLabelsProvider company="co-1" person="p-1"><RecentChats person="p-1" slug="rs" company="co-1" chats={[{ id: 'one', title: 'First plan', at: now }, { id: 'two', title: 'Second plan', at: now }]} lead="Lead"/></ConversationLabelsProvider>
+ <ConversationLabelsProvider company="co-1" person="p-1"><RecentChats person="p-1" slug="rs" company="co-1" chats={[{ id: 'one', title: 'First plan', at: now }, { id: 'two', title: 'Second plan', at: now }]}/></ConversationLabelsProvider>
 </SidebarViewProvider></div>);
 const opened = async (screen: Awaited<ReturnType<typeof show>>) => {
  await userEvent.click(screen.getByRole('button', { name: 'More: First plan' }));

@@ -4,7 +4,7 @@ import { withNoEngine, engineServing } from './engine-records.mjs';
 import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
-import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineChoices } from '../lib/agent-routines.mjs';
+import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineRunFile, readRoutineChoices } from '../lib/agent-routines.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
 import { profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
@@ -650,6 +650,29 @@ test('a Routine\'s run is found under its own job alone, and reads its prompt, s
   assert.deepEqual([failed.run.outcome,failed.run.text],['failed',null]);
   fake.settings.cronOutcome='ok';
  } finally { fake.settings.cronRunTakes=0; fake.settings.finishCronRuns(); await fake.close(); }
+});
+
+// Omar, 2026-12-23: a run's words hand over files as a chat's reply does.
+test('a run\'s result names its files apart from its words, and each opens for whoever may open the run, and for nobody else', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Weekly report',prompt:'Report',schedule:'0 9 * * 4'});
+  const home=`/work/${adsProfile}`;
+  fake.settings.cronReply=`This week.\n\nMEDIA:${home}/report.pdf\n![Leads](${home}/leads.png)\nMEDIA:${home}/attachments/private.png\nMEDIA:/etc/passwd.txt`;
+  fake.settings.files.set(`/opt/data/work/${adsProfile}`,[{name:'report.pdf',size:2048,mtime:1}]);
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  const run=(await readLastResult(at(fake,adsProfile),{id:routine.id})).result.session;
+  const asked={company,agent:ads,session:run,routine:routine.id};
+  const page=await readAgentRun(session({agents:rows}).db,asked);
+  assert.deepEqual([page.run.text,page.run.files,page.run.missed],['This week.',[{id:0,key:'0',name:'report.pdf'},{id:1,key:'1',name:'leads.png',image:true}],['private.png','passwd.txt']]);
+  assert.ok(!JSON.stringify(page).includes('/work/'),'no path reaches the page');
+  const look=async(file,agents=rows,more={})=>{ const read=await readRoutineRunFile(session({agents}).db,{...asked,file,look:true,...more}); return [read.state,read.size]; };
+  assert.deepEqual(await look('0'),['found',2048]);
+  assert.deepEqual(await look('1'),['missing',undefined],'named, and not in the folder');
+  for(const file of ['2','3','9','x','../0']) assert.deepEqual(await look(file),['missing',undefined],file);
+  assert.deepEqual(await look('0',[rows[1]]),['missing',undefined],'an Agent the reader is not shown');
+  assert.deepEqual(await look('0',rows,{session:'cron_notarun_1'}),['missing',undefined]);
+ } finally { await fake.close(); }
 });
 
 test('turning the switch on makes the team chat first, is checked and logged as a Routine change, and a Contributor changes nothing', async () => {

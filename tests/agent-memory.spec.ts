@@ -205,8 +205,8 @@ test('a forgotten note leaves the Engine when its toast ends, so a reload no lon
 });
 
 // #192: the search narrows the notes as a person types, the heading keeps the whole count, and a search that finds
-// nothing says so with "Clear search", which Escape in a filled field does too. The intro's second line names the
-// Agent, the edit line shows only to a Role that may act, and "Open company knowledge" reaches the Company knowledge
+// nothing says so with "Clear search", which Escape in a filled field does too. The intro
+// says whose memory it is, and "Open company knowledge" reaches the Company knowledge
 // section of Settings for everyone but a Viewer.
 test('the Owner searches the notes, clears the search, and opens Company knowledge from the intro',async({page})=>{
  fake.settings.memory.set(own(ads),{memory:['Runs the June campaign.','Prefers short subject lines.','Never mention prices before the offer.'],profile:[]});
@@ -214,8 +214,7 @@ test('the Owner searches the notes, clears the search, and opens Company knowled
  await details.getByRole('tab',{name:'Memory',exact:true}).click();
  const panel=memoryTab(details);
  await expect(panel.locator('.mem-note__t')).toHaveCount(3);
- await expect(panel).toContainText('One Agent serves the whole Company, so its memory is shared.');
- await expect(panel).toContainText('You can edit or delete anything.');
+ await expect(panel).toContainText('Kept for every job and shared by the whole Company.');
  await expect(panel.getByRole('link',{name:'Open company knowledge',exact:true})).toHaveAttribute('href','/c/rs-learning/settings?section=knowledge');
  const search=panel.getByRole('searchbox',{name:'Search memory',exact:true});
  await search.fill('june');
@@ -235,14 +234,13 @@ test('the Owner searches the notes, clears the search, and opens Company knowled
  await expect(panel.locator('.mem-note__t')).toHaveCount(3);
 });
 
-test('a Viewer reads an Agent\'s memory without the edit line and without the way to Company knowledge',async({page})=>{
+test('a Viewer reads an Agent\'s memory without the way to Company knowledge',async({page})=>{
  fake.settings.memory.set(profile,{memory:['Prefers short subject lines.'],profile:[]});
  const details=await openDetails(page,'viewer@example.com',lead,'Lead');
  await details.getByRole('tab',{name:'Memory',exact:true}).click();
  const panel=memoryTab(details);
  await expect(panel.locator('.mem-note__t')).toHaveText(['Prefers short subject lines.']);
  await expect(panel.getByRole('searchbox',{name:'Search memory',exact:true})).toBeVisible();
- await expect(panel).toContainText('One Agent serves the whole Company, so its memory is shared.');
- await expect(panel).not.toContainText('You can edit or delete anything.');
+ await expect(panel).toContainText('Kept for every job and shared by the whole Company.');
  await expect(panel.getByRole('link',{name:'Open company knowledge',exact:true})).toHaveCount(0);
 });

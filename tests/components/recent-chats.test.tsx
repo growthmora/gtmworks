@@ -3,7 +3,6 @@ import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import RecentChats, { type Chat } from '@/app/recent-chats';
-import { agentRenamed, agentsRead } from '@/app/agent-renames';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import '@/app/globals.css';
 
@@ -14,7 +13,7 @@ vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ re
 vi.mock('@/app/conversation-archive-actions', () => ({ markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 
 const drawn = (company: string, chats: { id: string, title: string, at: string }[] | null, person = 'p-1') => <>
- <RecentChats person={person} slug="rs" company={company} chats={chats} lead="Lead"/>
+ <RecentChats person={person} slug="rs" company={company} chats={chats}/>
 </>;
 
 // #776: a page whose read of the Conversations failed keeps the ones the sidebar showed; a Company never shown, or another reader, gets no list and a line that says so.
@@ -43,24 +42,13 @@ test('a second test in the same file renders the chats', async () => {
  await r.unmount();
 });
 
-// #3173: a name saved for the main Agent at Settings' own address shows in the empty list at once.
-test('a name saved for the main Agent shows in the empty list at once', async () => {
- const screen = await render(<RecentChats person="p-1" slug="rs" company="co-10" chats={[]} lead="Lead" leadId="lead-1"/>);
- await expect.element(screen.getByText(/As soon as you write to Lead/)).toBeVisible();
- agentRenamed('lead-1', 'Chief');
- await expect.element(screen.getByText(/As soon as you write to Chief/)).toBeVisible();
- agentsRead(['lead-1']);
- await screen.unmount();
-});
-
-// #4072: a Viewer cannot write, so their empty list does not tell them to.
-test('an empty list tells a writer where a chat will show, and a Viewer only that there is none', async () => {
- const writer = await render(<RecentChats person="p-1" slug="rs" company="co-w" chats={[]} lead="Lead"/>);
- await expect.element(writer.getByText('No chats yet. As soon as you write to Lead, you’ll find it here.')).toBeVisible();
+// #4072: a Viewer cannot write, so their empty list says why it stays empty.
+test('an empty list says there is no chat yet, and to a Viewer that their account is view-only', async () => {
+ const writer = await render(<RecentChats person="p-1" slug="rs" company="co-w" chats={[]}/>);
+ await expect.element(writer.getByText('No chats yet')).toBeVisible();
  await writer.unmount();
- const viewer = await render(<RecentChats person="p-1" slug="rs" company="co-v" chats={[]} lead="Lead" writer={false}/>);
+ const viewer = await render(<RecentChats person="p-1" slug="rs" company="co-v" chats={[]} writer={false}/>);
  await expect.element(viewer.getByText('No chats here. Your account is view-only.')).toBeVisible();
- expect(viewer.container.textContent).not.toContain('As soon as you write');
  await viewer.unmount();
 });
 
@@ -68,7 +56,7 @@ test('an empty list tells a writer where a chat will show, and a Viewer only tha
 // #4434: its rows keep their places while the pointer or the keyboard is on the list too, and settle when it leaves; what a
 // row says of itself is drawn at once.
 const byDay = (chats: Chat[]) => <SidebarViewProvider company="co-m" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
- <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-m" chats={chats} lead="Lead"/>
+ <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-m" chats={chats}/>
 </SidebarViewProvider>;
 const chatsAt = (at: Date, extra: Partial<Chat> = {}): Chat[] => [{ id: 'c-1', title: 'Plan the launch week', at: at.toISOString(), ...extra }, { id: 'c-2', title: 'Ad copy', at: yesterday().toISOString() }];
 const yesterday = () => { const day = new Date(); day.setDate(day.getDate() - 1); return day; };

@@ -181,6 +181,17 @@ test('a failed read keeps the last good read and says it is read again', async (
   expect(document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
 });
 
+// What the status part says of one Agent (#4465): the state its name is gathered under, else what the heading says of it, by
+// its name or of every Agent; one neither names answers. Nothing while the part is still being read.
+const agentNames: Record<string, string> = { a1: 'Lead', a2: 'Ads' };
+const statusOf = (id: string) => {
+  const card = document.querySelector<HTMLElement>('#md-status .pvs-card'), row = document.querySelector<HTMLElement>(`#md-status-${id}`);
+  if (row || !card || card.dataset.state === 'reading') return row?.dataset.state;
+  const head = card.querySelector('#md-status-h')?.textContent ?? '';
+  if (card.dataset.state === 'unknown') return [en.settingsStatusTheAgents, agentNames[id]].some(name => head.includes(name)) ? 'unsure' : 'answering';
+  return card.dataset.state === 'stopped' && !card.querySelector('.pvs-agent') ? 'stopped' : 'answering';
+};
+
 // #3430: an Agent's quota is its own pool's (#3406). An Agent the quota read did not name (read apart from the Models part,
 // so one added between the two reads) is not sure, never judged by another Agent's pool that found the same key out.
 test('an Agent the quota read did not name is not sure, never stopped by another Agent\'s pool', async () => {
@@ -190,8 +201,8 @@ test('an Agent the quota read did not name is not sure, never stopped by another
   const quota = { keysOut: ['anthropic'], agentsOut: { a1: { anthropic: reset } } };
   stub(part => part === 'models' ? models : part === 'keysOut' ? quota : part === 'signIns' ? { ...read.signIns as object, ...quota } : read[part] as object);
   await draw('co-unnamed-3430');
-  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
-  expect(document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('unsure');
+  await expect.poll(() => statusOf('a1')).toBe('stopped');
+  expect(statusOf('a2')).toBe('unsure');
 });
 
 // #3430: a quota read in which one Agent's own pool was unread says so (`agentsUnread`), and the quota alone is asked again
@@ -201,12 +212,12 @@ test('a quota read with one Agent\'s pool unread is asked again until that pool 
   const quota = () => unread ? { keysOut: [], agentsOut: { a1: null }, agentsUnread: true } : { keysOut: [], agentsOut: { a1: {} } };
   stub(part => part === 'keysOut' ? quota() : part === 'signIns' ? { ...read.signIns as object, ...quota() } : read[part] as object);
   await draw('co-agent-unread-3430');
-  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('unsure');
+  await expect.poll(() => statusOf('a1')).toBe('unsure');
   // The quota alone was asked, and answered still unread, before the pool answers: what follows is its read again.
   await settled('keysOut', 1);
-  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('unsure');
+  await expect.poll(() => statusOf('a1')).toBe('unsure');
   unread = false;
-  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state'), { timeout: 8000 }).toBe('answering');
+  await expect.poll(() => statusOf('a1'), { timeout: 8000 }).toBe('answering');
 });
 
 // #3430: while the quota alone is asked again for one Agent's unread pool, a re-read that fails leaves the sign-in read's
@@ -218,8 +229,8 @@ test('a failed quota re-read for one Agent\'s unread pool leaves the other Agent
   await draw('co-quota-fail-3430');
   // The quota re-read was asked and failed before the Agents are checked.
   await settled('keysOut', 1);
-  await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('answering');
-  expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('unsure');
+  await expect.poll(() => statusOf('a2')).toBe('answering');
+  expect(statusOf('a1')).toBe('unsure');
 });
 
 // #3430 (CodeRabbit on #3435): while the quota alone is asked again for one Agent's unread pool, an older quota read kept
@@ -230,7 +241,7 @@ test('a kept quota read older than the sign-ins is not shown while the quota is 
   const models = { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [lead, { ...lead, id: 'a2', name: 'Ads', own: false }], limits: {} } };
   stub(part => part === 'models' ? models : part === 'keysOut' ? { keysOut: [], agentsOut: { a1: {}, a2: {} } } : part === 'signIns' ? { ...read.signIns as object, keysOut: null } : read[part] as object);
   const first = await draw(company);
-  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('answering');
+  await expect.poll(() => statusOf('a1')).toBe('answering');
   await first.unmount();
   const reset = new Date(Date.now() + 2 * 3600e3).toISOString();
   let answer = () => {};
@@ -238,8 +249,8 @@ test('a kept quota read older than the sign-ins is not shown while the quota is 
   stub(part => part === 'models' ? models : part === 'keysOut' ? pending : part === 'signIns'
     ? { ...read.signIns as object, keysOut: [], agentsOut: { a1: { 'anthropic/claude-opus-4-6': reset }, a2: null }, agentsUnread: true } : read[part] as object);
   const again = await draw(company, 2);
-  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
-  expect(document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('unsure');
+  await expect.poll(() => statusOf('a1')).toBe('stopped');
+  expect(statusOf('a2')).toBe('unsure');
   answer();
   await again.unmount();
 });
@@ -257,8 +268,8 @@ test('each Agent keeps the newest known answer of the sign-in read and the quota
     : part === 'signIns' ? { ...read.signIns as object, keysOut: [], agentsOut: { a1: cooled, a2: null }, agentsUnread: true } : read[part] as object);
   const first = await draw('co-merge-3435');
   await settled('keysOut', 1);
-  await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('answering');
-  expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
+  await expect.poll(() => statusOf('a2')).toBe('answering');
+  expect(statusOf('a1')).toBe('stopped');
   await first.unmount();
   // The quota read finds Ads' model cooled, then its re-read fails: Ads stays stopped, never the sign-ins' unread.
   for (const part of Object.keys(asks)) delete asks[part];
@@ -266,10 +277,10 @@ test('each Agent keeps the newest known answer of the sign-in read and the quota
     : part === 'signIns' ? { ...read.signIns as object, keysOut: [], agentsOut: { a1: {}, a2: null }, agentsUnread: true } : read[part] as object);
   await draw('co-merge-fail-3435');
   await settled('keysOut', 1);
-  await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('stopped');
+  await expect.poll(() => statusOf('a2')).toBe('stopped');
   await settled('keysOut', 2);
-  await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('stopped');
-  expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('answering');
+  await expect.poll(() => statusOf('a2')).toBe('stopped');
+  expect(statusOf('a1')).toBe('answering');
 });
 
 // #3442 review: an Agent's latest known answer is kept across the quota's reads asked again, not only the last two: a
@@ -285,10 +296,10 @@ test('each Agent keeps its latest known answer across the quota\'s reads asked a
     : part === 'signIns' ? { ...read.signIns as object, keysOut: [], agentsOut: { a1: {}, a2: null }, agentsUnread: true } : read[part] as object);
   const screen = await draw('co-latest-3442');
   await settled('keysOut', 1);
-  await expect.poll(() => document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
+  await expect.poll(() => statusOf('a1')).toBe('stopped');
   await settled('keysOut', 2);
-  await expect.poll(() => document.querySelector('#md-status-a2')?.getAttribute('data-state')).toBe('answering');
-  expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
+  await expect.poll(() => statusOf('a2')).toBe('answering');
+  expect(statusOf('a1')).toBe('stopped');
   await screen.unmount();
 });
 

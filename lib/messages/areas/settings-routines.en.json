@@ -24,7 +24,6 @@
   "routineRunLabel": "Run “{0}” now",
   "routineRunning": "Running…",
   "routineNext": "Next run: {0}",
-  "routinePausedNext": "Paused · won’t run until you turn it back on",
   "routineDoneNext": "Done · it has made all its runs",
   "routineDone": "Done",
   "routineLast": "· Last run {0}",

@@ -14,7 +14,7 @@
   "deleteChecklist": "Delete",
   "deleteChecklistNamed": "Delete the checklist {0}",
   "deleteChecklistTitle": "Delete {0}?",
-  "deleteChecklistSure": "Deleting a checklist is permanent and there is no way to get it back.",
+  "deleteChecklistSure": "There is no undo.",
   "checklistMoved": "{0} moved to place {1}.",
   "addItem": "Add an item",
   "addItemPlaceholder": "Add an item",
@@ -34,8 +34,8 @@
   "itemDue": "Due date of the item {0}",
   "itemDueIs": "{0}: due {1}",
   "itemDueTitle": "Change due date",
-  "itemReminderHint": "A reminder is recorded a day before for the item’s member, or for the card’s members when it has none or its member can no longer see the board.",
-  "dragItem": "Drag to move; Alt+↑ or Alt+↓ moves it too",
+  "itemReminderHint": "The day before, for its member, or the card’s members if it has none or its member can’t see the board.",
+  "dragItem": "Drag, or press Alt+↑ or Alt+↓",
   "tooManyChecklists": "A card holds at most 500 checklists.",
   "checklistFull": "A checklist holds at most 200 items."
 }

@@ -6,7 +6,7 @@ import type {} from '@vitest/browser-playwright';
 import type { ComponentProps } from 'react';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from '@/app/c/[slug]/numbers/numbers-board';
 import type { UsageRow } from '@/lib/company-app-items';
-import { NoApp, WaitingRow } from '@/app/c/[slug]/numbers/parts';
+import { NoApp, WaitingItems } from '@/app/c/[slug]/numbers/parts';
 import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
 import { isFigure, numbersTiles } from '@/lib/numbers-tiles.mjs';
 import { PeriodSwitch } from '@/app/c/[slug]/numbers/numbers-client';
@@ -67,7 +67,7 @@ test('a Routine that ran this week is a line naming its Agent, the Routine and i
  await expect.element(screen.getByText('Meta ads manager ran “Weekly recap” once')).toBeVisible();
  expect(screen.getByText('Its last run failed').elements()).toHaveLength(1);
  expect(document.querySelector('.feed li .feed__m--failed')!.closest('li')!.textContent).toContain('Weekly recap');
- expect(screen.getByText(/No agent finished/).elements()).toHaveLength(0);
+ expect(screen.getByText('Nothing yet this week.').elements()).toHaveLength(0);
 });
 
 // #3996: the week list no longer stops silently at six lines: it says how many more there are and opens the rest in
@@ -91,8 +91,8 @@ test('the week says how many more lines there are and opens the rest', async () 
 // Agent ran a Routine; a Routine read to the Engine's limit says "at least".
 for (const [name, options] of [['failed', { routinesFail: true }], ['answered in part', { partial: true }]] as const) test(`a Routine read that ${name} says the week may show less, never that nothing ran`, async () => {
  const screen = await week({}, options);
- await expect.element(screen.getByText('Some routines couldn’t be read, so this week may show less than the agents did.')).toBeVisible();
- expect(screen.getByText(/No agent finished/).elements()).toHaveLength(0);
+ await expect.element(screen.getByText('This week may be incomplete: some routines couldn’t be read.')).toBeVisible();
+ expect(screen.getByText('Nothing yet this week.').elements()).toHaveLength(0);
 });
 
 test('a Routine read to the Engine\'s limit says it ran at least that many times', async () => {
@@ -158,7 +158,6 @@ const numbers = (period: Period, reading: Reading | null = null, apps = true) =>
   : url.startsWith('/api/numbers/spend') ? { state: 'read', current: { ...days, state: 'read', at, spend: [{ currency: 'EGP', value: String(reading.spend) }] }, previous: unread }
   : { state: 'read', rule: { sales: null, leads: null }, current: { ...days, sales: { state: 'unread' }, leads: { state: 'read', at, count: reading.leads } }, previous: { ...days, sales: { state: 'unread' }, leads: { state: 'unread' } } }));
  return <><div className="gw"><PageFrame title={t('numbers')} actions={<PeriodSwitch slug="rs-learning" period={period}/>}><main className="numbers-page"><div className="dash">
-  <p className="page-sub">{t('numbersSub')}</p>
   <div className="dash__inner" key={period}>
    <AppNumbers company="c1" period={period} owner={false} tiles={numbersTiles.filter(isFigure)}/>
    <div className="chart-empty"><NoApp t={t} slug="rs-learning" apps={apps}/></div>
@@ -231,17 +230,18 @@ test('on a phone the Activity log\'s filters keep the reference\'s 34px fields, 
  for (const field of fields) expect(tapArea(field)).toEqual({ reach: 44, seen: 34 });
 });
 
-test(`an Agent waiting for the company's key gives the reason and opens "Waiting on you"`, async () => {
+// #4463: the Agents that wait for a key say why once, above them, and come after what waits for another reason.
+test(`Agents waiting for the company's key give the reason once and open "Waiting on you"`, async () => {
  const { t } = i18n();
- const item = { kind: 'agent_key', id: 3, title: 'Writer', body: '', asked_by: '', card_id: null, conversation_id: null, created_at: '2026-06-10T09:41:00Z' };
+ const item = (id: number, title: string, kind = 'agent_key') => ({ kind, id, title, body: '', asked_by: '', card_id: null, conversation_id: null, created_at: '2026-06-10T09:41:00Z' });
  const screen = await render(<><div className="gw"><div className="panel-card">
-  <WaitingRow t={t} slug="rs-learning" writer item={item} face={null}/>
+  <WaitingItems t={t} slug="rs-learning" items={[item(3, 'Writer'), item(4, 'Designer'), item(5, 'Which offer first?', 'test_kind')]} face={() => null}/>
  </div></div></>);
- const row = screen.getByRole('link');
- await expect.element(row).toHaveAttribute('href', '/c/rs-learning/approvals');
- await expect.element(row.getByText('Writer', { exact: true })).toBeVisible();
- await expect.element(row.getByText(t('waitingAgentKeyReason'), { exact: true })).toBeVisible();
- await expect.element(row.getByText(t('numbersWaitingOnYou'), { exact: true })).toBeVisible();
+ const reason = screen.getByText(t('waitingAgentKeyReason'), { exact: true });
+ await expect.element(reason).toBeVisible();
+ expect(reason.elements()).toHaveLength(1);
+ for (const name of ['Writer', 'Designer']) await expect.element(screen.getByRole('link', { name })).toHaveAttribute('href', '/c/rs-learning/approvals');
+ expect(screen.getByRole('link').elements().map(row => row.textContent!.match(/Writer|Designer|Which offer first/)?.[0])).toEqual(['Which offer first', 'Writer', 'Designer']);
 });
 
 // #3339: a stopped Task is drawn at the Engine's own stop (its latest blocked/gave_up event, handed over as `stoppedAt`),
@@ -411,8 +411,6 @@ for (const width of [390, 1440] as const) test(`the Agents' figures show for the
   const { t } = i18n();
   const screen = await render(agentsScreen(stubFigures(), '7'));
   await expect.element(screen.getByRole('heading', { name: t('numbersAgentsWork') })).toBeVisible();
-  await expect.element(screen.getByText(t('numbersAgentsWorkSub'), { exact: true })).toBeVisible();
-  await expect.element(screen.getByText(t('numbersCostNote'), { exact: true })).toBeVisible();
   await expect.element(screen.getByRole('link', { name: t('numbersUsageLink') })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage');
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
   await expect.poll(figureValues).toEqual([
@@ -483,8 +481,8 @@ test('what the server could not read is said, and is neither "nothing waiting" n
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/every?') ? { cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] } : { agents: [], partial: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
  const panels = (unread: boolean) => <><AgentsWeek company={company} slug="rs-learning" role="owner" logged={[]} logUnread={unread}/><WaitingPanel company={company} slug="rs-learning" writer count={0} listUnread={unread}>{null}</WaitingPanel></>;
  const screen = await render(panels(true));
- await expect.element(screen.getByText('What waits for you couldn’t be read. Reload the page to try again.')).toBeVisible();
- await expect.element(screen.getByText('The agents’ own acts couldn’t be read, so this week may show less than they did. Reload the page to try again.')).toBeVisible();
+ await expect.element(screen.getByText('What waits for you couldn’t be read. Reload the page.')).toBeVisible();
+ await expect.element(screen.getByText('This week may be incomplete: the log couldn’t be read. Reload the page.')).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 300));
  expect([screen.getByText('Nothing waiting').elements().length, document.querySelector('.panel--wait .panel__h .num')!.textContent, document.querySelectorAll('.panel .wait-empty').length]).toEqual([0, '', 2]);
  await screen.rerender(panels(false));

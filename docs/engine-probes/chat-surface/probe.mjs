@@ -127,4 +127,27 @@ await main(async()=>{
  record('nothing was delivered to the Engine\'s own profile',nobodys.length===0,`${nobodys.length} messages there`);
  const [sent]=await asked([['message_agent',{target:AGENT,message:'A question for a colleague.'}]]);
  record('a message to another Agent of the Company goes as before',/queued/.test(sent),sent.slice(0,90));
+ // --- 5. A file that did not arrive ----------------------------------------------------------------------------------------------
+ // The work folder as the Engine reads it: one file there, and one the reply only names.
+ docker('exec','-u','0',engine.container,'sh','-c',`mkdir -p /opt/data/work/${MAIN} && echo x > /opt/data/work/${MAIN}/there.pdf && chmod -R a+rX /opt/data/work`);
+ const NOTE='the chat could not hand over what your last reply named';
+ const heard=async()=>Number((await fetch(`${process.env.MODEL_ADDRESS}/requests?contains=${encodeURIComponent(NOTE)}`).then(answer=>answer.json())).count);
+ const written=()=>JSON.parse(docker('exec',engine.container,'python3','-c',String.raw`
+import json, sqlite3, sys
+db = sqlite3.connect('file:/opt/data/profiles/' + sys.argv[1] + '/state.db?mode=ro', uri=True)
+print(json.dumps([row[0] for row in db.execute("SELECT content FROM messages WHERE role = 'user' ORDER BY id")]))
+`,MAIN));
+ const none=await heard();
+ await say2(chat.session,`REPLY MEDIA:/work/${MAIN}/there.pdf`); await say2(chat.session,'REPLY fine');
+ record('a file that arrived is not mentioned to the Agent',await heard()===none);
+ await say2(chat.session,`REPLY MEDIA:/work/${MAIN}/gone.pdf`); await say2(chat.session,'REPLY sorry');
+ const told=await heard();
+ record('a file a Team chat could not hand over is told to the Agent with the next message',told>none,`${told-none} of the model's requests hold it`);
+ record('… and is not kept in the person\'s message as the chat shows it',!written().some(one=>String(one).includes(NOTE)));
+ // The Engine was started again since the first socket was opened.
+ wire=await socket();
+ const again=(await wire.call('session.resume',{profile:MAIN,session_id:talk})).result;
+ await wire.turn(again.session_id,`REPLY MEDIA:/work/${MAIN}/gone.pdf`);
+ const more=await heard(); await wire.turn(again.session_id,'REPLY sorry');
+ record('a private Conversation is told the same',await heard()>more); wire.close();
 });

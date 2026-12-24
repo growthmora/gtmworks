@@ -275,7 +275,7 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
 export function editRefusal(doing = 'change') {
   const board = document.getElementById('board')?.dataset ?? {};
   const comment = doing === 'comment';
-  if (board.closed === 'true') return t('nextClosed');
+  if (board.closed === 'true') return t('boardClosedSaid');
   if (board.visitor === 'true') return t('nextVisitor');
   if (document.body.dataset.role === 'viewer') return t(comment ? 'nextViewerComment' : 'nextViewer');
   if (board.role === 'member' && board.member !== 'true') return t(comment ? 'nextJoinComment' : 'nextJoin');

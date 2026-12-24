@@ -40,7 +40,7 @@ export function mePage(at,which,settings,more={}) {
  const t=wordsOf();
  const title=t(accountPages.find(([name])=>name===which)?.[2]??'myCards');
  const inner=which==='search'?searchBody(at,more.q??'')
-  :`<h1 class="st-title">${escape(title)}</h1>${which==='cards'?`<p class="st-lede">${escape(t('cardsSaid'))}</p>`:''}<div id="mine-body" aria-busy="true"><p class="empty">…</p></div>`;
+  :`<h1 class="st-title">${escape(title)}</h1><div id="mine-body" aria-busy="true"><p class="empty">…</p></div>`;
  return accountPage(at,which,title,inner,settings);
 }
 /**
@@ -68,21 +68,21 @@ function searchBody(at,q) {
  const box=(/** @type {string} */ name,/** @type {string} */ label,checked=false)=>`<label class="search-choice"><input type="checkbox" id="search-${name}" name="${name}" value="1"${checked?' checked':''}> ${escape(t(label))}</label>`;
  return `<div class="search-page" id="search-page"><h1 class="st-title">${escape(t('searchTitle'))}</h1>`
   +`<form class="search-form" id="search-form" role="search" method="get" action="search"><div class="search-row"><label class="visually-hidden" for="search-page-q">${escape(t('search'))}</label>`
-  +`<input type="search" id="search-page-q" name="q" dir="auto" maxlength="500" autocomplete="off" value="${escape(q)}" placeholder="${escape(t('searchPagePlaceholder'))}">`
+  +`<input type="search" id="search-page-q" name="q" dir="auto" maxlength="500" autocomplete="off" value="${escape(q)}" placeholder="${escape(t('searchPlaceholder'))}">`
   +`<button type="submit" class="primary">${escape(t('search'))}</button>`
   // Saved searches (#1865): page/saved-searches.js shows the one that fits the search the page is on.
   +`<button type="button" id="search-save" hidden>${escape(t('savedSearchSave'))}</button><span class="note search-is-saved" id="search-is-saved" tabindex="-1" hidden>${escape(t('savedSearchIsSaved'))}</span></div>`
   +`<div class="search-filters">${choice('updated','searchByUpdated',[['','searchUpdatedAny'],['day','searchUpdatedDay'],['week','searchUpdatedWeek'],['month','searchUpdatedMonth'],['year','searchUpdatedYear']])}`
   // A board picked by its name, its recently opened ones first (#1866): page/search.js fills the choices it reads.
   +`<span class="search-choice search-board-choice"><label for="search-board">${escape(t('searchByBoard'))}</label> <input type="search" id="search-board-find" dir="auto" maxlength="200" autocomplete="off" placeholder="${escape(t('searchFindBoard'))}" aria-label="${escape(t('searchFindBoard'))}">`
-  +` <select id="search-board" name="board"><option value="">${escape(t('searchFindBoard'))}</option></select></span>${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
+  +` <select id="search-board" name="board"><option value="">${escape(t('allBoards'))}</option></select></span>${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
   +`<span class="search-boxes">${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
   // Descriptions are searched unless turned off: the box sends 1, and its hidden twin 0 when it is not checked.
   +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}</span>`
   +`<button type="button" id="search-clear">${escape(t('searchClearAll'))}</button></div><p class="note">${escape(t('searchCardsOnly'))}</p></form>`
   +`<section class="saved-searches" id="saved-searches" aria-labelledby="saved-searches-title" hidden><h2 id="saved-searches-title">${escape(t('savedSearches'))}</h2><ul id="saved-searches-list"></ul></section>`
   +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results" aria-busy="true"></div>`
-  +`<details class="search-help" id="search-help"><summary>${escape(t('searchHelp'))}</summary><p class="note">${escape(t('searchHelpSaid'))}</p><dl>`
+  +`<details class="search-help" id="search-help"><summary>${escape(t('searchHelp'))}</summary><dl>`
   +searchHelp.map(([shown,added,word])=>`<dt><button type="button" class="search-op" data-op="${escape(added)}" aria-label="${escape(t('searchOpUse',shown))}"><code dir="ltr">${escape(shown)}</code></button></dt><dd>${escape(t(word))}</dd>`).join('')
   +'</dl></details></div>';
 }

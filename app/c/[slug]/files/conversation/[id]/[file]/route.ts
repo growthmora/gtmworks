@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { fileKey, readConversationFile } from '@/lib/conversation-messages';
 import { isUuid } from '@/lib/uuid.mjs';
-import { agentFileCache, fileAnswer, fileNotFound, fileNotNow } from '@/lib/reply-file-answer.mjs';
+import { agentFileCache, fileAnswer, fileLook, fileNotFound, fileNotNow } from '@/lib/reply-file-answer.mjs';
 
 // One file of a Conversation whose messages are the Engine's (#880), by its key under its message: a person's image,
 // read from the message in the Engine's session that carried it to the Agent, or a file the Agent's reply named by a
@@ -11,7 +11,8 @@ import { agentFileCache, fileAnswer, fileNotFound, fileNotNow } from '@/lib/repl
 // chat's file is (lib/reply-file-answer.mjs).
 // Another Member, someone outside the Company and a file the Conversation does not hold all find the missing page,
 // alike; an Engine or a work sandbox that cannot be read now answers 503, never a file that is gone.
-// The `[id]` here is the Conversation's.
+// The `[id]` here is the Conversation's. HEAD answers whether an Agent's file can be handed over and its size, for its chip,
+// with none of its bytes read.
 // A person's image's bytes never change under its key, so the browser keeps it as immutable; an Agent's file is kept as
 // lib/reply-file-answer.mjs says. The answer stays private: only the Conversation's own person's browser may keep either.
 const personImageCache='private, max-age=31536000, immutable';
@@ -27,6 +28,9 @@ export async function GET(request:Request,{params}:{params:Promise<{slug:string,
  const allowed=await routePermission(db,'app/c/[slug]/files/conversation/[id]/[file]/route.ts','GET',company.data.id,user.id);
  if(allowed==='failed') return fileNotNow();
  if(allowed!=='allowed') return fileNotFound();
- const read=await readConversationFile(db,{company:company.data.id,person:user.id,conversation:id,file});
+ const look=request.method==='HEAD'&&fileKey.exec(file)?.[1]!=='i';
+ const read=await readConversationFile(db,{company:company.data.id,person:user.id,conversation:id,file,look});
+ if(look) return fileLook(read);
  return fileAnswer(request,read,fileKey.exec(file)?.[1]==='i'?personImageCache:agentFileCache);
 }
+export const HEAD=GET;

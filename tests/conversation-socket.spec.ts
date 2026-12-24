@@ -6,6 +6,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { readFileSync } from 'node:fs';
+import {openedMember} from './opened-row';
 
 // #1473 (ADR 0046): a private Conversation's message is a Turn on the Engine's own chat
 // socket, which gtmworks's web server holds, not a Run. The reply and each Step show live and stay after a reload; the
@@ -900,6 +901,7 @@ test('an Administrator who stops being one loses the mark, and their next ask in
   const other=await browser.newContext(); const owner=await other.newPage();
   try {
    await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
+   await openedMember(owner.getByRole('main',{name:'Settings'}),'مدير');
    await owner.getByRole('combobox',{name:'Member role · مدير',exact:true}).selectOption('manager');
    await owner.getByRole('button',{name:'Save · مدير'}).click();
    await expect(owner.getByRole('main',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');

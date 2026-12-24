@@ -17,7 +17,7 @@ export type ListedAgent={id:string,name:string,main:boolean,state:string,stateWo
 export function AgentsList({agents,empty,id='sov-ags',grid}:{agents:ListedAgent[],empty:ReactNode,id?:string,grid?:string}) {
  const {t}=useI18n(); const abouts=useAgentAbouts();
  const states=[...new Map(agents.map(agent=>[agent.state,agent.stateWords])).entries()];
- const {shown,bar,none}=useSettingsList(agents,{id,label:t('agentsSearch'),counted:!!grid,
+ const {shown,bar,none}=useSettingsList(agents,{id,label:t('agentsSearch'),
   text:agent=>`${agent.name} ${abouts[agent.id]??''} ${agent.stateWords} ${agent.main?t('mainAgent'):''}`,
   sorts:[{key:'given',label:t('agentsSortMain'),compare:null},{key:'name',label:t('agentsSortName'),compare:byText(agent=>agent.name)}],
   // The Agents place's bar is the design's search and sort only (design-reference-layout: .ag-listbar).

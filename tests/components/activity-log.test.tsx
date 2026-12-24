@@ -32,7 +32,7 @@ const log = (who: string, total: number) => <>
 
 test('a filter that matches nothing says so, still holds once the page has loaded, and offers everything back', async () => {
  const screen = await render(log(gone, 12));
- await expect.element(screen.getByText('No entries match this filter. Try “Everyone”, or someone else.')).toBeVisible();
+ await expect.element(screen.getByText('Nothing matches these filters.')).toBeVisible();
  // The filters draw their own Show everything link; the note's is the one inside the note.
  await expect.element(page.elementLocator(document.querySelector('.lgp-empty')!).getByRole('link', { name: 'Show everything' })).toHaveAttribute('href', '/c/rs-learning/log');
  await twoFrames();
@@ -262,24 +262,22 @@ test('an App, Routine, Agent setting and Member line open it, and a gone thing h
  expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => link.getAttribute('href'))).toEqual([`/c/rs-learning/agents/${agent}/settings`]);
 });
 
-// #3370: an automatic line says what happened and whether the reader must act, in the words of the language it draws in;
-// a person's own line says nothing of the kind.
-test('an automatic line says in plain words whether the reader must act (#3370)', async () => {
+// #3370, #4463: an automatic line says more than what happened only where the reader has something to do; one that needs
+// nothing, and a person's own line, say nothing of the kind.
+test('an automatic line says more only where the reader may act (#3370, #4463)', async () => {
  const agent = '30000000-0000-0000-0000-000000003371';
  const people = { members: [], agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
- const row = (actor_kind: string, id = 1) => ({ id, created_at: '2026-12-14T09:00:00Z', actor_kind, actor_id: actor_kind === 'system' ? null : agent,
-  actor_name: actor_kind === 'system' ? 'gtmworks' : 'Lead', subject: 'agent', agent_id: agent, action: 'reserved_skill_renamed',
-  details: { agent_name: 'Lead', skill: 'task-drafts', renamed_to: 'task-drafts-own' }, body: null, source: 'hermes_agent_audit', source_id: id });
- for (const [words] of [['Nothing broke: the skill is still there under its new name, and nothing is needed from you.']] as const) {
+ const row = (actor_kind: string, act: { action: string, details: object }, id = 1) => ({ id, created_at: '2026-12-14T09:00:00Z', actor_kind, actor_id: actor_kind === 'system' ? null : agent,
+  actor_name: actor_kind === 'system' ? 'gtmworks' : 'Lead', subject: 'agent', agent_id: agent, ...act,
+  body: null, source: 'hermes_agent_audit', source_id: id });
+ const renamed = { action: 'reserved_skill_renamed', details: { agent_name: 'Lead', skill: 'task-drafts', renamed_to: 'task-drafts-own' } };
+ const fallback = { action: 'fallback_model_used', details: { agent_name: 'Lead', from_model: 'vendor/one', to_model: 'vendor/two' } };
+ for (const [actor, act, words] of [['system', fallback, 'Its usual model’s accounts ran out. To keep using that model, add another.'], ['system', renamed, undefined], ['agent', renamed, undefined]] as const) {
   const screen = await render(<><div className="lg-row">
-   <LogEntry row={row('system') as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div></>);
+   <LogEntry row={row(actor, act) as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div></>);
   expect(document.querySelector('.lg-auto')?.textContent).toBe(words);
   await screen.unmount();
  }
- const screen = await render(<><div className="lg-row">
-  <LogEntry row={row('agent') as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div></>);
- expect(document.querySelector('.lg-auto')).toBeNull();
- await screen.unmount();
 });
 
 

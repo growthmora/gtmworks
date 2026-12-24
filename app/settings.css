@@ -1,5 +1,5 @@
 /* Settings (#26; a page of the frame since #3812), ported from the approved reference (design-reference/index.html: "settings in one place",
-   panel-card, panel-row, set-*, segmented, switch, badge, btn, table and ta-*, know-vs, kpis). Colours come
+   panel-card, panel-row, set-*, segmented, switch, badge, btn, table and ta-*, kpis). Colours come
    from the gw tokens (app/tokens.css); the local names here point at them. The Connect apps
    sheet (app/apps.css, #201), drawn outside Settings, shares its buttons, notes and hints and their 44px tap rings. */
 .gw.sov-root {
@@ -197,38 +197,40 @@
 .gw :is(.sov, .ag-page) .ta-link .ta-who { min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-link-act { display: inline-flex; align-items: center; gap: var(--s2); }
 .gw :is(.sov, .ag-page) .ta-link-act .link-btn { flex: none; }
-/* What went wrong with a Member's link takes a line of its own, so it never squeezes their name. */
+/* What went wrong with a link takes a line of its own, so it never squeezes a name or a Member's other controls. */
 .gw :is(.sov, .ag-page) .ta-link:has(.ta-link-act .set-err) { flex-wrap: wrap; }
-.gw :is(.sov, .ag-page) .ta-link .ta-link-act:has(.set-err) { flex: 1 0 100%; justify-content: flex-end; }
-/* A Member is a block (design-reference-layout: Settings, Members): who they are with their controls on one line, and
-   under it their Agents in columns, each beside its switch. However many Agents a Company has, the rows grow down and
+.gw :is(.sov, .ag-page) :is(.ta-link, .ta-acts) > .ta-link-act:has(.set-err) { flex: 1 0 100%; justify-content: flex-end; }
+/* A Member is a block (design-reference-layout: Settings, Members): who they are on one line, and once it is
+   opened their controls and their Agents in columns, each beside its switch. However many Agents a Company has, the rows grow down and
    nothing leaves the panel's side. */
 .gw :is(.sov, .ag-page) .table-wrap:has(> .ta-table) { container-type: inline-size; overflow-x: visible; }
 .gw :is(.sov, .ag-page) .ta-table, .gw :is(.sov, .ag-page) .ta-table tbody { display: block; min-width: 0; }
-.gw :is(.sov, .ag-page) .ta-table tbody tr:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); column-gap: var(--s5); padding: var(--s3) 0; border-bottom: 0.5px solid var(--gw-border-3); }
+.gw :is(.sov, .ag-page) .ta-table tbody tr:not([hidden]) { display: block; border-bottom: 0.5px solid var(--gw-border-3); }
 .gw :is(.sov, .ag-page) .ta-table tbody:last-child tr:last-child { border-bottom: 0; }
-.gw :is(.sov, .ag-page) .ta-table tbody th { grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; white-space: normal; }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-names { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-names .ta-link { flex: 1 1 260px; min-width: 0; align-self: flex-start; }
+.gw :is(.sov, .ag-page) .ta-table tbody th { display: block; min-width: 0; padding: var(--s3) 0; border: 0; white-space: normal; }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-names { padding: 0; }
+/* The whole closed row opens it (#4465): who they are, how many Agents they work with, and a chevron. */
+.gw :is(.sov, .ag-page) .ta-open { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 56px; padding: var(--s2) 0; border-radius: var(--gw-r-sm); font: inherit; text-align: start; color: inherit; cursor: pointer; }
+.gw :is(.sov, .ag-page) .ta-open:focus-visible { outline-offset: -2px; }
+.gw :is(.sov, .ag-page) .ta-open :is(.ta-who, .od-field) { flex: 1 1 0; }
+.gw :is(.sov, .ag-page) .ta-count { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-body:not([hidden]) { display: grid; gap: var(--s3); padding: var(--s1) 0 var(--s4); padding-inline-start: calc(28px + var(--s2)); border: 0; white-space: normal; }
+.gw :is(.sov, .ag-page) .ta-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); }
+.gw :is(.sov, .ag-page) .ta-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--s2) var(--s5); margin: 0; padding: 0; list-style: none; }
+.gw :is(.sov, .ag-page) .ta-agents > li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; min-height: 32px; }
 .gw :is(.sov, .ag-page) .ta-table tbody .ta-link > .ta-who { flex: 1 1 0; }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-names > .ta-who { flex: 1 1 200px; }
 .gw :is(.sov, .ag-page) .ta-table tbody .ta-who, .gw :is(.sov, .ag-page) .ta-table tbody .ta-who > .od-field { min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-table tbody .ta-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gw-fw-medium); }
 .gw :is(.sov, .ag-page) .ta-sub { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-.gw :is(.sov, .ag-page) .ta-table tbody td { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 32px; margin-top: var(--s2); padding: 0; padding-inline-start: calc(28px + var(--s2)); border: 0; white-space: normal; }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-every { grid-column: 1 / -1; justify-content: flex-start; }
 .gw :is(.sov, .ag-page) .ta-table .ta-ag { min-width: 0; font-size: var(--gw-fs-sm); }
 .gw :is(.sov, .ag-page) .ta-table .ta-ag bdi { min-width: 0; overflow-wrap: anywhere; }
-/* A Member's Role and removal (#1351): the Role select with Save and Remove at the line's end, or the line that asks
-   first; what a newly chosen Role may do is said under them before it is saved. */
-.gw :is(.sov, .ag-page) .ta-change { display: grid; justify-items: end; align-self: flex-start; gap: var(--s1); max-width: 100%; margin-top: 3px; white-space: normal; }
-.gw :is(.sov, .ag-page) .ta-change:has(> .ta-confirm) { flex: 1 1 100%; justify-items: start; margin: 0; padding-inline-start: calc(28px + var(--s2)); }
-.gw :is(.sov, .ag-page) .ta-change .ta-role-d { margin: 0; max-width: 40ch; text-align: end; }
+/* A Member's Role and removal (#1351): the Role select with Save and Remove, or the line that asks first. */
+.gw :is(.sov, .ag-page) .ta-change { display: grid; justify-items: start; gap: var(--s1); max-width: 100%; white-space: normal; }
+.gw :is(.sov, .ag-page) .ta-change:has(> .ta-confirm) { flex: 1 1 100%; }
 @container (max-width: 559px) {
-  .gw :is(.sov, .ag-page) .ta-table tbody tr:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s4); }
-  .gw :is(.sov, .ag-page) .ta-table tbody td { min-height: 44px; margin-top: 0; padding-inline-start: 0; }
-  .gw :is(.sov, .ag-page) .ta-table .ta-change { flex: 1 1 100%; justify-items: start; margin: 0; padding: 0; }
-  .gw :is(.sov, .ag-page) .ta-table .ta-change .ta-role-d { text-align: start; }
+  .gw :is(.sov, .ag-page) .ta-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s4); }
+  .gw :is(.sov, .ag-page) .ta-agents > li { min-height: 44px; }
+  .gw :is(.sov, .ag-page) .ta-table tbody .ta-body:not([hidden]) { padding-inline-start: 0; }
 }
 /* A control waiting for its save keeps the focus (whileSaving, #3485, #3518) and a disabled control's dimmed look, in every section. */
 .gw :is(.sov, .ag-page) [data-saving]:is(.switch, select, .link-btn, input) { opacity: .5; }
@@ -301,12 +303,14 @@
 .gw :is(.sov, .ag-page) .kpi > * { display: block; min-width: 0; }
 .gw :is(.sov, .ag-page) .kpi__label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .kpi__val { font-size: clamp(24px, 2.1vw, var(--sov-fs-2xl)); font-weight: var(--gw-fw-semibold); line-height: 1.25; white-space: nowrap; color: var(--gw-text-1); }
-.gw :is(.sov, .ag-page) .use-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* As many tiles in a row as leave each figure whole, and the last row filled: a word ("Unavailable"), a long count or an
+   Agent's name is never cut. */
+.gw :is(.sov, .ag-page) .use-kpis { display: flex; flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) .use-kpis .kpi { flex: 1 1 200px; align-content: start; }
+.gw :is(.sov, .ag-page) .use-kpis .kpi__val { white-space: normal; overflow-wrap: anywhere; }
 .gw :is(.sov, .ag-page) .use-kpis .kpi__val bdi { font-size: inherit; }
-/* The Engine's estimate and its actual figure (#3369): a short line under the cost, and the line that says whose
-   estimate it is under the figures. */
+/* What is said of a figure, in its own tile (#3369): whose estimate the cost is, its actual figure, the days without a failed run. */
 .gw :is(.sov, .ag-page) .use-kpis .kpi__note { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw :is(.sov, .ag-page) .use-estimate + .use-sessions { margin-top: calc(var(--s2) * -1); }
 .gw :is(.sov, .ag-page) .use-model-sum { margin-top: var(--s2); }
 .gw :is(.sov, .ag-page) .usage-table td:first-child { min-width: 0; }
 /* Per agent on a narrow panel (#3284): the Company, when the table has one, goes under the Agent's name, and the headers
@@ -343,12 +347,8 @@
   .gw :is(.sov, .ag-page) .sov-ta .usage-days time { white-space: nowrap; }
 }
 /* company knowledge */
-/* The two cards that explain the pages wait for the page itself: shown first, they would be pushed down as it arrives. */
-.gw .sov:has(.set-part-reading) .know-vs { display: none; }
-.gw :is(.sov, .ag-page) .know-vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-.gw :is(.sov, .ag-page) .know-vs__c { display: grid; gap: 6px; align-content: start; padding: var(--s4); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); }
-.gw :is(.sov, .ag-page) .know-vs__c b { display: flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); --od-icon-size: 18px; }
-.gw :is(.sov, .ag-page) .know-vs__c p { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+/* The way to the main Agent's memory waits for the page itself: shown first, it would be pushed down as it arrives. */
+.gw .sov:has(.set-part-reading) .know-memory { display: none; }
 /* its parts as chips on a rail, and one part as a page: title and Edit, who edited it and which Agents read it, the text */
 .gw :is(.sov, .ag-page) .od-rail { display: flex; gap: var(--s2); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .gw :is(.sov, .ag-page) .od-rail::-webkit-scrollbar { display: none; }
@@ -481,7 +481,7 @@
 .gw .sov-page .dp-sec:has(.set-group) { gap: 12px; padding: 0; border: 0; border-radius: 0; background: none; }
 .gw .sov-page .tk-groups { gap: 12px; }
 /* A card that stands alone in a section is the same box, and a part's table sits on its box. */
-.gw .sov-page > .panel-card, .gw .sov-page :is(.know-vs__c, .know-page, .kpi) { border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); border: 1px solid var(--gw-line-1); }
+.gw .sov-page > .panel-card, .gw .sov-page :is(.know-page, .kpi) { border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); border: 1px solid var(--gw-line-1); }
 .gw .sov-page .dp-sec .sov-ta :is(.table-wrap, .panel) { padding: 0; border: 0; border-radius: 0; background: none; }
 /* A row's picker takes its own width beside the row's words (design-reference-layout round-5.css: .st-main select.input, .ag-panel select.input). */
 .gw :is(.sov-page, .ag-panel) .panel-row > select.set-input { flex: none; width: auto; max-width: 100%; min-width: 160px; }
@@ -508,12 +508,12 @@
   .gw .sov-find input { height: 36px; }
   .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) { padding: 12px; }
   .gw :is(.sov-page, .ag-page) :is(input.set-input, select.set-input) { min-height: 44px; }
-  .gw :is(.sov, .ag-page) .know-vs { grid-template-columns: minmax(0, 1fr); }
   .gw :is(.sov, .ag-page) .ln-rules { grid-template-columns: minmax(0, 1fr); }
   /* The part chips keep the reference's 34px, with a 44px tap area inside the rail's own padding. */
   .gw :is(.sov, .ag-page) .know-tabs { padding-block: 5px; margin-top: -3px; margin-bottom: calc(var(--s2) * -1 - 3px); }
   .gw :is(.sov, .ag-page) .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gw :is(.sov, .ag-page) .kpi { padding: var(--s3); }
+  .gw :is(.sov, .ag-page) .use-kpis { display: grid; }
   .gw :is(.sov, .ag-page) .use-kpis > .kpi:last-child { grid-column: 1 / -1; }
   .gw :is(.sov, .ag-page) .use-kinds__row { grid-template-columns: minmax(0, 1fr); }
   .gw :is(.sov, .ag-page) .use-kinds__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -579,17 +579,17 @@
 .gw :is(.sov, .ag-page) .pvs-actions:empty { display: none; }
 /* A long model name wraps inside the card rather than running past it on a phone. */
 .gw :is(.sov, .ag-page) .pvs-actions .btn { max-width: 100%; height: auto; min-height: 36px; padding-block: var(--s2); white-space: normal; text-align: center; overflow-wrap: anywhere; }
-.gw :is(.sov, .ag-page) .pvs-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--s3) var(--s4); margin: 0; padding: var(--s3) 0 0; list-style: none; border-top: 0.5px solid var(--gw-border-2); }
-.gw :is(.sov, .ag-page) .pvs-agent { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.gw :is(.sov, .ag-page) .pvs-face { position: relative; flex: none; display: inline-flex; }
-.gw :is(.sov, .ag-page) .pvs-dot { position: absolute; inset-block-end: -2px; inset-inline-start: -2px; box-sizing: content-box; width: 8px; height: 8px; border: 2px solid var(--gw-bg-pane); border-radius: 50%; background: var(--gw-accent); }
-.gw :is(.sov, .ag-page) .pvs-dot--stopped { box-sizing: border-box; width: 12px; height: 12px; border: 3px solid var(--gw-text-1); background: var(--gw-bg-pane); }
+.gw :is(.sov, .ag-page) .pvs-states { display: grid; gap: var(--s3); margin: 0; padding: var(--s3) 0 0; list-style: none; border-top: 0.5px solid var(--gw-border-2); }
+.gw :is(.sov, .ag-page) .pvs-states > li { display: grid; gap: var(--s2); min-width: 0; }
+.gw :is(.sov, .ag-page) .pvs-state { display: flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .ag-page) .pvs-agents { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); margin: 0; padding: 0; list-style: none; }
+.gw :is(.sov, .ag-page) .pvs-agent { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.gw :is(.sov, .ag-page) .pvs-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
+.gw :is(.sov, .ag-page) .pvs-dot--stopped { border: 2px solid var(--gw-text-1); background: none; }
 .gw :is(.sov, .ag-page) .pvs-dot--fallback { background: var(--gw-wait); }
 .gw :is(.sov, .ag-page) .pvs-dot--unsure { background: var(--gw-text-4); }
-.gw :is(.sov, .ag-page) .pvs-agent__t { display: grid; min-width: 0; }
-.gw :is(.sov, .ag-page) .pvs-agent__name { font-size: var(--gw-fs-sm); line-height: 1.4; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gw :is(.sov, .ag-page) .pvs-agent__s { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); overflow-wrap: anywhere; }
-@media (max-width: 560px) { .gw :is(.sov, .ag-page) .pvs-actions .btn { flex: 1 1 100%; } .gw :is(.sov, .ag-page) .pvs-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gw :is(.sov, .ag-page) .pvs-agent__name { font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .gw :is(.sov, .ag-page) .pvs-actions .btn { flex: 1 1 100%; } }
 
 /* The connected accounts (#617, #2705, #4040): each account inline with its state, its usage meters, the Agents on it
    and its actions; no accordion. */
@@ -603,6 +603,8 @@
 /* A subscription account's email under its name (#4163): wraps on a phone instead of widening the page. */
 .gw :is(.sov, .ag-page) .pv-row__email { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
 .gw :is(.sov, .ag-page) .pv-row__email bdi { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.gw :is(.sov, .ag-page) .pv-on { text-align: end; }
+.gw :is(.sov, .ag-page) .pv-on[open] > summary { margin-block-end: 4px; }
 .gw :is(.sov, .ag-page) .pv-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-inline-end: 4px; border-radius: 50%; background: var(--gw-accent); }
 .gw :is(.sov, .ag-page) .pv-dot--part { background: var(--gw-wait); }
 .gw :is(.sov, .ag-page) .pv-dot--off { background: var(--gw-text-4); }
@@ -720,6 +722,8 @@
 .gw :is(.sov, .ag-page) .tk-groups .set-group__row { justify-content: space-between; flex-wrap: wrap; gap: var(--s2); }
 .gw :is(.sov, .ag-page) .tk-groups .set-group__row .set-hint { margin: 0; }
 .gw :is(.sov, .ag-page) .tk-name { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw :is(.sov, .ag-page) .tk-row { flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) .tk-row > .row-body { flex: 1 1 100%; }
 .gw :is(.sov, .ag-page) .set-advanced { border-top: 0.5px solid var(--gw-border-2); padding-top: var(--s3); }
 .gw :is(.sov, .ag-page) .set-advanced__s { display: flex; align-items: center; gap: var(--s2); min-height: 32px; padding-inline: 2px; list-style: none; cursor: pointer;
   border-radius: var(--gw-r-sm); --od-icon-size: 16px; }
@@ -794,7 +798,6 @@
 .gw :is(.sov, .ag-page) .cap-row { align-items: center; }
 .gw :is(.sov, .ag-page) .cap-row .panel-row__d { white-space: normal; }
 .gw :is(.sov, .ag-page) .cap-state { height: 20px; margin-inline-end: 4px; vertical-align: 1px; --od-icon-size: 12px; }
-.gw :is(.sov, .ag-page) .cap-state.is-partly { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
 .gw :is(.sov, .ag-page) .cap-open { flex: none; }
 .gw :is(.sov, .ag-page) .adv-row { align-items: flex-start; }
 .gw :is(.sov, .ag-page) .adv-key { font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
@@ -883,17 +886,12 @@
 .gw :is(.sov, .ag-page) .st-log__level--error { background: color-mix(in srgb, var(--gw-danger-text) 12%, transparent); color: var(--gw-danger-text); }
 .gw :is(.sov, .ag-page) .st-log__source { flex: none; color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .st-log__message { flex: 1 1 220px; min-width: 0; color: var(--gw-text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
-.gw :is(.sov, .ag-page) .use-insights { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
-.gw :is(.sov, .ag-page) .use-insights [role="group"] { display: flex; flex-direction: column; gap: 6px; }
-.gw :is(.sov, .ag-page) .use-insights .panel-row__meta.use-bar { display: grid; grid-template-columns: 96px auto; align-items: center; gap: 6px; min-width: 0; }
-.gw :is(.sov, .ag-page) .use-insights .st-bar-t { display: block; height: 8px; border-radius: var(--gw-r-full); background: var(--gw-chart); }
-.gw :is(.sov, .ag-page) .use-insights .st-chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.gw :is(.sov, .ag-page) .use-insights .st-chart figcaption .muted { color: var(--gw-text-3); }
-.gw :is(.sov, .ag-page) .use-insights .st-hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; align-items: end; height: 80px; border-bottom: 1px solid var(--gw-border-2); }
-.gw :is(.sov, .ag-page) .use-insights .st-hour { display: block; background: var(--gw-chart); border-radius: var(--gw-r-xs) var(--gw-r-xs) 0 0; }
-.gw :is(.sov, .ag-page) .use-insights .st-hour:focus-visible, .gw :is(.sov, .ag-page) .use-insights .st-hour:hover { background: color-mix(in oklab, var(--gw-chart) 70%, var(--gw-text-1)); outline: none; }
-.gw :is(.sov, .ag-page) .use-insights .st-hours-x { display: flex; justify-content: space-between; font-size: var(--gw-fs-2xs); }
-.gw :is(.sov, .ag-page) .use-insights .use-streak { margin: 0; }
+.gw :is(.sov, .ag-page) .use-hours { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.gw :is(.sov, .ag-page) .use-hours .st-chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.gw :is(.sov, .ag-page) .use-hours .st-hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; align-items: end; height: 80px; border-bottom: 1px solid var(--gw-border-2); }
+.gw :is(.sov, .ag-page) .use-hours .st-hour { display: block; background: var(--gw-chart); border-radius: var(--gw-r-xs) var(--gw-r-xs) 0 0; }
+.gw :is(.sov, .ag-page) .use-hours .st-hour:focus-visible, .gw :is(.sov, .ag-page) .use-hours .st-hour:hover { background: color-mix(in oklab, var(--gw-chart) 70%, var(--gw-text-1)); outline: none; }
+.gw :is(.sov, .ag-page) .use-hours .st-hours-x { display: flex; justify-content: space-between; font-size: var(--gw-fs-2xs); }
 .gw :is(.sov, .ag-page) .quick-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gw :is(.sov, .ag-page) .quick-add > .set-input { flex: 1 1 160px; min-width: 0; }
 /* The Agent page's add form shares .ag-list__add (app/agents-place.css): keep its two fields in one row, as the prototype. */

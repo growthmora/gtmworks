@@ -3502,8 +3502,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(configBytes) try { config=load(Buffer.from(/** @type {Uint8Array} */(configBytes)).toString('utf8'))??{}; } catch { config={}; }
    let meta={}; const metaBytes=files.get('profile.yaml');
    if(metaBytes) try { meta=load(Buffer.from(/** @type {Uint8Array} */(metaBytes)).toString('utf8'))??{}; } catch { meta={}; }
-   const seed=settings.seedModel;
-   settings.profiles.set(requested,{soul,provider:seed?.provider||'auto',model:seed?.model||'',key:null,config,credentials:{},
+   // The archive's own model, or none: an import is never seeded from the launch profile (profiles.py import_profile).
+   const {model:carried,...ownConfig}=/** @type {any} */(config);
+   settings.profiles.set(requested,{soul,provider:carried?.provider??'',model:carried?.default??'',key:null,config:ownConfig,credentials:{},
     display_name:typeof meta?.display_name==='string'?meta.display_name:null,description:typeof meta?.description==='string'?meta.description:'',
     description_auto:meta?.description_auto!==false,bot_title:null,env:{}});
    settings.profileFiles.set(requested,new Map([...files].map(([path,data])=>[path,typeof data==='string'?data:new Uint8Array(data)])));

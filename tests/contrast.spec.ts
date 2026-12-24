@@ -87,14 +87,14 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
 
 // `phoneQuiet`: quiet labels drawn only on a phone (#3701: the drawer's foot holds the person, whom a computer's rail
 // names on its You button).
-type Screen = { name: string, path: string, ready: string, state?: string, quiet?: QuietCheck[], phoneQuiet?: QuietCheck[] };
+type Screen = { name: string, path: string, ready: string, press?: string, state?: string, quiet?: QuietCheck[], phoneQuiet?: QuietCheck[] };
 const screens: Screen[] = [
   { name: 'home', path: '/c/rs-learning/home', ready: '.home-dashboard', state: 'agent-details', quiet: [['sidebar heading', '.sidebar .sb-label']], phoneQuiet: [['account role', '.sidebar .me__role']] },
   { name: 'board', path: '/c/rs-learning/work/kanban', ready: '.board' },
   { name: 'chat', path: '/c/rs-learning/chat', ready: '.chat' },
   { name: 'agents', path: '/c/rs-learning/agents', ready: '.ag-tile', state: 'routines' },
   { name: 'agent-details', path: `/c/rs-learning/chat/${busy(5)}`, ready: '.chat', state: 'agent-details' },
-  { name: 'members', path: '/c/rs-learning/settings?section=members', ready: '.ta-change' },
+  { name: 'members', path: '/c/rs-learning/settings?section=members', ready: '.ta-member', press: '.ta-open' },
   { name: 'numbers', path: '/c/rs-learning/numbers', ready: '.numbers-page' },
   { name: 'approvals', path: '/c/rs-learning/approvals', ready: '.waiting-view' },
   { name: 'routines', path: '/c/rs-learning/settings?section=routines', ready: '.rt-row', state: 'routines' },
@@ -125,6 +125,8 @@ test('every key screen keeps its text at 4.5:1 in the dark theme, and its quiet 
         for (const width of widths) {
           await page.setViewportSize({ width, height: 900 });
           await open(page, screen.path, screen.ready);
+          // What a row holds until it is opened (#4465) is read too.
+          if (screen.press) { await page.locator(screen.press).first().click(); await expect(page.locator(screen.press).first()).toHaveAttribute('aria-expanded', 'true'); await idle(page); }
           await expectDarkContrast(page);
           const quiet = [...screen.quiet ?? [], ...width < 768 ? screen.phoneQuiet ?? [] : []];
           if (!quiet.length) continue;

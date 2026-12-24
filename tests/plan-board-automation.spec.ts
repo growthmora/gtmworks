@@ -379,7 +379,7 @@ test(`a board Admin makes the list's automations from its menu, mentioning an Ag
   const rule=panel.locator('.rule');
   await expect(rule).toHaveCount(1);
   await expect(rule.locator('.rule-says')).toHaveText(`${fill(en.ruleWhenAdded,'Review')}: ${fill(en.ruleMention,'Nour','please review this post')}${en.ruleJoiner}${fill(en.ruleLabel,'Ready')}`);
-  await expect(rule.getByRole('switch')).toHaveText(en.ruleIsOn);
+  await expect(rule.getByRole('switch')).toHaveAttribute('aria-checked','true');
   await expect(rule.locator('.note')).toHaveText(fill(en.ruleMadeBy,'مراجع'));
 
   // The Member moves the card into Review: the rule labels it and mentions Nour as the Admin; Nour answers.
@@ -387,7 +387,7 @@ test(`a board Admin makes the list's automations from its menu, mentioning an Ag
   expect((await call(member.request,'PATCH',`cards/${card}`,{list:review,position:1000})).status).toBe(200);
   const front=inside(member.page).locator(`.card[data-card="${card}"]`);
   await expect(front.locator('.front-labels li')).toHaveCount(1,{timeout:20000});
-  await expect(rule.locator('.note')).toContainText(fill(en.ruleMadeByRan,'مراجع','').trim());
+  await expect(rule.locator('.note')).toContainText(fill(en.ruleLastRan,'').trim());
   // Its log, in the Activity view: the run that reached the card.
   await panel.locator('[data-auv="activity"]').click();
   await expect(panel.locator('.rule-log li p')).toHaveText([fill(en.ruleRanOn,fill(en.ruleWhenAddedNamed,'Review'),'Launch post',`${en.ruleDoMention}${en.ruleJoiner}${en.ruleDoLabel}`)],{timeout:20000});
@@ -439,7 +439,7 @@ test(`a board Admin makes the list's automations from its menu, mentioning an Ag
 
   // Turned off from its switch, and the board's Activity says each change, the rule's own by its name.
   await rule.first().getByRole('switch').click();
-  await expect(rule.first().getByRole('switch')).toHaveText(en.ruleIsOff);
+  await expect(rule.first().getByRole('switch')).toHaveAttribute('aria-checked','false');
   await panel.locator('#automation-close').click();
   await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
   await inner.locator('#menu-activity').click();

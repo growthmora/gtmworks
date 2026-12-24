@@ -255,7 +255,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  else if(state.phase==='writing') {
   body=<div className="idea__doc" aria-busy="true">{text}</div>;
   foot=<p className="idea__st is-writing" role="status"><ShellIcon name="spark"/><span>{t('projectIdeaWriting',project.agentName)}</span></p>;
- } else if(state.phase==='empty') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaNone')}</p><p>{t('projectIdeaNoneSay',project.agentName)}</p>
+ } else if(state.phase==='empty') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaNone')}</p><p>{t('projectIdeaNoneSay')}</p>
   <div className="idea__acts"><button type="button" className="sbtn sbtn--primary" onClick={()=>void generate()}><ShellIcon name="spark"/>{t('projectIdeaGenerate')}</button>
    <button type="button" className="sbtn" onClick={()=>setState({phase:'editing'})}><ShellIcon name="pencil"/>{t('projectIdeaWrite')}</button></div></div>;
  else {

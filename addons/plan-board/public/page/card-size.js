@@ -14,7 +14,7 @@ export const cardSize = () => (held.cardFull ? ' is-full' : ' is-peek');
 /** The head's Open full / Side peek button; `draw` draws the card again and `focus` puts the keyboard back on the button. */
 export function sizeButton(draw, focus) {
   return el('button', { type: 'button', class: 'card-tool card-size', 'data-focus': 'card-size', 'aria-pressed': String(held.cardFull),
-    title: held.cardFull ? t('sidePeekTitle') : t('openFullTitle'),
+    title: held.cardFull ? t('sidePeek') : t('openFull'),
     onclick: () => {
       held.cardFull = !held.cardFull;
       try { localStorage.setItem(sizeKey, held.cardFull ? 'full' : 'peek'); } catch { /* kept for this page alone */ }

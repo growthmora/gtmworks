@@ -54,7 +54,7 @@ test('the import dialog chooses an Agent file, says the new Agent starts with no
  const screen = await render(<div className="gw"><ImportAgent slug="rs-learning" company={company}/></div>);
  await screen.getByRole('button', { name: 'Import an Agent' }).click();
  await expect.element(screen.getByRole('dialog')).toBeVisible();
- await expect.element(screen.getByText(/The imported Agent starts with no connected Apps and no active Routines\./)).toBeVisible();
+ await expect.element(screen.getByText(/The Agent starts with no Apps and no Routines\./)).toBeVisible();
  const input = document.querySelector<HTMLInputElement>('#im-file')!;
  await act(async () => { input.files = carried('writer.tar.gz'); input.dispatchEvent(new Event('change', { bubbles: true })); });
  await screen.getByRole('button', { name: 'Import', exact: true }).click();
@@ -64,7 +64,7 @@ test('the import dialog chooses an Agent file, says the new Agent starts with no
  expect(form.get('company')).toBe(company);
  expect((form.get('file') as File).name).toBe('writer.tar.gz');
  await expect.element(screen.getByText('Imported Copy.')).toBeVisible();
- await expect.element(screen.getByText(/Copy starts with no Apps or Routines\. Connect Apps on Tools and add Routines on Routines\./)).toBeVisible();
+ await expect.element(screen.getByText(/Copy starts with no Apps and no Routines\./)).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'Connect its Apps' })).toHaveAttribute('href', '/c/rs-learning/agents/4c000000-0000-0000-0000-000000000022/tools');
  await expect.element(screen.getByRole('link', { name: 'Add its Routines' })).toHaveAttribute('href', '/c/rs-learning/agents/4c000000-0000-0000-0000-000000000022/routines');
 });
@@ -83,5 +83,5 @@ test('an export refusal and an import refusal are said under the dialog', async 
  const input = document.querySelector<HTMLInputElement>('#im-file')!;
  await act(async () => { input.files = carried('writer.tar.gz'); input.dispatchEvent(new Event('change', { bubbles: true })); });
  await imported.getByRole('button', { name: 'Import', exact: true }).click();
- await expect.element(imported.getByRole('alert')).toHaveTextContent('An Agent with this name already exists in this Company. Nothing was changed.');
+ await expect.element(imported.getByRole('alert')).toHaveTextContent('An Agent already has this name. Nothing was changed.');
 });

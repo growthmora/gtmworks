@@ -52,11 +52,11 @@ test('the figures stand in their order, each with its app, its days, the period 
  // The counts run to their values; what a screen reader is given is there from the first frame.
  expect(names.map(name => tile(name).querySelector('.kpi__final')!.textContent)).toEqual(['1,000', '250', '40', '25.00', '88,000', '4.00']);
  const says = (name: string, ...lines: string[]) => { for (const line of [...lines, 'Read Today']) expect(tile(name).textContent, name).toContain(line); };
- says('leads', 'From Odoo · Dec 16 – Dec 22', 'Before: 200 · Dec 9 – Dec 15', 'Every lead');
- says('sales', 'From Odoo · Dec 16 – Dec 22', 'Before: 30 · Dec 9 – Dec 15', 'Confirmed orders, by order date');
- says('revenue', 'From Odoo · Dec 16 – Dec 22', 'Before: EGP 60,000 · Dec 9 – Dec 15', 'Order totals, tax included');
- says('costPerSale', 'From Meta Ads and Odoo · Dec 16 – Dec 22', 'Before: EGP 30.00 · Dec 9 – Dec 15');
- says('costPerLead', 'From Meta Ads and Odoo · Dec 16 – Dec 22', 'Before: EGP 4.50 · Dec 9 – Dec 15');
+ says('leads', 'Odoo · Dec 16 – 22', 'Previous 7 days: 200', 'Every lead');
+ says('sales', 'Odoo · Dec 16 – 22', 'Previous 7 days: 30', 'Confirmed orders, by order date');
+ says('revenue', 'Odoo · Dec 16 – 22', 'Previous 7 days: EGP 60,000', 'Order totals, tax included');
+ says('costPerSale', 'Meta Ads and Odoo · Dec 16 – 22', 'Previous 7 days: EGP 30.00');
+ says('costPerLead', 'Meta Ads and Odoo · Dec 16 – 22', 'Previous 7 days: EGP 4.50');
  // The first four are the top row.
  const tops = names.map(name => Math.round(tile(name).getBoundingClientRect().top));
  expect(new Set(tops.slice(0, 4)).size).toBe(1);
@@ -89,8 +89,8 @@ test('leads that could not be read leave the sales, and a period before that was
  await render(figures());
  await expect.poll(() => tile('costPerSale').querySelector('.kpi__final')?.textContent).toBe('25.00');
  expect(value('leads')).toBe('—');
- expect(tile('sales').textContent).toContain('Before: could not be read · Dec 9 – Dec 15');
- expect(tile('costPerSale').textContent).toContain('Before: could not be read · Dec 9 – Dec 15');
+ expect(tile('sales').textContent).toContain('Previous 7 days: could not be read');
+ expect(tile('costPerSale').textContent).toContain('Previous 7 days: could not be read');
  expect(value('costPerLead')).toBe('—');
 });
 
@@ -114,7 +114,7 @@ test('a period before in another currency is said on the cost per sale', async (
  const read = sold();
  stub([spent(['EGP', '1000'])], [{ ...read, previous: { ...read.previous, sales: { state: 'read', at, count: 1, revenue: [{ currency: 'USD', value: '9' }] } } }]);
  await render(figures());
- await expect.poll(() => tile('costPerSale').textContent).toContain('Before: not in one currency · Dec 9 – Dec 15');
+ await expect.poll(() => tile('costPerSale').textContent).toContain('Previous 7 days: not in one currency');
 });
 
 test('what a saved rule counts stays on the screen when the figures cannot be read again', async () => {
@@ -203,7 +203,7 @@ test('a rule another Administrator changed meanwhile is shown, not written over,
  const save = dialog.getByRole('button', { name: 'Save' });
  await save.click();
  await expect.element(dialog.getByRole('alert')).toBeVisible();
- expect([...document.querySelectorAll('dialog [role=alert] p')].map(node => node.textContent)).toEqual(['Another person changed the rule since you opened it. Save again to put yours in its place. The rule now:',
+ expect([...document.querySelectorAll('dialog [role=alert] p')].map(node => node.textContent)).toEqual(['Someone else changed this. Saving again replaces it with yours. Now:',
   'Sales: [["state", "=", "done"]] · date_order', 'Leads: Every lead, on the day it came in']);
  await expect.element(dialog.getByRole('textbox', { name: 'Filter' })).toHaveValue(own.sales.filter);
  await save.click();

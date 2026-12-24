@@ -115,4 +115,5 @@
 .fields-suggested ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .field-suggestion { display: flex; align-items: center; justify-content: space-between; width: 100%; height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-1); font-size: var(--pb-fs-sm); cursor: pointer; }
 .field-suggestion:hover { background: var(--pb-hover); }
-.field-suggestion .note { font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
+.board-menu .panel-body .field-suggestion { justify-content: space-between; }
+.field-suggestion .note { margin: 0; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }

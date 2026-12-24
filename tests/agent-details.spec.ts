@@ -135,7 +135,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(tab(details,'Log')).toBeFocused();
  await expect(panel.locator('.dp-label > span')).toHaveText('Log 2');
  await expect(panel.locator('.lg-row .lg-line')).toHaveText(['عمر (you) added the agent “Meta Ads”','عمر (you) changed the agent “Meta Ads”']);
- await expect(panel.locator('.lg-forever')).toHaveText('Nothing in the log is ever deleted, not even by an Administrator.');
+ await expect(panel.locator('.lg-forever')).toHaveText('Nothing here can be deleted.');
  await page.keyboard.press('ArrowLeft');
  await expect(tab(details,'Memory')).toHaveAttribute('aria-selected','true');
  await tab(details,'Log').click();

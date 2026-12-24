@@ -6,7 +6,7 @@ import { clockOf, useZone } from '@/app/agent-made';
 import { dateFormatter } from '@/lib/activity-log.mjs';
 import { locale } from '@/lib/i18n.mjs';
 import { useLeave } from '@/lib/motion';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { AgentFace } from '@/components/agent-face';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -81,7 +81,7 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // Each App tile says whether the Company connected that App, as Connect apps reads it, and opens Connect apps on it
 // (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
 // chat.
-export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={},picked=null,back=false,query:asked=null,category:chosen=null,providerLimit=null}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null,back?:boolean,query?:string|null,category?:string|null,providerLimit?:ProviderLimits|null}) {
+export default function ReadyMade({slug,company,person,agent,companyName,lead,roles,marks={},picked=null,back=false,query:asked=null,category:chosen=null,providerLimit=null}:{slug:string,company:string,person:string,agent:string,companyName:string,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null,back?:boolean,query?:string|null,category?:string|null,providerLimit?:ProviderLimits|null}) {
  const {t:say}=useI18n(); const text:Record<string,string>=enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
@@ -163,11 +163,10 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  const found=roles.filter(role=>role.search.includes(needle));
  const shown=found.filter(role=>category==='all'||role.category===category);
  return <Dialog open onOpenChange={next=>{if(!next) close();}}>
-  <DialogContent showCloseButton={false} className={`gw modal${leaving.closing?' is-closing':''}`} inert={leaving.closing||undefined} overlayClassName="gw-scrim-still" onOpenAutoFocus={event=>{event.preventDefault();search.current?.focus();}} onCloseAutoFocus={event=>event.preventDefault()}>
+  <DialogContent showCloseButton={false} aria-describedby={undefined} className={`gw modal${leaving.closing?' is-closing':''}`} inert={leaving.closing||undefined} overlayClassName="gw-scrim-still" onOpenAutoFocus={event=>{event.preventDefault();search.current?.focus();}} onCloseAutoFocus={event=>event.preventDefault()}>
    <div className="modal__inner">
     <header className="modal__head">
-     <div className="modal__titles"><DialogTitle className="modal__title">{t('title')} <bdi>{companyName}</bdi></DialogTitle>
-      <DialogDescription className="modal__sub">{alone?t('subAlone',lead):t('subTeam',companyName)}</DialogDescription></div>
+     <div className="modal__titles"><DialogTitle className="modal__title">{t('title')} <bdi>{companyName}</bdi></DialogTitle></div>
      <button type="button" className="circle-btn" aria-label={t('close')} onClick={close}><ShellIcon name="x"/></button>
     </header>
     <div className="modal__tools">
@@ -180,20 +179,19 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
     {/* Each role's face is the look its Agent would be made with now (lib/ready-roles: readyRoleLooks). */}
     <LooksProvider looks={{agents:Object.fromEntries(roles.map(role=>[`ready-${role.id}`,role.look])),removed:{}}}><div className="tpl-grid" aria-live="polite">{shown.length?shown.map(role=>{ const mark=marks[role.id], failed=failedOf(asks[role.id],mark); return <article key={role.id} className="tpl" aria-labelledby={`tpl-t-${role.id}`}>
      <div className="tpl__top"><span className="tpl__face" aria-hidden="true"><AgentFace agent={`ready-${role.id}`} size={44}/></span>
-      <div className="tpl__titles"><h3 className="tpl__role" id={`tpl-t-${role.id}`}>{role.role}</h3><span className="tpl__cat">{t(`category.${role.category}`)}{alone?'':` · ${t('team')}`}</span></div></div>
+      <div className="tpl__titles"><h3 className="tpl__role" id={`tpl-t-${role.id}`}>{role.role}</h3><span className="tpl__cat">{t(`category.${role.category}`)}</span></div></div>
      <p className="tpl__line">{role.line}</p>
      {role.handoff&&<p className="tpl__hand"><ShellIcon name="hand"/><span>{role.handoff}</span></p>}
      <FailedLine mark={failed} lead={lead} t={t}/>
      <div className="tpl__foot">
       {/* The tiles draw the apps (design-reference: tplCardHTML), each a button that names its App and its state. */}
-      <span className="tpl__tools">{role.apps.length?role.apps.map(app=><RoleApp key={app.key} app={app} {...appLabel(app)} open={openApp}/>):<span className="tpl__none">{t('noApps')}</span>}</span>
+      <span className="tpl__tools">{role.apps.map(app=><RoleApp key={app.key} app={app} {...appLabel(app)} open={openApp}/>)}</span>
       <RoleFoot role={role} mark={mark} ask={askOf(asks[role.id],mark)} failed={failed} lead={lead} sending={sending} t={t}
        add={()=>void add(role)} leave={leave} chat={chat} slug={slug}/>
      </div>
-    </article>; }):<div className="tpl-empty"><b>{needle?t('noMatch',query.trim()):t('noneHere')}</b><span>{t('emptyHint')}</span>
-     <div className="tpl-empty__acts">{needle&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{t('clear')}</button>}
-      <button type="button" className="btn btn--secondary btn--sm" onClick={()=>leave()}>{t('scratch')}</button></div></div>}</div></LooksProvider>
-    <footer className="modal__foot"><span className="modal__foot-t">{t('notFound')}</span><button type="button" className="btn btn--secondary" onClick={()=>leave()}>{t('scratch')}</button></footer>
+    </article>; }):<div className="tpl-empty"><b>{needle?t('noMatch',query.trim()):t('noneHere')}</b>
+     {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{t('clear')}</button></div>}</div>}</div></LooksProvider>
+    <footer className="modal__foot tpl-foot"><button type="button" className="btn btn--secondary" onClick={()=>leave()}>{t('scratch')}</button></footer>
    </div>
   </DialogContent>
  </Dialog>;

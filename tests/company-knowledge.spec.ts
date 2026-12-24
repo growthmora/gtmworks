@@ -63,7 +63,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(overlay.locator('.know-tabs .chip')).toHaveText(['Brand voice','Audience','Products and prices','Banned claims','Decisions']);
  await expect(overlay.locator('#know-tab-audience')).toHaveAttribute('aria-pressed','true');
  const part=overlay.locator('.know-page');
- await expect(part.locator('.know-empty')).toHaveText('Nothing is written here yet. Write it once, and every agent reads it from its next job.');
+ await expect(part.locator('.know-empty')).toHaveText('Nothing is written here yet.');
  await expect(part.locator('.know-meta')).toHaveCount(0);
 
  const edit=part.getByRole('button',{name:'Edit',exact:true});
@@ -74,7 +74,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(field).toHaveValue('');
  await field.fill('  Accounting graduates aged 22 to 30.\n• Cairo, Giza and Alexandria\n- Riyadh and Jeddah\n');
  await part.getByRole('button',{name:'Save',exact:true}).click();
- await expect(page.locator('.toast')).toHaveText('“Audience” is saved. Every agent reads the new version from its next job.');
+ await expect(page.locator('.toast')).toHaveText('“Audience” is saved. Agents read it from their next job.');
  // The save asked every Agent profile's open Conversations to read it from their next turn (#1923).
  expect(fake.settings.promptRefreshes.at(-1)).toContain(profile);
  await expect(part.locator('#know-status')).toHaveCount(0);
@@ -112,7 +112,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await openEditor(part);
  await field.fill('   ');
  await page.keyboard.press('Control+s');
- await expect(page.locator('.toast')).toHaveText('“Audience” is now empty. From their next job, the agents no longer read it.');
+ await expect(page.locator('.toast')).toHaveText('“Audience” is now empty. Agents stop reading it from their next job.');
  await expect(part.locator('.know-empty')).toBeVisible();
  await expect(part.locator('.know-body')).toHaveCount(0);
  expect(skill()).toBe(knowledgeSkill({voice}));
@@ -164,7 +164,7 @@ test('Enter after a "•" line starts the next "• " line, and the saved page h
  await page.keyboard.type('Course B: 2,000 EGP');
  await expect(field).toHaveValue('• Course A: 1,000 EGP\n• Course B: 2,000 EGP');
  await part.getByRole('button',{name:'Save',exact:true}).click();
- await expect(page.locator('.toast')).toHaveText('“Products and prices” is saved. Every agent reads the new version from its next job.');
+ await expect(page.locator('.toast')).toHaveText('“Products and prices” is saved. Agents read it from their next job.');
  await expect(part.locator('.know-ul li')).toHaveText(['Course A: 1,000 EGP','Course B: 2,000 EGP']);
  await expect(part.locator('.know-body > p')).toHaveCount(0);
  expect(skill()).toBe(knowledgeSkill({voice,products:'• Course A: 1,000 EGP\n• Course B: 2,000 EGP'}));
@@ -184,7 +184,7 @@ test('after a move inside Settings at their own address, a save puts the focus b
  await openEditor(part);
  await field.fill('Ads run in Arabic first.');
  await page.keyboard.press('Control+s');
- await expect(page.locator('.toast')).toHaveText('“Decisions” is saved. Every agent reads the new version from its next job.');
+ await expect(page.locator('.toast')).toHaveText('“Decisions” is saved. Agents read it from their next job.');
  await expect(part.locator('.know-body > p')).toHaveText(['Ads run in Arabic first.']);
  await expect(part.getByRole('button',{name:'Edit',exact:true})).toBeFocused();
  await expect(page).toHaveURL(/\/settings\?section=knowledge&part=decisions$/);

@@ -232,7 +232,6 @@ test(`a board Admin turns on Custom Fields, Members make and use them on a card,
   // The six built in, List Limits among them (#2449), beside the outside services that link to Connect apps.
   await expect(panel.locator('.pu-card:not(.pu-outside)')).toHaveCount(6);
   await expect(panel.locator('.pu-card.pu-outside')).toHaveCount(13);
-  await expect(panel.getByText(en.featuresBuiltIn)).toBeVisible();
   for(const [feature,on] of [['customFields',false],['voting',true],['cardAging',false],['calendarSync',true],['map',false],['listLimits',false]] as const) {
    await expect(panel.locator(`#feature-${feature}`)).toHaveAttribute('aria-pressed',String(on));
   }

@@ -52,7 +52,7 @@ test('the install owner on an older version sees Update ready, with its version,
  await expect.element(dialog).toMatchTextContent(/And two more improvements and fixes\./);
  await expect.element(screen.getByText('gtmworks update', { exact: true })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Copy the command gtmworks update' })).toBeVisible();
- await expect.element(dialog).toMatchTextContent(/If you didn’t install gtmworks, send this command to whoever did\./);
+ await expect.element(dialog).toMatchTextContent(/On the server, run:/);
  expect(asked).toHaveBeenCalledWith('/api/update');
 });
 
@@ -170,7 +170,7 @@ test('the window offers Update now beside the command, and a request is followed
  const screen = await shown(true);
  const dialog = await opened(screen, /^Update ready/);
  await dialog.getByRole('button', { name: 'Update now' }).click();
- await expect.element(dialog).toMatchTextContent(/stops for about a minute while it updates/);
+ await expect.element(dialog).toMatchTextContent(/stops for everyone for about a minute/);
  expect(posted).not.toHaveBeenCalled();
  await dialog.getByRole('group').getByRole('button', { name: 'Update now' }).click();
  await vi.waitFor(() => expect(posted).toHaveBeenCalledTimes(1));

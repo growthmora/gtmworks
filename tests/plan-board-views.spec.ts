@@ -383,7 +383,6 @@ test(`a Member switches a board to the Table and Calendar views, sorts, moves an
   await page.goto(`${frame}/b/${empty}`);
   await showView(inner,en,'calendar');
   await expect(inner.locator('.calendar-empty')).toContainText(en.calendarEmpty);
-  await expect(inner.locator('.calendar-empty')).toContainText(en.calendarEmptySaid);
  } finally {
   await context.close();
  }
