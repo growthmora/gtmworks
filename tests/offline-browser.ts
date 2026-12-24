@@ -1,5 +1,6 @@
 import { test as base, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { nowhere, watchApi, watchOutside } from './offline.mjs';
+import { disorderPages } from './page-disorder';
 import { actBeforeWired, actWhenWired } from './wired';
 
 export * from '@playwright/test';
@@ -15,6 +16,8 @@ let running: string[] | undefined;
 let after = 'before the first test';
 const note = (host: string) => { if (running) running.push(host); else betweenTests.push(`${host} (between tests, ${after})`); };
 const watch = (context: BrowserContext) => watchOutside(context, note);
+// Under a disorder run's seed the pages' own reads come late and in either order too (#4455, tests/page-disorder.ts).
+const disorder = (context: BrowserContext) => void disorderPages(context);
 const message = 'outside requests the browser made (tests/offline-browser.ts)';
 
 // The page reports what broke in it (#2343): the app sends it to POST /api/client-errors (a page that fell to its error
@@ -132,11 +135,13 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     browser.on('context', watchErrors);
     browser.on('context', watchDuplicateIds);
     browser.on('context', actWhenWired);
+    browser.on('context', disorder);
     await use(browser);
     browser.off('context', watch);
     browser.off('context', watchErrors);
     browser.off('context', watchDuplicateIds);
     browser.off('context', actWhenWired);
+    browser.off('context', disorder);
   }, { scope: 'worker' }],
   // Every act of a test waits until the control it acts on is wired (tests/wired.ts, #3226). A spec whose subject is a press
   // made before then, its page's scripts held on purpose, turns that off with `test.use({ actBeforeWired: true })`.

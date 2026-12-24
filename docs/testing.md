@@ -467,6 +467,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   filed complete on the area's `ready-for-agent` findings ticket (`scripts/finding.mjs`, #2903, #3130): a line there, or a comment when the test
   is listed already; a run by hand takes its own seeds. It blocks nothing. A change to the mode or its run runs it on
   its own pull request.
+  Under the same seed the page's own reads are disordered too (`tests/page-disorder.ts`, #4455): each answer of gtmworks's API to a
+  page comes up to 250 ms late, and of two reads of one address out together the newer is answered first, so a screen that
+  draws its reads as they land fails on the first run. The run takes the screens that read their state more than once with
+  it: the Team chat, the Kanban board, the lists and projects, Numbers, and Settings' and an Agent's parts that read again.
 - The browser suite waits on no fixed time or count of steps (`tests/fixed-waits.test.mjs`, #2753): a rule of the server
   timed by `Date.now()` is passed by moving the lane's web server clock on (`moveServerClockOn`, `tests/server-time.ts`;
   `GTMWORKS_TEST_CLOCK`, which `playwright.config.ts` alone sets, `lib/test-hooks.mjs`), and "a worker pass later" waits

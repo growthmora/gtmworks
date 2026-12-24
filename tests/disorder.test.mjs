@@ -10,7 +10,7 @@ import { kindOf } from '../scripts/finding.mjs';
 // seeds, and each failing test is a finding naming the spec, the seed and the command that replays it, filed complete as a
 // line of `area:tests`'s `ready-for-agent` findings ticket (#2903, #3130, scripts/finding.mjs).
 
-test('the run takes every Conversation spec, every Settings › Apps spec and the Plan board\'s of a card\'s writes and reads, and nothing else', () => {
+test('the run takes every Conversation spec, every Settings › Apps spec, the Plan board\'s of a card\'s writes and reads and the screens that read their state more than once, and nothing else', () => {
   const names = readdirSync('tests').filter(name => name.endsWith('.spec.ts'));
   const taken = disorderSpecs(names);
   for (const file of ['tests/conversations.spec.ts', 'tests/conversation-send.spec.ts', 'tests/conversation-queue.spec.ts', 'tests/settings-apps.spec.ts', 'tests/settings-apps-kept.spec.ts']) assert.ok(taken.includes(file), file);
@@ -18,7 +18,10 @@ test('the run takes every Conversation spec, every Settings › Apps spec and th
   // The Plan board's specs of a card's writes and reads, under the Add-on's own disorder (#3082).
   for (const file of ['card-actions', 'checklists', 'live', 'phones', 'timeline-dashboard']) assert.ok(taken.includes(`tests/plan-board-${file}.spec.ts`), file);
   assert.ok(!taken.includes('tests/plan-board-board.spec.ts'));
-  for (const file of ['tests/team-chat.spec.ts', 'tests/chat-steps.spec.ts', 'tests/message-drawn.spec.ts', 'tests/all-conversations.spec.ts', 'tests/settings-memory.spec.ts']) assert.ok(!taken.includes(file), file);
+  // The screens whose own reads the disorderly page reorders (#4455, tests/page-disorder.ts).
+  for (const file of ['team-chat', 'team-chat-team', 'board-live', 'kanban-boards', 'kanban-archive', 'projects', 'all-conversations', 'numbers-board', 'settings-routines', 'agent-screen']) assert.ok(taken.includes(`tests/${file}.spec.ts`), file);
+  // Not the walks at every width, nor the ones that measure a time with the machine to themselves.
+  for (const file of ['kanban-look', 'layout-walk', 'chat-steps', 'message-drawn', 'settings-engine-fanout', 'settings-memory']) assert.ok(!taken.includes(`tests/${file}.spec.ts`), file);
   assert.ok(taken.length >= 30, `${taken.length} specs`);
 });
 
