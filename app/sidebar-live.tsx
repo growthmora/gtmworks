@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { useSettingsRedraw } from '@/app/settings-redraw';
 import { noChange } from '@/lib/hydrated';
@@ -92,7 +93,8 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
   // Only the newest poll's answer is drawn: one asked before a change the reader just made (a pin, a read mark) would
   // draw the list from before it, after the refresh the change asked for began.
-  let asked=0; let soon=false;
+  // The timer's poll and one asked at once are often out together (lib/read-order.ts).
+  const reads=readOrder(); let soon=false;
   // An Agent whose watched Run ended (lib/live-runs): a read that says it is no longer working lets the chat forget the
   // end; one that still answers it working was read before the server heard of the end, and is asked again soon.
   const settle=(answer:SidebarNow)=>{
@@ -116,22 +118,24 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
    redrawn.current={listed,answers:0}; routed.current.inPlace();
   };
   const poll=async()=>{
-   const mine=++asked;
    clearTimeout(timer);
    if(document.visibilityState==='visible') {
     setAsking(count=>count+1);
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const watching=openRef.current;
-     const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}`,{cache:'no-store'});
-     if(!stopped&&mine===asked) session(response.status,words.current);
-     // Read to its end whoever it is for: a body left unread keeps its request open for as long as the page lives.
-     if(response.ok) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) {
+     const taken=await reads.take(async signal=>{
+      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}`,{cache:'no-store',signal});
+      return {status:response.status,now:response.ok?await response.json() as SidebarNow:null};
+     });
+     if(taken?.answer) session(taken.answer.status,words.current);
+     const answer=taken?.answer?.now;
+     if(answer) {
       if(watching&&answer.agents&&!Object.hasOwn(answer.agents,watching)&&answer.hidden===true) hiddenOpen.current.add(watching);
       else if(watching&&answer.agents&&Object.hasOwn(answer.agents,watching)) hiddenOpen.current.delete(watching);
       setPolled(was=>kept(was,basis,answer)); redraw(answer); soon=settle(answer);
-     } }
-    } catch {} finally { setAsking(count=>count-1); }
+     }
+    } finally { setAsking(count=>count-1); }
    }
    if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,soon?againSoon:pollEvery); soon=false; }
   };
@@ -140,7 +144,7 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
   // A Run the open chat watched ended (lib/live-runs): its Agent's state is read again at once, so a failure or a
   // question shows its own state without waiting for the next poll.
   const ended=onWatchedRunEnded(()=>ask.current());
-  return ()=>{stopped=true;clearTimeout(timer);ask.current=()=>{};ended();};
+  return ()=>{stopped=true;reads.fence();clearTimeout(timer);ask.current=()=>{};ended();};
  },[company,person,basis,drawn,role,session]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));

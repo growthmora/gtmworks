@@ -185,10 +185,17 @@ def _saved(home: Path, name: str) -> tuple | None:
 
 def _touched(home: Path, name: str) -> tuple:
     """What a sign-in or a key changes of an App in the profile, from its first moment: its entry, its sign-in's own files
-    (the client it registers, then its token) and nothing else."""
+    (the client it registers, then its token) and nothing else. A press links them to the Company's shared sign-in before
+    there is one (app_sign_ins.py ``_link``): the link's own time says that it began, its file's that it finished (#4927)."""
     from . import apps
+
+    def when(look) -> int | None:
+        try:
+            return look().st_mtime_ns
+        except FileNotFoundError:
+            return None
     entry = apps._servers(apps._read_config(home)).get(name)
-    files = sorted((one.name, one.stat().st_mtime_ns) for one in (home / "mcp-tokens").glob(f"{name}.*"))
+    files = sorted((one.name, when(one.lstat), when(one.stat)) for one in (home / "mcp-tokens").glob(f"{name}.*"))
     return (None if entry == PLACE else json.dumps(entry, sort_keys=True, default=str), tuple(files))
 
 

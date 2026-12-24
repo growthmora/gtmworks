@@ -398,3 +398,20 @@ test('each person\'s due notifications are one email in English, grouped by boar
   assert.deepEqual(mailed,[]);
  } finally { await catcher.close(); }
 });
+
+test('a long Arabic subject is written in words a mail server and a mail app take, and reads back whole',()=>{
+ const subject='إسراء الشاذلي moved تصميم بوست خصم رمضان لمنتج Cold Brew 🚀 '.repeat(5).trim();
+ const message=composeMail({from:{address:'plan@example.com',name:''},to:'delivered@resend.dev',subject,text:'x'});
+ const lines=message.split('\r\n'), at=lines.findIndex(line=>line.startsWith('Subject: '));
+ const words=[lines[at].slice('Subject: '.length)]; for(let next=at+1;lines[next].startsWith(' ');next++) words.push(lines[next].trim());
+ for(const word of words) assert.ok(/^=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=$/.test(word)&&word.length<=75,word);
+ // Each word holds whole letters: none is cut between two of its bytes.
+ assert.equal(words.map(word=>Buffer.from(word.slice(10,-2),'base64').toString('utf8')).join(''),[...subject].slice(0,250).join(''));
+});
+
+test('a sentence that starts with an Arabic name is laid out as English in the subject and the HTML, and a quoted comment as it is written',()=>{
+ const said='\u2068منى\u2069 moved \u2068تقرير\u2069 to \u2068جاهز\u2069';
+ const message=composeMail({from:{address:'plan@example.com',name:''},to:'delivered@resend.dev',subject:said,text:`- ${said}\n  > تمام يا منى، راجعي Q3\nراجعي Q3`});
+ const html=Buffer.from(message.split('Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--')[0].replace(/\r\n/g,''),'base64').toString('utf8');
+ assert.deepEqual([...html.matchAll(/<p dir="(\w+)"/g)].map(([,dir])=>dir),['ltr','auto','auto']);
+});

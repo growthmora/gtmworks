@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import './projects.css';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
@@ -70,6 +71,11 @@ export function markStyle(color:string|null):Record<string,string> {
 }
 export const ProjectMark=({color,large=false}:{color:string|null,large?:boolean})=><span className={`prj-mark${large?' prj-mark--lg':''}`} style={markStyle(color)} aria-hidden="true"/>;
 
+type IdeaRead={answer:Response,data:{text?:string,exists?:boolean,error?:string}|null};
+async function readIdea(company:string,agent:string,id:string,signal?:AbortSignal):Promise<IdeaRead> {
+ const answer=await fetch(`/api/projects?${new URLSearchParams({company,intent:'idea',agent,id})}`,{cache:'no-store',signal});
+ return {answer,data:await answer.json().catch(()=>null) as IdeaRead['data']};
+}
 async function readProjects(company:string,person:string):Promise<Read|null> {
  const answer=await readRoute(`/api/projects?company=${encodeURIComponent(company)}&person=${encodeURIComponent(person)}`).catch(()=>null);
  return answer?.ok?await answer.json().catch(()=>null) as Read|null:null;
@@ -86,14 +92,14 @@ export function ProjectsProvider({company,slug,person,on=true,chats,children}:{c
  // lands; `failures` sets how long the next try waits.
  const pending=useRef(false); const failures=useRef(0);
  // Each read is drawn only when it is newer than the one drawn: two on their way at once (a changed mark, a new
- // Conversation, a person's own act) never put an older list back when the first asked lands last.
- const issued=useRef(0); const drawnRead=useRef(0);
+ // Conversation, a person's own act) never put an older list back when the first asked lands last. False when it failed.
+ const [reads]=useState(readOrder);
  const readInOrder=useCallback(async()=>{
-  const mine=++issued.current; const got=await readProjects(company,person);
-  if(got) { pending.current=false; failures.current=0; } else if(!drawnRead.current&&mine===issued.current) missed.set(true);
-  if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); store.set(got); }
-  return got;
- },[company,person,store,missed]);
+  const taken=await reads.take(()=>readProjects(company,person)); const got=taken?.answer;
+  if(got||!taken) { pending.current=false; failures.current=0; } else if(!reads.drawn()) missed.set(true);
+  if(got) { setRead(got); store.set(got); }
+  return !taken||!!got;
+ },[company,person,store,missed,reads]);
  const refresh=useCallback(async()=>{ await readInOrder(); },[readInOrder]);
  // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
  // started in a project joins it there. A tab in the background reads nothing until it shows (#1692). `chats` are the
@@ -133,8 +139,8 @@ export function ProjectsProvider({company,slug,person,on=true,chats,children}:{c
   const agents=read.agents;
   if(!pending.current&&!Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) return;
   pending.current=false;
-  void readInOrder().then(got=>{
-   if(got) return;
+  void readInOrder().then(landed=>{
+   if(landed) return;
    pending.current=true;
    clearTimeout(retry.current);
    const wait=Math.min(5000*2**failures.current,60000); failures.current+=1;
@@ -164,15 +170,12 @@ export function ProjectTitle({conversation}:{conversation:string}) {
  * way in while the project has none. */
 export function ProjectEmpty({project}:{project:Placed}) {
  const {t}=useI18n(); const projects=useProjects();
- const [none,setNone]=useState(false);
+ const [none,setNone]=useState(false); const [reads]=useState(readOrder);
  const company=projects?.company;
  useEffect(()=>{
   if(!company) return;
-  let gone=false;
-  void fetch(`/api/projects?${new URLSearchParams({company,intent:'idea',agent:project.agent,id:project.id})}`,{cache:'no-store'})
-   .then(answer=>answer.ok?answer.json():null).then((data:{text?:string}|null)=>{ if(!gone) setNone(typeof data?.text==='string'&&!data.text.trim()); }).catch(()=>{});
-  return ()=>{ gone=true; };
- },[company,project.agent,project.id]);
+  return reads.ask(signal=>readIdea(company,project.agent,project.id,signal),({answer,data})=>setNone(answer.ok&&typeof data?.text==='string'&&!data.text.trim()));
+ },[company,project.agent,project.id,reads]);
  const [before,after]=t('projectNewWhere',project.agentName,'{1}').split('{1}');
  const [lead,trail]=t('projectNewIn','{0}').split('{0}');
  return <div className="newc"><AgentFace agent={project.agent} name={project.agentName} size={48}/>
@@ -213,19 +216,11 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  // sent with no answer, which may be the idea by now. `unsaved`: words typed that no save has kept yet.
  const base=useRef<string|null>(null); const lost=useRef<string[]>([]); const unsaved=useRef(false); const closing=useRef(false);
  const {agent,id}=project; const company=projects?.company??'';
- const read=useCallback(async()=>{
-  const answer=await fetch(`/api/projects?${new URLSearchParams({company,intent:'idea',agent,id})}`,{cache:'no-store'});
-  return {answer,data:await answer.json().catch(()=>null) as {text?:string,exists?:boolean,error?:string}|null};
- },[company,agent,id]);
- useEffect(()=>{
-  let gone=false;
-  void read().then(({answer,data})=>{
-   if(gone) return;
+ const [reads]=useState(readOrder);
+ useEffect(()=>reads.ask(signal=>readIdea(company,agent,id,signal),({answer,data})=>{
    if(!answer.ok||typeof data?.text!=='string') { setState({phase:'failed',error:data?.error??'projectIdeaUnreadable'}); return; }
    base.current=data.exists?data.text:null; setText(data.text); setState(data.text.trim()?{phase:'editing'}:{phase:'empty'});
-  }).catch(()=>{ if(!gone) setState({phase:'failed',error:'projectIdeaUnreadable'}); });
-  return ()=>{ gone=true; };
- },[read]);
+  },{failed:()=>setState({phase:'failed',error:'projectIdeaUnreadable'})}),[company,agent,id,reads]);
  // Saves go one after another, so a later one always lands last, and the line under the box tells the newest one.
  const queue=useRef<Promise<void>>(Promise.resolve()); const newest=useRef(0);
  const save=(value:string)=>{
@@ -234,7 +229,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
    const send=()=>projects?.act({...at,act:'idea',text:value,was:base.current});
    let answer=await send();
    if(answer&&!answer.ok&&answer.error==='projectIdeaChanged'&&lost.current.length) {
-    const now=(await read().catch(()=>null))?.data?.text;
+    const now=(await reads.take(()=>readIdea(company,agent,id)))?.answer?.data?.text;
     if(now!==undefined&&lost.current.includes(now)) { base.current=now; answer=await send(); }
    }
    if(answer?.ok) { base.current=value; lost.current=[]; } else if(answer?.error!=='projectIdeaChanged') lost.current.push(value);

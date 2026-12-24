@@ -74,6 +74,8 @@ A command left running in the work sandbox is found again after the Engine resta
 ``write_file`` refuses to write over a file of the work sandbox the chat has not seen as it is now, as Hermes says it does and
 does only for a file on its own machine (file_versions.py).
 
+A sub-agent's session is marked as one as it begins, so nothing meant for the chat it helps is written there (session_reads.py).
+
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
 takes the words alone and ``gtmworks_react`` one of six emojis, each through Hermes's own function, whose tools stay off
 (ADR 0042, voice_note.py, reactions.py).
@@ -120,9 +122,10 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, file_versions, generated, handed, image_fallback, kept_commands, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, file_versions, generated, handed, image_fallback, kept_commands, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, session_reads, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
+from . import colleagues
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -147,7 +150,8 @@ RULE = ("## Publishing and spending\n"
         "fails, try another with the tools you have. Never answer only that you cannot. When something is really out of "
         "your reach, say what is missing, do the part you can, and give the next step. Offer only what you have a tool "
         "for. Make a Card on the board only when a person asks for one, or when you are working a Card that needs more "
-        "Cards."
+        "Cards. Asked in a private conversation to have another Agent do or answer something, make a Card for it with "
+        "kanban_create, its assignee that Agent's name: what became of it comes back to that conversation."
         "\n\n## Handing work in for review\n"
         "When a person asks to check or approve your work before it is published or done, finish the draft on the Card "
         "and hand it in with kanban_request_review, its summary saying what to check. Use kanban_block only for a "
@@ -1306,7 +1310,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     is: nothing is connected until an Administrator presses it, which gtmworks's server checks. It starts nothing on the
     Nous portal, whoever asks (#1361, connections.py). Hermes's scheduling tool is refused a script, a command or a folder
     of the Engine's, whoever asks (#4204, routine_looks.refusal), and one made in a Team chat answers there (#4658,
-    results.sent_to). A message to the Engine itself, which no Agent reads, is
+    results.sent_to). A Card for an Agent called by its name goes to that Agent, and one for a name nobody has
+    is refused with the names there are (colleagues.py). A message to the Engine itself, which no Agent reads, is
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
     (surface.words). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
@@ -1359,6 +1364,15 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         if absent:
             return {"action": "block", "message": absent}
         return {"action": "modify", "args": target} if target else None
+    if tool_name == colleagues.TOOL:
+        try:
+            from hermes_cli import profiles
+            card = colleagues.assigned(args, profiles)
+        except Exception:  # noqa: BLE001 - the Card is made as it was asked for: Hermes stops a call whose hook fails
+            return None
+        if card and "refused" in card:
+            return {"action": "block", "message": card["refused"]}
+        return {"action": "modify", "args": card} if card else None
     if tool_name == surface.MESSAGE_TOOL:
         refused = surface.nobody(args)
         if refused:
@@ -1384,11 +1398,19 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     return {"action": "modify", "args": box["args"]}
 
 
+def _subagent_start(parent_session_id="", child_session_id="", **_kwargs) -> None:
+    """A sub-agent's session is marked as one as it begins (session_reads.mark_helper)."""
+    try:
+        session_reads.mark_helper(_profile(), str(parent_session_id or ""), str(child_session_id or ""))
+    except Exception:  # noqa: BLE001 - one not marked is marked as its chat is opened again
+        session_reads.logger.warning("gtmworks: a sub-agent's session was not marked", exc_info=True)
+
+
 def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
     """After the connections tool: its box is over, however it closed (app_box.ended). After Hermes's own skill_manage and
     memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py). After a
-    command: the ones left running in the sandbox (kept_commands.left). file of the work sandbox was read or written:
-    what the chat has seen of it (file_versions.seen)."""
+    command: the ones left running in the sandbox (kept_commands.left). After a file of the work sandbox was read or
+    written: what the chat has seen of it (file_versions.seen)."""
     try:
         kept_commands.left(str(tool_name), Path(_home()))
     except Exception:  # noqa: BLE001 - a command not written down is forgotten by a restart, as Hermes has it
@@ -1485,6 +1507,7 @@ def register(ctx) -> None:
     # Skill or memory save an Agent makes by itself, on every profile, kept for the Activity log (#1568).
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
+    ctx.register_hook("subagent_start", _subagent_start)
     ctx.register_hook("transform_tool_result", _transform_tool_result)
     # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
     ctx.register_middleware("tool_execution", recall.wrapped(_profile))
@@ -1523,6 +1546,8 @@ def register(ctx) -> None:
     agent_plugins.register(ctx)
     # What the Agent left running in the work sandbox before the Engine restarted (kept_commands.py).
     kept_commands.find(Path(_home()))
+    # Its sub-agents' sessions from before they were marked as they began (session_reads.py).
+    session_reads.mark_helpers_beside(_profile())
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say. Not in a
         # Routine's run: no Administrator speaks there, so every one of them refuses, and the rule would only take the

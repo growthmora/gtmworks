@@ -1175,6 +1175,10 @@ test('a job\'s log names its fault: the failed check, with the assertion above i
   assert.equal(routine('744e7cac47654c2bbf8324eab4804e26'), routine('d54ff60438d2471d93e24b44f279a6f7'));
   assert.equal(routine('744e7cac47654c2bbf8324eab4804e26'), "runs answer: the Routine's prompt on co-… holds company-knowledge once");
   assert.equal(logFault(logOf('the run 87efeb69-a832-4461-b31b-e73a31a9bd97 ends')), 'the run … ends');
+  // #4927 and #4943: one fault, whose assertion prints when the box settled, in seconds with their fraction.
+  const settled = (deadline, at) => logFault(logOf('apps come back', `the same Turn has the App: {"deadline_at":${deadline},"settled_at":${at},"settled_by":"deadline"}`));
+  assert.equal(settled('1798126264.5865774', '1798126264.586672'), settled('1798126360.7429504', '1798126360.7430584'));
+  assert.equal(settled('1798126264.5865774', '1798126264.586672'), 'apps come back: the same Turn has the App: {"deadline_at":…,"settled_at":…,"settled_by":"deadline"}');
   assert.equal(logFault(logOf('port 9119 is defaced on 2 of 3')), 'port 9119 is defaced on 2 of 3', 'a number and a word are the fault\'s own');
   // The pages switch counts what it missed and ends on the count: each missed line is the fault. An assertion with no
   // message of its own is told by the values it prints.
@@ -1253,4 +1257,18 @@ test('only the log of a job that names no test is read, and one that cannot be r
   assert.equal(calls.length, 2);
   // The workflow hands the script each job's id.
   assert.match(readFileSync('.github/workflows/full-suite.yml', 'utf8'), /--jq '\.jobs\[\] \| \{id, name, conclusion,/);
+});
+
+test('a log gh holds back for its terminal colours is asked for again with them, and still names its fault (#4943)', () => {
+  const calls = [];
+  const logged = [];
+  const faultIn = logFaults({ repository: 'o/r', log: line => logged.push(line), gh: args => {
+    calls.push(args.join(' '));
+    if (!args.includes('--allow-escape-sequences')) throw Object.assign(new Error('failed'), { stderr: 'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway' });
+    return `\u001b[36;1mnode check.mjs\u001b[0m\n${logOf(SYNC, COPIED)}`;
+  } });
+  assert.equal(faultIn(installJob(7)), FAULT);
+  // Asked plainly first: an older gh does not know the flag and would refuse every log.
+  assert.deepEqual(calls, ['api repos/o/r/actions/jobs/7/logs', 'api repos/o/r/actions/jobs/7/logs --allow-escape-sequences']);
+  assert.deepEqual(logged, []);
 });

@@ -6,7 +6,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { recordTeamChatWriter, sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
-import { pressedPage, pressRefusal } from '@/lib/page-press.mjs';
+import { drawnWords, pressedPage, pressRefusal } from '@/lib/page-press.mjs';
 import { bodyLengthRefused, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { asOneRequest } from '@/lib/one-request.mjs';
@@ -76,6 +76,7 @@ export async function POST(request:NextRequest) {
    if(typeof body.pressed!=='string'||files.length) return refuse('teamChatFailed',400);
    const why=pressRefusal(body.message);
    if(why) return refuse(why,400);
+   Object.assign(body,{message:drawnWords(body.message)});
   }
   const company=body.company, agent=body.agent;
   const allowed=await routePermission(db,'app/api/team-chat/route.ts','POST',company,user.id);

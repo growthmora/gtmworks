@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { kanbanWake } from './fake-hermes.mjs';
 
 // #4530: an Agent's reply in a Team chat keeps the Steps its Turn made once it lands, read from the Bot Chat's session with the
 // page, as a private Conversation's reply does. The Engine and who sees which Agent are played (`world`); the reader is the real one.
@@ -189,4 +190,17 @@ test('a page whose Turns made nothing asks the Engine and the database for nothi
  const own=world([person('weekly',0),...step('n2','cronjob_manage',1,{success:true,job_id:'j1',name:'Weekly',schedule:'0 9 * * 1'},{action:'create'}),reply('Done.',4)]);
  assert.equal((await own.page()).record.messages.at(-1).steps.list[0].routine.name,'Weekly');
  assert.deepEqual(own.reads,['page']);
+});
+
+// #4787: the Engine brings a Task's news into the chat it was made in as a message with no writer.
+test('the news of a Task made in the chat is one line of what became of it, never the Engine\'s own words, and is left out for a reader not shown its Agent',()=>{
+ const agent='ag-'+'b'.repeat(32);
+ const read=(agents,assignee=agent)=>{ const messages=[person('have Reach draft it',0),reply('Asked.',4),{role:'user',content:kanbanWake({id:'t_1',title:'Draft the ad',assignee},'completed'),display_kind:'internal_notification',...at(60)},reply('Here it is.',64)];
+  return drawn({messages,context:messages,from:0,newest:true,names:new Map(),agentName:'Lead',agents,waits:new Map(),files:teamFiles('co-test')}); };
+ const shown=read(new Map([[agent,{id:'a1',name:'Reach'}]]));
+ assert.deepEqual(shown.map(({author,kind,body})=>[author,kind??null,body]),[['person',null,'have Reach draft it'],['agent',null,'Asked.'],['engine','notice','Draft the ad'],['agent',null,'Here it is.']]);
+ assert.deepEqual(shown[2].notice,{task:'t_1',title:'Draft the ad',state:'completed'});
+ assert.ok(!JSON.stringify(shown).includes(agent),'no profile reaches the page');
+ assert.deepEqual(read(new Map()).map(({kind,body})=>[kind??null,body]),[[null,'have Reach draft it'],[null,'Asked.'],[null,'Here it is.']]);
+ assert.equal(read(new Map(),'co-test')[2].kind,'notice','one the Agent gave itself is its own');
 });
