@@ -6,7 +6,7 @@ import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { Strip, Tile } from '@/app/composer-attachments';
-import { useSidebarChats } from '@/app/sidebar-live';
+import { useOwnSidebarChats, useSidebarChats } from '@/app/sidebar-live';
 import { maxLinkedChats } from '@/lib/attachments.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { toast } from '@/app/toast';
@@ -39,7 +39,7 @@ export function useChatLinks({on,conversation,box,busy,added}:{on:boolean,conver
  useEffect(()=>{ text.current=t; },[t]);
  const {dragged}=useChatLinkStore();
  // The person's own Conversations, as their list holds them now, read when one is linked.
- const chatsListed=useSidebarChats(); const listed=useRef(chatsListed);
+ const chatsListed=useOwnSidebarChats(); const listed=useRef(chatsListed);
  useEffect(()=>{ listed.current=chatsListed; },[chatsListed]);
  useEffect(()=>{
   if(!on||!conversation) return;
@@ -125,7 +125,7 @@ const linkableHere=(id:string,listed:{id:string}[]|null|undefined)=>id.startsWit
 // Conversations and the Team chats of the Agents they may talk to, never anyone else's private words. A row links it as
 // a dragged row does; Escape or Cancel closes it.
 export function LinkChatPicker({conversation,agents,close}:{conversation:string,agents:{id:string,name:string}[],close:(focus:boolean)=>void}) {
- const {t}=useI18n(); const listed=useSidebarChats(); const menu=useRef<HTMLDivElement>(null);
+ const {t}=useI18n(); const listed=useOwnSidebarChats(); const menu=useRef<HTMLDivElement>(null);
  const closing=useRef(close);
  useEffect(()=>{ closing.current=close; },[close]);
  useEffect(()=>{
