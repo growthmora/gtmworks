@@ -67,8 +67,28 @@ def a_command_out_of_time() -> None:
     told("a command whose time ran out ends there", answer["returncode"] == 124 and seen == "ended", seen)
 
 
+def an_arabic_invoice() -> None:
+    """The first Agent there is reads an Arabic PDF with ``read_file``, through Hermes's own dispatch of a tool call: its numbers
+    are the ones in the file (gtmworks-plugin/arabic_pdfs.py)."""
+    import os
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("an Arabic PDF reads as it is written", False, "this Engine has no Agent")
+    env, page = terminal("invoice"), "<html dir=rtl lang=ar><meta charset=utf-8><p style='font-family:Noto Sans Arabic'>الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026</p></html>"
+    env.execute(f"mkdir -p /tmp/check-invoice && cd /tmp/check-invoice && cat > invoice.html && chromium --headless --disable-gpu "
+                "--no-pdf-header-footer --print-to-pdf=invoice.pdf invoice.html", stdin_data=page)
+    call = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools; "
+            "print(model_tools.handle_function_call('read_file', {'path': '/tmp/check-invoice/invoice.pdf'}, task_id='check'))")
+    ran = subprocess.run([sys.executable, "-c", call], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    env.execute("rm -r /tmp/check-invoice", cwd="/")
+    told("an Arabic PDF reads as it is written", "الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
 a_command_out_of_time()
+an_arabic_invoice()
 sys.exit(1 if failed else 0)

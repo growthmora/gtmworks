@@ -6,8 +6,10 @@ of an Arabic invoice it told the Agent 57.052,1 for 1,250.75, 513 for 315 and 62
 that any of it was wrong. A phone number, an account and a percentage were turned the same way.
 
 So when ``read_file`` answers for a PDF, poppler's ``pdftotext``, which the work sandbox holds (sandbox/Dockerfile), reads it
-again where it lies. If it finds right-to-left letters, the answer is made from that text, in the shape Hermes gives it and
-with the same lines asked for. Any other PDF keeps Hermes's own answer, headings and all.
+again where it lies. If it finds right-to-left letters and the two disagree, the answer is made from its text, in the shape
+Hermes gives it and with the same lines asked for. Every other PDF keeps Hermes's own answer, headings and all. Of sixteen
+PDFs of one page, in eight fonts from two programs, Hermes had none whole and ``pdftotext`` every number of all
+(docs/engine-probes/arabic-pdfs.md).
 """
 from __future__ import annotations
 
@@ -26,6 +28,14 @@ MARKS = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 # A number inside a right-to-left line is written with the space on its left first, which is the space after it.
 NUMBER = re.compile("\u202a( *)([^\u202c]*?)( *)\u202c")
 
+# In many fonts lam and alef are one sign, which pdftotext gives the wrong way round. At the head of a word, after the
+# article's own alef and the letters that join it, nothing else is ever written so: الإجمالي comes as اإلجمالي.
+ARTICLE = re.compile("(?<![\u0620-\u065f])([\u0648\u0641\u0628\u0643]?)\u0627([\u0622\u0623\u0625])\u0644")
+LAM_ALEF = re.compile("\u0644[\u0622\u0623\u0625\u0627]|[\u0622\u0623\u0625\u0627]\u0644")
+FIGURE = re.compile(r"\d(?:[\d.,/:٫٬-]*\d)?")
+WORD = re.compile("[\u0620-\u065f]{3,}")
+PIECES = re.compile("(?:(?<![\u0620-\u065f])[\u0620-\u064a] ){3}")
+
 
 def lines(text: str) -> list[str] | None:
     """The text of a whole PDF by its lines, as a person reads them, or None when it holds nothing right-to-left.
@@ -37,7 +47,7 @@ def lines(text: str) -> list[str] | None:
         return None
     read = []
     for page in text.split("\f"):
-        rows = [MARKS.sub("", NUMBER.sub(r"\3\2\1", row)).strip() for row in page.splitlines()]
+        rows = [ARTICLE.sub("\\1\u0627\u0644\\2", MARKS.sub("", NUMBER.sub(r"\3\2\1", row))).strip() for row in page.splitlines()]
         lettered = [row for row in rows if RIGHT.search(row) or LATIN.search(row)]
         right = 2 * sum(1 for row in lettered if RIGHT.search(row)) > len(lettered)
         for row in rows:
@@ -50,6 +60,20 @@ def lines(text: str) -> list[str] | None:
     while read and not read[-1]:
         read.pop()
     return read
+
+
+def _known(words: list[str], among: list[str]) -> bool:
+    held = set(among)
+    return bool(words) and sum(one in held for one in words) >= 0.9 * len(words)
+
+
+def agrees(answer: dict, read: list[str]) -> bool:
+    """Whether Hermes read what ``pdftotext`` read: every figure and nearly every word it gives is the file's, none of its
+    words is in pieces, and, where it gave the whole file, nearly every word of the file is there."""
+    shown, whole = re.sub(r"(?m)^\d+\|", "", str(answer.get("content") or "")), "\n".join(read)
+    said, there = ([LAM_ALEF.sub("_", one) for one in WORD.findall(text)] for text in (shown, whole))
+    return (set(FIGURE.findall(shown)) <= set(FIGURE.findall(whole)) and not PIECES.search(shown) and _known(said, there)
+            and (answer.get("truncated") is not False or _known(there, said)))
 
 
 def _whole(value, otherwise: int) -> int:
@@ -91,7 +115,7 @@ def reread(args, result, task_id: str) -> str | None:
     file = shlex.quote(str(_resolve_path_for_task(path, task_id or "default")))
     told = env.execute(f"pdftotext -q -layout {file} - 2>/dev/null", timeout=SECONDS)
     read = lines(str(told.get("output") or "")) if told.get("returncode") == 0 else None
-    if not read:
+    if not read or agrees(answer, read):
         return None
     answer = answered(answer, read, args.get("offset"), args.get("limit"))
     # As Hermes does to every file it reads: a key in it is hidden by the Agent's own setting.

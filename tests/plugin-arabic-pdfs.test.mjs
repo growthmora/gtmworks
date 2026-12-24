@@ -21,7 +21,7 @@ const statement=marked(`                         <Rكشف حساب <L2026>>
 
 <Rملف <L 40-5512-78>وحساب <LEG380019000500000000263180002>>
 
-                             <Rالإجمالي <L 1,250.75>جنيه بتاريخ <L24/12/2026>>
+                             <Rاإلجمالي <L 1,250.75>جنيه بتاريخ <L24/12/2026>>
 \f          Item     Price
           Coffee   315.50
           ${'قهوة'}\f`);
@@ -77,6 +77,11 @@ test('the lines asked for are given, with where to go on, and a key in them is h
 });
 
 test('every other answer stays as Hermes gave it', () => {
+ // Hermes read this one right, with its heading; pdftotext has two letters of its words the other way round.
+ const right={...wrong,content:'1|# كشف حساب 2026\n2|\n3|- خلال الأول الإجمالي 1,250.75 جنيه'};
+ const same=marked('<Rكشف حساب <L2026>>\n<Rخالل األول اإلجمالي <L 1,250.75>جنيه>\n');
+ assert.deepEqual(reread([[{path:'a.pdf'},right,'chat',true]],{output:same,returncode:0}).answers,[null],'an Arabic PDF Hermes read right');
+ for(const lost of ['1|# كشف حساب 6','1|كشف حساب 2026 57.052,1','1|فشك باسح 2026','1|# كشف حساب 2026\n2||ل ا ل خ|خلال الأول الإجمالي 1,250.75 جنيه|','1|# كشف حساب 2026']) assert.equal(reread([[{path:'a.pdf'},{...wrong,content:lost},'chat',true]],{output:same,returncode:0}).answers[0].content,'1|كشف حساب 2026\n2|خالل الأول الإجمالي 1,250.75 جنيه',lost);
  const calls=[[{path:'a.pdf'},wrong,'chat',true]];
  assert.deepEqual(reread(calls,{output:'Total 1,250.75 EGP\n\f',returncode:0}).answers,[null],'a PDF with nothing right-to-left');
  assert.deepEqual(reread(calls,{output:'pdftotext: not found قهوة',returncode:127}).answers,[null],'a sandbox without the reader');
