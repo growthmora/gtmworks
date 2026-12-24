@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
-import { permitted, routePermission } from '@/lib/route-permissions.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import { clientIdOf, outsideAssistantName, publicOrigin, assistantMarkName } from '@/lib/outside-assistant.mjs';
 import { conversationMessagesPage } from '@/lib/conversation-messages';
 import { personConversations } from '@/lib/conversation-list';
@@ -13,8 +13,9 @@ import { recordTeamChatWriter, sendTeamChat, teamChatPage } from '@/lib/team-cha
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { readAgentAbouts } from '@/lib/agent-about.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
+import { referenceRefusals } from '@/lib/conversation-references.mjs';
 import { i18n } from '@/lib/i18n.mjs';
-import { agentNotPicked, assistantPerson, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
+import { agentNotPicked, assistantPerson, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, memberOf, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
 import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
 import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { registerNoteTools } from '@/lib/outside-assistant-notes';
@@ -40,17 +41,20 @@ async function handle(request: NextRequest) {
  const token = bearer(request);
  if (!token) return challenge(request);
  const signer = await assistantPerson(token);
- // The server's own trouble, never the token's: the client asks again and its person need not sign in again.
- if (signer === 'unread') return Response.json({ error: 'temporarily_unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+ if (signer === 'unread') return unavailable();
  if (!signer) return challenge(request, true);
  const clientId = clientIdOf(token);
  if (!clientId) return challenge(request, true);
- if (await routePermission(signer.db, file, request.method, undefined, signer.person) !== 'allowed') return challenge(request, true);
+ const allowed = await routePermission(signer.db, file, request.method, undefined, signer.person);
+ if (allowed === 'failed') return unavailable();
+ if (allowed !== 'allowed') return challenge(request, true);
  // The connection lives 30 days from its OAuth session's start (ADR 0051): an older session signs in again, as a revoked
  // one does. Auth keeps the session and its start; gtmworks reads it as the person, with no OAuth data of its own.
  const started = await signer.db.rpc('outside_assistant_started');
  const began = Date.parse(String(started.data ?? ''));
- if (started.error || !Number.isFinite(began) || Date.now() - began > 30 * 24 * 60 * 60 * 1000) return challenge(request, true);
+ // The database refuses a token Auth reads but that is no access token (an ID token): the token's fault, not the server's.
+ if (started.error) return [401, 403].includes(started.status) ? challenge(request, true) : unavailable();
+ if (!Number.isFinite(began) || Date.now() - began > 30 * 24 * 60 * 60 * 1000) return challenge(request, true);
  // When this assistant last acted, for the person's account page. A failed write never refuses the call.
  const { error: useError } = await signer.db.from('outside_assistant_uses')
   .upsert({ person_id: signer.person, client_id: clientId, last_used_at: new Date().toISOString() }, { onConflict: 'person_id,client_id' });
@@ -70,7 +74,7 @@ async function handle(request: NextRequest) {
  }, async ({ company }) => {
   const place = await companyOf(signer.db, company);
   if (!place) return failure(companyNotFound);
-  if (!await permitted(signer.db, 'viewer', place.id, signer.person)) return failure('This person is not a Member of that Company.');
+  if (!await memberOf(signer.db, place.id, signer.person)) return failure('This person is not a Member of that Company.');
   const { data, error } = await signer.db.from('hermes_agents').select('id,name').eq('company_id', place.id).order('name');
   if (error) return failure('The Agents could not be read. Try again.');
   // The About is the Engine's own description of each profile (#2104), read in one call; gtmworks keeps no copy of it.
@@ -221,7 +225,7 @@ async function handle(request: NextRequest) {
  }, async ({ company, who, before }) => {
   const place = await companyOf(signer.db, company);
   if (!place) return failure(companyNotFound);
-  if (!await permitted(signer.db, 'viewer', place.id, signer.person)) return failure('This person is not a Member of that Company.');
+  if (!await memberOf(signer.db, place.id, signer.person)) return failure('This person is not a Member of that Company.');
   const cursor = parseBefore(before);
   if (before !== undefined && !cursor) return failure('That cursor is not one this tool answered. Read the newest page again.');
   const { t } = i18n();
@@ -246,15 +250,26 @@ async function handle(request: NextRequest) {
  return transport.handleRequest(request);
 }
 
+/** The server's own trouble, never the token's: the client asks again and its person need not sign in again. */
+const unavailable = () => Response.json({ error: 'temporarily_unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+
+/** The refusals whose own words are true outside the message box too: what an "@" names, and an Engine too old. */
+const toldAsIs = new Set([...Object.values(referenceRefusals).filter(key => key !== 'conversationHermesFailed'), 'agentsOlder']);
+
 /** A send the browser's modules refused, in the plain words the assistant repeats to its person. */
 function refused(sent: EngineSend) {
  if (sent.state === 'nothing') return failure('That message is no longer the Conversation\'s last. Read it again.');
  if (sent.state === 'started') return failure('The message could not be sent. Try again.');
  if (sent.error === 'imageMarker') return failure('The message ends with a line that reads as an attached image. Remove that line and send again.');
  if (sent.code === '42501' || sent.error === 'conversationNotAllowed') return failure(viewerReason);
- if (sent.code === 'P0002' || sent.error === 'conversationNotFound' || sent.error === 'conversationAgentMissing') return failure(conversationNotFound);
+ if (sent.code === 'P0002' || sent.error === 'conversationNotFound') return failure(conversationNotFound);
+ if (sent.error === 'conversationAgentMissing') return failure('That Agent is missing on the agent engine, so nothing was sent.');
  if (sent.error === 'conversationModelGone') return failure('No switched-on model serves that Agent\'s Conversation. A Manager or the Administrator must fix the Agent\'s model first.');
  if (sent.error === 'conversationTooLong') return failure(tooLong);
+ if (sent.error === 'conversationUnread') return failure(`${i18n().t(sent.error)} Nothing was sent. Try again.`);
+ if (sent.error === 'conversationEngineBusy') return failure('The message was not sent: the agent engine is already working on as many replies as it takes. Try again in a moment.');
+ if (sent.error === 'conversationImageStray') return failure('The message was not sent: an image from an earlier message may still be waiting with the Agent. Try again.');
+ if (sent.error && toldAsIs.has(sent.error)) return failure(`${i18n().t(sent.error)} Nothing was sent.`);
  return failure('The message could not be sent. The agent engine may be unreachable; try again.');
 }
 
