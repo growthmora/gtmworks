@@ -61,14 +61,15 @@ test('an interactive page an Agent made opens and runs, and cannot read the sess
   await expect.poll(() => document.querySelector('.made iframe.apage')).not.toBeNull();
   const frame = document.querySelector('.made iframe.apage')!;
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
-  // It ran: its script reported what it tried.
-  await expect.poll(() => heard.length).toBe(1);
-  const [{ probe: tried, route }] = heard;
-  expect(tried.cookie).not.toContain('secret-session');
-  expect(tried.storage).toBe('refused');
-  expect(tried.parent).toBe('refused');
-  expect(tried.top).toBe('refused');
-  expect(route).toBe('refused');
+  // It ran, in its reply and in the pane (#4565): each one's script reported what it tried.
+  await expect.poll(() => heard.length).toBe(2);
+  for (const { probe: tried, route } of heard) {
+   expect(tried.cookie).not.toContain('secret-session');
+   expect(tried.storage).toBe('refused');
+   expect(tried.parent).toBe('refused');
+   expect(tried.top).toBe('refused');
+   expect(route).toBe('refused');
+  }
  } finally { window.removeEventListener('message', listen); }
 });
 
@@ -203,7 +204,7 @@ test('an artifact card counts its lines while it is written, then opens the fini
  const pane = page.getByRole('dialog', { name: 'Week 2 plan' });
  await expect.element(pane.getByRole('status')).toHaveTextContent('Version 2 of 2');
  const frame = pane.element().querySelector('iframe')!;
- expect(frame.getAttribute('srcdoc')).toContain('<p>Tue</p>');
+ expect(frame.getAttribute('srcdoc')).toContain('\\u003cp>Tue\\u003c/p>');
  expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
 });
 
@@ -215,7 +216,7 @@ test('an artifact whose run stopped before its block closed says so, and does no
  expect(card.element().querySelector('iframe')).toBeNull();
 });
 
-test('a file the Agent handed over previews in place: a page drawn small and isolated, Markdown from its link', async () => {
+test('a file the Agent handed over previews in place: a page drawn isolated, Markdown from its link', async () => {
  const files = { 'f-page': '<!doctype html><h1>Landing</h1>', 'f-md': '# Report\n\nReach **grew**.' } as Record<string, string>;
  const real = window.fetch;
  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
@@ -227,7 +228,7 @@ test('a file the Agent handed over previews in place: a page drawn small and iso
  })])));
  const page = screen.getByRole('region', { name: 'Preview of landing.html' });
  await expect.poll(() => words(page)).toMatch(/A page Mona made · preview/);
- await expect.poll(() => page.element().querySelector('iframe')?.getAttribute('srcdoc') ?? '').toContain('<h1>Landing</h1>');
+ await expect.poll(() => page.element().querySelector('iframe')?.getAttribute('srcdoc') ?? '').toContain('\\u003ch1>Landing\\u003c/h1>');
  expect(page.element().querySelector('iframe')!.getAttribute('sandbox')).toBe('allow-scripts');
  // Markdown opens from its link in the words, and closes with ×.
  expect(screen.getByRole('region', { name: 'Preview of report.md' }).query()).toBeNull();

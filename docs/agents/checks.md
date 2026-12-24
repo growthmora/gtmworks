@@ -1,6 +1,6 @@
 # Checks and CI layout
 
-`./ci.sh tree`, before each push, runs in about a minute what the repository checks of its own files and nothing else needs: the discovery, docs, i18n, temporary and knip steps of `./ci.sh fast`, and the node tests named in `treeTests` (`scripts/ci-fast.mjs`): a test without its row, a file without its area, a fixed wait, a synchronous call past its baseline, two ADRs of one number. A new test of that kind (it reads the checkout, and starts nothing) adds its name there. On GitHub a red `node` step names each failing test, its file, its line and its reason as an error of the run, so the log need not be read (#4182).
+`./ci.sh tree`, before each push, runs in about a minute what the repository checks of its own files and nothing else needs: the discovery, docs, i18n, stale-words, temporary and knip steps of `./ci.sh fast`, and the node tests named in `treeTests` (`scripts/ci-fast.mjs`): a test without its row, a file without its area, a fixed wait, a synchronous call past its baseline, two ADRs of one number. A new test of that kind (it reads the checkout, and starts nothing) adds its name there. On GitHub a red `node` step names each failing test, its file, its line and its reason as an error of the run, so the log need not be read (#4182).
 
 `./ci.sh check` runs `./ci.sh fast` (the static checks, the node tests and the component tests at once; `./ci.sh static` leaves out the component tests), `./ci.sh database`, `./ci.sh budgets`, `./ci.sh integration`, `./ci.sh chat-open` then `./ci.sh cloud-verify`; `./ci.sh install [area]` runs the Docker install proof here, on an isolated Docker machine (below). Each file under `tests/` keeps its row beside it in `tests/rows/`, and `node scripts/testing-doc.mjs --print` prints those rows as a table (`./ci.sh static` fails when a test file has no row, a row names no file or a row is one long table line: "A test's row" below).
 
@@ -23,6 +23,8 @@ A ticket that extends a test adds its own lines, in the promise and in the decis
 ## Interface text
 
 The interface is English only (ADR 0070). The words every route loads are one file per area, `lib/messages/areas/<area>.en.json`, listed in `lib/messages/areas.mjs` (#2523). A ticket adds its text to the file of the screen or feature that shows it, and starts a new file with its line in the list rather than growing another area's; `node scripts/add-messages.mjs <area> <file.json>` writes it. `node scripts/check-i18n.mjs` (`./ci.sh fast`) fails a key two areas define, an empty message, a file and its line in the list apart, a catalogue in any language but English, and a word added to `common` that is not on `scripts/i18n-common-keys.json`, the list of the words every screen says. The component catalogues beside the folder (`apps`, `conversation`, ...) are kept out of the bundle every route loads and are checked the same way.
+
+A change that removes or rewords a message is held to the browser specs too, which no pull request runs: `node scripts/stale-words.mjs` (`./ci.sh tree`, and the `fast` job) names, file and line, each string or regular expression of two words or more in `tests/*.spec.ts` that was in a message at the merge base with `origin/main` and is in no message and no file of the app now (#4675). A line that says the words are gone (`toHaveCount(0)`, `.not.toContainText`) is not named. A named line that is the test's own data, not the screen's words, takes other words.
 
 ## The design system's values
 
@@ -52,7 +54,7 @@ A Team chat's Steps reach gtmworks through one route of its plugin that attaches
 
 The Numbers page's ad spend (#4198) and a Routine that runs only when something is new (#4204, ADR 0079) read a connected App from gtmworks's plugin in the gateway, and lean on names of the Engine that are its own. The pull request that bumps the pin runs `sh docs/engine-probes/app-read/run.sh` and `sh docs/engine-probes/routine-look/run.sh` on the new image; each exits non-zero when an answer changed.
 
-One sign-in of an App is shared by the Agents an Administrator picked (#4449, ADR 0080) through links in the Engine's own sign-in folders, which leans on how the Engine writes, locks and reads those files. The pull request that bumps the pin runs `sh docs/engine-probes/shared-app-sign-in/run.sh`, and the same with `idle` for an App no turn uses (#4551), on the new image (about three minutes each); each exits non-zero when an answer changed.
+One sign-in of an App is shared by the Agents an Administrator picked (#4449, ADR 0080) through links in the Engine's own sign-in folders, which leans on how the Engine writes, locks and reads those files. The pull request that bumps the pin runs `sh docs/engine-probes/shared-app-sign-in/run.sh`, and the same with `idle` for an App no turn uses (#4551), on the new image (about three minutes each), and `sh docs/engine-probes/app-life/run.sh`, which has an App's vendor behave in each of the ways one can; each exits non-zero when an answer changed.
 
 ## Every Engine pin bump: an App reaching the open Conversations
 

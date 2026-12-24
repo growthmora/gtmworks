@@ -1,0 +1,5 @@
+{
+ "issue": 4563,
+ "date": "2026-12-24",
+ "en": { "title": "An Agent offers the skill it is missing, in the chat", "body": "When a request needs know-how an Agent does not have, it finds a skill in the Skills hub and puts it in its reply, with what it does, where it is from and what the install check found. An Administrator installs it for that Agent or for every agent with one press, and the Agent carries on with what you asked." }
+}

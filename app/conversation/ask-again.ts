@@ -67,8 +67,10 @@ export function useAskAgain({slug,company,conversation,writer,said,retried,remem
   setResending(true);
   const key=crypto.randomUUID();
   const held=carried.files.length+carried.links.length+carried.chats.length>0;
-  const settled=sending(key,kept.body,(held?kept.files:[]).map(name=>({name})),carried);
-  const fields={company,conversation,message:kept.body,sendKey:key,...(carried.links.length?{links:carried.links}:{}),...(carried.chats.length?{chats:carried.chats}:{})};
+  // A press sent again is a press still (#4565): its words are the Agent's button's.
+  const pressed=kept.pressed?{pressed:kept.pressed}:{};
+  const settled=sending(key,kept.body,(held?kept.files:[]).map(name=>({name})),{...carried,...pressed});
+  const fields={company,conversation,message:kept.body,sendKey:key,...pressed,...(carried.links.length?{links:carried.links}:{}),...(carried.chats.length?{chats:carried.chats}:{})};
   const {failure,answer}=carried.files.length?await postMessageWithFilesAnswer(fields,carried.files):await postMessageAnswer(fields);
   const over=settled(failure,answer)===true;
   setResending(false);

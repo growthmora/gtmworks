@@ -320,8 +320,8 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   assert.equal(decide([...green, job(19, 'smoke', 'completed', 'failure')]).state, 'red');
   assert.equal(decide([...green, job(19, 'boot', 'completed', 'cancelled')]).state, 'cancelled');
   assert.equal(decide([...green, job(19, 'boot', 'completed', 'success')]).state, 'green');
-  // The flaky repeat (#2545) is not read here: every edit runs the job on the new body, and `check` judges that run, so an
-  // older run on an older body cannot veto the edit.
+  // A flaky repeat (#2545) the edit was not told of is not read: its body closes no such issue, so an older run on an older
+  // body cannot veto the edit. One the edit left to the head (#4674) is: tests/flaky-repeat.test.mjs holds those cases.
   assert.equal(decide([...green, job(18, 'flaky-repeat', 'completed', 'failure')]).state, 'green');
   assert.equal(decide([...green, job(18, 'flaky-repeat', 'in_progress', null)]).state, 'green');
 });
@@ -355,6 +355,11 @@ test('the command exits 0 on a green commit and 1 on a red or running one, namin
   const running = command([job(7, 'fast', 'in_progress', null)]);
   assert.equal(running.status, 1);
   assert.match(running.stderr, /newest fast result is in_progress/);
+  // The flaky tests `changes` left to the head's runs reach the command by their marks (#4674).
+  const repeated = conclusion => command([...green, job(7, 'flaky-repeat (0a1b2c3d)', 'completed', conclusion)], { env: { FLAKY_ON_HEAD: '0a1b2c3d' } });
+  assert.equal(repeated('success').status, 0);
+  assert.equal(repeated('failure').status, 1);
+  assert.match(repeated('failure').stderr, /newest flaky-repeat \(0a1b2c3d\) result is failure/);
 });
 
 test('the edit runs in its own job that reads this commit\'s check runs, and the required check only reads its answer', () => {
@@ -366,7 +371,7 @@ test('the edit runs in its own job that reads this commit\'s check runs, and the
   assert.equal(edit.permissions.checks, 'read');
   assert.equal(step.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
   assert.equal(step.env.RUN_ID, '${{ github.run_id }}');
-  assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /check-runs\?per_page=100&filter=all/);
+  assert.match(readFileSync('scripts/flaky-repeat.mjs', 'utf8'), /check-runs\?per_page=100&filter=all/, 'the read both scripts share');
   assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /actions\/runs\?head_sha=/, 'the head\'s cancelled workflow runs are read too');
   assert.equal(edit.permissions.actions, 'read');
   const wait = Number(step.env.EDIT_WAIT_SECONDS);

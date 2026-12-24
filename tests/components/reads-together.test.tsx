@@ -42,6 +42,16 @@ test('a part that leaves takes its own read back, and the request ends once ever
  other.abort(); expect(await reads[1]).toBe('left'); expect(ended).toBe(true);
 });
 
+// #4691: React's development double mount leaves and asks again in one pass.
+test('a part that asks a read just as another part leaves it is given its answer', async () => {
+ const fetch = vi.fn(async (address: string, init: RequestInit) => { init.signal?.throwIfAborted(); return Response.json({ of: address }); }); vi.stubGlobal('fetch', fetch);
+ const leaves = new AbortController(), left = read(part('abouts'), { signal: leaves.signal }).then(() => 'answered', () => 'left');
+ leaves.abort();
+ expect(await (await read(part('abouts'))).json()).toEqual({ of: part('abouts') });
+ expect(await left).toBe('left');
+ expect(sent(fetch.mock.calls)).toEqual([part('abouts')]);
+});
+
 test('a server that has no such route, or an answer cut short, has each read ask its own route', async () => {
  const asked: string[] = [];
  for (const together of [() => new Response('{}', { status: 404 }), () => new Response(`0 200 ${JSON.stringify({ of: part('abouts') })}\n1 20`)]) {

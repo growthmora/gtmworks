@@ -193,9 +193,10 @@ test('a message of 1 MiB written to be slow to read is read in well under a seco
   // 75,000 repeated continuation parameters: appended in place and bounded, never copied n² (#1834 review).
   `From: a@example.com\r\nContent-Type: text/plain; ${'filename*0*=x; '.repeat(75000)}charset=utf-8\r\n\r\nx`,
   `From: a@example.com\r\nSubject: =?utf-8?q?a?= ${'\u0000'.repeat(1000000)}\r\n\r\nx`]) {
-  const began=performance.now();
+  // This process's own processor time: what else runs on the machine meanwhile is no part of what the message costs.
+  const began=process.cpuUsage();
   readMessage(body);
-  const took=performance.now()-began;
+  const spent=process.cpuUsage(began),took=(spent.user+spent.system)/1000;
   assert.ok(took<1000,`read in ${Math.round(took)} ms`);
  }
 });
@@ -363,6 +364,10 @@ test('each person\'s due notifications are one email in English, grouped by boar
  assert.equal(many.text,'Board: Content plan\n- Sara commented on Brief\n\nBoard: Ads\n- Sara mentioned you on Brief\n\nChange how often you get these emails in Settings › Your account.');
  // An Agent's comment is emailed under the Agent's name, for the Member it acted for; the Member it answered is told it did (#1846).
  const nour={id:'a1384000-0000-4000-8000-000000000001',agent:true,name:'Nour',colour:'slate',for:'Sara'};
+ // A Guest has no Settings (#1371): theirs are in the bell over their board, so the email leads there (#4151).
+ const guests=notesMail({slug:'rs-learning',guest:true,notes:[note(1,'commented')]},'https://gtm.example.com').text;
+ assert.match(guests,/in Preferences, in the Plan board’s notifications\.\nhttps:\/\/gtm\.example\.com\/c\/rs-learning\/plan\/$/);
+ assert.doesNotMatch(guests,/ettings/);
  assert.equal(notesMail({slug:'rs-learning',notes:[{...note(1,'commented'),actor:nour}]},'').subject,'Nour (for Sara) commented on Brief');
  assert.equal(notesMail({slug:'rs-learning',notes:[{...note(1,'agentAnswered'),actor:nour}]},'').subject,'Nour answered you on Brief');
  const catcher=await smtpCatcher();
