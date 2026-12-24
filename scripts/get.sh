@@ -2815,17 +2815,29 @@ warm_recover_route() {
   esac
   return 0
 }
-warm_query_probe() { # origin expected container|run
-  if [ "${3:-}" = run ]; then
-    docker run --rm --network "$warm_network" --env-file "$dir/$warm_dir_name/$4" "$release_ref" node /app/scripts/update-warmup-probe.mjs "$1" "$2" 2> /dev/null
-  else
-    docker exec "$warm_candidate_name" node /app/scripts/update-warmup-probe.mjs "$1" "$2" 2> /dev/null
-  fi
-}
-warm_probe_ok() { printf '%s' "$1" | sed -n 's/.*"ok": *true.*/yes/p' | grep -q yes; }
+# The candidate probed at an address until it passes, $2 more tries a second apart, as a signed-in Administrator who is there
+# already: the new release's own pages switch opens their two-minute session and deletes it (scripts/pages-switch.sh sw_sign,
+# sw_unsign), so an update makes no person or Member (#4544). In a subshell, which keeps what that script names.
+warm_probed() (
+  . "$dir/$warm_dir_name/pages-switch.sh"
+  wp_tries=$2 wp_signed= wp_status=1
+  while :; do
+    if [ -z "$wp_signed" ] || [ $(( $(date +%s) - sp_at )) -gt 60 ]; then
+      sw_unsign
+      wp_signed=
+      ! sw_sign "$release_ref" || wp_signed=yes
+    fi
+    if [ -n "$wp_signed" ] && printf '%s' "$sp_cookie" | docker exec -i "$warm_candidate_name" node /app/scripts/update-warmup-probe.mjs "$1" "$warm_s_candidate_build" "$sp_slug" "${sp_board:-false}"; then wp_status=0; break; fi
+    [ "$wp_tries" -gt 0 ] || break
+    wp_tries=$((wp_tries - 1))
+    sleep 1
+  done >> "$dir/$warm_dir_name/probe.log" 2>&1
+  sw_unsign
+  exit "$wp_status"
+)
 # Private warm-up to a verified pair (#3504), called under the update lock from update_to after the backup and the
 # eligibility revalidation. It rechecks headroom, starts the exact target digest as a page process with the owner's
-# environment (no published port), probes it as a real Member behind the Add-on gate, fails over nothing, validates
+# environment (no published port), probes it as a signed-in person behind the Add-on gate, fails over nothing, validates
 # the candidate gateway file before replacing the served one, reloads once, verifies new visits through the gateway,
 # and only then commits the target's files and the `active` journal. Any failure routes back and exits non-zero so
 # the updater's failure pause keeps the release while the journal gives deterministic recovery.
@@ -2872,10 +2884,14 @@ warm_switch_to() {
     update_waits
   fi
   ( umask 077; mkdir -p "$dir/$warm_dir_name" ) || { say "The automatic update waits: the private warm-up folder cannot be made. Nothing was switched." >&2; update_waits; }
+  if ! docker run --rm "$release_ref" cat /app/install/scripts/pages-switch.sh > "$dir/$warm_dir_name/pages-switch.sh" 2> /dev/null || [ ! -s "$dir/$warm_dir_name/pages-switch.sh" ]; then
+    say "The automatic update waits: the target's own check cannot be read. Nothing was switched." >&2
+    update_waits
+  fi
+  : > "$dir/$warm_dir_name/probe.log"
   cp "$dir/scripts/install-nginx.conf" "$dir/$warm_dir_name/last-good.conf" || return 1
   warm_save_files || return 1
   ( umask 077; docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$owner_cid" 2> /dev/null | grep -v '^GTMWORKS_WEB_ROLE=' > "$dir/$warm_dir_name/candidate.env"; printf 'GTMWORKS_WEB_ROLE=page\n' >> "$dir/$warm_dir_name/candidate.env" )
-  ( umask 077; grep -v '^GTMWORKS_WEB_ROLE=' "$dir/$warm_dir_name/candidate.env" > "$dir/$warm_dir_name/verify.env"; printf 'GTMWORKS_WEB_ROLE=owner\n' >> "$dir/$warm_dir_name/verify.env" )
   grep -q '^GTMWORKS_WEB_ROLE=page$' "$dir/$warm_dir_name/candidate.env" || { say "The automatic update waits: the candidate environment cannot be prepared. Nothing was switched." >&2; update_waits; }
   warm_network=$(docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}\n{{end}}' "$owner_cid" 2> /dev/null | sed '/^$/d' | head -n 1 || true)
   [ -n "$warm_network" ] || warm_network=gtmworks-install_default
@@ -2893,15 +2909,10 @@ warm_switch_to() {
   case "$ports" in ''|null|'{}') ;; *) warm_rollback "the candidate exposed a public port ($ports)"; { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; };; esac
   probe_seconds=${GTMWORKS_WARM_PROBE_WAIT:-30}
   case "$probe_seconds" in ''|*[!0-9]*) probe_seconds=30;; esac
-  probe_tries=$probe_seconds
-  probe_out=
-  while :; do
-    probe_out=$(warm_query_probe http://127.0.0.1:3000 "$warm_s_candidate_build" candidate || true)
-    warm_probe_ok "$probe_out" && break
-    [ "$probe_tries" -gt 0 ] || { warm_rollback 'the candidate did not answer the private authenticated app and board probes'; { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }; }
-    probe_tries=$((probe_tries - 1))
-    sleep 1
-  done
+  if ! warm_probed http://127.0.0.1:3000 "$probe_seconds"; then
+    warm_rollback 'the candidate did not answer the private authenticated app and board probes'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
   warm_after=$(warm_owner_fingerprint)
   if [ "$warm_before" != "$warm_after" ]; then
     warm_rollback 'warming the candidate changed the gateway, worker or Add-on owner'
@@ -2946,18 +2957,10 @@ warm_switch_to() {
   warm_save_state verifying
   verify_seconds=${GTMWORKS_WARM_VERIFY_WAIT:-10}
   case "$verify_seconds" in ''|*[!0-9]*) verify_seconds=10;; esac
-  verify_tries=$verify_seconds
-  routed_out=
-  while :; do
-    routed_out=$(warm_query_probe http://gateway:8080 "$warm_s_candidate_build" candidate || true)
-    warm_probe_ok "$routed_out" && break
-    if [ "$verify_tries" -le 0 ]; then
-      warm_rollback 'the routed pair did not verify through the gateway'
-      { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
-    fi
-    verify_tries=$((verify_tries - 1))
-    sleep 1
-  done
+  if ! warm_probed http://gateway:8080 "$verify_seconds"; then
+    warm_rollback 'the routed pair did not verify through the gateway'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
   warm_save_state active
   warm_complete_target_files || return 1
   say "The warm-up verified: page parts of new visits go to gtmworks $target ($release_ref); the owner keeps the APIs, streams and state."

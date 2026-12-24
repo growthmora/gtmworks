@@ -164,7 +164,8 @@ sw_healthy() {
 # The database's own hand, for the check's session alone: its row is Auth's, which no other role of ours writes.
 sw_sql() { compose exec -T db psql -X -q -U supabase_admin -d postgres -At -v ON_ERROR_STOP=1; }
 # The session the checks are signed in with: one Administrator of the install's, of a Company that has the Plan board on when
-# any has. It is made for the checks, ends after two minutes whatever happens, and is deleted as the switch ends.
+# any has. It is made for the checks, ends after two minutes whatever happens, and is deleted as the switch ends. $1 is the
+# release whose image signs its cookie when no switch is under way (scripts/get.sh warm_probed, #4544).
 sw_sign() {
   sp_session=$(cat /proc/sys/kernel/random/uuid) sp_at=$(date +%s)
   sp_who=$(sw_sql <<SQL
@@ -183,7 +184,7 @@ WHO
   # The board's own container is checked with its app where this install runs one.
   if [ "$sp_board" = true ] && [ -z "$(sw_containers plan-board running)" ]; then sw_say 'A Company has the Plan board on, and it does not run.' >&2; return 1; fi
   sp_cookie=
-  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "$(sw_get new_release)" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
+  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "${1:-$(sw_get new_release)}" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
 }
 sw_unsign() {
   [ -n "${sp_session:-}" ] || return 0

@@ -168,14 +168,23 @@ case "$*" in
  *--entrypoint*nginx*-t*) exit "\${WARM_NGINX_TEST_EXIT:-0}";;
  *gateway*nginx*-t*) exit "\${WARM_GATEWAY_TEST_EXIT:-0}";;
  *gateway*nginx*-s*reload*) if [ -n "\${WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE:-}" ] && [ -f "$WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE" ]; then rm -f "$WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE"; exit 1; fi; exit "\${WARM_GATEWAY_RELOAD_EXIT:-0}";;
+ # The session an Administrator's check is signed in with (#4544), by the real sw_sign and sw_unsign: opened, its cookie made,
+ # deleted. Anything else asked of the database that way is written down as it came.
+ *'exec -T db psql -X -q -U supabase_admin -d postgres -At '*)
+  sql=$(cat)
+  case "$sql" in 'insert into auth.sessions('*) echo open >> "$DB_FILE.sessions"; [ -n "\${NO_COMPANY:-}" ] || echo 'person-1 acme true company-1';;
+   'delete from auth.sessions where id='*) echo gone >> "$DB_FILE.sessions";; *) printf '%s\n' "$sql" >> "$DB_FILE.sessions";; esac; exit 0;;
+ 'ps -a --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board --filter status=running '*) echo gtmworks-install-plan-board-1; exit 0;;
+ *'pages-switch.mjs session '*) echo the-cookie; exit 0;;
  *update-warmup-probe.mjs*)
+  [ "$(cat)" = the-cookie ] || { echo 'no session was handed in'; exit 3; }
   if [ -n "\${WARM_FINGERPRINT_MARKER:-}" ] && [ -n "\${WARM_CHANGE_FINGERPRINT:-}" ]; then : > "$WARM_FINGERPRINT_MARKER"; fi
   if [ -n "\${WARM_PROBE_FAIL_FILE:-}" ] && [ -f "$WARM_PROBE_FAIL_FILE" ]; then rm -f "$WARM_PROBE_FAIL_FILE"; echo '{"ok":false,"code":"board-gate","reason":"the Add-on gate answered 503"}'; exit 3; fi
   case "$*" in
    *gateway:8080*) [ -z "\${WARM_ROUTED_FAIL:-}" ] || { [ -z "\${WARM_ROUTED_FAIL_MARKER:-}" ] || : > "$WARM_ROUTED_FAIL_MARKER"; echo '{"ok":false,"code":"board-gate","reason":"the routed pair did not verify"}'; exit 3; };;
    *) [ -z "\${WARM_PROBE_FAIL:-}" ] || { echo '{"ok":false,"code":"board-gate","reason":"the Add-on gate answered 503"}'; exit 3; };;
   esac
-  echo '{"ok":true,"code":"probed","identity":"fixture","cleanup":{"ok":true,"errors":[]}}'; exit 0;;
+  echo '{"ok":true,"code":"probed","identity":"fixture"}'; exit 0;;
  # #3503: the host-side eligibility decision's reads and helper runs, answered from fixtures only in the designated tests.
  'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=web') [ -z "\${WEB_STOPPED:-}" ] || exit 0; echo id-web-running; exit 0;;
  'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=worker') [ -z "\${WORKER_STOPPED:-}" ] || exit 0; echo id-worker-running; exit 0;;
