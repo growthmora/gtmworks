@@ -128,6 +128,19 @@ test('"+" is on every column, and a Task made from Ready lands in Ready, worked 
  expect([made.assignee,made.status]).toEqual([null,'ready']);
 });
 
+// A phone shows one column at a time: the Task made from Done's "+" lands in Ready, and was made out of sight with nothing
+// said, after a form named for a column it never went to.
+test('on a phone a Task made from another column is brought into view where it landed, and the form names no column it does not go to',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await column(page,'done').getByRole('button',{name:'Create task in Done'}).click();
+ const dialog=page.getByRole('dialog',{name:'New task',exact:true});
+ await dialog.getByLabel('Title').fill('تجهيز صور العيد');
+ await dialog.getByRole('button',{name:'Add task'}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(column(page,'ready').getByRole('article',{name:/^تجهيز صور العيد/})).toBeInViewport({ratio:1});
+});
+
 test('the Agent menu offers only the Agents the maker sees, and none of the Company\'s people',async({page,browser})=>{
  await signIn(page,'reviewer@example.com','/c/rs-learning/work/kanban');
  await openForm(page,'ready','Ready');

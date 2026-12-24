@@ -219,7 +219,7 @@ export const boardsStore=({inCompany,watchers})=>({
    const named=by.role===guest?await namedOn(db,by,board.id,[...cards,...archivedCards].flatMap(card=>card.voters)):null;
    return {...board,visibility,features,fields,background,template:access.template,templateCategory:access.templateCategory,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access),...mine.acts&&{acts:true}},members:by.role==='visitor'?[]:members,
-    lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,...named&&{named},lastChange:last};
+    lists:open,archivedLists:opensArchive(by)?lists.filter(list=>list.archivedAt):[],archivedCards,labels,people,...named&&{named},lastChange:last};
   },{snapshot:true}),
   /**
    * The id of a board's newest activity entry, 0 for none, as `contents` reads its `lastChange`: what a board's socket
