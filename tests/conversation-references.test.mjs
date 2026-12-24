@@ -210,3 +210,26 @@ test('a Conversation stages and sends one message at a time, so no other send ta
  await assert.rejects(oneSendAtATime('c-1',async()=>{ throw new Error('lost'); }),/lost/);
  assert.equal(await oneSendAtATime('c-1',async()=>4),4);
 });
+
+// #4633: the Engine stages a file on its own disk, which the Agent's tools cannot open, so each one is copied to its work folder.
+test('every file a person sent is copied where the Agent\'s tools open it, files first, a long paste left out, and a file the Engine refuses takes the copies back',async()=>{
+ const uncopied=[]; const asked=[]; const body=new Uint8Array([1]);
+ const engine={attach:async staged=>({state:'attached',ref:staged.image?`/i/${staged.name}`:`@file:/a/${staged.name}`}),detach:async()=>{},
+  copy:async files=>{ asked.push(files.map(file=>file.name)); return {state:'copied',paths:files.map(file=>`/work/ag-x/attachments/${file.name}`),made:files.map(file=>({name:file.name,digest:'d'}))}; },uncopy:async copies=>{ uncopied.push(...copies.map(copy=>copy.name)); }};
+ const files=[{name:'shot.png',type:'image/png',body},{name:'week prices.xlsx',type:'application/octet-stream',body},{name:'pasted_content_20261224_101500_ab12.txt',type:'text/plain',body},{name:'brief.zip',type:'application/zip',body}];
+ const ready=await prepareAttachments(engine,{text:'Raise every price',files,links:[],refs:[]});
+ assert.deepEqual(asked,[['week prices.xlsx','brief.zip','shot.png']]);
+ assert.ok(ready.state==='ready'&&ready.text.endsWith('\n- /work/ag-x/attachments/week prices.xlsx\n- /work/ag-x/attachments/brief.zip\n- /work/ag-x/attachments/shot.png'),JSON.stringify(ready));
+ assert.deepEqual(ready.state==='ready'&&ready.copies.map(copy=>copy.name),['week prices.xlsx','brief.zip','shot.png']);
+ for(const state of ['refused','unreachable']) {
+  uncopied.length=0;
+  const failing={...engine,attach:async staged=>staged.name==='brief.zip'?{state}:engine.attach(staged)};
+  assert.deepEqual(await prepareAttachments(failing,{text:'two',files,links:[],refs:[]}),{state});
+  assert.deepEqual(uncopied,['week prices.xlsx','brief.zip','shot.png'],'nothing of a message that did not go stays in the work folder');
+ }
+ // A copy that cannot be made sends the message all the same, with no path; a message sent again tells the paths it already had.
+ const without=await prepareAttachments({...engine,copy:async()=>({state:'unreachable'})},{text:'read it',files:files.slice(3),links:[],refs:[]});
+ assert.equal(without.state==='ready'&&without.text,'@file:/a/brief.zip\n\nread it');
+ const again=await prepareAttachments(engine,{text:'read it',files:files.slice(0,1),links:[],refs:['@file:/a/kept.csv'],paths:['/work/ag-x/attachments/kept.csv']});
+ assert.ok(again.state==='ready'&&again.text.endsWith('\n- /work/ag-x/attachments/kept.csv\n- /work/ag-x/attachments/shot.png'));
+});

@@ -603,7 +603,8 @@ test('a person, a board and an archived card are found however their Arabic was 
   await page.goto(`${frame}/b/${board}`);
   await settled(inner.locator('#canvas'),'the board');
   await inner.locator('body').press('b');
-  await inner.getByRole('dialog',{name:t.findBoard}).getByRole('combobox').fill('خطه اعلانات');
-  await expect(inner.locator('#board-finder-list [role=option]')).toHaveText([/خطة إعلانات أكتوبر/]);
+  // B's box is the board's switcher (#4547), which lists a board under Recent and under its Company: each found is this one.
+  await inner.getByRole('dialog',{name:t.switchBoards}).getByRole('searchbox',{name:t.switchSearch}).fill('خطه اعلانات');
+  await expect.poll(async()=>[...new Set(await inner.locator('#switcher .switch-name').allTextContents())]).toEqual(['خطة إعلانات أكتوبر']);
  } finally { await context.close(); }
 });

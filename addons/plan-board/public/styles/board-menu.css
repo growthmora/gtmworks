@@ -1,4 +1,4 @@
-/* The board menu (#1381, #2354): its name renamed in place, its star, the Boards switcher, the closed banner, and
+/* The board menu (#1381, #2354): its name, which opens the switcher (#4547) and is renamed in place, its star, the closed banner, and
    Trello's board menu at the board's end side with its panels. Its values are tokens.css's, written from DESIGN.md's
    `pb-` set (#808); logical properties throughout. */
 .board-head h1 { display: flex; align-items: center; gap: var(--pb-space-xs); }
@@ -7,8 +7,7 @@
 .star-button { border: 0; background: none; padding: 0 var(--pb-space-xs); font-size: var(--pb-fs-xl); line-height: 1; color: var(--pb-text-3); }
 .star-button[aria-pressed="true"] { color: var(--pb-colour-amber); }
 .star-mark { margin-inline-start: var(--pb-space-xs); color: var(--pb-colour-amber); }
-.switcher-button, .board-menu-button, .join-button { font-size: var(--pb-fs-sm); }
-.board > .switcher-button { align-self: flex-start; margin-block-end: var(--pb-space-sm); }
+.board-menu-button, .join-button { font-size: var(--pb-fs-sm); }
 .board { position: relative; }
 /* The Switch boards popover (#2359): Trello's 400 wide panel, its search, its starred boards and the rest, and its foot. */
 .switcher { position: fixed; z-index: 30; width: min(var(--pb-switch-w), calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column; padding: 0;
@@ -42,7 +41,7 @@
 .switch-star:hover { background: var(--pb-hover); }
 .switch-star.on { color: var(--pb-star-on); }
 .switch-foot { flex: none; border-block-start: 1px solid var(--pb-divider); padding: 4px 0; }
-.switch-link { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 6px 12px; color: var(--pb-list-fg); text-decoration: none; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.switch-link { width: 100%; border: 0; background: none; text-align: start; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 6px 12px; color: var(--pb-list-fg); text-decoration: none; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 .switch-link:hover { background: var(--pb-hover); }
 .closed-banner { margin: 0 0 var(--pb-space-md); padding: var(--pb-space-sm) var(--pb-space-md); border-radius: var(--pb-radius-md); background: var(--pb-btn2); }
 .closed-banner[hidden] { display: none; }

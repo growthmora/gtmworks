@@ -150,6 +150,9 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
   .hm-content :is(.btn, button, select, summary, .d-link, .chip, .hm-recent a) { min-height: var(--pb-row-touch); }
   .hm-content :is(a.btn, .d-link, summary, .chip) { display: inline-flex; align-items: center; }
   .hm-content button { min-width: var(--pb-row-touch); justify-content: center; }
+  .create-pop :is(button, select, summary, input:not([type="radio"], [type="checkbox"])) { min-height: var(--pb-row-touch); }
+  .create-pop .pop-h { grid-template-columns: var(--pb-row-touch) minmax(0, 1fr) var(--pb-row-touch); padding-block: 2px; }
+  .create-pop .pop-h .ibtn { min-width: var(--pb-row-touch); }
 }
 
 /* Home's Popular templates shows its first four until a category is chosen (page/workspace.js) */

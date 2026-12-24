@@ -1,0 +1,8 @@
+{
+ "issue": 4633,
+ "date": "2026-12-24",
+ "en": {
+  "title": "An agent can change a file you sent it",
+  "body": "In your own chat with an agent, a sheet, a document, a PDF or a ZIP you attach is now one it can open and change with its tools, as it could in a Team chat. Your message shows only your words and the file. The file is kept with the agent’s files, so an Owner or Manager who can open those can see it, and your company’s other agents can read it."
+ }
+}

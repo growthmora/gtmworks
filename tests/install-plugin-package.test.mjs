@@ -21,12 +21,12 @@ const fn=name=>{
 };
 const packageLine=/^plugin_package=.*$/m.exec(install)?.[0];
 const shell=[
- 'node_image=node-image',packageLine,
+ 'node_image=node-image',packageLine,...['agents_releases','agents_release_file','engine_release_names'].map(name=>new RegExp(`^${name}=.*$`,'m').exec(install)?.[0]),
  // The node image's command, run with the read-only mount's /code as the install's lib/, and refused if it is anything
  // but the one the installer is meant to run: a container that writes nothing on the host's disk.
  'docker() { [ "$*" = "run --rm -v $PWD/lib:/code:ro $node_image node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin" ] || { echo "unexpected docker $*" >&2; return 1; }; [ -z "\${DOCKER_FAILS:-}" ] || return 1; node lib/engine/plugin-package-write.mjs manifest lib/engine/gtmworks-plugin; }',
  'engine_template=scripts/engine-template.yml', 'keep_previous_release() { :; }','keep_sandbox_parts() { :; }','release_image=',
- ...['engine_folder','engine_names','package_plugin','plugin_release_revision','engine_plugin_revision','engine_files_revision','engine_named_files_revision','set_engine_line','previous_engine_kept','refuse_plugin_not_one_release','write_engine_env','write_plugin_revisions','keep_previous_engine','previous_engine_files_kept_back'].map(fn),
+ ...['engine_folder','engine_names','package_plugin','plugin_release_revision','engine_plugin_revision','engine_files_revision','engine_named_files_revision','set_engine_line','template_name','agents_folder_of','engine_release_lines','agents_release','work_sandbox_ref','engine_line','engine_template_of','set_engine_release','previous_engine_kept','refuse_plugin_not_one_release','write_engine_env','write_plugin_revisions','keep_previous_engine','previous_engine_files_kept_back'].map(fn),
 ].join('\n');
 const attempt=(dir,body,env={})=>spawnSync('sh',['-c',`umask 077\n${shell}\n${body}`],{cwd:dir,encoding:'utf8',env:{...process.env,...env}});
 const run=(dir,body)=>{
@@ -40,6 +40,8 @@ const installFolder=t=>{
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
  mkdirSync(join(dir,'lib/engine'),{recursive:true});
  cpSync(releaseFolder,join(dir,'lib/engine/gtmworks-plugin'),{recursive:true,filter:path=>!path.includes('__pycache__')});
+ for(const folder of ['scripts','.install-lock']) mkdirSync(join(dir,folder));
+ writeFileSync(join(dir,'scripts/engine-template.yml'),'services: {}\n');
  for(const file of ['plugin-package.mjs','plugin-package-write.mjs']) cpSync(resolve('lib/engine',file),join(dir,'lib/engine',file));
  return dir;
 };
@@ -175,4 +177,42 @@ test('a release with no plugin writes no package and names no revision', t => {
  run(dir,'write_engine_env first key-1 volume-1 network-1');
  assert.equal(envRevision(dir),'');
  assert.equal(existsSync(packaged(dir)),false);
+});
+
+// #4492: what an Engine runs from is a folder of its own release, never written again, so a release put in place while an
+// Engine still waits changes nothing that Engine reads when it starts by itself.
+test('each release has a folder of its own, named by what is in it, that the next release leaves as it was', t => {
+ const dir=installFolder(t);
+ const line=(name,company='first')=>new RegExp(`^${name}=(.*)$`,'m').exec(readFileSync(join(dir,`.engines/${company}/.env`),'utf8'))[1];
+ run(dir,'write_engine_env first key-1 volume-1 network-1');
+ const template=line('ENGINE_TEMPLATE'), folder=join(dir,template,'../..');
+ assert.match(template,new RegExp(`^\\.engines/\\.releases/${line('ENGINE_PLUGIN_REVISION')}-[^/]+/scripts/engine-template-\\d+-\\d+\\.yml$`));
+ // The install's own layout, so the template's mounts are right in it: ./engine-… beside it, and the plugin's package.
+ const plugin=join(folder,'.engines/.gtmworks-plugin');
+ assert.equal(statedRevision(readFileSync(join(plugin,'plugin.yaml'),'utf8')),envRevision(dir));
+ for(const path of [plugin,join(plugin,'dashboard')]) assert.equal(statSync(path).mode&0o777,0o755,'the Engine\'s user reads it');
+ const held=statSync(join(plugin,'marks.py')).ino;
+ // The same release again: the same folder, not written.
+ run(dir,'write_engine_env second key-2 volume-2 network-2');
+ assert.equal(line('ENGINE_TEMPLATE','second'),template);
+ assert.equal(statSync(join(plugin,'marks.py')).ino,held);
+ // The next release, put in place while both still run this one.
+ appendFileSync(join(dir,'lib/engine/gtmworks-plugin/marks.py'),'\n# the next release\n');
+ run(dir,'agents_release');
+ assert.doesNotMatch(readFileSync(join(plugin,'marks.py'),'utf8'),/the next release/);
+ assert.equal(line('ENGINE_TEMPLATE'),template);
+ // A template that changes nothing the Engine mounts keeps the folder, and is a file of its own there.
+ writeFileSync(join(dir,'scripts/engine-template.yml'),'services: {} # another\n');
+ run(dir,'write_plugin_revisions');
+ const next=line('ENGINE_TEMPLATE');
+ writeFileSync(join(dir,'scripts/engine-template.yml'),'services: {} # a third\n');
+ run(dir,'write_plugin_revisions');
+ assert.equal(join(line('ENGINE_TEMPLATE'),'..'),join(next,'..'));
+ assert.notEqual(line('ENGINE_TEMPLATE'),next);
+ // A copy that a stopped run left half made is never taken for the release.
+ mkdirSync(join(dir,'.engines/.releases/.staged/scripts'),{recursive:true});
+ writeFileSync(join(dir,'.engines/.releases/.staged/scripts/half'),'');
+ appendFileSync(join(dir,'lib/engine/gtmworks-plugin/marks.py'),'\n# and the one after\n');
+ run(dir,'write_plugin_revisions');
+ assert.equal(existsSync(join(dir,line('ENGINE_TEMPLATE'),'../half')),false);
 });

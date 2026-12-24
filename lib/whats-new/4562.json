@@ -1,0 +1,5 @@
+{
+ "issue": 4562,
+ "date": "2026-12-24",
+ "en": { "title": "What your Agent makes opens large", "body": "Press Open on a page, drawing or diagram an Agent made, or on an HTML file it hands you, and it opens beside the chat, or over the whole screen on a phone. Copy it, download it, and step back to an earlier version. When you ask for a change, the new version takes its place while you watch. A table, a document or a text file opens there too." }
+}

@@ -8,7 +8,8 @@ import { iso } from './rows.mjs';
 
 // A person's own pages (#1395, spec #1365): their Home's recently viewed boards, My cards and My activity. Each shows only
 // what the person may still see: the boards they read now, as store/access.mjs says, a Guest's only those they are on.
-// - Recently viewed: the boards they opened lately, the latest first, open.
+// - Recently viewed: the boards they opened lately, the latest first, open; the first of them that is no template is the
+//   board Work opens (#4547).
 // - My cards: every open Plan card they are a member of, on an open board they read, sorted by its due date (the soonest
 //   first, the undated last) or by its board, filtered by a keyword of its name, its board, whether it is marked complete,
 //   its dates and when it was last active, as the reading records them (#1395).
@@ -85,6 +86,19 @@ export const homeStore=({inCompany})=>({
     where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and ${askerReads('v.board_id')}
     order by v.viewed_at desc,b.id limit $3`,[by.company,by.person,limit]);
    return rows.map(({colour,file,photo,...row})=>({...row,viewedAt:iso(row.viewedAt),background:backgroundOf({colour,file,photo})}));
+  },{snapshot:true}),
+
+  /**
+   * The board the person viewed last that Work opens for them (#4547): open, no template and one they still read, so one
+   * closed, deleted or no longer theirs is passed over for the one viewed before it; null with none left.
+   * @param {Asker} by @returns {Promise<string|null>}
+   */
+  lastBoard:(by)=>inCompany(by,async db=>{
+   if(!by.person||by.role===visitor) return null;
+   const [last]=await db.query(`select b.id from plan_board.board_views v join plan_board.boards b on b.id=v.board_id
+    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and not b.template and ${askerReads('v.board_id')}
+    order by v.viewed_at desc,b.id limit 1`,[by.company,by.person]);
+   return last?.id??null;
   },{snapshot:true}),
 
   /**

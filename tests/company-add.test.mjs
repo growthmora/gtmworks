@@ -66,7 +66,7 @@ test('company add makes one Engine from the template, joins it, then makes the C
  assert.equal(result.status,0,result.stderr);
  const commands=installDir.lines();
  assert.ok(commands.some(line=>line.includes('company-add.mjs check --name Second Company --owner person@example.com')),commands.join('\n'));
- assert.ok(commands.some(line=>/^compose --project-name gtmworks-engine-second-company-0000abcd --env-file \.engines\/second-company-0000abcd\/\.env -f scripts\/engine-template\.yml up -d --wait --wait-timeout 300$/.test(line)),commands.join('\n'));
+ assert.ok(commands.some(line=>/^compose --project-name gtmworks-engine-second-company-0000abcd --env-file \.engines\/second-company-0000abcd\/\.env -f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml up -d --wait --wait-timeout 300$/.test(line)),commands.join('\n'));
  assert.ok(commands.includes('network connect --alias web gtmworks-engine-second-company-0000abcd web-id'));
  assert.ok(commands.includes('network connect gtmworks-engine-second-company-0000abcd worker-id'));
  const addLine=commands.find(line=>line.includes('company-add.mjs add --name Second Company'));
@@ -150,7 +150,7 @@ test('company add with no Owner makes the Engine and holds the Company behind th
  assert.ok(add.includes('--address http://gtmworks-engine-second-company-0000abcd:8642'),add);
  assert.ok(add.includes('-e ENGINE_KEY')&&!add.includes('ENGINE_KEY='),'the key is passed by name, never on the command line');
  // The Engine is the same template the named-Owner path makes, and the closing line says where its link is.
- assert.ok(commands.some(line=>/^compose --project-name gtmworks-engine-second-company-0000abcd --env-file \.engines\/second-company-0000abcd\/\.env -f scripts\/engine-template\.yml up -d --wait --wait-timeout 300$/.test(line)));
+ assert.ok(commands.some(line=>/^compose --project-name gtmworks-engine-second-company-0000abcd --env-file \.engines\/second-company-0000abcd\/\.env -f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml up -d --wait --wait-timeout 300$/.test(line)));
  assert.deepEqual(result.stdout.trim().split('\n'),['Company "Held Company" is waiting for its first Administrator on its own Engine (gtmworks-engine-second-company-0000abcd). Send the first-Administrator link above; it works once.']);
 });
 
@@ -351,7 +351,7 @@ test('company add keeps the limits it was given with the Company, and its sandbo
  // No limit given: the Company's file names none and Compose gets none, so the template's default is the sandbox's.
  const plain=install(t,{env:{SANDBOX_MEMORY:'8g'}});
  assert.equal(plain.run('company','add','--name','Second Company','--owner','person@example.com').status,0);
- assert.doesNotMatch(readFileSync(plain.envFile('second-company-0000abcd'),'utf8'),/SANDBOX_/);
+ assert.doesNotMatch(readFileSync(plain.envFile('second-company-0000abcd'),'utf8'),/^SANDBOX_/m);
  assert.ok(plain.lines().includes('limits memory= cpus='),plain.lines().join('\n'));
 });
 

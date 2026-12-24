@@ -5,7 +5,7 @@
 #   bash scripts/clock-ahead.sh check   fails unless the clock is still DAYS ahead
 #   bash scripts/clock-ahead.sh unset
 # The clock itself moves, not a library that fakes it per process (libfaketime): every process then reads the same time,
-# whatever environment a test starts it with (tests/get.test.mjs starts its scripts with one of its own), and a file's
+# whatever environment a test starts it with (tests/get-machine.mjs starts its scripts with one of its own), and a file's
 # times agree with it however they were written (tests/plugin-plan-card.test.mjs ages a file with os.utime).
 # libfaketime also shares a lock between the processes it is loaded in, and a test that kills a process tree
 # (tests/plugin-generated-media.test.mjs) can kill one holding it and hang the rest: seen on 2026-12-20, #3773.
