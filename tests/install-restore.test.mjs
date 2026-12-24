@@ -338,10 +338,9 @@ esac
  const base='var/lib/postgresql/data/\netc/postgresql-custom/\nvar/lib/storage/\n.env.install';
  const read=['run --rm -i -v '+join(directory,'.install-lock/checked')+':/checked '+alpineImage+' sh -ec'];
  // Nothing changed: the archive was read and refused, and no volume, container or setting was touched.
+ // What is wrong with the archive is said first, also on an install that holds data, and nothing else was asked of Docker.
  const refusedBefore=(refused,label)=>{
-  assert.deepEqual(refused.commands.trimEnd().split('\n'),['ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes',
-   // The question whether this install is empty reads the database and changes nothing.
-   "compose --env-file .env.install -f docker-compose.install.yml exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);",...read],label);
+  assert.deepEqual(refused.commands.trimEnd().split('\n'),['ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes',...read],label);
   assert.equal(refused.file,'original-private-key',label);
  };
  for(const [label,entries] of [

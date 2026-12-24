@@ -3370,12 +3370,13 @@ elif [ "$operation" = restore ]; then
   test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
   [ "$restoring" != restored ] || { echo 'The data of a restore is back, and starting it did not finish: run gtmworks install.' >&2; exit 1; }
-  # Asked before anything stops, so a restore typed on an install that serves costs its people and their Agents nothing.
-  [ -n "$restoring" ] || empty_install 'Nothing was stopped or changed.' || exit 1
   # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
   # the archive meanwhile.
   cp "$2" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; exit 1; }
   check_backup .install-lock/backup.tgz || exit 1
+  # Asked before anything stops, so a restore typed on an install that serves costs its people and their Agents nothing. An
+  # archive that cannot be restored is told first, whatever the install holds.
+  [ -n "$restoring" ] || empty_install 'Nothing was stopped or changed.' || exit 1
   cat "$checked/env.install" > .env.install.tmp
   complete_env "$PWD/.env.install.tmp"
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
