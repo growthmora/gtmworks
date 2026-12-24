@@ -105,6 +105,14 @@ export const steps={
  'the messages a session\'s files are listed from are read':{routes:['GET /session-files'],
   does:async({on,kept})=>on().sessions.files(await kept.session),
   works:said=>said.state==='found'&&said.messages.some((/** @type {any} */ one)=>one.content==='the reply')},
+ // With a plugin that lacks either, the Library reads each Conversation and each Task by itself, as before (#4814).
+ 'which of many sessions name a file is told':{routes:['POST /sessions-with-files'],
+  does:async({on,kept})=>on().sessions.withFiles([await kept.session,'no-such-session']),works:said=>said.state==='found'&&said.sessions.size===0},
+ 'which Tasks of a board an Agent\'s file is on is told':{routes:['GET /cards-with-files'],
+  does:async({engine})=>{ const {board}=engine; const [named,plain]=await Promise.all(['Named','Plain'].map(title=>board.make({title,body:'',assignee:null,key:hex(),triage:true})));
+   await board.comment({id:named.card?.id,author:agent,body:`MEDIA:/work/${agent}/plan.pdf`}); await board.comment({id:plain.card?.id,author:agent,body:'Done.'});
+   const said=await board.withFiles(); return said.state==='found'?{state:'found',told:[named,plain].map(one=>said.cards.has(one.card?.id))}:said; },
+  works:said=>said.state==='found'&&said.told.join()==='true,false'},
  // A message the plugin cannot say this of is known by its row, as before, in no place of its own.
  'the row a message is on now is told':{routes:['GET /session-rows'],
   does:async({on,kept,read})=>{ const session=await kept.session; const row=(await on().sessions.messages(session)).messages?.at(-1)?.id; const told=await read.readRowsNow(kept.connection(agent),session,[row]);

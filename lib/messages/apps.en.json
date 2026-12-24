@@ -393,5 +393,6 @@
  "argsNote": "Anyone who talks to the agents can read these. Put keys under Keys.",
  "kept": "Kept only by the engine, never shown again.",
  "guideFirst": "First set up {0} in the work sandbox",
+ "guideKey": "Where to get the key for {0}",
  "can.app": "Reads and writes, with all its tools"
 }
