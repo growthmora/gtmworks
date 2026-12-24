@@ -215,6 +215,26 @@ test('a card\'s history gives its comments a page at a time, newest first, with 
  } finally { await admin.context.close(); }
 });
 
+test('a card\'s history gives its other activity a page at a time too, to the card\'s making',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'A long history'})).body.id as string;
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Moved all year'})).body.id as string;
+  await query(`insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,at,kind,before,after) select company_id,board_id,list_id,card_id,person_id,at+n*interval '1 second','card.renamed',jsonb_build_object('name','Name '||n),jsonb_build_object('name','Name '||n+1) from plan_board.activity,generate_series(1,205) n where card_id='${card}' and kind='card.created'`);
+  await admin.page.goto(`${frame}/c/${card}`);
+  const open=admin.page.frameLocator('iframe').getByRole('dialog');
+  await open.getByRole('button',{name:en.showDetails}).click();
+  const made=open.getByText(fill(en.historyCreated,'Ideas'),{exact:false});
+  await expect(open.locator('.history-item')).toHaveCount(200);
+  await expect(made).toHaveCount(0);
+  await open.getByRole('button',{name:en.loadOlderActivity}).click();
+  await expect(open.locator('.history-item')).toHaveCount(206);
+  await expect(made).toBeVisible();
+  await expect(open.getByRole('button',{name:en.loadOlderActivity})).toHaveCount(0);
+ } finally { await admin.context.close(); }
+});
+
 test('the database keeps each Company to its own comments, reactions and watchers (row-level security)',async()=>{
  const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
  /** One statement as the Add-on's own role, in a transaction that names a Company (or none). */

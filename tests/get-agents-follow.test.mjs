@@ -225,6 +225,21 @@ test('a nightly backup missed while the server was off is made when it is back, 
  assert.deepEqual(m.steps(),['backup'],'and the next night as ever');
 });
 
+// A server's clock that was ahead when the last one was made (a machine that had not asked the time yet) left its moment in
+// the future, and no backup was due until that day came, with nothing said.
+test('a nightly backup made while the clock was ahead does not end the nights until that day', t => {
+ const {m,tick}=nightly(t,{at:Date.UTC(2031,0,5,3)/1000});
+ ok(tick()); m.tick(86400); ok(tick());
+ assert.deepEqual(m.steps(),['backup'],'a year that has not come');
+ // The clock is put right, at noon: the first night after it is as any other.
+ m.freeze(Date.UTC(2026,11,23,12)/1000);
+ ok(tick());
+ assert.deepEqual(m.steps(),[]);
+ m.freeze(Date.UTC(2026,11,24,3,1)/1000);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup']);
+});
+
 test('the nightly backup never runs beside an update, and Update now goes first', t => {
  const {m,tick}=nightly(t);
  ok(tick());

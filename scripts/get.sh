@@ -1522,7 +1522,7 @@ ROW
     fi
     # An update that did not finish (#3411): the updater finishes it in the next quiet hour, so the line says it waits to.
     if [ "$auto" = t ] && unfinished; then
-      stopped=$(number_in .gtmworks-auto-failed)
+      stopped=$(moment_in .gtmworks-auto-failed)
       if [ -n "$stopped" ]; then automatic="on, waiting to finish the update that stopped $(minutes $(( $(date +%s) - stopped ))) ago"
       else automatic='on, waiting to finish an update that did not finish'; fi
     fi
@@ -1711,6 +1711,9 @@ follow_agents() {
 $(cat "$dir/$agents_file" 2> /dev/null || true)
 LINES
     case "$since_at$failed_at" in *[!0-9]*) since_at=$now failed_at=0;; esac
+    # Neither is later than now, unless the clock was ahead then (moment_in).
+    [ "$since_at" -le "$now" ] || since_at=$now
+    [ "$failed_at" -le "$now" ] || failed_at=0
     why= hold=0
     backup_done=$(last_full_backup)
     if [ $((now - failed_at)) -lt 3600 ]; then why=failed
@@ -1767,7 +1770,7 @@ nightly_due() {
 $(date '+%s %H %M %S' | sed 's/ 0\([0-9]\)/ \1/g')
 CLOCK
   nightly_since=$(( (hours * 3600 + mins * 60 + secs - (nightly_hour % 24) * 3600 + 86400) % 86400 ))
-  nightly_last=$(number_in "$dir/$nightly_file")
+  nightly_last=$(moment_in "$dir/$nightly_file")
   if [ -z "$nightly_last" ]; then printf '%s\n' "$now" > "$dir/$nightly_file"; return 1; fi
   [ "$nightly_last" -lt $((now - nightly_since)) ]
 }
@@ -2037,8 +2040,13 @@ fallback_hour_now() {
 }
 # A whole number of seconds from the environment (tests shorten the waits), or the default.
 seconds() { case "$1" in ''|*[!0-9]*) echo "$2";; *) echo "$1";; esac; }
-# The number a file of the updater's holds on its first line, or nothing.
-number_in() { sed -n '1s/^\([0-9][0-9]*\)$/\1/p' "$1" 2> /dev/null || true; }
+# The moment a file of the updater's holds on its first line, in seconds, or nothing. One later than now was written while
+# the server's clock was ahead, as a machine's may be before it has asked the time: it counts as none, or the nightly
+# backup, the quiet hour and the pause after a failed update would all wait for that day to come.
+moment_in() {
+  held_moment=$(sed -n '1s/^\([0-9][0-9]*\)$/\1/p' "$1" 2> /dev/null || true)
+  [ -z "$held_moment" ] || [ "$held_moment" -gt "$(date +%s)" ] || printf '%s\n' "$held_moment"
+}
 minutes() {
   if [ "$1" -lt 7200 ]; then echo "$(( $1 / 60 )) minute$( [ $(( $1 / 60 )) -eq 1 ] || echo s)"
   else echo "$(( $1 / 3600 )) hours $(( $1 % 3600 / 60 )) minute$( [ $(( $1 % 3600 / 60 )) -eq 1 ] || echo s)"; fi
@@ -2078,7 +2086,7 @@ wait_line() {
 # could not be known counts as working (#3096): only the Engines' own live answers, run after run, make the hour quiet.
 look_quiet() {
   engines_look
-  [ -z "$holding" ] && [ -n "$(number_in "$busy_file")" ] || date +%s > "$busy_file"
+  [ -z "$holding" ] && [ -n "$(moment_in "$busy_file")" ] || date +%s > "$busy_file"
 }
 auto_due() {
   now=$(date +%s)
@@ -2087,7 +2095,7 @@ auto_due() {
   fallback_hour=$(fallback_hour_now)
   look_quiet
   # For an hour after a failed automatic update nothing is asked (ADR 0058's pause after one failure).
-  failed_at=$(number_in "$failed_file")
+  failed_at=$(moment_in "$failed_file")
   if [ -n "$failed_at" ] && [ $((now - failed_at)) -lt 3600 ]; then return 1; fi
   out=0
   # An update that did not finish is due whatever the channel holds (#3411): it finishes the release it began.
@@ -2098,9 +2106,9 @@ auto_due() {
   # The pull can take minutes: a person who acted or an Agent that started meanwhile is seen before the update begins.
   look_quiet
   last_use || return 1
-  since=$(number_in "$due_file")
+  since=$(moment_in "$due_file")
   if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
-  busy_at=$(number_in "$busy_file")
+  busy_at=$(moment_in "$busy_file")
   person_quiet=yes agents_quiet=yes
   # The app writes the time of use at most once a minute, so a person may have acted up to a minute after it: each wait
   # on a person's use is a minute longer than it reads.

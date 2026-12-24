@@ -225,7 +225,7 @@ try {
  void (async()=>{
   while(watching) {
    for(const [id,open] of chatOf(conversation)?.requests.entries()??[]) {
-    if(open.turn===begun.run&&open.ask.kind==='apps') box=open.ask;
+    if(open.turn===begun.run&&open.ask.kind==='box') box=open.ask;
     if(answered.has(id)||open.turn!==begun.run||open.ask.kind!=='permission') continue;
     answered.add(id);
     asked.push(String(askedTurn({conversation,turn:begun.run,request:id})?.command??''));

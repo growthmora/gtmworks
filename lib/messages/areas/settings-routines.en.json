@@ -266,5 +266,7 @@
   "routineLookUnread": "The app didn't answer, so “Only when something is new” wasn't changed. Try again in a moment.",
   "routineLookCounts": "With a set number of runs, each look counts as one.",
   "routineLookWatchesPage": "A routine can watch a web page or run only when something is new in an app, not both. Clear the page first.",
-  "routineLookBadValue": "The app can't compare that field with this value, so nothing was changed."
+  "routineLookBadValue": "The app can't compare that field with this value, so nothing was changed.",
+  "routineEarlierRunsMore": "Show older runs",
+  "routineEarlierRunsEnd": "No older runs. These are all the runs that are kept."
 }

@@ -65,3 +65,15 @@ export const boardAsked=request=>new URL(request.url??'/','http://plan-board').s
 export const pageOf=request=>pageNamed(request.headers['x-plan-board-page']);
 /** A page's name as it gives it, or nothing. @param {unknown} page */
 export const pageNamed=page=>typeof page==='string'&&/^[0-9a-f]{32}$/.test(page)?page:undefined;
+
+/**
+ * The place in a list a cursor names, as the store writes one: a time to the microsecond, what else the list is ordered by
+ * (`more`, a pattern that ends with its own `|`) and an id; undefined when it is no cursor. @param {string|null} value @param {string} [more]
+ */
+export const cursorOf=(value,more='')=>{
+ const found=new RegExp(`^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z)\\|${more}(${uuid.source.slice(1,-1)})$`,'i').exec(value??'');
+ if(!found) return undefined;
+ const at=found[1], read=new Date(at);
+ // The store writes the time in UTC: one that does not read back as its own day is no cursor (24:00, a 30 February).
+ return Number.isNaN(read.getTime())||read.toISOString().slice(0,19)!==at.slice(0,19)?undefined:{at,id:/** @type {string} */(found.at(-1)).toLowerCase(),more:found.slice(2,-1)};
+};

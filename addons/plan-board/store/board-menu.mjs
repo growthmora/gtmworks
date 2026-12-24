@@ -38,6 +38,8 @@ export async function dropBoard(db,company,board) {
  await listDropped(db,company,files.map(one=>one.file));
 }
 
+/** The most of a board's archived cards read at once, and the most items of its archive one act takes. */
+export const archivedPage=1000;
 /** @param {StoreFrame} frame */
 export const boardMenuStore=({inCompany})=>({
 
@@ -213,23 +215,28 @@ export const boardMenuStore=({inCompany})=>({
 
   /**
    * A board's archived items (#1381), newest first: its archived Plan cards, each with its list, and its archived lists,
-   * each with how many open cards it holds; with `q`, those whose name holds it, both folded.
-   * @param {Asker} by @param {string} boardId @param {string} [q]
+   * each with how many open cards it holds; with `q`, those whose name holds it, both folded. The cards come
+   * `archivedPage` at a time: `next` is the cursor of those archived before them, when there are any, given back as `after`.
+   * @param {Asker} by @param {string} boardId @param {{q?:string,after?:{at:string,id:string}}} [asked]
    */
-  archived:(by,boardId,q='')=>inCompany(by,async db=>{
+  archived:(by,boardId,{q='',after}={})=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
    const said=folded(q.replace(/\s+/g,' ').trim());
    // A mirror (#1379) has no name of its own: it comes with the card it shows, as the person may see it.
-   const cards=await mirrored(db,by,await db.query(`select c.id,c.name,c.mirror_of as "mirrorOf",c.list_id as list,l.name as "listName",c.archived_at as "archivedAt",l.archived_at is not null as "listArchived"
+   const rows=await db.query(`select to_char(c.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "cursorAt",c.id,c.name,c.mirror_of as "mirrorOf",c.list_id as list,l.name as "listName",c.archived_at as "archivedAt",l.archived_at is not null as "listArchived"
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is not null and ($2='' or strpos(${foldedSql('c.name')},$2)>0)
-    order by c.archived_at desc,c.id limit 1000`,[access.id,said]));
+     and ($3::timestamptz is null or c.archived_at<$3 or (c.archived_at=$3 and c.id>$4))
+    order by c.archived_at desc,c.id limit $5`,[access.id,said,after?.at??null,after?.id??null,archivedPage+1]);
+   const last=rows.length>archivedPage?rows[archivedPage-1]:null, next=last?{next:`${last.cursorAt}|${last.id}`}:{};
+   const cards=await mirrored(db,by,rows.slice(0,archivedPage).map(row=>{ const card={...row}; delete card.cursorAt; return card; }));
+   if(after) return {cards,lists:[],...next};
    const lists=await db.query(`select l.id,l.name,l.archived_at as "archivedAt",(select count(*)::int from plan_board.cards c where c.list_id=l.id and c.archived_at is null) as cards
     from plan_board.lists l where l.board_id=$1 and l.archived_at is not null and ($2='' or strpos(${foldedSql('l.name')},$2)>0) order by l.archived_at desc,l.id limit 1000`,[access.id,said]);
-   return {cards,lists};
+   return {cards,lists,...next};
   },{snapshot:true}),
   /**
    * One act on items of a board's archive (#1381), by its Members and Admins: archived lists restored, archived Plan
-   * cards restored or deleted for good, one or many at once (at most 1000). An item no longer in the archive is left as
+   * cards restored or deleted for good, one or many at once (at most `archivedPage`). An item no longer in the archive is left as
    * it is; a card whose list is still archived is not restored (its list first), and is named in `waiting`. Lists are
    * restored before cards, so a card and its list restored together both come back. Each item is an activity entry.
    * @param {Asker} by @param {string} boardId @param {{act?:unknown,cards?:unknown,lists?:unknown}} body
@@ -239,7 +246,7 @@ export const boardMenuStore=({inCompany})=>({
    if(body.act!=='restore'&&body.act!=='delete') throw new Refused(400,'actInvalid');
    const ids=(/** @type {unknown} */ value)=>{
     if(value===undefined) return [];
-    if(!Array.isArray(value)||value.length>1000||!value.every(one=>typeof one==='string'&&uuid.test(one))) throw new Refused(400,'itemsInvalid');
+    if(!Array.isArray(value)||value.length>archivedPage||!value.every(one=>typeof one==='string'&&uuid.test(one))) throw new Refused(400,'itemsInvalid');
     return [...new Set(value.map(one=>/** @type {string} */(one).toLowerCase()))];
    };
    const cardIds=ids(body.cards), listIds=ids(body.lists);
