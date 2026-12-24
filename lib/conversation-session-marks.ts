@@ -5,6 +5,7 @@ import { noteSession, sessionFor } from './conversation-list';
 import { conversationForAct, readableConversation } from './conversation-access';
 import { holderAddress } from './holding.mjs';
 import { openTurnsRead } from './open-turns-read.mjs';
+import { readByIds } from './read-whole.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,hermes_session_id:string|null};
@@ -23,7 +24,7 @@ async function allowedRows(db:Database,company:string,rows:RowWithOwner[],person
 }
 async function rowsOf(db:Database,company:string,ids:string[],person:string) {
  // The owner or a Company Administrator of the Company (#3902, #3903).
- const {data,error}=await db.from('conversations').select('id,agent_id,hermes_session_id,person_id').eq('company_id',company).in('id',ids);
+ const {data,error}=await readByIds(ids,part=>db.from('conversations').select('id,agent_id,hermes_session_id,person_id').eq('company_id',company).in('id',part));
  return error?null:await allowedRows(db,company,(data||[]) as RowWithOwner[],person);
 }
 // The Conversations with a Turn a stop reaches: this process's own, and those of the process that took over from it, whose
@@ -68,7 +69,7 @@ export async function markConversations(db:Database,company:string,ids:string[],
 export async function turnsNow(db:Database,company:string,ids:string[],person:string) {
  const open=ids.filter(await stoppable(company));
  if(!open.length) return [];
- const {data}=await db.from('conversations').select('id,agent_id,agent_name,person_id').eq('company_id',company).in('id',open);
+ const {data}=await readByIds(open,part=>db.from('conversations').select('id,agent_id,agent_name,person_id').eq('company_id',company).in('id',part));
  const rows=await allowedRows(db,company,(data||[]) as (RowWithOwner&{agent_name:string|null})[],person) as {id:string,agent_id:string|null,agent_name:string|null}[]|null;
  return (rows||[]).map(row=>({kind:'run' as const,agent:row.agent_name,agent_id:row.agent_id,about:row.id,title:''}));
 }
