@@ -18,8 +18,8 @@ const fn = name => {
   if (install.slice(start + 1).match(/^[a-z_]+\(\) \{ [^\n]*\}\n/)) return install.slice(start + 1, install.indexOf('\n', start + 1) + 1);
   return install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
-const helpers = ['engine_project', 'engine_folder', 'engine_key', 'adopt_engine_key', 'drop_install_env_key', 'package_plugin', 'plugin_release_revision', 'write_engine_env',
-  'previous_release_engine', 'refuse_one_engine_update', 'refuse_previous_release_engine', 'remove_old_engine', 'first_engine_up'].map(fn).join('') + `${/^plugin_package=.*$/m.exec(install)[0]}\n`;
+const helpers = 'engine_template=scripts/engine-template.yml\n' + ['engine_project', 'engine_folder', 'engine_key', 'adopt_engine_key', 'drop_install_env_key', 'package_plugin', 'plugin_release_revision', 'template_name', 'agents_folder_of', 'engine_release_lines', 'agents_release', 'work_sandbox_ref', 'engine_files_revision', 'write_engine_env',
+  'previous_release_engine', 'refuse_one_engine_update', 'refuse_previous_release_engine', 'remove_old_engine', 'first_engine_up'].map(fn).join('') + ['plugin_package', 'agents_releases'].map(name => `${new RegExp(`^${name}=.*$`, 'm').exec(install)[0]}\n`).join('');
 
 // The stand-in. Containers are lines `<id> <name> <state>` in state/containers; the old `hermes` container is the one whose
 // name ends -hermes-1. Every call is logged on one line. `engine_start` is a stand-in too: it makes gtmworks-engine-first
@@ -50,6 +50,8 @@ function oldEngineInstall(t, initial, { folder = false } = {}) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'state'));
   mkdirSync(join(dir, '.install-lock'));
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(join(dir, 'scripts/engine-template.yml'), 'services: {}\n');
   if (folder) {
     mkdirSync(join(dir, '.engines/first'), { recursive: true });
     writeFileSync(join(dir, '.engines/first/.env'), `ENGINE_KEY=${key}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\n`);

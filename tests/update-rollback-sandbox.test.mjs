@@ -19,8 +19,8 @@ const fn = name => {
 };
 // The plugin's package folder (#3206), as the installer names it once for every function.
 const pluginPackage = `${/^plugin_package=.*$/m.exec(install)[0]}\n`;
-const helpers = pluginPackage + ['engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'exit_network', 'work_volume', 'old_work_volume', 'work_network', 'host_key_volume',
-  'engine_names', 'work_sandbox_ref', 'plugin_release_revision', 'engine_plugin_revision', 'engine_named_files_revision', 'set_engine_line', 'previous_engine_kept', 'refuse_plugin_not_one_release', 'clear_lock_folder',
+const helpers = `engine_template=scripts/engine-template.yml\n${pluginPackage}` + ['engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'exit_network', 'work_volume', 'old_work_volume', 'work_network', 'host_key_volume',
+  'engine_names', 'work_sandbox_ref', 'plugin_release_revision', 'engine_plugin_revision', 'engine_named_files_revision', 'set_engine_line', 'engine_line', 'engine_template_of', 'previous_engine_kept', 'refuse_plugin_not_one_release', 'clear_lock_folder',
   'keep_previous_engine', 'keep_previous_release', 'keep_sandbox_parts', 'previous_engine_files_back', 'previous_engine_files_kept_back', 'new_engine_files_removed', 'remove_new_sandbox_parts'].map(fn).join('');
 
 // The stand-in: `volume ls`, `network ls`, `inspect`, `rm` over two files, every call written to a log on one line, and a failing
@@ -363,7 +363,7 @@ test('a key made before a later step of its preparation failed is still named, s
   writeFileSync(join(dir, '.work-sandbox-image'), 'gtmworks-work-sandbox:local\n');
   // The key is made, then the host key cannot be written: the container prints `made` and fails.
   const docker = `docker() { case "$1" in run) echo made; return 1;; *) return 0;; esac; }\n`;
-  const result = spawnSync('sh', ['-c', `${docker}${fn('engine_folder')}${fn('work_volume')}${fn('host_key_volume')}${fn('work_sandbox_ref')}${fn('sandbox_keys')}sandbox_keys acme`], { cwd: dir, encoding: 'utf8' });
+  const result = spawnSync('sh', ['-c', `${docker}${fn('engine_folder')}${fn('work_volume')}${fn('host_key_volume')}${fn('work_sandbox_ref')}${fn('engine_line')}${fn('engine_sandbox_ref')}${fn('sandbox_keys')}sandbox_keys acme`], { cwd: dir, encoding: 'utf8' });
   assert.notEqual(result.status, 0, 'the preparation still fails');
   assert.equal(readFileSync(join(dir, '.install-lock/sandbox-keys-made'), 'utf8'), 'acme\n');
 });

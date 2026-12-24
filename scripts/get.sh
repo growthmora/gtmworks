@@ -280,6 +280,9 @@ restore_marker=
 # What a copy of the database being put back stopped for its last step (restore_database): it runs again, on the database
 # from before, however that step is cut off.
 copy_stopped=
+# Whether this automatic update moves the pages alone (#4492): the updater says so when Agents work (GTMWORKS_PAGES_ALONE),
+# and update_to when the release allows it.
+pages_alone=${GTMWORKS_PAGES_ALONE:-}
 resume_stopped() {
   [ -n "$copy_stopped" ] || return 0
   echo 'alter database postgres allow_connections true;' | admin_sql template1 > /dev/null 2>&1 || true
@@ -752,7 +755,8 @@ op_update() {
     return
   fi
   stage_command "$target"
-  if [ "$release_ref" = "$running" ]; then
+  # A Company whose Agents still wait for this release (#4492) takes it with this update, as Update now updates everything.
+  if [ "$release_ref" = "$running" ] && { [ -n "${GTMWORKS_AUTOMATIC_UPDATE:-}" ] || [ -z "$(agents_waiting)" ]; }; then
     record_target "$target"
     place_command
     say "gtmworks $target ($release_ref) already runs in $dir: nothing to update."
@@ -783,10 +787,11 @@ install_lock_held() {
 # moved past the moment of the decision. Returns 0 while still quiet.
 automatic_quiet() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
-  engines_look
+  # The pages alone touch no Agent (#4492): only a person's use holds them.
+  if [ -n "$pages_alone" ]; then holding=; else engines_look; fi
   # The 24-hour fallback decided it (the updater says so in GTMWORKS_AUTOMATIC_FALLBACK): it is held by what holds the
   # fallback, not by an Engine that answers neither way.
-  [ -z "${GTMWORKS_AUTOMATIC_FALLBACK:-}" ] || holding=$fallback_holding
+  [ -z "${GTMWORKS_AUTOMATIC_FALLBACK:-}" ] || [ -n "$pages_alone" ] || holding=$fallback_holding
   if [ -n "$holding" ]; then
     # The quiet hour counts again from now: the updater's own record of the last time it saw an Agent working.
     date +%s > .gtmworks-busy-at
@@ -881,6 +886,8 @@ moment() { date -d "@$1" '+%Y-%m-%d %H:%M %Z'; }
 # How to go back to $back, the release this update moved from. When that takes a restore, the line names the moment the
 # backup was taken: people work while a backup is made, and after it, and a restore loses what they wrote since.
 say_go_back() {
+  # The same release over itself, for the Companies whose Agents waited for it (#4492): there is none to go back from.
+  [ "$release_ref" != "$running" ] || return 0
   now=$(database_migrations) || now=
   if [ -z "$previous" ]; then
     say "The release this install ran before is not recorded, so there is no command to go back to it."
@@ -936,22 +943,26 @@ automatic_images() {
     docker pull "$one" || return 1
   done
 }
-# Whether a copy of the database is copy enough before this update (#4493, ADR 0057): an automatic update of an install on
-# the main channel whose release changes nothing of any Company's Agents, applies no cutover and changes no service around
-# the app. The release's own installer says so from what it would start, against what runs (install.sh leaves-agents). Any
-# other answer, one that cannot be read included, is a full backup, and the line it prints says why. Update now, a
-# person's own update and an install that follows tagged releases always take the full backup.
-# Written when an update that copied only the database found, right before it migrated, that it changes the Agents: until an
-# update is installed, each try takes the full backup, so two answers that differ never hold updates for good.
+# Whether this update can move the pages alone, with no more than a copy of the database before it (#4492, #4493, ADR 0057):
+# an automatic update of an install on the main channel whose release applies no cutover, changes no service around the app,
+# pins the Engine that runs and names the plugin each Engine loaded as one its pages work with. No Engine and no work sandbox
+# is touched: a Company whose Agents the release changes takes it by itself, once they have finished (follow_agents). The
+# release's own installer says so, against what runs (install.sh agents-follow). Any other answer, one that cannot be read
+# included, is a full backup and everything together, and the line it prints says why. Update now, a person's own update and
+# an install that follows tagged releases always take that path.
+# Written when an update that copied only the database found, right before it migrated, that the Agents cannot follow: until
+# an update is installed, each try takes the full backup, so two answers that differ never hold updates for good.
 copy_refused=.gtmworks-copy-refused
-database_is_enough() {
+# The published build whose installer said no: the pages do not go before the quiet hour for it again (auto_due).
+together_file=.gtmworks-needs-quiet
+agents_follow_release() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 1;; esac
   [ "$previous" = main ] || return 1
-  if [ -f "$dir/$copy_refused" ]; then say 'This update takes the full backup: the last one copied only the database, and then found that it changes the Agents.'; return 1; fi
-  # A release from before #4493 has no answer.
-  grep -q 'leaves-agents' "$stage/install.sh" || return 1
-  if why_full=$( cd "$stage" && sh ./install.sh leaves-agents "$dir" 2>&1 < /dev/null ); then return 0; fi
-  say "This update takes the full backup: $why_full"
+  if [ -f "$dir/$copy_refused" ]; then why_full='the last one copied only the database, and then found that the Agents cannot take it later.'
+  # A release from before #4492 has no answer.
+  elif ! grep -q 'agents-follow' "$stage/install.sh"; then why_full='the release does not say whether its pages can go first.'
+  elif why_full=$( cd "$stage" && sh ./install.sh agents-follow "$dir" 2>&1 < /dev/null ); then return 0; fi
+  printf '%s\n' "${release_ref##*@}" > "$dir/$together_file"
   return 1
 }
 say_copies() {
@@ -969,17 +980,23 @@ update_to() {
     say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
     exit "$waits_status"
   fi
-  archive= copy=
+  archive= copy= why_full=
   automatic_quiet || automatic_waits
-  if [ "$backup" = yes ] && database_is_enough; then
-    say 'This update leaves the Agents as they are, so only the database is copied before it.'
+  if [ "$backup" = yes ] && agents_follow_release; then
+    pages_alone=yes
+    say "This update leaves every Company's Agents running, so only the database is copied before it. Agents it changes take it later, each Company's once they have finished."
     report_stage backup
     copy_at=$(date +%s)
     copy_database || fail 'The database could not be copied, so nothing was updated: the release you run keeps serving. See the lines above for why.'
     copy=$copy_made
     say "Database copy: $copy"
     say "The copy was taken at $(moment "$copy_at"), and was read back whole."
+  elif [ -n "$pages_alone" ]; then
+    # Decided while an Agent works, for the pages alone, and this release needs everything together.
+    waiting="an Agent is working, and this release cannot go in without the Agents: ${why_full%.}"
+    automatic_waits
   elif [ "$backup" = yes ]; then
+    [ -z "$why_full" ] || say "This update takes the full backup: $why_full"
     if kept_backup && dump_database; then
       say 'Using the backup an earlier try took before it waited: it is less than 2 hours old, and the install still has the release, the data and the migrations it was taken on.'
     else
@@ -1023,9 +1040,9 @@ update_to() {
   save_pending "$pin" "$stage"
   place_release "$stage"
   report_stage install
-  # With only the database copied, the installer asks again, before its first migration, that it changes nothing of the
-  # Agents (#4493): one that would stops there with waits_status, and the next try takes the full backup.
-  if GTMWORKS_DATABASE_COPY=$copy run_installer update; then :; else
+  # With only the database copied, the installer asks again, before its first migration, that the Agents can follow (#4492,
+  # #4493): one that finds otherwise stops there with waits_status, and the next try takes the full backup.
+  if GTMWORKS_DATABASE_COPY=$copy GTMWORKS_AGENTS_FOLLOW=$pages_alone run_installer update; then :; else
     status=$?
     # 75: this update's installer could not take its lock and ran nothing, but the step that held it may have run on the
     # files this update placed, migrations included (#1596). The update waits for that lock itself, and under it judges
@@ -1050,7 +1067,8 @@ update_to() {
       [ "$status" -ne 75 ] || exec 6>&-
       returned=0
       # Putting the previous release back is no stage of this update's progress (#3098): its installer reports none.
-      GTMWORKS_UPDATE_PROGRESS= run_installer update > "$stage/return.log" 2>&1 || returned=$?
+      # The pages alone went, so they alone go back.
+      GTMWORKS_UPDATE_PROGRESS= GTMWORKS_AGENTS_FOLLOW=$pages_alone run_installer update > "$stage/return.log" 2>&1 || returned=$?
       if [ "$returned" -eq 0 ]; then
         say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
         # A held install lock is a wait too: the updater asks this update again on its next run.
@@ -1078,7 +1096,7 @@ update_to() {
     exit "$status"
   fi
   record_target "$target"
-  rm -f "$copy_refused"
+  rm -f "$copy_refused" "$together_file"
   place_command
   say "gtmworks $target is running: $release_ref"
   say_copies
@@ -1274,7 +1292,11 @@ restore_database() {
   rm -f "$waiting_record"
   [ -z "$version" ] || place_release "$stage"
   # What the copy lacks of the release's migrations is applied, and everything stopped above starts again.
-  run_installer update || fail "The copy is in place, but gtmworks did not start on it: run gtmworks install. The database from before stays in the database service as $replaced_database until the next restore of a copy."
+  # The Agents are left as they run (#4492): the same release changes nothing of theirs, and the updater says so itself when
+  # it puts back an update that touched none (put_back).
+  agents_stay=${GTMWORKS_AGENTS_FOLLOW:-}
+  [ -n "$version" ] || ! agents_on_their_own || agents_stay=yes
+  GTMWORKS_AGENTS_FOLLOW=$agents_stay run_installer update || fail "The copy is in place, but gtmworks did not start on it: run gtmworks install. The database from before stays in the database service as $replaced_database until the next restore of a copy."
   printf 'drop database if exists %s with (force);\n' "$replaced_database" | admin_sql template1 > /dev/null \
     || say "The database from before could not be removed: it stays in the database service as $replaced_database until the next restore of a copy." >&2
   incomplete=
@@ -1474,6 +1496,10 @@ ROW
       [ -z "$reason" ] || say "Why it waits: $reason"
     fi
   fi
+  # The Companies whose Agents wait for the version that runs (#4492), as the updater last looked.
+  if [ -s "$agents_file" ]; then
+    while read -r engine _ _ _ why; do say "The Agents of gtmworks-engine-$engine still run the version before: $(agents_why "$why")."; done < "$agents_file"
+  fi
   say "Updater: $(updater_kind | grep . || echo 'not installed (run gtmworks install)')"
   services=$(compose config --services) || fail 'Could not read the install compose file.'
   total=0 unhealthy=
@@ -1520,12 +1546,13 @@ updates() {
   # A result names the attempt of the run that writes it (#3168): an automatic update's result can never land on an
   # install owner's request another run recorded meanwhile. A database from before #3098 has no attempt, and its
   # statements stay as they were.
-  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit= v_attempt= v_generation= v_good=
+  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit= v_attempt= v_generation= v_good= v_agents=
   if [ "$1" = stage ]; then v_stage=${2:-} v_done=${3:-} v_total=${4:-} v_unit=${5:-}
   elif [ "$1" = updated ] || [ "$1" = current ]; then v_version=${2:-} v_attempt=${3:-}
   elif [ "$1" = failed ]; then v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-} v_attempt=${6:-}
   elif [ "$1" = generation ]; then v_generation=${2:-}
   elif [ "$1" = backup-failed ]; then v_good=${2:-}
+  elif [ "$1" = agents-waiting ]; then v_agents=${2:-}
   else v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-}; fi
   claimed=; [ -z "$v_attempt" ] || claimed=" where attempt=:'attempt'"
   case "$1" in
@@ -1567,6 +1594,9 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
     # How the last nightly backup ended (#4493), for the install owner's updates window: when it failed, with when the last
     # good full backup was taken; nothing once a full backup is made. A database from before the columns takes no write.
     backup-failed) sql="update public.install_updates set backup_failed_at=now(), backup_good_at=nullif(:'good','')::timestamptz;";;
+    # Which Companies' Agents wait for the version the pages run, and why (#4492), for the same window. A database from
+    # before the column takes no write.
+    agents-waiting) sql="update public.install_updates set agents_waiting=nullif(:'agents','[]')::jsonb;";;
     backup-good) sql="update public.install_updates set backup_failed_at=null, backup_good_at=null;";;
     *) echo "gtmworks knows no updater step $1." >&2; return 2;;
   esac
@@ -1575,7 +1605,116 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
   # one its stage, recovery and reason; a generation its number.
   printf '%s\n' "$sql" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "step=$1" -v "version=$v_version" \
     -v "stage=$v_stage" -v "recovery=$v_recovery" -v "reason=$v_reason" -v "done=$v_done" -v "total=$v_total" -v "unit=$v_unit" \
-    -v "attempt=$v_attempt" -v "generation=$v_generation" -v "good=$v_good"
+    -v "attempt=$v_attempt" -v "generation=$v_generation" -v "good=$v_good" -v "agents=$v_agents"
+}
+# One Company's Agents at a time (#4492, ADR 0058). An automatic update on the main channel moves the pages and leaves every
+# Engine and work sandbox running. Each Company whose Agents the release changes then takes it by itself, at the first run of
+# this updater that finds them idle; a Company that is busy keeps what it runs and holds nobody else.
+#
+# Which Companies wait is read from the install: an Engine's own file does not have the lines of the release the install
+# runs whole (.engines/.release, scripts/install.sh agents_release). Whether its Agents work is asked of the Engine each
+# time. This file holds only the update's own times, a line per Company that waits: the Engine's folder, since when, when
+# it last failed (0: never), the last night new work was held back for it, and why it waits. It is empty when none does.
+agents_file=.gtmworks-agents-waiting
+agents_release_file=.engines/.release
+# A full backup this recent is the way back for the Agents' own files, which nothing copies before one Company's update.
+agents_backup_age=93600
+# Whether every Engine runs from files of its own, so that a release can be put in place under them.
+agents_on_their_own() {
+  own_engines=no
+  for file in "$dir"/.engines/*/.env; do
+    [ -f "$file" ] || continue
+    grep -q '^ENGINE_TEMPLATE=.' "$file" || return 1
+    own_engines=yes
+  done
+  [ "$own_engines" = yes ]
+}
+# The folder of each Engine that waits, one per line.
+agents_waiting() {
+  [ -s "$dir/$agents_release_file" ] || return 0
+  for file in "$dir"/.engines/*/.env; do
+    [ -f "$file" ] || continue
+    [ "$(grep -Fxf "$dir/$agents_release_file" "$file" | sort -u | wc -l)" -ne "$(sort -u "$dir/$agents_release_file" | wc -l)" ] || continue
+    file=${file%/.env}
+    printf '%s\n' "${file##*/}"
+  done
+}
+# When the newest full backup was finished, in seconds, or nothing.
+last_full_backup() {
+  newest=$(backup_archives "$dir/backups" | head -n 1)
+  [ -z "$newest" ] || stat -c %Y "$dir/backups/$newest" 2> /dev/null || true
+}
+# Why a Company waits, as gtmworks status says it.
+agents_why() {
+  case "$1" in
+    working) echo 'an Agent is working';;
+    backup) echo 'there is no full backup from the last 26 hours';;
+    failed) echo 'they did not start on the new version and are tried again within the hour';;
+    *) echo 'whether an Agent works could not be read';;
+  esac
+}
+# One look at each Company that waits. Returns 0 when it updated or tried one, as what the updater read is old then.
+follow_agents() {
+  waiting_agents=$(agents_waiting)
+  if [ -z "$waiting_agents" ]; then
+    # The last one took the release, by itself or with Update now.
+    if [ -s "$dir/$agents_file" ] && updates agents-waiting '[]' > /dev/null 2>&1; then : > "$dir/$agents_file"; fi
+    return 1
+  fi
+  agents_log=$dir/.gtmworks-agents.log
+  tried_agents= agents_rows= agents_lines=
+  for engine in $waiting_agents; do
+    now=$(date +%s)
+    since_at=$now failed_at=0 held_on=none
+    while read -r one_engine one_since one_failed one_held _; do
+      [ "$one_engine" != "$engine" ] || { since_at=$one_since failed_at=$one_failed held_on=$one_held; }
+    done <<LINES
+$(cat "$dir/$agents_file" 2> /dev/null || true)
+LINES
+    case "$since_at$failed_at" in *[!0-9]*) since_at=$now failed_at=0;; esac
+    why= hold=0
+    backup_done=$(last_full_backup)
+    if [ $((now - failed_at)) -lt 3600 ]; then why=failed
+    elif [ -z "$backup_done" ] || [ $((now - backup_done)) -gt "$agents_backup_age" ]; then why=backup
+    else
+      engines_look "$engine"
+      if [ -n "$busy" ]; then why=working; elif [ -n "$unverified" ]; then why=unread; fi
+      # One that has waited 24 hours is tried at the hour the quiet hour's fallback runs at, once a night: new work is held
+      # back for up to five minutes while the running work finishes, as a look a minute can always meet some. Work that
+      # goes on longer holds it as before.
+      if [ "$why" = working ] && [ $((now - since_at)) -ge "$(seconds "${GTMWORKS_UPDATE_FALLBACK_WAIT:-}" 86400)" ] \
+        && [ "$(date +%H)" = "$(fallback_hour_now)" ] && [ "$held_on" != "$(date +%Y%m%d)" ]; then
+        why= hold=300 held_on=$(date +%Y%m%d)
+      fi
+    fi
+    if [ -z "$why" ]; then
+      # Written as failed until its end is known, so one that a restart of the server cuts off pauses too.
+      tried_before=$(cat "$dir/$agents_file" 2> /dev/null || true)
+      { printf '%s\n' "$tried_before" | grep -v "^$engine " | grep . || true; echo "$engine $since_at $now $held_on failed"; } > "$dir/$agents_file"
+      status=0
+      ( umask 077; run_installer agents "$engine" "$hold" > "$agents_log" 2>&1 ) || status=$?
+      # Another install step holds the lock: nothing was tried.
+      if [ "$status" -eq 75 ]; then printf '%s\n' "$tried_before" > "$dir/$agents_file"; return 1; fi
+      tried_agents=yes
+      if [ "$status" -eq 0 ]; then say "The Agents of gtmworks-engine-$engine run the new version."; continue; fi
+      # What the installer's last asking found (install.sh agents_hold), or a start that failed.
+      case "$status" in
+        "$waits_status") why=working;;
+        77) why=unread;;
+        *) why=failed failed_at=$(date +%s)
+          say "The Agents of gtmworks-engine-$engine did not start on the new version: see $agents_log." >&2;;
+      esac
+    fi
+    agents_lines="$agents_lines$engine $since_at $failed_at $held_on $why
+"
+    agents_rows="$agents_rows${agents_rows:+,}{\"engine\":\"gtmworks-engine-$engine\",\"why\":\"$why\"}"
+  done
+  # With none left the file stays as it was for the next run, which clears what the updates window shows.
+  if [ -n "$agents_lines" ]; then
+    printf '%s' "$agents_lines" > "$dir/$agents_file"
+    updates agents-waiting "[$agents_rows]" > /dev/null 2>&1 || true
+  elif updates agents-waiting '[]' > /dev/null 2>&1; then : > "$dir/$agents_file"; fi
+  [ -n "$tried_agents" ]
 }
 # The nightly backup (#4493, ADR 0057): a full backup once a night, whether or not anything was updated, by this updater's
 # own run, so nothing more is installed on the host. It is due from 03:00 server time until it was made: one missed while
@@ -1613,6 +1752,8 @@ nightly_backup() {
   if [ "$nightly_status" -eq 0 ]; then
     # Written every night, not only after one that failed: a database put back may still hold an older failure.
     updates backup-good > /dev/null 2>&1 || true
+    # So may the Companies whose Agents waited then (#4492).
+    [ -n "$(agents_waiting)" ] || updates agents-waiting '[]' > /dev/null 2>&1 || true
     say "The nightly backup is made; its output is in $nightly_log."
     return 0
   fi
@@ -1736,9 +1877,10 @@ addon_requests() {
 # identify, then the active-work verb with no profile, so every profile and Company the gateway serves is counted with
 # its delegations (gateway/run_active_work_verb.py), then identify again, so an answer from a gateway that changed
 # meanwhile is known. Nothing leaves the Engine but its home, the gateway's identity and the work's kinds and counts:
-# never its goals or sessions. Each step has its own deadline, and so has the whole. An Engine whose container does not
+# never its goals or sessions. Its private Conversations run in its other process, whose management listener is asked for its
+# own idle proof beside it (#4492). Each step has its own deadline, and so has the whole. An Engine whose container does not
 # run prints stopped; one that does not answer prints nothing, which is no proof of idle (scripts/engines-busy.mjs).
-engine_live_probe='import json, os, re, sys
+engine_live_probe='import json, os, re, sys, urllib.request
 sys.path.insert(0, "/opt/hermes")
 from pathlib import Path
 from gateway.control_socket import query_gateway_control
@@ -1760,7 +1902,19 @@ if isinstance(work, dict):
             kind = kind if isinstance(kind, str) and re.fullmatch("[a-z_]{1,32}", kind) else "other"
             kinds[kind] = kinds.get(kind, 0) + 1
     summary = {"pid": work.get("pid"), "active_agents": work.get("active_agents"), "kinds": kinds}
-print(json.dumps({"home": str(home), "before": before, "work": summary, "after": after}))'
+def conversations():
+    try:
+        from importlib.util import module_from_spec, spec_from_file_location
+        spec = spec_from_file_location("listener", "/etc/hermes/listener-address.py")
+        listener = module_from_spec(spec)
+        spec.loader.exec_module(listener)
+        request = urllib.request.Request("http://%s:9119/api/health/idle" % listener.install_network_address(),
+                                         headers={"Authorization": "Bearer " + os.environ["HERMES_DASHBOARD_SESSION_TOKEN"]})
+        with urllib.request.urlopen(request, timeout=8) as answer:
+            return {"idle": json.loads(answer.read()).get("idle")}
+    except (Exception, SystemExit):
+        return None
+print(json.dumps({"home": str(home), "before": before, "work": summary, "after": after, "management": conversations()}))'
 bounded() { if command -v timeout > /dev/null 2>&1; then timeout 30 "$@"; else "$@"; fi; }
 # Only a container Docker names exited, created or dead is stopped; one Docker could not be asked about, or that is
 # restarting, may run again at any moment, so its answer, like a running one's that did not come, is nothing.
@@ -1775,15 +1929,16 @@ engine_live() {
 # reaches every Engine's own network, from each Engine's live answer and its own GET /health/detailed with its key.
 # Prints the Engines with work running on one line, then those whose work could not be known after "Unverified: ", then
 # the signals that disagree after "Note: " (scripts/engines-busy.mjs). An Engine that is stopped holds nothing: an
-# update cannot cut work on an Engine that is down.
+# update cannot cut work on an Engine that is down. With an Engine's folder named, that one is asked alone (#4492).
 engines_busy() {
+  asked_engine=${1:-*} # shellcheck disable=SC2086 # the pattern is the loop's own
   # Every Engine is asked at once, each in its own process, so a check that waits out its deadline does not hold the
   # others; each answer waits under its Engine's own name in a folder of the updater's own, which holds no key: the
   # keys stay in this process and reach the app through its pipe alone. An Engine with no answer there (its folder came
   # after the first look) is asked no more and reads as not answering. Without that folder each Engine is asked in turn.
   answers=$( umask 077; mktemp -d "${TMPDIR:-/tmp}/gtmworks-engines.XXXXXX" 2> /dev/null ) || answers=
   if [ -n "$answers" ]; then
-    for file in "$dir"/.engines/*/.env; do
+    for file in "$dir"/.engines/$asked_engine/.env; do
       [ -f "$file" ] || continue
       name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
       case "$name" in ''|*/*|.*) continue;; esac
@@ -1791,7 +1946,7 @@ engines_busy() {
     done
     wait
   fi
-  asked=$(for file in "$dir"/.engines/*/.env; do
+  asked=$(for file in "$dir"/.engines/$asked_engine/.env; do
       [ -f "$file" ] || continue
       name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
       key=$(sed -n 's/^ENGINE_KEY=//p' "$file")
@@ -1810,9 +1965,10 @@ engines_busy() {
   fi
 }
 # What engines_busy found, as the updater reads it: $busy names the Engines with work running, $unverified those that
-# could not be known, and $engines_note the signals that disagree; $holding is set when either of the first two is.
+# could not be known, and $engines_note the signals that disagree; $holding is set when either of the first two is. $1
+# names one Engine's folder, or none for them all.
 engines_look() {
-  looked=$(engines_busy)
+  looked=$(engines_busy "${1:-}")
   busy=$(printf '%s\n' "$looked" | grep -v '^Unverified: ' | grep -v '^Note: ' | head -n 1 || true)
   unverified=$(printf '%s\n' "$looked" | sed -n 's/^Unverified: //p' | head -n 1)
   engines_note=$(printf '%s\n' "$looked" | sed -n 's/^Note: //p' | head -n 1)
@@ -1822,6 +1978,11 @@ engines_look() {
   # never the fallback, so no Engine can hold the install's updates for good (ADR 0058).
   fallback_holding=$busy
   case "$unverified" in *'its saved count says '*) fallback_holding=$busy$unverified;; esac
+}
+# The hour of the 24-hour fallback in two digits, as `date +%H` writes it (08), read in base ten and not as an octal number.
+fallback_hour_now() {
+  fb_hour=$(seconds "${GTMWORKS_UPDATE_FALLBACK_HOUR:-}" 4 | sed 's/^0*\([0-9]\)/\1/')
+  printf '%02d' "$((fb_hour % 24))"
 }
 # A whole number of seconds from the environment (tests shorten the waits), or the default.
 seconds() { case "$1" in ''|*[!0-9]*) echo "$2";; *) echo "$1";; esac; }
@@ -1872,9 +2033,7 @@ auto_due() {
   now=$(date +%s)
   quiet_wait=$(seconds "${GTMWORKS_UPDATE_QUIET_WAIT:-}" 3600)
   fallback_wait=$(seconds "${GTMWORKS_UPDATE_FALLBACK_WAIT:-}" 86400)
-  # An hour written as `date +%H` writes it (08) is read in base ten, not as an octal number.
-  fallback_hour=$(seconds "${GTMWORKS_UPDATE_FALLBACK_HOUR:-}" 4 | sed 's/^0*\([0-9]\)/\1/')
-  fallback_hour=$(printf '%02d' "$((fallback_hour % 24))")
+  fallback_hour=$(fallback_hour_now)
   look_quiet
   # For an hour after a failed automatic update nothing is asked (ADR 0058's pause after one failure).
   failed_at=$(number_in "$failed_file")
@@ -1897,17 +2056,24 @@ auto_due() {
   [ -z "$used" ] || [ "$used" -ge $((quiet_wait + 60)) ] || person_quiet=
   [ $((now - busy_at)) -ge "$quiet_wait" ] || agents_quiet=
   [ -z "$person_quiet" ] || [ -z "$agents_quiet" ] || return 0
+  # Agents that work, or worked within the hour, hold only what touches them (#4492): the pages go first when the release
+  # allows it, which update_to asks its installer. One that said no is not asked again before the quiet hour.
+  pages_first=
+  if [ -z "$repair" ] && [ "$(recorded)" = main ] && agents_on_their_own && [ "$probed" != "$(cat "$dir/$together_file" 2> /dev/null || true)" ]; then pages_first=yes; fi
+  if [ -n "$person_quiet" ] && [ -n "$pages_first" ]; then pages_alone=yes; return 0; fi
   overdue=
   if [ $((now - since)) -ge "$fallback_wait" ]; then
-    if [ "$(date +%H)" = "$fallback_hour" ] && [ -z "$fallback_holding" ] && { [ -z "$used" ] || [ "$used" -ge 360 ]; }; then
+    if [ "$(date +%H)" = "$fallback_hour" ] && { [ -z "$fallback_holding" ] || [ -n "$pages_first" ]; } && { [ -z "$used" ] || [ "$used" -ge 360 ]; }; then
       fallback=yes
+      [ -z "$fallback_holding" ] || pages_alone=yes
       return 0
     fi
     overdue=" It has waited $(minutes $((now - since))), so it runs at $fallback_hour:00 once no Agent is working."
   fi
   # Why, in the words of what holds it (#3096): a person's use, work an Engine reports live, an Engine whose work could
   # not be known, or the rest of the hour the Engines must still be seen idle; and any signals that disagree.
-  if [ -n "$busy" ]; then why_waiting="an Agent is working ($busy)"
+  if [ -n "$pages_first" ]; then why_waiting="someone used gtmworks $(minutes "$used") ago"
+  elif [ -n "$busy" ]; then why_waiting="an Agent is working ($busy)"
   elif [ -n "$unverified" ]; then why_waiting="an Engine's work could not be checked ($unverified)"
   elif [ -z "$person_quiet" ]; then why_waiting="someone used gtmworks $(minutes "$used") ago"
   else why_waiting="the Engines have been idle for $(minutes $((now - busy_at))), $(minutes $((quiet_wait - (now - busy_at)))) to go"; fi
@@ -2533,7 +2699,10 @@ put_back() {
     fi
   fi
   data_before=$(data_created) || data_before=
-  if sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
+  # An update that copied only the database touched no Company's Agents, so none is touched on the way back (#4492).
+  agents_stay=
+  ! is_database_copy "$archive" || agents_stay=yes
+  if GTMWORKS_AGENTS_FOLLOW=$agents_stay sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
     if [ -z "$written" ]; then say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update."
     else tell "The new version did not come up healthy: gtmworks $back is back, with the data of the backup taken at $taken. What people and Agents wrote since then is not in it: it is saved in $written, the database as it was right before the update in database.dump and the files in files.tgz. What went into the database while the update ran is in neither. Remove that folder once nobody needs it."; fi
     return 0
@@ -2622,6 +2791,13 @@ ROW
   # read above is as old as the backup was long, so an update is looked at on the next run.
   # An update that did not finish is finished first: no backup runs with its files, and the backup stays due.
   if [ "$state" != requested ] && ! unfinished && nightly_due && nightly_backup; then return 0; fi
+  # The Companies whose Agents wait for the release that runs (#4492) are looked at before a newer one, under the update
+  # lock. Update now brings everything together, so it does not wait for them.
+  if [ "$state" != requested ] && ! unfinished; then
+    followed=0
+    ( flock -n 9 || exit 1; ( check_project_owner ) > /dev/null 2>&1 || exit 1; follow_agents ) 9>> "$update_lock" || followed=$?
+    [ "$followed" -ne 0 ] || return 0
+  fi
   if [ "$state" = requested ]; then why=request
   elif [ "$auto" = t ]; then why=auto
   else rm -f "$due_file" "$busy_file"; return 0; fi
@@ -2636,6 +2812,7 @@ ROW
   log=$dir/.gtmworks-updater.log
   fallback=
   probed=
+  pages_alone=
   # Update now is a person's own choice and never waits (#2119, #2889).
   if [ "$why" = auto ] && ! auto_due; then return 0; fi
   # #3504: while a verified pair handoff is active or a rolled-back candidate still serves retained clients, a later
@@ -2680,7 +2857,9 @@ ROW
   if [ "$why" = request ]; then updates updating > /dev/null; else updates checked > /dev/null; fi
   # The update's output can hold the one-time setup link while first run is open: the log is the install user's alone.
   ( umask 077; : > "$log" )
-  [ -z "$fallback" ] || printf 'The automatic update runs at %s:00: it waited %s without a quiet hour, and no Agent is working.\n' "$fallback_hour" "$(minutes $((now - since)))" >> "$log"
+  fallback_agents='no Agent is working'
+  [ -z "$pages_alone" ] || fallback_agents='the Agents that work are left running'
+  [ -z "$fallback" ] || printf 'The automatic update runs at %s:00: it waited %s without a quiet hour, and %s.\n' "$fallback_hour" "$(minutes $((now - since)))" "$fallback_agents" >> "$log"
   if [ -n "$repair" ]; then say "The updater runs gtmworks install ($why) to finish the update that did not finish, from gtmworks ${back:-(unrecorded)}; its output is in $log."
   else say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."; fi
   status=0
@@ -2699,7 +2878,7 @@ ROW
     export GTMWORKS_ELIGIBILITY_PROOF="$eligibility_proof" GTMWORKS_ELIGIBLE_TARGET="$eligibility_target_ref" \
       GTMWORKS_ELIGIBLE_TAG_DIGEST="$eligibility_target_digest" GTMWORKS_ELIGIBLE_TAG_CHECKED="$eligibility_tag_checked"
   fi
-  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback GTMWORKS_FINISH=$repair sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
+  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback GTMWORKS_PAGES_ALONE=$pages_alone GTMWORKS_FINISH=$repair sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
   # The database it saved beside a kept backup is for putting that backup back, below.
   unfinished || forget_update_dump
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
@@ -2801,7 +2980,7 @@ op_switch() {
   case "$step" in
     button-on) say 'Update now is on: Administrators see the button when a newer gtmworks is out, and the updater installs it when one of them asks.';;
     button-off) say 'Update now is off: Administrators see no button, and the updater ignores any request. Update with: gtmworks update';;
-    auto-on) say "Automatic updates are on: the updater installs each newer gtmworks of this install's channel by itself, backing up first, once an hour has passed with no one using gtmworks and no Agent working; while it stays quiet, each newer version goes in the minute it is out. An update that finds no quiet hour for 24 hours runs at 04:00, once no Agent is working.";;
+    auto-on) say "Automatic updates are on: the updater installs each newer gtmworks of this install's channel by itself, backing up first, once an hour has passed with no one using gtmworks and no Agent working; while it stays quiet, each newer version goes in the minute it is out. An update that finds no quiet hour for 24 hours runs at 04:00, once no Agent is working. On the main channel a working Agent holds only its own Company's Agents, which take the version by themselves once they have finished.";;
     auto-off) say 'Automatic updates are off: a newer gtmworks waits for an Administrator to click Update now, or for gtmworks update.';;
   esac
   [ -n "$(updater_kind)" ] || say 'The updater is not installed on this machine yet: run gtmworks install.'

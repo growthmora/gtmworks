@@ -209,12 +209,12 @@ case "$*" in
  *install-env.mjs\\ generate*) printf 'GENERATED=1\\n';;
  *'count(*) from public.companies'*) echo 1;;
  # A backup is checked as a restore checks it (#3079): the archive these runs write holds what an install from before
- # its Engines had, which the check accepts; tests/install.test.mjs proves the copy and its check.
+ # its Engines had, which the check accepts; tests/install-backup.test.mjs proves the copy and its check.
 ${archiveReadArm({entries:"printf '%s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/"})}
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  # The migrations a database applied, read before an update that drops tables backs up (#1295): none recorded, so these
- # cases take no backup; tests/install.test.mjs proves the backup itself.
+ # cases take no backup; tests/install-backup.test.mjs proves the backup itself.
  *"to_regclass('gtmworks_install.schema_migrations')"*) echo f;;
  # The Add-ons the install has (#1367): none, so none starts again.
  *' -v addon='*) cat > /dev/null;;
