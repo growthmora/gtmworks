@@ -13,6 +13,7 @@
   "usageActualNote": "Actual cost: {0}",
   "usageEngineEstimate": "The Engine’s estimate, from known model prices",
   "usagePerDay": "Per day",
+  "usageDaysUtc": "Days start at midnight UTC.",
   "usageDay": "Day",
   "usageModelSum": "Includes auxiliary work the total leaves out.",
   "usageTokens": "Tokens",
@@ -37,10 +38,10 @@
   "usageToolNone": "No tool was used in this period.",
   "usageBusiestHours": "Busiest hours",
   "usageBusiestHoursLabel": "Runs by hour of the day",
-  "usageHourRuns": "{0}:00 · {1} runs",
+  "usageHourRuns": "{0} · {1} runs",
   "usageInsightStreak": "{0} days without a failed run",
   "usageInsightNoFailedRun": "No failed run recorded",
   "usageHourTicks": "00 06 12 18 23",
   "usageKindsUnsupported": "The Engine doesn’t split tokens by kind.",
-  "usageHourSpan": "{0}:00–{1}:00"
+  "usageHourSpan": "{0}–{1}"
 }
