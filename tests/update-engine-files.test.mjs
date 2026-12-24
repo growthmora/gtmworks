@@ -71,7 +71,7 @@ function installFolder(t, mode, { before = 'engines', previousFiles = previous }
   const bring = join(directory, 'bring-next.sh');
   writeFileSync(bring, Object.entries(next).map(([name, text]) => `printf '%s' '${text}' > scripts/${name}\n`).join(''));
   // A folder Docker made at a bind source this release's Engine mounts: a stand-in for the restart the update cannot see.
-  writeFileSync(bring, readFileSync(bring, 'utf8') + 'if [ -n "${BRING_FOLDER:-}" ]; then mkdir -p scripts/engine-ssh-sync-files.sh; fi\n');
+  writeFileSync(bring, readFileSync(bring, 'utf8') + 'if [ -n "${BRING_FOLDER:-}" ]; then mkdir -p scripts/engine-codex-accounts.sh; fi\n');
   const installer = readFileSync('scripts/install.sh', 'utf8');
   let command;
   if (mode === 'release') {

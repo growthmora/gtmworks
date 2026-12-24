@@ -42,13 +42,12 @@ no_mailbox
 [[ -f .work-sandbox-image ]] || fail 'the install names the work sandbox image it got'
 node scripts/check-work-sandbox.mjs --image "$(cat .work-sandbox-image)" | tee work-sandbox.log || fail 'the work sandbox image'
 grep -qx 'work sandbox: ok' work-sandbox.log || fail 'the work sandbox image prints "work sandbox: ok"'
-# The pinned Engine's file-sync switch (#393): its cont-init hook patches the Engine's own copy to take
-# terminal.ssh_sync_files, and fails when the pinned text is not there. In a throwaway container of the pinned image with
-# the managed configuration, the hook runs twice (as a restarted Engine runs it) and the ssh environment a profile's
-# terminal builds gets sync_files off, even when the profile's own config asks for it on.
+# The pinned Engine's file-sync switch (#393, `terminal.ssh_sync_files`): in a throwaway container of the pinned image with
+# the managed configuration, the ssh environment a profile's terminal builds gets sync_files off, even when the profile's
+# own config asks for it on.
 engine_image=$(sed -n 's/^ *image: //p' scripts/engine-template.yml | head -n 1)
-docker run --rm -v "$PWD/scripts/engine-ssh-sync-files.sh:/hook:ro" -v "$PWD/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro" \
-  --entrypoint /bin/sh "$engine_image" -ec '/hook; /hook; cd /opt/hermes; exec python - <<"PY"
+docker run --rm -v "$PWD/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro" \
+  --entrypoint /bin/sh "$engine_image" -ec 'cd /opt/hermes; exec python - <<"PY"
 import pathlib, tempfile
 from unittest.mock import MagicMock
 home = pathlib.Path(tempfile.mkdtemp())

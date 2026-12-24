@@ -83,7 +83,9 @@ export function withoutRoute(folder,route) {
  * folder of the build before, whose Engine it is @param {string} plugin @param {string[]} apps the folders of the apps
  * @param {string} work @returns {Promise<Walked[]>} */
 async function onEngine(name,base,plugin,apps,work) {
- const mounts=[['scripts/engine-managed.yml','/etc/hermes/config.yaml'],['scripts/engine-managed.env','/etc/hermes/.env'],['scripts/engine-ssh-sync-files.sh','/etc/cont-init.d/06-engine-ssh-sync-files']]
+ const mounts=[['scripts/engine-managed.yml','/etc/hermes/config.yaml'],['scripts/engine-managed.env','/etc/hermes/.env'],
+  // A build from before Hermes v1.1.0 brings its own file-sync hook.
+  ...existsSync(join(base,'scripts/engine-ssh-sync-files.sh'))?[['scripts/engine-ssh-sync-files.sh','/etc/cont-init.d/06-engine-ssh-sync-files']]:[]]
   .map(([file,at])=>`${join(base,file)}:${at}:ro`);
  const outs=apps.map((_,at)=>join(work,`${name}-${at}.json`));
  // The walk of the build before is its own, but for a build from before there was one.

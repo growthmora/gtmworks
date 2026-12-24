@@ -150,14 +150,10 @@ test('an Engine publishes no host port, joins its install network and its work n
   plugins:{disabled:[],isolation:'host',entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
- // cont-init hook that adds that key to the pinned Engine runs before anything starts and fails the start if the pinned
- // text moved. The Engine's launch home (/opt/data) names no shared Skills folder, so nothing of a profile's Skills is
+ // install job proves on the pinned image that the ssh sandbox is built with sync off. The Engine's launch home (/opt/data) names no shared Skills folder, so nothing of a profile's Skills is
  // reachable from there either.
  assert.equal(managed.terminal.ssh_sync_files,false,'the ssh backend copies nothing in and nothing back');
- assert.ok(engine.volumes.includes('./engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro'),'the file-sync switch patch runs at start');
- // The install job runs the hook against the pinned image and proves the ssh sandbox is built with sync off.
- assert.ok(statSync('scripts/engine-ssh-sync-files.sh').mode&0o111,'the hook is executable as s6 runs it');
- // A ChatGPT sign-in adds its account beside the Company's others (#618): the same kind of hook, after the file-sync one;
+ // A ChatGPT sign-in adds its account beside the Company's others (#618): a hook before s6 starts any service;
  // the install job runs it against the pinned image and proves two accounts stay apart.
  assert.ok(engine.volumes.includes('./engine-codex-accounts.sh:/etc/cont-init.d/07-engine-codex-accounts:ro'),'the ChatGPT accounts patch runs at start');
  assert.ok(statSync('scripts/engine-codex-accounts.sh').mode&0o111,'the accounts hook is executable as s6 runs it');

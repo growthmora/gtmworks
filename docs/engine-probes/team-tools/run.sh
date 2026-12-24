@@ -31,7 +31,6 @@ sed -e 's/kanban, delegation, gtmworks\]/kanban, delegation, gtmworks, connectio
 chmod 644 "$MANAGED"
 export STACK_MOUNTS="$MANAGED:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
 $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
 $HERE/plugin:/opt/hermes/plugins/gtmprobe:ro
 $HERE:/opt/probe:ro"

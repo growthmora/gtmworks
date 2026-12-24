@@ -25,7 +25,6 @@ sed -e 's/kanban, delegation, connections, gtmworks\]/kanban, delegation, connec
 chmod 644 "$MANAGED"
 export STACK_MOUNTS="$MANAGED:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
 $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
 $REPO/docs/engine-probes/team-tools/plugin:/opt/hermes/plugins/gtmprobe:ro"
 # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
