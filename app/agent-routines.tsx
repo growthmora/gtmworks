@@ -9,6 +9,7 @@
 // schedule, and the Routine is made on. A sentence that does not say fully when asks for a time first, and nothing is
 // made until one is given: each run is a paid Run (Omar, 2026-11-18). With no Routine the section says how to make one in
 // the chat, and "Try writing" puts the general example there.
+import { readOrder } from '@/lib/read-order';
 import { use, useCallback, useEffect, useRef, useState, useTransition, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { readRoutineSentence } from '@/lib/routine-sentence.mjs';
@@ -31,18 +32,13 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
  // list it was to read again (#4222). A 404 is an Agent whose Routines cannot be read here at all, one on a profile it
  // shares or one no longer shown to the reader: the line stands with no Try again, which could never work (#4296).
  const [routines,setRoutines]=useState<Routine[]|null|undefined>(); const [unread,setUnread]=useState<'failed'|'missing'|null>(null);
- const [reads,setReads]=useState(0);
+ const [asked,setAsked]=useState(0); const [reads]=useState(readOrder);
  const [now,setNow]=useState(()=>new Date().toISOString());
- useEffect(()=>{
-  let live=true;
-  void readRoutinesOf(company,agent,reads>0).then(read=>{
-    if(!live) return;
+ useEffect(()=>reads.ask(()=>readRoutinesOf(company,agent,asked>0),read=>{
     if(typeof read==='string') { setUnread(read); setRoutines(was=>was??null); } else { setUnread(null); setRoutines(read); }
     setNow(new Date().toISOString());
-   });
-  return ()=>{ live=false; };
- },[company,agent,reads]);
- const readAgain=useCallback(()=>setReads(count=>count+1),[]);
+   }),[company,agent,asked,reads]);
+ const readAgain=useCallback(()=>setAsked(count=>count+1),[]);
 
  const [adding,setAdding]=useState(false);
  const [text,setText]=useState(''); const [empty,setEmpty]=useState(false); const [failed,setFailed]=useState<string|null>(null);

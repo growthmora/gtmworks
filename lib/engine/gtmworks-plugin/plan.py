@@ -36,7 +36,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-NAME = "gtmworks"
 CARD_TOOL = "gtmworks_plan_card"
 BOARD_TOOL = "gtmworks_plan_board"
 COMMENT_TOOL = "gtmworks_plan_comment"
@@ -138,8 +137,8 @@ SUGGEST_SCHEMA = {
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS plan_grants (session_id TEXT PRIMARY KEY, grant_key TEXT NOT NULL, board TEXT NOT NULL, "
                "card TEXT NOT NULL, mention TEXT NOT NULL, given REAL NOT NULL)")
     return db

@@ -12,10 +12,10 @@ Companies' profiles, whose names are no reason to refuse. It leans on hermes_cli
 and set_profile_display_name, which the plugin-tool probe checks on the pinned Engine."""
 from __future__ import annotations
 
-import importlib.util
-import pathlib
 import re
 import threading
+
+from .routines import secret_like
 
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
 NAME_LIMIT = 64
@@ -38,14 +38,6 @@ class Unknown(Exception):
     """The Engine holds no such profile."""
 
 
-# The secret check the Routine tool uses (routines.py), loaded by its path: the dashboard imports this file on its own,
-# outside the plugin's package.
-_spec = importlib.util.spec_from_file_location("gtmworks_plugin_names_secrets", pathlib.Path(__file__).with_name("routines.py"))
-_routines = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_routines)
-_secret_like = _routines.secret_like
-
-
 def clean(name) -> str:
     """The name as it is kept, or Invalid."""
     kept = str(name or "").strip()
@@ -53,7 +45,7 @@ def clean(name) -> str:
         raise Invalid("empty", "Give the Agent a name.")
     if len(kept) > NAME_LIMIT:
         raise Invalid("tooLong", f"The name is longer than {NAME_LIMIT} characters.")
-    if _secret_like(kept):
+    if secret_like(kept):
         raise Invalid("secret", "The name looks like a key or a password.")
     return kept
 

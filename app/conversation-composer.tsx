@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -307,7 +308,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The suggestion list's token, entries and marked entry (#154); the field keeps the keyboard and points at the entry.
  const [list,setList]=useState<SuggestionList|null>(null); const [listId]=useState(()=>`mention-${newId()}`); const [plusOpen,setPlusOpen]=useState(false);
  // #1490: the list "/" read last (each opening reads it again), the Skill chosen as a chip, and the command refused.
- const [slashList,setSlashList]=useState<SlashList|null>(null); const slashRead=useRef(false); const slashReads=useRef(0);
+ const [slashList,setSlashList]=useState<SlashList|null>(null); const slashRead=useRef(false); const [slashReads]=useState(readOrder);
  const [chips,setChips]=useState<string[]>([]); const [blocked,setBlocked]=useState<{name:string,line:string}|null>(null);
  // #1509: the arguments asked for last (each change asks again, a moment after the last key, and only the latest answer
  // is drawn), and the "?" quick help closed while the "?" stays in the box.
@@ -319,7 +320,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // #1501: the references picked from "@", in the order picked, and the folder "@" read last with what it holds; a folder
  // is read once each time "@" opens on it. They are sent after a Skill's chip and before the words.
  const [references,setReferences]=useState<Reference[]>([]);
- const [referenceList,setReferenceList]=useState<{folder:string,list:ReferenceList}|null>(null); const referenceRead=useRef<string|null>(null); const referenceReads=useRef(0);
+ const [referenceList,setReferenceList]=useState<{folder:string,list:ReferenceList}|null>(null); const referenceRead=useRef<string|null>(null); const [referenceReads]=useState(readOrder);
  const referencesSent=references.map(reference=>referenceText(reference.kind,reference.value)).join(' ');
  // The words as they are sent, and kept as a draft: the picked Skill first, then the picked references, then the words
  // (#1490, #1501). A command typed in the box stays first too, so it still runs as one: the references go into its words.
@@ -398,9 +399,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  if(helpText!==text) { setHelpText(text); setHelpShut(false); }
  useEffect(()=>{
   if(!helping||!slash) return;
-  let current=true;
-  void slash.read().then(fresh=>{ if(current&&fresh) setSlashList(fresh); });
-  return ()=>{ current=false; };
+  return slashReads.ask(()=>slash.read(),setSlashList);
  },[helping]); // eslint-disable-line react-hooks/exhaustive-deps -- read once each time it opens
  function restore() {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
@@ -660,9 +659,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(atReference) {
    const folder=referenceFolder(atReference.q);
    if(folder!==null&&referenceRead.current!==folder) {
-    referenceRead.current=folder; const read=++referenceReads.current;
-    void referenceSource?.read(folder).then(fresh=>{
-     if(read!==referenceReads.current||!fresh) return;
+    // Another folder is a new question: the one before is not drawn under it.
+    referenceRead.current=folder; referenceReads.fence();
+    if(referenceSource) referenceReads.ask(()=>referenceSource.read(folder),fresh=>{
      setReferenceList({folder,list:fresh});
      const box=field.current; if(box&&referenceRead.current===folder) updateList(box.value,box.selectionStart??box.value.length,known,{folder,list:fresh});
     });
@@ -676,9 +675,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   }
   // "/" in a private Conversation (#1490): its list is read again each time it opens, and drawn again as it lands.
   if(token.type==='/'&&slash&&!slashRead.current) {
-   slashRead.current=true; const read=++slashReads.current;
-   void slash.read().then(fresh=>{
-    if(read!==slashReads.current||!fresh) return;
+   slashRead.current=true;
+   slashReads.ask(()=>slash.read(),fresh=>{
     setSlashList(fresh);
     const box=field.current; if(box&&slashRead.current) updateList(box.value,box.selectionStart??box.value.length,fresh);
    });

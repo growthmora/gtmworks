@@ -414,8 +414,8 @@ def _records():
     """gtmworks's own notes on the profile's plugins, in its plugin data there. ``plugin_keys``: the names of the keys typed in
     each plugin's box, which its removal takes away; a key the Agent had before has no field in the box, so it is never among
     them, and no value is ever here. ``plugin_trials``: the plugins switched on and not proved yet, and until when."""
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db("gtmworks")
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS plugin_keys (plugin TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (plugin, name))")
     db.execute("CREATE TABLE IF NOT EXISTS plugin_trials (plugin TEXT PRIMARY KEY, until REAL NOT NULL)")
     return db
