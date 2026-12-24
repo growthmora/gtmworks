@@ -3345,9 +3345,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.botChatGone) return send(response,404,{detail:'Not Found'});
     if(profile!=='default'&&!settings.profiles.has(profile)) return send(response,404,{detail:`Profile '${profile}' does not exist.`});
     const session=settings.botChats.get(profile)?.id??null; const limit=Number(url.searchParams.get('limit')??0);
-    const page=session&&limit?await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session,limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}}):null;
-    if(page&&!page.ok) return send(response,page.status,await page.json());
-    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?await page.json():null});
+    // Closed with this read on its way, as a spec's end closes it, the fake has nobody left to answer: the read is let go (#4567).
+    const read=async()=>{
+     const answer=await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session:session??'',limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}});
+     return {ok:answer.ok,status:answer.status,body:await answer.json()};
+    };
+    const page=session&&limit?await read().catch(error=>{ if(request.socket.destroyed) return null; throw error; }):null;
+    if(request.socket.destroyed) return;
+    if(page&&!page.ok) return send(response,page.status,page.body);
+    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?page.body:null});
    }
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
