@@ -16,7 +16,7 @@ Company in the second.
 
 | | Question | Answer |
 | --- | --- | --- |
-| K1 | Does Hermes's own request reach gtmworks, with its toolset turned on? | No (section 2). No card, and nothing is installed. |
+| K1 | Does Hermes's own request reach gtmworks, with its toolset turned on? | No (section 2). Called by its name, it does not exist in the session; through Hermes's bridge it answers that it "needs a desktop-app session" and "This session has none". No card, and nothing is installed. |
 | K2 | What does the plugin's tool do? | It opens one card and the turn waits. The card has the Skill's name, what it does, its source and the check's result; nothing is installed. A source, a version or a place written beside the id changes nothing. |
 | K3 | And once the Skill is installed from gtmworks? | The card closes by itself (`all_resolved`), and the same turn's next call reads the Skill. |
 | K4 | A Skill that is installed already? | It answers `connected`, with no card. |

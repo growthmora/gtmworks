@@ -148,3 +148,16 @@ test('a box pressed after the reply went on without it tells the Agent once, and
  await expect(page.locator('.msg[data-author=person]').getByText('The skill ad-copy is installed. Carry on with what I asked.')).toHaveCount(1,{timeout:20000});
  expect(held(profile)).toEqual(['ad-copy']);
 });
+
+test('of two boxes of one Skill, the one that waits is pressed and the one whose time ran out says nothing to the Agent',async({page})=>{
+ test.setTimeout(60000);
+ await signIn(page,'omar@example.com',chats.private);
+ const time=fake.settings.chat.cardTimeout; fake.settings.chat.cardTimeout=1000;
+ try { await offered(page,'private',copy,'Nobody pressed it.'); await expect(reply(page,'Nobody pressed it.')).toBeVisible({timeout:20000}); } finally { fake.settings.chat.cardTimeout=time; }
+ await offered(page,'private',copy,'Here it is.');
+ await expect(box(page,copy)).toHaveCount(2,{timeout:20000});
+ await box(page,copy).last().getByRole('button',{name:'Install ad-copy'}).click();
+ await expect(reply(page,'Here it is.')).toBeVisible({timeout:20000});
+ await expect(box(page,copy).last()).toContainText('Installed');
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
+});
