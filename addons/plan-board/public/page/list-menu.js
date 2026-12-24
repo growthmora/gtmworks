@@ -2,7 +2,7 @@ import { api, between, canvas, el, moveOf, notice, placedAmong, t } from './shar
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, currentList, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
-import { draw, warnPast } from './lists.js';
+import { closeTemplateMenu, draw, warnPast } from './lists.js';
 import { openCard } from './card.js';
 import { held } from './state.js';
 import { editRule, sortKeyFields, sortListRule } from './automation.js';
@@ -17,8 +17,9 @@ const listColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', '
 const colourWord = colour => t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`);
 /** Closes the menu and puts the focus back on its button. */
 const closeMenu = list => { held.menu = null; held.menuAt = null; held.panel = 'menu'; draw(`[data-list="${list.id}"] .list-menu-button`); };
-/** Closes the open menu without drawing the board, as a press outside it does. */
+/** Closes the open menu, a list's own or its card templates', without drawing the board, as a press outside it does. */
 export function closeOpenMenu() {
+  closeTemplateMenu();
   if (!held.menu) return;
   held.menu = null; held.panel = 'menu';
   canvas.querySelector('.list-menu')?.remove();
@@ -318,6 +319,7 @@ function archiveCards(list, which) {
 
 export function openComposer(listId, after) {
   held.composer = { list: listId, after };
+  held.templateMenu = null;
   held.draft = '';
   held.addingList = false;
   draw('.composer textarea');
