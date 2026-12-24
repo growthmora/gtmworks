@@ -40,7 +40,7 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .share .invite > .row select { height: 40px; }
 .share .invite > .row > button { height: 40px; }
 .share .note { font-size: var(--pb-fs-12); color: var(--pb-list-fg-subtle); }
-.found { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
+.found { list-style: none; margin: 4px 0 0; padding: 0; display: grid; max-height: 280px; overflow-y: auto; }
 .found button { display: flex; gap: 8px; width: 100%; border: 0; border-radius: var(--pb-r-4); background: none; text-align: start; padding: 6px 8px; color: inherit; cursor: pointer; }
 .found button:hover { background: var(--pb-hover); }
 .share-said { margin: 8px 0 0; font-size: var(--pb-fs-12); color: var(--pb-list-fg-subtle); }
