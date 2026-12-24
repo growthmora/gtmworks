@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, colourOf, el, locale, notice, say, t } from './shared.js';
 import { followClock, today } from './follow-clock.js';
 import { chip, datesBadge, dueState } from './front-parts.js';
@@ -20,7 +21,7 @@ const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert
 // The views are busy while their cards are read, first or after a choice (#2890).
 region('company-views', () => body);
 const start = () => reading('company-views', async () => {
-  try { read = await api('GET', 'company-views'); } catch { failed(); return; }
+  try { const taken = await readOrder().take(() => api('GET', 'company-views')); read = taken.answer; } catch { failed(); return; }
   confirmed = { picked: read.picked, view: read.view, due: read.due, completed: read.completed };
   // Opened as one view from a board's Views menu (`?view=table` or `calendar`, #3702): that view is shown and kept.
   const asked = new URLSearchParams(location.search).get('view');

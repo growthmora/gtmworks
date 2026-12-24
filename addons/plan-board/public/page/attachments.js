@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { drawPopoverAct } from './acts.js';
 import { api, boardPage, canChange, cutShort, el, failedWith, notice, say, t } from './shared.js';
 import { current, write } from './board.js';
@@ -264,6 +265,9 @@ export function drawCoverPopover(card, shell) {
  * them once they are read (the board menu's Stickers panel, #2448).
  */
 const stickersWaiting = new Set();
+const stickerReads = readOrder();
+/** Whichever read of them landed last tells everyone who waits for one. */
+const stickersTold = () => { const all = [...stickersWaiting]; stickersWaiting.clear(); for (const one of all) one(); };
 export function readMyStickers(drawn = () => {}) {
   if (!canChange) return;
   // A read on its way tells everyone who asked during it; one done already has nothing to tell.
@@ -272,15 +276,14 @@ export function readMyStickers(drawn = () => {}) {
   if (held.myStickers !== null) return;
   held.myStickers = [];
   held.myStickersRead = false;
-  const told = () => { const all = [...stickersWaiting]; stickersWaiting.clear(); for (const one of all) one(); };
   // An upload that finished while the list was on its way is kept: the list may have been read before it.
-  api('GET', 'me/stickers').then(read => {
+  stickerReads.ask(() => api('GET', 'me/stickers'), read => {
     const uploaded = (held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id));
     held.myStickers = [...uploaded, ...read];
     held.myStickersRead = true;
     if (held.popover === 'stickers') drawCard();
-    told();
-  }, () => { held.myStickers = null; told(); });
+    stickersTold();
+  }, () => { held.myStickers = null; stickersTold(); });
 }
 /**
  * A sticker placed on a card front: from the open card's Stickers popover, near the middle of the front, or from the board
@@ -368,9 +371,12 @@ export function drawStickersPopover(card, shell) {
         else {
           try {
             // An upload that finished while this read was on its way is kept, as the first read keeps one (readMyStickers).
-            const read = await api('GET', 'me/stickers');
-            held.myStickers = [...(held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id)), ...read];
-            held.myStickersRead = true;
+            const taken = await stickerReads.take(() => api('GET', 'me/stickers'));
+            if (taken) {
+              held.myStickers = [...(held.myStickers ?? []).filter(one => !taken.answer.some(known => known.id === one.id)), ...taken.answer];
+              held.myStickersRead = true;
+              stickersTold();
+            }
           }
           catch { notice(t('changeCutShort')); return; }
         }

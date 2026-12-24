@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, t } from './shared.js';
 import { cardOf, initials, myself, personOf } from './card.js';
 import { agentFace, calledApart } from './faces.js';
@@ -23,7 +24,7 @@ export const agentsOffered = () => offeredAgents;
 function offerAgents() {
   if (visiting || agentsAsked) return;
   agentsAsked = true;
-  api('GET', 'me/agents').then(read => { offeredAgents = Array.isArray(read) ? read : []; }, () => { agentsAsked = false; });
+  readOrder().ask(() => api('GET', 'me/agents'), read => { offeredAgents = Array.isArray(read) ? read : []; }, () => { agentsAsked = false; });
 }
 /**
  * A box to write a comment in: Markdown with a formatting bar, and @ offering the board's members and the Agents picked

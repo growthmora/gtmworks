@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, canChange, el, outLink, t } from './shared.js';
 
 // A search of the install's photo library (#1382, #1775), as a board's Background panel and a Plan card's Cover popover
@@ -11,19 +12,20 @@ import { api, canChange, el, outLink, t } from './shared.js';
  * changes; `may` is whether the person may choose one, who may change the page unless said; `chosen` is the id of the photo shown now, if any; `choose` keeps the photo chosen.
  */
 export function photoLibrary({ id, redraw, may = canChange, chosen, choose }) {
-  const photos = { query: '', typed: '', found: [], page: 0, more: false, busy: false, failed: false, turn: 0 };
+  const photos = { query: '', typed: '', found: [], page: 0, more: false, busy: false, failed: false };
+  const photoReads = readOrder();
   const search = async (more = false) => {
-    const turn = ++photos.turn;
+    const mine = photoReads.anew();
     photos.busy = true; photos.failed = false;
     if (!more) { photos.found = []; photos.page = 0; }
     redraw();
     try {
       const read = await api('GET', `photos?q=${encodeURIComponent(photos.query)}&page=${photos.page + 1}`);
-      if (turn !== photos.turn) return;
+      if (!photoReads.draw(mine)) return;
       photos.found = [...photos.found, ...read.photos.filter(one => !photos.found.some(known => known.id === one.id))];
       photos.page += 1; photos.more = read.more;
-    } catch { if (turn === photos.turn) photos.failed = true; }
-    finally { if (turn === photos.turn) { photos.busy = false; redraw(); } }
+    } catch { if (!photoReads.older(mine)) photos.failed = true; }
+    finally { if (!photoReads.older(mine)) { photos.busy = false; redraw(); } }
   };
   const open = () => { if (may && !photos.page && !photos.busy) search(); };
   const draw = () => {
