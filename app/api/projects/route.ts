@@ -37,7 +37,7 @@ export async function GET(request:NextRequest) {
 }
 
 // POST {company, agent, act, …}: make (folder), rename (id, name), colour (id, color), active and hidden (id, on), delete
-// (id), idea (id, text) and generate (id). Each comes from this site only (crossSiteWrite), with a body type a form cannot
+// (id), idea (id, text, and `was`, the idea it was written over) and generate (id). Each comes from this site only (crossSiteWrite), with a body type a form cannot
 // send, as the Library's writes do (app/api/agent-files). The body may be up to six times the idea's own limit, the most
 // JSON's escaping can add (\u0000 for one byte); writeIdea keeps the idea itself to its limit.
 export async function POST(request:NextRequest) {
@@ -52,7 +52,7 @@ export async function POST(request:NextRequest) {
   if(!await routeAllowed(db,'app/api/projects/route.ts','POST',company,user.id)) return reply({error:'projectNotAllowed'},403);
   const at={company,agent:body.agent};
   switch(body.act) {
-  case 'idea': return answer(await writeIdea(db,{...at,id:body.id,text:body.text}));
+  case 'idea': return answer(await writeIdea(db,{...at,id:body.id,text:body.text,was:body.was}));
   case 'generate': return answer(await generateIdea(db,{...at,id:body.id}));
   case 'make': return answer(await actOnProject(db,{...at,act:'make',folder:body.folder,name:body.name,color:body.color}));
   case 'rename': return answer(await actOnProject(db,{...at,act:'rename',id:body.id,name:body.name}));
