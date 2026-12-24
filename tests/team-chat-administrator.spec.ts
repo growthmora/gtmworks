@@ -17,6 +17,8 @@ const lead=randomUUID(); const sami=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 const runOf=(words:string)=>fake.settings.runs.find(run=>String(run.input).includes(words))!;
+// The replies that say no, without the failed call's own words in its closed Step.
+const refusals=(page:Page)=>page.locator('main .bubble--agent').filter({hasText:/^Only an Administrator of this Company can make an Agent\./});
 const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
 
 test.describe.configure({mode:'serial'});
@@ -67,7 +69,7 @@ test('a Member who asks in the same chat right after is refused with the reason,
  test.setTimeout(180000);
  await signIn(page,'manager@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Make Ads please');
- await expect(page.locator('main')).toContainText('Only an Administrator of this Company can make an Agent.',{timeout:30000});
+ await expect(refusals(page)).toHaveCount(1,{timeout:30000});
  const marked=()=>[...fake.settings.ownerSessions.get(profile)!].map(([,mark])=>mark.person);
  expect(marked(),'nothing is marked for a Member').not.toContain(manager);
  expect(runOf('Make Ads').author).toMatch(new RegExp(`^gtmworks:${manager}:`));
@@ -81,7 +83,7 @@ test('a Member who asks in the same chat right after is refused with the reason,
  await expect.poll(()=>Boolean(runOf('Make Shop'))).toBe(true);
  fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
  await expect(owner.locator('main')).toContainText('Mail is on the team.',{timeout:30000});
- await expect(page.locator('main').getByText('Only an Administrator of this Company can make an Agent.')).toHaveCount(2,{timeout:30000});
+ await expect(refusals(page)).toHaveCount(2,{timeout:30000});
  expect([...fake.settings.profiles.values()].map(one=>one.display_name).filter(Boolean).sort()).toEqual(expect.arrayContaining(['Blog','Mail']));
  expect([...fake.settings.profiles.values()].map(one=>one.display_name)).not.toEqual(expect.arrayContaining(['Shop']));
  expect([...fake.settings.profiles.values()].map(one=>one.display_name)).not.toEqual(expect.arrayContaining(['Ads']));
@@ -100,7 +102,7 @@ test('another Agent\'s Team chat carries no right, and an Administrator whose Ro
  const chat=await browser.newPage(); await signIn(chat,'manager@example.com',`/c/rs-learning/team/${lead}`);
  await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`);
  await send(chat,'Make Late please');
- await expect(chat.locator('main').getByText('Only an Administrator of this Company can make an Agent.')).toHaveCount(3,{timeout:30000});
+ await expect(refusals(chat)).toHaveCount(3,{timeout:30000});
  expect([...fake.settings.profiles.values()].map(one=>one.display_name)).not.toEqual(expect.arrayContaining(['Late']));
  await chat.close();
 });
