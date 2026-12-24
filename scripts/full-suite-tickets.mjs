@@ -39,10 +39,10 @@ import { labelNames } from './issue-state.mjs';
 // The reports folder holds each shard's browser-times-<shard>/times.json, the fast job's fast-tests/ (#3633) and each
 // failed shard of the node tests' node-tests-<shard>/, of the same shape (#4182).
 // Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <reports folder> <sha> <run url>
-//          prints one line of JSON per ticket: { title, body, comment, olderThanFix? }
+//          prints one line of JSON per ticket: { title, body, comment }, and a test's { olderThanFix, onFinding, tests, files }
 //        node scripts/full-suite-tickets.mjs file <jobs jsonl> <reports folder> <sha> <run url>
 //          (the `tickets` job) files each ticket: a comment on its open ticket, on the closed one whose fix the run lacks,
-//          or a new ticket; exits 1 when one could not be filed. Needs GH_TOKEN and GITHUB_REPOSITORY; calls `gh api` alone.
+//          on the findings ticket that names its file, or a new ticket; exits 1 when one could not be filed. Needs GH_TOKEN and GITHUB_REPOSITORY; calls `gh api` alone.
 
 const ansi = /\u001b\[[0-9;]*m/g;
 const firstLine = message => (message ?? '').replace(ansi, '').split('\n').map(line => line.trim()).find(Boolean) ?? 'no error message';

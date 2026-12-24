@@ -45,8 +45,9 @@ jobs:
   # component and node test reports (#3633), and the failing jobs whose failure names no test together as one CI
   # incident, also `area:ci` (#3598), labelled `bug`, `priority:p0` and `ready-for-agent`. A ticket still open for the same
   # title gets a comment instead, and so does a test's ticket that a fix on main closed and this run's commit is older than
-  # (#3033, #2927), or an open findings ticket that names the test's file (#4592). Only main's runs file tickets: a run by hand on another branch is that branch's own diagnosis, and its
-  # failures are not main's.
+  # (#3033, #2927). A test whose file an open findings ticket names comments on that ticket and opens none (#4592). Only
+  # main's runs file tickets: a run by hand on another branch is that branch's own diagnosis, and its failures are not
+  # main's.
   tickets:
     needs: [suite]
     if: ${{ !cancelled() && needs.suite.result == 'failure' && github.ref == 'refs/heads/main' }}
