@@ -27,3 +27,5 @@ provides_tools:
   - plan_delete_checklist_item
   - plan_attach_file_to_card
   - gtmworks_read_zip
+  - gtmworks_voice_note
+  - gtmworks_react

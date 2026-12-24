@@ -21,12 +21,14 @@ export const madeCall=(message?:SessionMessage)=>message?.role==='assistant'&&(m
 const startsTurn=(message:SessionMessage)=>message?.role==='user'&&message.display_kind!=='hidden'&&!engineNote(message);
 const isReply=(message?:SessionMessage)=>isStopRow(message)||message?.role==='assistant'&&!madeCall(message)&&!!clean(textOf(message.content));
 
-/** The Agent's rows that made a call on the way to the reply at `at` of `rows`, after the reply before it. */
-export function callsBefore(rows:SessionMessage[],at:number):SessionMessage[] {
- const calls:SessionMessage[]=[];
- for(let from=at-1;from>=0&&!startsTurn(rows[from])&&!isReply(rows[from]);from--) if(madeCall(rows[from])) calls.unshift(rows[from]);
- return calls;
+/** The rows on the way to the reply at `at` of `rows`, after the reply before it. */
+export function rowsBefore(rows:SessionMessage[],at:number):SessionMessage[] {
+ let from=at;
+ while(from>0&&!startsTurn(rows[from-1])&&!isReply(rows[from-1])) from--;
+ return rows.slice(from,at);
 }
+/** Those of them that made a call. */
+export const callsBefore=(rows:SessionMessage[],at:number)=>rowsBefore(rows,at).filter(madeCall);
 
 /** The Steps drawn above the reply, or a stopped Turn's closing row, at `at` of `rows`: none for any other row, or when no call
  * led to it. A question's call is its card, never a Step (#2834). What a call made (a Routine, a Task, a sign-in, an Agent) and

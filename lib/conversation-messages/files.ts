@@ -5,6 +5,7 @@ import { ownReplyFile, readReplyFile } from '../reply-files.mjs';
 import { listOnce } from '../reply-message-files';
 import { diffFiles } from '../turn-cards.mjs';
 import { sharedSpace } from '../shared-skills.mjs';
+import { voiceNotePaths } from '../reply-voice-notes.mjs';
 import { fileKey, heldBeside, idOf, messageParts, pageMessages, personImageTrust, type Database } from '../conversation-messages';
 import { readableConversation } from '../conversation-access';
 
@@ -47,6 +48,11 @@ export async function readConversationFile(db:Database,{company,person,conversat
   const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length,{message:id});
   if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
   return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company,{look});
+ }
+ if(key[1]==='v') {
+  const spoken=await sessions.find(session,(each:SessionMessage)=>idOf(each)===id&&n<voiceNotePaths(each,target.engine.profile).length,{message:id});
+  if(spoken.state!=='found') return {state:spoken.state==='missing'?'missing':'notNow'};
+  return readReplyFile(target.engine,voiceNotePaths(spoken.message,target.engine.profile)[n],company,{look});
  }
  const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id,{message:id});
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
@@ -118,7 +124,8 @@ export async function conversationFiles(db:Database,{company,person,conversation
  // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
  let images=0;
  const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
-  if(!file.key||refused.has(file.key)) return [];
+  // A voice note is part of what the reply says (#4567), never a file of the Conversation.
+  if(!file.key||refused.has(file.key)||file.said!==undefined) return [];
   if(message.author==='person') return [{key:file.key,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
   const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
   const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;

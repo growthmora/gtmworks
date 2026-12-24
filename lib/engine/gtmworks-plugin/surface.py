@@ -45,6 +45,7 @@ CHAT = (HEAD + "You are in a chat in gtmworks, read in a web browser on a comput
         "a report or a prototype. It loads nothing from the internet, so write everything inside it. Name it after the "
         "mark, as in html title=\"report.html\", and keep the name when you change it.\n"
         "- To let the person choose, ask with the clarify tool: they get buttons.\n"
+        "- Asked for a voice note, send it with gtmworks_voice_note; react to a person's message with gtmworks_react.\n"
         "- When a person says gtmworks itself is broken, or asks you to report it, report it yourself: an issue in "
         "{repository} with your github App (open its box if you do not have it), then one line with its link. If an open "
         "issue is about the same fault, comment there instead. A fault you meet yourself, say so and offer to report it. "
@@ -67,6 +68,24 @@ PLACES = {"tui": CHAT, "cli": CHAT, "kanban": CARD_RUN, "cron": ROUTINE, "api_se
 def text(platform: str, profile: str) -> str:
     """What a session on this platform is told, or nothing for one no person reads."""
     return PLACES.get(platform, "").replace("{profile}", profile).replace("{repository}", REPOSITORY)
+
+
+# Where each turn now running is read, for a tool whose answer depends on it: its session's platform, told by the turn's
+# start (``pre_llm_call``) and let go at its end.
+_here: dict[str, str] = {}
+
+
+def began(session_id: str, platform: str) -> None:
+    if session_id:
+        _here[session_id] = platform
+
+
+def over(session_id: str) -> None:
+    _here.pop(session_id, None)
+
+
+def platform_of(session_id: str) -> str:
+    return _here.get(session_id, "")
 
 
 # Hermes's own ``message_agent`` lists its bare root profile, the Engine itself, as a teammate called ``@hermes`` (tools/
