@@ -3,3 +3,4 @@ promise: Under three seeds, of two reads of one address out together the newer i
 runtime: 1 s
 also guarded by: disorder.test.mjs (which specs the nightly run takes)
 decision: new (#4455)
+| `page-disorder.spec.ts` "of two reads out together the newer is answered first, on every seed: a screen that draws each as it lands goes back in time" | stays | New (#4455): the order the disorder run forces, and what it catches. |
