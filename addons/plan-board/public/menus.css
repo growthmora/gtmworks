@@ -75,3 +75,9 @@
 .menu-news-entry p.menu-sub { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
 .menu-person-name { font-size: var(--pb-fs-14); overflow-wrap: anywhere; }
 .menu-item[aria-current="page"] .menu-end { gap: 8px; }
+
+/* On a phone every act of these menus is a finger's height (DESIGN.md, 44 px). */
+@media (max-width: 767px) {
+  .menu-pop :is(.menu-item, .btn, .menu-link-button) { min-height: var(--pb-row-touch); }
+  .menu-pop :is(.menu-close, .menu-back) { width: var(--pb-row-touch); height: var(--pb-row-touch); margin: -6px; }
+}

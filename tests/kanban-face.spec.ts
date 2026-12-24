@@ -224,6 +224,37 @@ test('search reads a Task\'s result, its latest summary, its Agent and its Busin
  await expect(cardOn(page,cards.offline)).toBeVisible();
 });
 
+// A phone shows one column at a time (#4979): the match stood columns away while the one in sight said "No tasks match".
+test('on a phone a search or a filter brings the first column with a match into view, and moves nothing when one is in sight or none matches',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await open(page);
+ const columns=page.locator('#board-cols'); const place=()=>columns.evaluate(element=>element.scrollLeft);
+ await expect(columns.locator('.col[data-column="triage"]')).toBeInViewport({ratio:0.9});
+ await page.getByRole('button',{name:'Search tasks'}).click();
+ const box=page.getByRole('searchbox',{name:'Search tasks'});
+ // Nothing matches on the whole board: it stays where it is.
+ await box.fill('no such task anywhere');
+ await expect(shownCards(page)).toHaveCount(0);
+ expect(await place()).toBe(0);
+ // The one match is in Ready, three columns from Triage.
+ await box.fill('venue');
+ await expect(cardOn(page,cards.loose)).toBeInViewport({ratio:1});
+ await expect(box).toBeFocused();
+ // Ready, now in sight, has this match too, so the board stays there though Todo, before it, has others.
+ const ready=await place();
+ await box.fill('e');
+ await expect(cardOn(page,cards.waiting)).toHaveCount(1);
+ await expect(cardOn(page,cards.loose)).toBeInViewport({ratio:1});
+ expect(await place()).toBe(ready);
+ // A filter does the same: Seo's one Task is in Running. The open search box covers the filter's button until it is closed.
+ await box.fill('');
+ await box.press('Escape');
+ await page.getByRole('button',{name:'Filter',exact:true}).click();
+ await page.getByRole('menuitemradio',{name:'Seo'}).click();
+ await expect(shownCards(page)).toHaveCount(1);
+ await expect(cardOn(page,cards.seoRun)).toBeInViewport({ratio:1});
+});
+
 test('the header says what the board is for and links to the Engine\'s Kanban docs',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);

@@ -1535,6 +1535,21 @@ test('an App\'s test is asked of the Engine once for every reader, until a write
  } finally { await fake.close(); }
 });
 
+// #4455: a verdict is kept for each Agent as its own test ends, so a list read before the rest have ended names the App connected
+// and an Agent still checking. The page asks that App's test all the same (app/company-apps-read.ts `awaited`).
+test('a list read when only one Agent\'s test has ended reads that Agent as tested and the others as checking, until the App is tested', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) { makeProfile(fake,name); fake.settings.profiles.get(name).config.mcp_servers={'client-docs':{url:'https://docs.example/mcp',enabled:true}}; }
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const listed=async()=>{ const app=(await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(omar.db,{company,test:false,kept:true})))?.find(found=>found.key==='client-docs'); return [app?.state,...(app?.agents.map(agent=>agent.state)??[])]; };
+  assert.equal((await testAgentTool(omar.db,{company,agent:writer,app:'client-docs'}))?.state,'connected');
+  assert.deepEqual(await listed(),['connected','checking','connected']);
+  assert.deepEqual((await testCompanyApp(omar.db,{company,app:'client-docs'}))?.agents.map(agent=>agent.state),['connected','connected']);
+  assert.deepEqual(await listed(),['connected','connected','connected']);
+ } finally { await fake.close(); }
+});
+
 test('a Member who is not an Owner is told the server an App is on, never the path or query that may hold its key', () => {
  assert.equal(serverOf('https://mcp.example.com/mcp?key=not-for-everyone'),'https://mcp.example.com');
  assert.equal(serverOf('https://mcp.example.com:8443/s/not-for-everyone/mcp'),'https://mcp.example.com:8443');

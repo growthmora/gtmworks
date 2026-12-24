@@ -98,6 +98,25 @@ test('a collapsed column still takes a Task carried onto it, and stays collapsed
  expect(flip).not.toHaveBeenCalled();
 });
 
+test('a Task low in a long column carried away quickly goes to the column it is let go on', async () => {
+ const move = vi.fn(() => true);
+ await render(<div className="gw"><div className="board-view"><KanbanBoard label="Board" busy={false} cards={[{ id: 't_00000001', title: 'Copy', column: 'ready' }]} columnName={names} onMove={move} renderOverlay={() => <div className="kcard--ghost">Copy</div>}>
+  <KanbanColumn column="ready" name="Ready" count={1}><div style={{ height: 400 }}/><KanbanCard id="t_00000001" column="ready">Copy</KanbanCard></KanbanColumn>
+  <KanbanColumn column="done" name="Done" count={0}><p>Tiles</p></KanbanColumn></KanbanBoard></div></div>);
+ const tile = document.querySelector('[data-card-id="t_00000001"]')!, done = document.querySelector('.col[data-column="done"] .col__body')!;
+ const at = (node: Element) => { const box = node.getBoundingClientRect(); return { clientX: box.x + 10, clientY: box.y + 10, bubbles: true, cancelable: true, button: 0, buttons: 1 }; };
+ const from = at(tile), to = at(done);
+ tile.dispatchEvent(new MouseEvent('mousedown', from));
+ document.dispatchEvent(new MouseEvent('mousemove', { ...from, clientX: from.clientX + 12 }));
+ // Over the other column before the carried copy is drawn and measured, as a quick hand is on a slower computer.
+ document.dispatchEvent(new MouseEvent('mousemove', to));
+ await expect.poll(() => document.querySelector('.kcard--ghost')).not.toBeNull();
+ document.dispatchEvent(new MouseEvent('mouseup', to));
+ await expect.poll(() => move.mock.calls.length).toBe(1);
+ expect(move.mock.calls[0]).toEqual(expect.arrayContaining(['t_00000001', 'done']));
+ await expect.poll(() => [...document.querySelectorAll('[aria-live]')].map(live => live.textContent).join()).toContain('Dropped in Done.');
+});
+
 test('Escape lets the chosen Tasks go, once no field, menu or window is there to take it', async () => {
  const clear = vi.fn();
  function Chosen({ on, children }: { on: boolean, children?: React.ReactNode }) { useEscapeClears(on, clear); return <div>{children}</div>; }
