@@ -254,15 +254,15 @@ class _Engine:
 
     def refuses(self, text: str) -> bool:
         """Whether Hermes would stop a Run told this (cron/scheduler_prompt.py ``_scan_assembled_cron_prompt``)."""
-        from tools.cronjob_prompt_scan import _scan_cron_skill_assembled
-        return bool(_scan_cron_skill_assembled(text)[1])
+        from . import engine_moved
+        return bool(engine_moved.name("_scan_cron_skill_assembled", "cron.prompt_scan", "tools.cronjob_prompt_scan")(text)[1])
 
     def sweep(self, job: str) -> None:
         """The empty sessions Hermes made for this Routine's looks that woke nobody, taken off with Hermes's own delete of
         an empty session: it makes one for every fire, before the script is asked."""
-        import hermes_state_registry
+        from . import engine_store
         from cron.executions import get_execution
-        db = hermes_state_registry.acquire(self.home / "state.db")
+        db = engine_store.acquire(self.home / "state.db")
         try:
             for row in db.list_cron_job_runs(job, limit=50):
                 if row.get("message_count"):
@@ -272,7 +272,7 @@ class _Engine:
                 if run and run.get("status") == "completed":
                     db.delete_session_if_empty(row["id"])
         finally:
-            hermes_state_registry.release(db)
+            engine_store.release(db)
 
 
 def began(ctx) -> None:

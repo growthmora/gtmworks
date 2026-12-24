@@ -11,7 +11,10 @@ const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmwo
 const run=body=>{
  const ran=spawnSync('python3',['-c',String.raw`
 import importlib.util, json, pathlib, sqlite3, sys
-spec = importlib.util.spec_from_file_location('work_faults', pathlib.Path(sys.argv[1]) / 'work_faults.py')
+package = type(sys)('gtmworks_plugin')
+package.__path__ = [sys.argv[1]]
+sys.modules['gtmworks_plugin'] = package
+spec = importlib.util.spec_from_file_location('gtmworks_plugin.work_faults', pathlib.Path(sys.argv[1]) / 'work_faults.py')
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 `+body,plugin],{encoding:'utf8'});
@@ -112,7 +115,8 @@ def stub(name, **values):
         setattr(sys.modules[name], key, value)
 stub('hermes_constants', set_hermes_home_override=home.set, reset_hermes_home_override=home.reset)
 stub('tools')
-stub('tools.mcp_tool_loop', _run_on_mcp_loop=lambda every, timeout: asyncio.run(every()), _signal_reconnect=lambda server: None)
+stub('tools.mcp')
+stub('tools.mcp.runtime', _run_on_mcp_loop=lambda every, timeout: asyncio.run(every()), _signal_reconnect=lambda server: None)
 asked = {}
 class Server:
     def __init__(self, name):

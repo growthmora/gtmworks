@@ -82,9 +82,9 @@ def _of_person(row, platform: str) -> bool:
 
 def _engine():
     import types
-    from hermes_state_registry import acquire, release_or_close
+    from . import engine_store
     from tools.react_to_message_tool import react_to_message_tool
-    return types.SimpleNamespace(acquire=acquire, release=release_or_close, react=react_to_message_tool)
+    return types.SimpleNamespace(acquire=engine_store.acquire, release=engine_store.release, react=react_to_message_tool)
 
 
 def react(args, *, session_id: str, platform: str, engine=None) -> str:

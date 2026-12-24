@@ -273,11 +273,25 @@ def _of(app: str, profile: str) -> list[_Open]:
         return [one for one in _open.values() if (one.app, one.profile) == (app, profile)]
 
 
+# Where the Engine's sign-in flow is: in v1 and in the release before.
+FLOWS = ("tools.mcp.auth.flows", "tools.mcp_dashboard_oauth")
+
+
+def _beside(name: str):
+    """A module beside this one: the dashboard and the tests load this file alone, outside the plugin's package."""
+    import importlib.util
+    import pathlib
+    spec = importlib.util.spec_from_file_location(f"gtmworks_plugin_{name}", pathlib.Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _flow(**given):
     """The Engine's flow as a person at a browser needs it. It waits as long as gtmworks's page follows it, holding no
     thread of the loop that every App of this process shares; and one refused at the vendor has ended at once, where the
     Engine would begin it three times more."""
-    from tools.mcp_dashboard_oauth import DashboardOAuthFlow
+    DashboardOAuthFlow = _beside("engine_moved").name("DashboardOAuthFlow", *FLOWS)
 
     class SignIn(DashboardOAuthFlow):
         async def wait_for_callback(self, timeout: float = OPEN_SECONDS):
@@ -292,7 +306,8 @@ def _flow(**given):
             if error or not code:
                 self.mark_error(f"OAuth authorization failed: {error or 'no code'}", cancelled=True)
 
-    return SignIn(**given)
+    # The pinned release's flow no longer keeps the profile it is of: its folder says it (tools/mcp/auth/flows.py).
+    return SignIn(**{name: value for name, value in given.items() if name in getattr(SignIn, '__dataclass_fields__', given)})
 
 
 def begin(app: str, profile: str, cfg: dict, *, root: Path | None = None):
@@ -334,15 +349,15 @@ def _connecting(one: _Open):
     of this process's connections run on, when none is there or being made (tools/mcp_tool_loop.py ``_stop_mcp_loop``), and
     the Engine's own sign-in does not say that it is one: whoever opened Settings › Apps ended every sign-in that a person
     still had open."""
-    from tools.mcp_tool_common import _core
+    runtime = _beside("engine_moved").app_runtime()
     key = (str(one.place), one.app)
-    with _core._lock:
-        _core._server_connecting.add(key)
+    with runtime.lock:
+        runtime.connecting.add(key)
     try:
         yield
     finally:
-        with _core._lock:
-            _core._server_connecting.discard(key)
+        with runtime.lock:
+            runtime.connecting.discard(key)
 
 
 def _work(one: _Open, cfg: dict) -> None:

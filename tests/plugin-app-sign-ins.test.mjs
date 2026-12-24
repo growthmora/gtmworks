@@ -275,9 +275,9 @@ stub('hermes_cli.web_routers')
 stub('hermes_cli.web_routers.mcp', _mcp_oauth_flows=flows, _mcp_oauth_flows_lock=threading.Lock(), _gc_mcp_oauth_flows=lambda: None)
 sys.modules['hermes_cli.web_routers'].mcp = sys.modules['hermes_cli.web_routers.mcp']
 stub('hermes_cli.web_server_mcp', _run_dashboard_mcp_oauth=worker)
-stub('tools'); stub('tools.mcp_dashboard_oauth', DashboardOAuthFlow=Flow)
+stub('tools'); stub('tools.mcp'); stub('tools.mcp.auth'); stub('tools.mcp.auth.flows', DashboardOAuthFlow=Flow)
 stub('tools.mcp_oauth_manager', get_manager=lambda: types.SimpleNamespace(evict=lambda app, hermes_home=None: None))
-stub('tools.mcp_tool_common', _core=types.SimpleNamespace(_lock=threading.Lock(), _server_connecting=connecting))
+stub('tools.mcp.models', get_runtime_store=lambda: types.SimpleNamespace(lock=threading.Lock(), servers={}, connecting=connecting, scope_keys={}))
 CFG = {'url': URL, 'oauth': {'redirect_uri': 'https://gtm.example/api/apps/callback/miro', 'client_id': 'own', 'redirect_host': 'localhost', 'redirect_port': 27890}}
 def until(check):
     end = time.time() + 10

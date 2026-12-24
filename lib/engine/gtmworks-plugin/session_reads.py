@@ -53,10 +53,22 @@ import re
 # A stored session's id (lib/engine/sessions.mjs sessionIdLike), and a profile's name as the Engine's routes take it.
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+def _beside(name: str):
+    """A module beside this one: the dashboard and the tests load this file alone, outside the plugin's package."""
+    import importlib.util
+    import pathlib
+    spec = importlib.util.spec_from_file_location(f"gtmworks_plugin_{name}", pathlib.Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 # The largest page the Engine's route answers, and its walk's depth (resolve_resume_session_id).
 MOST = 500
 DEPTH = 32
-# The compression chain's own bound (hermes_state_compression.py `_CHAIN_CAP`) when the Engine's cannot be read.
+# The compression chain's own bound (the Engine's `_CHAIN_CAP`) for a caller that hands the steps alone.
 CHAIN = 1000
 NOT_SUBAGENT = "  AND COALESCE(child.source, '') != 'subagent'\n"
 
@@ -69,20 +81,21 @@ def _without_subagents(sql: str) -> str:
 
 
 def engine_sql():
-    """The two steps of the walk, from the Engine's own SQL (hermes_state_compression.py `_CHAIN_STEP_SQL`, and the child
-    step of hermes_state_messages.py `resolve_resume_session_id`, built from the same helpers), each passing over a
-    sub-agent's child."""
-    import hermes_state_compression as compression
-    from hermes_state_common import _RESET_END_REASONS_SQL, _legacy_reset_child_sql, _sql_json_extract
+    """The two steps of the walk, from the Engine's own SQL (persistence/sqlite/conversation/_store/compression.py
+    `_CHAIN_STEP_SQL`, and the child step of messages.py `resolve_resume_session_id`, built from the same helpers), each
+    passing over a sub-agent's child."""
+    moved = _beside("engine_moved").name
+    chain = ("persistence.sqlite.conversation._store.compression", "hermes_state_compression")
+    ddl = ("persistence.sqlite._schema_ddl", "hermes_state_common")
+    _sql_json_extract = moved("_sql_json_extract", *ddl)
     child = ("SELECT id FROM sessions AS child WHERE child.parent_session_id = ? "
              f"  AND {_sql_json_extract('child.model_config', '$._branched_from')} IS NULL "
              f"  AND {_sql_json_extract('child.model_config', '$._delegate_from')} IS NULL "
              f"  AND {_sql_json_extract('child.model_config', '$._reset_from')} IS NULL "
-             f"  AND NOT {_legacy_reset_child_sql('child', _RESET_END_REASONS_SQL)} "
+             f"  AND NOT {moved('_legacy_reset_child_sql', *ddl)('child', moved('_RESET_END_REASONS_SQL', *ddl))} "
              "  AND COALESCE(child.source, '') != 'tool' "
              "ORDER BY child.started_at DESC, child.id DESC LIMIT 1")
-    return (_without_subagents(compression._CHAIN_STEP_SQL), _without_subagents(child),
-            getattr(compression, "_CHAIN_CAP", CHAIN))
+    return (_without_subagents(moved("_CHAIN_STEP_SQL", *chain)), _without_subagents(child), moved("_CHAIN_CAP", *chain))
 
 
 def _first(row):
@@ -464,9 +477,9 @@ def restore_marks(db, session_id: str, *, sql=None):
 def _engine():
     import types
     from hermes_cli import profiles
-    import hermes_state_registry
-    return types.SimpleNamespace(home=lambda name: profiles.get_profile_dir(name) if profiles.profile_exists(name) else None, acquire=hermes_state_registry.acquire,
-                                 release=hermes_state_registry.release)
+    store = _beside("engine_store")
+    return types.SimpleNamespace(home=lambda name: profiles.get_profile_dir(name) if profiles.profile_exists(name) else None, acquire=store.acquire,
+                                 release=store.release)
 
 
 def restore_profile_marks(profile: str, session_id: str, *, engine=None):

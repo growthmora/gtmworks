@@ -99,10 +99,10 @@ def _surface() -> str:
 def _write(home: Path, change) -> None:
     """The profile's Apps changed under the Engine's own lock for them, as its own route changes them."""
     from hermes_cli.config import read_user_config_raw
-    from hermes_cli.web_routers._common import _CONFIG_MUTATION_LOCK
+    from . import engine_moved
     from utils import atomic_yaml_write
     path = home / "config.yaml"
-    with _CONFIG_MUTATION_LOCK:
+    with engine_moved.config_lock():
         config = read_user_config_raw(path)
         servers = config.get("mcp_servers")
         servers = dict(servers) if isinstance(servers, dict) else {}

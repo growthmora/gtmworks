@@ -14,9 +14,9 @@ chat or a Card's run reads. In any other session they render nothing, so no sess
 Routine whose job holds a workdir the Engine takes, where the Engine renders them itself. Nothing is written in a job, so
 every Routine, an old one included, gets them on its next run.
 
-The Engine renders a plugin's sections in the order of their ids and keeps each one whole or drops it
-(hermes_cli/plugins_dispatch.py ``render_system_prompt_sections``): at most ``MAX_SYSTEM_PROMPT_SECTION_CHARS`` for one
-section, and ``MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS`` for all of them. So each Skill has a section of its own (#4586):
+The Engine renders a plugin's sections in the order of their ids and keeps each one whole, or since v1 writes in its place
+the name of a file on its own disk (hermes_cli/plugins_dispatch.py ``render_system_prompt_sections``), up to a limit for all
+of them (engine_moved.py ``prompt_room``). So each Skill has a section of its own (#4586):
 in one section together, a few lines of Company knowledge left a Routine none of them. The sections' ids sort after
 gtmworks's other sections, so a Skill never takes the room of the rules. The Skills that do not fit in the room the rules
 leave are named in one last section, which tells the Agent to read each one with ``skill_view`` before it starts, rather
@@ -96,15 +96,15 @@ def _home(profile_name: str):
 def _fit(before, texts) -> bool:
     """Whether the Engine keeps every one of ``texts``, each in a section of its own after ``before``, the (id, text) of
     each of gtmworks's sections it renders ahead of them, counted as the Engine counts them."""
-    from hermes_cli.plugins_dispatch import (MAX_SYSTEM_PROMPT_SECTION_CHARS, MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS,
-                                             PLUGIN_SECTIONS_END, PLUGIN_SECTIONS_START,
-                                             format_system_prompt_section)
-    if len(texts) > len(SECTIONS) or any(len(text) > MAX_SYSTEM_PROMPT_SECTION_CHARS for text in texts):
+    from hermes_cli.plugins_dispatch import PLUGIN_SECTIONS_END, PLUGIN_SECTIONS_START, format_system_prompt_section
+    from . import engine_moved
+    each, most = engine_moved.prompt_room()
+    if len(texts) > len(SECTIONS) or any(len(text) > each for text in texts):
         return False
     used = len(PLUGIN_SECTIONS_START) + len(PLUGIN_SECTIONS_END) + SEPARATOR
     for index, (section_id, text) in enumerate([*before, *zip(SECTIONS, texts)]):
         used += len(format_system_prompt_section(section_id, text.strip())) + (SEPARATOR if index else 0)
-    return used <= MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS
+    return used <= most
 
 
 def _blocks(session_id: str, home) -> list:

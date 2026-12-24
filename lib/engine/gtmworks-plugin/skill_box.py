@@ -166,7 +166,8 @@ def _was_passed(agent, home: Path, session: str, identifier: str, kind: str = "s
     db = getattr(agent, "_session_db", None)
     if db is None or not session:
         return False
-    for row in db.get_messages(session, include_compacted=True, include_ancestors=True):
+    from . import engine_store
+    for row in engine_store.of(db).get_messages(session, include_compacted=True, include_ancestors=True):
         said = row.get("content")
         if row.get("role") != "tool" or not isinstance(said, str) or identifier not in said:
             continue
