@@ -164,8 +164,9 @@ def _reserved(name: str) -> bool:
 _passed: set[tuple[str, str, str]] = set()
 
 
-def _was_passed(agent, home: Path, session: str, identifier: str) -> bool:
-    """Whether a person passed over this Skill in this chat, by the card's own answer in Hermes's record of it."""
+def _was_passed(agent, home: Path, session: str, identifier: str, kind: str = "skill") -> bool:
+    """Whether a person passed over this Skill, or this plugin (plugin_box.py), in this chat, by the card's own answer in
+    Hermes's record of it."""
     if (str(home), session, identifier) in _passed:
         return True
     db = getattr(agent, "_session_db", None)
@@ -180,7 +181,7 @@ def _was_passed(agent, home: Path, session: str, identifier: str) -> bool:
         except ValueError:
             continue
         if isinstance(answer, dict) and answer.get("settled_by") == "continue" and any(
-                isinstance(one, dict) and one.get("kind") == "skill" and one.get("name") == identifier
+                isinstance(one, dict) and one.get("kind") == kind and one.get("name") == identifier
                 for one in answer.get("targets") or []):
             return True
     return False

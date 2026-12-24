@@ -4,6 +4,7 @@ promise: Over the plugin's own Python and real files: a renewal written in one p
 promise: #4551: a renewed token found in the Engine's own home goes back to the one sign-in it can be of, an Agent's own or a shared one, and is left alone when two could be it, when none ended just before it, when the App is off there or from another vendor, or when the Engine has the App itself.
 promise: An Agent that lost an App has an empty sign-in in its place until the Engine starts again, so a process that still holds the App has nothing to renew; it is no Agent's sign-in and is never shared.
 promise: A new sign-in runs apart from the Agents' own: left half way, cancelled, refused at the vendor or cut off by a restart it takes nothing from them and leaves no file; one that finished is every Agent's with the client made for it; pressed again, the first gives way; and it is told to the Engine as a connection being made, so a test of another App does not end it.
+promise: An App whose client the Company made at the vendor (Asana) takes the person's answer from gtmworks, never on a port of the Engine's own machine.
 runtime: 2 s
 also guarded by: docs/engine-probes/app-life/run.sh (the same on the pinned Engine, against each kind of vendor); docs/engine-probes/shared-app-sign-in/run.sh (the same on the pinned Engine, with a vendor whose refresh token works once and two renewals at one moment; `idle` for an App no turn uses)
 decision: new (#4449)

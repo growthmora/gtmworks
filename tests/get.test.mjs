@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, realpathSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -392,6 +392,21 @@ test('the number of archives kept is the install setting GTMWORKS_BACKUP_KEEP, a
  ok(backup);
  assert.match(backup.stderr,/The setting GTMWORKS_BACKUP_KEEP in .*\.env\.install keeps no archive, so gtmworks keeps 1\./);
  assert.deepEqual(archivesIn(backups),[next]);
+});
+
+test('a backup clears what runs that were cut off left, and the files of main builds older than two weeks', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const days=(/** @type {number} */ count)=>new Date(Date.now()-count*86400000);
+ const made=(/** @type {string} */ path,/** @type {number} */ age)=>{ const at=join(m.dir,path); if(path.endsWith('/')) { mkdirSync(at,{recursive:true}); writeFileSync(join(at,'install.sh'),''); } else { mkdirSync(join(at,'..'),{recursive:true}); writeFileSync(at,''); } utimesSync(at,days(age),days(age)); };
+ const gone=['.gtmworks-download.aB3dE9/','.gtmworks-eligibility.xYz012/','backups/database-20260101T000000Z-7.dump.part',`.gtmworks-main/${hex('1')}/`];
+ const stays=['.gtmworks-download.mine/','backups/database-20260101T000000Z-7.dump','backups/mine.dump.part'];
+ const young=['.gtmworks-download.now123/',`.gtmworks-main/${hex('2')}/`];
+ for(const path of [...gone,...stays]) made(path,20);
+ for(const path of young) made(path,0.5);
+ ok(m.gtmworks(['update']));
+ for(const path of gone) assert.equal(existsSync(join(m.dir,path)),false,`${path} goes`);
+ for(const path of [...stays,...young]) assert.equal(existsSync(join(m.dir,path)),true,`${path} stays`);
 });
 
 test('a failed backup removes no archive', t => {
