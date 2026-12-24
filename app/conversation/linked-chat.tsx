@@ -10,7 +10,7 @@ import { useOwnSidebarChats, useSidebarChats } from '@/app/sidebar-live';
 import { useComposerPlace } from '@/app/composer-place';
 import { maxLinkedChats } from '@/lib/attachments.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
-import { searchFold, typedWordStart } from '@/lib/arabic-search.mjs';
+import { startsWords } from '@/lib/arabic-search.mjs';
 import { toast } from '@/app/toast';
 import { chatDragType, chatLinkStore, useChatLinkStore, type LinkedChat } from '@/app/conversation/linked-chat-row';
 
@@ -144,8 +144,7 @@ export function LinkChatPicker({conversation,agents,close}:{conversation:string,
  const company=place?.company, read=place?.conversations;
  useEffect(()=>{ let left=false; if(company&&read) void read(company).then(found=>{ if(!left&&found) setEvery(found); },()=>{}); return ()=>{ left=true; }; },[company,read]);
  const yours=(every??listed??[]).filter(chat=>chat.id!==conversation);
- const words=searchFold(typed).split(' ').filter(Boolean);
- const fits=(name:string)=>{ const folded=searchFold(name); return words.every(word=>typedWordStart(folded,word)>=0); };
+ const fits=(name:string)=>startsWords(name,typed);
  const found=yours.filter(chat=>fits(chat.title)); const own=found.slice(0,pickedAtOnce);
  const teams=agents.filter(agent=>fits(t('teamChatWith',agent.name)));
  const many=yours.length>pickedAtOnce||agents.length>pickedAtOnce;
