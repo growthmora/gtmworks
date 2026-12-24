@@ -157,7 +157,7 @@ test('a press on an old page in an archived chat, or in one deleted elsewhere, s
  // Archived in another tab, which this one has not heard of: the server refuses.
  const other=await context.newPage(); await other.goto(page.url());
  await other.getByRole('button',{name:'More: this conversation'}).click();
- await other.getByRole('menuitem',{name:'Archive the conversation'}).click();
+ await other.getByRole('menuitem',{name:'Archive',exact:true}).click();
  await expect(other.locator('.arc-line')).toBeVisible();
  await choose.click();
  await expect(page.locator('.toast-host')).toContainText('This conversation is archived, so nothing was sent.');
