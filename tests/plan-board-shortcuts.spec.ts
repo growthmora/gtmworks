@@ -674,13 +674,13 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   await blur();
   await key('x','ء','KeyX');
   await expect(fronts).toHaveCount(every);
-  // B finds a board by its name, and Enter opens it.
+  // B opens the switcher with its search ready (#4547), and Enter opens the first board found.
   await blur();
   await page.keyboard.press('b');
-  const finder=inner.getByRole('dialog',{name:en.findBoard});
+  const finder=inner.getByRole('dialog',{name:en.switchBoards});
   await expect(finder).toBeVisible();
   await page.keyboard.type(other.name);
-  await expect(finder.getByRole('option')).toHaveCount(1);
+  await expect(finder.locator('.switch-board')).toHaveCount(1);
   await page.screenshot({path:test.info().outputPath(`plan-board-board-finder-en.png`)});
   await page.keyboard.press('Enter');
   // The board found opens in the frame, and gtmworks's address follows it once the frame's page has loaded (its load

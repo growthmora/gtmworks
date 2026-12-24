@@ -8,6 +8,7 @@ import { assetsPath, pageScript, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
+import { createBoardForm, visibilityChoiceOf } from './create-board.mjs';
 import { createWorkspace, popularTemplates, upNextSection, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, English, left to right and
@@ -68,7 +69,7 @@ const topbarIcons={
  mark:'<svg class="mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="1" y="1" width="18" height="18" rx="5" fill="currentColor"/><path d="M5 13.5h3.25v-3.5h3.5V6.5H15" fill="none" stroke="var(--pb-topbar-bg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 /** The boards home's own line icons (#2360), 16 px as the reference draws them; our own drawings, never Trello's. */
-const homeIcons={
+export const homeIcons={
  board:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 4v12M12.5 4v12" stroke="currentColor" stroke-width="1.5"/></svg>',
  template:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.75 8h14.5M8 8v8.25" stroke="currentColor" stroke-width="1.5"/></svg>',
  card:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.75" y="4.75" width="14.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 8h8M6 11h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
@@ -136,7 +137,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the top bar's in it on a person's page.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
   +scriptsOf(script,at.role===visitor)+`</head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':topBarOf(t)}${head}${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${makesBoards(at.role)?' data-makes-boards="true"':''}${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':topBarOf(t)}${head}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(quickReactions)}</script>`
@@ -219,30 +220,12 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  const initial=[...workspace][0]??'';
  const icon=(/** @type {keyof typeof homeIcons} */ name)=>homeIcons[name];
  const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li class="btile-cell" data-name="${escape(board.name)}" data-active="${escape(board.activeAt??board.madeAt)}">${boardTile(t,board)}</li>`;
- const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
-  +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
+ const visibilityChoice=(/** @type {string} */ name)=>visibilityChoiceOf(t,name);
  const listed=boards.filter(board=>!board.template);
- // A board starts blank or from one of the gallery's templates, with its cards unless they are left out.
- const startFrom=templates.length?`<details class="start-template"><summary class="btn">${escape(t('startTemplateButton'))}</summary>`
-  +`<label for="board-template">${escape(t('startFrom'))}</label><select id="board-template" name="template"><option value="">${escape(t('blankBoard'))}</option>`
-  +templates.map(one=>`<option value="${escape(one.id)}">${escape(one.name)}</option>`).join('')+'</select>'
-  +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label></details>`:'';
- // Create new board, in Trello's popover beside its tile (#2360). The form is the page's own, answered by the server.
+ // Create new board, in Trello's popover beside its tile (#2360). The form is create-board.mjs's, the one a board opens too (#4547).
  const createTile=makes?`<button type="button" class="btile-create" id="create-board-button" aria-haspopup="dialog" aria-expanded="false" aria-controls="create-board">`
   +`<span>${escape(t('createNewBoard'))}</span></button>`:'';
- const gradients=Object.freeze(['dawn','ocean','meadow','dusk']);
- const grounds=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate',...gradients]);
- const groundWord=(/** @type {string} */ name)=>t(`${gradients.includes(name)?'gradient':'colour'}${name[0].toUpperCase()}${name.slice(1)}`);
- const createPop=makes?`<div class="pop create-pop" id="create-board" role="dialog" aria-modal="false" aria-labelledby="create-board-title" hidden>`
-  +`<header class="pop-h"><h2 id="create-board-title">${escape(t('copyBoardButton'))}</h2><button type="button" class="ibtn" id="create-board-close" aria-label="${escape(t('close'))}">${icon('close')}</button></header>`
-  +`<form class="pop-body make" method="post" action="boards"><div class="field"><span class="field-label">${escape(t('backgroundLabel'))}</span>`
-  +`<div class="create-preview" id="create-preview" aria-hidden="true"></div><div class="bg-swatches" role="radiogroup" aria-label="${escape(t('backgroundLabel'))}">`
-  +grounds.map(name=>`<label class="ground" data-ground="${name}" title="${escape(groundWord(name))}"><input type="radio" name="background" value="${name}" aria-label="${escape(groundWord(name))}"><span></span></label>`).join('')+'</div></div>'
-  +`<div class="field"><label for="board-name">${escape(t('boardTitle'))}</label>`
-  +`<input id="board-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off"></div>`
-  +`<div class="field"><label for="board-workspace">${escape(t('workspaceLabel'))}</label><select id="board-workspace" disabled><option>${escape(workspace)}</option></select></div>`
-  +`<div class="field"><label for="board-visibility">${escape(t('visibility'))}</label>${visibilityChoice('board-visibility')}</div>`
-  +startFrom+`<button type="submit" class="btn-primary btn-block">${escape(t('create'))}</button></form></div>`:'';
+ const createPop=makes?createBoardForm(at,templates):'';
  const list=collection&&!listed.length?`<p class="empty">${escape(t('noBoardsInCollection'))}</p>`
   :listed.length||makes?`<ul class="boards btiles">${listed.map(link).join('')}${!collection&&createTile?`<li class="btile-create-item">${createTile}</li>`:''}</ul>`
   :`<p class="empty">${escape(t(at.role===guest?'noGuestBoards':'noBoards'))}</p>`;
@@ -284,7 +267,7 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +`${boardsBar}${heading}${list}${createPop}</section>`;
  const guestBlock=at.role!==guest?'':`<section class="hm-sec hm-ws-block" id="company-boards" aria-labelledby="guest-boards-title"><div class="hm-sec-h">${icon('board')}<h2 id="guest-boards-title">${escape(t('guestBoards'))}</h2></div>${boardsBar}${heading}${list}</section>`;
  const pageName=t(view==='templates'?'templates':view==='export'?'exportNav':collection?'navBoards':'homeTab');
- return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${sideOf(at,collection?'collection':view)}<div class="hm-content">`
+ return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}">${sideOf(at,collection?'collection':view)}<div class="hm-content">`
   +(view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace:at.companyName??''})
    :view==='export'?workspaceExport(t,exports,{icon})
    // Home (#3798, design-reference-layout: Home), the one page /plan opens: Popular templates, Up next, the starred and
@@ -332,7 +315,7 @@ export function companyViewsPage(at,settings) {
  // page/company-views.js from the API (store/company-views.mjs).
  return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body" aria-busy="true"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',settings.shortcuts);
 }
-const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
+export const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
  * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),
  * and its lists and Plan cards, which public/app.js draws from the API. Only its Members and Admins are offered changes.
@@ -343,10 +326,11 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
 const frameOf=at=>at.prefix.replace(/\/addon$/,'');
 /**
  * The Work page's two tabs (#3702, design-reference-layout: Work › Plan), which start the page's one head row inside
- * gtmworks's Work page: a board's, and every other page's of a person's (#3704). @param {(name:string,...values:string[])=>string} t
+ * gtmworks's Work page: a board's, and every other page's of a person's (#3704). Plan opens the board the person viewed last,
+ * as gtmworks's Work does (#4547: /work sends it on). @param {(name:string,...values:string[])=>string} t
  * @param {import('./contract.mjs').GateAt} at
  */
-const workTabsOf=(t,at)=>`<nav class="work-tabs" id="work-tabs" aria-label="${escape(t('workTabsName'))}"><a class="work-tab" href="${escape(frameOf(at))}" target="_top" aria-current="page">${escape(t('workTabPlan'))}</a>`
+const workTabsOf=(t,at)=>`<nav class="work-tabs" id="work-tabs" aria-label="${escape(t('workTabsName'))}"><a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work'))}" target="_top" aria-current="page">${escape(t('workTabPlan'))}</a>`
  +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a></nav>`;
 export function boardPage(at,board,card,settings) {
  const t=wordsOf();

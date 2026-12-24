@@ -214,3 +214,9 @@ These screens take the layout's look (`design-reference-layout/`, spec #3698), a
 - `public/work-pages-around.css`: the person's own pages (the settings frame, its 220 px sidebar, no close inside Work: the head row's Plan tab is the way back), the Company views, Guests (Single-board and Multi-board groups), Reported content, Import and the other Company pages, on the same frame.
 - `public/work-menus.css`: the board menu's panels (Copy board's Keep templates, a label's No colour, Custom Fields' Suggested fields).
 - `public/work-pages.css`: Automation's page (`?automation=<view>`) and the Power-Ups directory (`?power-ups`), the question asked before a used Power-Up is turned off, and Reports by email.
+
+## Where Work leads, and the one Create board form (#4547)
+
+Work and the Plan tab open the board the person viewed last, at once, never Home first; a board that is closed, deleted, a template or no longer theirs to read is passed over for the one before it, and Home opens when none is left. Home is reached by "All Plan boards" in a board's switcher, and by its own address.
+
+Create board is one form (`create-board.mjs`, opened by `public/page/create-board.js`), the same on Home and over an open board: from the board it is asked for when it is opened, sits in the middle of the page at most 480 px wide, 16 px from a phone's sides, puts the focus on the title, says a refusal inside itself and keeps what was typed. Escape closes it and gives the focus back.

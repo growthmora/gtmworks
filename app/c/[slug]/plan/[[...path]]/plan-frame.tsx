@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { openSearchBox } from '@/app/command-search';
 import { ShellBell } from '@/app/shell-bell';
 import { writesAre } from '@/app/session-lost';
+import { planOpenEvent } from '@/lib/plan-board-open';
 import '@/app/shell.css';
 import './plan-frame.css';
 
@@ -121,6 +122,22 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   window.addEventListener('inbox:read',notes);
   return ()=>{ window.removeEventListener('planboard:settings',pass); window.removeEventListener('planboard:search',openSearchBox); window.removeEventListener('inbox:read',notes); };
  },[]);
+ // Work or the Plan tab pressed while the Plan board is on screen (#4547): the router's page is this frame whatever the page
+ // inside, so the page inside goes to the board itself, one entry in the browser's history as a link of its own makes. The
+ // board already shown stays as it is.
+ useEffect(()=>{
+  const open=(event:Event)=>{
+   const address=(event as CustomEvent<string>).detail, at=inside.current?.contentWindow;
+   if(!at||!(address===frame||address.startsWith(`${frame}/`))) return;
+   try {
+    const to=`${addon}${address.slice(frame.length)}`;
+    if(at.location.pathname.replace(/\/$/,'')!==to) at.location.assign(to===addon?`${addon}/`:to);
+    event.preventDefault();
+   } catch { /* not readable: the router opens it */ }
+  };
+  window.addEventListener(planOpenEvent,open);
+  return ()=>window.removeEventListener(planOpenEvent,open);
+ },[frame,addon]);
  // A page that finished loading before this frame was hydrated fired its load unheard: it is read once now.
  useEffect(()=>{
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }
