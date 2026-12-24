@@ -69,6 +69,8 @@ A patch of several files names each in full before it runs, as Hermes does for a
 An Agent that needs the Screen while another Agent of its Company has the one there is, is told that and not the X server's
 error (screen_turns.py).
 
+A sub-agent's session is marked as one as it begins, so nothing meant for the chat it helps is written there (session_reads.py).
+
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
 takes the words alone and ``gtmworks_react`` one of six emojis, each through Hermes's own function, whose tools stay off
 (ADR 0042, voice_note.py, reactions.py).
@@ -115,7 +117,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, session_reads, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
 
@@ -1372,6 +1374,14 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     return {"action": "modify", "args": box["args"]}
 
 
+def _subagent_start(parent_session_id="", child_session_id="", **_kwargs) -> None:
+    """A sub-agent's session is marked as one as it begins (session_reads.mark_helper)."""
+    try:
+        session_reads.mark_helper(_profile(), str(parent_session_id or ""), str(child_session_id or ""))
+    except Exception:  # noqa: BLE001 - one not marked is marked as its chat is opened again
+        session_reads.logger.warning("gtmworks: a sub-agent's session was not marked", exc_info=True)
+
+
 def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
     """After the connections tool: its box is over, however it closed (app_box.ended). After Hermes's own skill_manage and
     memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py)."""
@@ -1463,6 +1473,7 @@ def register(ctx) -> None:
     # Skill or memory save an Agent makes by itself, on every profile, kept for the Activity log (#1568).
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
+    ctx.register_hook("subagent_start", _subagent_start)
     ctx.register_hook("transform_tool_result", _transform_tool_result)
     # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
     ctx.register_middleware("tool_execution", recall.wrapped(_profile))

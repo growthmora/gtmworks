@@ -49,8 +49,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import sqlite3
+
+logger = logging.getLogger(__name__)
 
 # A stored session's id (lib/engine/sessions.mjs sessionIdLike), and a profile's name as the Engine's routes take it.
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
@@ -505,6 +508,31 @@ def restore_marks(db, session_id: str, *, sql=None):
     with db._read_ctx() as conn:
         landed = tip(conn, session_id, chain_step, child_step, chain_cap)
     return landed, [child for child, _ in lost]
+
+
+def mark_helper(profile: str, parent: str, child: str, *, engine=None) -> bool:
+    """A sub-agent's row marked as it begins. The Engine means to (tools/delegate_tool.py: `_delegate_from` in what the row is
+    made with), but has made the row by then, with none (tools/delegate_tool_child_run.py `_reserve_child_transcript`), and what is
+    written there first stays. Until gtmworks opened
+    the chat again (`restore_marks`), whatever followed the chat to its newest child went into the sub-agent's session: a
+    person's next message after a restart, and the word that the sub-agent had ended or was cut."""
+    if not all(isinstance(each, str) and SESSION.match(each) for each in (parent, child)) or not PROFILE.match(profile):
+        return False
+    engine = engine or _engine()
+    import pathlib
+    home = engine.home(profile)
+    if home is None or not (path := pathlib.Path(home) / "state.db").is_file():
+        return False
+    db = engine.acquire(path)
+    try:
+        row = db.get_session(child)
+        # One that another Agent's profile runs is in that profile's store.
+        if row is None or row.get("source") != "subagent" or row.get("parent_session_id") != parent:
+            return False
+        db.patch_session_model_config(child, {"_delegate_from": parent})
+        return True
+    finally:
+        engine.release(db)
 
 
 def _engine():
