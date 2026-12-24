@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -54,12 +55,14 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  const [failed,setFailed]=useState(false);
  const [words,setWords]=useState<Words|null>(null);
  const button=useRef<HTMLButtonElement>(null); const box=useRef<HTMLDivElement>(null);
- const reads=useRef(0);
+ // The order of the panel's reads, and of the count's, which the panel's reads, the timer's and each mark's answer all give:
+ // a count asked before a mark and landing after it would put the number back up until the next minute (#4455).
+ const [reads]=useState(readOrder); const [counts]=useState(readOrder);
 
  // The count, read a moment after the first draw, when the window comes back, and each minute: a Company without the
  // Plan board's routes answering has no bell (null). The first read waits so that it never competes with what the page
  // itself is reading as it draws (Settings › Providers shows its controls within a second, tests/settings-engine-fanout).
- const count=useCallback(()=>{ if(plan) void addon<{unread:number}>(slug,'GET','notifications?unread=1').then(answer=>setUnread(answer.unread),()=>setUnread(current=>current??null)); },[slug,plan]);
+ const count=useCallback(()=>{ if(plan) counts.ask(()=>addon<{unread:number}>(slug,'GET','notifications?unread=1'),answer=>setUnread(answer.unread)); },[slug,plan,counts]);
  useEffect(()=>{
   const ask=()=>{ count(); readAlerts(); };
   const first=setTimeout(ask,firstCountAfter); const every=setInterval(ask,60000);
@@ -68,27 +71,29 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
   return ()=>{ clearTimeout(first); clearInterval(every); document.removeEventListener('visibilitychange',back); };
  },[count,readAlerts]);
 
- const read=useCallback(async(next=false,from:Note[]=[])=>{
+ const read=useCallback((next=false,from:Note[]=[])=>{
   if(!plan) return;
-  const mine=++reads.current;
+  // Another filter, or the panel from its newest again, is a new question: an answer to the one before is not drawn.
+  if(!next) reads.fence();
   const query=new URLSearchParams();
   if(onlyUnread) query.set('unread','1');
   if(filter) query.set('filter',filter);
   const before=next?from[from.length-1]?.id:undefined;
   if(before!==undefined) query.set('before',String(before));
-  try {
-   const answer=await addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`);
-   if(mine!==reads.current) return;
-   setFailed(false); setUnread(answer.unread); setMore(answer.notifications.length>=pageSize);
-   setNotes(next?[...from,...answer.notifications]:answer.notifications);
-  } catch { if(mine===reads.current) setFailed(true); }
- },[slug,plan,onlyUnread,filter]);
+  const counted=counts.next();
+  reads.ask(()=>addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`),answer=>{
+   if(counts.draw(counted)) setUnread(answer.unread);
+   setFailed(false); setMore(answer.notifications.length>=pageSize);
+   // An older page joins the list as it is now, with what was marked meanwhile.
+   setNotes(list=>next?[...(list??[]).filter(note=>!answer.notifications.some(one=>one.id===note.id)),...answer.notifications]:answer.notifications);
+  },{failed:()=>setFailed(true)});
+ },[slug,plan,onlyUnread,filter,reads,counts]);
 
  // The read of the filter chosen now, for an answer that settles after the filter changed (an Undo, #3732's review).
  const latestRead=useRef(read);
  useEffect(()=>{ latestRead.current=read; },[read]);
  // The read starts after the draw that opened the panel.
- useEffect(()=>{ if(open) queueMicrotask(()=>void read()); },[open,read]);
+ useEffect(()=>{ if(open) queueMicrotask(()=>read()); },[open,read]);
  useEffect(()=>{ if(open) queueMicrotask(readAlerts); },[open,readAlerts]);
  // A read elsewhere (the Inbox) counts again; the bell's own marks tell the Inbox the same way.
  useEffect(()=>onNotesRead(count),[count]);
@@ -97,11 +102,11 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  useEffect(()=>{
   const heard=(event:Event)=>{
    const told=(event as CustomEvent<{unread?:unknown}|null>).detail?.unread;
-   if(open) void read(); else if(typeof told==='number') setUnread(told); else count();
+   if(open) read(); else if(typeof told==='number') { counts.fence(); setUnread(told); } else count();
   };
   window.addEventListener('planboard:notes',heard);
   return ()=>window.removeEventListener('planboard:notes',heard);
- },[count,read,open]);
+ },[count,read,open,counts]);
  // Opening moves the focus into the panel, to its first control.
  useEffect(()=>{ if(open) box.current?.querySelector<HTMLElement>('button,a[href]')?.focus(); },[open]);
  useEffect(()=>{ if(open&&plan&&!words) void noteWords().then(setWords,()=>setFailed(true)); },[open,plan,words]);
@@ -120,13 +125,15 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  const close=()=>{ setOpen(false); button.current?.focus(); };
  const keys=(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
 
+ // The number a change answered with is the newest, and a list read before the change is read again.
+ const counted=(unread:number)=>{ counts.fence(); setUnread(unread); notesRead(); if(reads.fence()) latestRead.current(); };
  // A write whose answer did not come may still have been saved: the count, the panel and the Inbox are read again.
- const reconcile=()=>{ notesRead(); void read(); };
+ const reconcile=()=>{ notesRead(); read(); };
  /** One notification marked read or unread, drawn from the Add-on's answer. */
  const mark=async(note:Note,to:boolean)=>{
   try {
    const answer=await addon<{read:boolean,unread:number}>(slug,'PUT',`notifications/${note.id}`,{read:to});
-   setUnread(answer.unread); notesRead();
+   counted(answer.unread);
    setNotes(list=>list&&(onlyUnread&&answer.read?list.filter(one=>one.id!==note.id):list.map(one=>one.id===note.id?{...one,read:answer.read}:one)));
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
@@ -139,14 +146,14 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  const markAll=async(group?:Group,quiet=false)=>{
   try {
    const answer=await addon<{unread:number,marked:number[]}>(slug,'POST',group&&!group.card?`boards/${group.board.id}/notifications/read`:'notifications/read',group?.card?{card:group.card.id}:{});
-   setUnread(answer.unread); notesRead();
+   counted(answer.unread);
    const marked=new Set(answer.marked);
    setNotes(list=>list&&(onlyUnread?list.filter(note=>!marked.has(note.id)):list.map(note=>marked.has(note.id)?{...note,read:true}:note)));
    if(quiet) return;
    // The Add-on marks back at most 10000 ids in one write (mostUnmarked, addons/plan-board/store/notifications.mjs): more
    // than that is no Undo it could keep, so none is offered.
    // It settles later, under whichever filter is chosen then: the count, the Inbox and that filter are read again.
-   const settled=()=>{ notesRead(); void latestRead.current(); };
+   const settled=()=>{ notesRead(); latestRead.current(); };
    const undo=marked.size&&marked.size<=10000?{label:t('bellUndo'),run:()=>{ void addon(slug,'POST','notifications/unread',{ids:answer.marked}).then(settled,()=>{ toast(t('bellFailed'),{icon:'x'}); settled(); }); }}:undefined;
    toast(group?t('bellCardMarked',group.card?group.card.name||t('bellCard'):group.board.name):t('bellAllMarked'),{action:undo});
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
@@ -212,7 +219,7 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
    </div>
    <div className="bell-pop__foot">
     <button type="button" className="btn btn--primary btn--sm" disabled={!waiting} onClick={markEverything}>{t('bellMarkAll')}</button>
-    {board&&more&&!choosing&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void read(true,notes??[])}>{t('bellMore')}</button>}
+    {board&&more&&!choosing&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>read(true,notes??[])}>{t('bellMore')}</button>}
     {board&&preferences==='here'&&<button type="button" className="btn btn--secondary btn--sm bell-pop__prefs" aria-pressed={choosing} onClick={()=>setChoosing(!choosing)}>{t('bellPreferences')}</button>}
     {board&&preferences==='settings'&&<Link className="btn btn--secondary btn--sm bell-pop__prefs" href={`${settingsHref(slug,'account')}#account-notifications`} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>}
    </div>
