@@ -260,6 +260,7 @@ export const NO_BROWSER_SPECS = [
   'lib/raw-http.mjs',
   'lib/read-failed.ts',
   'lib/read-order.ts',
+  'lib/read-whole.mjs',
   'lib/redact.mjs',
   'lib/reference-text.mjs',
   'lib/rendered-search.mjs',
