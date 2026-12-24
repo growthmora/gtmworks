@@ -35,5 +35,6 @@
   "addonStillOn": "Remove it from this company before deleting its data.",
   "addonDataNotConfirmed": "Type the company’s name exactly as it is to confirm.",
   "addonActionFailed": "That did not work. Try again.",
-  "addonDoneUnread": "Request received. The list couldn’t be reread yet."
+  "addonDoneUnread": "Request received. The list couldn’t be reread yet.",
+  "addonsUnread": "The Add-ons could not be read."
 }

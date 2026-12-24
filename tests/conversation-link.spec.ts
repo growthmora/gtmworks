@@ -96,7 +96,7 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  await expect(page.locator('.composer .att')).toHaveText([`${title}Conversation · linked`]);
  // Its preview says what linking does.
  await page.getByRole('button',{name:new RegExp(`^Preview ${title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`)}).click();
- await expect(page.getByText('Mira reads this conversation when you send. Nothing in it changes, and it stays private to you.')).toBeVisible();
+ await expect(page.getByText('Mira reads it when you send. It stays as it is, and private to you.')).toBeVisible();
  await expect(page.getByRole('link',{name:'Open the conversation'})).toHaveAttribute('href',`/c/rs-learning/conversations/${launch}`);
  await page.keyboard.press('Escape');
  // The Agent's reply names what the linked Conversation's person said first, from its session_search read.

@@ -64,14 +64,14 @@ test('a background process the Agent started reads running, then its exit code; 
  await expect(build).toContainText('Running');
  await expect(watch).toContainText('Running');
  // With no Turn running, the Turn goes on by itself once the process it asked to be told of ends.
- await expect(shelf(page)).toContainText('Will resume when 1 background task finishes');
+ await expect(shelf(page)).toContainText('Resumes when 1 background task finishes');
  // Opened, a row shows its command and its output so far.
  await build.getByRole('button',{name:'Show more of npm run build'}).click();
  await expect(build.locator('pre.scode').first()).toHaveText('npm run build');
  // The build fails: its row reads its exit code, and the Engine's own Turn answers it.
  fake.settings.chat.endProcess('npm run build',1);
  await expect(build).toContainText('Failed · exit code 1',{timeout:20000});
- await expect(shelf(page)).not.toContainText('Will resume');
+ await expect(shelf(page)).not.toContainText('Resumes when');
  // Stop ends the running one for real.
  await watch.getByRole('button',{name:'Stop npm run watch'}).click();
  await expect(watch).toContainText('Stopped by you',{timeout:20000});
@@ -128,7 +128,7 @@ test('a goal set with /goal shows its state, turns and criteria; Pause, Resume a
  expect(await engineGoal()).toBe('active');
  // Clear asks once, in place.
  await goal.getByRole('button',{name:'Clear',exact:true}).click();
- await expect(goal).toContainText('Clear this goal? Ads stops working toward it. What it made so far stays.');
+ await expect(goal).toContainText('Clear this goal? Ads stops working toward it. What it made stays.');
  await goal.getByRole('button',{name:'Keep it'}).click();
  expect(await engineGoal()).toBe('active');
  await goal.getByRole('button',{name:'Clear',exact:true}).click();

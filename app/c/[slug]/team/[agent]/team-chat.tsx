@@ -378,7 +378,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      {writer
       ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
-     {writer&&<p className="team-hint">{t('teamChatHint')}</p>}
     </div>
    </div>
   </div>

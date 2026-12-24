@@ -551,3 +551,47 @@ test('on a phone a checklist held still by its head is carried although another 
   await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
  } finally { await Promise.all([context.close(),owner.close()]); }
 });
+
+test('on a phone a board whose live connection is lost says so on a line under its head, and stops once it is back (#4577)',async({browser})=>{
+ const context:BrowserContext=await browser.newContext({...phone,viewport:{width:390,height:844}});
+ const page=await context.newPage();
+ try {
+  await signIn(page,'reviewer@example.com',frame);
+  const board=(await call(page.request,'POST','boards',{name:'Followed on a phone'})).body.id as string;
+  let cut=false, drop=async()=>{};
+  await context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   if(cut) { void socket.close(); return; }
+   const server=socket.connectToServer();
+   drop=async()=>{ cut=true; await socket.close(); await server.close(); };
+  });
+  await page.goto(`${frame}/b/${board}`);
+  const inner=page.frameLocator('iframe');
+  const live=inner.locator('#live');
+  // While it is live the word is a screen reader's alone, a clipped pixel that takes no line of the head.
+  const unseen=()=>live.evaluate(word=>{ const {width,height}=word.getBoundingClientRect(); return width<=1&&height<=1; });
+  const headHeight=()=>inner.locator('.board-head').evaluate(head=>head.getBoundingClientRect().height);
+  await expect(live).toHaveText(t.live);
+  expect(await unseen()).toBe(true);
+  // The board is drawn, so its head is as high as it stays.
+  await settled(inner.locator('#canvas'),'the board');
+  const before=await headHeight();
+  await drop();
+  await expect(live).toHaveText(t.liveReconnecting);
+  expect(await unseen()).toBe(false);
+  // On a line of its own: under the board's name and tools, and within the screen.
+  const word=(await live.boundingBox())!, menu=(await inner.locator('#board-menu-button').boundingBox())!;
+  expect(word.y).toBeGreaterThanOrEqual(menu.y+menu.height);
+  expect(await headHeight()).toBeGreaterThan(before);
+  await fitsThePhone(inner);
+  await page.screenshot({path:test.info().outputPath('reconnecting.png')});
+  cut=false;
+  await expect(live).toHaveText(t.live,{timeout:20000});
+  expect(await unseen()).toBe(true);
+  await expect.poll(headHeight).toBe(before);
+  // Closed for good (the page's connection is not opened again) is said the same way.
+  await context.route(/\/plan\/addon\/api\/me$/,route=>route.fulfill({status:403,json:{}}));
+  await drop();
+  await expect(live).toHaveText(t.liveClosed);
+  expect(await unseen()).toBe(false);
+ } finally { await context.close(); }
+});

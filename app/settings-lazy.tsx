@@ -68,7 +68,7 @@ function Hydrated({done}:{done:()=>void}) { useLayoutEffect(()=>{ done(); },[don
 // hydrated, so nothing on the page (a save, the sidebar's poll that draws the page again) can change a context it reads
 // before it hydrates (tests/settings-held-redraw.spec.ts).
 export function ModelsParts(props:ComponentProps<typeof Parts>) { return <LazyModelsParts {...props}/>; }
-export function MemberNote(props:{company:string,note:string}) { return <Held part={LazyNote} props={props}/>; }
+export function MemberNote(props:{company:string,note:string|null}) { return <Held part={LazyNote} props={props}/>; }
 // Settings › Everything the Engine can do (#3707), with its hundred-odd rows and their words.
 export function EngineCapabilities(props:{slug:string,role:string,installOwner:boolean,main:{id:string,name:string}|null}) { return <Held part={LazyCapabilities} props={props}/>; }
 // Settings › Engine logs and system (#3707): the install owner's Engine logs, health actions, stats and hooks.

@@ -47,7 +47,7 @@ export function ReplyActions({message,readable,react,branch,regenerate,...row}:{
  const reading=useReadingReply(message.id);
  return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{regenerate&&<RegenerateButton c={row.c} run={regenerate}/>}{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
   {react&&<ReactButton mine={react.mine} label={react.label} c={row.c} choose={react.choose}/>}
-  {branch&&<ReplyMore label={branch.label} item={row.c('conversationBranch')} note={row.c('conversationBranchNote')} run={branch.run}/>}</MessageActions>;
+  {branch&&<ReplyMore label={branch.label} item={row.c('conversationBranch')} run={branch.run}/>}</MessageActions>;
 }
 // A reply a Conversation can be branched from (#1491): an Agent's own answer in it, with words, neither stopped nor cut off
 // nor a question; the Engine carries the messages up to it.

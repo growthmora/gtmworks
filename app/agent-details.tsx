@@ -24,7 +24,7 @@ import { AfterChat, useGateAfterChat, type ChatRead, type Gate } from '@/app/det
 export type DetailsAgent={id:string,connection_id:string,name:string,main:boolean,made?:Made|null};
 // The chat's head (design-reference-layout, #3706): one row of the page's head height, the way back first (`back`), then
 // the title. With an Agent, or a `details` label, the title is the button that shows the details. `sub` is the muted line
-// after it ("Private · with Lead"); `corner` sits at the row's end, one slot for what a Conversation's head ends with: a
+// after it ("Private"); `corner` sits at the row's end, one slot for what a Conversation's head ends with: a
 // Project's folder and idea, the wake word's ear and the chat's own menu. After it, on a phone only, the button that shows the
 // details: a wider screen has it in the top bar (app/shell-top.tsx, #4548), which a phone does not have. It is drawn at every
 // width and shown by the stylesheet (app/conversation/head.css), so the first paint is right before the page knows its width;

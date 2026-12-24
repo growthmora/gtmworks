@@ -85,7 +85,7 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  await expect(page.getByRole('heading',{level:2,name:'Docs Desk'})).toBeVisible();
  const plus=page.getByRole('button',{name:/^More: attach/});
  await plus.click();
- await expect(page.getByRole('menuitem',{name:'Docs Desk @Docs Desk'})).toBeVisible();
+ await expect(page.getByRole('menuitem',{name:'Docs Desk',exact:true})).toBeVisible();
  await expect(page.getByRole('menuitem',{name:/FAQ Tuesday/})).toHaveCount(0);
  await page.keyboard.press('Escape');
  const box=page.getByRole('textbox',{name:'Message'});
@@ -105,7 +105,7 @@ test('a Conversation with a reply made before the rename shows the new name on i
  await expect(turn.locator('.sender')).not.toContainText('FAQ Tuesday');
  await expect(turn.locator('.bubble--agent')).toContainText('Open Settings and choose your account.');
  await expect(page.getByRole('textbox',{name:'Message'})).toHaveAttribute('placeholder','Write to Docs Desk…');
- await expect(page.locator('.chat__sub')).toHaveText('Private · with Docs Desk');
+ await expect(page.locator('.chat__sub')).toHaveText('Private');
  await page.goto('/c/rs-learning/conversations');
  const row=page.locator('.cv-list .cv-row').filter({hasText:'How do I reset my password?'});
  await expect(row).toBeVisible({timeout:20000});

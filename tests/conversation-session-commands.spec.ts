@@ -94,7 +94,7 @@ test('what follows a command completes only for the commands the person\'s Role 
  const skills=await arguments_(contributorPage,'/skills ');
  expect(skills.items.map(item=>item.text)).toEqual(['search','browse','inspect','audit']);
  await expect(options(contributorPage,'/skills')).toHaveText([/^search/,/^browse/,/^inspect/,/^audit/],{timeout:20000});
- await expect(after(contributorPage,'/skills')).toContainText('Pick one, or write your own and send.');
+ await expect(after(contributorPage,'/skills')).toContainText('Pick one, or write your own');
  // /personality is a Manager's: the box does not ask, the server would answer nothing, and the Engine is asked nothing.
  const asked=(fake.settings.chat.completed as string[]).length;
  await notOffered(contributorPage,'/personality ');
@@ -257,7 +257,7 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  await expect(noteOf(page,'/retry')).toContainText('Nothing to retry.',{timeout:20000});
  // /steer with nothing running: the words wait as the next message, which is sent.
  await run(page,'/steer Start the launch plan.\nREPLY The plan is started.');
- await expect(noteOf(page,'/steer')).toContainText('No reply is running, so it waits as the next message.',{timeout:20000});
+ await expect(noteOf(page,'/steer')).toContainText('No reply is running, so it goes next.',{timeout:20000});
  await expect(replies(page).last()).toContainText('The plan is started.',{timeout:20000});
 
  const conversation=await fresh(omar);
@@ -280,9 +280,9 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  await expect(noteOf(page,'/queue').last()).toContainText('1 queued message',{timeout:20000});
  // /retry and /undo wait for the reply to end, as the Engine refuses them then.
  await run(page,'/retry');
- await expect(noteOf(page,'/retry').last()).toContainText('/retry waits for the reply to end. Stop it first, then run /retry again.',{timeout:20000});
+ await expect(noteOf(page,'/retry').last()).toContainText('Stop the reply first, then run /retry again.',{timeout:20000});
  await run(page,'/undo');
- await expect(noteOf(page,'/undo').last()).toContainText('/undo waits for the reply to end. Stop it first, then run /undo again.',{timeout:20000});
+ await expect(noteOf(page,'/undo').last()).toContainText('Stop the reply first, then run /undo again.',{timeout:20000});
  // The Turn ends; the queued message is the next Turn, held in its turn.
  await release(conversation);
  await expect(replies(page).filter({hasText:'Copy written.'})).toHaveCount(1,{timeout:20000});

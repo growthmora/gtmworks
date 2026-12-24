@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRunAsync, freshSeed, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -11,7 +10,6 @@ import { signIn } from './sign-in';
 // path outside the Agent's own folder is neither offered nor accepted, and @git, @diff and @staged are not offered. The
 // fake Engine expands a reference as the pinned one does (tests/fake-hermes-socket.mjs). Every wait is for something
 // drawn or recorded, never a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
 const agent=randomUUID();
@@ -31,8 +29,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.files.set(work,[{name:'plans',isFolder:true,mtime:at},{name:'brief.md',size:Buffer.byteLength(brief),mtime:at+60},{name:'budget.csv',size:12,mtime:at}]);
  fake.settings.files.set(`${work}/plans`,[{name:'q3.md',size:9,mtime:at}]);
  fake.settings.fileBytes.set(`${work}/brief.md`,{body:brief,type:'text/markdown'});
- query(`update public.people set language='en' where id='${contributor}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${contributor}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}');
   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${company}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${companyProfile}',true from public.companies where id='${company}'
@@ -42,9 +40,9 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const fresh=()=>{
+const fresh=async()=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${agent}','Ads',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${agent}','Ads',null)`);
  return conversation;
 };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
@@ -53,7 +51,7 @@ const prompts=()=>fake.settings.chat.prompts as string[];
 
 test('typing @ lists the work folder and narrows; a file picked is a chip, and the Agent\'s reply uses it; a link is fetched by the Engine',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await box(page).fill('@');
@@ -101,7 +99,7 @@ test('typing @ lists the work folder and narrows; a file picked is a chip, and t
 
 test('a path outside the Agent\'s own work folder is not offered nor accepted, and @diff typed by hand is refused',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(); const before=prompts().length;
+ const conversation=await fresh(); const before=prompts().length;
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  // "@" never lists what is above the Agent's own folder.
@@ -110,12 +108,12 @@ test('a path outside the Agent\'s own work folder is not offered nor accepted, a
  await box(page).fill('@file:../other/MEMORY.md read this');
  await box(page).press('Escape');
  await box(page).press('Enter');
- await expect(page.getByText('Only files and folders inside the agent’s own work folder can be added with @.')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Only files and folders in the agent’s own work folder can be added with @.')).toBeVisible({timeout:20000});
  await expect(box(page)).toHaveValue('@file:../other/MEMORY.md read this');
  await box(page).fill('@file:/etc/passwd read this');
  await box(page).press('Escape');
  await box(page).press('Enter');
- await expect(page.getByText('Only files and folders inside the agent’s own work folder can be added with @.')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Only files and folders in the agent’s own work folder can be added with @.')).toBeVisible({timeout:20000});
  await box(page).fill('@diff please');
  await box(page).press('Escape');
  await box(page).press('Enter');

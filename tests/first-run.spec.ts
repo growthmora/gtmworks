@@ -189,7 +189,7 @@ test('invalid input creates nothing and a populated installation refuses setup',
 // #9: after setup the new Owner is asked one question, alone or with a team, and lands in one Conversation with Lead.
 const question='Will you work alone or with a team?';
 const choiceNames=['Alone','With a team'];
-const leadLine='I’m Lead and I run your marketing work with you. Need an agent for any job? Tell me in your own words and I’ll make it.';
+const leadLine='I’m Lead. Need an agent for a job? Tell me in your own words and I’ll make it.';
 const workspace=(baseURL:string)=>localQuery(`select c.work_mode,
  (select string_agg(a.name||':'||a.is_default,',') from public.hermes_agents a where a.company_id=c.id) agents,
  (select count(*)::int from public.conversations v where v.company_id=c.id) conversations

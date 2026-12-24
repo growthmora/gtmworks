@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { kanbanWake } from './fake-hermes.mjs';
 
 // #3028 (played-user round 2026-12-12): Karim's question failed on the provider's weekly usage limit, then the Engine's own
-// Kanban wake failed too, and the Conversation read "Stopped. Lead stopped before replying" though nobody stopped anything,
+// Kanban wake failed too, and the Conversation read "Lead was stopped before replying" though nobody stopped anything,
 // with no word of the limit. The session's read draws the person's Turn a rate limit ended with its limit line and reset
 // under the message, and a failed-turn boundary that names no error in a Turn the Engine started itself as a Turn that did
 // not finish, never as a stop.

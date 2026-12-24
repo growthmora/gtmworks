@@ -44,7 +44,7 @@ function useChatLinking(chat:LinkedChat) {
    closeDrawer();
   },onDragEnd:()=>chatLinkStore.set({dragged:null})}:{},
   dragging:dragged?.id===chat.id,
-  item:target?{key:'link',icon:'link' as const,label:t('chatLinkInMessage'),note:t(here?'conversationMarkUnreadHere':'chatLinkNote'),off:here,
+  item:target?{key:'link',icon:'link' as const,label:t('chatLinkInMessage'),note:here?t('conversationMarkUnreadHere'):undefined,off:here,
    run:()=>{ closeDrawer(); for(const ask of chatLinkStore.asks) ask({id:chat.id,title:chat.title}); }}:null,
  };
 }

@@ -60,7 +60,7 @@ test('without a model the notice shows and nothing opens; once a key is there, L
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}$`));
  const conversation=page.url().split('/').at(-1)!;
  await expect(leadTurns(page)).toHaveCount(1);
- await expect(leadTurns(page)).toContainText('Hi عمر, I’m Lead, and I manage RS Learning’s team of agents.');
+ await expect(leadTurns(page)).toContainText('Hi عمر, I’m Lead. I run RS Learning’s team of agents, and do the small jobs myself.');
  await expect(leadTurns(page)).toContainText('What does RS Learning sell?');
  await expect(leadTurns(page)).toContainText('Who buys it?');
  await expect(leadTurns(page)).toContainText('What’s the goal right now?');
@@ -109,7 +109,7 @@ test('an Owner whose stored language was Arabic finds the opening in English, in
  await signIn(page,'omar@example.com',`/c/${slug}/chat`);
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}$`));
  await expect(page.locator('html')).toHaveAttribute('lang','en');
- await expect(leadTurns(page)).toContainText('Hi عمر, I’m Lead, and I manage R&S Consultations’s team of agents.');
+ await expect(leadTurns(page)).toContainText('Hi عمر, I’m Lead. I run R&S Consultations’s team of agents, and do the small jobs myself.');
  await expect(leadTurns(page)).toContainText('What does R&S Consultations sell?');
  expect(await openings(id)).toHaveLength(1);
 });

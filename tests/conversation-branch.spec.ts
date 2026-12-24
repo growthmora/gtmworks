@@ -117,11 +117,11 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
  await expect(more).toBeVisible({timeout:20000});
  await more.click();
  const choice=page.getByRole('menuitem',{name:/Branch into a new Conversation/});
- await expect(choice).toContainText('Goes on from this reply, in a new Conversation');
+ await expect(choice).toHaveText('Branch into a new Conversation');
  await choice.click();
  // The confirm says what the new Conversation starts with; Branch has the keyboard first, and Escape makes nothing.
  const ask=page.getByRole('dialog',{name:'Branch into a new Conversation?'});
- await expect(ask).toContainText('A new Conversation with Ads goes on from this reply. It starts with:');
+ await expect(ask).toContainText('This Conversation stays as it is.');
  await expect(ask).toContainText(/The 4 messages up to Ads’s .+ reply/);
  await expect(ask).toContainText('This Conversation stays as it is.');
  await expect(ask.getByRole('button',{name:'Branch',exact:true})).toBeFocused();
@@ -175,7 +175,7 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
 // the sidebar's rows use (app/more-menu.tsx), so it holds exactly the ⋯ items and an act chosen from it is the ⋯ item's own.
 // The browser's own menu stays on selected text and in the box; a long press at a phone's size and Shift+F10 open it too.
 const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>((one as HTMLElement).innerText??'').trim().replace(/\s+/g,' ')));
-const branchItem='Branch into a new Conversation Goes on from this reply, in a new Conversation';
+const branchItem='Branch into a new Conversation';
 const moreOf=(reply:Locator)=>reply.getByRole('button',{name:/^More for Ads’s .+ reply$/});
 // A conversation of two replies, the person's own words between them.
 async function twoReplies(page:Page) {
@@ -259,7 +259,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
  await first.click({button:'right',position:{x:40,y:12}});
  await page.getByRole('menuitem',{name:/Branch into a new Conversation/}).click();
  const ask=page.getByRole('dialog',{name:'Branch into a new Conversation?'});
- await expect(ask).toContainText('A new Conversation with Ads goes on from this reply. It starts with:');
+ await expect(ask).toContainText('This Conversation stays as it is.');
  await expect(ask.getByRole('button',{name:'Branch',exact:true})).toBeFocused();
  await page.keyboard.press('Escape');
  await expect(ask).toBeHidden();
