@@ -1,4 +1,4 @@
-import { api, el, t } from './shared.js';
+import { api, el, showOptions, t } from './shared.js';
 import { cardOf, initials, myself, personOf } from './card.js';
 import { agentFace, calledApart } from './faces.js';
 import { visiting } from './who.js';
@@ -37,6 +37,8 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     : /^(card|board):/.test(key) ? linkName(key) : personNamed(key)?.name ?? known.find(one => one.id === key)?.name ?? personOf(key).name);
   const handle = mentioned.handle;
   const typed = mentioned.written(body);
+  // The mentions this box holds already, as it writes them: what follows one is the comment's own words.
+  const written = new Set();
   const listId = `mentions-${Math.random().toString(36).slice(2)}`;
   const area = el('textarea', { class: 'comment-input', dir: 'auto', rows: cancel ? '3' : '2', maxlength: '16384', 'aria-label': label, placeholder: t('writeComment'),
     'aria-autocomplete': 'list', 'aria-controls': listId, 'aria-expanded': 'false' });
@@ -44,13 +46,21 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
   const people = el('ul', { class: 'mention-list', id: listId, role: 'listbox', 'aria-label': t('mentionSomeone'), hidden: true });
   let offered = [], active = 0, asked = null, links = { query: null, found: [] };
   /**
+   * Whether the words after an @ have gone on past the name it mentions, picked or typed whole, with nobody's longer name
+   * begun: the list would stay open over the comment with its last line chosen, and Enter opened Share.
+   */
+  const mentionOver = after => {
+    const said = folded(after), people = [...held.board.members.map(id => personOf(id)), ...offeredAgents].map(one => one.name);
+    return [...written, ...people].some(name => said.startsWith(`${folded(name)} `)) && !people.some(name => folded(name).startsWith(said));
+  };
+  /**
    * The @ being typed before the caret, and the board's members, the person's Agents and, once the search has answered,
    * the Plan cards and boards they read (#2455) whose names hold what follows it.
    */
   const offer = () => {
     const before = area.value.slice(0, area.selectionStart);
     const at = /(?:^|\s)@([^@\n]{0,40})$/.exec(before);
-    const query = at?.[1].toLocaleLowerCase() ?? null;
+    const query = at && !mentionOver(at[1]) ? at[1].toLocaleLowerCase() : null;
     const named = one => one.name !== '?' && holds(one.name, query);
     if (query !== null && query.trim() && links.query !== query.trim()) {
       links = { query: query.trim(), found: [] };
@@ -74,10 +84,10 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     area.setAttribute('aria-expanded', String(offered.length > 0));
     people.replaceChildren(...offered.map((one, index) => el('li', { role: 'option', id: `${listId}-${index}`, 'aria-selected': String(index === active),
       [one.share ? 'data-share' : one.group ? 'data-group' : one.kind ? `data-${one.kind}` : one.agent ? 'data-agent' : 'data-person']: one.id, class: one.share ? 'mention-share' : one.group ? 'mention-group' : null,
-      onpointerdown: event => { event.preventDefault(); pick(one); } },
+      onmousedown: event => event.preventDefault(), onclick: () => pick(one) },
     one.share ? [icon('share'), el('span', { text: one.name })] : one.group ? [icon('people'), el('bdi', { text: one.name }), el('span', { class: 'muted', text: ` ${one.said}` })] : one.kind ? linkOption(one) : [one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: calledApart(one) }),
       one.agent ? el('span', { class: 'muted', text: ` ${t('agentLabel')}` }) : null])));
-    if (offered.length) area.setAttribute('aria-activedescendant', `${listId}-${active}`); else area.removeAttribute('aria-activedescendant');
+    if (offered.length) { area.setAttribute('aria-activedescendant', `${listId}-${active}`); showOptions(people, active); } else area.removeAttribute('aria-activedescendant');
   };
   const pick = person => {
     // The last line opens the board's Share over the open card, leaving what is typed as it is; closed, Share gives the
@@ -85,6 +95,7 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     if (person.share) { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); area.removeAttribute('aria-activedescendant'); showShare(area); return; }
     const end = area.selectionStart;
     const start = asked ?? end;
+    if (!person.group) written.add(handle(person));
     area.setRangeText(person.group ? everyoneOn(person.group).map(one => `@${handle(one)} `).join('') : `@${handle(person)} `, start, end, 'end');
     // Text put in by the editor itself fires no input: Comment is offered as for typed text (#3703's review).
     offered = []; offer(); offerSave();
