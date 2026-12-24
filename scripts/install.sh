@@ -1133,11 +1133,23 @@ join_engine_network() {
         | grep -qx "$alias" && continue
       docker network disconnect "$network" "$id" || return 1
     fi
+    # Docker joins no container between two of its starts, and one that stops as soon as it starts is there most of the time.
+    # That is a fault of the app and not of the Engine being joined, and the release this run installs may be its repair:
+    # the app's own start comes after, on the networks its Compose file names, and is what fails when it still cannot run.
+    crash_looping "$id" && continue
     if [ -n "$alias" ]; then
-      docker network connect --alias "$alias" "$network" "$id" || return 1
+      docker network connect --alias "$alias" "$network" "$id" || crash_looping "$id" 5 || return 1
     else
-      docker network connect "$network" "$id" || return 1
+      docker network connect "$network" "$id" || crash_looping "$id" 5 || return 1
     fi
+  done
+}
+# Whether Docker waits to start this container again, now or within the seconds given.
+crash_looping() {
+  cl_left=${2:-0}
+  until [ "$(docker inspect -f '{{.State.Restarting}}' "$1" 2> /dev/null)" = true ]; do
+    [ "$cl_left" -gt 0 ] || return 1
+    cl_left=$((cl_left-1)); sleep 1
   done
 }
 engine_network_of() { sed -n 's/^ENGINE_NETWORK=//p' "$(engine_folder "$1")/.env"; }
