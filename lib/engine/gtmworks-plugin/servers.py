@@ -31,7 +31,6 @@ import sys
 import threading
 import time
 
-NAME = "gtmworks"
 # A server's name as gtmworks gives it (lib/app-catalogue.mjs appKey).
 SERVER = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 # How long a turn whose end was never told counts as in progress.
@@ -52,8 +51,8 @@ _stopped: dict[str, set[str]] = {}
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS server_restarts (server TEXT PRIMARY KEY, asked REAL NOT NULL)")
     return db
 

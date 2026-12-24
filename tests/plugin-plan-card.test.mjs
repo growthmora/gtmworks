@@ -106,9 +106,8 @@ server = ThreadingHTTPServer(('127.0.0.1', 0), Route)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 os.environ['GTMWORKS_APP_ADDRESS'] = 'http://127.0.0.1:%d' % server.server_address[1]
 
-spec = importlib.util.spec_from_file_location('plan', plugin / 'plan.py')
-plan = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(plan)
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [str(plugin)]; sys.modules['gtmworks_plugin'] = package
+plan = importlib.import_module('gtmworks_plugin.plan')
 
 said = {}
 call = lambda handler, args, session: json.loads(handler(args, session_id=session))
