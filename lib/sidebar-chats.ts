@@ -9,6 +9,7 @@ import { companyMembers, sidebarViewKept } from './company-page-reads';
 import { roleAtLeast } from './member-roles.mjs';
 import { standingIn } from './route-permissions.mjs';
 import { photoHref } from './person-profile.mjs';
+import { formerMembers } from './former-members';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 // One of the sidebar's recent chats: its address, its newest activity, when it was started (#3426), its title and the
@@ -64,6 +65,7 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
   const {data,error}=await db.from('people').select('id,name,photo').in('id',others);
   if(error) return null;
   for(const row of (data??[]) as {id:string,name:string,photo:string|null}[]) faces.set(row.id,{name:row.name,photo:photoHref(row.id,row.photo)});
+  if(others.some(id=>!faces.has(id))) for(const {id,name} of await formerMembers(db,company)) if(!faces.has(id)) faces.set(id,{name,photo:null});
  }
  // Another person's pin, unread mark or snooze is not the reader's: it never keeps an older row in the sidebar's list
  // or hides their Conversation from an Administrator who lists it.
