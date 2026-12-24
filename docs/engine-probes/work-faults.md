@@ -34,7 +34,8 @@ No answer held the event's words, the sender's id for it or an error's text.
   the Engine looks at a remote App each 180 s and tries five times more before it gives up, and at a command App only when
   an Agent calls it, which is later than an alert may be. So a connection not heard from for 90 s is asked with the
   Engine's own `_keepalive_probe` on its own loop, under its own lock and never during a call, and one that does not answer
-  goes to the Engine's own reconnect (`mark_suspect`, `_signal_reconnect`), as its keepalive does.
+  goes to the Engine's own reconnect (`mark_suspect`, `_signal_reconnect`), as its keepalive does. Each is asked in its own
+  profile's home, as the asking may renew the App's sign-in (#4551, [shared-app-sign-in](shared-app-sign-in.md) `idle`).
 - **Routines.** The profile's jobs (`cron.jobs.load_jobs`): `last_status`, `last_error`, `last_run_at`.
 - **Requests.** `session_admissions` in the profile's `state.db`, for sessions whose source is `webhook`. Its
   `principal_id` names the webhook and the delivery, so the event itself is never read; a digest of it is the request's name.
