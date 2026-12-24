@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { engineServing, rpcsAsked } from './engine-records.mjs';
+import { engineServing, modelAccess, rpcsAsked } from './engine-records.mjs';
 import { ownerKey, ownerKeyHeader, privateHeader } from '../lib/open-turns-read.mjs';
 import { carried, later, notCarried, packRecord, underWay, unpackRecord } from '../lib/engine/turns/handover.mjs';
 import { newChat } from '../lib/engine/turns/chats.mjs';
@@ -266,15 +266,16 @@ test('a retry scheduled for a rate limit is sent once, by the process that holds
  assert.equal(cuts.length,1); oneActor(on.session,1);
 });
 
-// #4494: the page that sent the message read which providers the Administrator switched on; the process that takes over has no
-// person's sign-in to read them with, and the Engine lists a provider switched off there too.
+// #4494, #4988: the process that takes over asks the database itself which providers are switched on. When it does not answer,
+// the Engine's own list does not do: it names a provider switched off there too.
 test('a retry the new process holds is not sent on a model it cannot tell is still switched on: the limit keeps Try again',async()=>{
  const agents=fake.settings.profiles.get(profile), kept={...agents}, signedIn={...fake.settings.defaultCredentials}, models=fake.settings.subscriptionModels['openai-codex'];
  const a=await web('owner'), b=await web('page');
  try {
   const on=await sends(a,'LIMIT 2\nREPLY on a provider switched off');
   await until(async()=>(await seen(a,on.conversation)).memory?.includes('end'),'the limit to end the Turn');
-  // The Administrator moves the Agent to another provider's model and switches off the one the session is on.
+  // The Administrator moves the Agent to another provider's model, and the database does not answer which are switched on.
+  modelAccess.set(company,null);
   Object.assign(agents,{provider:'openai-codex',model:'fake-model-b'}); fake.settings.defaultCredentials['openai-codex']='test-only-codex-token'; fake.settings.subscriptionModels['openai-codex']=['fake-model','fake-model-b'];
   assert.equal(await takeOver(b,a),'took');
   await until(async()=>(await seen(b,on.conversation)).ends.length>1,'the retry to end');
@@ -283,7 +284,7 @@ test('a retry the new process holds is not sent on a model it cannot tell is sti
   assert.equal(promptsOf(on.session).length,1);
   assert.equal(fake.settings.chat.heard.filter(({method,params})=>method==='prompt.submit'&&params.session_id===chatOf(on.session).live).length,1,'nothing is sent again');
   assert.equal((await seen(b,on.conversation)).turn,null);
- } finally { Object.assign(agents,kept); fake.settings.defaultCredentials=signedIn; fake.settings.subscriptionModels['openai-codex']=models; }
+ } finally { Object.assign(agents,kept); fake.settings.defaultCredentials=signedIn; fake.settings.subscriptionModels['openai-codex']=models; modelAccess.delete(company); }
 });
 
 // #4482: who wrote a message sent again goes with it, also when the process changes before the message's uid is known.
