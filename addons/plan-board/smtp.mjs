@@ -38,27 +38,38 @@ export function mailSettings(env=process.env) {
  return {secure,host:url.hostname.replace(/^\[|\]$/g,''),port:Number(url.port)||(secure?465:587),user,password,from:{address,name}};
 }
 
-/** A header's text in UTF-8 as RFC 2047 writes it, when it is not plain ASCII. @param {string} text */
-const headerText=text=>/^[\x20-\x7e]*$/.test(text)?text:`=?UTF-8?B?${Buffer.from(text).toString('base64')}?=`;
+/**
+ * A header's text in UTF-8 as RFC 2047 writes it, when it is not plain ASCII: words of at most 75 characters, each on a line of
+ * its own and holding whole letters. One word for a long Arabic subject was past that limit, and past the 998 characters a
+ * mail server takes in a line. @param {string} text
+ */
+function headerText(text) {
+ if(/^[\x20-\x7e]*$/.test(text)) return text;
+ const parts=['']; const most=45;
+ for(const letter of text) { if(Buffer.byteLength(parts[parts.length-1]+letter)>most) parts.push(''); parts[parts.length-1]+=letter; }
+ return parts.map(part=>`=?UTF-8?B?${Buffer.from(part).toString('base64')}?=`).join('\r\n ');
+}
 /** Base64 in lines of 76, as MIME writes a body. @param {string} text */
 const base64Lines=text=>Buffer.from(text).toString('base64').replace(/.{76}/g,'$&\r\n');
+/** Whether a line is gtmworks's own sentence: English, but for the names it holds apart (public/page/note-words.js isolated). @param {string} line */
+const ownSentence=line=>{ const said=line.replace(/\u2068[^\u2069]*\u2069/g,''); return !/^\s*>/.test(line)&&/[A-Za-z]/.test(said)&&!/[\u0590-\u08ff]/.test(said); };
 /** @param {string} text */
 const escaped=text=>text.replace(/[&<>"]/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[character]??character);
 
 /**
  * One email as it is sent (RFC 5322, MIME): from the install's address with its name, to one person, its subject, and its
- * text both plain and as HTML, in English (ADR 0070), each line of the HTML its own paragraph in its own words' direction
- * (a comment quoted in Arabic reads right to left) and each address in it a link.
+ * text both plain and as HTML, in English (ADR 0070), each line of the HTML its own paragraph: a sentence left to right,
+ * whatever name it starts with, and a person's own words in theirs (a comment quoted in Arabic reads right to left) and each address in it a link.
  * @param {{from:{address:string,name:string},to:string,subject:string,text:string,date?:Date}} mail @returns {string}
  */
 export function composeMail({from,to,subject,text,date=new Date()}) {
  const boundary=`plan-board-${randomBytes(12).toString('hex')}`;
- const lines=text.split('\n').map(line=>line?`<p dir="auto" style="margin:0 0 8px">${escaped(line).replace(/https?:\/\/[^\s<>"]+/g,address=>`<a href="${address}">${address}</a>`)}</p>`:'');
+ const lines=text.split('\n').map(line=>line?`<p dir="${ownSentence(line)?'ltr':'auto'}" style="margin:0 0 8px">${escaped(line).replace(/https?:\/\/[^\s<>"]+/g,address=>`<a href="${address}">${address}</a>`)}</p>`:'');
  const html=`<!doctype html><html lang="en"><body style="font-family:sans-serif">${lines.join('')}</body></html>`;
  return [
   `From: ${from.name?`${headerText(from.name)} `:''}<${from.address}>`,
   `To: <${to}>`,
-  `Subject: ${headerText(subject.replace(/[\r\n]+/g,' ').slice(0,250))}`,
+  `Subject: ${headerText([...subject.replace(/[\r\n]+/g,' ')].slice(0,250).join(''))}`,
   `Date: ${date.toUTCString().replace('GMT','+0000')}`,
   `Message-ID: <${randomBytes(16).toString('hex')}@${from.address.split('@')[1]}>`,
   'MIME-Version: 1.0',

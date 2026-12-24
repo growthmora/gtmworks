@@ -4,6 +4,8 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import BoardSwitcher from '@/app/board-switcher';
 import { boardChoice } from '@/app/board-read';
+import { ShellBell } from '@/app/shell-bell';
+import { ToastHost } from '@/app/toast';
 import { ReadRegion, useReads } from '@/app/settled';
 import { settled } from '../settled';
 import { holdReads } from './held-reads';
@@ -96,4 +98,28 @@ test('a list of boards asked before a board was made, landing last, does not sen
  (await held.nth('/api/board/boards', reads + 1)).answer({ boards: [board('default'), { ...board('launch', 'Launch'), total: 7 }] });
  await expect.element(page.getByTitle('7 tasks')).toBeVisible();
  expect(boardChoice(company)).toBe('launch');
+});
+
+// The bell counts each minute, when the window comes back and when a notification was read elsewhere, so a count is often on its
+// way as a person marks what they read.
+test('a count of notifications asked before they were marked read, landing last, does not put the number back up', async () => {
+ const at = new Date().toISOString(), board = { id: 'b1', name: 'Content Calendar' };
+ const note = { id: 3, kind: 'mentioned', at, read: false, board, card: { id: 'c1', name: 'Launch email' }, actor: { name: 'Mona' }, about: {} };
+ const held = holdReads(); await page.viewport(1440, 900);
+ await render(<><ToastHost/><ShellBell slug="acme" plan="plan"/></>);
+ const readElsewhere = () => window.dispatchEvent(new Event('inbox:read'));
+ readElsewhere();
+ await (await held.nth('notifications?unread=1', 1)).answer({ unread: 1, notifications: [note] });
+ await page.getByRole('button', { name: 'Notifications, 1 unread' }).click();
+ await expect.poll(() => held.asked.some(one => one.url.endsWith('/notifications?')), { message: 'the panel reads its list' }).toBe(true);
+ await held.asked.find(one => one.url.endsWith('/notifications?'))!.answer({ unread: 1, notifications: [note] });
+ const counts = held.of('notifications?unread=1').length;
+ readElsewhere();
+ const older = await held.nth('notifications?unread=1', counts + 1);
+ await page.getByRole('button', { name: 'Mark all as read' }).click();
+ await (await held.nth('notifications/read', 1, 'POST')).answer({ unread: 0, marked: [3] });
+ await expect.element(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+ await older.answer({ unread: 1, notifications: [note] });
+ await expect.element(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+ expect(document.querySelector('[aria-label="Notifications, 1 unread"]')).toBeNull();
 });

@@ -19,8 +19,13 @@ export type ReadOrder={
  /** Draws this answer: false, and nothing changes, when it is older than one drawn. */
  draw:(order:number)=>boolean,
  /** A cut (a change the page made): every read asked before it is older from now on, so its answer is dropped whichever
-  * lands, and only a read asked after it is drawn (#2984). A read `ask` or `take` still has out is over: its request goes on, unheard. */
- fence:()=>void,
+  * lands, and only a read asked after it is drawn (#2984). A read `ask` or `take` still has out is over: its request goes on,
+  * unheard. True when one was out, for an owner whose change does not carry the whole state, which then reads again. */
+ fence:()=>boolean,
+ /** Sends one change whose answer is the state itself, and gives it to `draw` as the newest: every read asked before it
+  * landed is dropped. False, and nothing is drawn, when the answer of a change sent after it is drawn already: the two
+  * answers may each lack the other's change, so the owner reads again. A change that fails throws, and changes nothing. */
+ change:<T>(write:()=>Promise<T>,draw:(answer:T)=>void)=>Promise<boolean>,
  /** Asks one read and gives its answer to `draw`, unless a newer read was drawn or a change fenced it before it landed. A
   * read that answers null, or throws, gave none: it takes no place in the order. Returns what lets the read go and cancels its request, so an
   * effect is `useEffect(()=>reads.ask(signal=>fetch(…,{signal}).then(…),draw),[…])` and a new question drops the old answer. */
@@ -30,7 +35,7 @@ export type ReadOrder={
 };
 /** `open` is told how many reads of `ask` and `take` are out, as each begins and once its answer is drawn (`useReads`). */
 export function readOrder(open:(reads:number)=>void=()=>{}):ReadOrder {
- let last=0; let drawn=0;
+ let last=0; let drawn=0; let changed=0;
  // Each read out, by its number, and how it is dropped.
  const out=new Map<number,()=>void>();
  const older=(order:number)=>order<drawn;
@@ -48,8 +53,10 @@ export function readOrder(open:(reads:number)=>void=()=>{}):ReadOrder {
   void (async()=>{ let answer:T|null|undefined; try { answer=await asked(stop.signal); } catch { answer=null; } land(answer); })();
   return ()=>{ drop(); stop.abort(); };
  };
+ const fence=()=>{ drawn=++last; const had=out.size>0; for(const drop of [...out.values()]) drop(); return had; };
  return {next:()=>++last,drawn:()=>drawn,older,draw,
-  fence:()=>{ drawn=++last; for(const drop of [...out.values()]) drop(); },
+  fence,
+  change:async(write,drawIt)=>{ const mine=++last; const answer=await write(); if(mine<changed) return false; changed=mine; fence(); drawIt(answer); return true; },
   ask:(asked,drawIt,{failed}={})=>read(asked,taken=>{ if(!taken) return; if(taken.answer===null) failed?.(); else drawIt(taken.answer); }),
   take:(asked,until)=>new Promise(resolve=>{
    if(until?.aborted) { resolve(null); return; }

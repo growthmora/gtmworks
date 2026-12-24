@@ -122,6 +122,7 @@ from pathlib import Path
 from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, kept_commands, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, session_reads, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
+from . import colleagues
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -146,7 +147,8 @@ RULE = ("## Publishing and spending\n"
         "fails, try another with the tools you have. Never answer only that you cannot. When something is really out of "
         "your reach, say what is missing, do the part you can, and give the next step. Offer only what you have a tool "
         "for. Make a Card on the board only when a person asks for one, or when you are working a Card that needs more "
-        "Cards."
+        "Cards. Asked in a private conversation to have another Agent do or answer something, make a Card for it with "
+        "kanban_create, its assignee that Agent's name: what became of it comes back to that conversation."
         "\n\n## Handing work in for review\n"
         "When a person asks to check or approve your work before it is published or done, finish the draft on the Card "
         "and hand it in with kanban_request_review, its summary saying what to check. Use kanban_block only for a "
@@ -1305,7 +1307,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     is: nothing is connected until an Administrator presses it, which gtmworks's server checks. It starts nothing on the
     Nous portal, whoever asks (#1361, connections.py). Hermes's scheduling tool is refused a script, a command or a folder
     of the Engine's, whoever asks (#4204, routine_looks.refusal), and one made in a Team chat answers there (#4658,
-    results.sent_to). A message to the Engine itself, which no Agent reads, is
+    results.sent_to). A Card for an Agent called by its name goes to that Agent, and one for a name nobody has
+    is refused with the names there are (colleagues.py). A message to the Engine itself, which no Agent reads, is
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
     (surface.words). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
@@ -1351,6 +1354,15 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         if absent:
             return {"action": "block", "message": absent}
         return {"action": "modify", "args": target} if target else None
+    if tool_name == colleagues.TOOL:
+        try:
+            from hermes_cli import profiles
+            card = colleagues.assigned(args, profiles)
+        except Exception:  # noqa: BLE001 - the Card is made as it was asked for: Hermes stops a call whose hook fails
+            return None
+        if card and "refused" in card:
+            return {"action": "block", "message": card["refused"]}
+        return {"action": "modify", "args": card} if card else None
     if tool_name == surface.MESSAGE_TOOL:
         refused = surface.nobody(args)
         if refused:

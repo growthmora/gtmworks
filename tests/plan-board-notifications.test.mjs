@@ -45,6 +45,9 @@ test('every kind of notification is the database\'s list, has its sentence in th
  assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(en)),{text:'Sara moved Brief to Done',path:`c/${card.id}`});
  assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
  assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
+ // An Arabic name is held apart in the sentence, so what shows it (a phone, a mail app) never lays it out from the right.
+ const arabic={...noteOf('cardMoved',{from:'أفكار',to:'جاهز'}),actor:{id:'x',name:'منى'}};
+ assert.equal(noteSaid({...arabic,card:{...card,name:'تقرير Q3'}},fill(en)).text,'\u2068منى\u2069 moved \u2068تقرير Q3\u2069 to \u2068جاهز\u2069');
  // Someone who left the Company is "Someone".
  assert.equal(noteSaid({...noteOf('commented'),actor:{id:'x',name:null}},fill(en)).text,'Someone commented on Brief');
 });
