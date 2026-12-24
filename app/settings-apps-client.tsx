@@ -449,16 +449,16 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   opened.opener=null; opened.location.href=answer.body.url; cancelling.current=false; setRun({agents:ids,following:agent,one,paste:answer.body.paste===true});
  });
  // The page follows the sign-in no more from the press, and says what the server answers: one that had just finished is
- // connected, never cancelled.
- const cancel=()=>startTransition(async()=>{
-  const agent=run.following; if(!agent) return;
+ // connected, never cancelled. No transition: one stays pending through the refresh, and the page would say "Connecting…".
+ const cancel=async()=>{
+  const agent=run.following; if(!agent||cancelling.current) return;
   cancelling.current=true;
   const answer=await ask({company,agent,app:item.key,action:'cancel'});
   setRun(idle);
   if(answer.ok&&answer.body.status==='connected') { connected(run.agents,run.one); return; }
   if(answer.ok) toast(say('signInCancelled',item.name),{icon:'x'}); else setError(`error.${String(answer.body.error||'appsFailed')}`);
   refreshApps();
- });
+ };
  // A rotated key (#1023): only the values typed are sent, by name, to each Agent that has the server on and reads that
  // key, one after the other; a key left empty keeps its value. An Agent with it off is left to its switch, which asks for
  // every value, since its keys were removed when it was turned off.
@@ -622,7 +622,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     :<div><button type="button" className="link-btn" id="app-off" onClick={()=>setAsking(true)}>{say(custom?'remove':'disconnect')} <bdi>{item.name}</bdi></button></div>)}
   </div>
   <footer className="modal__foot modal__foot--end">
-   {owner&&(state!=='connected'&&state!=='checking'||waiting)?<>{waiting?<button type="button" className="btn btn--secondary" id="app-wait-cancel" disabled={pending} onClick={cancel}>{say('cancel')}</button>:back}
+   {owner&&(state!=='connected'&&state!=='checking'||waiting)?<>{waiting?<button type="button" className="btn btn--secondary" id="app-wait-cancel" disabled={pending} onClick={()=>void cancel()}>{say('cancel')}</button>:back}
     {state==='unchecked'
      ?<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{ if(!busy) retest(); }}>{say('retry')}</button>
      :!clientNeeded&&<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{
