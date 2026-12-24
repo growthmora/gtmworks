@@ -71,7 +71,7 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
   setMissing(false); setRefused('');
   const ended=new AbortController();
   setPress(key,{at:'connecting',stop:()=>ended.abort()});
-  const result:SignInOutcome=await signInToApp({company,agent:agent.id,app,shared:onForAnother(items,app,agent.id),auth:item?.auth,clientReady:!!item&&!item.clientNeeded,signal:ended.signal,openApp:one=>openSheet?.(null,one,agent.id),
+  const result:SignInOutcome=await signInToApp({company,agent:agent.id,app,name,shared:onForAnother(items,app,agent.id),auth:item?.auth,clientReady:!!item&&!item.clientNeeded,signal:ended.signal,openApp:one=>openSheet?.(null,one,agent.id),
    typed:{...(item?.auth==='header'?{token}:{}),...(item?.fields?.length?{fields:values}:{}),...(keyNames.length?{keys:keyNames.map(one=>({name:one,value:values[one]??''}))}:{})}});
   if('state' in result&&result.state==='connected') { setToken(''); setValues({}); setHere(true); setPress(key,{at:'connected'}); void Promise.resolve(appsChanged(reader)).finally(()=>letGo(key,'read')); return; }
   setPress(key,ended.signal.aborted||!('error' in result)?null:{at:'failed',error:result.error,...(result.why?{why:result.why}:{})});
@@ -81,7 +81,7 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
  const tokenPage=appByKey(app)?.tokenPage;
  return <Frame app={app} agent={agent.name} name={item?.name} mark={item?.mark} done={done} pressers={read} use={item?.use}
   left={later&&writer?{label:say('later'),run:()=>void later(),busy:leaving}:undefined}
-  error={missing?say('needed'):refused?t(refused):press?.at==='failed'?<>{t(press.error??'connectFailed')}{press.why&&<> <bdi dir="auto">{press.why}</bdi></>}</>:undefined}>
+  error={missing?say('needed'):refused?t(refused):press?.at==='failed'?<>{t(press.error??'connectFailed',name)}{press.why&&<> <bdi dir="auto">{press.why}</bdi></>}</>:undefined}>
   {item?.clientNeeded?<><p className="app-box__line">{named(say,'setup',name)} <a className="link-btn" href={item.clientNeeded.guide} target="_blank" rel="noopener noreferrer">{say('guide')}</a></p>
    {later&&writer&&<div className="card__actions"><button type="button" className="btn btn--secondary" aria-disabled={leaving} onClick={()=>void later()}>{say('later')}</button></div>}</>
   :<form className="app-box__form" onSubmit={event=>{ event.preventDefault(); void connect(); }}>
@@ -89,6 +89,8 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
     <input className="set-input" type={one.secret?'password':'text'} autoComplete="off" dir="ltr" aria-describedby={at===fields.length-1?`${field}-hint`:undefined} aria-invalid={missing&&one.required&&!valueOf(one.name).trim()||undefined}
      value={valueOf(one.name)} onChange={event=>{ const next=event.target.value; setMissing(false); if(one.name) setValues(now=>({...now,[one.name]:next})); else setToken(next); }}/></label>)}
    {fields.length>0&&<p className="app-box__hint" id={`${field}-hint`}>{named(say,'private',agent.name)}{item?.auth==='header'&&tokenPage&&<> <a className="link-btn" href={tokenPage} target="_blank" rel="noopener noreferrer">{say('tokenPage')}</a></>}</p>}
+   {/* A client the Company makes at the vendor is refused there without this address (Asana). */}
+   {item?.wayBack&&<p className="app-box__hint">{named(say,'wayBack',name)} <code dir="ltr">{item.wayBack}</code></p>}
    <div className="card__actions">
     <button type="submit" className="btn btn--primary" aria-label={connecting?undefined:say('connectLabel',name,agent.name)} aria-disabled={connecting||items===undefined}>{say(connecting?'connecting':'connect')}</button>
     {connecting?<button type="button" className="btn btn--secondary" onClick={()=>press?.stop?.()}>{say('stop')}</button>

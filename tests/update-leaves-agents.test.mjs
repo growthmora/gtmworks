@@ -18,7 +18,7 @@ const fn = name => {
   return line.trimEnd().endsWith('}') ? line : install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
 const real = ['engine_project', 'engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'engine_names', 'image_id_of',
-  'sandbox_reachable', 'template_lines', 'engine_line', 'engine_template_of', 'engine_template_before', 'engine_unchanged', 'no_engine_changes', 'agents_state', 'say_agents', 'engine_start', 'first_engine_up', 'engines_up'].map(fn).join('');
+  'sandbox_reachable', 'template_lines', 'engine_line', 'engine_template_of', 'engine_template_before', 'engine_unchanged', 'no_engine_changes', 'agents_state', 'say_agents', 'engine_start', 'first_engine_up', 'note_stopped', 'engines_up'].map(fn).join('');
 
 // What the start does besides is stubbed, each part writing its name to the log; `up` makes a container again when its
 // definition or its image moved on, and starts the one-off helper again whatever changed, as Compose does.

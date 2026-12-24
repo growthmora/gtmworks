@@ -42,6 +42,10 @@ export const steps={
   works:([made,off,read,gone])=>made.state==='saved'&&off.state==='saved'&&read.items?.[0]?.enabled===false&&gone.state==='saved'},
  'the hub Skills a profile holds are read':{routes:['GET /hub-skills'],does:({on})=>on().hub.installed({check:false}),works:said=>said.state==='found'},
  'a hub Skill not there is not updated':{routes:['POST /hub-updates'],does:({on})=>on().hub.update({name:'pdf'}),works:said=>said.state==='absent'},
+ // No plugin is on the Agent, and one that is not there is not switched: both of the Engine's processes answer for it.
+ 'an Agent\'s plugins are read, and one not there is not switched':{routes:['GET /agent-plugins','POST /agent-plugins','POST /gtmworks/agent-plugins'],
+  does:async({on})=>[await on().plugins.read(),await on().plugins.switch({name:'not-here',on:false})],
+  works:([read,off])=>read.state==='found'&&read.plugins?.length===0&&off.state==='kept'&&off.why==='unknown'},
  // This Engine has no Work sandbox: the plugin's own answer for that says it took the write as far as it goes.
  'a file is uploaded to the work folder':{routes:['POST /library-files'],does:({on})=>on().files.upload({name:'a.txt',body:new Uint8Array([1])}),works:said=>said.state==='sandboxStopped'},
  'a folder is made in the work folder':{routes:['POST /library-folders'],does:({on})=>on().files.makeFolder({name:'plans'}),works:said=>said.state==='sandboxStopped'},
@@ -90,6 +94,10 @@ export const steps={
  'sessions are read by their ids, as the list gives them':{routes:['POST /sessions-named'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const said=await sessions.named([session,'no-such-session']); const list=await sessions.newest({limit:50}); return said.state==='found'?{...said,listed:list.sessions?.find((/** @type {any} */ one)=>one.id===session)}:said; },
   works:said=>said.state==='found'&&said.sessions.length===1&&JSON.stringify(said.sessions[0])===JSON.stringify(said.listed)},
+ // With a plugin that lacks it the Engine's own search answers its 100 best hits, those of the sessions named kept.
+ 'the words of the sessions named are found, and of no other':{routes:['POST /session-search'],
+  does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return {own:await sessions.search('repl',[session]),other:await sessions.search('repl',['no-such-session'])}; },
+  works:({own,other})=>own.state==='found'&&own.hits[0]?.role==='assistant'&&/the reply/.test(own.hits[0].snippet)&&other.state==='found'&&!other.hits.length},
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},
@@ -150,6 +158,9 @@ export const steps={
   does:async({on,engine,kept})=>{ await on().agents.writeAbout({name:agent,description:'Writes the posts.'}); if(await kept.lacks('/api/plugins/gtmworks/abouts')) return {state:'older'};
    return {abouts:(await engine.agents.abouts([agent])).descriptions,told:(await engine.projects([agent])).get(agent),own:await on().projects.list()}; },
   works:said=>said.abouts?.[agent]==='Writes the posts.'&&!!said.told&&JSON.stringify(said.told.projects)===JSON.stringify(said.own?.projects)},
+ 'the sidebar asks which Agents wrote nothing':{routes:['GET /session-marks'],
+  does:async({on,kept})=>{ await kept.session; const {sessions}=on(); const {mark}=await sessions.newest({limit:50}); if(await kept.lacks(`/api/plugins/gtmworks/session-marks?seen=${agent}~${mark}`)) return {state:'older'};
+   return Promise.all([sessions.since(mark),sessions.since('1.1')]); },works:said=>Array.isArray(said)&&said[0]==='unchanged'&&said[1]==='written'},
  'a board says what its waiting Tasks wait for':{routes:['GET /cards'],
   does:async({engine,kept})=>{ const board=engine.board; const first=await board.make({title:'First',body:'',assignee:null,key:hex(),triage:true}); const then=await board.make({title:'Then',body:'',assignee:null,key:hex()});
    const [parent,child]=[first.card?.id,then.card?.id]; await board.link({parent,child}); if(await kept.lacks(`/api/plugins/gtmworks/cards?task=${parent}`)) return {state:'older'};

@@ -3,5 +3,9 @@
   "connectConnecting": "Connecting…",
   "connectConnected": "{0} connected",
   "connectFailed": "The sign-in didn’t finish. Try again.",
-  "connectBlocked": "Your browser blocked the sign-in window. Allow pop-ups, then try again."
+  "connectBlocked": "Your browser blocked the sign-in window. Allow pop-ups, then try again.",
+  "connectUnregistered": "{0} refused the sign-in: it lets no new app register on its own, so it can’t be connected yet.",
+  "connectUnapproved": "{0} refused the sign-in: it accepts sign-ins only from apps it has approved.",
+  "connectSilent": "{0} didn’t answer. Try again in a few minutes.",
+  "connectRefused": "{0} refused to start the sign-in. Try again in a few minutes."
 }

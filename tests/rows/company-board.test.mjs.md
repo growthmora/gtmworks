@@ -8,6 +8,7 @@ promise: Each Card is read under its Business line, Whole Company or a name that
 promise: The Agents a reader sees are read once by profile, with the test of a Company profile whose Agent is hidden from them, which the board, the archived list and the Card window share (#905).
 promise: Each Task carries what the Engine's own face shows (#2156): its priority, children done of all, links, warnings, "Needs an Agent", the border its age earns it and its description.
 promise: The week read carries when the Engine stopped each stopped Task (its latest blocked/gave_up/crashed event or Run end, never its warning) and the Tasks finished this week that a person has since archived, live and archived membership from one Engine answer, and a read that does not show the week pays for neither (#3339).
+promise: A board whose Tasks' texts come to more than any other Engine answer may hold is read whole, and so are its archived Tasks and the ids the drift check reads.
 runtime: 0.3 s
 also guarded by: kanban-face.spec.ts (the face and toolbar)
 also guarded by, kanban-board.spec.ts (the board on the page, Roles, two Companies, the last good read)

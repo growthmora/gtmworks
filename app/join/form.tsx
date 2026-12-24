@@ -17,7 +17,7 @@ const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',ch
 // The Supabase browser client is large: it loads only when someone signs in.
 const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserSupabase();
 export type JoinInvalid='setupInvalid'|'setupFailed'|'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'inviteLinkEmailTaken'|'couldNotSignIn';
-type Checked={code:string,state:'open'|'refused'|'unchecked',company?:string,role?:string,member?:boolean,inviter?:string|null,agents?:string[],label?:string|null};
+type Checked={code:string,state:'open'|'refused'|'unchecked'|'joined',company?:string,role?:string,member?:boolean,inviter?:string|null,agents?:string[],label?:string|null};
 // An invite link's Role, or a Guest link's (#1371), which gives no Role.
 const roles=new Set([...inviteRoleKeys,'guest']);
 // Who invited the Person and what the link gives them (#3993): shown only after the server says the link is open, so a
@@ -54,14 +54,15 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
   body.set('check','1');
   fetch('/join/submit',{method:'POST',body}).then(async response=>{
    if(!response.ok) return linkUnread(response)?undefined:null;
-   const answer=await response.json().catch(()=>null) as {company?:unknown,role?:unknown,member?:unknown,inviter?:unknown,agents?:unknown,label?:unknown}|null;
+   const answer=await response.json().catch(()=>null) as {company?:unknown,role?:unknown,member?:unknown,inviter?:unknown,agents?:unknown,label?:unknown,joined?:unknown}|null;
+   if(answer?.joined===true) return 'joined' as const;
    return answer&&typeof answer.company==='string'&&answer.company&&typeof answer.role==='string'&&roles.has(answer.role)
     ?{company:answer.company,role:answer.role,member:answer.member===true,
      inviter:typeof answer.inviter==='string'&&answer.inviter?answer.inviter:null,
      agents:Array.isArray(answer.agents)?answer.agents.filter((agent):agent is string=>typeof agent==='string'&&agent.length>0):[],
      label:typeof answer.label==='string'&&answer.label?answer.label:null}:null;
   },()=>undefined).then(open=>{
-   if(current) setChecked(open===undefined?{code,state:'unchecked'}:open?{code,state:'open',...open}:{code,state:'refused'});
+   if(current) setChecked(open==='joined'?{code,state:'joined'}:open===undefined?{code,state:'unchecked'}:open?{code,state:'open',...open}:{code,state:'refused'});
   });
   return ()=>{ current=false; };
  },[code,asked]);
@@ -69,6 +70,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
  // check sees the still-unused link and the session, and says so without showing the form.
  if(code===null || code && checked?.code!==code) return null;
  if(checked?.state==='unchecked') return <LinkUnchecked again={()=>{ setChecked(undefined); setAsked(now=>now+1); }}/>;
+ if(checked?.state==='joined') return <div className="mt-6 space-y-4"><p role="status">{t('inviteLinkJoinedWith')}</p><Button asChild className="w-full max-md:min-h-11"><Link href="/">{t('home')}</Link></Button><SignOutHere className="link text-sm"/></div>;
  if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t('inviteLinkNeedsNew')}</p><BackToSignIn/></div>;
  // Their own Company opens from here; a link meant for another Person who uses this browser needs them signed out first.
  if(checked.member) return <div className="mt-6 space-y-4"><p role="status">{t('inviteLinkAlreadyMember')}</p><Button asChild className="w-full max-md:min-h-11"><Link href="/">{t('home')}</Link></Button><SignOutHere className="link text-sm"/></div>;

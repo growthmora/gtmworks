@@ -64,7 +64,8 @@ a Card's worker uses.
 
 - **The plugin is bundled, not per profile.** It is mounted at `/opt/hermes/plugins/gtmworks`, the folder the Engine scans
   for its bundled plugins (`hermes_cli/plugins.py`, `get_bundled_plugins_dir`), and the managed `plugins.enabled: [gtmworks]`
-  names it for every profile (a bundled plugin of its kind is still opt-in; #1039, question 3). `plugins.disabled: []` is
+  names it for every profile (a bundled plugin of its kind is still opt-in; #1039, question 3; since #4564 its kind is `backend`, which
+  loads with no list, and the managed file names none, `agent-plugins.md` P1). `plugins.disabled: []` is
   managed too, so a profile's own list cannot remove it (question 4).
 - **It registers the tool on the main Agent's profile only.** The dashboard and the gateway create one plugin manager per
   profile home (`_plugin_managers_by_home`, `hermes_cli/plugins.py`), and `register(ctx)` reads the home it is called for:
@@ -310,3 +311,9 @@ Runs (`cards.py`), the part of `GET /api/plugins/kanban/tasks/{id}` a board's re
 `init_db`, `board_exists`, `read_board_metadata`, `get_task`, `parent_ids`, `child_ids`, `list_events` and `list_runs`, and on
 `hermes_cli.kanban_db_connect` `connect`. A Task the board does not hold is left out. `./ci.sh plugin-before` runs it on the
 pinned Engine.
+
+## Which Agents wrote nothing (#4510)
+
+`GET /session-marks?seen=<profile>~<mark>&…` (up to 100) answers `{unchanged:[…]}`: the profiles whose session store is as it
+was when `GET /session-list` gave that mark. It leans on `hermes_cli.web_server_sessions` `_session_db_path_for_profile`, as
+`/session-list` does. `./ci.sh plugin-before` runs it on the pinned Engine.

@@ -21,6 +21,7 @@ import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
 import { pressMark, pressOf } from './page-press.mjs';
+import { asTyped, asWords } from './reference-text.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
@@ -243,7 +244,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     const {assistant}=teamChatHeadOf(head[1]);
     // A press on a button of an Agent's page (#4565) carries its marker line after the head, said under it the same way.
     const said=rest.slice(head[0].length); const press=assistant?null:pressOf(said);
-    const words=clean(press?.text??said);
+    const words=clean(asTyped(press?.text??said));
     const id=idOf(message); const files=attachedFiles(named,id,handed);
     // The Agent's own reaction to it (#4567), as the Engine keeps it on the message's row.
     return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...agentReaction(message.display_metadata)}];
@@ -504,6 +505,7 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  * The Engine's Run is what carries it, under the sender's name and the send key, so the
  * same send replays the same Run. Nothing of the words is kept here. A try with files that lost what an earlier one staged,
  * whose key the Engine refuses for other words, is `unresolved`: the message may be in the chat already (lib/team-chat-sends.mjs).
+ * Only those lines name a file to the Engine: a reference typed in the words is words (`asWords`, lib/reference-text.mjs).
  * `refs`: the `@file:` lines the stored message names its files by, told by the try that put them on the Engine.
  * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}} send
  * `pressed` (#4565): the page whose button the Member pressed, whose words these are; the marker line says so to the Agent.
@@ -527,7 +529,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
   start:({refs,paths})=>{
    if(refs.length) kept=refs;
-   const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${message}`,paths)}`;
+   const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${message}`,paths))}`;
    return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({profile:target.engine.profile,person,sendKey,input})});
   }}).finally(()=>{ void models(); });
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};

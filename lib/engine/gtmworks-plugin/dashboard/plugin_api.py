@@ -60,6 +60,7 @@ def _beside(name: str):
     return module
 
 
+agent_plugins = _beside("agent_plugins")
 app_sign_ins = _beside("app_sign_ins")
 apps = _beside("apps")
 marks = _beside("marks")
@@ -81,6 +82,7 @@ cards = _beside("cards")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
+session_search = _beside("session_search")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
 look_store = _beside("look_store")
@@ -817,6 +819,28 @@ LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_
           "output_tokens", "cache_read_tokens", "cache_write_tokens", "parent_session_id", "_branched_from")
 
 
+def _list_mark(profile: str) -> str:
+    """What names a profile's session store as it is now, for a read that asks whether it was written since."""
+    held = _store_mark(profile)
+    return "" if held is None else ".".join("-" if one is None else f"{one[0]}.{one[1]}" for one in held)
+
+
+# Which of many profiles' stores were not written since each was last read (#4510), each named as `<profile>~<mark>`: the
+# sidebar and the worker ask it of every Agent at once, and most Agents did nothing in between. A profile the Engine does not
+# have is not among them, so its own read says so.
+@router.get("/session-marks")
+def session_marks(seen: list[str] = Query(min_length=1, max_length=100)):
+    unchanged = []
+    for one in seen:
+        profile, _, mark = one.partition("~")
+        try:
+            if mark and _list_mark(profile) == mark:
+                unchanged.append(profile)
+        except HTTPException:
+            continue
+    return {"unchanged": unchanged}
+
+
 # The newest sessions of a profile as the Engine's own list answers them (web_routers/sessions.py get_sessions, archived ones
 # included), only the columns gtmworks reads, up to a thousand in one answer; or that nothing was written to the profile's
 # store since the caller's last read, named by the `mark` that read was given. The sidebar reads every Agent's list each 15 s
@@ -829,8 +853,7 @@ def session_list(profile: str = Query(min_length=1, max_length=64), limit: int =
                  mark: str = Query(default="", max_length=200)):
     from hermes_cli.web_routers import sessions as engine_sessions
     # Taken before the read, so a write during it is never missed.
-    held = _store_mark(profile)
-    now = "" if held is None else ".".join("-" if one is None else f"{one[0]}.{one[1]}" for one in held)
+    now = _list_mark(profile)
     if now and now == mark:
         return {"unchanged": True, "mark": now}
     read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)
@@ -865,6 +888,24 @@ def sessions_named(asked: NamedSessions):
     from hermes_cli.web_routers import sessions as engine_sessions
     rows = engine_sessions._with_db(asked.profile, lambda db: db._get_session_rich_rows_batch(list(dict.fromkeys(asked.sessions)), compact_rows=True), read_only=True)
     return {"sessions": [_listed(row) for row in rows.values()]}
+
+
+class SessionSearch(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    q: str = Field(min_length=2, max_length=200)
+    sessions: list[str] = Field(min_length=1, max_length=session_search.MOST_ASKED)
+    limit: int = Field(default=session_search.MOST_FOUND, ge=1, le=session_search.MOST_FOUND)
+
+
+# The words of the sessions named, and of no other (session_search.py): the Engine's own search answers the 100 best hits of
+# every session of the profile, so on an Agent many people talk to a person's own were not among them. A POST only for the
+# length of the list.
+@router.post("/session-search")
+def sessions_searched(asked: SessionSearch):
+    if not session_reads.PROFILE.match(asked.profile) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
+        raise HTTPException(status_code=422, detail="a profile and stored sessions are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    return {"hits": engine_sessions._with_db(asked.profile, lambda db: session_search.find(db, asked.q, asked.sessions, limit=asked.limit), read_only=True)}
 
 
 @router.post("/reads")
@@ -933,6 +974,42 @@ def webhooks_settle(profile: str = Query(max_length=64)):
 
 class Restart(BaseModel):
     server: str = Field(pattern=servers.SERVER.pattern)
+
+
+class AgentPlugin(BaseModel):
+    act: str = Field(max_length=16)
+    name: Optional[str] = Field(default=None, max_length=64)
+    sha: Optional[str] = Field(default=None, max_length=40)
+    # The keys the box's own fields hold, by the names the plugin declares. They are kept where Hermes keeps an Agent's keys
+    # and are never answered, written to a log or named in an error (agent_plugins.py).
+    keys: Optional[dict[str, str]] = Field(default=None, max_length=20, repr=False)
+    on: Optional[bool] = None
+    again: Optional[str] = Field(default=None, max_length=200)
+
+
+# An Agent's plugins from Hermes's catalogue (#4564, agent_plugins.py): what one is before it is installed, the install, the
+# switch, the removal, the list, and this process made to run what the profile names. A refusal answers 409 with its word.
+def _agent_plugins(profile: str, body: dict) -> dict:
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    if not agent_plugins.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="profile")
+    try:
+        with _config_profile_scope(profile):
+            return agent_plugins.act(body)
+    except agent_plugins.Refused as error:
+        raise HTTPException(status_code=409, detail={"why": error.why, "said": error.said}) from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="act") from None
+
+
+@router.get("/agent-plugins")
+def agent_plugin_list(profile: str = Query(min_length=1, max_length=64)):
+    return _agent_plugins(profile, {"act": "list"})
+
+
+@router.post("/agent-plugins")
+def agent_plugin(body: AgentPlugin, profile: str = Query(min_length=1, max_length=64)):
+    return _agent_plugins(profile, body.model_dump())
 
 
 @router.post("/server-restarts")

@@ -96,6 +96,17 @@ test('an Administrator finds a Member\'s Conversation, writes in it and stops th
   await expect(adminMessage).toBeVisible({timeout:20000});
   await expect(adminMessage.locator('.sender bdi')).toHaveText('Omar');
   await expect(adminMessage.locator('.sender img')).toHaveAttribute('src',`/api/profile/photo/${owner}?v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png`);
+
+  // The Member leaves: their Conversation stays, still under their name, and People still finds it.
+  await memberContext.close(); memberContext=null;
+  await laneRunAsync(`update public.members set removed_at=now() where company_id='${company}' and person_id='${member}'`);
+  adminContext=await browser.newContext(); const later=await adminContext.newPage();
+  await signIn(later,'omar@example.com','/c/rs-learning/conversations');
+  await later.getByRole('button',{name:'Filter conversations'}).click();
+  await later.getByRole('dialog',{name:'Filter conversations'}).getByRole('group',{name:'Left the Company'}).getByRole('checkbox',{name:/Mona/}).click();
+  const left=later.locator('.cv-list .cv-row').filter({hasText:mark});
+  await expect(left).toHaveCount(1,{timeout:20000});
+  await expect(left.locator('.cv-owner')).toContainText('Mona');
  } finally {
   await memberContext?.close().catch(()=>{});
   await adminContext?.close().catch(()=>{});

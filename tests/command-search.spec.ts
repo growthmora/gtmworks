@@ -121,7 +121,7 @@ test('a word found only inside a tool\'s output shows no raw JSON under "In mess
  const field=page.getByRole('combobox',{name:'Search'});
  await field.fill('briefing');
  await expect(page.getByRole('dialog',{name:'Search'}).getByRole('strong')).toHaveText('Nothing matches “briefing”');
- expect(fake.settings.managementRequests.some(request=>request.path?.startsWith('/api/sessions/search')&&new URL(request.path,'http://engine').searchParams.get('q')==='briefing'),
+ expect(fake.settings.managementRequests.some(request=>request.path==='/api/plugins/gtmworks/session-search'&&request.body?.q==='briefing'),
   'the Engine was asked, and its match was inside the tool\'s output').toBe(true);
  await expect(page.getByRole('group',{name:'In messages'})).toHaveCount(0);
  await expect(page.getByRole('dialog',{name:'Search'})).not.toContainText('bytes_written');
@@ -135,7 +135,7 @@ test('a word found only inside an assistant\'s tool call shows no raw JSON under
  const field=page.getByRole('combobox',{name:'Search'});
  await field.fill('weasyprint');
  await expect(page.getByRole('dialog',{name:'Search'}).getByRole('strong')).toHaveText('Nothing matches “weasyprint”');
- expect(fake.settings.managementRequests.some(request=>request.path?.startsWith('/api/sessions/search')&&new URL(request.path,'http://engine').searchParams.get('q')==='weasyprint'),
+ expect(fake.settings.managementRequests.some(request=>request.path==='/api/plugins/gtmworks/session-search'&&request.body?.q==='weasyprint'),
   'the Engine was asked, and its match was inside the assistant\'s tool call').toBe(true);
  await expect(page.getByRole('group',{name:'In messages'})).toHaveCount(0);
  await expect(page.getByRole('dialog',{name:'Search'})).not.toContainText('whoami');

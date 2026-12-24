@@ -39,7 +39,7 @@
 .gw .ag-tab[aria-selected="true"] { color: var(--gw-text-1); }
 .gw .ag-tab[aria-selected="true"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -0.5px; height: 2px; background: var(--gw-text-1); }
 .gw .ag-tab:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
-.gw .ag-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.gw :is(.ag-panel, .ag-tools) { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /* Each part of a tab is one box with its name on top: the rule Settings shares (app/settings.css). */
 .gw .ag-panel .ag-held { list-style: none; margin: 0; padding: 0; }
 

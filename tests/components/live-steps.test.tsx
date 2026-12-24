@@ -240,6 +240,61 @@ test('when the Run\'s events end, the session is read at once, and the line hold
  await expect.poll(()=>liveLine()).toBeNull();
 });
 
+// #4775: an answer of words alone, with no Step, blinked as it ended: its stored copy rose in from nothing where the live
+// words stood. A reply no live words stood for keeps its rise.
+test.each([['read word by word', [{ delta: 'I read the last ' }, { delta: 'three campaigns.' }], false], ['no live words stood for', [], true]] as const)('a reply %s, with no Step, lands as it should', async (_, words, rises) => {
+ let land: () => void = () => {};
+ const landing = new Promise<void>(resolve => { land = resolve; });
+ const runs = [lines({ run: 'run_1', steps: [], now: null }, ...words, { end: 'ended', run: 'run_1' })];
+ const reply = { ...landed.messages[1], steps: undefined };
+ const fake = onPage(async () => runs.shift() ?? lines({ end: 'none' }),
+  [messages([asked]), async () => { await landing; return messages([asked, reply])(); }]);
+ const screen = await render(fake.page);
+ await expect.poll(() => fake.sessions.mock.calls.length).toBe(2);
+ if (words.length) await expect.poll(() => live()?.textContent).toContain('I read the last three campaigns.');
+ land();
+ await expect.poll(live).toBeNull();
+ await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
+ expect(document.querySelector('.turn--agent')?.classList.contains('msg-in')).toBe(rises);
+});
+
+// #4789: a read that ends early never tells its Turn's end, so what it drew is let go once another Turn is named: by the read
+// asked again after a cut, and by the one the browser's `online` asks in place of a read still open. The same Turn read
+// again keeps its words until it has caught up.
+test.each([['cut', false], ['replaced as the connection comes back', true]] as const)('after a read %s, a new Turn shows nothing of the one before it, and the same Turn keeps its words', async (_, back) => {
+ const encoder = new TextEncoder();
+ const reads: ReadableStreamDefaultController<Uint8Array>[] = [];
+ const fake = onPage(async () => new Response(new ReadableStream<Uint8Array>({ start(controller) { reads.push(controller); } }), { headers: { 'Content-Type': 'application/x-ndjson' } }),
+  [messages([asked]), () => Promise.resolve(Response.json({ error: 'conversationFailed' }, { status: 500 })), messages(landed.messages)]);
+ const tell = (read: number, ...sent: unknown[]) => { for (const each of sent) reads[read].enqueue(encoder.encode(`${JSON.stringify(each)}\n`)); };
+ const next = async (read: number) => {
+  if (back) window.dispatchEvent(new Event('online')); else reads[read - 1].close();
+  await expect.poll(() => reads.length, { timeout: 4000 }).toBe(read + 1);
+ };
+ const view = (run: string) => ({ run, steps: [], now: null });
+ await render(fake.page);
+ await expect.poll(() => reads.length).toBe(1);
+ tell(0, view('run_1'), { thought: 'Thought of the first Turn' }, { delta: 'Words of the first Turn' });
+ await expect.poll(() => live()?.textContent).toContain('Words of the first Turn');
+ await next(1);
+ tell(1, view('run_1'), { thought: 'Thought' }, { delta: 'Words' }, { wait: 'Read again' });
+ await expect.poll(() => document.body.textContent, { message: 'the read again is drawn' }).toContain('Read again');
+ expect(live()?.textContent, 'the same Turn keeps its words until it has caught up').toContain('Words of the first Turn');
+ tell(1, { steer: { id: 's-1', text: 'Steer of the first Turn', state: 'waiting' } }, { asking: { kind: 'question', run: 'run_1', id: 'q-1', text: 'Which month?', choices: [], multiple: false } });
+ await expect.poll(() => document.body.textContent).toContain('Which month?');
+ await expect.poll(() => document.body.textContent).toContain('Steer of the first Turn');
+ expect(fake.sessions.mock.calls.length).toBe(1);
+ await next(2);
+ tell(2, view('run_2'), { wait: 'The next Turn' });
+ await expect.poll(() => document.body.textContent, { message: 'the next Turn is drawn' }).toContain('The next Turn');
+ expect(document.body.textContent).not.toContain('of the first Turn');
+ expect(document.body.textContent, 'nor the card it asked').not.toContain('Which month?');
+ tell(2, { delta: 'New' });
+ await expect.poll(() => live()?.textContent).toContain('New');
+ await expect.poll(() => document.querySelector('[data-author="agent"]:not([data-live])')?.textContent, { message: 'the first Turn\'s reply comes from the session, read again when it could not answer', timeout: 4000 }).toContain('I read the last three campaigns.');
+ expect(live()?.textContent).toContain('New');
+});
+
 // #1077: the main Agent's tool made an Agent, so the live read says `made` and the page is drawn again (router.refresh);
 // the Run had already ended, so the page drawn again holds no open Run. The read that follows the end is the page's own
 // and still lets the live turn go once the session holds the reply, rather than leave an empty one working for ever.

@@ -79,9 +79,12 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
   setRefreshingUsage(false);
  };
  const speech=usePart(company,'speech',asked);
+ // What the Agents make images with is a part of its own, so no model waits for it (#4510). It is asked beside the others and
+ // gtmworks's plugin answers its routes after every other one (profile_reads.py LAST). Asked behind them here too, its row said
+ // "Reading…" until Mixture of Agents, or every refresh of a part already shown, had been read as well (#4749). It goes before the
+ // Providers' models: its row says "Reading…" on the closed screen, and they show only inside an account's details.
+ const images=usePart(company,'images',asked);
  const providers=usePart(company,'providers',asked);
- // What the Agents make images with fills one row, so it is asked behind the screen's controls too (#4510).
- const images=useSettingsPart<CompanyImages>(partUrl(company,'images'),asked,good('images'),waiting('images'),true);
  // The keys' quota is its own read, asked behind the screen's controls (#3884): the sign-ins and keys draw the accounts and
  // the status, while each Agent's pool and model list fill the quota in afterwards. A sign-in read that carries the quota
  // (the kept read of an older page) uses it as before; a sign-in read whose pool could not be read is still a whole read,
