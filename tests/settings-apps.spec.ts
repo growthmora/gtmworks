@@ -513,6 +513,44 @@ for(const [width,height] of [[390,844],[1280,900]] as const) test(`an app whose 
  } finally { delete fake.settings.wayBackTaken.vercel; delete servers().vercel; }
 });
 
+// #4791: the vendor's window is a real one on another site here. Its opener is cut, so the browser lets no page close it: Cancel
+// says so and leaves it to the person, and only a window that never left its blank page is closed.
+test('Cancel says the sign-in was cancelled and names its window, and the page is ready for a new sign-in',async({page,context})=>{
+ if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');
+ try {
+  await context.route(/^https:\/\/auth\.vercel\.example\//,route=>route.fulfill({status:200,contentType:'text/html',body:'<title>Vercel</title>'}));
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await dropKept(page,company,lead);
+  await page.goto('/c/rs-learning/settings?section=apps&app=vercel');
+  const press=async()=>{ const [vendor]=await Promise.all([page.waitForEvent('popup'),page.locator('#app-connect').click()]); await expect(vendor).toHaveTitle('Vercel'); return vendor; };
+  const first=await press();
+  await page.bringToFront();
+  await page.locator('#app-wait-cancel').click();
+  await expect(page.locator('.toast-host')).toHaveText('The sign-in to Vercel was cancelled. You can close its window.');
+  await page.screenshot({path:test.info().outputPath('cancelled.png')});
+  await expect(page.locator('#app-wait-cancel')).toHaveCount(0);
+  expect(first.isClosed(),'the window is the person\'s to close').toBe(false);
+  const second=await press();
+  await expect(page.locator('#app-wait-cancel')).toBeVisible();
+  await page.locator('#app-wait-cancel').click();
+  await expect(page.locator('#app-wait-cancel')).toHaveCount(0);
+  await first.close(); await second.close();
+ } finally { delete servers().vercel; }
+});
+test('a sign-in that fails to start closes the window it opened, still blank',async({page,context})=>{
+ if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');
+ fake.settings.appAuthError.vercel='The server responded, but no OAuth token was obtained — this provider may require a manually-registered OAuth client.';
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await dropKept(page,company,lead);
+  await page.goto('/c/rs-learning/settings?section=apps&app=vercel');
+  const [blank]=await Promise.all([page.waitForEvent('popup'),page.locator('#app-connect').click()]);
+  await expect(page.locator('.sov').getByRole('alert').filter({hasText:'Vercel'})).toHaveText('Vercel refused the sign-in: it lets no new app register on its own, so it can’t be connected yet.');
+  await expect.poll(()=>blank.isClosed()).toBe(true);
+  expect(context.pages()).toHaveLength(1);
+ } finally { delete fake.settings.appAuthError.vercel; delete servers().vercel; }
+});
+
 test('an app whose vendor refused its first sign-in still waits for one, and shows none of the vendor\'s own answer',async({page})=>{
  fake.settings.wayBackTaken.vercel='none';
  if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');

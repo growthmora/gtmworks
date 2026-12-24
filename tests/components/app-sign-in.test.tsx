@@ -1,10 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { signInToApp } from '@/app/app-sign-in';
 
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock('@/app/toast', () => ({ toast }));
+
 // The Owner's sign-in to an app for one Agent (#203, #204; review of #330): every request to /api/company-apps has its
 // own deadline, its answer's body included, so a stalled one settles the caller well inside the fifteen minutes; a
-// failed sign-in is cancelled and its window closed; a "waiting" answer, and a lost one, is followed by the next poll.
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+// failed sign-in is cancelled, and its window closed while it is still blank (#4791); a "waiting" answer, and a lost one, is followed by the next poll.
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); toast.mockReset(); });
 const vendor = () => { const opened = { close: vi.fn(), location: { href: '' }, opener: {} as unknown }; vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window); return opened; };
 const stalled = () => new Promise<Response>(() => {});
 // An answer as fetch gives it; its body is read at once (a real Response's body is read on a later task, which the fake
@@ -44,7 +47,7 @@ test('polls whose answers never arrive are asked again for two minutes, then set
  await expect(outcome).resolves.toEqual({ error: 'connectFailed' });
  expect(opened.location.href).toBe('https://vendor.example/sign-in');
  expect(actions(fetch.mock.calls)).toEqual(['connect', ...Array(polls).fill('poll'), 'cancel']);
- expect(opened.close).toHaveBeenCalled();
+ expect(opened.close, 'it shows the vendor, so nothing here can close it').not.toHaveBeenCalled();
 });
 
 // One lost ask cancelled the sign-in and closed the vendor's window under the person: a moment with no network, or the pages
@@ -91,7 +94,8 @@ test('a caller that has already stopped settles at once: no request waits out it
  await vi.advanceTimersByTimeAsync(0);
  expect(settled).toBe(true);
  await expect(outcome).resolves.toEqual({ error: 'connectFailed' });
- expect(opened.close).toHaveBeenCalled();
+ expect(opened.close, 'still blank, so it closes').toHaveBeenCalled();
+ expect(toast, 'no window is left to name').not.toHaveBeenCalled();
 });
 
 test('a sign-in still waiting at fifteen minutes settles then: the last wait and poll are cut to the time left', async () => {
@@ -115,7 +119,26 @@ test('a sign-in still waiting at fifteen minutes settles then: the last wait and
  await vi.advanceTimersByTimeAsync(20_100);
  expect(settled).toBe(true);
  await expect(outcome).resolves.toEqual({ error: 'connectFailed' });
- expect(opened.close).toHaveBeenCalled();
+ expect(opened.close).not.toHaveBeenCalled();
+ expect(toast, 'nobody cancelled it').not.toHaveBeenCalled();
+});
+
+// #4791: a browser lets no page close a window that shows another site, so the person is told it is theirs to close.
+test('a sign-in stopped while the vendor\'s page is open is cancelled and said to be, its window named and left alone', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const opened = vendor();
+ const fetch = vi.fn((_url: string, init: RequestInit) => answer(JSON.parse(String(init.body)).action === 'connect' ? { url: 'https://vendor.example/sign-in' } : { status: 'waiting' }));
+ vi.stubGlobal('fetch', fetch);
+ const stopped = new AbortController();
+ const outcome = signInToApp({ ...given, app: 'canva', signal: stopped.signal });
+ await vi.advanceTimersByTimeAsync(100);
+ expect(opened.location.href).toBe('https://vendor.example/sign-in');
+ stopped.abort();
+ await vi.advanceTimersByTimeAsync(5_000);
+ await expect(outcome).resolves.toEqual({ error: 'connectFailed' });
+ expect(actions(fetch.mock.calls)).toEqual(['connect', 'cancel']);
+ expect(toast.mock.calls).toEqual([['The sign-in to Canva was cancelled. You can close its window.', { icon: 'x' }]]);
+ expect(opened.close).not.toHaveBeenCalled();
 });
 
 // #4517: an App with no browser sign-in never needs the vendor's window, so none is opened, not even one that closes by itself.

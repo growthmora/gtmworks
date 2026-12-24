@@ -30,7 +30,7 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
  const {t}=useI18n(); const openSheet=useAppsSheet(); const reader=useAppsReader(company);
  const [managing,setManaging]=useState(false); const [states,setStates]=useState<Record<string,State>>({}); const [error,setError]=useState('');
  const manage=useRef<HTMLButtonElement>(null);
- // A sign-in still followed when the panel goes is cancelled and its window closed.
+ // A sign-in still followed when the panel goes is cancelled, and the person told (app/app-sign-in.ts).
  const following=useRef(new Set<AbortController>());
  useEffect(()=>{ const open=following.current; return ()=>open.forEach(controller=>controller.abort()); },[]);
  // The list, each App's own test and a way to read again (app/agent-tools-read.ts, #770); a Conversation's details ask no test (#3892).
@@ -82,7 +82,7 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
   if(stateOf(tool)!=='missing') return;
   setError(''); set(tool.key,'connecting');
   const controller=new AbortController(); following.current.add(controller);
-  const result=await signInToApp({company,agent,app:tool.key,shared:onForAnother(held,tool.key,agent),auth:held?.find(item=>item.key===tool.key)?.auth,signal:controller.signal,openApp:key=>openSheet?.(null,key,agent)});
+  const result=await signInToApp({company,agent,app:tool.key,name:tool.name,shared:onForAnother(held,tool.key,agent),auth:held?.find(item=>item.key===tool.key)?.auth,signal:controller.signal,openApp:key=>openSheet?.(null,key,agent)});
   following.current.delete(controller);
   if(controller.signal.aborted) return;
   if('state' in result) { if(result.state==='manual') { handOff(tool.key); setStates(now=>{ const rest={...now}; delete rest[tool.key]; return rest; }); return; } set(tool.key,'connected'); toast(t('connectConnected',tool.name)); void appsChanged(reader,{tests}); }

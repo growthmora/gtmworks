@@ -277,6 +277,27 @@ test('a refused connect closes the window it opened and says why, in the reader\
   expect((opened.close as Mock).mock.calls.length).toBe(1);
 });
 
+// #4791: a browser lets no page close the window once it shows the vendor, so the person is told it is theirs to close.
+test('Cancel says the sign-in was cancelled and names its window, leaves that window alone, and the page is ready for a new sign-in', async () => {
+  const opened = [0, 1].map(() => ({ opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() }));
+  const windows = [...opened];
+  vi.stubGlobal('open', vi.fn(() => windows.shift()));
+  const sent = answers([200, { url: 'https://auth.canva.example/a' }], [200, { status: 'cancelled' }], [200, { url: 'https://auth.canva.example/b' }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Canva in its window.');
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => toast.mock.calls).toEqual([['The sign-in to Canva was cancelled. You can close its window.', { icon: 'x' }]]);
+  await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.poll(() => opened[1].location.href).toBe('https://auth.canva.example/b');
+  expect(sent.filter(body => body.action !== 'poll').map(body => body.action)).toEqual(['connect', 'cancel', 'connect']);
+  expect(opened[0].close).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenCalledTimes(1);
+  // The second sign-in is still followed: leaving the page cancels it here, not in the next test.
+  await screen.unmount();
+});
+
 test('Disconnect asks first, naming the Agents that lose it, then turns the app off for every one and returns to the list', async () => {
   const sent = answers([200, { status: 'off' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
@@ -1057,6 +1078,24 @@ test('the own tool signs in once for every picked Agent, and says a sign-in that
   expect(open).toHaveBeenCalledTimes(2);
 });
 
+test('leaving the own tool while its sign-in is followed cancels it and says so', async () => {
+  const cancelled: unknown[] = []; const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (init?.body && JSON.parse(String(init.body)).action === 'cancel') cancelled.push(JSON.parse(String(init.body)));
+    return Promise.resolve(new Response(JSON.stringify(url === '/api/company-servers' ? { key: 'my-oauth', url: 'https://auth.example/a' } : init?.body ? { status: 'waiting' } : { apps: items }), { status: 200 }));
+  });
+  vi.stubGlobal('open', vi.fn(() => opened));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My OAuth');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://oauth.example/mcp');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.element(screen.getByText('Finish signing in to My OAuth in its window.')).toBeVisible();
+  await screen.unmount();
+  expect(toast.mock.calls).toEqual([['The sign-in to My OAuth was cancelled. You can close its window.', { icon: 'x' }]]);
+  expect(cancelled).toEqual([{ company: 'c-1', agent: lead, app: 'my-oauth', action: 'cancel' }]);
+  expect(opened.close).not.toHaveBeenCalled();
+});
+
 // #4621: a vendor that takes no public way back ends its sign-in on a page that does not open: its address is pasted here.
 test('a sign-in whose last page does not open takes that page\'s address, says one that is not its own, and connects', async () => {
   const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
@@ -1087,7 +1126,7 @@ test('a sign-in whose last page does not open takes that page\'s address, says o
   await expect.poll(() => toast.mock.calls, { timeout: 8000 }).toEqual([['Vercel connected · Lead']]);
   await expect.element(field).not.toBeInTheDocument();
   expect(sent.filter(body => body.action === 'finish').at(-1)).toEqual({ company: 'c-1', agent: lead, app: 'vercel', action: 'finish', address: 'http://127.0.0.1:47613/callback?code=c&state=s' });
-  expect((opened.close as Mock).mock.calls.length).toBe(1);
+  expect((opened.close as Mock).mock.calls.length, 'its last page is another site\'s: nothing here can close it').toBe(0);
   expect(location.href).not.toContain('127.0.0.1:47613');
 });
 

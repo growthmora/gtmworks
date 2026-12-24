@@ -356,15 +356,14 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  const retest=()=>{ retestApp(reader,item.key); };
  const retried=useRef(false);
  useEffect(()=>{ if(retried.current||state!=='unchecked') return; retried.current=true; retestApp(reader,item.key); },[state,reader,item.key]);
- // The vendor's window, and the sign-in being followed in it, for the page closing under it (the sheet closed, Settings
- // left): that sign-in is cancelled, its window closed, and the person told.
- const vendor=useRef<Window|null>(null);
+ // The sign-in being followed, for the page closing under it (the sheet closed, Settings left): it is cancelled and the
+ // person told. A browser lets no page close the vendor's window once it shows the vendor (its opener is cut, so the vendor
+ // can never move this page), so it is theirs to close (#4791).
  const followed=useRef<{company:string,agent:string,app:string,said:string}|null>(null);
  useEffect(()=>{ followed.current=run.following?{company,agent:run.following,app:item.key,said:say('signInCancelled',item.name)}:null; });
  useEffect(()=>()=>{
   const left=followed.current; if(!left) return;
   void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company:left.company,agent:left.agent,app:left.app,action:'cancel'})}).catch(()=>{});
-  vendor.current?.close();
   toast(left.said,{icon:'x'});
  },[]);
  // While the vendor's window is open the sign-in is followed until it connects, fails, or the page closes. It follows the
@@ -394,8 +393,6 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     setRun(idle); now.refreshApps();
     return;
    }
-   // A vendor's last page that did not open is left in its window: nothing is to be read there any more.
-   if(now.run.paste) vendor.current?.close();
    setRun(idle); now.connected(havingIn(answer.body,now.run.agents),now.run.one);
   };
   timer=setTimeout(poll,pollEvery);
@@ -447,12 +444,14 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   opened??=window.open('about:blank','_blank');
   if(!opened) { windowFirst.current=true; setError('popupBlocked'); await ask({company,agent,app:item.key,action:'cancel'}); return; }
   windowFirst.current=false;
-  opened.opener=null; opened.location.href=answer.body.url; vendor.current=opened; setRun({agents:ids,following:agent,one,paste:answer.body.paste===true});
+  opened.opener=null; opened.location.href=answer.body.url; setRun({agents:ids,following:agent,one,paste:answer.body.paste===true});
  });
- const cancel=()=>startTransition(async()=>{
-  if(run.following) await ask({company,agent:run.following,app:item.key,action:'cancel'});
-  setRun(idle); refreshApps();
- });
+ // Following stops at the press, so a poll already on its way never says the sign-in failed.
+ const cancel=()=>{
+  const agent=run.following; if(!agent) return;
+  setRun(idle); toast(say('signInCancelled',item.name),{icon:'x'});
+  startTransition(async()=>{ await ask({company,agent,app:item.key,action:'cancel'}); refreshApps(); });
+ };
  // A rotated key (#1023): only the values typed are sent, by name, to each Agent that has the server on and reads that
  // key, one after the other; a key left empty keeps its value. An Agent with it off is left to its switch, which asks for
  // every value, since its keys were removed when it was turned off.
@@ -666,7 +665,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  // The App of the name typed, when the name is taken (#2607): its page is where it is given to more Agents.
  const [taken,setTaken]=useState<string|null>(null);
  const nameOf=(id:string)=>item.agents.find(agent=>agent.id===id)?.name??'';
- const vendor=useRef<Window|null>(null); const left=useRef(following);
+ const left=useRef<{key:string,agent:string,said:string}|null>(null);
  const addressPage=place.kind==='address';
  // An App to open is the page drawn again, at its own address; with none, this page is (#3063).
  const refreshApps=async(open?:string)=>{ await appsChanged(reader,{tests:true}); if(open) openApp(open); else if(addressPage) redraw.inPlace(); };
@@ -683,12 +682,12 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  useEffect(()=>{ if(!reveal) return; const shown=document.getElementById(reveal.id); if(!shown) return;
   shown.scrollIntoView?.({block:'nearest'}); shown.focus({preventScroll:true}); },[reveal]);
  const refuse=(said:string|Failure,field?:string)=>{ setError(said); show(field??'own-err'); };
- useEffect(()=>{ left.current=following; });
- // Closing the page under an OAuth sign-in cancels it, as every app's page does.
+ useEffect(()=>{ left.current=following?{key:following.key,agent:following.agent,said:say('signInCancelled',name.trim()||following.key)}:null; });
+ // Closing the page under an OAuth sign-in cancels it and says so, as every app's page does.
  useEffect(()=>()=>{
   const gone=left.current; if(!gone) return;
   void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:gone.agent,app:gone.key,action:'cancel'})}).catch(()=>{});
-  vendor.current?.close();
+  toast(gone.said,{icon:'x'});
  },[company]);
  useEffect(()=>{
   const agent=following?.agent, key=following?.key;
@@ -701,7 +700,6 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
    if((again(answer.lost)||answer.ok&&status==='waiting')&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
    setFollowing(null);
    if(answer.ok&&status==='connected') {
-    if(following?.paste) vendor.current?.close();
     // Its one sign-in is every picked Agent's (#4449); the form finishes on the new App's own page (#2696).
     toast(say('ownAdded',name.trim()||key));
     await refreshApps(key);
@@ -756,7 +754,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     if(answer.ok&&answer.body.status==='connected') { popup?.close(); setToken(''); setBusy(false); toast(say('ownAdded',name.trim())); await refreshApps(String(answer.body.key||'')); return; }
     const url=answer.ok&&typeof answer.body.url==='string'?answer.body.url:null;
     if(!url) { popup?.close(); setBusy(false); if(answer.body.error==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${String(answer.body.error||'appsFailed')}`); return; }
-    const added=String(answer.body.key||''); popup!.opener=null; popup!.location.href=url; vendor.current=popup; setToken('');
+    const added=String(answer.body.key||''); popup!.opener=null; popup!.location.href=url; setToken('');
     setFollowing({key:added,agent,paste:answer.body.paste===true}); setBusy(false); return;
    }
    // Every picked Agent is asked, whatever the one before answered (#2608): each ends with its own outcome. A refusal of
