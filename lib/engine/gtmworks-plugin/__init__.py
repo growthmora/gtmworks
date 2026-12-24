@@ -511,7 +511,18 @@ def read_team(args: dict, **kwargs) -> str:
     members = mark.get("members")
     answer = {"agents": agents}
     if isinstance(members, list):
-        answer["members"] = members
+        # The mark is as old as the turn and the team is read now (#4709): an Agent the turn removed is in no Member's
+        # list, and one it made is in none yet, which is said, so nobody is told that no one sees it.
+        # shortcut: an Agent removed and made again under one name in one turn keeps the first one's readers until the
+        # next turn; upgrade by sending the Agents' profiles with the mark.
+        team = {one["name"] for one in agents}
+        known = {name for member in members for name in member["agents"]}
+        answer["members"] = [{**member, "agents": [name for name in member["agents"] if name in team]} for member in members]
+        joined = [one["name"] for one in agents if one["name"] not in known]
+        if joined:
+            answer["members_note"] = (f"The Members' Agents are as of the start of this turn, before {', '.join(joined)} "
+                                      f"joined the team: who sees {', '.join(joined)} is not in this answer. Never say "
+                                      "that nobody does.")
     else:
         answer["members_error"] = "The Company's Members could not be read just now. Say so, and never guess who sees an Agent."
     return _answer(True, **answer)

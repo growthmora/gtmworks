@@ -149,7 +149,7 @@ test('a start that is refused says why in one line and the Screen stays asleep',
  fake.settings.screens.set(adsProfile,{running:false});
  fake.settings.screens.set(seoProfile,{missing:['Xvnc']});
  await card.getByRole('button',{name:'Wake it',exact:true}).click();
- await expect(card.locator('.scr-err')).toHaveText('The work sandbox lacks what the screen needs. Ask the install owner to update gtmworks.');
+ await expect(card.locator('.scr-err')).toHaveText('The work sandbox lacks what the screen needs. The install owner can update gtmworks.');
  await expect(card.locator('.scr-st')).toHaveText('Asleep');
  expect(fake.settings.screenCalls.filter(call=>call.method==='display.start'&&call.params.profile===seoProfile)).toEqual([]);
  expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where agent_id='${seo}' and action='agent_screen_woken'`))[0].n).toBe(0);
@@ -299,6 +299,44 @@ test('a Member takes control of the Screen for this session, works it with their
  await expect.poll(()=>fake.settings.screenStreams).toBe(0);
 });
 
+// #4709: a phone opens its keyboard only for a text field, and the Screen is drawn on none.
+test.describe('on a phone',()=>{
+ test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ test('a person in control types on the Screen with the phone\'s keyboard, and a tap on the Screen leaves it open',async({page})=>{
+  fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
+  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${ads}`);
+  await page.locator('.chat__top .dp-toggle').tap();
+  const view=page.getByRole('dialog',{name:'Ads’s screen'});
+  await page.getByRole('button',{name:'Watch',exact:true}).tap();
+  await expect(view.locator('.scr__live:not(.is-waiting) canvas')).toBeVisible();
+  const keyboard=view.getByRole('button',{name:'Keyboard'});
+  await expect(keyboard).toHaveCount(0);
+  await view.getByRole('button',{name:'Take control'}).tap();
+  await view.getByRole('button',{name:'Allow for this session'}).tap();
+  await keyboard.tap();
+  const field=view.getByRole('textbox',{name:'Type on the screen'});
+  await expect(field).toBeFocused();
+  const from=fake.settings.screenInputs.length;
+  const typed=()=>fake.settings.screenInputs.slice(from).filter(input=>input.kind==='key'&&input.down).map(input=>input.key);
+  await page.keyboard.type('Pas'); await page.keyboard.press('Backspace');
+  // A tap on the Screen reaches it and leaves the keyboard where it was.
+  await view.locator('.scr__live canvas').tap({position:{x:40,y:40}});
+  await expect(field).toBeFocused();
+  await page.keyboard.type('n1'); await page.keyboard.press('Enter');
+  await expect.poll(typed).toEqual([0x50,0x61,0x73,0xff08,0x6e,0x31,0xff0d]);
+  await expect(field).toHaveValue('');
+  await page.screenshot({path:'test-results/screenshots/agent-screen-phone-typing.png'});
+  // The phone's keyboard takes the lower part of the page: the Screen and Done stay in sight above it.
+  await page.evaluate(()=>{ Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500}); window.visualViewport!.dispatchEvent(new Event('resize')); });
+  for(const part of [view.locator('.scr__live canvas'),view.getByRole('button',{name:'Done',exact:true})])
+   await expect.poll(async()=>{ const at=await part.boundingBox(); return at?at.y>=0&&at.y+at.height<=500:false; }).toBe(true);
+  await page.screenshot({path:'test-results/screenshots/agent-screen-phone-keyboard-open.png'});
+  await view.getByRole('button',{name:'Done',exact:true}).tap();
+  await expect(keyboard).toHaveCount(0);
+  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
+ });
+});
+
 // #752: a dropped connection is opened again after about 2 s, while the server finds the old socket dead only on its
 // heartbeat, up to half a minute later.
 test('a page that loses its connection while in control has it again on reconnecting, and says control went back only once it did',async({page})=>{
@@ -309,7 +347,10 @@ test('a page that loses its connection while in control has it again on reconnec
  // and reconnect before the test cuts its side, and the toast it then shows could be gone before the test looks.
  // Each socket keeps the words the server sent the page, passed on as they come.
  const sockets:{page:WebSocketRoute,server:ReturnType<WebSocketRoute['connectToServer']>,heard:string[]}[]=[];
- await page.routeWebSocket(/\/api\/display\/ws/,socket=>{
+ // The page's next socket reaches the server only once the test lets it.
+ let reached=Promise.resolve();
+ await page.routeWebSocket(/\/api\/display\/ws/,async socket=>{
+  await reached;
   const server=socket.connectToServer();
   const heard:string[]=[];
   server.onMessage(message=>{ if(typeof message==='string') heard.push(message); socket.send(message); });
@@ -328,8 +369,14 @@ test('a page that loses its connection while in control has it again on reconnec
 
  // The network drops while the server still holds the old socket: the new socket has control, with no word of losing it.
  const count=sockets.length;
+ let reach=()=>{}; reached=new Promise(resolve=>{ reach=resolve; });
  await sockets.at(-1)?.page.close({code:1011,reason:'lost'});
+ // Until a new socket answers, nothing the person types arrives, and the foot says so (#4709).
+ await expect(view.locator('.vw-mode')).toHaveText('Connection lostgtmworks is reconnecting. Until then, nothing you type or press reaches the screen.');
+ await expect(done).toBeVisible();
+ reach();
  await expect.poll(()=>sockets.length).toBe(count+1);
+ await expect(view.locator('.vw-mode')).toHaveText('You have controlAds holds still until you’re done. What you do is done in your name.');
  // The view reads as theirs throughout, and the stream comes back on the new socket.
  await expect(done).toBeVisible();
  await expect(view.locator('.scr__live:not(.is-waiting) canvas')).toBeVisible();
