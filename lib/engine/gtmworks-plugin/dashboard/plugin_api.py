@@ -39,6 +39,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import importlib.util
+import inspect
 import json
 import os
 import pathlib
@@ -857,14 +858,18 @@ def session_marks(seen: list[str] = Query(min_length=1, max_length=100)):
 # `chat` is the profile's Bot Chat where the list does not reach it: an Agent whose Routines run every hour has a hundred
 # newer sessions in four days, and the sidebar marks the Team chat from this row.
 @router.get("/session-list")
-def session_list(profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=100, ge=1, le=1000),
+def session_list(request: Request, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=100, ge=1, le=1000),
                  mark: str = Query(default="", max_length=200)):
     from hermes_cli.web_routers import sessions as engine_sessions
     # Taken before the read, so a write during it is never missed.
     now = _list_mark(profile)
     if now and now == mark:
         return {"unchanged": True, "mark": now}
-    read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)
+    # Since v1 the list is given the request it is asked by.
+    asked = {"request": request} if "request" in inspect.signature(engine_sessions.get_sessions).parameters else {}
+    read = engine_sessions.get_sessions(**asked, limit=limit, offset=0, order="recent", archived="include", profile=profile)
+    # And answers it, where the list itself came back before.
+    read = read if isinstance(read, dict) else json.loads(read.body)
     listed = [_listed(row) for row in read["sessions"]]
     chat = next((row for row in listed if row.get("title") == teamchat.TITLE), None)
     if chat is None and read["total"] > len(listed):
