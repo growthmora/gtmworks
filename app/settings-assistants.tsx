@@ -8,12 +8,13 @@ import { revokeCompanyOutsideAssistant, revokeOutsideAssistant } from './outside
 import { useSettingsRedraw } from './settings-redraw';
 import { whileSaving } from './while-saving';
 
+// The day of a grant or a last use, in the reader's own zone (#4660).
+const day = (at: string | number, zone: string | undefined) => dateFormatter(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: zone }).format(new Date(at));
+
 // The account page's Outside assistants (#2134, ADR 0051): each grant's name, when it was granted and when it last acted,
 // with Revoke. The server read the grants from Supabase Auth and the last use from gtmworks's own row; a successful revoke
 // reads the page again, so the row leaves at once. A Viewer sees no set-up line for an assistant they cannot write with
 // (#3995), while a grant they already hold stays revocable.
-// The day of a grant or a last use, in the reader's own zone (#4660).
-const day = (at: string | number, zone: string | undefined) => dateFormatter(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: zone }).format(new Date(at));
 export type OutsideAssistant = { id: string; name: string; granted_at: string; last_used_at: string | null };
 
 export function AssistantsWithAccess({ assistants, usesUnread = false, canSetUp = true }: { assistants: OutsideAssistant[]; usesUnread?: boolean; canSetUp?: boolean }) {

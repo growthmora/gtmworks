@@ -58,7 +58,7 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
  return <section className="dp-sec pvs" id="md-status" aria-labelledby="md-status-h">
   <div className="panel-card pvs-card" data-state={answering.state}>
    <h3 className="pvs-head" id="md-status-h"><span className={`pvs-mark pvs-mark--${answering.state==='reading'?'unknown':answering.state}`} aria-hidden="true"/><span>{head}</span></h3>
-   {line&&<p className="pvs-line" id="md-status-line"><ReaderLine at={line.at} words={line.words} format={clockOf}/></p>}
+   {line&&<p className="pvs-line" id="md-status-line"><ReaderLine {...line} format={clockOf}/></p>}
    <div className="pvs-actions">
     {answering.state==='stopped'&&answering.reason!=='none'&&owner&&suggestion&&<button type="button" className="btn btn--primary" id="md-status-continue" disabled={fallback.applying}
      onClick={()=>{ void fallback.choose(`${suggestion.provider}/${suggestion.model}`,{restore:fallback.restorable}); }}>{t('settingsStatusContinue',suggestion.model)}</button>}
@@ -73,10 +73,10 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
    {fallback.error&&<p className="set-err" role="alert">{t(fallbackErrorKey(fallback.error))}</p>}
    {/* Continue, Let them wait or Undo that reached some Agents only: the others are named, and Continue tries them again. */}
    {fallback.missed.length+fallback.missing.length>0&&<p className="set-err" role="alert" id="md-status-missed">{t('settingsApplyNotWritten',[...fallback.missed,...fallback.missing].join(', '))}</p>}
-   {listed.length>0&&<ul className="pvs-states" aria-label={t('settingsStatusAgents')}>{listed.map(({text,rows})=>{ const state=stateOf(rows[0]); return <li key={text} data-state={rows[0].state}>
-    <span className="pvs-state"><span className={`pvs-dot pvs-dot--${rows[0].state==='reading'?'unsure':rows[0].state}`} aria-hidden="true"/><ReaderLine at={state.at} words={state.words} format={clockOf}/></span>
+   {listed.length>0&&<ul className="pvs-states" aria-label={t('settingsStatusAgents')}>{listed.map(({text,rows})=><li key={text} data-state={rows[0].state}>
+    <span className="pvs-state"><span className={`pvs-dot pvs-dot--${rows[0].state==='reading'?'unsure':rows[0].state}`} aria-hidden="true"/><ReaderLine {...stateOf(rows[0])} format={clockOf}/></span>
     <ul className="pvs-agents">{rows.map(row=><li className="pvs-agent" key={row.id} id={`md-status-${row.id}`} data-state={row.state}><AgentFace agent={row.id} name={row.name} size={20}/><span className="pvs-agent__name"><bdi>{row.name}</bdi></span></li>)}</ul>
-   </li>; })}</ul>}
+   </li>)}</ul>}
   </div>
  </section>;
 }

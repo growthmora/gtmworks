@@ -1,6 +1,6 @@
-// `reading`: still on its first read, a key's quota (#4660).
 // keysOut: what the Agent's own profile's pool found out, each provider with its reset time or null; null when unread (#3406).
 export type AnsweringAgent={id:string,name:string,model:string|null,fallback:{model:string|null}|null,keysOut?:Record<string,string|null>|null};
+// `reading`: still on its first read, a key's quota (#4660).
 export type AnsweringAccount={provider:string,on:boolean,out:boolean|null,dead?:boolean,key?:boolean,reading?:boolean};
 export type AnsweringOption={provider:string,providerName:string,model:string};
 export type ProviderState='working'|'limit'|'off'|'signedOut'|'removed'|'reading'|'unknown'|'none';

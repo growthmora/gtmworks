@@ -116,14 +116,14 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  const shared=rows.length>0&&rows.every(row=>!row.older&&textOf(row.state,zone)===textOf(rows[0].state,zone));
  const said=shared&&unsureSaid&&rows.every(({entry})=>entry.on&&entry.out===null&&!entry.reading&&!entry.dead&&!partial(entry.state));
  const once=shared&&rows.length>1&&!said;
- return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}{once&&<> · <span className={`pv-dot${rows[0].state.dot?` pv-dot--${rows[0].state.dot}`:''}`} aria-hidden="true"/><span id="pv-shared"><ReaderLine at={rows[0].state.at} words={rows[0].state.words} format={clockOf}/></span></>}</span></h4>
+ return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}{once&&<> · <span className={`pv-dot${rows[0].state.dot?` pv-dot--${rows[0].state.dot}`:''}`} aria-hidden="true"/><span id="pv-shared"><ReaderLine {...rows[0].state} format={clockOf}/></span></>}</span></h4>
   <ul className="panel-card pv-list" aria-labelledby="md-h-pv">
    {rows.map(({entry,windows,older,state})=><li key={entry.id} className="pv-item">
      <div className="panel-row pv-row" id={`pv-row-${entry.id}`}>
       <AppTile app={tileOf(entry)}/>
       <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.name}</bdi></span>
        {entry.kind==='subscription'&&entry.email!==undefined&&<span className="panel-row__d pv-row__email" id={`pv-row-${entry.id}-email`} title={entry.email??undefined}>{entry.older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</span>}
-       <span className={once||said?'sr-only':'panel-row__d'}><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:<ReaderLine at={state.at} words={state.words} format={clockOf}/>}</span></span></span>
+       <span className={once||said?'sr-only':'panel-row__d'}><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:<ReaderLine {...state} format={clockOf}/>}</span></span></span>
      </div>
      <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`}>
       <AccountDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} agents={servingOf(entry)?agents:[]} limits={limits} usage={windows}
@@ -151,7 +151,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
  agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageState|undefined,usageReadAt:number,refreshingUsage:boolean,onRefreshUsage?:()=>void,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
  const {t}=useI18n();
  const back=entry.out?limits?.[entry.provider]:undefined;
- // How far away it is is said once the page has hydrated, when the reader's zone is known.
+ // How far away it is reads the time now, so it is said inside the time, once the page has hydrated and the zone is known.
  const backAt=(at:string|number,zone:string|undefined)=>t('providersBackAtValue',clockOf(at,zone),zone?'':fromNowOf(at));
  // The Agents whose own model runs on this account now: those on its provider, given only to the account the Engine reaches
  // it through first (two ChatGPT accounts never both list one Agent).
