@@ -1,8 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { useEffect, useState, type ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { AppBoxes } from '@/app/conversation/app-box';
 import { ChatSay, presses, setPress } from '@/app/conversation/request-box';
-import { AppsContext } from '@/app/apps-sheet-open';
+import { AppsContext, AppsSheetShown } from '@/app/apps-sheet-open';
 import { appsChanged } from '@/app/company-apps-read';
 import type { RunStep } from '@/lib/conversations';
 
@@ -51,27 +52,28 @@ test('a box that asks for the Company’s own client names the address to set at
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Asana refused the sign-in: it accepts sign-ins only from apps it has approved.');
 });
 
-// #4832: a press can end on the App's own page: a command App's form, or a sign-in the box cannot finish. Nothing is said while the
-// page is open; once the App is connected there the Agent is told, once, by the box pressed last alone.
-for (const [app, name, source, auth] of [['odoo', 'Odoo', 'own', 'command'], ['canva', 'Canva', 'engine', 'oauth']] as const) {
- test(`${name}, finished on its own page, tells the Agent once, and an earlier box sent there says nothing`, async () => {
-  const say = vi.fn(); const open = vi.fn(); const company = `co-page-${app}`; let state = 'off';
+// #4832: a press can end in the apps sheet: a command App's form, or a sign-in the box cannot finish. Once the App is connected
+// there the Agent is told, once. A sheet closed with nothing connected ends the press: whoever connects the App later says nothing.
+for (const [app, name, source, auth] of [['odoo', 'Odoo', 'own', 'command'], ['canva', 'Canva', 'engine', 'oauth']] as const) for (const finished of [true, false]) {
+ test(`${name}, sent to its own page and ${finished ? 'connected there, tells the Agent once' : 'left there, says nothing when it is connected later'}`, async () => {
+  const say = vi.fn(); const company = `co-sheet-${app}-${finished}`; let state = 'off'; let setShown = (_: boolean) => {};
   vi.spyOn(window, 'open').mockReturnValue({ close: vi.fn(), location: { href: '' }, opener: {} } as unknown as Window);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => init?.method === 'POST' ? Response.json({ needs: 'details' })
    : Response.json(String(url).includes('who=1') ? { may: true, who: [] } : { apps: [{ key: app, name, mark: 'x', source, auth, state, use: 'x', agents: [{ id: 'a-1', name: 'Mona', connection: 'c-1', main: true, own: true, state }] }] }));
-  const boxes = (card: string) => <AppBoxes steps={[{ tool: 'manage_connections', preview: null, state: 'done', apps: [{ app, card, connected: false }] }]} company={company} agent={{ id: 'a-1', name: 'Mona' }} writer/>;
-  const screen = await render(<AppsContext.Provider value={{ company, person: '', open }}><ChatSay value={say}>{boxes('card-old')}{boxes('card-new')}</ChatSay></AppsContext.Provider>);
-  for (const at of [0, 1]) {
-   await screen.getByRole('button', { name: `Connect ${name} for Mona` }).nth(at).click();
-   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(at + 1));
+  function Sheet({ children }: { children: ReactNode }) {
+   const [shown, set] = useState(false); useEffect(() => { setShown = set; }, []);
+   return <AppsContext.Provider value={{ company, person: '', open: () => set(true) }}><AppsSheetShown.Provider value={shown}>{children}</AppsSheetShown.Provider></AppsContext.Provider>;
   }
-  expect(open).toHaveBeenLastCalledWith(null, app, 'a-1');
-  await vi.waitFor(() => expect([...presses].map(([key, press]) => [key, press.at])).toEqual([[`card-new:${app}`, 'page']]));
+  const steps: RunStep[] = [{ tool: 'manage_connections', preview: null, state: 'done', apps: [{ app, card: 'card-1', connected: false }] }];
+  const screen = await render(<Sheet><ChatSay value={say}><AppBoxes steps={steps} company={company} agent={{ id: 'a-1', name: 'Mona' }} writer/></ChatSay></Sheet>);
+  await screen.getByRole('button', { name: `Connect ${name} for Mona` }).click();
+  await vi.waitFor(() => expect(presses.get(`card-1:${app}`)?.at).toBe('sheet'));
   expect(say).not.toHaveBeenCalled();
+  if (!finished) { setShown(false); await vi.waitFor(() => expect(presses.size).toBe(0)); }
   state = 'connected'; await appsChanged({ company, person: '' });
-  await vi.waitFor(() => expect(say).toHaveBeenCalledOnce());
-  expect(say).toHaveBeenCalledWith(`${name} is connected. Carry on with what I asked.`);
-  expect(document.querySelectorAll('.app-box[data-state=done]')).toHaveLength(2);
+  await vi.waitFor(() => expect(document.querySelectorAll('.app-box[data-state=done]')).toHaveLength(1));
+  if (finished) await vi.waitFor(() => expect(say).toHaveBeenCalledWith(`${name} is connected. Carry on with what I asked.`));
+  expect(say).toHaveBeenCalledTimes(finished ? 1 : 0);
   expect(presses.size).toBe(0);
  });
 }

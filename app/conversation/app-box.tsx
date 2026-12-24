@@ -6,8 +6,8 @@ import { appByKey } from '@/lib/app-catalogue.mjs';
 import { named } from '@/lib/bidi';
 import type { RunStep } from '@/lib/conversations';
 import { signInToApp, type SignInOutcome } from '@/app/app-sign-in';
-import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
-import { appsChanged, onForAnother, retestApp, useCompanyApps } from '@/app/company-apps-read';
+import { AppsSheetShown, useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
+import { appsChanged, onForAnother, retestApp, useAppsBusy, useCompanyApps } from '@/app/company-apps-read';
 import { boxOfEach, ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/request-box';
 import en from '@/lib/messages/app-box.en.json';
 
@@ -46,8 +46,14 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
  const [here,setHere]=useState(false);
  const done=press?.at==='connected'||(waits?here:state==='connected'); const unsure=!waits&&!done&&state==='checking';
  useEffect(()=>{ if(unsure) retestApp({company,person},app); },[unsure,company,person,app]);
- // Connected on its own page after the Turn went on: the list says so, and the press ends as one finished in the box.
- useEffect(()=>{ if(press?.at==='page'&&!waits&&state==='connected') setPress(key,{at:'connected',read:true}); },[press,waits,state,key]);
+ // A press finished in the apps sheet: once the Turn went on, the list says the App is there and the press ends as one finished
+ // here. A sheet closed with the App not connected ends the press, so whoever connects it later sends nothing in this person's name.
+ const sheetShown=useContext(AppsSheetShown); const listBusy=useAppsBusy(reader);
+ useEffect(()=>{
+  if(press?.at!=='sheet') return;
+  if(state==='connected') { if(!waits) setPress(key,{at:'connected',read:true}); }
+  else if(!sheetShown&&!listBusy&&state!=='checking') setPress(key,null);
+ },[press,waits,state,sheetShown,listBusy,key]);
  const pressable=usePressers(company,person); const read=unsure?null:pressable;
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [missing,setMissing]=useState(false);
  const [leaving,setLeaving]=useState(false); const [refused,setRefused]=useState('');
@@ -68,10 +74,8 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
  const valueOf=(one:string)=>one?values[one]??'':token;
  const connect=async()=>{
   if(press?.at==='connecting') return;
-  // The newest press of the App for this Agent is the one that tells it, whichever box was sent to its page before.
-  const of=`${agent.id}:${app}`; for(const [other,one] of [...presses]) if(one.of===of) setPress(other,null);
   // An App that starts by a command has more to fill in than a key: its own form opens over the chat.
-  if(item?.source==='own') { setPress(key,{at:'page',of}); openSheet?.(null,app,agent.id); return; }
+  if(item?.source==='own') { openSheet?.(null,app,agent.id); setPress(key,{at:'sheet'}); return; }
   if(fields.some(one=>one.required&&!valueOf(one.name).trim())) { setMissing(true); return; }
   setMissing(false); setRefused('');
   const ended=new AbortController();
@@ -79,7 +83,7 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
   const result:SignInOutcome=await signInToApp({company,agent:agent.id,app,name,shared:onForAnother(items,app,agent.id),auth:item?.auth,clientReady:!!item&&!item.clientNeeded,signal:ended.signal,openApp:one=>openSheet?.(null,one,agent.id),
    typed:{...(item?.auth==='header'?{token}:{}),...(item?.fields?.length?{fields:values}:{}),...(keyNames.length?{keys:keyNames.map(one=>({name:one,value:values[one]??''}))}:{})}});
   if('state' in result&&result.state==='connected') { setToken(''); setValues({}); setHere(true); setPress(key,{at:'connected'}); void Promise.resolve(appsChanged(reader)).finally(()=>letGo(key,'read')); return; }
-  if('state' in result&&result.state==='manual'&&!ended.signal.aborted) { setPress(key,{at:'page',of}); return; }
+  if('state' in result&&result.state==='manual'&&!ended.signal.aborted) { setPress(key,{at:'sheet'}); return; }
   setPress(key,ended.signal.aborted||!('error' in result)?null:{at:'failed',error:result.error,...(result.why?{why:result.why}:{})});
  };
  const connecting=press?.at==='connecting';

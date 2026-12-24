@@ -10,7 +10,7 @@ Nothing in it reaches GitHub or another vendor.
 
 ## 1. The answers
 
-B1 to B6 and B13 were asked twice, in a private Conversation and in a Team chat, with the same answers.
+B13 was added on 2026-12-24. B1 to B6 and B13 were asked twice, in a private Conversation and in a Team chat, with the same answers.
 
 | | Question | Answer |
 | --- | --- | --- |
