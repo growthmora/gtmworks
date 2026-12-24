@@ -8,6 +8,7 @@ import { finishDictation, micFor, recordingIn, stopDictation, writingIn } from '
 import { linkMention, linkOption, linksFound } from './mention-links.js';
 import { holds } from '../folded.mjs';
 import { calledApart } from './faces.js';
+import { keepWords, keptWords } from './kept-words.js';
 
 // A Plan card's description (#1373, #1701): its Markdown drawn as elements, and its editor, with the list `/`, `@` and
 // `:` open, and images pasted, dropped or chosen.
@@ -35,6 +36,26 @@ const newerShown = new Map();
  */
 const lostSaves = new Map();
 const savedBase = (id, text) => { const lost = lostSaves.get(id); return lost && lost.text === text ? lost.over : text; };
+/** What is being written, held for this page and kept in the browser past it (kept-words.js). */
+function drafted(id, text) {
+  drafts.set(id, text);
+  keepWords(`description:${id}`, { text, from: openedOn.get(id) ?? '', board: startedOn.get(id) ?? null });
+}
+const kept = new Set();
+/**
+ * A card's description half written when the page went, brought back the first time this page draws the card: over the
+ * text it was opened on, so one saved over a newer text is refused as it would have been (#3421). An image that was on its
+ * way then never came, so the line that held its place goes; words already saved are let go.
+ */
+function broughtBack(card) {
+  if (kept.has(card.id)) return;
+  kept.add(card.id);
+  const words = keptWords(`description:${card.id}`);
+  if (!words) return;
+  const text = words.text.replace(/!\[[^\]\n]*\]\(uploading-\d+\)/g, '');
+  if (text.trim() === (card.description ?? '').trim()) { keepWords(`description:${card.id}`, null); return; }
+  drafts.set(card.id, text); startedOn.set(card.id, words.board ?? null); openedOn.set(card.id, words.from ?? card.description);
+}
 let uploaded = 0;
 /** The open card's description editor while it is open: kept whole across the card being drawn again. */
 Object.assign(held, { describing: null });
@@ -96,6 +117,7 @@ export function drawDescription(card, editable) {
   const section = el('section', { class: 'card-description card-section', 'aria-labelledby': 'card-description' });
   const head = el('div', { class: 'description-head card-section-head' }, icon('desc', 20), el('h3', { id: 'card-description', text: t('description') }));
   section.append(head);
+  if (editable && !drafts.has(card.id)) broughtBack(card);
   if (editable && drafts.has(card.id)) { section.append(editorFor(card).root); return section; }
   if (card.description) {
     if (editable) head.append(el('button', { type: 'button', class: 'edit-description', 'data-focus': 'description-edit', text: t('edit'), onclick: () => startDescribing(card) }));
@@ -153,7 +175,8 @@ function stopDescribing(save) {
   const found = cardOf(id);
   const description = area.value.trim() ? area.value.replace(/\r\n?/g, '\n') : '';
   // Left without saving, or with nothing to save: the images it put on the card and its description does not name go.
-  if (!save || found?.card.description === description) discardImages(id);
+  // Its words stay in the browser until the Add-on has them.
+  if (!save || found?.card.description === description) { keepWords(`description:${id}`, null); discardImages(id); }
   if (save && found) {
     const before = found.card.description;
     if (description !== before) {
@@ -175,7 +198,7 @@ function stopDescribing(save) {
       };
       saveCard(found.card, '', 'PATCH', { description, opened: savedBase(id, opened ?? before), ...onBoard ? { onBoard } : {} }, { draw: false, answered }).then(made => {
         // Saved: an image put on the card and taken out of the text before the save goes too.
-        if (made) { lostSaves.delete(id); discardImages(id); return; }
+        if (made) { if (!drafts.has(id)) keepWords(`description:${id}`, null); lostSaves.delete(id); discardImages(id); return; }
         // Not saved: the text it was written over is still the Add-on's, for a later draft opened on this one's.
         const over = savedBase(id, opened ?? before);
         if (newer === null) lostSaves.set(id, { text: description, over });
@@ -184,9 +207,9 @@ function stopDescribing(save) {
         if (newer !== null) {
           const now = cardOf(id)?.card;
           if (now) now.description = newer;
-          drafts.set(id, area.value);
           startedOn.set(id, onBoard ?? null);
           openedOn.set(id, newer);
+          drafted(id, area.value);
           newerShown.set(id, newer);
           draw();
           if (held.opened === id) drawCard();
@@ -195,10 +218,10 @@ function stopDescribing(save) {
         // The card as the board holds it now (#3082): a read since the save was sent may hold a new one.
         const now = cardOf(id)?.card;
         if (now?.description === description) now.description = before;
-        drafts.set(id, area.value);
         startedOn.set(id, onBoard ?? null);
         // Still the text it was opened on: a read since does not make the draft newer than what it was written over.
         openedOn.set(id, over);
+        drafted(id, area.value);
         draw();
         if (held.opened === id) drawCard();
       });
@@ -285,7 +308,7 @@ function editorFor(card) {
   held.describing = editor;
 
   /** What is typed is kept, and what is typed before the caret may open a list of suggestions. */
-  const changed = () => { drafts.set(id, area.value); lookup(); };
+  const changed = () => { drafted(id, area.value); lookup(); };
   /** The text from `from` to `to` replaced, as typing it would (so Undo takes it back), and what to select after. */
   const put = (from, to, text, selectFrom = from + text.length, selectTo = selectFrom) => {
     area.focus();
@@ -408,7 +431,7 @@ function editorFor(card) {
     const at = area.value.indexOf(waiting);
     if (at === -1) return;
     // Written where the person is not, it takes nothing of theirs: not the focus, nor what they are typing elsewhere.
-    if (document.activeElement !== area) { area.setRangeText(now, at, at + waiting.length, 'preserve'); drafts.set(id, area.value); return; }
+    if (document.activeElement !== area) { area.setRangeText(now, at, at + waiting.length, 'preserve'); drafted(id, area.value); return; }
     const caret = [area.selectionStart, area.selectionEnd];
     put(at, at + waiting.length, now);
     const moved = position => position >= at + waiting.length ? position - waiting.length + now.length : position;
@@ -439,7 +462,7 @@ function editorFor(card) {
         // In the card's editor if it is open, else in the draft kept while the card was closed; text that was
         // saved or let go meanwhile is left as it is.
         if (held.describing?.card === id) held.describing.settle(waiting, now);
-        else if (drafts.has(id)) drafts.set(id, drafts.get(id).replace(waiting, () => now));
+        else if (drafts.has(id)) drafted(id, drafts.get(id).replace(waiting, () => now));
       });
     }
   }
