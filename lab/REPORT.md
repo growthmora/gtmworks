@@ -71,7 +71,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 
 | What a person met | State |
 |---|---|
-| The Library read every chat and every Task one by one: 15 s for 1,000 chats and 1,210 Tasks | Filed as #4814; fixed there by #4851, merged. Not measured again at this size |
+| The Library read every chat and every Task one by one | Filed as #4814; repaired by #4851, merged. It now reads only the chats and Tasks that hold a file. For a person whose 500 chats each hold one, that is still 500 reads, four at a time: 16 s here, of which 14 s are the stand-in Engine's own work, so a real one has to say (step 6 below). An ordinary Member with 290 files: 5 s |
 
 Met on the way, and not of this size: a star pressed in the Plan board's Switch boards took the focus back from the search a person had gone on to type in. Repaired; its pull request waits for a free place among the three open.
 
@@ -117,7 +117,7 @@ The pages here ran on a development server with a stand-in Engine, so times on a
 - **The longest private chat.** All 5,000 messages reach the first one, each once. It is whole in its export.
 - **Ten people in one Team chat of 15,000 messages** see every message and reply once within some seconds, with the repair in the first table.
 - **Many pages left open.** Sixty sidebars asking for news every few seconds: half are answered within 49 ms, 95 of 100 within 66 ms, and the machine is at rest between.
-- **Back to where one was.** Every column of the Kanban at 722 Tasks, on a computer and a phone, Waiting on you and the Activity log open where they were left. The Agents page opens at its top, which is one screen long. The Library was not judged: it was too slow then (#4814).
+- **Back to where one was.** Every column of the Kanban at 722 Tasks, on a computer and a phone, Waiting on you and the Activity log open where they were left. The Agents page opens at its top, which is one screen long. The Library opens the file that was open, and closing it goes to its row, 290 files down.
 - **The Library** is complete: its count is the Engine's own for an Administrator and a Contributor.
 - **Settings › Routines** lists 304 of 304, **Usage** 40 of 40 Agents.
 - **Menus and pickers**, by keyboard, mouse and thumb, at 1,280 and 390 px: the Kanban's Specifier, sort and card menus; sort and filter in Settings › Members and in Routines (304 rows); "@" and "+" in a chat; the Activity log's Who (172 names); the sidebar's view menu (124 choices); Skills (203); the Plan board's own. Each opens on its present choice, reaches its last line and stays on the screen.
