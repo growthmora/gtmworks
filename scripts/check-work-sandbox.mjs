@@ -23,6 +23,9 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //     command left in the background keeps running (sandbox/work-shell);
 //   - thirty commands at once over the one connection the Engine shares between a Company's Agents, forty connections
 //     opened together, and a connection after thirty that were given up half way, are each taken (sandbox/sshd_config);
+//   - a Word file and a sheet with Arabic become PDFs, the sheet's formula worked out, whose text and pages are read back,
+//     and a 7z is opened: what an Agent cannot install for itself;
+//   - a program an Agent installs for itself is found by its name in the same chat, and by a command that is no login;
 //   - the image's size on disk is printed, for the README's Install section.
 // The install job calls this after it builds the image. Nothing of the image's is left behind, unless --keep is given.
 //   node scripts/check-work-sandbox.mjs --image <name:tag>
@@ -315,6 +318,42 @@ echo "shared $shared other $other together $together after $(ssh $o $at 'echo wo
   const many = inside('bash /tmp/check/many.sh 2> /dev/null', { allowFailure: true }).stdout.trim();
   if (many !== 'shared 30 other 0 together 40 after word') throw new Failed(`the sandbox refuses the Engine when its Agents work at the same time: ${many}`);
   say('at once', '30 commands on one connection, each answering its own words alone, 40 connections opened together, and none refused after 30 given up');
+
+  // Criterion: the files people send. The Word file is made from a page by the same LibreOffice. The number is one an Arabic
+  // line turns round when it is read wrong.
+  inside('cat > /tmp/check/invoice.html', { input: '<html dir="rtl" lang="ar"><meta charset="utf-8"><body><p>الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026</p></body></html>' });
+  inside('cat > /tmp/check/sales.csv', { input: 'الصنف,السعر,الضعف\nقهوة,315,=B2*2\n' });
+  const office = inside([
+    'cd /tmp/check',
+    'soffice --headless --convert-to docx:"Office Open XML Text" invoice.html > /dev/null 2>&1',
+    'soffice --headless --convert-to pdf invoice.docx > /dev/null 2>&1',
+    'soffice --headless --infilter="Text - txt - csv (StarCalc):44,34,76,1,,1033,false,true,false,false,false,-1,true" --convert-to xlsx sales.csv > /dev/null 2>&1',
+    'soffice --headless --convert-to pdf sales.xlsx > /dev/null 2>&1',
+    'pdftoppm -png -r 50 invoice.pdf page',
+    'pdftotext invoice.pdf invoice.txt; pdftotext sales.pdf sales.txt',
+    'mkdir -p opened && bsdtar -c --format 7zip -f sales.7z sales.csv && bsdtar -xf sales.7z -C opened && cmp sales.csv opened/sales.csv && echo 7z',
+    'grep -c -e "1,250.75" -e "24/12/2026" invoice.txt; grep -c 630 sales.txt; ls page*.png | wc -l',
+  ].join('\n'), { allowFailure: true }).stdout.trim().replaceAll('\n', ' ');
+  if (office !== '7z 1 1 1') throw new Failed(`a Word file, a sheet or a 7z is not worked on as it should be: ${office}`);
+  say('files', 'a Word file and a sheet made into PDFs, their Arabic, numbers and formula read back; a 7z opened');
+
+  // Criterion: what an Agent installs for itself. The home is made anew here, as a Company's is on its first day.
+  inside('cat > /tmp/check/own.sh', { input: `#!/bin/sh
+s="ssh -T -i /tmp/check/id -p ${sshPort} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ${user}@127.0.0.1"
+rm -rf /home/${user}/.local
+$s 'bash -l -c "export -p"' > /tmp/check/kept.sh
+mkdir -p /tmp/check/package/bin
+printf '{"name":"check-own-npm","version":"1.0.0","bin":"bin/run"}' > /tmp/check/package/package.json
+printf '#!/bin/sh\\necho npm\\n' > /tmp/check/package/bin/run
+printf '#!/bin/sh\\necho pip\\n' > /tmp/check/pip
+printf '%s\\n' '. /tmp/check/kept.sh' 'cd /tmp/check' 'npm install --silent --global ./package > /dev/null 2>&1' \\
+  'install -D pip ~/.local/bin/check-own-pip' check-own-npm check-own-pip > /tmp/check/chat.sh
+$s 'bash /tmp/check/chat.sh'
+$s 'check-own-npm'
+` });
+  const own = inside('sh /tmp/check/own.sh', { allowFailure: true }).stdout.trim().replaceAll('\n', ' ');
+  if (own !== 'npm pip npm') throw new Failed(`a program an Agent installs for itself is not found by its name: ${own}`);
+  say('own programs', 'one that npm put there and one that pip would, found in the same chat and by a command that is no login');
 
   // Criterion: the size on disk, printed for the README.
   const bytes = Number(docker(['image', 'inspect', '--format', '{{.Size}}', image]).stdout.trim());
