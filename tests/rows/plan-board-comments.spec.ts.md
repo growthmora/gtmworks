@@ -13,6 +13,7 @@ promise, opens Show details to see the card's change made between the comment an
 promise: An Observer reads a card's comments, is offered no box to comment in, and watches the card.
 promise: Through the gate, a mention of a card or a board is kept as its id alone with no title, written only by someone who reads it, and named only to a reader who reads it; in the browser, in English and in Arabic right to left, a Member picks a card and a board from the @ list of a comment and of a description, each drawn as a link that opens it, and a reader who may not see one reads no title (#2455).
 promise: The @ list finds a card by its name however many newer cards hold the words in their text.
+promise: Show details reads a card's other activity to the card's making, a page at a time.
 runtime: 90 s
 also guarded by: plan-board-addon.test.mjs (a comment's Markdown and mentions read, a Viewer's comment writes refused before the board is asked)
 decision: new (#1376)
@@ -27,3 +28,4 @@ decision, extended (#2455)
 | `plan-board-comments.spec.ts` "an Observer reads a card's comments and watches it, and is offered no box to comment in" | stays | The Observer's board role reaches the page through the gate and the Add-on's read of the real database. |
 | `plan-board-comments.spec.ts` "through the gate, a card or board mention is kept with no title, written only by one who reads it, and named only to a reader who reads it (#2455)" | stays | Who reads a board is its members and the Role the gate passes from the real database. |
 | `plan-board-comments.spec.ts` "a Member mentions a card and a board in a comment and in a description, each opening it, and a reader who may not see one reads no title (#2455)" | stays | The @ list, a link's press and the frame's navigation are the browser's. |
+| `plan-board-comments.spec.ts` "a card's history gives its other activity a page at a time too, to the card's making" | stays | The older entries are the real store's, read by the card's own button. |

@@ -319,8 +319,11 @@ def begin(app: str, profile: str, cfg: dict, *, root: Path | None = None):
         _open[one.flow.flow_id] = one
     with engine._mcp_oauth_flows_lock:
         engine._mcp_oauth_flows[one.flow.flow_id] = one.flow
-    # The Engine bounds the whole sign-in by this setting too. It is given to this one and written nowhere.
-    cfg = {**cfg, "auth": "oauth", "oauth": {**cfg["oauth"], "timeout": OPEN_SECONDS}}
+    # The Engine bounds the whole sign-in by this setting too. It is given to this one and written nowhere. A catalogue App
+    # with a client of the Company's own (Asana) names a port of the Engine's machine for the vendor to come back to, and the
+    # Engine then listens there and not to the answer gtmworks hands on (tools/mcp_oauth.py _configure_callback_port).
+    oauth = {name: value for name, value in cfg["oauth"].items() if name not in ("redirect_host", "redirect_port")}
+    cfg = {**cfg, "auth": "oauth", "oauth": {**oauth, "timeout": OPEN_SECONDS}}
     threading.Thread(target=_work, args=(one, cfg), daemon=True, name=f"app-sign-in-{app}").start()
     return one.flow
 

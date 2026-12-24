@@ -69,7 +69,7 @@ const talk=async(one:Talk)=>(await talks([one]))[0];
 const sidebar=(page:Page)=>page.locator('#sb-recent .thread-row .thread-item');
 // The lists' own reads of an Agent's sessions: its 100 newest (lib/conversation-list.ts). The worker's check for an Agent's
 // reply reads each Agent's newest 20 every 5 seconds whatever any page does (lib/agent-replies.mjs, #1031), so those are
-// not counted (#1244). The worker's slow drift check reads the Engine's own pages of 100, once every five
+// not counted (#1244). The worker's slow drift check asks for its rows' own sessions by their ids, once every five
 // minutes (lib/conversation-drift.mjs), and is not counted.
 const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/plugins\/gtmworks\/session-list\?(?=.*[?&]limit=100(&|$))/.test(String(request.path))).length;
 

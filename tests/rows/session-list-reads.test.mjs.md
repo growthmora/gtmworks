@@ -1,5 +1,6 @@
 file: `session-list-reads.test.mjs`
 promise: An Agent's list of sessions in the Engine is read again when it is 15 seconds old or is asked for a session the first time, and, for the session of a Conversation whose row was made in the last 10 minutes (never counted from when this server first asked for it) that the last read drew without its first words (not made yet, or made with no message yet) and the Engine did not answer missing, every 2 seconds, so a Conversation just started is listed by its first words with the sidebar's next poll, not by its Agent's name (#2731); no read begins while one is out, and a session first asked for while a read begun before it was out is read again once that read ends, not when the list is stale.
+promise: A Conversation older than the newest page of its Agent's sessions keeps its title and archived mark, asked for by its id; one the Engine does not hold is missing; a read that fails leaves what was kept; and a plugin that cannot be asked by id is read its newest thousand, with nothing called gone.
 runtime: 0.1 s
 also guarded by: sidebar-doors.spec.ts (the recent chats list a private Conversation by its first words), sidebar-right-click.spec.ts (a Conversation's row is found by its first words after another spec file read the same Agent)
 decision: new (#2731)

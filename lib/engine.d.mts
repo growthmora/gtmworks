@@ -18,7 +18,7 @@ export type BotChatOpened={state:'found',session:string,created:boolean,page?:un
 // A Routine gtmworks's routine tool put on another Agent (#1885) also names the profile it was put on, which stays on the server.
 // `card`: the Card a create through the Engine's Kanban tool made (#844), its task id, its title and the profile it was
 // given to, which only the server reads.
-export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,detail?:import('./step-detail.mjs').StepDetail,sandbox?:true,routine?:{name:string,schedule:string,profile?:string},card?:{id:string,title:string,profile:string},signIns?:{app:string,profile:string}[],apps?:{app:string,connected:boolean}[],skills?:import('./engine/skill-offers.mjs').SkillOffered[],made?:{profile:string,apps:{app:string,state:'working'|'sign_in'|'had'}[]}};
+export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,detail?:import('./step-detail.mjs').StepDetail,sandbox?:true,routine?:{name:string,schedule:string,profile?:string},card?:{id:string,title:string,profile:string},signIns?:{app:string,profile:string}[],apps?:{app:string,card:string,connected:boolean}[],skills?:import('./engine/skill-offers.mjs').SkillOffered[],made?:{profile:string,apps:{app:string,state:'working'|'sign_in'|'had'}[]}};
 export type SessionTurn={at:number,seconds:number,steps:RunStep[]};
 export type SessionUsage={input:number,output:number,cached?:number};
 export type SessionRead={state:'found',turns:SessionTurn[],usage:SessionUsage|null}|{state:'missing'|'refused'|'unreachable',turns:null,usage:null};
@@ -113,7 +113,8 @@ export type RoutineBlueprint={key:string,title:string,description:string,categor
 export type RoutineLastResult={state:'found',result:{at:string|null,session:string|null,outcome:'text'|'silent'|'empty'|'failed'|'running',text:string|null}|null}|{state:'missing'|'refused'|'unreachable'|'failed'|'older'};
 // One earlier run of a Routine (#3996): when it started, how long it took, how it ended and the text it answered.
 export type RoutineRunSummary={at:string|null,duration:number|null,outcome:'running'|'failed'|'cancelled'|'missed'|'finished',result:string|null,session:string|null};
-export type RoutineRunsRead={state:'found',runs:RoutineRunSummary[]}|{state:'missing'|'refused'|'unreachable'|'failed'|'older',runs:null};
+// `next` reads the runs before these (`before`, in Unix seconds), null when there are none.
+export type RoutineRunsRead={state:'found',runs:RoutineRunSummary[],next:number|null}|{state:'missing'|'refused'|'unreachable'|'failed'|'older',runs:null,next:null};
 export type RoutineList={state:'found',routines:Routine[]}|{state:'refused'|'unreachable'|'failed',routines:null};
 export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refused'|'busy'|'unreachable'|'failed'};
 // How marking a conversation's session archived, or not, ended (#674).

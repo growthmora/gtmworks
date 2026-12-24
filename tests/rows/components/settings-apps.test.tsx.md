@@ -24,6 +24,7 @@ promise: An Administrator's "Add your own tool" sits beside the search and opens
 promise: An App still being checked stays under Connected and Waiting for you counts only the App that waits; an Add whose Activity line was not written reads added with its line missing and reads the Apps again, a retry says the line is written, and a preset's per-Agent outcomes stay when its card becomes the added server's (#3042).
 promise: A preset's missing Activity line is written from the App page it became by its Write the line button, which sends the Agent and the App and no key, says the line is written, and says a refusal under it; a late answer leaves outcomes a later step dismissed dismissed (#3111).
 promise: One lost ask about a sign-in ends nothing on the page: it goes on being followed until it is connected.
+promise: An App whose client the Company makes at the vendor says which address to name there as its redirect URL.
 promise: An App that did not answer is said to have lost its sign-in only when that may be why: one with no sign-in, or whose server was down, says that it didn't answer.
 runtime: 15 s
 also guarded by: settings-apps.spec.ts

@@ -58,6 +58,8 @@
   "searchArchive": "Search archive…",
   "noArchivedMatch": "Nothing in the archive matches that.",
   "selectAll": "Select all",
+  "selectAllShown": "Select all shown",
+  "archivedMore": "Show more (the newest {0} are shown)",
   "chosenCount": "{0} selected",
   "restoreChosen": "Restore selected",
   "deleteChosen": "Delete selected…",

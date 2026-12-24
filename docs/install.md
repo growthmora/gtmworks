@@ -36,6 +36,12 @@ to use it. `gtmworks status` reports each service's health and every
 Company's Engine; `gtmworks backup`, `gtmworks restore` and `gtmworks update` are
 described below.
 
+Run every command as the user who installed gtmworks, never with `sudo`: that user is
+the one its files belong to and the updater runs as. A command run as anyone else is
+refused before it changes anything, with the same command to run as that user. An
+install whose files an earlier `sudo` took gets them back by itself, on the updater's
+next run.
+
 Before it changes anything, the line checks for Docker and Docker Compose v2.20+
 and stops with a plain message naming what to install. Running the line again (or
 `gtmworks install`) repairs and restarts the release the folder runs, keeping its
@@ -45,7 +51,7 @@ than the data (see Update). In a folder whose release is not recorded (one insta
 by hand from its two release files), the line checks the release against the data
 first, and moving to another release is an update, backup first.
 
-Requirements: Docker Engine with Docker Compose v2.20+ (`docker compose`), POSIX
+Requirements: Docker Engine 25+ with Docker Compose v2.20+ (`docker compose`), POSIX
 `sh`, `curl`, `flock` (from util-linux, present on nearly every Linux install),
 internet access to pull images, **20 GB free disk** plus room for your data (each
 Company's work disk takes up to its limit, 10 GB by default, as it fills), and

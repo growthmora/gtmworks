@@ -6,7 +6,9 @@ import { useTeamLive } from '@/app/c/[slug]/team/[agent]/team-live';
 // be reached is a failed read: the page asks again slower each time, never twice a second for as long as it stays open.
 const company = '10000000-0000-0000-0000-000000000001';
 const agent = '30000000-0000-0000-0000-000000000001';
-afterEach(() => { vi.unstubAllGlobals(); });
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh, replace: vi.fn(), prefetch: vi.fn() }) }));
+afterEach(() => { vi.unstubAllGlobals(); refresh.mockClear(); });
 
 function Page() {
  const live = useTeamLive({ company, agent, ended: async () => 'read' });
@@ -58,5 +60,19 @@ test('a read refused as signed out is asked again, and draws the Turn once the p
   : new Response(new ReadableStream({ start: stream => stream.enqueue(new TextEncoder().encode('{"delta":"One"}\n')) }), { headers: { 'Content-Type': 'application/x-ndjson' } })));
  const screen = await render(<Page/>);
  await expect.element(screen.getByTestId('working'), { timeout: 6000 }).toHaveTextContent('true');
+ await screen.unmount();
+});
+
+// #4607: the main Agent made or removed an Agent for the Administrator who asked in the Team chat. That line draws the sidebar
+// again, is no Turn of its own, and every other line leaves the page as it is.
+test('a line that says an Agent was made draws the page again, once, and begins no Turn', async () => {
+ let asked = 0;
+ vi.stubGlobal('fetch', vi.fn(async (_url: string) => new Response(asked++ === 0 ? '{"beat":true}\n{"made":true}\n' : '{"beat":true}\n', { headers: { 'Content-Type': 'application/x-ndjson' } })));
+ const began = vi.fn();
+ function Told() { useTeamLive({ company, agent, began, ended: async () => 'read' }); return null; }
+ const screen = await render(<Told/>);
+ await vi.waitFor(() => expect(asked).toBeGreaterThanOrEqual(2), { timeout: 4000 });
+ expect(refresh).toHaveBeenCalledTimes(1);
+ expect(began).not.toHaveBeenCalled();
  await screen.unmount();
 });
