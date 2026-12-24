@@ -1,3 +1,4 @@
+import { openedMember } from './opened-row';
 import { test, expect, freshSeed } from './fresh-seed';
 import { asAdmin } from './slow-reads';
 import { signIn } from './sign-in';
@@ -53,6 +54,7 @@ test('an Owner whose membership cannot be read is not shown the page without the
  clientErrors.expect({ source: 'error-page' }); // the page the broken membership read sends to the error page
  // Settings › Members, where an Administrator changes a Member's Role (#1351).
  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
+ await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
  await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
  const members = failing('members'); await members.on();
  const opened = await page.goto('/c/rs-learning/settings?section=members');
@@ -61,6 +63,7 @@ test('an Owner whose membership cannot be read is not shown the page without the
  await expect(page.getByRole('combobox', { name: 'Member role · مشاهد' })).toHaveCount(0);
  await members.off();
  await page.getByRole('button', { name: 'Try again' }).click();
+ await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
  await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
 });
 

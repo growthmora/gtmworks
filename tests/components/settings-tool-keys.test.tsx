@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { ToolKeys, type ToolKeysData } from '@/app/settings-tool-keys';
 import { PartsReader } from '@/app/settings-part-read';
 import { ToastHost } from '@/app/toast';
+import { openRows } from './open-rows';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -31,20 +32,27 @@ function engine(read: ToolKeysData, answer: object = { name: 'FAL_KEY', agents: 
 }
 const page = () => render(<><PartsReader person={`p-${Math.random()}`}/><ToolKeys company={company} asked={Date.now()}/><ToastHost/></>);
 
-test('each key reads as the Engine lists it, with its tools, where to get it and whether it is set, and a key a change missed names its Agent', async () => {
+test('a key\'s row is its maker\'s name, whether it is set and its button; opened, it reads as the Engine lists it, with its tools and where to get it', async () => {
  engine({ keys: [fal, exa], unknown: [] });
  const screen = await page();
+ // Closed (#4465): no variable, no tool and no sentence of the Engine's; a key it lacks says so by its button.
+ await expect.element(screen.getByRole('button', { name: 'FAL', exact: true })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Exa', exact: true })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Give a key · FAL' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Replace key · Exa' })).toBeVisible();
+ expect(document.querySelector<HTMLElement>('#tk-list')!.innerText).not.toMatch(/FAL_KEY|EXA_API_KEY|image_generate|web_search|API key/);
+ await openRows();
  await expect.element(screen.getByText('FAL_KEY')).toBeVisible();
  await expect.element(screen.getByText('FAL API key for image and video generation')).toBeVisible();
  await expect.element(screen.getByText('image_generate, video_generate')).toBeVisible();
  await expect.element(document.querySelector('#tk-fal-key-get') as HTMLElement).toHaveAttribute('href', 'https://fal.ai/');
- await expect.element(document.querySelector('#tk-fal-key-state') as HTMLElement).toHaveTextContent('No key yet');
+ expect(document.querySelector('#tk-fal-key-state')).toBeNull();
  await expect.element(document.querySelector('#tk-exa-api-key-state') as HTMLElement).toHaveTextContent('A key is set');
  await expect.element(document.querySelector('#tk-exa-api-key-waiting') as HTMLElement).toHaveTextContent('Not on Writer yet. Save the key again.');
 });
 
 // #2518: the keys are grouped by what the Agents can do, from the tools the Engine says each one is used by.
-test('the keys are grouped by what the Agents can do, each group counting its keys set, with the key\'s purpose first and its name under it', async () => {
+test('the keys are grouped by what the Agents can do, each group counting its keys set, with the key\'s maker first', async () => {
  const keenable = { name: 'KEENABLE_API_KEY', description: 'Keenable API key for fast independent-index web search and page fetch (optional — keyless free tier works without it)', url: 'https://keenable.ai', tools: ['web_search', 'web_extract'], set: false, waiting: [], leftover: [] };
  const github = { name: 'GITHUB_TOKEN', description: 'GitHub token for Skills Hub (higher API rate limits, skill publish)', url: 'https://github.com/settings/tokens', tools: [], set: false, waiting: [], leftover: [] };
  engine({ keys: [fal, exa, keenable, github], unknown: [] });
@@ -57,32 +65,35 @@ test('the keys are grouped by what the Agents can do, each group counting its ke
  const inWeb = [...document.querySelectorAll('#tk-group-web li')].map(one => one.id);
  expect(inWeb).toEqual(['tk-exa-api-key', 'tk-keenable-api-key']);
  expect(document.querySelector('#tk-group-other #tk-github-token')).not.toBeNull();
- // A keyless tier is said in the key's own row, in the Engine's words.
- expect(document.querySelector('#tk-keenable-api-key .panel-row__t')?.textContent).toBe(keenable.description);
+ expect([...document.querySelectorAll('#tk-list .panel-row__t')].map(one => one.textContent)).toEqual(['Exa', 'Keenable', 'FAL', 'GitHub']);
+ // A keyless tier is said in the key's own row, in the Engine's words, once it is opened or its key is being given.
+ await screen.getByRole('button', { name: 'Give a key · Keenable' }).click();
+ await expect.element(screen.getByText(keenable.description)).toBeVisible();
  await expect.element(document.querySelector('#tk-keenable-api-key code') as HTMLElement).toHaveTextContent('KEENABLE_API_KEY');
 });
 
 test('an Administrator enters a key, the field is emptied as it is sent and never filled again, and the row reads as set', async () => {
  const sent = engine({ keys: [fal], unknown: [] });
  const screen = await page();
- await screen.getByRole('button', { name: 'Give a key' }).click();
+ await screen.getByRole('button', { name: 'Give a key · FAL' }).click();
  const field = screen.getByLabelText('Paste the key');
  await field.fill('fal-test-key-0123456789');
  await screen.getByRole('button', { name: 'Save key' }).click();
  await expect.poll(() => sent).toEqual([{ company, name: 'FAL_KEY', intent: 'set', value: 'fal-test-key-0123456789' }]);
  await expect.element(screen.getByText('Key saved. It won’t be shown again.')).toBeVisible();
- await expect.element(document.querySelector('#tk-fal-key-state') as HTMLElement).toHaveTextContent('A key is set');
+ await expect.poll(() => document.querySelector('#tk-fal-key-state')?.textContent).toBe('A key is set');
  expect(document.body.innerHTML).not.toContain('fal-test-key-0123456789');
 });
 
 test('a removal that missed an Agent names it, and a refusal says why', async () => {
  const sent = engine({ keys: [{ ...fal, set: true }], unknown: [] }, { name: 'FAL_KEY', agents: [{ agent: 'a', name: 'Writer', done: false }] });
  const screen = await page();
- await screen.getByRole('button', { name: 'Remove the FAL_KEY key' }).click();
+ await openRows();
+ await screen.getByRole('button', { name: 'Remove the FAL key' }).click();
  await expect.poll(() => sent).toEqual([{ company, name: 'FAL_KEY', intent: 'remove' }]);
  await expect.element(screen.getByText('The change did not reach Writer. Try again.')).toBeVisible();
  engine({ keys: [{ ...fal, set: true }], unknown: [] }, { error: 'toolKeyNotAllowed' }, 403);
- await screen.getByRole('button', { name: 'Replace key' }).click();
+ await screen.getByRole('button', { name: 'Replace key · FAL' }).click();
  await screen.getByLabelText('Paste the key').fill('fal-test-key-0123456789');
  await screen.getByRole('button', { name: 'Save key' }).click();
  await expect.element(screen.getByText('Only an Administrator changes the tools’ keys.')).toBeVisible();
@@ -95,7 +106,7 @@ test('a save the Engine did not confirm says so and reads the list again, never 
   return json({ error: 'toolKeyFailed' }, 503);
  });
  const screen = await page();
- await screen.getByRole('button', { name: 'Give a key' }).click();
+ await screen.getByRole('button', { name: 'Give a key · FAL' }).click();
  await screen.getByLabelText('Paste the key').fill('fal-test-key-0123456789');
  const before = reads;
  await screen.getByRole('button', { name: 'Save key' }).click();
@@ -107,4 +118,12 @@ test('an Engine that cannot be read says so', async () => {
  vi.stubGlobal('fetch', () => json({ data: { keys: null, unknown: null }, readAt: Date.now() }));
  const screen = await page();
  await expect.element(screen.getByText('Couldn\'t read the Engine\'s keys. Try again shortly.')).toBeVisible();
+});
+
+// #4465: a removed key an Agent still holds is a warning, so it and the Remove it asks for stay on the closed row.
+test('a key still held after its removal says so on the closed row, with Remove beside it', async () => {
+ engine({ keys: [{ ...fal, leftover: [{ agent: 'a', name: 'Writer' }] }], unknown: [] });
+ const screen = await page();
+ await expect.element(screen.getByText('Still on Writer. Remove it again.')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Remove the FAL key' })).toBeVisible();
 });

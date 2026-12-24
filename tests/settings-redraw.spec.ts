@@ -4,6 +4,7 @@ import { openMore, signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { drawnWithoutReload } from './drawn-without-reload';
 import { pageRequests } from './page-quiet';
+import {openedRow} from './opened-row';
 
 // #3035: a change made in Settings at their own address (/c/<slug>/settings?…) draws the part again without loading the
 // whole page (app/settings-redraw.ts), which would lose an open form and cut off a click made meanwhile. Settings are a
@@ -89,6 +90,7 @@ test('a save at Settings\' address moves nothing of the person\'s: the page, the
   // The Member's Role, by its own value, saved from the row's controls whatever language the page speaks. The row is the
   // Member's own (#3484): the table is sorted by name (#3427), so a row's place says nothing of whose it is, and Omar's
   // row, the last Administrator, refuses the change on the row with no redraw.
+  await openedRow(overlay.locator(`#member-${member}`));
   const change=overlay.locator(`#member-${member} .ta-change`);
   await change.locator('select').selectOption('viewer');
   await drawnWithoutReload(page,async()=>{ await change.locator('button').first().click(); },{settings:true});

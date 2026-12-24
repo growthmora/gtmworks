@@ -57,5 +57,6 @@
   "leaveCompanyGo": "Leave Company",
   "leaveCompanyLast": "You are the last Administrator. Make someone else an Administrator first.",
   "leaveCompanyFailed": "Could not leave the Company. Try again.",
-  "leaveCompanyHint": "An Administrator of {0} can add you back."
+  "leaveCompanyHint": "An Administrator of {0} can add you back.",
+  "membersAgents": "Agents: {0} of {1}"
 }
