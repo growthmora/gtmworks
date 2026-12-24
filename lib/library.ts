@@ -1,8 +1,9 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { personConversations } from './conversation-list';
-import { conversationFiles } from './conversation-messages';
-import { companyEngine, seenAgents } from './engine/handle.mjs';
+import { personConversations, type PersonConversation } from './conversation-list';
+import { filesOf, sessionFiles } from './conversation-messages';
+import { agentEngine, companyEngine, seenAgents } from './engine/handle.mjs';
+import type { Listings } from './reply-message-files';
 import { readCompanyBoard } from './company-board.mjs';
 import { readTaskLibrary } from './company-card.mjs';
 import { orderAgents } from './sidebar.mjs';
@@ -19,6 +20,8 @@ type Translate=(key:string,...values:unknown[])=>string;
 // a Card the reader's Role does not see is not read, and an archived Task's files stay, marked archived (#3189). A file is
 // opened by the route its origin already serves it from
 // (app/c/[slug]/files/conversation/..., app/c/[slug]/files/board/...), with that route's own check.
+// The Engine says first, many in one answer, which Conversations and Tasks name a file at all, and only those are read (#4814);
+// an Agent, its Engine and a folder are asked for once a read.
 // `partial` says some Conversation, Card or board could not be read now, so the list may lack files that are there.
 export type LibraryRead={state:'found',files:LibraryFile[],agents:{id:string,name:string}[],partial:boolean}|{state:'failed'};
 
@@ -34,10 +37,22 @@ export async function readLibrary(db:Database,{company,person}:{company:string,p
  if(!conversations&&!engine) return {state:'failed'};
  let partial=!conversations;
  const files:LibraryFile[]=[];
- const chats=(conversations??[]).filter(chat=>chat.session);
- for(let at=0;at<chats.length;at+=lanes) await Promise.all(chats.slice(at,at+lanes).map(async chat=>{
-  const read=await conversationFiles(db,{company,person,conversation:chat.id}).catch(()=>({state:'notNow'} as const));
-  if(read.state!=='found') { if(read.state==='notNow') partial=true; return; }
+ const byAgent=new Map<string,(PersonConversation&{session:string})[]>();
+ for(const chat of conversations??[]) if(chat.session) byAgent.set(chat.agent,[...byAgent.get(chat.agent)??[],{...chat,session:chat.session}]);
+ const listings:Listings=new Map();
+ const chats=(await Promise.all([...byAgent].map(async([agent,held])=>{
+  const target=await agentEngine(db,{company,agent}).catch(()=>null);
+  // An Agent the reader no longer sees, or whose profile is gone, holds no file of theirs.
+  if(target?.state==='missing'||target?.state==='invalid'||target?.state==='profileMissing') return [];
+  const named=target?.state==='found'?await target.engine.sessions.withFiles(held.map(chat=>chat.session)):null;
+  // An Engine whose plugin cannot say it yet has each read by itself, as before.
+  if(target?.state!=='found'||named?.state!=='found'&&named?.state!=='older') { partial=true; return []; }
+  const from=filesOf(target.engine,listings);
+  return held.filter(chat=>named.state==='older'||named.sessions.has(chat.session)).map(chat=>({chat,from}));
+ }))).flat();
+ for(let at=0;at<chats.length;at+=lanes) await Promise.all(chats.slice(at,at+lanes).map(async({chat,from})=>{
+  const read=await sessionFiles(from,{company,agentName:chat.agentName,session:chat.session}).catch(()=>({state:'notNow'} as const));
+  if(read.state!=='found') { partial=true; return; }
   // The Agent's files alone: a person's own images are theirs, not what an Agent made; one its folder no longer holds is gone.
   for(const file of read.files) if(file.author==='agent'&&file.state!=='gone')
    files.push({key:file.key,name:file.name,kind:fileKind(file.name),image:file.image,at:file.at,agent:{id:chat.agent,name:chat.agentName},

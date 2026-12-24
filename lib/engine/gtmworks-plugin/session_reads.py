@@ -40,9 +40,10 @@ that has it, and how many are newer, in one answer, where the pages of `page` we
 
 The files of a Conversation are named by its messages, however many there are (#4482): `files` reads the whole session here
 and answers only the rows the Files tab's list is drawn from, where its pages were walked over HTTP and only the newest 1,000
-messages were.
+messages were. The Library lists the files of every Conversation of a person's (#4814): `with_files` says which of many
+sessions name one at all, so only those are read.
 
-This module needs no web framework: `tip`, `page`, `find`, `files`, `last_words`, `rows_now` and `unmarked` are given the
+This module needs no web framework: `tip`, `page`, `find`, `files`, `with_files`, `last_words`, `rows_now` and `unmarked` are given the
 Engine's store and SQL, so they are tested alone."""
 from __future__ import annotations
 
@@ -198,10 +199,14 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=Non
     return landed, found
 
 
-# The words a row that may name a file holds: a person's image as the Engine keeps it on their row, an Agent's tag or a path in
-# the work folder (ADR 0028). More rows may hold them than name a file: which do is gtmworks's to say (lib/media-tags.mjs,
-# lib/conversation-messages.ts messageParts). A new way to name a file there gets its mark here, or its row is told cut short.
-FILE_MARKS = {"user": ("@image:", "[Image attached at: ", "[screenshot"), "assistant": ("MEDIA:", "/work/")}
+# The words a row that may name a file holds: a person's image as the Engine keeps it on their row, and what an Agent names one
+# by (ADR 0028), in small letters: its tag, a path in the work folder or to what the Engine made for it, a picture, or a link to
+# anywhere but the web. More rows may hold them than name a file: which do is gtmworks's to say (lib/media-tags.mjs,
+# lib/conversation-messages.ts messageParts). A new way to name a file there gets its mark here, or its row is told cut short
+# and its session or Task is not read for the Library.
+IMAGE_MARKS = ("@image:", "[Image attached at: ", "[screenshot")
+FILE_MARKS = ("media:", "/work/", "/cache/generated/", "<img", "<video", "<audio")
+FILE_LINK = re.compile(r"\]\((?![ \t<]*https?:)")
 # What is told of a row, and how much of the words of one that names no file: what says whose turn it is of, and how it ended.
 FILE_FIELDS = ("id", "message_uid", "role", "content", "timestamp", "finish_reason", "tool_call_id", "display_kind",
                "display_metadata", "compacted", "display_content", "absorbed_message_uids")
@@ -211,9 +216,17 @@ FILE_WORDS = 400
 FILE_ANSWER = 2 * 1024 * 1024
 
 
+def names_file(words: str) -> bool:
+    """Whether an Agent's words may name a file."""
+    words = words.lower()
+    return any(mark in words for mark in FILE_MARKS) or FILE_LINK.search(words) is not None
+
+
 def _names_file(row) -> bool:
     words = _text(row.get("content"))
-    return any(mark in words for mark in FILE_MARKS.get(row.get("role"), ()))
+    if row.get("role") == "user":
+        return any(mark in words for mark in IMAGE_MARKS)
+    return row.get("role") == "assistant" and names_file(words)
 
 
 def _calls(row) -> list:
@@ -294,6 +307,37 @@ def files(db, session_id: str, *, skip: int = 0, show=None, sql=None):
 # How many sessions one ask names (a side panel lists far fewer), and how much of the last message is told.
 MOST_ASKED = 200
 EXCERPT = 400
+
+
+def _named(sessions) -> list:
+    if not isinstance(sessions, list) or len(sessions) > MOST_ASKED:
+        raise ValueError(f"at most {MOST_ASKED} sessions are named")
+    if not all(isinstance(one, str) and SESSION.match(one) for one in sessions):
+        raise ValueError("stored sessions are named")
+    return list(dict.fromkeys(sessions))
+
+
+def with_files(db, sessions, *, sql=None) -> list:
+    """Of the sessions named, those whose Agent's words may name a file, in the rows `files` reads (its compression ancestors'
+    with them): the only ones the Library has to read. A session the store does not hold names none."""
+    asked = _named(sessions)
+    chain_step, child_step, chain_cap = sql or engine_sql()
+    told = []
+    for session_id in asked:
+        if db.get_session(session_id) is None:
+            continue
+        with db._read_ctx() as conn:
+            landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+        lineage = db._resume_lineage_ids(landed)
+        # The words as they are stored: one made of parts is their JSON, which holds the same marks.
+        with db._read_ctx() as conn:
+            rows = conn.execute(f"SELECT content FROM messages WHERE session_id IN ({','.join('?' * len(lineage))}) "
+                                "AND role = 'assistant' AND (active = 1 OR compacted = 1)", lineage)
+            if any(isinstance(row[0], str) and names_file(row[0]) for row in rows):
+                told.append(session_id)
+    return told
+
+
 # What may stand after a question mark that ends a message: space, a closing quote or bracket, bold or italics.
 AFTER_QUESTION = "\"'”’»)*_"
 # The newest message of the Agent's in a session, and whether the person wrote after it. What the Engine writes as the
@@ -350,14 +394,11 @@ def last_words(db, sessions, project, *, sql=None) -> dict:
     and the opening of that message (`words`), read where the session's next Turn would be written. A session the store does
     not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own. `project` is the Engine's
     display read, for a message it folded a compaction's summary into (#4624)."""
-    if not isinstance(sessions, list) or len(sessions) > MOST_ASKED:
-        raise ValueError(f"at most {MOST_ASKED} sessions are named")
-    if not all(isinstance(one, str) and SESSION.match(one) for one in sessions):
-        raise ValueError("stored sessions are named")
+    asked = _named(sessions)
     chain_step, child_step, chain_cap = sql or engine_sql()
     told = {}
     with db._read_ctx() as conn:
-        for session_id in dict.fromkeys(sessions):
+        for session_id in asked:
             if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
                 continue
             row = conn.execute(LAST, (tip(conn, session_id, chain_step, child_step, chain_cap),)).fetchone()
