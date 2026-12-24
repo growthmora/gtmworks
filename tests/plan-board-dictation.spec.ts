@@ -324,6 +324,32 @@ for(const size of [desktop,phone]) {
    await expect(area).toHaveValue('Plan: Ship the launch post');
   } finally { await one.context.close(); }
  });
+
+ test(`${size.name}: a description saved while it is spoken is saved with the words, and Cancel lets the microphone go`,async({browser})=>{
+  test.setTimeout(120000);
+  const one=await signedIn(browser,'omar@example.com',size);
+  try {
+   await one.context.addInitScript(heard);
+   const {card}=await boardWith(one.request,`Described ${size.name}`);
+   const described=async()=>(await laneRowsAsync<{description:string|null}>(`select description from plan_board.cards where id='${card}'`))[0].description;
+   await one.page.goto(`${frame}/c/${card}`);
+   const inside=one.page.frameLocator('iframe');
+   const area=inside.locator('textarea.description-input'), editor=inside.locator('.description-editor');
+   const speak=async(words:string)=>{ await inside.locator('[data-focus="description-edit"]').first().click(); await area.fill(words); await editor.locator('.dictation-mic').click(); await expect(editor.locator('.dictation-rec')).toContainText('0:01'); };
+   await speak('Plan:');
+   await editor.locator('[data-focus="description-save"]').click();
+   await expect(area).toHaveCount(0);
+   await expect.poll(described).toBe('Plan: Ship the launch post');
+   await expect(inside.locator('.card-description .markdown')).toHaveText('Plan: Ship the launch post');
+   const recorded=fake.settings.transcriptions.length;
+   await speak('Never mind');
+   await editor.getByRole('button',{name:en.cancel,exact:true}).click();
+   await expect(area).toHaveCount(0);
+   await expect.poll(()=>micsOn(inside),{message:'no microphone stays on behind a cancelled description'}).toBe(0);
+   expect(await described()).toBe('Plan: Ship the launch post');
+   expect(fake.settings.transcriptions.length,'what was said is sent nowhere').toBe(recorded);
+  } finally { await one.context.close(); }
+ });
 }
 
 test('words that come while the person types in another box go into their own, and the keyboard stays where it is',async({browser})=>{
