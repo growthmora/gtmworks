@@ -1012,14 +1012,15 @@ ALTER FUNCTION public.agent_to_remove(c uuid, a uuid) OWNER TO postgres;
 --
 
 CREATE FUNCTION public.agent_visible_to(c uuid, person uuid, agent uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select agent is null
+begin
+ return agent is null
   or not exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c and not h.is_default)
   or exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role='owner')
   or exists(select 1 from public.member_agent_access a where a.company_id=c and a.person_id=person and a.agent_id=agent);
-$$;
+end $$;
 
 ALTER FUNCTION public.agent_visible_to(c uuid, person uuid, agent uuid) OWNER TO postgres;
 
@@ -2055,11 +2056,12 @@ ALTER FUNCTION public.can_read_member_history(c uuid) OWNER TO postgres;
 --
 
 CREATE FUNCTION public.can_see_agent(c uuid, agent uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select public.is_member(c) and public.agent_visible_to(c,auth.uid(),agent);
-$$;
+begin
+ return public.is_member(c) and public.agent_visible_to(c,auth.uid(),agent);
+end $$;
 
 ALTER FUNCTION public.can_see_agent(c uuid, agent uuid) OWNER TO postgres;
 
@@ -6726,11 +6728,12 @@ ALTER FUNCTION public.is_company_lead(c uuid, agent uuid) OWNER TO postgres;
 --
 
 CREATE FUNCTION public.is_company_owner(c uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists(select 1 from public.members where company_id=c and person_id=auth.uid() and removed_at is null and role='owner');
-$$;
+begin
+ return exists(select 1 from public.members where company_id=c and person_id=auth.uid() and removed_at is null and role='owner');
+end $$;
 
 ALTER FUNCTION public.is_company_owner(c uuid) OWNER TO postgres;
 
@@ -6752,11 +6755,12 @@ ALTER FUNCTION public.is_install_owner() OWNER TO postgres;
 --
 
 CREATE FUNCTION public.is_member(target_company uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists (select 1 from public.members where company_id=target_company and person_id=auth.uid() and removed_at is null);
-$$;
+begin
+ return exists (select 1 from public.members where company_id=target_company and person_id=auth.uid() and removed_at is null);
+end $$;
 
 ALTER FUNCTION public.is_member(target_company uuid) OWNER TO postgres;
 
