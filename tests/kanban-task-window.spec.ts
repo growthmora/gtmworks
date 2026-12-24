@@ -116,6 +116,11 @@ test('a Member who may write changes the priority and the model in place, and th
  await models.getByRole('combobox').selectOption('openrouter::fake-model-pro');
  await expect(details(page).getByRole('button',{name:'Model: openrouter: fake-model-pro'})).toBeVisible();
  expect([task(id).model_override,task(id).provider_override]).toEqual(['fake-model-pro','openrouter']);
+ // So is the thinking level, this Task's alone (#4908).
+ await details(page).getByRole('button',{name:'Thinking: The Agent’s own'}).click();
+ await details(page).getByRole('menuitemradio',{name:'High',exact:true}).click();
+ await expect(details(page).getByRole('button',{name:'Thinking: High'})).toBeVisible();
+ expect(task(id).reasoning_effort).toBe('high');
  await page.screenshot({path:'test-results/screenshots/task-window-edit-1280.png'});
 });
 

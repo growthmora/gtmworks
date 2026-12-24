@@ -388,7 +388,7 @@ Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/
 | `GET /boards` | `{boards:[{slug,name,total,is_current,…}], current}`: the default board first, then every board under `<root>/kanban/boards/<slug>/` holding a `board.json`, archived ones left out; `total` counts the Tasks that are not archived |
 | `POST /boards` | `{slug,name?,…}`; idempotent under an existing slug; `switch` in the body would set the Engine's current board — gtmworks never sends it, and never calls `/boards/{slug}/switch` |
 | `PATCH /boards/{slug}` | the display metadata, its name among it; the slug never changes |
-| `DELETE /boards/{slug}` | `?delete=true` removes the board and everything on it; without it the board is archived. `default` cannot be removed |
+| `DELETE /boards/{slug}` | `?delete=true` removes the board and everything on it; without it the board is archived (section 14), which is all gtmworks asks since #4908. `default` cannot be removed |
 | `POST /boards/{slug}/export` | `{output?,attachments?,logs?}`; writes a `tar.gz` and answers `{board,archive,size,counts}`. A path is exchanged, not bytes: the archive is read back through the Engine's managed files route (`GET /api/files/download?path=`) |
 | `POST /boards/import` | `{archive,slug?,switch?}`; a new board from an archive on the Engine's disk, its slug suffixed when taken; answers `{board,requested_board,name,counts,…}` |
 
@@ -397,3 +397,33 @@ Every other board route takes `?board=<slug>` (absent: the Engine's current boar
 person's choice stays in their browser. A board archive is put on the Engine through `POST /api/files/upload-stream`
 (`path`, `file`, `overwrite`), which is also path-based and capped at 100 MB (`web_server.py _MANAGED_FILE_MAX_BYTES`); gtmworks's
 own 40 MiB cap stays under the install's gateway (51m) and middleware limits (`lib/board-archive-limit.mjs`).
+
+## 14. What the board first asked for in #4908
+
+Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/kanban.py`, `hermes_cli/kanban_db_boards.py`,
+`hermes_cli/kanban_db_dispatch.py`, `hermes_cli/kanban_transfer.py`, `hermes_cli/kanban_diagnostics.py`), unmodified.
+Read again on `v1.1.0` (2026-12-24): every route and field below is as it was, and making, editing, archiving, exporting and importing a
+board, a Task with a model and a thinking level, and a comment were run with `lib/engine/board.mjs` against that image. Two things moved,
+and neither changes what gtmworks shows: a Task made with the Engine's key has the server's account as `created_by`, no longer `dashboard`, and a board's
+Project can name the Agent it belongs to (`project_profile`).
+
+| Route or field | What it does |
+| --- | --- |
+| `DELETE /boards/{slug}` with no `delete` | archives: the board's folder is moved to `boards/_archived/<slug>-<time>/`, and an `archived` tombstone with its name, description, icon and folder stays at the slug. No route brings it back. The tombstone holds the slug: `POST /boards` under it makes a new empty board that keeps every field the request does not name, so gtmworks names them all, and an import under it lands on `<slug>-2` |
+| `POST` and `PATCH /boards` | take `name`, `description`, `icon`, `color`, `default_workdir` and `project_id`. A folder is an absolute path that exists on the server, else 400. A Project's `primary_path` becomes the folder unless one is named. In a PATCH `""` clears a field and an absent one is left |
+| `GET /boards` | each board also carries `description`, `icon`, `default_workdir`, `project_id`, `project_name` and `db_path` (never sent on) |
+| `GET /projects` | the Engine's live Projects, `{id,slug,name,primary_path,icon,color}`; they are the whole Engine's |
+| `GET /config` | `{default_tenant,lane_by_profile,include_archived_by_default,render_markdown}` from `dashboard.kanban`; the whole Engine's, with no board |
+| `POST /tasks` | answers `{task,warning?}`. `warning` comes only for a `ready` Task with an Agent when no dispatcher runs for this home, and names a path and a command, so gtmworks says a sentence of its own |
+| `POST /estimate`, `POST /tasks/{id}/estimate` | one call to the `kanban_estimator` model, up to 60 seconds: `{ok:true,est_tokens,complexity:'S'\|'M'\|'L'\|null,rationale,model}`, or 200 with `{ok:false,reason}` |
+| `POST /boards/import` | also `renamed` by comparing `board` with `requested_board`, and `warnings`: files the archive lacked (`N attachment record(s) dropped`) and Tasks put in Triage because their folder was on the other machine (`N task(s) moved to triage`) |
+| `GET /tasks/{id}/log` | `size_bytes` is the whole log's, `truncated` whether `tail` cut it, and `path` is never sent on. The log rotates at 2 MiB |
+| `task.current_run_started_at`, `last_heartbeat_at` | when the Run now open began, and the worker's last sign. Hermes Desktop calls a Run quiet after 120 seconds without one |
+| `task.block_kind`, `block_recurrences`, `consecutive_failures` | what holds a blocked Task (`needs_input`, `capability`, `transient`, `dependency`, or null), how often it was blocked, and its failures in a row |
+| `GET /orchestration` | `auto_decompose` and `default_assignee`: the dispatcher gives a `ready` Task with no Agent to `default_assignee` when one is set, on every board |
+| A Run's `error` | `elapsed Ns > limit Ms` (out of time), `pid N exited with code C`, `killed by signal`, `not alive`, `no heartbeat` (the worker stopped, with the last of its output), `protocol violation` (the Agent ended without finishing). `lib/run-cause.mjs` reads a cause from it and the text stays on the server |
+| A diagnostic | `{kind,severity,title,detail,actions,data,count}`: `title`, `detail` and `data` can hold a process and a provider's answer, so only the kind, the count and the acts are read |
+
+A task's end is one of the events `completed`, `blocked`, `block_loop_detected` and `gave_up`; `crashed` and `timed_out` are
+followed by a retry until the limit, which `gave_up` ends. The board says the same without the events: the Task is `done`,
+`blocked`, or in `triage` after a repeated block, and one the Engine retries is `ready` (`lib/task-news.ts`).
