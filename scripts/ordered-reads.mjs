@@ -31,7 +31,19 @@ export const apart = {
   'app/live-voice.tsx: fetch(`/api/live-voice?': 'how a call that is starting is to run; the call that asked checks that it is still the one',
   'app/wake-word.tsx: fetch(`/api/live-voice?': 'asks only whether the person is still signed in, before the ear connects again',
   'app/screen-notes-layer.ts#mountScreenNotes': 'the note taker\'s own layer, drawn from its own notes; its one read says whether a microphone may be used',
+  'app/agent-usage.tsx: readRoutinesOf(': 'handed to `usePart` (app/agent-details-parts.tsx), which asks it through its own order',
   'app/agent-made-page.tsx#readFont': 'a font that never changes, put into a page an Agent made',
+  'app/c/[slug]/team/[agent]/team-live.ts: fetch(`/api/team-chat-live?': 'one stream held open, one at a time, whose lines come in their own order; what its Turn left is read by the chat in its order',
+  'app/conversation/engine-page.ts: read(': 'handed to the Conversation\'s store with the number the store gave the read (conversation-store.ts, ADR 0063)',
+  'app/conversation/engine-run.ts: fetch(`/api/conversation-live?': 'the live stream, held open one at a time, whose lines the store files by their send\'s key (ADR 0063, point 4)',
+  'app/turn-cards.tsx: fetch(`/api/conversation-live?': 'the sub-agents\' live stream, held open one at a time, whose lines come in their own order',
+  'app/conversation/composer.tsx#slashSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
+  'app/conversation/composer.tsx#referenceSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
+  'app/conversation/turn.tsx#stepLoader': 'one finished Step\'s detail, which never changes, kept by the Step it is of',
+  'addons/plan-board/public/page/board.js#mayStillBeTheirs': 'asks only whether a board that answered 404 may still be the person\'s',
+  'addons/plan-board/public/page/live.js#dropped': 'asks only whether the person and the board are still there, before the socket opens again',
+  'addons/plan-board/public/page/notes-live.js#connect': 'asks only whether the person is still who they were, before the socket opens again',
+  'addons/plan-board/public/page/mention-links.js#askSoon': 'one batch of names at a time, each kept by the id it is of',
   'lib/plan-board-open.ts#workAddress': 'where a press goes, asked once for each press, which `wanted` lets go of when the person went elsewhere',
   'lib/session-reaches-server.mjs#sessionReachesServer': 'asks only whether the sign-in just made reached the server',
 };
@@ -39,6 +51,8 @@ export const apart = {
 /** @typedef {{ file: string, line: number, reads: string }} Found */
 /** @typedef {{ file: string, name: string, node: ts.Node, source: ts.SourceFile }} Unit */
 
+/** Whether a unit holds a screen's state: a component or a hook, never a class. @param {Unit} unit */
+const screen = unit => component.test(unit.name) && !ts.isClassDeclaration(unit.node);
 /** @param {string} file @param {string} text */
 const parse = (file, text) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : /\.m?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
 /** @param {ts.Node} node @param {ts.SourceFile} source */
@@ -68,11 +82,40 @@ function orders(node) {
   return next && drawn;
 }
 
+/** Whether each function of a component's own, by its node, is only ever called inside an `ask`. @type {WeakMap<ts.Node, boolean>} */
+const onlyAsked = new WeakMap();
+/** Whether a read is made in a function of the component's own that is only ever called inside an `ask` (`const read = signal =>
+ * fetch(…)`, then `reads.ask(read, …)` or `reads.ask(() => read(…), …)`). @param {ts.Node} node @param {Unit} unit @returns {boolean} */
+function askedByName(node, unit) {
+  for (let at = node.parent; at && at !== unit.node; at = at.parent) {
+    if (!ts.isFunctionLike(at)) continue;
+    const named = ts.isVariableDeclaration(at.parent) && at.parent !== unit.node ? at.parent.name : ts.isFunctionDeclaration(at) ? at.name : undefined;
+    if (!named || !ts.isIdentifier(named)) continue;
+    const own = at, known = onlyAsked.get(own);
+    if (known !== undefined) return known;
+    // While it is looked at, a call of itself, or of one that calls it, says nothing against it.
+    onlyAsked.set(own, true);
+    let used = 0, all = true;
+    const look = (/** @type {ts.Node} */ inner) => {
+      if (inner === own) return;
+      if (ts.isIdentifier(inner) && inner.text === named.text && inner !== named && !(ts.isPropertyAccessExpression(inner.parent) && inner.parent.name === inner)) {
+        used++;
+        if (!asked(inner) && !askedByName(inner, unit)) all = false;
+      }
+      ts.forEachChild(inner, look);
+    };
+    look(unit.node);
+    onlyAsked.set(own, used > 0 && all);
+    return used > 0 && all;
+  }
+  return false;
+}
+
 /** Whether the function a read is made in, or one around it below the component, orders it itself. A component is too wide: one
  * read it orders would hide the next. @param {ts.Node} node @param {Unit} unit */
 function ordered(node, unit) {
-  for (let at = node.parent; at && at !== unit.node; at = at.parent) if (ts.isFunctionLike(at) && !(ts.isVariableDeclaration(at.parent) && at.parent === unit.node && component.test(unit.name)) && orders(at)) return true;
-  return !component.test(unit.name) && orders(unit.node);
+  for (let at = node.parent; at && at !== unit.node; at = at.parent) if (ts.isFunctionLike(at) && !(ts.isVariableDeclaration(at.parent) && at.parent === unit.node && screen(unit)) && orders(at)) return true;
+  return !screen(unit) && orders(unit.node);
 }
 
 /** A file's functions and values by name, each a unit: what stands at the top of the module. @param {ts.SourceFile} source @param {string} file @returns {Unit[]} */
@@ -128,12 +171,12 @@ export function unorderedReads(texts, { page = false } = {}) {
     if (name === 'fetch') {
       const init = call.arguments[1]?.getText(source) ?? '';
       // In a component a method worked out at run time is a press's; a module's helper that takes one may be given GET.
-      if (writes.test(init) || (component.test(unit.name) && /\bmethod\b/.test(init))) return null;
+      if (writes.test(init) || (screen(unit) && /\bmethod\b/.test(init))) return null;
       return `fetch(${call.arguments[0]?.getText(source) ?? ''})`;
     }
     const key = imports.get(file)?.get(name) ?? (own.get(file)?.has(name) ? `${file}#${name}` : '');
     // A helper that takes its method (`addon(slug, 'PUT', …)`) reads only where it is given none, or GET.
-    return readers.has(key) && !call.arguments.some(given => ts.isStringLiteral(given) && /^(POST|PUT|PATCH|DELETE)$/.test(given.text)) ? `${name}(…)` : null;
+    return readers.has(key) && !call.arguments.some(given => writes.test(given.getText(source)) || (ts.isStringLiteral(given) && /^(POST|PUT|PATCH|DELETE)$/.test(given.text))) ? `${name}(…)` : null;
   };
   for (let again = true; again;) {
     again = false;
@@ -141,10 +184,10 @@ export function unorderedReads(texts, { page = false } = {}) {
       const visit = (/** @type {ts.Node} */ node) => {
         if (ts.isCallExpression(node)) {
           const reads = readOf(node, unit);
-          if (reads && !asked(node) && !ordered(node, unit)) {
+          if (reads && !asked(node) && !askedByName(node, unit) && !ordered(node, unit)) {
             const key = `${unit.file}#${unit.name}`;
             if (key in apart || Object.keys(apart).some(one => `${unit.file}: ${reads}`.startsWith(one))) { /* No screen draws it. */ }
-            else if (page || component.test(unit.name) || unit.name === 'default') found.set(`${unit.file}:${node.pos}`, { file: unit.file, line: lineOf(node, unit.source), reads });
+            else if (page || screen(unit) || unit.name === 'default') found.set(`${unit.file}:${node.pos}`, { file: unit.file, line: lineOf(node, unit.source), reads });
             else if (!readers.has(key)) { readers.add(key); again = true; }
           }
         }
