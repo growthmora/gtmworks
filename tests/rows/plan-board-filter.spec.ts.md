@@ -10,6 +10,7 @@ promise, a collapsed list counts its matches, and Collapse lists with no matchin
 promise; on another board a card dropped among hidden ones keeps its place after a reload, a mirror is found by the title it shows, and a due-date filter follows the time (#1878)
 promise; they search from the box at the top, open the search page, find a board by name with Recent boards first (#1866)
 promise, add an operator from its help, find an Arabic card, show closed boards and archived cards, narrow to starred boards, clear the page's filters, and open a card.
+promise: A search says how many cards and boards there are in all, not how many it gave, and gives more boards than twenty.
 runtime: 90 s
 also guarded by: plan-board-filter.test.mjs and plan-board-search.test.mjs (the filter's and the search's rules alone)
 decision: new (#1390, #1866)

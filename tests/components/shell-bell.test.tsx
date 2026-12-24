@@ -332,3 +332,16 @@ test('the bell over a Guest\'s board holds their notification choices itself', a
  await expect.element(panel.getByRole('button', { name: 'Mark all as read' })).toBeVisible();
  expect(panel.getByLabelText('Email notifications').elements()).toHaveLength(0);
 });
+
+// #4151: each Plan board page counted the person's notifications once more than it needed.
+test('the bell takes the count a Plan board page read, and asks for it only when a notification is made', async () => {
+ await page.viewport(1440, 900); addon();
+ const screen = await show();
+ await expect.element(screen.getByRole('button', { name: /^Notifications/ }), { timeout: 5000 }).toBeVisible();
+ asked.length = 0;
+ window.dispatchEvent(new CustomEvent('planboard:notes', { detail: { unread: 7 } }));
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 7 unread' })).toBeVisible();
+ expect(asked).toEqual([]);
+ window.dispatchEvent(new CustomEvent('planboard:notes', { detail: { note: { id: 9 } } }));
+ await expect.poll(() => asked.length).toBe(1);
+});

@@ -19,6 +19,7 @@ promise: The boards listed carry the person's role on each (none on a board they
 promise, and the Move list panel offers, in English and in Arabic, only the boards they are a Member or Admin of: not a Company board they only read, one they observe, or a private one they are not on (#1642).
 promise: A members read that set out before a visibility change was sent, or while it was on its way, answered after it was saved, does not draw the visibility it read, and the visibility menu opened over the Share dialog has every choice on top where the two overlap..
 promise: A person's read of a board says too whether they star and watch it, may comment and may add members (#1381).
+promise: Everyone whose name fits is offered for a board, not the first ten.
 runtime: 60 s
 also guarded by: plan-board-addon.test.mjs (a visitor at the Add-on alone)
 also guarded by, plan-board.spec.ts (the gate)

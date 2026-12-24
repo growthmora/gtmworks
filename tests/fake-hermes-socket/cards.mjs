@@ -1,3 +1,4 @@
+import { lookAt, pluginsOf } from '../fake-hermes-plugins.mjs';
 import { hex } from './words.mjs';
 
 // Part of the fake Engine (tests/fake-hermes-socket.mjs), a file per concern since #1753: the card that connects an App
@@ -47,6 +48,29 @@ export function offerSkill({settings,profile,id,chat,timeout,publish}) {
   return [{...facts,...(why?{state:'failed',hint:why}:now?{state:'connected',skill:now,...(there?{already_installed:true}:{})}:{state:closed?'not_connected':'pending'})}];
  }});
  void card.answer.then((/** @type {any} */ said)=>{ if(said.settled_by==='continue') over.add(`${chat} ${id}`); });
+ return card;
+}
+
+/**
+ * The card that offers one plugin of the catalogue (#4564, settings.pluginCatalogue), as docs/engine-probes/agent-plugins.md
+ * recorded it (gtmworks-plugin/plugin_box.py): it closes once the plugin was proved, and as `broken` once it was switched off again.
+ * @param {{settings:any,profile:string,name:string,chat:string,timeout:number,publish:(type:string,payload:any)=>void}} given
+ */
+export function offerPlugin({settings,profile,name,chat,timeout,publish}) {
+ const over=passed.get(settings)??new Set(); passed.set(settings,over);
+ const one=settings.pluginCatalogue.get(name); const there=pluginsOf(settings,profile).get(name);
+ const refused=(/** @type {string} */ error)=>({op:'',call:`call-${hex(6)}`,settle:()=>{},answer:Promise.resolve(/** @type {any} */({success:false,error}))});
+ if(!there&&over.has(`${chat} plugin:${name}`)) return refused(`${name} was offered in this chat and passed over, so it is not offered again.`);
+ if(!one||one.kept) return refused(`${name} is not offered here.`);
+ if(there&&!there.on) return refused(`${one.title} is installed for you and does not run now.`);
+ const {title,sha,name:_name,version:_version,...facts}=lookAt(settings,profile,name);
+ const row={name,kind:'plugin',action:'install',display:title,...(there?{}:{...facts,sha})};
+ const blocked=!there&&one.scan?.status==='failed';
+ const card=openCard({timeout,publish,rows:closed=>{
+  const now=pluginsOf(settings,profile).get(name);
+  return [{...row,...(blocked?{state:'failed',hint:'blocked'}:now?.on&&!now.trying&&!one.breaks&&!one.silent?{state:'connected',...(there?{already_installed:true}:{})}:now&&!now.on?{state:'failed',hint:'broken'}:{state:closed?'not_connected':'pending'})}];
+ }});
+ void card.answer.then((/** @type {any} */ said)=>{ if(said.settled_by==='continue') over.add(`${chat} plugin:${name}`); });
  return card;
 }
 

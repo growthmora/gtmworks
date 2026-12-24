@@ -39,8 +39,10 @@ fault (`--fault`), a baseline to compare with (`--baseline <report.json>`), and 
 load, outside action or added infrastructure is used.
 
 - **The fake Engine** (`--engine fake`) is the lane's `tests/fake-hermes.mjs`, holding each Turn's model call for the
-  chosen time. It is the deterministic coverage. A pull request runs it with 3 samples, and checks only what cannot be
-  flaky (`tests/member-load.spec.ts`).
+  chosen time, and until the page has seen the Turn begin, for at most 15 s (#4572): a page slower than the hold shows
+  as a long Turn start, and its wait is in the model's time. The recovery round, and a run whose starts are removed, keep
+  the chosen time alone. It is the deterministic coverage. A pull request runs it with 3 samples, and checks only what
+  cannot be flaky (`tests/member-load.spec.ts`).
 - **The pinned Engine** (`--engine pinned`) is `nousresearch/hermes-agent:v0.23.0` as published (digest
   `sha256:adb7890…c002`), unmodified, stood up by `docs/engine-probes/engine-stack/stack.sh` with this release's
   managed configuration and gtmworks's plugin mounted as `scripts/engine-template.yml` mounts them. It runs on an

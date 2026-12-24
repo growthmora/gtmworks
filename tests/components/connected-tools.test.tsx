@@ -274,6 +274,13 @@ test('Connect on a row opens the app\'s page in the sheet when it needs a value 
  expect(toast).not.toHaveBeenCalled();
 });
 
+test('Connect of an App whose vendor refuses gtmworks says which App and why, in place of "Try again"', async () => {
+ signInToApp.mockReset(); signInToApp.mockResolvedValue({ error: 'connectUnregistered' });
+ const screen = await drawn({ owner: true });
+ await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Mixpanel refused the sign-in: it lets no new app register on its own, so it can’t be connected yet.');
+});
+
 // #4487: Connect says whether another Agent has the App on, as the Company's list has it, so no vendor window opens for a
 // sign-in that is there already; the Agent's own state says nothing of that.
 for (const [other, state, shared] of [['ag-2', 'connected', true], ['ag-2', 'checking', true], ['ag-2', 'waiting', false], ['ag-1', 'checking', false]] as const) test(`Connect with ${other} reading ${state} says shared: ${shared}`, async () => {

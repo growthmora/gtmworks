@@ -569,6 +569,21 @@ test('a failed update shows the version still running: put back by the update, o
  assert.deepEqual(m.updates(),['read ','failed v1.2.3']);
  // #3098: it stopped in the stage it last reported, and nothing tells whether the previous version serves again.
  assert.deepEqual(m.outcomes(),['start unconfirmed interrupted']);
+ // One stopped before anything was switched kept the version it ran.
+ m.setRow('button=t auto=f state=updating used=');
+ m.clearUpdates();
+ writeFileSync(join(m.dir,'.gtmworks-update-progress'),'backup   \n');
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.outcomes(),['backup kept interrupted']);
+ // One stopped with the new version's files in place waits to be finished: the window says so and has Update now.
+ const whole=m.file('.install-release');
+ rmSync(join(m.dir,'.install-release'));
+ m.setRow('button=t auto=f state=updating used=');
+ m.clearUpdates();
+ writeFileSync(join(m.dir,'.gtmworks-update-progress'),'start 1 2 engines\n');
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.outcomes(),['start unconfirmed unfinished']);
+ writeFileSync(join(m.dir,'.install-release'),whole);
  assert.deepEqual(m.installer(),[]);
  // That failure holds the automatic update for an hour, as any failed update does (#2923).
  assert.match(m.file('.gtmworks-auto-failed'),/^[0-9]+\n$/);

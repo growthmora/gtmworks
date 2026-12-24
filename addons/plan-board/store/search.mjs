@@ -16,7 +16,7 @@ import { iso } from './rows.mjs';
 /** @typedef {import('../search-query.mjs').Term} Term */
 
 /** The most cards a search answers with (the page shows more as asked), and the most boards. */
-const mostCards=200, mostBoards=20;
+const mostCards=200, mostBoards=200;
 /** A folded word as an SQL `like` pattern that finds it anywhere: its %, _ and \ only themselves. @param {string} word */
 const anywhere=word=>`%${folded(word).replace(/[%_\\]/g,mark=>`\\${mark}`)}%`;
 /** When a card `c` was last changed: made, or changed in its board's activity. */
@@ -68,7 +68,8 @@ export const searchStore=({inCompany})=>({
    * The Plan cards and boards a search finds, of those the person reads (searchOf reads what was typed), narrowed by the
    * search page's filters (pageFiltersOf), at most `limit` cards and `mostBoards` boards: each card with its board, its
    * list, its labels, its dates and whether it is archived; each board with whether the person starred it, whether it
-   * is closed and when it was last updated. With the search as read, so the page says what it did not understand;
+   * is closed and when it was last updated. With how many cards and boards there are in all (`cardsFound`,
+   * `boardsFound`), whatever is given of them; the search as read, so the page says what it did not understand;
    * and `most`, the most cards it ever gives, so the page stops offering more there (#1878).
    * @param {Asker} by @param {unknown} typed @param {{limit?:number,filters?:Record<string,unknown>}} [options]
    */
@@ -76,7 +77,7 @@ export const searchStore=({inCompany})=>({
    if(!by.person||by.role===visitor) throw notFound();
    const search=searchOf(typed);
    const page=pageFiltersOf(filters);
-   if(!search.terms.length) return {search,cards:[],boards:[],most:mostCards};
+   if(!search.terms.length) return {search,cards:[],boards:[],cardsFound:0,boardsFound:0,most:mostCards};
    /** @type {unknown[]} */
    const values=[by.company,by.person];
    const value=(/** @type {unknown} */ one)=>`$${values.push(one)}`;
@@ -110,7 +111,7 @@ export const searchStore=({inCompany})=>({
    const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,(c.archived_at is not null or l.archived_at is not null) as archived,
     json_build_object('id',b.id,'name',b.name,'closed',b.closed_at is not null) as board,json_build_object('id',l.id,'name',l.name) as list,
     coalesce((select json_agg(json_build_object('name',g.name,'colour',g.colour) order by g.created_at,g.id) from plan_board.card_labels x
-     join plan_board.labels g on g.id=x.label_id where x.card_id=c.id),'[]') as labels
+     join plan_board.labels g on g.id=x.label_id where x.card_id=c.id),'[]') as labels,count(*) over()::int as found
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.mirror_of is null and ${askerReads('c.board_id')} and ${conditions.join(' and ')}
     order by ${order},c.id limit ${value(Math.min(limit??mostCards,mostCards))}`,values);
@@ -118,7 +119,7 @@ export const searchStore=({inCompany})=>({
    // sorts nor filters by update or board (the reading: sorting and filtering show card results alone).
    const named=search.terms.filter(term=>term.op==='text'||term.op==='board');
    /** @type {Array<{id:string,name:string,starred:boolean,closed:boolean,updated:string|null}>} */
-   let boards=[];
+   let boards=[], boardsFound=0;
    if(named.length&&search.terms.every(findsBoards)&&!page.updated&&!page.board&&!page.sort) {
     /** @type {unknown[]} */
     const asked=[by.company,by.person];
@@ -128,11 +129,13 @@ export const searchStore=({inCompany})=>({
     const where=named.map(term=>term.op==='board'&&uuid.test(term.value)?`o.id=${at(term.value.toLowerCase())}`:`${foldedSql('o.name')} like ${at(anywhere(term.value))}`);
     if(page.starred||search.terms.some(term=>term.op==='is'&&term.value==='starred')) where.push(starredBoard);
     if(!page.closed) where.push('o.closed_at is null');
-    boards=(await db.query(`select o.id,o.name,${starredBoard} as starred,o.closed_at is not null as closed,
-     greatest(o.made_at,(select max(a.at) from plan_board.activity a where a.board_id=o.id)) as updated from plan_board.boards o
+    const rows=await db.query(`select o.id,o.name,${starredBoard} as starred,o.closed_at is not null as closed,
+     greatest(o.made_at,(select max(a.at) from plan_board.activity a where a.board_id=o.id)) as updated,count(*) over()::int as found from plan_board.boards o
      where o.company_id=$1 and ${askerReads('o.id')} and ${where.join(' and ')}
-     order by o.name,o.id limit ${at(mostBoards)}`,asked)).map(board=>({...board,updated:iso(board.updated)}));
+     order by o.name,o.id limit ${at(mostBoards)}`,asked);
+    boardsFound=rows[0]?.found??0;
+    boards=rows.map(({found:_,...board})=>({...board,updated:iso(board.updated)}));
    }
-   return {search,cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)})),boards,most:mostCards};
+   return {search,cards:cards.map(({found:_,...card})=>({...card,start:iso(card.start),due:iso(card.due)})),boards,cardsFound:cards[0]?.found??0,boardsFound,most:mostCards};
   },{snapshot:true}),
 });
