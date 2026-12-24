@@ -602,3 +602,41 @@ test('a failed test\'s retry pending when another person signs in sends nothing'
   expect(asked.tests, 'the retry of the person before is never sent').toEqual(['linear']);
  } finally { pending.restore(); }
 });
+
+// The server keeps each Agent's own verdict as its test ends (#2612), so a list read while an App is being tested on its Agents
+// one after another names some of them connected and the rest still checking (#4455).
+const halfway = (states: [string, AppItem['state']][], state: AppItem['state'] = 'connected'): AppItem =>
+ ({ ...item('linear', state), agents: states.map(([id, each]) => ({ id, name: id, connection: `c-${id}`, main: id === 'a-1', own: true, state: each })) });
+const states = (reader: { company: string, person: string }) => function Show() {
+ const held = useCompanyApps(reader)?.find(each => each.key === 'linear');
+ return <p data-state aria-busy={useAppsBusy(reader)}>{held ? `${held.state}: ${held.agents.map(agent => agent.state).join(' ')}` : 'none'}</p>;
+};
+const shown = () => document.querySelector('[data-state]')?.textContent;
+
+test('an App read halfway through its test, connected on one Agent and checking on another, is tested and leaves neither checking', async () => {
+ const asked = engine([halfway([['a-1', 'checking'], ['a-2', 'connected']])]);
+ const reader = { company: `c-halfway-${++companies}`, person: '' };
+ const Show = states(reader);
+ await render(<Show/>);
+ await expect.poll(shown, { timeout: 4000 }).toBe('connected: checking connected');
+ await expect.poll(() => asked.tests, { timeout: 4000 }).toEqual(['linear']);
+ expect(document.querySelector('[data-state]')?.getAttribute('aria-busy')).toBe('true');
+ asked.answers.shift()!(new Response(JSON.stringify({ state: 'connected', agents: [{ id: 'a-1', state: 'connected' }, { id: 'a-2', state: 'connected' }] })));
+ await expect.poll(shown, { timeout: 4000 }).toBe('connected: connected connected');
+ expect(document.querySelector('[data-state]')?.getAttribute('aria-busy')).toBe('false');
+});
+
+test('a later list keeps the last tested state only of the Agents it reads as checking, and shows the others as it reads them', async () => {
+ const lists = [[halfway([['a-1', 'checking'], ['a-2', 'checking'], ['a-3', 'checking']], 'checking')], [halfway([['a-1', 'checking'], ['a-2', 'connected'], ['a-3', 'off']])]];
+ const asked = engine(lists[0]);
+ const reader = { company: `c-halfway-${++companies}`, person: '' };
+ const Show = states(reader);
+ await render(<Show/>);
+ await expect.poll(() => asked.answers.length, { timeout: 4000 }).toBe(1);
+ asked.answers.shift()!(new Response(JSON.stringify({ state: 'attention', agents: ['a-1', 'a-2', 'a-3'].map(id => ({ id, state: 'attention' })) })));
+ await expect.poll(shown, { timeout: 4000 }).toBe('attention: attention attention attention');
+ const again = engine(lists[1]);
+ await act(async () => { await readApps(reader, { now: true }); });
+ expect(shown()).toBe('connected: attention connected off');
+ await expect.poll(() => again.tests, { timeout: 4000 }).toEqual(['linear']);
+});
