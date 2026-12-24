@@ -132,32 +132,36 @@ def turn_references(state_db: Path, session_id: str) -> list[str]:
     return []
 
 
-def staged_file(home: Path, profile: str, references: list[str], asked: str) -> tuple[str, bytes]:
-    """The ZIP the Agent named, read whole from the profile's own `attachments/`, when its name is a reference of the
-    Turn's message to a file the Engine staged there. Answers the reference and the bytes."""
+def staged_file(home: Path, profile: str, references: list[str], asked: str, *, what: str = "ZIP", ends: tuple = (".zip",),
+                other: str = "That file is not a ZIP. Only a ZIP's text is read with this tool.",
+                unknown: str = "That is not a file the person attached to their message in this Turn; only those can be read.",
+                ) -> tuple[str, bytes]:
+    """The ZIP the Agent named, read whole from the profile's own `attachments/`, when its name is one of `references`, those
+    of a person's message to a file the Engine staged there. Answers the reference and the bytes. A recording is read
+    the same way (recordings.py), with its own words."""
     if not isinstance(asked, str) or not asked.strip():
-        raise Refused("Name the ZIP by its @file: reference, as the person's message gives it.")
+        raise Refused(f"Name the {what} by its @file: reference, as the person's message gives it.")
     asked = _value(asked.strip().removeprefix("@file:"))
     if asked not in references:
-        raise Refused("That is not a file the person attached to their message in this Turn; only those can be read.")
+        raise Refused(unknown)
     staged = STAGED.match(asked)
     name = staged.group("name") if staged else ""
     if not staged or (staged.group("profile") not in (None, profile)) or name in (".", "..") or "\x00" in name:
         raise Refused("That reference names no file this Agent was given.")
-    if not name.lower().endswith(".zip"):
-        raise Refused("That file is not a ZIP. Only a ZIP's text is read with this tool.")
+    if not name.lower().endswith(ends):
+        raise Refused(other)
     folder = os.open(str(home / "attachments"), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         try:
             handle = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
         except OSError:
-            raise Refused("The ZIP is no longer where it was attached.") from None
+            raise Refused(f"The {what} is no longer where it was attached.") from None
         try:
             held = os.fstat(handle)
             if not stat.S_ISREG(held.st_mode):
                 raise Refused("That reference names no file this Agent was given.")
             if held.st_size > MOST_BYTES:
-                raise Refused("The ZIP is larger than the 20 MB a person may attach.")
+                raise Refused(f"The {what} is larger than the 20 MB a person may attach.")
             body = b""
             while len(body) <= MOST_BYTES:
                 part = os.read(handle, 1024 * 1024)
@@ -165,7 +169,7 @@ def staged_file(home: Path, profile: str, references: list[str], asked: str) -> 
                     break
                 body += part
             if len(body) > MOST_BYTES:
-                raise Refused("The ZIP is larger than the 20 MB a person may attach.")
+                raise Refused(f"The {what} is larger than the 20 MB a person may attach.")
         finally:
             os.close(handle)
     finally:

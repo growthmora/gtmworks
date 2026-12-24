@@ -44,7 +44,7 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-main .my-cards tbody th { font-weight: var(--pb-fw-400); }
 .st-main .my-cards a { color: var(--pb-list-fg); text-decoration: none; overflow-wrap: anywhere; }
 .st-main .my-cards a:hover { text-decoration: underline; }
-.st-main .my-cards .chip.label { min-width: 40px; min-height: 0; height: 16px; padding: 0 8px; border-radius: var(--pb-r-4); font-size: var(--pb-fs-12); }
+.st-main .my-cards .chip.label { min-height: 0; height: 16px; padding: 0 8px; border-radius: var(--pb-r-4); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
 .st-main .my-card-due .add-due { color: var(--pb-list-fg-subtle); }
 .st-main #cards-more { margin-block-start: 16px; }
 
