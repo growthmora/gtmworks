@@ -1594,6 +1594,8 @@ docker exec "$boundary_sandbox" sh -ec 'cd "/work/$1/boundary"; last=$(ls | sed 
   || fail 'the restore brings back every work-folder write up to one moment, each whole'
 echo "Writes through the backup brought back: $(db -c 'select max(n) from ci_boundary.writes') to the database, $(docker exec "$boundary_sandbox" sh -c 'ls "/work/$1/boundary" | grep -c "\.txt$"' sh "$boundary_profile") to the work folder."
 # An archive naming an Engine without its data cannot be fully restored: it is refused before anything stops or changes.
+# Each faulty archive below is asked of `check-restore`, the check a restore makes (check_backup): a plain restore on this
+# install, which holds data, stops at that before it reads the archive (#4797, #4830; the backup area proves that refusal).
 # The archive keeps its engines.list, so the check that catches it is the manifest one (#378, C4).
 incomplete="$RUNNER_TEMP/incomplete-engines"
 rm -rf "$incomplete" && mkdir -p "$incomplete"
@@ -1607,7 +1609,7 @@ web=$(compose ps -q web)
 engine=$(docker ps -q --filter 'name=^gtmworks-engine-first$')
 env_before=$(sha256sum < .env.install)
 db -c 'select name from gtmworks_install.schema_migrations order by name' > before-incomplete
-if sh scripts/install.sh restore "$RUNNER_TEMP/incomplete-engines.tgz" > incomplete-engines.log 2>&1; then
+if sh scripts/install.sh check-restore "$RUNNER_TEMP/incomplete-engines.tgz" > incomplete-engines.log 2>&1; then
   cat incomplete-engines.log >&2; fail 'an archive naming an Engine without its data must be refused'
 fi
 cat incomplete-engines.log
@@ -1621,9 +1623,10 @@ db -c 'select name from gtmworks_install.schema_migrations order by name' | diff
 ln "$incomplete/.env.install" "$incomplete/var/lib/storage/hard-link" || fail 'make a hard link in the archive tree'
 ( cd "$incomplete" && tar -czf "$RUNNER_TEMP/hard-link.tgz" .env.install .engines engines engines.list var/lib/postgresql/data etc/postgresql-custom var/lib/storage ) \
   || fail 'make the hard-link archive'
-if sh scripts/install.sh restore "$RUNNER_TEMP/hard-link.tgz" > hard-link.log 2>&1; then
+if sh scripts/install.sh check-restore "$RUNNER_TEMP/hard-link.tgz" > hard-link.log 2>&1; then
   cat hard-link.log >&2; fail 'an archive with a hard link member must be refused'
 fi
+cat hard-link.log
 grep -Fq 'Unsafe backup path. The first refused entry: ' hard-link.log && grep -Fq 'hard-link' hard-link.log \
   || { cat hard-link.log >&2; fail 'the hard link is refused as an unsafe path, named in the refusal'; }
 [[ $(compose ps -q web) == "$web" ]] || fail 'the refused hard-link restore replaced the web container'
@@ -1637,7 +1640,7 @@ rm -rf "$partial/work/$second_name" || fail "leave a Company's work folder out o
 ( cd "$partial" && tar -czf "$RUNNER_TEMP/partial-work.tgz" .env.install .engines engines work engines.list var/lib/postgresql/data etc/postgresql-custom var/lib/storage ) \
   || fail 'make the archive without one work folder'
 sandboxes=$(docker ps -q --filter 'name=^gtmworks-sandbox-' | sort)
-if sh scripts/install.sh restore "$RUNNER_TEMP/partial-work.tgz" > partial-work.log 2>&1; then
+if sh scripts/install.sh check-restore "$RUNNER_TEMP/partial-work.tgz" > partial-work.log 2>&1; then
   cat partial-work.log >&2; fail "an archive without one Company's work folder must be refused"
 fi
 cat partial-work.log
