@@ -150,10 +150,10 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>`
   +`<div class="sc-head"><h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2>`
   +`${at.role===visitor?'':`<label class="sc-toggle"><span>${escape(t('shortcutsEnabled'))}</span><input type="checkbox" class="sc-toggle-input" id="shortcuts-enabled" data-setting="shortcuts"${shortcuts?' checked':''}></label>`}`
-  +`<button type="button" class="sc-close" id="shortcuts-close" aria-label="${escape(t('close'))}">${accountIcons.close}</button></div><div class="sc-body">`
+  +`<button type="button" class="sc-close" id="shortcuts-close" aria-label="${escape(t('close'))}">${accountIcons.close}</button></div><div class="sc-body"><p class="sc-note">${escape(t('scCardKeys'))}</p>`
   +shortcutRows.map(row=>`<section class="sc-row"><div class="sc-row-h"><h3>${escape(t(row.title))}</h3><span class="sc-keys" dir="ltr">`
    +row.keys.map(key=>`<kbd class="kbd">${escape(key==='@click'?t('keyClick'):key)}</kbd>`).join('')+`</span></div>`
-   +escape(t(row.said)).split('\n').map(line=>`<p>${line}</p>`).join('')+'</section>').join('')
+   +(row.said?`<p>${escape(t(row.said))}</p>`:'')+'</section>').join('')
   +`</div></div></body></html>`;
 }
 /**
@@ -263,8 +263,7 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
     :`<bdi>${escape(one.name)}</bdi>`)
    +` <span class="note">${escape(t('collectionBoards',String(one.boards.length)))}</span></li>`).join('')}</ul>`:`<p class="empty">${escape(t('noCollections'))}</p>`)
   +(makes?`<form method="post" action="collections" class="row make-collection"><label for="collection-name">${escape(t('collectionName'))}</label>`
-   +`<input id="collection-name" name="name" type="text" dir="auto" maxlength="100" required autocomplete="off"><button type="submit">${escape(t('makeCollection'))}</button></form>`:'')
-  +`<p class="note">${escape(t('collectionsSaid'))}</p></details>`;
+   +`<input id="collection-name" name="name" type="text" dir="auto" maxlength="100" required autocomplete="off"><button type="submit">${escape(t('makeCollection'))}</button></form><p class="note">${escape(t('collectionsSaid'))}</p>`:'')+'</details>';
  // Home's own rows (#1395): the boards viewed lately, the latest first, and the starred ones; shown only on the whole
  // list, not in one collection. A Guest's boards are of a Company they are not a member of, and said so.
  const tiles=(/** @type {string} */ name,/** @type {string} */ title,/** @type {string} */ iconName,/** @type {Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>} */ shown)=>shown.length&&!collection
@@ -283,15 +282,14 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  const workspaceRow=at.role===guest?'':`<section class="hm-sec hm-ws-block" id="company-boards" aria-labelledby="company-boards-title">`
   +`<div class="hm-sec-h">${icon('board')}<h2 id="company-boards-title">${escape(t('companyBoardsOf',workspace))}</h2></div>`
   +`${boardsBar}${heading}${list}${createPop}</section>`;
- const guestBlock=at.role!==guest?'':`<section class="hm-sec hm-ws-block" id="company-boards" aria-labelledby="guest-boards-title"><div class="hm-sec-h">${icon('board')}<h2 id="guest-boards-title">${escape(t('guestBoards'))}</h2></div><p class="note">${escape(t('guestBoardsSaid'))}</p>${boardsBar}${heading}${list}</section>`;
+ const guestBlock=at.role!==guest?'':`<section class="hm-sec hm-ws-block" id="company-boards" aria-labelledby="guest-boards-title"><div class="hm-sec-h">${icon('board')}<h2 id="guest-boards-title">${escape(t('guestBoards'))}</h2></div>${boardsBar}${heading}${list}</section>`;
  const pageName=t(view==='templates'?'templates':view==='export'?'exportNav':collection?'navBoards':'homeTab');
  return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${sideOf(at,collection?'collection':view)}<div class="hm-content">`
   +(view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace:at.companyName??''})
    :view==='export'?workspaceExport(t,exports,{icon})
-   // The boards page says in one line what the Plan board is for (#2940, #2789), at its foot: design-reference-layout has no line above Home (#3798).
    // Home (#3798, design-reference-layout: Home), the one page /plan opens: Popular templates, Up next, the starred and
    // the lately viewed boards, then the Company's own; Home's Up next is not drawn inside one collection.
-   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1>${error}${gallery}${collection||at.role===guest?'':upNextSection(t,upNext,{icon})}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}<p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>`)
+   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1>${error}${gallery}${collection||at.role===guest?'':upNextSection(t,upNext,{icon})}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
   +'</div></main>',writes(at.role),'home',shortcuts,pageName);
 }
 /**
@@ -302,7 +300,8 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
 function boardTile(t,board) {
  const ground=board.background??null;
  const kind=/** @type {keyof typeof visibilityWords|undefined} */(board.visibility);
- const seen=kind&&visibilityWords[kind]?`<span class="vis" data-visibility="${escape(kind)}">${escape(t(visibilityWords[kind]))}</span>`:'';
+ // The Company's own is what most boards are, so only another is said.
+ const seen=kind&&kind!=='company'&&visibilityWords[kind]?`<span class="vis" data-visibility="${escape(kind)}">${escape(t(visibilityWords[kind]))}</span>`:'';
  const image=ground&&'image' in ground?`api/files/${ground.image}`:ground&&'photo' in ground?ground.photo.thumb:null;
  const look=ground&&'colour' in ground?` data-ground="${escape(ground.colour)}"`
   :image?` data-ground="image" style="${escape(`--board-image:url("${image.replace(/["\\]/g,'\\$&')}")`)}"`:'';

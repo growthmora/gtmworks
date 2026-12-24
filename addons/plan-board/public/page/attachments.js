@@ -331,7 +331,7 @@ export function drawStickersPopover(card, shell) {
       for (const one of held.board.lists.flatMap(list => list.cards)) { const before = one.stickers.length; one.stickers = one.stickers.filter(placed => placed.file !== upload.file); if (one.stickers.length !== before) redrawFront(one); }
       write('DELETE', `me/stickers/${upload.id}`);
       drawCard();
-    } })))) : el('p', { class: 'hint', text: t('noOwnUploads') });
+    } })))) : null;
   const placed = card.stickers.length ? el('ul', { class: 'placed' }, card.stickers.map(sticker => el('li', {},
     el('img', { src: stickerImage(sticker), alt: '', style: `transform: rotate(${sticker.rotate}deg)` }), el('span', { text: label(sticker) }),
     // Moved without dragging too: a step of 5 hundredths of the front each way.
@@ -350,7 +350,7 @@ export function drawStickersPopover(card, shell) {
       cardWindow.querySelector('.popover button')?.focus();
     } })))) : el('p', { class: 'hint', text: t('noStickersHere') });
   return shell(t('stickers'),
-    el('h4', { text: t('onThisCard') }), placed, el('p', { class: 'hint', text: t('stickerHint') }),
+    el('h4', { text: t('onThisCard') }), placed,
     el('h4', { text: t('ownStickers') }), own,
     el('h4', { text: t('yourStickers') }), mine,
     picker(t('uploadSticker'), 'upload-sticker', files => {

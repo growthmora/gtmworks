@@ -1,7 +1,6 @@
 {
   "recentlyViewed": "Recently viewed",
   "starredBoards": "Starred boards",
-  "companyBoards": "The Company’s boards",
   "yourPages": "Your Plan board",
   "homeTab": "Home",
   "myCards": "Your cards",
@@ -15,10 +14,9 @@
   "statusOpen": "Not marked as complete",
   "statusComplete": "Marked as complete",
   "clearFilters": "Clear filters",
-  "noMyCards": "No visible cards. You must be added to a card for it to appear here.",
-  "noMyActivity": "You haven’t done anything on a board you can see yet.",
+  "noMyCards": "No cards yet. Cards you’re added to appear here.",
+  "noMyActivity": "No activity yet.",
   "guestBoards": "Boards you’re a guest on",
-  "guestBoardsSaid": "You’re a member of these boards, but not a member of the Company the boards are in.",
   "settingsTab": "Settings",
   "keywordLabel": "Card name",
   "keywordPlaceholder": "Enter a keyword…",
@@ -43,8 +41,6 @@
   "loadingActivity": "Loading more activities…",
   "activityUpdated": "Activity list updated",
   "onBoard": "on board {0}",
-  "enableShortcuts": "Enable keyboard shortcuts",
-  "workspaces": "Workspaces",
   "yourWorkspaces": "Your Company",
   "navBoards": "Boards",
   "createNewBoard": "Create new board",
@@ -58,8 +54,6 @@
   "collapseSidebar": "Collapse sidebar",
   "expandSidebar": "Expand sidebar",
   "skipToContent": "Skip to content",
-  "profileName": "Name",
-  "cardsSaid": "Every card you are a member of, sorted by due date.",
   "language": "Language",
   "keyClick": "Click",
   "today": "Today",
@@ -73,5 +67,5 @@
   "sortBoards_inactive": "Least recently active",
   "sortBoards_az": "Alphabetically A–Z",
   "sortBoards_za": "Alphabetically Z–A",
-  "searchBoardsNone": "No board has that in its name."
+  "searchBoardsNone": "No board by that name."
 }

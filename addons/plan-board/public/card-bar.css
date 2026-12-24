@@ -16,5 +16,7 @@
 .card-automation-buttons { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
 .card-window .popover .wide { display: flex; align-items: center; justify-content: center; gap: var(--pb-space-xs); }
 .card-window .popover .wide svg { flex: none; }
-.card-rules .card-rule { padding: var(--pb-space-xs); }
+/* A rule is as tall as its name and what sets it going, never one line's height (#4460). */
+.card-window .popover .card-rules .card-rule { height: auto; align-items: flex-start; padding: var(--pb-space-xs); text-align: start; }
+.card-rule-name, .card-rule-said { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .card-back .popover .popover-act { display: grid; gap: var(--pb-pop-gap); }

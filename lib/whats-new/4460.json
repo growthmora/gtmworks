@@ -1,0 +1,5 @@
+{
+ "issue": 4460,
+ "date": "2026-12-24",
+ "en": { "title": "The Plan board says more with fewer words", "body": "Every Plan board screen now names its controls without an explanation line under each, says once what was repeated on every row, and shows names whole on a phone; every control, warning, error and limit stays." }
+}

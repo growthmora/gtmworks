@@ -20,10 +20,10 @@
   "actDismissed": "Dismissed. Nothing was changed.",
   "actNothing": "The main agent finished without a suggestion.",
   "actFailed": "The main agent couldn’t do this. Try again.",
-  "actNoModel": "This company has no AI subscription or model key connected yet, so the main agent can’t do this.",
+  "actNoModel": "No AI subscription or model key is connected yet.",
   "actNoModelAdd": "Connect one in Providers",
-  "actNoModelAsk": "Ask an Administrator of the company to connect one in Settings › Providers.",
-  "actNoAgent": "Only a member of the company who can change cards can ask the main agent.",
+  "actNoModelAsk": "Ask an Administrator to connect one in Settings › Providers.",
+  "actNoAgent": "Only Members who can change cards can ask the main agent.",
   "actNothingYet": "There’s nothing to add yet.",
   "actInvalid": "That isn’t something the main agent does on a card.",
   "summaryMissing": "The summary is empty.",
@@ -40,5 +40,5 @@
   "notCardImage": "Choose a PNG, JPG or WebP image.",
   "cardImageTooLarge": "Choose an image smaller than 2 MB.",
   "promptTooLong": "Describe it in at most 1,000 characters.",
-  "actCompanyAiOff": "Your Company's Administrator turned AI off for the Company."
+  "actCompanyAiOff": "An Administrator turned AI off for the Company."
 }

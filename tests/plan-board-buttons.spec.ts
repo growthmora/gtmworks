@@ -234,14 +234,13 @@ test(`an Admin makes a card button from a template and a board button with an ic
   // The list reads as the reading's side menu, each kind of button under its own view; reports are offered as templates.
   await expect(panel.locator('.au-side h3')).toHaveText([en.rulesGroupAutomations,en.rulesGroupButtons,en.rulesGroupApps,en.rulesGroupMore]);
   await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(en.rulesBoardButtons);
-  // No rule of the Automations group yet: the first-time explainer says so.
+  // No rule of the Automations group yet: examples of one stand in its place.
   await panel.locator('[data-auv="rules"]').click();
-  await expect(panel.locator('.au-explain h2')).toHaveText(en.automationRulesSaid);
+  await expect(panel.locator('.au-explain h2')).toHaveText(en.automationExamples);
   await panel.locator('[data-auv="cardBtns"]').click();
   await expect(panel.locator('[data-section="cardButtons"] .rule-says')).toHaveText(`${en.ruleCardButtonSaid}: ${en.ruleComplete}${en.ruleJoiner}${en.ruleDueComplete}`);
   await panel.locator('[data-auv="reports"]').click();
   await expect(panel.locator('.rule-templates button')).toHaveText([en.reportSnapshot,en.reportDueSoon,en.reportMine,en.reportOverdue]);
-  await expect(panel.locator('.rule-templates li .note')).toHaveText([en.reportSnapshotAbout,en.reportDueSoonAbout,en.reportMineAbout,en.reportOverdueAbout]);
   // Deleting a button asks first, with the reading's warning.
   await panel.locator('[data-auv="boardBtns"]').click();
   await panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]').click();
@@ -289,7 +288,8 @@ test(`an Admin makes a card button from a template and a board button with an ic
   const log=theirs.locator('#rule-activity .rule-log li p');
   await expect(log).toHaveText([fill(en.rulePressedBy,fill(en.ruleRanFailedList,'Clear',en.ruleListGone),'مدير'),
    fill(en.rulePressedBy,fill(en.ruleRanOn,en.buttonTemplateDone,'Launch post',`${en.ruleDoComplete}${en.ruleJoiner}${en.ruleDoDueComplete}`),'مدير')]);
-  await expect(theirs.locator('#rule-activity .rule-severity')).toHaveText([en.ruleSeverityError,en.ruleSeverityInfo]);
+  // A run that went well carries no badge: only the one that failed does (#4460).
+  await expect(theirs.locator('#rule-activity .rule-severity')).toHaveText([en.ruleSeverityError]);
   await expect(theirs.locator('#rule-activity')).toContainText(en.ruleLogNoMore);
   await member.page.screenshot({path:test.info().outputPath(`buttons-log-en.png`)});
   // Its warnings and errors alone, then one button's runs alone, when asked.

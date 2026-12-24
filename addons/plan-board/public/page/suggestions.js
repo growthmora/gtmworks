@@ -34,10 +34,9 @@ function suggestionItem(suggestion, made) {
       : mayChange() && el('button', { type: 'button', class: 'btn btn-primary', 'aria-label': t('suggestionAddLabel', says), text: t('suggestionAdd'), onclick: () => add(suggestion) })));
 }
 
-/** The Suggestions view: its title and lede, then the three, or why there are none. */
+/** The Suggestions view: its title, then the three, or why there are none. */
 export function drawSuggestions(main) {
-  main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('suggestionsTitle') })),
-    el('p', { class: 'st-lede', text: t('suggestionsSaid') }));
+  main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('suggestionsTitle') })));
   if (!held.rules) { main.append(el('p', { class: 'empty', text: t('rulesLoading') })); return; }
   const suggestions = suggestionsOf(held.board.lists, zone());
   if (!suggestions.length) { main.append(el('p', { class: 'empty', 'data-empty': 'suggestions', text: t('suggestionsNoLists') })); return; }

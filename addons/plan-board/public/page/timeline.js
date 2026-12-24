@@ -74,7 +74,7 @@ export function drawTimeline() {
     const laneHeight = Math.max(57, 16 + group.lanes.length * 40);
     const track = el('div', { class: 'tl-lane', 'data-group': key, role: 'group', 'aria-label': name, style: `min-height: ${laneHeight}px; width: ${days * width}px` },
       today >= window.from && today < window.to ? el('span', { class: 'tl-today', style: `inset-inline-start: ${at(today)}; width: ${width}px`, 'aria-hidden': 'true' }) : null,
-      lanes.length ? lanes : el('p', { class: 'empty tl-none', text: t('timelineNothingHere') }));
+      lanes);
     return el('div', { class: 'tl-row timeline-group', 'data-group': key, 'aria-label': name }, head, track);
   });
   // The columns behind the groups, and their headings over them.
@@ -93,6 +93,8 @@ export function drawTimeline() {
       viewSelect(t('timelineGroupBy'), state.grouping, groupings.map(grouping => [grouping, t(`timelineGroup_${grouping}`)]), value => { state.grouping = value; state.open.clear(); draw(); }),
       el('span', { class: 'grow' }),
       viewClose()),
+    // Nothing in these dates is said once, above the lanes, never in each empty one.
+    groups.length && groups.every(row => !row.querySelector('.timeline-bar')) ? el('p', { class: 'empty tl-none', role: 'status', text: t('timelineNothingHere') }) : null,
     el('div', { class: 'tl-scroll', onscroll: event => { state.scrollTop = event.target.scrollTop; } },
       el('div', { class: 'tl-inner', style: `--tl-w: ${days * width}px` }, columns, heads, groups)),
     state.adding ? drawAdding() : null,

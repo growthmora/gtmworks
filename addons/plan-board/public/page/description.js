@@ -263,7 +263,6 @@ function editorFor(card) {
     restored ? el('p', { class: 'hint draft', text: t('draftKept') }) : null,
     newerShown.has(id) ? el('div', { class: 'hint newer-description', role: 'status' }, el('p', { text: t('descriptionNewer') }),
       el('div', { class: 'markdown' }, drawMarkdown(newerShown.get(id)))) : null,
-    el('p', { class: 'hint', text: t('descriptionHint') }),
     el('div', { class: 'row' }, save, el('button', { type: 'button', text: t('cancel'), onclick: () => stopDescribing(false) }), micFor(area, 'card')));
   const editor = { card: id, area, root, suggest: null, settle: null };
   save.disabled = uploading.get(id) > 0;

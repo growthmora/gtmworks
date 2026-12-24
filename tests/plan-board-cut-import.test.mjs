@@ -42,7 +42,7 @@ test('an import whose answer is cut with no board named says to look for it, and
   await drawn();
   assert.equal(page.sent.filter(one => /undefined/.test(one.path)).length, 0, 'nothing is read for an undefined board');
   assert.deepEqual(addresses, [], 'the address keeps no board');
-  assert.ok(body().includes('The import may not have finished. Before you try again, look in your boards for “Plan”'), body());
+  assert.ok(body().includes('The import may not have finished. Look for “Plan” in your boards'), body());
   assert.ok(document.querySelector('form.import-match'), 'the form stays');
 });
 
@@ -57,5 +57,5 @@ test('an import whose answer is cut reads the report of the board its 201 named,
   await drawn();
   assert.equal(page.sent.filter(one => /undefined/.test(one.path)).length, 0, 'nothing is read for an undefined board');
   assert.ok(document.getElementById('import-report-title'), 'the report is drawn');
-  assert.ok(body().includes('The board was imported, but its Guests’ links were lost on the way'), body());
+  assert.ok(body().includes('The board was imported, but its Guests’ links were lost'), body());
 });
