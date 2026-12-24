@@ -72,7 +72,7 @@ test('a refused link names no inviter, Role or Agents', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 410, json: async () => ({}) })));
  window.location.hash=`#code=${secret}`;
  const screen=await show();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('This link no longer works. Ask your Administrator for a new one.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This link no longer works. If you joined with it, sign in. If not, ask your Administrator for a new one.');
  // The page is no dead end for someone who already has an account (#4086).
  await expect.element(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/sign-in');
  await expect.element(screen.getByText(/invited you/)).not.toBeInTheDocument();
@@ -96,7 +96,7 @@ test('a refused link is still called used, with the way back to sign in', async 
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:410})));
  window.location.hash=`#code=${secret}`;
  const screen=await show();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('This link no longer works. Ask your Administrator for a new one.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This link no longer works. If you joined with it, sign in. If not, ask your Administrator for a new one.');
  await expect.element(screen.getByRole('link',{name:'Back to sign in'})).toBeVisible();
 });
 
@@ -107,4 +107,14 @@ test('one already a Member has their Company to open, and a way out for another 
  await expect.element(screen.getByRole('status')).toHaveTextContent('You’re already a Member of this Company. Your Role and Agents stay as they are.');
  await expect.element(screen.getByRole('link',{name:'Home'})).toHaveAttribute('href','/');
  await expect.element(screen.getByRole('button',{name:'Log out'})).toBeVisible();
+});
+
+// The message the link came in stays on the phone, and is tapped again the next day.
+test('the person who joined with a link is told so when they open it again, with their Company to open', async () => {
+ vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,status:200,json:async()=>({joined:true})})));
+ window.location.hash=`#code=${secret}`;
+ const screen=await show();
+ await expect.element(screen.getByRole('status')).toHaveTextContent('You already joined with this link.');
+ await expect.element(screen.getByRole('link',{name:'Home'})).toHaveAttribute('href','/');
+ await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
 });

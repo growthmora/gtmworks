@@ -15,11 +15,19 @@ export async function readActivity(more = false) {
   try {
     const read = await api('GET', `boards/${boardId}/activity?${held.activityTab === 'comments' ? 'only=comments&' : ''}${before ? `before=${before}` : ''}`);
     if (turn !== held.activityTurn) return;
-    held.activity = more ? [...(held.activity ?? []), ...read] : read;
-    held.activityMore = read.length === 50;
+    // Read anew while the panel is open, as each change of the board has it read, the newest page keeps the older ones
+    // already loaded below it when it still meets them, so a person reading back is not put back at the start.
+    const older = more ? [] : olderThan(read);
+    if (!older.length) held.activityMore = read.length === 50;
+    held.activity = more ? [...(held.activity ?? []), ...read] : [...read, ...older];
   } catch { if (turn === held.activityTurn) held.menuSaid = t('loadFailed'); }
   finally { done(); }
   if (held.menuPanel === 'activity') drawBoardMenu();
+}
+/** The held entries older than the page just read, or none when the two do not meet. @param {{id:number}[]} read */
+function olderThan(read) {
+  const last = read.at(-1), entries = held.activity ?? [];
+  return last && entries.some(entry => entry.id === last.id) ? entries.filter(entry => entry.id < last.id) : [];
 }
 export function drawActivity(body) {
   body.append(el('div', { class: 'tabs', role: 'tablist', 'aria-label': t('activityTitle') }, ['all', 'comments'].map(one => el('button', { type: 'button', role: 'tab', id: `activity-${one}`,
