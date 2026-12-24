@@ -1,6 +1,7 @@
 'use client';
 import '@/app/skills-page.css';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useSettingsRedraw } from '@/app/settings-redraw';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from '@/app/toast';
@@ -23,6 +24,7 @@ const savedFor=1800;
 
 export default function SkillsList({company,model,manage,words}:{company:string,model:Model,manage:boolean,words:Words}) {
  const s=(key:string,...values:unknown[])=>(words[key]??key).replace(/\{(\d+)\}/g,(_,at)=>String(values[Number(at)]??''));
+ const redraw=useSettingsRedraw();
  const [agent,setAgent]=useState<string|null>(null);
  const [query,setQuery]=useState('');
  const [opened,setOpened]=useState<Record<string,boolean>>({});
@@ -65,6 +67,8 @@ export default function SkillsList({company,model,manage,words}:{company:string,
    toast(s('switchFailed',title,agentName(holder)),{icon:'x'});
    return;
   }
+  // The browser keeps a page seen before for minutes: read again, so coming back shows the switch as it was left.
+  redraw.inPlace();
   clearTimeout(savedClock.current); setSaved(key);
   savedClock.current=setTimeout(()=>setSaved(was=>was===key?null:was),savedFor);
   // A toast's Undo is used once: pressed again while it saves, or after, it does nothing.

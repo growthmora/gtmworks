@@ -201,6 +201,23 @@ test('a Skill is switched off for one Agent from the Skills page in at most 3 pr
  await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:humanizer`)).toBe(false);
 });
 
+test('a Skill switched off is still off when the person comes back to the Skills page from another one', async ({page}) => {
+ await signIn(page,'omar@example.com','/c/rs-learning/skills');
+ await page.goto('/c/rs-learning/skills');
+ const toggle=page.getByRole('switch',{name:'Write like a person for Lead'}); const lead=page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'});
+ await lead.click(); await toggle.click();
+ await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:humanizer`)).toBe(true);
+ await expect(page.getByText('Saved',{exact:true})).toBeVisible();
+ await page.getByRole('link',{name:'Add a skill'}).click();
+ await page.getByRole('link',{name:'Back to skills'}).click();
+ await lead.click();
+ await expect(toggle).toHaveAttribute('aria-checked','false');
+ await page.goBack(); await page.goForward(); await lead.click();
+ await expect(toggle).toHaveAttribute('aria-checked','false');
+ await toggle.click();
+ await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:humanizer`)).toBe(false);
+});
+
 test('a Viewer reads an agent\'s skills and is offered no change', async ({page}) => {
  await signIn(page,'viewer@example.com','/c/rs-learning/skills');
  await page.goto('/c/rs-learning/skills');
