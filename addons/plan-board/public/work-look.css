@@ -175,10 +175,9 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board-head .board-buttons { order: 98; flex: 1 0 100%; max-inline-size: none; padding: 0 0 6px; }
   .board-head #board-tools > :is(#visibility-button, #visibility-text, #share-button, #power-ups-button, #automation-button) { display: none; }
   .board-head > .tb-create, .board-head > .tb-icon { display: none; }
-  /* The next step takes its own line under the head, under Join board (CRITIQUE Fix 7). */
-  .next-step { order: 99; flex: 1 0 100%; max-width: none; padding: 0 4px 6px; line-height: 16px; white-space: normal; }
-  /* So does a live connection that is lost (#4577); while it is live the word stays for a screen reader alone, as on a computer. */
-  .board-head .live { order: 99; flex: 1 0 100%; height: auto; padding: 0 4px 6px; line-height: 16px; }
+  /* The next step takes its own line under the head, under Join board (CRITIQUE Fix 7), and so does a live connection that is
+     lost (#4577); while it is live the word stays a screen reader's alone, as on a computer. */
+  .next-step, .board-head .live { order: 99; flex: 1 0 100%; height: auto; max-width: none; padding: 0 4px 6px; line-height: 16px; white-space: normal; }
   .filter-banner { display: none; }
   /* Every control a finger reaches on the board's head, its pager and its lists' heads and feet is 44 × 44 px. */
   .board-head :is(.board-name-button, .views-button, .facepile .face, .face-more, .filter-button, .filter-clear, #join-button, #ask-button, .board-menu-button),

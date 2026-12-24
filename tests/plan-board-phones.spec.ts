@@ -579,8 +579,8 @@ test('on a phone a board whose live connection is lost says so on a line under i
   await expect(live).toHaveText(t.liveReconnecting);
   expect(await unseen()).toBe(false);
   // On a line of its own: under the board's name and tools, and within the screen.
-  const word=(await live.boundingBox())!, tools=(await inner.locator('#board-menu-button').boundingBox())!;
-  expect(word.y).toBeGreaterThanOrEqual(tools.y+tools.height);
+  const word=(await live.boundingBox())!, menu=(await inner.locator('#board-menu-button').boundingBox())!;
+  expect(word.y).toBeGreaterThanOrEqual(menu.y+menu.height);
   expect(await headHeight()).toBeGreaterThan(before);
   await fitsThePhone(inner);
   await page.screenshot({path:test.info().outputPath('reconnecting.png')});
