@@ -13,7 +13,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 // it: nothing is sent to a chat the Agent may have left. The page says so beside the control, in both languages, and keeps
 // the person's answer to send again.
 const words = {
- en: { unsettled: "The Agent's chat is not settled yet. Try again in a moment.", confirm: 'Confirm and continue', stop: 'Stop' }
+ en: { unsettled: "The Agent’s chat is not ready. Try again in a moment.", confirm: 'Confirm and continue', stop: 'Stop' }
 };
 const asking: Asking = { card: { kind: 'question', run: 'turn-1', id: 'p-1', text: 'Which plan?', choices: ['Starter', 'Team'], multiple: false, parts: [{ text: 'Which plan?', choices: ['Starter', 'Team'], multiple: false }] }, settled: null, at: null };
 const declined = async () => ({ ok: false, body: { error: 'teamChatUnsettled' } });

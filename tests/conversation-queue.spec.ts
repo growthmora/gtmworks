@@ -139,7 +139,7 @@ test('"Send next" runs the chosen message before the others',async({page})=>{
  await opened(page);
  await panel(page).getByRole('button',{name:'More for queued message 3'}).click();
  const menu=panel(page).getByRole('menu',{name:'Queued message 3'});
- await expect(menu.getByRole('menuitem',{name:/Send next/})).toContainText('Goes right after this Turn');
+ await expect(menu.getByRole('menuitem',{name:/Send next/})).toHaveText('Send next');
  await menu.getByRole('menuitem',{name:/Send next/}).click();
  await expect(queued(page)).toHaveText(['REPLY three','REPLY one','REPLY two']);
  await expect(panel(page).locator('.qrow').first()).toContainText('Next');
@@ -240,7 +240,7 @@ test('"Steer with this" takes a queued message out of the line and sends it into
  await opened(page);
  await panel(page).getByRole('button',{name:'More for queued message 1'}).click();
  const menu=panel(page).getByRole('menu',{name:'Queued message 1'});
- await expect(menu.getByRole('menuitem',{name:/Steer with this/})).toContainText('Sends it into this Turn now');
+ await expect(menu.getByRole('menuitem',{name:/Steer with this/})).toHaveText('Steer with this');
  await menu.getByRole('menuitem',{name:/Steer with this/}).click();
  // It shows as a steer on its way; one stays queued.
  await expect(page.locator('.steer-in')).toContainText('Make it shorter.',{timeout:20000});
@@ -441,7 +441,7 @@ test('a right-click on a queued message opens its ⋯ menu at the pointer with t
  const menu=panel(page).getByRole('menu',{name:'Queued message 2'});
  await expect(menu).toBeVisible();
  const expected=await itemsOf(menu);
- expect(expected.map(one=>one.text)).toEqual(['Steer with this Sends it into this Turn now','Send next Goes right after this Turn','Edit','Remove']);
+ expect(expected.map(one=>one.text)).toEqual(['Steer with this','Send next','Edit','Remove']);
  expect(expected.map(one=>one.off)).toEqual([false,false,false,false]);
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
@@ -522,7 +522,7 @@ test('a right-click on a queued message offers Steer with this only while the Ag
  await opened(page);
  await row(page,1).click({button:'right',position:{x:90,y:10}});
  const menu=page.getByRole('menu',{name:'Queued message 1'});
- await expect(menu.getByRole('menuitem',{name:/Steer with this/})).toContainText('Sends it into this Turn now');
+ await expect(menu.getByRole('menuitem',{name:/Steer with this/})).toHaveText('Steer with this');
  await expect(menu.getByRole('menuitem',{name:/Steer with this/})).not.toHaveAttribute('aria-disabled','true');
  await menu.getByRole('menuitem',{name:/Steer with this/}).click();
  await expect(page.locator('.steer-in')).toContainText('Make it shorter.',{timeout:20000});
@@ -597,7 +597,7 @@ test.describe('on a phone',()=>{
   await page.clock.runFor(200);
   const menu=page.getByRole('menu',{name:'Queued message 2'}); await expect(menu).toBeVisible();
   await hand.up();
-  expect((await itemsOf(menu)).map(one=>one.text)).toEqual(['Steer with this Sends it into this Turn now','Send next Goes right after this Turn','Edit','Remove']);
+  expect((await itemsOf(menu)).map(one=>one.text)).toEqual(['Steer with this','Send next','Edit','Remove']);
   // The row's preview did not open with the lift.
   await expect(row(page,2).locator('.qrow__text.is-open')).toHaveCount(0);
   release(stored);

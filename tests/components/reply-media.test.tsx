@@ -113,7 +113,7 @@ test('a file shows its size beside its name, asked for only once its chip is on 
 test('a file that is gone, too large or outside the Agent\'s folders says which and why, and leaves no dead link', async () => {
  answering({ 'f9-0': () => new Response(null, { status: 404 }), 'f9-1': () => new Response(null, { status: 413 }) });
  const screen = await drawn([{ id: 0, name: 'gone.pdf', key: 'f9-0' }, { id: 1, name: 'big.zip', key: 'f9-1' }, { id: 2, name: 'wait.pdf', key: 'f9-2' }], ['secret.txt']);
- await expect.poll(() => screen.container.querySelector('[data-outcome=file-gone]')?.textContent).toMatch(/gone\.pdf.* is not there/);
+ await expect.poll(() => screen.container.querySelector('[data-outcome=file-gone]')?.textContent).toMatch(/gone\.pdf.* was moved, or never saved/);
  await expect.poll(() => screen.container.querySelector('[data-outcome=file-too-large]')?.textContent).toMatch(/big\.zip.* is over 25 MB/);
  expect(screen.container.querySelector('[data-outcome=file-missed]')?.textContent).toMatch(/secret\.txt.* outside the folders/);
  // An answer that says nothing of the file leaves its chip a link: pressing it asks again.

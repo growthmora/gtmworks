@@ -254,7 +254,7 @@ test('a page open after its session ended says so once two polls in a row do, wi
  const screen = await render(<>
   <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
  </>);
- const line = screen.getByText('You are signed out, so this page no longer follows what happens. What you wrote and did not send is kept.');
+ const line = screen.getByText('You are signed out, so this page is not updating. What you wrote is kept.');
  await vi.advanceTimersByTimeAsync(5000);
  // One refusal may be the auth server's moment.
  await expect.element(line).not.toBeInTheDocument();
@@ -274,7 +274,7 @@ test('a page open after another account signed in on the browser says so, with R
   <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
  </>);
  await vi.advanceTimersByTimeAsync(10000);
- await expect.element(screen.getByText('Another account is signed in on this browser, so this page no longer works.')).toBeVisible();
+ await expect.element(screen.getByText('Another account is signed in, so this page no longer works.')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
 });
 
@@ -285,7 +285,7 @@ test('a page open after its person was removed from the Company says so, with Re
   <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
  </>);
  await vi.advanceTimersByTimeAsync(10000);
- await expect.element(screen.getByText('You are no longer a member of this company, so this page no longer works.')).toBeVisible();
+ await expect.element(screen.getByText('You are no longer a member of this company.')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
 });
 

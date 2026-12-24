@@ -55,13 +55,13 @@ const press = async (screen: Awaited<ReturnType<typeof open>>, name: string) => 
 };
 for (const pinned of [true, false]) test(`a chat's head: Undo of an archive names a ${pinned ? 'pinned Conversation as pinned' : 'Conversation that was not pinned as none'}`, async () => {
  const screen = await open(pinned);
- await press(screen, 'Archive the conversation');
+ await press(screen, 'Archive');
  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
  await expect.poll(restored).toEqual([[['c-june'], pinned ? ['c-june'] : []]]);
 });
 
 test('a chat’s head: a plain Restore names no pin', async () => {
  const screen = await open(true, true);
- await press(screen, 'Restore the conversation');
+ await press(screen, 'Restore');
  await expect.poll(restored).toEqual([[['c-june'], []]]);
 });

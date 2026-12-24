@@ -108,7 +108,7 @@ test('a Conversation idle past the limit reads as archived with the Engine\'s ow
  await page.goto(`/c/rs-learning/conversations/${idle.id}`);
  await expect(page.getByText('This conversation is archived.',{exact:false})).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'More: this conversation'}).click();
- await page.getByRole('menuitem',{name:'Restore the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Restore'}).click();
  await expect.poll(()=>fake.settings.archivedSessions.has(`${profile}:${idle.session}`),{timeout:20000}).toBe(false);
  await page.goto('/c/rs-learning/conversations');
  await expect(page.locator('.cv-list')).toContainText('Idle launch plan',{timeout:20000});

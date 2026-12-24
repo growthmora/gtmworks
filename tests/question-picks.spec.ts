@@ -47,7 +47,7 @@ test('a several-pick question draws its choices: two of four picked are sent as 
   await ask(`Plan the December posts ${stamp}`,`December planned ${stamp}.`);
   const card=page.getByRole('group',{name:`Which of them do we make now ${stamp}?`,exact:true});
   await expect(card).toBeVisible({timeout:20000});
-  await expect(card).toContainText('Pick one or more, then send, or write your answer in the message');
+  await expect(card).toContainText('Pick one or more, or type an answer below');
   await expect(card.locator('.qcard__opts .opt .opt__t')).toHaveText(formats);
   const send=card.getByRole('button',{name:'Send picks',exact:true});
   await expect(send).toBeDisabled();

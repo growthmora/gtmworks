@@ -272,7 +272,6 @@ export function CommandSearch(who:Who) {
    </div>
    <div className="pal__body">
     <div id="pal-list" role="listbox" aria-label={t('searchBoxResults')} ref={list}>{body}</div>
-    {!wanted&&<p className="pal__note">{t('searchBoxNote')}</p>}
     {wanted&&!items.length&&!reading&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
      <div className="pal__acts">{writer&&asked&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',asked.name,wanted)}</span></button>}
       <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}

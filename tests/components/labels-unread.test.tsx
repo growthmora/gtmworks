@@ -75,7 +75,7 @@ test('a label whose answer was lost, and that cannot be read either, says it may
  const dialog = await opened(screen);
  await dialog.getByRole('textbox', { name: 'New label' }).fill('Client');
  await userEvent.click(dialog.getByRole('button', { name: 'Make label' }));
- await expect.element(dialog.getByText('The answer was lost, so the label may have saved. Close this and look again before you repeat it.')).toBeVisible();
+ await expect.element(dialog.getByText('Maybe saved: the answer was lost. Close this and look again.')).toBeVisible();
  // They are read again by themselves, so the dialog comes to say which.
  down = false; saved = true;
  await expect.element(dialog.getByRole('checkbox', { name: 'Client' }), { timeout: 6000 }).toBeVisible();

@@ -93,10 +93,10 @@ test('an SVG draws as a picture, and no script in it runs', async () => {
  expect(screen.container.querySelector('.turn--agent svg script, .turn--agent iframe')).toBeNull();
 });
 
-test('a Mermaid block draws as a diagram when its person asks (#3706: "The preview draws when you ask.")', async () => {
+test('a Mermaid block draws as a diagram when its person asks (#3706)', async () => {
  const screen = await render(transcript(talk([sent, reply('The funnel:\n\n```mermaid\ngraph LR\n  Saw --> Saved --> Bought\n```')])));
  const card = screen.getByRole('region', { name: 'Diagram' });
- await expect.poll(() => words(card)).toMatch(/The preview draws when you ask\./);
+ await expect.poll(() => words(card)).toBe('DiagramLoad preview');
  expect(screen.container.querySelector('.turn--agent img')).toBeNull();
  await card.getByRole('button', { name: 'Load preview' }).click();
  const diagram = screen.getByRole('img', { name: 'The diagram in the reply' });
@@ -119,14 +119,14 @@ test('a video and a link card ask first; nothing is requested before the person 
  const body = 'Two things to see:\n\nhttps://video.example/taste-test.mp4\n\nhttps://brewtrade.example/rtd-launch-week';
  const screen = await render(transcript(talk([sent, reply(body)])));
  const video = screen.getByRole('region', { name: 'A video from video.example' });
- await expect.poll(() => words(video)).toMatch(/This video comes from video\.example\. Nothing loads from there until you choose to\./);
+ await expect.poll(() => words(video)).toMatch(/Load video.*Loads from video\.example\./);
  await expect.element(video.getByRole('link', { name: 'Open link' })).toHaveAttribute('href', 'https://video.example/taste-test.mp4');
  const link = screen.getByRole('region', { name: 'brewtrade.example/rtd-launch-week' });
  // A link is one row, with no box and no sentence under it (#4398); what a yes means is the button's own description.
  await expect.poll(() => words(link)).toBe('brewtrade.example/rtd-launch-weekLoad previewOpen link');
  expect(link.element().querySelector('.gate')).toBeNull();
  const load = link.getByRole('button', { name: 'Load preview from brewtrade.example' });
- await expect.element(load).toHaveAccessibleDescription('Asks brewtrade.example for its title and picture. This browser remembers your answer for that site.');
+ await expect.element(load).toHaveAccessibleDescription('Asks brewtrade.example for its title and picture. This browser remembers your answer.');
  await expect.element(link.getByRole('link', { name: 'Open link on brewtrade.example' })).toHaveAttribute('href', 'https://brewtrade.example/rtd-launch-week');
  expect(screen.container.querySelector('.turn--agent :is(video, iframe, img)')).toBeNull();
  expect(asked).toEqual([]);

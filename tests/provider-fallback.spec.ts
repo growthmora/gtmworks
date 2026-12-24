@@ -130,7 +130,7 @@ async function send(page:Page,agent:string,text:string) {
 async function limitedUntilReset(page:Page) {
  const line=page.locator('.convo-status[data-outcome="rate-limit"]');
  await expect(line).toHaveCount(1,{timeout:30000});
- await expect(line).toContainText('ran out of its allowance');
+ await expect(line).toContainText('provider allowance ran out');
  await expect(line.getByRole('button',{name:'Retry when it resets'})).toBeVisible();
  await expect(page.locator('.convo-status[data-outcome="retry-at"]')).toHaveCount(0);
  await expect(page.locator('.thinking.convo-status')).toHaveCount(0);

@@ -223,11 +223,10 @@ function MentionPop({listId,label,items,index,pick,slash,none,references,after}:
    onMouseDown={event=>event.preventDefault()} onClick={()=>pick(at)}>
    {item.agent&&<><PerkingFace agent={item.agent.id} state={status} named={!!item.named}/>
     <span className="menu__t"><bdi>{item.agent.name}</bdi>{(busy||about)&&<span className="menu__d">{busy&&t(faceStateWords[busy])}{busy&&about&&' · '}{about&&<bdi>{about}</bdi>}</span>}</span></>}
-   {item.command&&<><ShellIcon name="slash"/><span className="menu__t menu__two"><span className="menu__sub">{t(item.command.label,item.command.agent)}</span><span className="menu__code" dir="ltr">{item.command.command}</span></span></>}
-   {item.entry&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={item.entry.skill?'spark':'slash'}/></span>
+   {item.command&&<span className="menu__t menu__two"><span className="menu__sub">{t(item.command.label,item.command.agent)}</span><span className="menu__code" dir="ltr">{item.command.command}</span></span>}
+   {item.entry&&<>{item.entry.skill&&<span className="menu__ic" aria-hidden="true"><ShellIcon name="spark"/></span>}
     <span className="menu__t menu__two">{item.entry.description&&<span className="menu__sub" dir="auto">{item.entry.description}</span>}<span className="menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></span></>}
-   {item.argument&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name="slash"/></span>
-    <span className="menu__t"><span dir="ltr">{item.argument.text}</span>{item.argument.description&&<span className="menu__d" dir="auto">{item.argument.description}</span>}</span></>}
+   {item.argument&&<span className="menu__t"><span dir="ltr">{item.argument.text}</span>{item.argument.description&&<span className="menu__d" dir="auto">{item.argument.description}</span>}</span>}
    {item.reference&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={referenceIcons[item.reference.kind]}/></span>
     <span className="menu__t"><bdi dir="auto">{referenceName(item.reference)}</bdi><span className="menu__d">{item.reference.kind==='url'?t('referenceLinkFetch')
      :item.reference.kind==='tool'?<bdi dir="auto">{item.reference.description||item.reference.value}</bdi>:<bdi dir="ltr">{item.reference.value}{item.reference.kind==='folder'?'/':''}</bdi>}</span></span></>}
@@ -1216,7 +1215,7 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
    {(attach||place)&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
    {agents.map(agent=><button key={agent.id} type="button" className="menu__item menu__item--agent" role="menuitem" title={agent.name} onClick={()=>pick(`@${agent.name} `)}>
-    <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
+    <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi></button>)}
    {commands.length>0&&<>{agents.length>0&&<div className="menu__sep" role="separator"/>}<div className="menu__label">{t('plusCommands')}</div></>}
    {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>
     <ShellIcon name="slash"/><span className="menu__t">{t(command.label,command.agent)}</span><span className="menu__hint menu__code">{command.command}</span></button>)}

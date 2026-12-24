@@ -103,7 +103,7 @@ test('files written as a picture, a link and the Engine\'s own path arrive in bo
    const reply=page.locator('.msg[data-author=agent]:not([data-live])').last();
    await expect(reply.locator('img.reply-media__image'),chat).toBeVisible({timeout:30000});
    await expect(reply.locator('a.file-chip'),chat).toHaveText(['تقرير المبيعات.pdf244 KB']);
-   await expect(reply.locator('[data-outcome=file-gone]')).toHaveText(/^notes\.txt is not there/);
+   await expect(reply.locator('[data-outcome=file-gone]')).toHaveText(/^notes\.txt was moved, or never saved/);
    await expect(reply.locator('[data-outcome=file-too-large]')).toHaveText(/^raw\.zip is over 25 MB/);
    // The link in the words opens the same file.
    await expect(reply.locator('.bubble')).toContainText('افتح التقرير الأول.');

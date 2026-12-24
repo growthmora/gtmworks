@@ -39,7 +39,7 @@ const nothingBetween = () => {
 
 for (const writer of [true, false]) test(`with nothing running, no strip stands above the message box (writer = ${writer})`, async () => {
  const screen = await chat({ writer });
- await expect.element(screen.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
+ await expect.element(screen.getByText('Everyone who works with Mona can read this')).toBeVisible();
  nothingBetween();
  expect(document.querySelector('.activity')).toBeNull();
 });
@@ -75,7 +75,7 @@ test('starters are gone once the conversation has a message, and for a Viewer', 
 
 test('a Viewer has no starters on an empty conversation', async () => {
  const viewer = await chat({ writer: false });
- await expect.element(viewer.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
+ await expect.element(viewer.getByText('Everyone who works with Mona can read this')).toBeVisible();
  expect(document.querySelector('.chat-starters')).toBeNull();
 });
 

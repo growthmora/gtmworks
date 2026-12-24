@@ -114,7 +114,7 @@ test('an earlier message edited runs the Conversation again from its new words: 
  await second.getByRole('button',{name:'Edit',exact:true}).click();
  const editor=page.getByRole('textbox',{name:/^Edit your .+ message$/});
  await expect(editor).toBeFocused();
- await expect(page.getByText('Ads answers again from here. What came after it leaves the Conversation.')).toBeVisible();
+ await expect(page.getByText('What came after it leaves the Conversation.')).toBeVisible();
  const rerun=page.getByRole('button',{name:'Rerun from this prompt'});
  await expect(rerun).toBeDisabled();
  // Esc gives the message back as it was, and the focus to its Edit.

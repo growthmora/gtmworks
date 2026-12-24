@@ -107,7 +107,7 @@ test('an attached image comes back with the text', async () => {
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('The new can shot');
  await expect.element(screen.getByText('can-shot.png')).toBeVisible();
  await expect.element(screen.getByText('Restored your unsent message')).toBeVisible();
- await expect.element(screen.getByText(/could not be restored/)).not.toBeInTheDocument();
+ await expect.element(screen.getByText(/not restored/)).not.toBeInTheDocument();
 });
 
 test('a draft never sent, its image back, goes unchanged with a send key of its own (Codex on #1575)', async () => {
@@ -131,7 +131,7 @@ test('attachments the browser no longer holds are named, the text is kept, and A
  const screen = await box({ place: 'c1' });
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Everything for week 2');
  await expect.element(screen.getByText('brief.png')).toBeVisible();
- await expect.poll(() => lines(screen)).toContain('2 attachments could not be restored: stockist-map.png and can-shot-02.png. Attach them again.');
+ await expect.poll(() => lines(screen)).toContain('2 attachments were not restored: stockist-map.png and can-shot-02.png. Attach them again.');
  const opening = vi.spyOn(HTMLInputElement.prototype, 'click');
  await screen.getByRole('button', { name: 'Attach a file' }).click();
  expect(opening).toHaveBeenCalledTimes(1);
@@ -141,11 +141,11 @@ test('a lost attachment is still named after leaving and coming back untouched, 
  keepDraft('p1', 'c1', 'Week 2', ['brief.png', 'map.png']);
  await keepDraftFiles('p1', 'c1', [image('brief.png')]);
  let screen = await box({ place: 'c1' });
- await expect.poll(() => lines(screen)).toContain('1 attachment could not be restored: map.png.');
+ await expect.poll(() => lines(screen)).toContain('1 attachment was not restored: map.png.');
  await expect.poll(kept).toContain('map.png');
  await leave();
  screen = await box({ place: 'c1' });
- await expect.poll(() => lines(screen)).toContain('1 attachment could not be restored: map.png.');
+ await expect.poll(() => lines(screen)).toContain('1 attachment was not restored: map.png.');
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), '!');
  await expect.poll(kept).not.toContain('map.png');
  await expect.poll(kept).toContain('brief.png');
@@ -169,7 +169,7 @@ test('one attachment lost is named alone, and an Arabic draft comes back as writ
  const screen = await box({ place: 'c1' });
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('النص');
  await expect.poll(() => lines(screen)).toContain('Restored your unsent message');
- await expect.poll(() => lines(screen)).toContain('1 attachment could not be restored: brief.png. Attach it again.');
+ await expect.poll(() => lines(screen)).toContain('1 attachment was not restored: brief.png. Attach it again.');
  await expect.element(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
 });
 
@@ -270,7 +270,7 @@ test('a refused message with an attachment added, taken off or not restored is a
  await leave();
  await new Promise(done => { const gone = indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess = gone.onerror = gone.onblocked = () => done(null); });
  screen = await box({ place: 'c1', send });
- await expect.poll(() => lines(screen)).toContain('1 attachment could not be restored: one.png.');
+ await expect.poll(() => lines(screen)).toContain('1 attachment was not restored: one.png.');
  await screen.getByRole('button', { name: 'Send' }).click();
  await expect.poll(() => send.mock.calls.length).toBe(4);
  expect(send.mock.calls[3][1]).not.toBe(send.mock.calls[2][1]);
@@ -519,7 +519,7 @@ test('a message on its way as the page closes comes back with its file and key, 
  await leave();
  screen = await box({ place: 'c1', send, draws: true });
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Read this one');
- await expect.poll(() => lines(screen)).toContain('This message was on its way when the page closed.');
+ await expect.poll(() => lines(screen)).toContain('Maybe sent as the page closed.');
  expect(lines(screen)).not.toContain('Restored your unsent message');
  await expect.poll(() => screen.container.querySelector('.file-chip')?.textContent).toContain('تقرير.png');
  await userEvent.click(screen.getByRole('textbox', { name: 'Message' }));

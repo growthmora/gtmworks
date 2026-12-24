@@ -30,7 +30,7 @@ const said = () => document.querySelector('.toast')?.textContent ?? '';
 const rows = () => [...document.querySelectorAll('.cv-t')].map(row => row.textContent);
 const remove = async (screen: Awaited<ReturnType<typeof shown>>, title: string) => {
  await userEvent.click(screen.getByRole('button', { name: `More: ${title}` }));
- await userEvent.click(screen.getByRole('menuitem', { name: 'Delete the conversation' }));
+ await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
  await userEvent.click(screen.getByRole('button', { name: 'Delete for good' }));
 };
 
@@ -38,7 +38,7 @@ test('a delete whose answer was lost says it may be done and reads the page agai
  const screen = await shown(async () => listed(june, july));
  vi.mocked(deleteConversation).mockImplementationOnce(never).mockResolvedValueOnce({ state: 'gone' });
  await remove(screen, 'Ads for June');
- await expect.poll(said).toContain('the conversation may be deleted');
+ await expect.poll(said).toContain('so it may be deleted');
  expect(said()).not.toContain('nothing changed');
  await expect.poll(() => router.refresh.mock.calls.length).toBe(1);
  await remove(screen, 'Ads for June');
@@ -51,7 +51,7 @@ test('an archive whose answer was lost says it is not clear, and the page is rea
  const screen = await shown(async () => listed(june, july));
  vi.mocked(archiveConversations).mockResolvedValueOnce({ state: 'stops', stops: [] }).mockImplementationOnce(never);
  await userEvent.click(screen.getByRole('button', { name: /Archive.*Ads for June|Ads for June.*[Aa]rchive/ }).first());
- await expect.poll(said).toContain('it is not clear whether this was done');
+ await expect.poll(said).toContain('this may be done');
  // With no network a refresh would leave for the browser's own error page.
  await new Promise(resolve => setTimeout(resolve, 100));
  expect(router.refresh).not.toHaveBeenCalled();

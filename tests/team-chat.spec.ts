@@ -422,7 +422,7 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
  fake.settings.ending='failed';
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Unanswered hello');
- await expect(page.getByText('The Agent did not answer this turn')).toBeVisible({timeout:15000});
+ await expect(page.getByText('The Agent did not answer')).toBeVisible({timeout:15000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
  await expect(page.locator('[data-live]')).toHaveCount(0);
 });
@@ -443,7 +443,7 @@ test('a failed turn whose live end comes after the page read it as not answered 
  });
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Unanswered again');
- const note=page.getByText('The Agent did not answer this turn');
+ const note=page.getByText('The Agent did not answer');
  await expect(note).toBeVisible({timeout:15000});
  await expect.poll(()=>held,'the live read is held').toBe(true);
  // The live Turn is drawn, its Stop with it, before its end lets them go: noted as it happens, since it may last a moment.
@@ -486,7 +486,7 @@ test('a read sent before the send answered does not end the Run, and the failed 
  page.on('requestfinished',request=>{ if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/team-chat') sendDone(); });
  await send(page,'Unanswered while read');
  await expect.poll(()=>early,'a read went out before the send answered').toBe(true);
- await expect(page.getByText('The Agent did not answer this turn')).toBeVisible({timeout:15000});
+ await expect(page.getByText('The Agent did not answer')).toBeVisible({timeout:15000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
 });
 
@@ -519,15 +519,15 @@ test('a failed turn is said under its own message, while another Member\'s newer
  const omars=page.locator('.msg[data-author=person]').filter({hasText:'Omar lost hello'});
  const nours=page.locator('.msg[data-author=person]').filter({hasText:'Nour new hello'});
  await expect(nours).toBeVisible({timeout:20000});
- await expect(omars.getByText('The Agent did not answer this turn')).toBeVisible({timeout:20000});
- await expect(page.getByText('The Agent did not answer this turn')).toHaveCount(1);
+ await expect(omars.getByText('The Agent did not answer')).toBeVisible({timeout:20000});
+ await expect(page.getByText('The Agent did not answer')).toHaveCount(1);
  await expect(nours.locator('[data-outcome=not-answered]')).toHaveCount(0);
  // The Agent is seen working on Nour's message: Stop stands for the open turn.
  await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
  fake.settings.release(nourRun.id);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Nour',{timeout:20000});
  await expect(omars.locator('[data-outcome=not-answered]')).toHaveCount(1);
- await expect(page.getByText('The Agent did not answer this turn')).toHaveCount(1);
+ await expect(page.getByText('The Agent did not answer')).toHaveCount(1);
  await page.unroute(reads);
  await second.close();
 });

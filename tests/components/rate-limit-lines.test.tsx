@@ -52,7 +52,7 @@ test('a Turn in the Engine\'s usage-limit retry sets the Agent\'s live faces wai
 });
 
 test.each([
- ['en', 'hit the rate limit of its model’s provider. Retrying at', 'ran out of its allowance'],
+ ['en', 'hit its provider’s rate limit. Retrying at', 'provider allowance ran out'],
 ] as const)('in the %s interface, a retry today shows its time and a retry on another day shows its day and says the allowance ran out', async (language, today, out) => {
  const screen = await render(page(<RetryLine at={Date.now() + 5 * 60_000} agent="Ads" cancel={() => {}}/>));
  await expect.poll(() => note('retry-at')?.textContent).toContain(today);
@@ -66,7 +66,7 @@ test.each([
 });
 
 test.each([
- ['en', 'hit the rate limit of its model’s provider.', 'The limit resets at', 'The allowance resets on', 'Retry when it resets'],
+ ['en', 'hit its provider’s rate limit.', 'The limit resets at', 'The allowance resets on', 'Retry when it resets'],
 ] as const)('in the %s interface, a limit that reset today names the time, one three days away names the day, and only that one offers Retry at the reset', async (language, hit, resetsAt, resetsOn, arm) => {
  const soon = new Date(Date.now() + 2 * hours);
  const screen = await render(page(<LimitLine agent="Ads" resets={soon.toISOString()} again={() => {}}/>));
@@ -85,7 +85,7 @@ test.each([
 // A reset minutes away is a rate limit, also when it falls past the reader's midnight (#2854): under a day, its clock time
 // names one moment, the next that reads so, and only a reset a day or more away says the allowance ran out (#2520).
 test.each([
- ['en', 'hit the rate limit of its model’s provider. Retrying at', 'The limit resets at', 'ran out of its allowance'],
+ ['en', 'hit its provider’s rate limit. Retrying at', 'The limit resets at', 'provider allowance ran out'],
 ] as const)('in the %s interface, at 23:55 a reset ten minutes away past midnight is the rate limit with its count, not the allowance', async (language, retrying, resetsAt, out) => {
  vi.setSystemTime(new Date(2026, 11, 11, 23, 55, 0));
  const soon = Date.now() + 10 * 60_000;
@@ -108,5 +108,5 @@ test('a limit line left open turns from the day to the time once its reset is un
  await expect.poll(() => note('rate-limit')?.textContent).toContain('The allowance resets on');
  await vi.advanceTimersByTimeAsync(2 * hours);
  await expect.poll(() => note('rate-limit')?.textContent).toContain('The limit resets at');
- expect(note('rate-limit')?.textContent).not.toContain('ran out of its allowance');
+ expect(note('rate-limit')?.textContent).not.toContain('provider allowance ran out');
 });

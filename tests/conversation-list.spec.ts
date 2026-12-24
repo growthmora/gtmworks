@@ -123,7 +123,7 @@ test('renaming writes the title on the Engine, and the list and the chat head sh
  await expect(row).toBeVisible({timeout:20000});
  await row.hover();
  await row.getByRole('button',{name:'More: Draft the webinar invite'}).click();
- await page.getByRole('menuitem',{name:'Rename the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Rename'}).click();
  const field=page.getByRole('dialog',{name:'Rename the conversation'}).getByLabel('Name');
  await expect(field).toHaveValue('Draft the webinar invite');
  await field.fill('Webinar invite');
@@ -138,7 +138,7 @@ test('renaming writes the title on the Engine, and the list and the chat head sh
  const again=page.locator('#sb-recent .thread-row').filter({hasText:'Webinar invite'});
  await again.hover();
  await again.getByRole('button',{name:'More: Webinar invite'}).click();
- await page.getByRole('menuitem',{name:'Rename the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Rename'}).click();
  const second=page.getByRole('dialog',{name:'Rename the conversation'}).getByLabel('Name');
  await second.fill('Spring ads');
  await second.press('Enter');

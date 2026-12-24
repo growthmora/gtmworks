@@ -68,13 +68,9 @@
 }
 .gw .menu__hint { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
 .gw .menu__code { direction: ltr; }
-/* An Agent's row is one line (#1603): the name has the room and is cut with an ellipsis only once the @handle has given
-   way down to its few first letters; the handle, at most 40% of the row and at the row's end, is cut too. The full name
-   stays in the row's accessible name and title. */
-.gw .menu__item--agent > .menu__t, .gw .menu__item--agent > .menu__hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The name never shrinks: it keeps its width up to what the face (20px), the two 10px gaps and the handle's 4em leave. */
-.gw .menu__item--agent > .menu__t { flex: none; max-width: calc(100% - 40px - 4em); }
-.gw .menu__item--agent > .menu__hint { flex: 0 1 auto; min-width: 4em; max-width: 40%; margin-inline-start: auto; text-align: end; }
+/* An Agent's row is one line (#1603): a name longer than the row ends with an ellipsis, and stays whole in the row's
+   accessible name and title. */
+.gw .menu__item--agent > .menu__t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gw .composer__input {
   flex: 1 1 0; min-width: 0; display: block; max-height: 200px; resize: none; border: 0; outline: 0; background: transparent; box-shadow: none;
   padding: 11px 0; margin: 0; font: inherit; field-sizing: content; min-height: 44px; font-size: var(--gw-fs-msg); line-height: 22px; color: var(--gw-text-1);
@@ -123,14 +119,14 @@
    Conversation. The preview's classes are `apv`, beside the Library dialog's own `pv`. */
 .gw .att-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 0; }
 .gw .att {
-  position: relative; display: flex; align-items: center; width: 196px; min-width: 0; height: 52px; flex: none;
+  position: relative; display: flex; align-items: center; width: fit-content; min-width: 160px; max-width: min(300px, 100%); height: 52px; flex: none;
   border-radius: var(--gw-r-md); background: transparent; box-shadow: var(--gw-block-ring);
   animation: gw-rise var(--gw-dur) var(--gw-ease-out);
 }
 .gw .att--ref { background: var(--gw-bg-tertiary); box-shadow: var(--gw-ring-hairline); }
 .gw .att.is-open { background: var(--gw-bg-active); box-shadow: var(--gw-ring-control); }
 .gw .att__open {
-  flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%; padding-block: 6px; padding-inline: 6px 2px;
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%; padding-block: 6px; padding-inline: 6px 2px;
   border-radius: var(--gw-r-md); text-align: start; transition: transform var(--gw-dur-fast) var(--gw-ease-out), background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
 @media (hover: hover) { .gw .att:not(.is-open) .att__open:hover { background: var(--gw-bg-hover); } }
@@ -141,7 +137,7 @@
 .gw .att__mark .gw-icon { width: 18px; height: 18px; }
 .gw .att--ref .att__mark { background: var(--gw-bg-active); }
 .gw .att__thumb .pic { display: block; width: 40px; height: 40px; object-fit: cover; }
-.gw .att__txt { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
+.gw .att__txt { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
 .gw .att__n { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); }
 .gw .att__m { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .att__m > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -251,7 +247,7 @@
 @media (max-width: 767px) {
   .gw .att-row { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: 2px; }
   .gw .att-row::-webkit-scrollbar { display: none; }
-  .gw .att { width: 188px; height: 56px; }
+  .gw .att { max-width: 260px; height: 56px; }
   .gw .att__x { width: 32px; height: 32px; margin-inline-end: 4px; }
   .gw .att__x::before { content: ""; position: absolute; inset: -6px; }
   .gw .apv__body { max-height: 220px; padding: 12px; }

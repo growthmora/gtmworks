@@ -36,7 +36,7 @@ test('the Agent Activity Conversations lists a chat with its gauge and changes i
  expect(screen.container.querySelector('[role="status"]')?.contains(row!)).toBe(false);
  expect(row!.querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/conversations/cv-1');
  expect(row!.textContent).toContain('Plan the launch');
- await expect.element(screen.getByText('1% of its memory of the chat used · 1.2k of 200k tokens in context')).toBeVisible();
+ await expect.element(screen.getByText('1.2k of 200k tokens · 1%')).toBeVisible();
  expect(row!.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('1');
  const toggle = screen.getByRole('button', { name: 'This chat’s options' });
  await expect.element(toggle).toHaveAttribute('aria-expanded', 'false');

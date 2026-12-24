@@ -82,7 +82,7 @@ test('typing "skills" offers an Agent\'s Tools and skills and opens its Tools ta
   await expect(page.getByRole('option',{name:/Tools and skills of Lead/})).toBeVisible();
  }
  const found=page.getByRole('option',{name:/Tools and skills of Lead/});
- await expect(found).toContainText('Settings · Agents');
+ await expect(found).toContainText('Agents');
  await found.click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/agents/${lead}/tools#set-h-tools$`));
  const tools=page.getByRole('main').locator('#set-h-tools');

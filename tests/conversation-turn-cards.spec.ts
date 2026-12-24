@@ -173,7 +173,7 @@ test('where the Engine compacted messages it can no longer show, one plain line 
  await expect(thread.filter({hasText:'The next answer.'})).toHaveCount(1,{timeout:20000});
  const line=page.locator('li[data-kind=compacted]');
  await expect(line).toHaveCount(1);
- await expect(line).toHaveText('A message here was compacted to save room. It can no longer be shown.');
+ await expect(line).toHaveText('A message here was compacted and can no longer be shown.');
  await expect(thread.first()).toHaveAttribute('data-kind','compacted');
  await expect(page.locator('.msg[data-author=person] .bubble')).toHaveText(['And the next question?']);
  await expect(page.locator('.msg[data-author=agent] .bubble')).toHaveText(['The first answer still here.','The next answer.']);

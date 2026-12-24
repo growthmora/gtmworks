@@ -101,7 +101,7 @@ test('Stop ends the open Turn, and the stopped turn keeps its steps, its words a
  await expect(writing).toHaveText(/^One two/,{timeout:20000});
  await page.getByRole('button',{name:'Stop Ads'}).click();
  const stoppedLine=page.locator('[data-outcome=stopped]');
- await expect(stoppedLine).toContainText('Stopped. Ads stopped mid-reply',{timeout:20000});
+ await expect(stoppedLine).toContainText('Ads was stopped mid-reply',{timeout:20000});
  // As any reply that did not finish (#879), it offers to send the message again.
  await expect(stoppedLine.getByRole('button',{name:'Try again'})).toBeVisible();
  await expect.poll(async()=>runningOn(conversation,'Write the long plan')).toBe(false);
@@ -113,7 +113,7 @@ test('Stop ends the open Turn, and the stopped turn keeps its steps, its words a
   await expect(turn.locator('.sender')).toContainText('Ads');
   await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 2 tools/);
   await expect(turn.locator('.bubble--agent')).toHaveText(/^One two/);
-  await expect(turn.locator('[data-outcome=stopped]')).toContainText('Stopped. Ads stopped mid-reply');
+  await expect(turn.locator('[data-outcome=stopped]')).toContainText('Ads was stopped mid-reply');
  };
  await turnHolds(stopped);
  await stopped.locator('.steps__toggle').click();
@@ -161,11 +161,11 @@ test('a turn stopped while its question waits keeps the question, closed, and sa
  await expect(page.getByRole('group',{name:'Which city?'})).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'Stop Ads'}).click();
  const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
- await expect(stopped.locator('[data-outcome=stopped]')).toContainText('Stopped. Ads stopped before replying',{timeout:20000});
+ await expect(stopped.locator('[data-outcome=stopped]')).toContainText('Ads was stopped before replying',{timeout:20000});
  await page.reload();
- await expect(stopped.locator('[data-outcome=stopped]')).toContainText('Stopped. Ads stopped before replying',{timeout:20000});
+ await expect(stopped.locator('[data-outcome=stopped]')).toContainText('Ads was stopped before replying',{timeout:20000});
  const asked=stopped.getByRole('group',{name:'Which city?'});
- await expect(asked).toContainText('This question can no longer be answered');
+ await expect(asked).toContainText('Can no longer be answered');
  await expect(asked.getByRole('button')).toHaveCount(0);
  await expect(page.getByRole('group',{name:'Which city?'}),'drawn once, in its stopped turn (#1328)').toHaveCount(1);
  await expect(stopped.locator('.bubble--agent')).toHaveCount(0);
@@ -328,7 +328,7 @@ test('a request left unanswered until the Engine stops waiting shows as not allo
  const asked=page.getByRole('group',{name:'Which city?'});
  await expect(asked.getByRole('button',{name:/Giza/})).toBeVisible({timeout:20000});
  expect(await expire(conversation),'the Engine was waiting on the question').toBe(true);
- await expect(asked).toContainText('This question can no longer be answered',{timeout:20000});
+ await expect(asked).toContainText('Can no longer be answered',{timeout:20000});
 });
 
 test('a card answered in one tab closes in the person\'s other tab',async({page,context})=>{

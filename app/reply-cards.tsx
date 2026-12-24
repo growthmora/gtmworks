@@ -173,9 +173,11 @@ function EmbedCard({card,c}:{card:Extract<Card,{kind:'embed'}>,c:Text}) {
  const video=card.type==='video';
  if(!video&&!agreed) return <LinkRow url={card.url} host={card.host} onLoad={()=>{ asked.current=true; agree(); }} c={c}/>;
  const host=<b><bdi>{card.host}</bdi></b>;
- const title=video?(agreed?c('embedVideoTitle'):c('embedVideoFrom',card.host)):c('embedLinkTitle');
+ const title=c(video?'embedVideoTitle':'embedLinkTitle');
+ // The site is said once on the card, under Load or beside the title once it loaded; whoever hears it hears the site first.
+ const label=video&&!agreed?c('embedVideoFrom',card.host):title;
  const open=<a ref={opens} className="tcard__link" href={card.url} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer"><ShellIcon name="external"/><span>{c('embedOpenLink')}</span></a>;
- return <Frame icon={video?'video':'link'} title={<bdi>{title}</bdi>} meta={agreed?<bdi>{c('embedLoadedFrom',card.host)}</bdi>:null} end={open} label={title} kind={`embed-${card.type}`}>
+ return <Frame icon={video?'video':'link'} title={<bdi>{title}</bdi>} meta={agreed?<bdi>{c('embedLoadedFrom',card.host)}</bdi>:null} end={open} label={label} kind={`embed-${card.type}`}>
   {!agreed?<div className="gate gate--video">
    <span className="gate__ic"><ShellIcon name="lock"/></span>
    <div className="gate__acts"><button type="button" className="tcard__btn" onClick={agree}><ShellIcon name="play"/><span>{c('embedLoadVideo')}</span></button></div>

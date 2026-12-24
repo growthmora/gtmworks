@@ -46,7 +46,7 @@ const dayOf = (at: number) => new Intl.DateTimeFormat(locale, { weekday: 'long',
 const note = (outcome: string) => document.querySelector(`.note[data-outcome="${outcome}"]`);
 
 test.each([
- ['en', 'ran out of its allowance', 'Retry when it resets'],
+ ['en', 'provider allowance ran out', 'Retry when it resets'],
 ] as const)('in the %s interface, a page opened after a limit three days away names the day, and Retry arms the retry and shows when it is sent', async (language, out, arm) => {
  const reset = Date.now() + 78 * hours;
  const posts = server([{ retry: { run: 't-armed', in: 78 * hours } }]);
@@ -83,7 +83,7 @@ test('a usage limit read from the session is drawn under the person\'s message, 
   return new Promise<Response>(() => {});
  });
  await render(page({}));
- await expect.poll(() => note('rate-limit')?.textContent).toContain('ran out of its allowance');
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('provider allowance ran out');
  const limit = note('rate-limit')!;
  expect(limit.textContent).toContain(dayOf(reset));
  expect(limit.getAttribute('role'), 'a line of the thread, not an alert').toBeNull();
@@ -92,7 +92,7 @@ test('a usage limit read from the session is drawn under the person\'s message, 
  expect(kinds.slice(0, 3)).toEqual(['person', 'limit', 'notice']);
  expect(document.querySelector('.turns > li[data-author="person"]')?.nextElementSibling?.getAttribute('data-kind')).toBe('limit');
  expect(document.body.textContent).not.toContain('Stopped.');
- expect(note('cut')?.textContent).toContain('Cut off');
+ expect(note('cut')?.textContent).toContain('was cut off');
 });
 
 // #3028 review: the limit is the Turn's line, not a message that answered: the person's message is still the one with no
@@ -106,15 +106,15 @@ test('a usage limit read from the session keeps Try again under the person\'s me
   return new Promise<Response>(() => {});
  });
  await render(page({}));
- await expect.poll(() => note('rate-limit')?.textContent).toContain('hit the rate limit');
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('provider’s rate limit');
  await expect.poll(() => note('no-reply')?.querySelector('button')?.textContent).toBe('Try again');
 });
 
 // #2924: a Cancel of the retry that fails says the retry was not cancelled and why, never a send's words about a message
 // still in the box, in both languages.
 test.each([
- ['en', 'conversationEngineNotReached', 'The retry was not cancelled: the agent engine could not be reached. Try again.'],
- ['en', 'conversationFailed', 'The retry was not cancelled: the request did not go through. Try again.'],
+ ['en', 'conversationEngineNotReached', 'The retry was not cancelled: the agent engine didn’t answer. Try again.'],
+ ['en', 'conversationFailed', 'The retry was not cancelled. Try again.'],
 ] as const)('in the %s interface, a Cancel of the retry refused with %s says the retry was not cancelled', async (language, error, said) => {
  const posts: Record<string, unknown>[] = [];
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
@@ -233,7 +233,7 @@ test('an idle tab offers Retry for a limit another tab\'s Turn reached, and take
  await vi.advanceTimersByTimeAsync(5000);
  expect(note('rate-limit'), 'no limit is held yet').toBeNull();
  await vi.advanceTimersByTimeAsync(5000);
- await expect.poll(() => note('rate-limit')?.textContent).toContain('ran out of its allowance');
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('provider allowance ran out');
  expect(note('rate-limit')?.textContent).toContain(dayOf(reset));
  expect(note('rate-limit')?.textContent).toContain('Retry when it resets');
  await vi.advanceTimersByTimeAsync(5000);

@@ -384,7 +384,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  const row=page.locator('#sb-recent .thread-row').filter({has:page.locator(`a[href="${address(conversation)}"]`)});
  await expect(row).toBeVisible({timeout:20000});
  const menu=async(name:RegExp|string)=>{ await row.hover(); await row.getByRole('button',{name:/^More: /}).click(); await page.getByRole('menuitem',{name}).click(); };
- await menu('Rename the conversation');
+ await menu('Rename');
  const field=page.getByRole('dialog',{name:'Rename the conversation'}).getByLabel('Name');
  await field.fill('Webinar invite');
  await field.press('Enter');

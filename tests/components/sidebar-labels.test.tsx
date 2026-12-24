@@ -104,7 +104,7 @@ test('a person makes, marks, groups, filters, renames and deletes their own colo
  await userEvent.click(again.getByRole('button', { name: 'Delete Clients' }));
  await userEvent.click(again.getByRole('button', { name: 'Delete label' }));
  await expect.poll(() => state.labels.length).toBe(0);
- await expect.element(again.getByText('No labels yet. Make one to group and filter your Conversations.')).toBeVisible();
+ await expect.element(again.getByText('No labels yet.')).toBeVisible();
  await userEvent.click(again.getByRole('button', { name: 'Done' }));
  await expect.poll(() => screen.container.querySelectorAll('.thread-label-mark').length).toBe(0);
 });

@@ -373,7 +373,7 @@ test('a message sent while a Turn runs is drawn on the other page as waiting aft
 // the list. Opened, it shows its arguments as its live read sent them and says its answer comes when it is back; once it
 // ends, the same opened Step fills in its output, with no press again.
 test.each([
- ['en', 'Running', 'Running now. Its answer shows here when it comes back.', ['Command'], ['Command', 'Output'], 'Done'],
+ ['en', 'Running', 'No answer yet', ['Command'], ['Command', 'Output'], 'Done'],
 ] as const)('in the %s interface, a running Step opens to its arguments and fills in its output when it ends', async (language, running, note, before, after, done) => {
  const fetched = vi.fn(async (url: string) => String(url).includes('/api/settings-parts') ? Response.json({ data: { state: 'none', pages: [] } }) : undefined);
  vi.stubGlobal('fetch', fetched);
