@@ -315,6 +315,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .m-top-end .circle-btn { width: 44px; height: 44px; background: none; box-shadow: none; }
   .gw .m-top-end .top-bell { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
   .gw .m-top-end .top-bell .bell-btn { width: 44px; height: 44px; }
+  .gw .m-top-end .top-bell .bell-count { top: 2px; inset-inline-end: 2px; }
   /* A finger's target: a page's own action in its head (Skills' Add a skill), and the panel's New chat in the drawer. */
   .gw .frame-head .topbar__actions :is(a, button) { min-height: 44px; }
   /* Its main button is drawn smaller than that place, so it does not fill the bar from edge to edge. */
