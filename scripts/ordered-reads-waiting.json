@@ -28,22 +28,5 @@
  "addons/plan-board/public/page/reports.js",
  "addons/plan-board/public/page/rule-log.js",
  "addons/plan-board/public/page/sharing.js",
- "addons/plan-board/public/page/workspace.js",
- "app/agent-details-parts.tsx",
- "app/c/[slug]/[[...section]]/library.tsx",
- "app/composer-mic.tsx",
- "app/conversation-branch.tsx",
- "app/conversation/card-lines.tsx",
- "app/conversation/chat-options.tsx",
- "app/conversation/composer.tsx",
- "app/conversation/engine-page.ts",
- "app/conversation/engine-run.ts",
- "app/conversation/plugin-box.tsx",
- "app/conversation/request-box.tsx",
- "app/conversation/shelf.tsx",
- "app/conversation/skill-box.tsx",
- "app/conversation/turn.tsx",
- "app/conversation/turns.tsx",
- "app/reply-cards.tsx",
- "app/turn-cards.tsx"
+ "addons/plan-board/public/page/workspace.js"
 ]

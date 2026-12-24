@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -74,7 +75,7 @@ function useShelf(company:string,conversation:string,busy:boolean) {
  const busyRef=useRef(busy); const rewake=useRef<()=>void>(()=>{});
  useEffect(()=>{ if(busyRef.current===busy) return; busyRef.current=busy; rewake.current(); },[busy]);
  useEffect(()=>{
-  const stop=new AbortController();
+  const stop=new AbortController(); const reads=readOrder();
   // A change told while a read is on its way is kept, so the next wait does not wait for it.
   let wake=()=>{}; let changed=false;
   const off=onShelfChange(conversation,()=>{ changed=true; wake(); });
@@ -94,9 +95,12 @@ function useShelf(company:string,conversation:string,busy:boolean) {
     changed=false;
     try {
      const query=new URLSearchParams({company,conversation});
-     const answer=await fetch(`/api/conversation-shelf?${query}`,{signal:stop.signal,cache:'no-store'});
-     const body=await answer.json() as {shelf?:Shelf|null,seen?:number,error?:string};
-     if(!answer.ok) throw new Error(body.error);
+     const taken=await reads.take(async signal=>{
+      const answer=await fetch(`/api/conversation-shelf?${query}`,{signal,cache:'no-store'});
+      return answer.ok?await answer.json() as {shelf?:Shelf|null,seen?:number}:null;
+     },stop.signal);
+     const body=taken?.answer;
+     if(!body) throw new Error('unread');
      if(typeof body.seen==='number') seenByConversation.set(conversation,body.seen);
      const shown=body.shelf??null; setShelf(shown);
      const running=!!shown?.processes.some(each=>each.state==='running');

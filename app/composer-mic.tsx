@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { noChange } from '@/lib/hydrated';
 import { ShellIcon } from '@/components/shell-icon';
@@ -81,7 +82,7 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
  // The recording's own longest: what its own read answered, else the last one known for its Agent. Only the newest read
  // writes what is known, so an older answer that arrives late never shortens a newer recording.
  const recordingLimit=useRef(LIMIT_S);
- const asked=useRef(0);
+ const [reads]=useState(readOrder);
  const mac=useSyncExternalStore(noChange,isMac,()=>false);
  const live=useRef<Session|null>(null);
  const clockTimer=useRef<ReturnType<typeof setInterval>|null>(null);
@@ -170,17 +171,15 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
  function askLanguage(id:number) {
   const place=targetNow.current; if(!place) return;
   const key=placeKeyOf(place);
-  const turn=++asked.current;
   // Read again for each recording, so a limit or language changed on the Agent since holds from the next one.
   const query=new URLSearchParams({company:place.company,agent:place.agent});
-  void fetch(`/api/dictation?${query}`,{cache:'no-store'}).then(response=>response.ok?response.json():null)
-   .then(body=>{
-    if(typeof body?.limit==='number'&&Number.isFinite(body.limit)&&body.limit>0) {
-     if(turn===asked.current) limits.current.set(key,body.limit);
+  reads.ask(()=>fetch(`/api/dictation?${query}`,{cache:'no-store'}).then(response=>response.ok?response.json():null),body=>{
+    if(typeof body.limit==='number'&&Number.isFinite(body.limit)&&body.limit>0) {
+     limits.current.set(key,body.limit);
      if(id===sessionNo.current&&live.current) recordingLimit.current=body.limit;
     }
-    if(mounted.current&&typeof body?.language==='string'&&body.language) setSpoken({key,language:body.language});
-   }).catch(()=>{});
+    if(mounted.current&&typeof body.language==='string'&&body.language) setSpoken({key,language:body.language});
+   });
  }
  async function start(mode:Mode) {
   if(live.current||!targetNow.current||unavailable) return;

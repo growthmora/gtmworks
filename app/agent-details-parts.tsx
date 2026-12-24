@@ -31,10 +31,10 @@ export function usePart<T>(url:string,parse:(body:unknown)=>T|null,shared?:()=>P
  const [out,setOut]=useState(false);
  useEffect(()=>{
   const reads=readOrder(); let leave=()=>{}; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
-  const asked=async(signal:AbortSignal)=>{ const response=await settingsReads(()=>readRoute(url,{signal}),signal);
+  const fetched=async(signal:AbortSignal)=>{ const response=await settingsReads(()=>readRoute(url,{signal}),signal);
    if(response.ok) return await response.json() as unknown;
    await response.arrayBuffer().catch(()=>{}); return null; };
-  const ask=()=>{ setOut(true); leave=reads.ask(async signal=>{ const body=await (shared?shared():asked(signal)); return body===null?null:parse(body); },
+  const ask=()=>{ setOut(true); leave=reads.ask(async signal=>{ const body=await (shared?shared():fetched(signal)); return body===null?null:parse(body); },
    value=>{ setOut(false); setRead({state:'found',value}); },{failed:()=>{ setOut(false); failed(); }}); };
   const failed=()=>{ setRead(was=>was.state==='found'?was:{state:'failed'}); timer=setTimeout(ask,againAfter[Math.min(tries++,againAfter.length-1)]); };
   ask();

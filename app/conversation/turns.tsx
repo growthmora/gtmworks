@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
@@ -88,16 +89,12 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  // a detail, so it is the first row of the newest reply's steps fold (#2476), never a line under the thread.
  // A reader who writes nothing here (a Company Viewer) may not read Company knowledge (Settings' rule), so it is not
  // asked for: the server's refusal would only be an error in the browser's console (#3701, the layout walk).
- const [knowledgePages,setKnowledgePages]=useState<string[]>([]);
+ const [knowledgePages,setKnowledgePages]=useState<string[]>([]); const [knowledgeReads]=useState(readOrder);
  useEffect(()=>{
   if(!writer) return;
-  let gone=false;
-  readRoute(partUrl(company,'knowledgePages'))
-   .then(response=>response.ok?response.json() as Promise<{data?:{pages?:unknown}}>:null)
-   .then(body=>{ if(!gone&&Array.isArray(body?.data?.pages)) setKnowledgePages(body.data.pages.filter((page): page is string=>typeof page==='string')); })
-   .catch(()=>{});
-  return ()=>{ gone=true; };
- },[company,writer]);
+  return knowledgeReads.ask(()=>readRoute(partUrl(company,'knowledgePages')).then(response=>response.ok?response.json() as Promise<{data?:{pages?:unknown}}>:null),
+   body=>{ if(Array.isArray(body.data?.pages)) setKnowledgePages(body.data.pages.filter((page): page is string=>typeof page==='string')); });
+ },[company,writer,knowledgeReads]);
  const knowledgeLine=knowledgePages.length?new Intl.ListFormat(locale,{type:'conjunction'}).format(knowledgeParts.flatMap(([part,title])=>knowledgePages.includes(part)?[t(title)]:[])):'';
  // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
  const subagents=useMemo(()=>messages.flatMap(message=>message.subagents??[]),[messages]);

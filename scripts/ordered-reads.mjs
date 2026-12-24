@@ -34,6 +34,12 @@ export const apart = {
   'app/agent-usage.tsx: readRoutinesOf(': 'handed to `usePart` (app/agent-details-parts.tsx), which asks it through its own order',
   'app/agent-made-page.tsx#readFont': 'a font that never changes, put into a page an Agent made',
   'app/c/[slug]/team/[agent]/team-live.ts: fetch(`/api/team-chat-live?': 'one stream held open, one at a time, whose lines come in their own order; what its Turn left is read by the chat in its order',
+  'app/conversation/engine-page.ts: read(': 'handed to the Conversation\'s store with the number the store gave the read (conversation-store.ts, ADR 0063)',
+  'app/conversation/engine-run.ts: fetch(`/api/conversation-live?': 'the live stream, held open one at a time, whose lines the store files by their send\'s key (ADR 0063, point 4)',
+  'app/turn-cards.tsx: fetch(`/api/conversation-live?': 'the sub-agents\' live stream, held open one at a time, whose lines come in their own order',
+  'app/conversation/composer.tsx#slashSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
+  'app/conversation/composer.tsx#referenceSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
+  'app/conversation/turn.tsx#stepLoader': 'one finished Step\'s detail, which never changes, kept by the Step it is of',
   'lib/plan-board-open.ts#workAddress': 'where a press goes, asked once for each press, which `wanted` lets go of when the person went elsewhere',
   'lib/session-reaches-server.mjs#sessionReachesServer': 'asks only whether the sign-in just made reached the server',
 };
