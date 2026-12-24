@@ -55,6 +55,5 @@
   "bulkLeftBusy": "Not given, as an Agent is working on them: {0}. Tick “Stop running work first”.",
   "bulkLeftEngine": "The Engine refused: {0}.",
   "bulkLeftMissing": "Not on your board any more: {0}.",
-  "bulkLeftUnnamed": "Changed, but not noted under your name: {0}.",
-  "bulkTooMany": "Choose at most {0} tasks at a time."
+  "bulkLeftUnnamed": "Changed, but not noted under your name: {0}."
 }

@@ -251,12 +251,18 @@ class Store:
         self.rows = rows
     def list_sessions_rich(self, **how):
         asked.append(how)
-        return self.rows[:how['limit']]
+        return sorted(self.rows, key=lambda row: -(row.get('last_active' if how['order_by_last_active'] else 'started_at') or 0))[:how['limit']]
 day = 86400
 rows = [{'id': 'a', 'preview': 'private words', 'started_at': 100 * day, 'input_tokens': 5, 'source': 'cron'}, {'id': 'b', 'started_at': 80 * day}, {'id': 'c', 'started_at': None}]
 out = {'read': outcomes.sessions(Store(rows), 7, now=101 * day)}
 out['how'] = {name: asked[0][name] for name in ('include_archived', 'exclude_sources', 'include_subagents')}
-out['many'] = outcomes.sessions(Store([{'started_at': 1.0}] * (outcomes.MOST_SESSIONS + 5)), 7, now=101 * day)['whole']
+outcomes.MOST_SESSIONS = 2
+# A year of work before the period, one of it still talked in every day, and what the period itself holds.
+year = [{'started_at': 1.0 + n, 'last_active': 101 * day} for n in range(9)]
+def many(held):
+    read = outcomes.sessions(Store(year + [{'started_at': 100 * day + n, 'last_active': 100 * day} for n in range(held)]), 7, now=101 * day)
+    return [len(read['sessions']), read['whole']]
+out['many'] = [many(2), many(3)]
 print(json.dumps(out))
 `;
  const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
@@ -266,5 +272,6 @@ print(json.dumps(out))
  assert.deepEqual(out.read.sessions,[{source:'cron',created_source:null,title:null,model:null,input_tokens:5,output_tokens:null,cache_read_tokens:null,cache_write_tokens:null,cost_status:null,started_at:8640000}],
   'the one started in the period, with no word of what was said in it');
  assert.deepEqual(out.how,{include_archived:true,exclude_sources:['subagent'],include_subagents:false},'archived ones counted, a sub-agent\'s left out, as the list Usage read before');
- assert.equal(out.many,false);
+ assert.deepEqual(out.many[0],[2,true],'a year of sessions before the period takes nothing from it');
+ assert.equal(out.many[1][1],false,'a period longer than one answer is not told as whole');
 });

@@ -25,6 +25,7 @@ promise: An App still being checked stays under Connected and Waiting for you co
 promise: A preset's missing Activity line is written from the App page it became by its Write the line button, which sends the Agent and the App and no key, says the line is written, and says a refusal under it; a late answer leaves outcomes a later step dismissed dismissed (#3111).
 promise: One lost ask about a sign-in ends nothing on the page: it goes on being followed until it is connected.
 promise: An App whose client the Company makes at the vendor says which address to name there as its redirect URL.
+promise: An App that did not answer is said to have lost its sign-in only when that may be why: one with no sign-in, or whose server was down, says that it didn't answer.
 runtime: 15 s
 also guarded by: settings-apps.spec.ts
 decision: new

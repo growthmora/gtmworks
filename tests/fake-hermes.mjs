@@ -1164,6 +1164,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   // What the plugin was asked of many profiles at once (#4510), in order.
   rosterReads:/** @type {{what:string,profiles:string[]}[]} */([]),rosterGone:false,
+  // A plugin from before the read of many Tasks (#4510).
+  cardsGone:false,
   // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
   botChatReads:/** @type {string[]} */([]),botChatGone:false,
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
@@ -4533,6 +4535,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const state=settings.kanban.on(url.searchParams.get('board')||'default');
    if(!state) return send(response,404,{detail:`board ${url.searchParams.get('board')} does not exist`});
+   // Many Tasks of a board read whole in one answer (#4510, gtmworks-plugin/cards.py), one the board does not hold left out.
+   if(url.pathname==='/api/plugins/gtmworks/cards'&&request.method==='GET') {
+    if(settings.cardsGone) return send(response,404,{detail:'Not Found'});
+    const asked=url.searchParams.getAll('task');
+    if(!asked.length||asked.length>200) return send(response,422,{detail:[{msg:'task'}]});
+    return send(response,200,{cards:Object.fromEntries(asked.flatMap(id=>{ const whole=state.detail(id); if(!whole) return [];
+     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
+      runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
+   }
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,state.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A Card made (create_task: an empty title is a 400) and its Agent changed (update_task's assign_task: "" clears it,

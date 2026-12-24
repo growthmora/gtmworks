@@ -162,5 +162,7 @@
   "boardWaitsQuietTwo": "2 tasks wait on you",
   "boardWaitsQuietFew": "{0} tasks wait on you",
   "boardWaitsQuietMany": "{0} tasks wait on you",
-  "boardExportUnseen": "It holds tasks you can’t see, so only an Administrator can export it."
+  "boardExportUnseen": "It holds tasks you can’t see, so only an Administrator can export it.",
+  "boardNamesMore": " and {0} more",
+  "boardNoAnswer": "No answer came for {0}. Check the board, then try again."
 }
