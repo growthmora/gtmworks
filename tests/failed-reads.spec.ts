@@ -11,10 +11,11 @@ const failing = (table: string) => ({
  off: () => asAdmin(`drop policy if exists test_failed_read on public.${table};`),
 });
 
+const given = 'e0300000-0000-0000-0000-000000000001';
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => { freshSeed(testInfo); });
 test.afterEach(async () => {
- for (const table of ['companies', 'members']) await failing(table).off();
+ for (const table of ['companies', 'members', 'member_agent_access', 'member_notes']) await failing(table).off();
 });
 
 // #776: the sidebar's poll answers only for the reader it was drawn for. After another tab signed in as someone else, the
@@ -65,6 +66,37 @@ test('an Owner whose membership cannot be read is not shown the page without the
  await page.getByRole('button', { name: 'Try again' }).click();
  await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
  await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
+});
+
+test('Members whose Agents cannot be read are never listed as seeing none', async ({ page, clientErrors }) => {
+ clientErrors.expect({ source: 'error-page' }); // the page the broken read sends to the error page
+ await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ // A second Agent the Viewer was given, so there is a row whose read can fail.
+ await asAdmin(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${given}','10000000-0000-0000-0000-000000000001','${given}','Given',false,'given-30');
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','${given}');`);
+ const access = failing('member_agent_access'); await access.on();
+ await page.goto('/c/rs-learning/settings?section=members');
+ await expect(page.getByRole('heading', { name: 'Could not load this page' })).toBeVisible();
+ await access.off();
+ await page.getByRole('button', { name: 'Try again' }).click();
+ await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
+ await expect(page.getByRole('switch', { name: 'مشاهد · Given' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('a note for the Agents that could not be read is not drawn as an empty box, whose save would replace it', async ({ page }) => {
+ await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=account');
+ const box = page.getByRole('textbox', { name: 'Your note for the agents' });
+ await box.fill('Answer in short points.');
+ await page.getByRole('button', { name: 'Save note' }).click();
+ await expect(page.getByText('Note saved.')).toBeVisible();
+ const notes = failing('member_notes'); await notes.on();
+ await page.reload();
+ const unread = page.getByRole('alert').filter({ hasText: 'Your note could not be read.' });
+ await expect(unread).toBeVisible();
+ await expect(box).toHaveCount(0);
+ await notes.off();
+ await unread.getByRole('button', { name: 'Try again' }).click();
+ await expect(box).toHaveValue('Answer in short points.');
 });
 
 test('a person who is not a Member of a Company still gets not found, with nothing that tells them it exists', async ({ page }) => {

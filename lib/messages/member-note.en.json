@@ -6,5 +6,6 @@
   "memberNoteSaved": "Note saved.",
   "memberNoteTooLong": "Longer than {0} characters.",
   "memberNoteSecret": "This looks like a password, key or token. Take it out.",
+  "memberNoteUnread": "Your note could not be read.",
   "memberNoteFailed": "Couldn’t save the note. Try again."
 }
