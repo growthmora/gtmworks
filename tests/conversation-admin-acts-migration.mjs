@@ -15,7 +15,7 @@ const k1='d3903000-0000-4000-8000-000000000001',k2='d3903000-0000-4000-8000-0000
 const lead=`(select id from public.hermes_agents where company_id='${company}' and is_default order by id limit 1)`;
 const sql=`begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(40);
 ${migration}
 ${cutover}
 -- The replay makes this function again beside the one that took its place with the message's uid (#4482): the calls below
@@ -90,6 +90,18 @@ select throws_ok($$select public.set_conversation_model('${company}','${adminCha
 select set_config('request.jwt.claim.sub','${viewer}',true);
 select throws_ok($$select public.queue_conversation_turn('${adminChat}','${company}',${lead},'d3903000-0000-4000-8000-000000000006'::uuid,'Viewer queues')$$,'42501','conversationNotAllowed','a Viewer cannot queue in another person''s Conversation');
 select throws_ok($$select public.set_conversation_model('${company}','${adminChat}','{"provider":"anthropic","model":"claude-haiku-4-5"}'::jsonb)$$,'42501','conversationNotAllowed','nor set its session model');
+
+-- An Administrator's Always allow holds the Agent while the Engine is told, and lets it go after, in another's Conversation too.
+select set_config('request.jwt.claim.sub','${owner}',true);
+create temp table held as select public.begin_permission_delivery('${company}','${memberChat}') as until;
+select isnt((select until from held),null,'an Administrator holds the Agent for an Always allow in another person''s Conversation');
+select public.end_permission_delivery('${company}','${memberChat}',(select until from held));
+create temp table again as select public.begin_permission_delivery('${company}','${memberChat}') as until;
+select isnt((select until from again),null,'once it ended, the next one need not wait the minute out');
+select set_config('request.jwt.claim.sub','${contributor}',true);
+select public.end_permission_delivery('${company}','${memberChat}',(select until from again));
+select set_config('request.jwt.claim.sub','${owner}',true);
+select is(public.begin_permission_delivery('${company}','${memberChat}'),null,'and nobody else ends a hold that is not theirs');
 
 -- The owner's own marks stay the owner's alone.
 select set_config('request.jwt.claim.sub','${owner}',true);

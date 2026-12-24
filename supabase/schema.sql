@@ -5418,7 +5418,7 @@ CREATE FUNCTION public.end_permission_delivery(c uuid, conversation uuid, held t
     SET search_path TO ''
     AS $$
  delete from public.agent_permission_revokes h using public.conversations v
-  where v.id=conversation and v.company_id=c and v.person_id=auth.uid()
+  where v.id=conversation and v.company_id=c
    and h.agent_id=v.agent_id and h.company_id=c and h.held_by=auth.uid() and h.held_until=held;
 $$;
 
