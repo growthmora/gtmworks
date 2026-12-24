@@ -28,6 +28,13 @@ test('a Card for an Agent called by its name, in any script or case, goes to tha
  assert.deepEqual(asks([card(writer),card(main),{title:'No one'},card(''),card(7),null]),[null,null,null,null,null,null]);
 });
 
+test('a Card for the profile of an Agent that shows no name yet goes to it, and the names there are leave it out (#4947)',()=>{
+ const unnamed='ag-'+'f'.repeat(32), who=[...team,[unnamed,'']];
+ assert.deepEqual(asks([card(unnamed),card('@'+unnamed.toUpperCase())],who),[null,{action:'modify',args:{assignee:unnamed}}]);
+ const [refused]=asks([card('Designer')],who);
+ assert.equal(refused.action,'block'); assert.ok(refused.message.includes('as its assignee: Data Analyst; Lead; data analyst; كاتب المحتوى.'),refused.message);
+});
+
 test('a name no Agent has, the Engine\'s own and the shared space\'s included, makes no Card and answers the names there are; one two have asks which',()=>{
  for(const answer of asks([card('Designer'),card('default'),card('@hermes'),card(space)])) {
   assert.equal(answer.action,'block'); assert.match(answer.message,/The Card was not made: no Agent here is called/); assert.match(answer.message,/Data Analyst; Lead; data analyst; كاتب المحتوى/); assert.doesNotMatch(answer.message.split('its assignee: ')[1]??answer.message.split('as its assignee')[1],/ag-|co-|cs-|Shared/);
