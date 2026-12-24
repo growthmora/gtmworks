@@ -473,7 +473,7 @@ test('with no socket to hold, the Conversation still opens on its last messages'
  await expect(page.locator('.msg[data-author=person]')).toHaveText(/Hello/);
  // A message has no socket to go on: it is not sent and stays in the box.
  await send(page,'REPLY later');
- await expect(page.getByText('The agent engine could not be reached.')).toBeVisible({timeout:20000});
+ await expect(page.getByText(/^Not sent: the agent engine didn’t answer/)).toBeVisible({timeout:20000});
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('REPLY later');
 });
 

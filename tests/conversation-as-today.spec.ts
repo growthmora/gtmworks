@@ -52,7 +52,7 @@ test('on a new Company the main Agent opens the first Conversation with its own 
  const conversation=conversationOf(page);
  const opening=page.locator('.msg[data-author=agent]');
  await expect(opening).toHaveCount(1,{timeout:20000});
- await expect(opening).toContainText('I’m Lead, and I manage RS Learning’s team of agents.');
+ await expect(opening).toContainText('I’m Lead. I run RS Learning’s team of agents, and do the small jobs myself.');
  await expect(opening).toContainText('What does RS Learning sell?');
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
  // No message is kept in gtmworks: the row marks the Conversation, and it has no session before the Owner answers.

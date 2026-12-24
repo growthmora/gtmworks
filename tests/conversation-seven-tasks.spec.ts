@@ -182,7 +182,7 @@ test('3. Queue and steering: while the Agent works it is steered another way, a 
  await expect(stop(page)).toBeVisible({timeout:20000});
  // Steer: the words go into the running Turn and wait for its Step.
  await box(page).fill('Make it shorter, one line per post.\nREPLY Shorter copy.');
- await page.getByRole('button',{name:/^Steer Lead: /}).click();
+ await page.getByRole('button',{name:/^Steer Lead now/}).click();
  await expect(page.locator('.steer-in')).toHaveAttribute('data-steer','waiting',{timeout:20000});
  await expect(box(page)).toHaveValue('');
  // Queue: a message sent while it works waits above the box.

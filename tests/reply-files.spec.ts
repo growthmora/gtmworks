@@ -49,7 +49,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   const chip=reply.locator('.msg-files a.file-chip',{hasText:'market-vs-platform-report.pdf'});
   await expect(chip).toBeVisible();
   await expect(reply.locator('.reply-media img.reply-media__image')).toBeVisible();
-  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^auth\.json couldn’t be attached\./);
+  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^auth\.json wasn’t attached: it is outside the folders/);
   // No path reaches the page.
   await expect(page.locator('.turns')).not.toContainText('MEDIA:');
   await expect(page.locator('.turns')).not.toContainText('/work/');

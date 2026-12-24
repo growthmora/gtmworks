@@ -828,7 +828,7 @@ test('the files an Agent names in a team chat are a chip, and an image that open
   await expect(reply.locator('.bubble')).not.toContainText(/page\.(png|pdf|html)/);
   await expect(reply.locator('a.file-chip bdi')).toHaveText(['page.html','page.pdf']);
   await expect(reply.locator('[data-outcome=file-missed]')).toHaveCount(1);
-  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^private\.png couldn’t be attached\./);
+  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^private\.png wasn’t attached: it is outside the folders/);
   expect(await on.locator('main .turns').innerHTML()).not.toMatch(/\/work\/|\/opt\/data|co-1000/);
   for(const [name,body] of [['page.html',html],['page.pdf',pdf]] as const) {
    const href=(await reply.locator('a.file-chip',{hasText:name}).getAttribute('href'))!;

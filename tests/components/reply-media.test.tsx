@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ReplyFiles } from '@/app/reply-files';
 import type { MessageFile } from '@/lib/conversations';
@@ -121,6 +122,8 @@ test('a file that is gone, too large or outside the Agent\'s folders says which 
 });
 
 test('an image, a video or a sound the route will not give (too large, gone) is the chip with its name and why, not a dead player', async () => {
+ // As wide as the reply is drawn: a chip asks for its file only once it is on the screen.
+ await page.viewport(800, 800);
  answering({ 'nothing-serves-this': () => new Response(null, { status: 413 }) });
  const screen = await drawn([
   { id: 0, name: 'big.mp4', media: 'video', key: 'f9-0' },
