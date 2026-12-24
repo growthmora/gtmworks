@@ -359,6 +359,35 @@ test('through the gate, a board\'s archived items are searched, restored and del
  } finally { await Promise.all([admin.context.close(),viewer.context.close()]); }
 });
 
+// A board of a year has more archived cards than one read gives: the panel says so and reads on, and Select all is of those shown.
+test('the archive goes past its first thousand cards, each once, and an act on more than that reaches them all',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Long archive'})).body.id as string;
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Published'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Post 0'})).body.id as string;
+  // All archived in one press, so all at one time: the cursor tells them apart by their id.
+  await query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,created_by) select company_id,board_id,list_id,'Post '||n,position+n*1024,created_by from plan_board.cards,generate_series(1,1002) n where id='${card}'`);
+  await call(admin.request,'POST',`lists/${list}/archive-cards`,{which:'all'});
+  const first=(await call(admin.request,'GET',`boards/${board}/archived`)).body;
+  const rest=(await call(admin.request,'GET',`boards/${board}/archived?after=${encodeURIComponent(first.next)}`)).body;
+  expect([first.cards.length,rest.cards.length,rest.next]).toEqual([1000,3,undefined]);
+  expect(new Set([...first.cards,...rest.cards].map((one:{id:string})=>one.id)).size).toBe(1003);
+  await admin.page.goto(`${frame}/b/${board}`);
+  const inner=admin.page.frameLocator('iframe');
+  await openPanel(inner,en,'archived');
+  await expect(inner.locator('.archive-items li')).toHaveCount(1000);
+  await expect(inner.getByText(en.selectAllShown)).toBeVisible();
+  await inner.getByRole('button',{name:fill(en.archivedMore,1000)}).click();
+  await expect(inner.locator('.archive-items li')).toHaveCount(1003);
+  await inner.locator('#archive-all').check();
+  await expect(inner.getByText(fill(en.chosenCount,1003))).toBeVisible();
+  await inner.locator('#restore-chosen').click();
+  await expect(inner.getByText(fill(en.restoredCount,1003))).toBeVisible({timeout:30_000});
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where board_id='${board}' and archived_at is not null`))).toEqual([{n:0}]);
+ } finally { await admin.context.close(); }
+});
+
 test('the archive shows, chooses and confirms only the current search\'s results (#1690)',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  try {

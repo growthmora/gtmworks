@@ -81,5 +81,5 @@ export function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepS
  return <li className={`note note--icon${rise}`} data-kind="sign-in"><ShellIcon name={state==='connected'?'check':'plug'} className="note__icon"/>
   <span>{cb(state==='connected'?'chatAppSignedIn':'chatAppSignIn',name,signIn.agent.name)}</span>
   {state!=='connected'&&<button type="button" className="link-btn note__link" aria-disabled={state==='connecting'} onClick={()=>void signInNow()}>{state==='connecting'?t('connectConnecting'):c('chatAppSignInDo')}</button>}
-  {error&&<span className="note__error" role="alert">{t(error)}</span>}</li>;
+  {error&&<span className="note__error" role="alert">{t(error,name)}</span>}</li>;
 }
