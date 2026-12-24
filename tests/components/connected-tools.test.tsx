@@ -419,12 +419,13 @@ test('a connected app reads Checking… until its own test answers, and the rest
 
 // #4843: a test whose own request fails is no answer to wait for: the row says Couldn’t check, and the next read of the
 // list asks the test again.
-for (const [how, failed] of [['is answered 500', async () => new Response('{}', { status: 500 })], ['gets no answer', async () => { throw new TypeError('Failed to fetch'); }]] as const) test(`an App whose test's request ${how} reads Couldn’t check, and the next read of the list asks it again`, async () => {
- const company = `co-failed-${how.length}`; let failing = true; let asked = 0;
- const listed: AgentToolItem[] = [{ ...tools[0], state: 'checking' }, tools[1]];
+for (const [how, company, failed] of [['is answered 500', 'co-500', async () => new Response('{}', { status: 500 })], ['gets no answer', 'co-silent', async () => { throw new TypeError('Failed to fetch'); }]] as const) test(`an App whose test's request ${how} reads Couldn’t check, and the next read of the list asks it again`, async () => {
+ let failing = true; const asked: string[] = [];
+ const listed: AgentToolItem[] = [{ ...tools[0], state: 'checking' }, tools[1], { ...tools[2], state: 'checking' }];
  const fetch = vi.spyOn(window, 'fetch').mockImplementation(async input => {
   const url = new URL(String(input), 'http://gtm.test');
-  if (url.searchParams.has('test')) { asked++; return failing ? failed() : Response.json({ state: 'connected' }); }
+  const app = url.searchParams.get('test');
+  if (app) { asked.push(app); return app === 'canva' && failing ? failed() : Response.json({ state: 'connected' }); }
   if (url.searchParams.has('agent')) return Response.json({ tools: listed });
   // The Company's list names an App this Agent's list lacks, so the Agent's list is read again (#2697).
   return Response.json({ apps: [{ key: 'own-docs', name: 'own-docs', mark: 'OD', state: 'connected',
@@ -432,13 +433,13 @@ for (const [how, failed] of [['is answered 500', async () => new Response('{}', 
  });
  try {
   const screen = await drawn({ tools: undefined, company });
-  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Couldn’t check', 'Turned off for it']);
+  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Couldn’t check', 'Turned off for it', 'Connected']);
   expect(screen.container.textContent).not.toContain('Checking…');
-  expect(asked, 'the failed test is not asked in a loop').toBe(1);
+  expect(asked, 'the failed test is not asked in a loop').toEqual(['canva', 'klaviyo']);
   failing = false;
   await readApps({ company, person: '' }, { tests: false });
-  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Connected', 'Turned off for it']);
-  expect(asked, 'the next read asks it once more').toBe(2);
+  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Connected', 'Turned off for it', 'Connected']);
+  expect(asked, 'the next read asks it once more, and no App that answered').toEqual(['canva', 'klaviyo', 'canva']);
  } finally { fetch.mockRestore(); }
 });
 
