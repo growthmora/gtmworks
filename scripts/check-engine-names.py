@@ -3,7 +3,8 @@
     docker exec -i -u hermes <engine container> sh -c 'cd /opt/hermes && exec .venv/bin/python -' < scripts/check-engine-names.py
 
 The install job runs it in an Engine that is up (scripts/ci-install-check.sh). It reads every import of the mounted plugin,
-those inside functions too, and imports each from Hermes itself, with Hermes's own strict finder in front: a name Hermes
+those inside functions too, and each name it takes from a module it imported (`from bots.desktop import runtime`, then
+`runtime.published_env`), and asks each of Hermes itself, with Hermes's own strict finder in front: a name Hermes
 moved and still serves under its old one for a while (hermes_agent/compat/moves.py) fails here with its new one, so a pin
 bump never leaves the plugin on a name the next release drops. It ends with status 1 when a name is not there.
 """
@@ -25,12 +26,31 @@ sys.meta_path.insert(0, Finder(MOVES, strict=True))
 def names():
     """(module, name or None, where) for each absolute import; a relative one is the plugin's own."""
     for path in sorted(root.rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        tree, taken = ast.parse(path.read_text(encoding="utf-8")), {}
+        for node in ast.walk(tree):
             where = f"{path.relative_to(root)}:{getattr(node, 'lineno', 0)}"
             if isinstance(node, ast.Import):
-                yield from ((alias.name, None, where) for alias in node.names)
+                for alias in node.names:
+                    yield alias.name, None, where
+                    if alias.asname or "." not in alias.name:
+                        taken[alias.asname or alias.name] = alias.name
             elif isinstance(node, ast.ImportFrom) and not node.level:
-                yield from ((node.module, alias.name, where) for alias in node.names)
+                for alias in node.names:
+                    yield node.module, alias.name, where
+                    taken[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+        # What is read of a module taken so; what is read of a class or a value is not told apart from its own instances'.
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load) and isinstance(node.value, ast.Name) and node.value.id in taken:
+                if is_module(taken[node.value.id]):
+                    yield taken[node.value.id], node.attr, f"{path.relative_to(root)}:{node.lineno}"
+
+
+def is_module(name):
+    try:
+        importlib.import_module(name)
+    except Exception:  # no module, or one whose own import the check names already
+        return False
+    return True
 
 
 def missing(module, name):

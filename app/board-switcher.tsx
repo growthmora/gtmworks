@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -30,13 +31,15 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
  const box=useRef<HTMLDialogElement>(null); const opener=useRef<HTMLButtonElement>(null); const first=useRef<HTMLInputElement>(null);
  const titleId=useId(); const current=boards?.find(board=>board.slug===choice)??null;
 
+ // Read as the page draws, on each choice and after each change, so two are often out at once: a list asked before a board
+ // was made does not hold it, and drawn last it would send the person back to the default board (#4455).
+ const [reads]=useState(readOrder);
  async function readList() {
-  const answer=await fetch(`/api/board/boards?company=${encodeURIComponent(company)}&board=${encodeURIComponent(choice)}`,{cache:'no-store'})
+  const taken=await reads.take(signal=>fetch(`/api/board/boards?company=${encodeURIComponent(company)}&board=${encodeURIComponent(choice)}`,{cache:'no-store',signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it (as app/board-read.ts does).
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {boards?:Board[]}|null; return response.ok?body:null; },()=>null);
-  if(!answer||!Array.isArray(answer.boards)) { setFailed(true); return null; }
-  setFailed(false); setBoards(answer.boards);
-  return answer.boards;
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {boards?:Board[]}|null; return response.ok&&Array.isArray(body?.boards)?body.boards:null; }));
+  if(taken) setFailed(!taken.answer);
+  if(taken?.answer) setBoards(taken.answer);
  }
  // The list is read as the page draws, so the tool row names the chosen board before the dialog is ever opened, and the
  // fallback below can put a board deleted elsewhere back to the default board on the load itself. It is read again when
@@ -58,7 +61,9 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
  const choose=(slug:string)=>{ if(slug!==choice) onSwitch?.(); chooseBoard(company,slug); };
  useLayoutEffect(()=>{ if(open&&mode!=='list') first.current?.focus(); },[open,mode]);
  const close=()=>{ setOpen(false); setMode('list'); setSaid(''); setName(''); setSlug(''); setTarget(null); setFile(null); setTouchedSlug(false); opener.current?.focus(); };
- const again=async()=>{ const found=await readList(); onChanged?.(); return found; };
+ const again=async()=>{ reads.fence(); await readList(); onChanged?.(); };
+ // A list that could not be read again still keeps the board just made, so the fallback above does not put the old board back.
+ const keep=(made:Board)=>setBoards(now=>now?.some(board=>board.slug===made.slug)?now:[...(now??[]),made]);
  const reset=()=>{ setMode('list'); setSaid(''); setTarget(null); setFile(null); };
  async function call(method:'POST'|'PATCH'|'DELETE',path:string,body:object) {
   setBusy(true); setSaid('');
@@ -73,9 +78,7 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
   event.preventDefault();
   const made=await call('POST','',{slug,name});
   if(!made?.board) return;
-  const listed=await again();
-  // A list read that failed still keeps the board just made, so the fallback below does not put the old board back.
-  if(!listed) setBoards(now=>[...(now??[]).filter(board=>board.slug!==made.board!.slug),made.board!]);
+  await again(); keep(made.board);
   reset(); choose(made.board.slug);
   toast(t('boardMade',made.board.name),{icon:'board'});
  }
@@ -117,8 +120,7 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
   const result=await answer?.json().catch(()=>null) as {board?:Board,error?:string}|null;
   setBusy(false);
   if(!answer?.ok||!result?.board) { setSaid(t(result?.error==='boardFileTooLarge'?'boardFileTooLarge':'boardActFailed')); return; }
-  const listed=await again();
-  if(!listed) setBoards(now=>[...(now??[]).filter(board=>board.slug!==result.board!.slug),result.board!]);
+  await again(); keep(result.board);
   reset(); choose(result.board.slug);
   toast(t('boardImported',result.board.name),{icon:'send'});
  }

@@ -4317,7 +4317,7 @@ echo "sizes: one short render at the default limits took $render_seconds s and p
 # launcher.sh, read out of the Engine's image, runs in the first Company's sandbox, and the sandbox's Chromium opens a
 # page through the Company's exit. A Company has one awake Screen, shared by its Agents (vault decision 0068), and the
 # default memory must hold it beside the render.
-launcher=$(docker exec "$engine_id" base64 -w0 /opt/hermes/tools/bot_desktop/launcher.sh) || fail "the pinned Engine's Screen launcher"
+launcher=$(docker exec "$engine_id" base64 -w0 /opt/hermes/bots/desktop/launcher.sh) || fail "the pinned Engine's Screen launcher"
 docker exec -i -e SCREEN_LAUNCHER="$launcher" "$first_sandbox" node --input-type=module - < sandbox/check/screen.mjs | tee screen-defaults.log \
   || fail 'one Screen wakes with a page open in a sandbox at the default limits'
 screen_peak=$(sed -n 's/^screen=.*"peakMiB":\([0-9]*\).*/\1/p' screen-defaults.log)
