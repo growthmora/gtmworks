@@ -938,10 +938,10 @@ test('Odoo, Google Analytics and Meta Page open the command card filled in, and 
   const cases = [
     { key: 'odoo', name: 'Odoo', guide: `https://github.com/${repository}/blob/main/docs/odoo.md`,
       command: 'env',
-      args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/home/pn/.local/bin/uvx', 'mcp-server-odoo==0.9.0'],
+      args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/usr/local/bin/uvx', 'mcp-server-odoo==0.9.0'],
       keys: [{ name: 'ODOO_API_KEY', file: false }], values: ['odoo-api-key'] },
     { key: 'google-analytics', name: 'Google Analytics', guide: `https://github.com/${repository}/blob/main/docs/google-analytics.md`,
-      command: '/home/pn/.local/bin/uvx', args: ['analytics-mcp==1.1.0'],
+      command: '/usr/local/bin/uvx', args: ['analytics-mcp==1.1.0'],
       keys: [{ name: 'GOOGLE_APPLICATION_CREDENTIALS', file: true }], values: ['{"type":"service_account"}'] },
     { key: 'meta-page', name: 'Meta Page', guide: `https://github.com/${repository}/blob/main/docs/meta-page.md`,
       command: 'env',
@@ -963,7 +963,7 @@ test('Odoo, Google Analytics and Meta Page open the command card filled in, and 
     await expect.element(screen.getByRole('combobox', { name: 'How it connects' })).toHaveValue('command');
     await expect.element(screen.getByRole('textbox', { name: /^Command/ })).toHaveValue(one.command);
     await expect.element(screen.getByRole('textbox', { name: /Arguments/ })).toHaveValue(one.args.join('\n'));
-    await expect.element(screen.getByRole('link', { name: `First set up ${one.name} in the work sandbox` })).toHaveAttribute('href', one.guide);
+    await expect.element(screen.getByRole('link', { name: `Where to get the key for ${one.name}` })).toHaveAttribute('href', one.guide);
     for (const [at, key] of one.keys.entries()) {
       await expect.element(screen.getByRole('textbox', { name: `Key name ${at + 1}` })).toHaveValue(key.name);
       await expect.element(screen.getByRole('textbox', { name: `Value ${at + 1}` })).toHaveValue('');
