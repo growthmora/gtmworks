@@ -50,6 +50,7 @@
 .gw :is(.details, .ag-panel) .agent-convo { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 8px; }
 .gw :is(.details, .ag-panel) .agent-convo + .agent-convo { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.details, .ag-panel) .agent-convo__t { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .gw :is(.details, .ag-panel) .agent-convo__link { position: relative; } .gw :is(.details, .ag-panel) .agent-convo__link::before { content: ""; position: absolute; inset: -14px 0; } }
 .gw :is(.details, .ag-panel) .agent-convo__link { color: inherit; text-decoration: none; border-radius: var(--gw-r-xs); }
 @media (hover: hover) { .gw :is(.details, .ag-panel) .agent-convo__link:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .gw :is(.details, .ag-panel) .agent-convo__link:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
