@@ -1,10 +1,12 @@
 'use client';
 import { PersonFace } from './person-face';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { leave } from '@/lib/motion';
+import { readOrder } from '@/lib/read-order';
+import { useReads } from './settled';
 import { columnText, type CardSymbol } from '@/lib/board-columns.mjs';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { CardDescription } from './card-description';
@@ -73,17 +75,16 @@ function useCard(company:string,id:string,board:string):Read&{reread:()=>void} {
  useCardChanges(company,board,id,()=>again.current());
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false;
-  const controller=new AbortController();
+  const reads=readOrder(); let leave=()=>{};
   const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
   function ask() {
    if(stopped) return;
    if(asking) { stale=true; return; }
    asking=true; stale=false; const askedAt=nextMoment();
-   void fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}&${boardQuery(company,board)}`,{cache:'no-store',signal:controller.signal})
-    .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard,columns?:BoardColumn[],manual?:Record<string,string[]>}|null}),()=>({status:0,body:null}))
-    .then(({status,body})=>{
+   leave=reads.ask(signal=>fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+    .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard,columns?:BoardColumn[],manual?:Record<string,string[]>}|null}),()=>({status:0,body:null})),
+    ({status,body})=>{
      asking=false;
-     if(stopped) return;
      if(status===200&&body?.card) { const keptCard={card:body.card,at:askedAt,...Array.isArray(body.columns)?{columns:body.columns}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual}:{}}; kept.set(key,keptCard); tries=0; setRead({key,...keptCard,state:'read'}); if(stale) ask(); else next(slowRead); return; }
      if(status===404) { kept.delete(key); setRead({key,card:null,at:askedAt,state:'missing'}); return; }
      setRead({key,...keptRead(key),state:'failed'});
@@ -94,7 +95,7 @@ function useCard(company:string,id:string,board:string):Read&{reread:()=>void} {
   again.current=ask;
   ask();
   window.addEventListener('focus',ask); document.addEventListener('visibilitychange',back);
-  return ()=>{ again.current=()=>{}; stopped=true; clearTimeout(timer); controller.abort(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
+  return ()=>{ again.current=()=>{}; stopped=true; clearTimeout(timer); leave(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
  },[company,board,id,key]);
  const reread=()=>again.current();
  return read.key===key?{...read,reread}:{...keptRead(key),state:'reading',reread};
@@ -120,20 +121,13 @@ type WorkerLog={exists:boolean,content:string,size:number,truncated:boolean};
 // never spawned has none; a log whose read failed keeps the read it had and says so.
 function CardLog({company,board=boardChoice(company),card,c}:{company:string;board?:string;card:string;c:(key:string,...values:unknown[])=>string}) {
  const [log,setLog]=useState<WorkerLog|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
- useEffect(()=>{
-  let live=true;
-  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
-   .then(found=>{ if(!live) return; if(found) { setLog(found); setState('read'); } else setState('failed'); });
-  return ()=>{ live=false; };
- },[company,board,card]);
- const refresh=()=>{
-  setState('reading');
-  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
-   .then(found=>{ if(found) { setLog(found); setState('read'); } else setState('failed'); });
- };
- return <div className="cw-log-wrap">
+ const [reads,busy]=useReads(true);
+ const read=useCallback(()=>reads.ask(signal=>fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+  .then(async response=>response.ok?await response.json() as WorkerLog:null),found=>{ setLog(found); setState('read'); },{failed:()=>setState('failed')}),[reads,company,board,card]);
+ // Another Task's log, and Refresh, are a new question: an answer to the one before it is not drawn.
+ useEffect(()=>{ const leave=read(); return ()=>{ leave(); reads.fence(); }; },[read,reads]);
+ const refresh=()=>{ setState('reading'); read(); };
+ return <div className="cw-log-wrap" aria-busy={busy}>
   <div className="cw-log__head">
    <button type="button" className="btn btn--secondary btn--sm" disabled={state==='reading'} onClick={refresh}>{c('cwLogRefresh')}</button>
   </div>
@@ -161,18 +155,16 @@ function AssigneeMenu({company,board=boardChoice(company),card,agent,readAt,c,on
  const {t}=useI18n(); const menuId=useId();
  const [open,setOpen]=useState(false); const [choices,setChoices]=useState<Choices|null>(null);
  const [chosen,setChosen]=useState<Chosen&{value:string}|null>(null); const [said,setSaid]=useState('');
- const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
+ const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null); const [reads]=useState(readOrder);
  const current=agent?`agent:${agent.id}`:'';
  // A choice shows at once, until the Card's own read says the same, or is one asked after the choice was saved (#4210).
  if(chosen&&(chosen.value===current||letGo(chosen,card,readAt))) setChosen(null);
  const value=chosen?.card===card?chosen.value:current;
  useEffect(()=>{
   if(!open||choices) return;
-  let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company,board)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
-  return ()=>{ live=false; };
- },[open,choices,company,board]);
+  return reads.ask(signal=>fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as Choices:null),setChoices);
+ },[open,choices,company,board,reads]);
  useEffect(()=>{
   if(!open) return;
   (menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')??menu.current?.querySelector<HTMLElement>('[role="menuitemradio"]'))?.focus();

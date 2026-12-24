@@ -184,29 +184,23 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
  const [order]=useState(readOrder);
  // How many are drawn or asked for, and of which search: another search begins again at fifty.
  const reach=useRef({list:'',count:firstArchived});
- async function read(count:number) {
+ function read(count:number) {
   setState('reading');
-  return await fetch(`/api/board/archive?company=${encodeURIComponent(company)}&count=${count}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as Page:null,()=>null);
+  return order.ask(signal=>fetch(`/api/board/archive?company=${encodeURIComponent(company)}&count=${count}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as Page:null),
+   found=>{ reach.current.count=count; setPage({...found,query}); said.current(found.total); setState('read'); },{failed:()=>setState('failed')});
  }
  useEffect(()=>{
-  let live=true;
   // A read again fences every read asked before it: a "Show more" still out would answer onto the list before, and the
   // list waits for the read again (its `reading`), so no "Show more" is asked from that list either (#2984).
   order.fence();
   const list=`${company}|${board}|${query}`; if(reach.current.list!==list) reach.current={list,count:firstArchived};
-  const timer=setTimeout(()=>{ const asked=order.next(); void read(reach.current.count).then(found=>{
-   if(!live||order.older(asked)) return;
-   if(found&&order.draw(asked)) { setPage({...found,query}); said.current(found.total); setState('read'); } else setState('failed'); }); },query?250:0);
-  return ()=>{ live=false; clearTimeout(timer); };
+  let leave=()=>{};
+  const timer=setTimeout(()=>{ leave=read(reach.current.count); },query?250:0);
+  return ()=>{ leave(); clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` is this render's; the list reads again on these
  },[company,board,query,version]);
- const more=async()=>{
-  if(!page?.next) return;
-  const asked=order.next(); const found=await read(page.next);
-  if(order.older(asked)) return;
-  if(found&&order.draw(asked)) { reach.current.count=page.next; setPage({...found,query}); setState('read'); } else setState('failed');
- };
+ const more=()=>{ if(page?.next) read(page.next); };
  const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short'});
  const face=(card:Archived):ReactNode=>card.agent?<span aria-hidden="true"><AgentFace agent={card.agent.id} size={24}/></span>
   :<span className="arch-none" aria-hidden="true"/>;
@@ -222,6 +216,6 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
   :state==='failed'?<p className="col-empty arch-empty" role="alert"><b>{t('boardArchivedFailed')}</b></p>
   :page?<div className="col-empty arch-empty"><b>{t(page.query?'boardArchivedNoMatch':'boardArchivedEmpty')}</b></div>:<p role="status" className="board-status">{t('boardReading')}</p>}
   {cards.length>0&&state==='failed'&&<p className="board-status" role="alert">{t('boardArchivedFailed')}</p>}
-  {page?.next!=null&&<button type="button" className="btn btn--secondary btn--sm arch-more" aria-busy={state==='reading'||undefined} disabled={state==='reading'} onClick={()=>void more()}>{t('boardArchivedMore')}</button>}
+  {page?.next!=null&&<button type="button" className="btn btn--secondary btn--sm arch-more" aria-busy={state==='reading'||undefined} disabled={state==='reading'} onClick={more}>{t('boardArchivedMore')}</button>}
  </div>;
 }
