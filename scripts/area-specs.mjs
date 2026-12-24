@@ -167,6 +167,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/removals.py',
   'lib/engine/gtmworks-plugin/reserved.py',
   'lib/engine/gtmworks-plugin/reports.py',
+  'lib/engine/gtmworks-plugin/results.py',
   'lib/engine/gtmworks-plugin/routine_looks.py',
   'lib/engine/gtmworks-plugin/routine_week.py',
   'lib/engine/gtmworks-plugin/routines.py',

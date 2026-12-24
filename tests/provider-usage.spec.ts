@@ -16,7 +16,8 @@ const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
 const [omar,manager]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002'];
 const lead=randomUUID();
-const soon=new Date(Date.now()+3*3600e3).toISOString();
+// Five hours: no hour of Cairo's (UTC+2 or +3) for now or for the reset is an hour of UTC's for either.
+const soon=new Date(Date.now()+5*3600e3).toISOString();
 const b64=(value:object)=>Buffer.from(JSON.stringify(value)).toString('base64url');
 const codexProfileClaim='https://'+['api','openai','com'].join('.')+'/profile';
 const jwt=(email:string)=>`${b64({alg:'none'})}.${b64({[codexProfileClaim]:{email},sub:email})}.sig`;
@@ -88,6 +89,46 @@ test('an Administrator reads how much of each subscription is spent and when it 
 test('a Manager reads the same usage, and no account label reaches their page either',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  await meters(page,'A Manager');
+});
+
+// #4660: the server draws the kept reads into the page in UTC, so each time stays hidden until the reader's zone is known.
+// A text that differed between the server and the browser raised React error #418, which every test fails on
+// (tests/offline-browser.ts).
+test('a reader outside UTC never sees a time in UTC, from the first paint, and the page raises no error',async({browser})=>{
+ const context=await browser.newContext({timezoneId:'Africa/Cairo'});
+ const page=await context.newPage();
+ // Each clock time a person can see on Providers, from the first paint on.
+ await page.addInitScript(()=>{
+  const seen=new Set<string>(); (window as unknown as {clocksSeen:Set<string>}).clocksSeen=seen;
+  const look=()=>{
+   for(const part of document.querySelectorAll('#md-status, #md-providers')) {
+    const texts=document.createTreeWalker(part,NodeFilter.SHOW_TEXT);
+    while(texts.nextNode()) {
+     const clock=/\d{1,2}:\d{2}\s[AP]M/.exec(texts.currentNode.textContent??'')?.[0];
+     if(clock&&getComputedStyle(texts.currentNode.parentElement!).visibility==='visible') seen.add(clock.replace(/\s/,' '));
+    }
+   }
+   requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+ });
+ const clock=(zone:string,at:string|number)=>new Intl.DateTimeFormat('en',{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(at)).replace(/\s/,' ');
+ const hourOf=(text:string)=>text.replace(/:\d{2}/,'');
+ const began=Date.now();
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await meters(page,'An Administrator',true);
+ // Drawn again: the server now holds the last good reads, and draws the times into the page.
+ const drawn=await page.reload();
+ expect(await drawn!.text(),'the server draws the usage into the page').toContain('Last read ');
+ await meters(page,'An Administrator',true);
+ const session=page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('meter',{name:/^Session 93% spent, resets at /});
+ await expect(session).toHaveAccessibleName(new RegExp(`${clock('Africa/Cairo',soon).replace(' ','\\s')}$`));
+ await expect(page.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toBeVisible();
+ const seen=await page.evaluate(()=>[...(window as unknown as {clocksSeen:Set<string>}).clocksSeen]);
+ expect(seen).toContain(clock('Africa/Cairo',soon));
+ const utc=[began,Date.now(),soon].map(at=>hourOf(clock('UTC',at)));
+ expect(seen.filter(text=>utc.includes(hourOf(text))),'no time is seen in UTC').toEqual([]);
+ await context.close();
 });
 
 // #4159: Refresh reads the Engine again and shows the newer usage with no reload; it only reads, so a Manager can press it too.
