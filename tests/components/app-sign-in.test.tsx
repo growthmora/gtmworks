@@ -3,7 +3,7 @@ import { signInToApp } from '@/app/app-sign-in';
 
 // The Owner's sign-in to an app for one Agent (#203, #204; review of #330): every request to /api/company-apps has its
 // own deadline, its answer's body included, so a stalled one settles the caller well inside the fifteen minutes; a
-// failed sign-in is cancelled and its window closed; a "waiting" answer is followed by the next poll.
+// failed sign-in is cancelled and its window closed; a "waiting" answer, and a lost one, is followed by the next poll.
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const vendor = () => { const opened = { close: vi.fn(), location: { href: '' }, opener: {} as unknown }; vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window); return opened; };
 const stalled = () => new Promise<Response>(() => {});
@@ -25,8 +25,8 @@ test('a connect that never answers settles as failed, cancels the sign-in and cl
  expect(opened.close).toHaveBeenCalled();
 });
 
-test('a poll whose answer\'s body never arrives settles as failed and cancels the sign-in; a waiting answer is polled again first', async () => {
- vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+test('polls whose answers never arrive are asked again for two minutes, then settle as failed and cancel the sign-in', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
  const opened = vendor();
  let polls = 0;
  const fetch = vi.fn((_url: string, init: RequestInit) => {
@@ -38,11 +38,33 @@ test('a poll whose answer\'s body never arrives settles as failed and cancels th
  });
  vi.stubGlobal('fetch', fetch);
  const outcome = signInToApp(given);
- await vi.advanceTimersByTimeAsync(60_000);
+ await vi.advanceTimersByTimeAsync(100_000);
+ expect(opened.close, 'the person is still at the vendor').not.toHaveBeenCalled();
+ await vi.advanceTimersByTimeAsync(100_000);
  await expect(outcome).resolves.toEqual({ error: 'connectFailed' });
  expect(opened.location.href).toBe('https://vendor.example/sign-in');
- expect(actions(fetch.mock.calls)).toEqual(['connect', 'poll', 'poll', 'cancel']);
+ expect(actions(fetch.mock.calls)).toEqual(['connect', ...Array(polls).fill('poll'), 'cancel']);
  expect(opened.close).toHaveBeenCalled();
+});
+
+// One lost ask cancelled the sign-in and closed the vendor's window under the person: a moment with no network, or the pages
+// switching to a new release.
+test('a lost poll ends nothing: the sign-in is asked after again and connects; an answer that refuses it still ends it', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+ const opened = vendor();
+ const answers: (() => Promise<Response>)[] = [() => answer({ url: 'https://vendor.example/sign-in' }), () => Promise.reject(new TypeError('Failed to fetch')),
+  () => Promise.resolve({ ok: false, status: 503, json: async () => ({ error: 'appsFailed' }) } as unknown as Response), () => answer({ status: 'waiting' }), () => answer({ status: 'connected' })];
+ const fetch = vi.fn((_url: string, _init: RequestInit) => answers.shift()!());
+ vi.stubGlobal('fetch', fetch);
+ const outcome = signInToApp(given);
+ await vi.advanceTimersByTimeAsync(10_000);
+ await expect(outcome).resolves.toEqual({ state: 'connected' });
+ expect(actions(fetch.mock.calls)).toEqual(['connect', 'poll', 'poll', 'poll', 'poll']);
+ expect(opened.close).not.toHaveBeenCalled();
+ answers.push(() => answer({ url: 'https://vendor.example/sign-in' }), () => Promise.resolve({ ok: false, status: 403, json: async () => ({ error: 'appsNotAllowed' }) } as unknown as Response), () => answer({ status: 'cancelled' }));
+ const refused = signInToApp(given);
+ await vi.advanceTimersByTimeAsync(3_000);
+ await expect(refused).resolves.toEqual({ error: 'connectFailed' });
 });
 
 test('a sign-in that connects after waiting settles as connected, with nothing cancelled', async () => {

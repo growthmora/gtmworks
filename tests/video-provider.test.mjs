@@ -56,6 +56,10 @@ test('an Administrator reads and applies the Company\'s video backend to every A
   fake.settings.profiles.set(writer,profile({},{FAL_KEY:'fal-test-key'}));
   assert.deepEqual(await readCompanyVideo(session(),{company}),{state:'found',options:['FAL','OpenRouter'],
    agents:[{id:'a0',name:'Lead',value:null},{id:'a1',name:'Writer',value:null}]});
+  // Nothing picked is an answer; a profile that gives none is said apart from it.
+  const held=fake.settings.profiles.get(writer); fake.settings.profiles.delete(writer);
+  assert.deepEqual((await readCompanyVideo(session(),{company})).agents,[{id:'a0',name:'Lead',value:null},{id:'a1',name:'Writer',value:null,unread:true}]);
+  fake.settings.profiles.set(writer,held);
   const db=session();
   assert.deepEqual(await applyCompanySetting(db,{company,setting:'videoProvider',value:'FAL'}),{state:'applied',value:'FAL',agents:[
    {agent:'a0',name:'Lead',outcome:'written'},{agent:'a1',name:'Writer',outcome:'written'}]});

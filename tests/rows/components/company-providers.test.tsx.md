@@ -11,6 +11,7 @@ promise: The list follows the Owner's order with the rest after it in the Engine
 promise: Sign in again on a named ChatGPT account asks with its id and, when the approval lists an account the list did not show, says that login was added and the named one still needs a sign-in, never Signed in (#3205).
 promise: Cancel on Remove's question takes its dialog off the page before the test ends, and no dialog is removed by hand between tests, so a late close never throws into the next test (#3172).
 promise: A removed key that Agents still hold is named with who holds it, and is removed again from its own line, by an Administrator only.
+promise: A lost check of a ChatGPT sign-in keeps its code and link on the page, and the next that gets through finishes it.
 runtime: 0.6 s
 also guarded by: company-profiles.test.mjs (the states the server reads)
 also guarded by; company-sign-in.spec.ts and agent-models.spec.ts (the section on the app)

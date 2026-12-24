@@ -15,7 +15,7 @@
   "noChatsYetViewer": "No chats here. Your account is view-only.",
   "writeTo": "Write to {0}…",
   "shellConnectApps": "Connect apps",
-  "noEngine": "The Agents’ Engine isn’t running. Ask the install owner to start it.",
+  "noEngine": "The Agents’ Engine isn’t running. The install owner can start it from the server.",
   "wholeCompany": "Whole company",
   "shellProfileLabel": "{0}, your profile",
   "shellMore": "More",

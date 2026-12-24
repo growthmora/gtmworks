@@ -1,4 +1,5 @@
 'use client';
+import { askedAgain, lostAsk } from './sign-in-followed';
 import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
@@ -437,11 +438,11 @@ function NameFact({company,owner,entry}:{company:string,owner:boolean,entry:Entr
 
 // `known`: the provider's accounts the list showed when a Sign in again of a named account started (#3205).
 type Started={session:string,code:string,link:string,interval:number,known:string[]|null};
-async function ask(body:object):Promise<{ok:boolean,body:Record<string,unknown>}> {
+async function ask(body:object):Promise<{ok:boolean,lost:boolean,body:Record<string,unknown>}> {
  try {
   const response=await fetch('/api/company-sign-in',{method:'POST',headers:{'Content-Type':'application/json',...(Reflect.get(body,'intent')==='poll'?{[pollHeader]:'1'}:{})},body:JSON.stringify(body)});
-  return {ok:response.ok,body:await response.json() as Record<string,unknown>};
- } catch { return {ok:false,body:{error:'signInFailed'}}; }
+  return {ok:response.ok,lost:lostAsk(response.status),body:await response.json() as Record<string,unknown>};
+ } catch { return {ok:false,lost:lostAsk(),body:{error:'signInFailed'}}; }
 }
 // The Company's name in the command as the shell reads it back exactly, with the characters a double quote would expand.
 const quoted=(value:string)=>`"${value.replace(/[\\"$`]/g,char=>`\\${char}`)}"`;
@@ -466,12 +467,12 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,dead
  // closes. A finished one reads as a toast, since the Provider then moves out of this list into its own row.
  useEffect(()=>{
   if(!started) return;
-  let stopped=false;
+  let stopped=false; const again=askedAgain();
   const poll=async()=>{
    const answer=await ask({company,provider,intent:'poll',session:started.session,...(started.known&&account?{account}:{})});
    if(stopped) return;
    const status=String(answer.body.status||'');
-   if(answer.ok&&status==='pending') { timer.current=setTimeout(poll,started.interval*1000); return; }
+   if(again(answer.lost)||answer.ok&&status==='pending') { timer.current=setTimeout(poll,started.interval*1000); return; }
    setStarted(null);
    const listed=answer.body.accounts;
    const approved=answer.ok&&status==='approved';

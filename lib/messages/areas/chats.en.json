@@ -17,7 +17,7 @@
   "agentNoAccessAsk": "Ask an Administrator if you still need it.",
   "conversationAgentMissing": "Not sent: this agent’s profile is gone from the agent engine. Restore the engine’s backup, or remove the agent.",
   "conversationUnread": "This Conversation couldn’t be read.",
-  "conversationHermesFailed": "Not sent: the agent engine didn’t answer. Your message is still in the box. Ask the install owner to start it.",
+  "conversationHermesFailed": "Not sent: the agent engine didn’t answer. Your message is still in the box. The install owner can start it from the server.",
   "conversationModelGone": "Not sent: no connected provider serves this conversation’s model. Your message is still in the box. Ask an Administrator to choose another in Providers.",
   "providerLimitLine": "The Agents are at the provider’s limit.",
   "providerLimitUntil": "The Agents are at the provider’s limit until {0}.",
