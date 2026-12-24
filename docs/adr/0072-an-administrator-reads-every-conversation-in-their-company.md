@@ -51,3 +51,8 @@ private Conversations, nor step in when one goes wrong.
   Conversation is read by the person it is kept for and the Company's Administrators, not by a Manager, the ones written
   before this decision included. A rule an Agent was told stays with Managers too, who read the rule itself.
 - Reading another's Conversation remains read-only until #3903, which opens every act through the same gate.
+- An Agent recalls by the same rule: its recall tool (`session_search`) answers in a private Conversation from the sessions
+  that Conversation's person may read, and anywhere several people read the answer (a Team chat, a Routine, a Task) from the
+  ones they read together. The plugin holds it to that inside the Engine (`gtmworks-plugin/recall.py`) and asks gtmworks
+  which sessions those are (`public.agent_recall`, `docs/engine-probes/session-recall.md`). What an Agent keeps in its own
+  memory is shared by the people who talk to it, as ADR 0016 says.
