@@ -8,13 +8,15 @@ import { AgentAboutsValue } from '@/app/agent-abouts';
 import { SidebarLive } from '@/app/sidebar-live';
 import { ShellPlace } from '@/app/shell-place';
 import type { AgentFaceState } from '@/lib/agent-face-states';
+import { setPageBeingOpened } from '@/lib/page-opening';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
 const at = vi.hoisted(() => ({ path: '/c/acme/home' }));
 vi.mock('next/navigation', () => ({ usePathname: () => at.path, useSelectedLayoutSegments: () => at.path.split('/').slice(3), useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {}, replace: () => {}, prefetch: () => {} }) }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
-afterEach(async () => { await reducedMotion(false); });
+// A link a test follows leaves its page being opened, and the next test's frame would draw that instead of its own.
+afterEach(async () => { setPageBeingOpened(null); await reducedMotion(false); });
 const finishTransitions = (element: Element) => { element.getAnimations({ subtree: true }).forEach(animation => { if (animation instanceof CSSTransition) animation.finish(); }); };
 
 // The Agent strip (#3796, #3809; design-reference-layout/system/shell.js astrip(), components.css .astrip): 48px down
@@ -85,6 +87,32 @@ test('pressing a face opens its card with Open its page, Talk and Screen, and Es
  await expect.element(card).toBeVisible();
  await screen.getByRole('heading', { name: 'Home' }).click();
  await expect.element(card).not.toBeInTheDocument();
+});
+
+// #4586: the strip stands in the Company's layout, which outlives the page: a link of the card that is followed closes it.
+test('a link of the card closes it as its page opens, the focus not taken back to the face, and a new tab leaves it open', async () => {
+ at.path = '/c/acme/home';
+ await page.viewport(1440, 900);
+ const screen = await show(true);
+ const face = screen.getByRole('button', { name: 'Lead · Idle' });
+ const card = screen.getByRole('dialog', { name: 'Lead' });
+ // The test's own page stays where it is: the press goes no further than the app's own handlers.
+ const stay = (event: Event) => event.preventDefault();
+ window.addEventListener('click', stay);
+ window.addEventListener('auxclick', stay);
+ try {
+  for (const name of ['Open its page', 'Talk', 'Screen']) {
+   await face.click();
+   await expect.element(card).toBeVisible();
+   for (const press of [{ modifiers: ['Control'] }, { modifiers: ['Meta'] }, { button: 'middle' }] as const) {
+    await card.getByRole('link', { name }).click(press as Parameters<ReturnType<typeof card.getByRole>['click']>[0]);
+    await expect.element(card).toBeVisible();
+   }
+   await card.getByRole('link', { name }).click();
+   await expect.element(card).not.toBeInTheDocument();
+   expect(document.activeElement).not.toBe(face.element());
+  }
+ } finally { window.removeEventListener('click', stay); window.removeEventListener('auxclick', stay); }
 });
 
 test('a Viewer has no Talk on the card', async () => {
