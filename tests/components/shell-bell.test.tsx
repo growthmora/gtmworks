@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { Frame, PageFrame } from '@/app/frame';
+import { Frame, PageFrame, PhoneTopContext } from '@/app/frame';
 import { ShellBell } from '@/app/shell-bell';
 import { ShellTop } from '@/app/shell-top';
 import { ToastHost } from '@/app/toast';
@@ -65,6 +65,24 @@ test('the bell counts the person\'s unread notifications and groups them by card
  await expect.element(panel.getByRole('button', { name: 'Mark card read: December course launch email' })).toBeVisible();
  await panel.getByRole('button', { name: 'Mark all as read' }).click();
  await expect.element(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+});
+
+test('a count of more than ninety-nine stays on the bell: off the button beside it, and inside a phone\'s screen', async () => {
+ addon();
+ vi.stubGlobal('fetch', vi.fn(async () => json({ unread: 240, notifications: notes })));
+ for (const width of [1440, 390]) {
+  await page.viewport(width, 900);
+  // The phone's bar holds the bell itself, as the Shell gives it.
+  const screen = await render(<PhoneTopContext value={{ viewer: false, face: null, slug: 'acme', bell: 'plan' }}><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan"/>}><PageFrame title="Home"><main/></PageFrame></Frame></PhoneTopContext>);
+  const bell = screen.getByRole('button', { name: 'Notifications, 240 unread' });
+  await expect.element(bell, { timeout: 5000 }).toBeVisible();
+  const count = bell.element().querySelector('.bell-count')!;
+  expect(count.textContent).toBe('99+');
+  const at = count.getBoundingClientRect();
+  expect(at.right - bell.element().getBoundingClientRect().right, `${width}`).toBeLessThanOrEqual(6);
+  expect(at.right, `${width}`).toBeLessThanOrEqual(width);
+  await screen.unmount();
+ }
 });
 
 // A board's own notifications, of none of its cards, are more than the panel has read: the button is about all of them.

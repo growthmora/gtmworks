@@ -70,6 +70,12 @@ words of the messages that say whose turn it was and how it ended. An answer sto
 rows are asked for next. Measured on 2026-12-23 on the same image against the pages the plugin serves: a session of 10,000
 messages takes a median of 1.5 s in three answers.
 
+**Which Conversations name a file at all (#4814).** The Library of a year asks this of up to 200 sessions at once and reads
+whole only the ones told (`POST /api/plugins/gtmworks/sessions-with-files`, `session_reads.py` `with_files`): the Agent's
+words of a session and of the ones it was compressed from, looked through for the marks `files` looks for. Measured on
+2026-12-24 on the same image: 200 sessions of 40 messages take a median of 63 ms, and a file named before a compression
+is told under the session its Conversation holds.
+
 What the probe does not see: every session here starts at its own second, so a change to how the Engine orders two
 children that start at the same time (its tie-break) would pass unseen while the plugin keeps the old order; and the
 sibling and hop cases stand for every layout of an empty sub-agent's row, not each one. The `alone` control is read
@@ -81,7 +87,7 @@ holds another number), `_CHAIN_CAP`, `hermes_state_common._sql_json_extract`, `_
 `_RESET_END_REASONS_SQL` (the child step of `resolve_resume_session_id`, written out in the plugin as the Engine writes
 it), `SessionDB.get_session`, `_read_ctx` and `get_messages(..., latest=True, include_compacted=, include_ancestors=True)`,
 for the question, the `messages` columns `role`, `content`, `active`, `display_kind` and the index
-`idx_messages_session_id`, and `SessionDB._decode_content`; for one message, `SessionDB._resume_lineage_ids` and the
+`idx_messages_session_id`, and `SessionDB._decode_content`; for which sessions name a file, `role`, `content`, `active` and `compacted`; for one message, `SessionDB._resume_lineage_ids` and the
 `messages` columns `message_uid`, `active` and `compacted`; and the route module's `_with_db`, `_project_for_display`, `_history_profile_home` and `_serving_profile`.
 
 Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). On a rootless Docker run it as
@@ -152,4 +158,7 @@ time one before a compression of 3,000, found over HTTP, 15 times: median 70 ms,
 16 files-carried: told in answers: 1, the largest 1.3 MB
 17 the files of a session the store does not hold: 404 {"detail":"Session not found"}
 time the rows of the files of 10,000 messages over HTTP, 10 times: median 1495 ms, slowest 1739 ms
+18 of 200 sessions, those that name a file: year-7, year-57, year-107, year-157
+18 of the ones above: files-long, files-heavy, files-carried
+time which of 200 sessions of 40 messages name a file over HTTP, 20 times: median 63 ms, slowest 74 ms
 ```
