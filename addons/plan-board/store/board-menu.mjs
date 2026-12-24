@@ -1,5 +1,5 @@
 import { boardSettings, uuid } from '../contract.mjs';
-import { folded, foldedSql } from '../public/folded.mjs';
+import { foldedSql, likes } from '../public/folded.mjs';
 import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
@@ -221,17 +221,17 @@ export const boardMenuStore=({inCompany})=>({
    */
   archived:(by,boardId,{q='',after}={})=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
-   const said=folded(q.replace(/\s+/g,' ').trim());
+   const said=likes(q);
    // A mirror (#1379) has no name of its own: it comes with the card it shows, as the person may see it.
    const rows=await db.query(`select to_char(c.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "cursorAt",c.id,c.name,c.mirror_of as "mirrorOf",c.list_id as list,l.name as "listName",c.archived_at as "archivedAt",l.archived_at is not null as "listArchived"
-    from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is not null and ($2='' or strpos(${foldedSql('c.name')},$2)>0)
+    from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is not null and ${foldedSql('c.name')} like all($2::text[])
      and ($3::timestamptz is null or c.archived_at<$3 or (c.archived_at=$3 and c.id>$4))
     order by c.archived_at desc,c.id limit $5`,[access.id,said,after?.at??null,after?.id??null,archivedPage+1]);
    const last=rows.length>archivedPage?rows[archivedPage-1]:null, next=last?{next:`${last.cursorAt}|${last.id}`}:{};
    const cards=await mirrored(db,by,rows.slice(0,archivedPage).map(row=>{ const card={...row}; delete card.cursorAt; return card; }));
    if(after) return {cards,lists:[],...next};
    const lists=await db.query(`select l.id,l.name,l.archived_at as "archivedAt",(select count(*)::int from plan_board.cards c where c.list_id=l.id and c.archived_at is null) as cards
-    from plan_board.lists l where l.board_id=$1 and l.archived_at is not null and ($2='' or strpos(${foldedSql('l.name')},$2)>0) order by l.archived_at desc,l.id limit 1000`,[access.id,said]);
+    from plan_board.lists l where l.board_id=$1 and l.archived_at is not null and ${foldedSql('l.name')} like all($2::text[]) order by l.archived_at desc,l.id limit 1000`,[access.id,said]);
    return {cards,lists,...next};
   },{snapshot:true}),
   /**

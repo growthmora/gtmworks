@@ -7,7 +7,7 @@ import { lineChoices, lineKey } from '@/lib/board-lines.mjs';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 import { CardLineName, useLineWords } from '@/app/card-line';
 import { searchedText } from '@/lib/board-search.mjs';
-import { searchFold } from '@/lib/arabic-search.mjs';
+import { holdsWords } from '@/lib/arabic-search.mjs';
 
 // The board's filters (spec #831, #837, #2156; design-reference-card: renderBoard's #bf-who and #bf-proj, popHTML 'bf-who' and
 // 'bf-proj', bfMatch; the Engine's own page: BoardToolbar): by Assignee (everyone, no one, or an Agent) and by Business line (#1158):
@@ -31,12 +31,10 @@ export function shown(card:FilterCard,{who,line}:BoardFilter):boolean {
  return true;
 }
 
-/** Whether a Task is found by the search box (#2941): the words, compared as lib/arabic-search.mjs reads text, are part of the seven fields the Engine's own
+/** Whether a Task is found by the search box (#2941): every word, compared as lib/arabic-search.mjs reads text, is part of the seven fields the Engine's own
  * page reads (lib/board-search.mjs searchedText, which the archived list reads too). No words find every Task. */
 export function matchesSearch(card:SearchCard,query:string):boolean {
- const words=searchFold(query);
- if(!words) return true;
- return searchFold(searchedText(card)).includes(words);
+ return holdsWords(searchedText(card),query);
 }
 
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
