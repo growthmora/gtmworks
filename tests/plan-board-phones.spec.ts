@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { midway } from './at-rest';
 import { devices, type APIRequestContext, type BrowserContext, type CDPSession, type FrameLocator, type Locator, type Page } from '@playwright/test';
 import { signIn } from './sign-in';
 import { settled } from './settled';
@@ -72,7 +73,9 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
    * nothing (its place is off the screen), the finger waits at the screen's edge toward `side`, so the page scrolls to it,
    * and comes back from the other side if the page scrolled past it.
    */
-  async carry(what:Locator,where:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right'|'down') {
+  async carry(what:Locator,place:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right'|'down') {
+   // The finger follows the place while the board scrolls under it, so it is read as it moves.
+   const where=()=>midway(place);
    // Measured where it is drawn now: the answer to the page's last save can draw the open card anew just as it is
    // measured, and a box read off the node it replaced is null (#3301). Once the finger is down the page draws nothing
    // anew until it is lifted (card.js, `fingerHeld`).
