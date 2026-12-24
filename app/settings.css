@@ -147,6 +147,7 @@
 /* The Add-ons page (#1367): an Add-on's acts stay together beside it, and wrap under it on a narrow screen. */
 .gw :is(.sov, .ag-page) .addon { flex-wrap: wrap; }
 @media (max-width: 599px) { .gw :is(.sov, .ag-page) .addon > .panel-row__text { flex: 1 1 calc(100% - 40px); } }
+.gw :is(.sov, .ag-page) .addon__version { color: var(--gw-text-1); }
 .gw :is(.sov, .ag-page) .addon__acts { display: inline-flex; flex-wrap: wrap; gap: var(--s2); margin-inline-start: auto; }
 .gw :is(.sov, .apps-sheet, .ag-page) .panel-form__row { display: flex; gap: var(--s2); }
 .gw :is(.sov, .apps-sheet, .ag-page) .panel-form__row--end { justify-content: flex-end; }
