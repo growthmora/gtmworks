@@ -4166,6 +4166,9 @@ for failing in sandbox engine; do
     name="gtmworks-engine-$slug"
     [[ $(docker inspect -f '{{.Config.Image}}' "$name") == "$image" ]] || fail_update "the update whose $failing does not start runs the Engine $name from its image again"
     engine_healthy "$name" 60 || fail_update "the Engine $name is healthy after the update whose $failing does not start"
+    # The data is the one from before the update (#4864): what the failed release's Hermes wrote is gone, and no copy stays.
+    if docker exec "$name" test -e /opt/data/made-by-the-next-release; then fail_update "the Engine $name keeps nothing the release whose $failing does not start wrote in its data"; fi
+    if docker volume inspect "$(engine_value ".engines/$slug" VOLUME)-before" > /dev/null 2>&1; then fail_update "the copy of the data of $name goes once it runs again"; fi
     for part in sandbox exit; do
       engine_healthy "gtmworks-$part-$slug" 60 || fail_update "the $part of $name is healthy after the update whose $failing does not start"
       [[ $(docker inspect -f '{{.Config.Image}}' "gtmworks-$part-$slug") == "$sandbox" ]] || fail_update "the $part of $name runs the image recorded before the update whose $failing does not start"

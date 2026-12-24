@@ -523,12 +523,15 @@ DOCKERFILE
   broken_sandbox=$(publish_sandbox 0.0.3-broken) || fail 'push the work sandbox image that does not start'
   ( cd "$root" && node scripts/release-assets.mjs "$first" release-broken-sandbox "$broken_sandbox" "$plan_board" ) || fail 'the release files whose work sandbox does not start'
 }
-# A release whose Engine does not start, as release-broken-engine files: this release with an Engine image that holds no
-# Hermes. The staged-update area updates the release before the work sandbox to it, and the update area the release
+# A release whose Engine does not start, as release-broken-engine files: this release with an Engine image whose Hermes
+# makes the data its own first, as a newer one does at its first start (#4864), and then stops. The staged-update area updates the release before the work sandbox to it, and the update area the release
 # before the Engines (#502); publish_releases runs first.
 publish_broken_engine_release() {
   docker image inspect "$alpine_image" > /dev/null 2>&1 || docker pull -q "$alpine_image" > /dev/null || fail 'pull the image the Engine that does not start is made of'
-  docker tag "$alpine_image" gtmworks-engine-broken:0.0.4 || fail 'tag an Engine image that does not start'
+  docker build -q -t gtmworks-engine-broken:0.0.4 - > /dev/null <<DOCKERFILE || fail 'build an Engine image that does not start'
+FROM $alpine_image
+RUN printf '%s\\n' '#!/bin/sh' 'for file in /opt/data/state.db /opt/data/profiles/*/state.db; do [ ! -f "\$file" ] || echo newer > "\$file"; done' 'echo newer > /opt/data/made-by-the-next-release' 'exit 1' > /usr/bin/hermes && chmod 755 /usr/bin/hermes
+DOCKERFILE
   docker build -q -t localhost:5000/gtmworks:0.0.4-broken-engine - > /dev/null <<'DOCKERFILE' || fail 'build the release whose Engine does not start'
 FROM localhost:5000/gtmworks:0.0.0-ci
 RUN sed -i '0,/^\( *image:\).*/s//\1 gtmworks-engine-broken:0.0.4/' /app/install/scripts/engine-template.yml
