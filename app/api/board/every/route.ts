@@ -13,6 +13,8 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 
 export async function GET(request:NextRequest) {
  try {
+  // When this read began, which the board's stream compares with what it may have missed (lib/board-stream.mjs, #4510).
+  const at=Date.now();
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'boardNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company');
@@ -28,7 +30,7 @@ export async function GET(request:NextRequest) {
   const read=await readCompanyCards(db,{company,me:user.id,week});
   // The search text the board page reads is left out: these screens draw none of it.
   const shown=(card:{description?:unknown,result?:unknown,summary?:unknown})=>{ const kept={...card}; delete kept.description; delete kept.result; delete kept.summary; return kept; };
-  if(read.state==='found') return reply({cards:read.cards.map(shown),...(week?{archivedDone:(read.archivedDone??[]).map(shown)}:{}),boards:read.boards,lines:read.lines,columns:read.columns,manual:read.manual});
+  if(read.state==='found') return reply({cards:read.cards.map(shown),...(week?{archivedDone:(read.archivedDone??[]).map(shown)}:{}),boards:read.boards,lines:read.lines,columns:read.columns,manual:read.manual,at});
   // A Company with no Engine to read has no board and no Card on one, so nothing waits on the reader: a read that is
   // known empty, never a read that failed, so the screens can tell "nothing" from "not known" (#3338).
   if(read.state==='noEngine') return reply({cards:[],boards:[]});

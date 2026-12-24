@@ -414,6 +414,11 @@ test('"@" inside a word opens nothing, and an Arabic name narrows the list', asy
  await userEvent.type(field, '@م');
  await expect.element(list(screen)).toBeVisible();
  expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['محتوىالكتابة']);
+ // The same name typed with another last letter, as people write it.
+ await userEvent.clear(field);
+ await userEvent.type(field, '@محتوي');
+ await expect.element(list(screen)).toBeVisible();
+ expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['محتوىالكتابة']);
 });
 
 test('"/" offers an Administrator the Commands, narrowed by what follows it', async () => {
