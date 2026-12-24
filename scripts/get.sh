@@ -549,7 +549,18 @@ take_backup() {
   [ -f "$archive_made" ] || { echo "The backup wrote no archive." >&2; return 1; }
   # Only after a backup that wrote its archive (#3676): a failed one removes nothing.
   prune_backups "$dir/backups" "$archive_made" "$restore_archive"
+  clear_leftovers
   forget_backup_failure
+}
+# What runs that were cut off left (the server restarted, or the run was killed), once it is a day old and so no run's any
+# more: the folders a release was downloaded to and a copy of the database that was never finished. And the two files kept
+# of each main build this install ran, for its go-back (update_to): two weeks of them, which is longer than any archive
+# here lasts, as a main install takes many builds a day and nothing else ever removed one.
+clear_leftovers() {
+  find "$dir" -maxdepth 1 \( -name '.gtmworks-download.??????' -o -name '.gtmworks-eligibility.??????' \) -mmin +1440 -exec rm -rf {} + 2> /dev/null || true
+  find "$dir/backups" -maxdepth 1 -type f -name 'database-????????T??????Z-*.dump.part' -mmin +1440 -exec rm -f {} + 2> /dev/null || true
+  find "$dir/.gtmworks-main" -mindepth 1 -maxdepth 1 -type d ! -name "$(sed -n 's/.*@sha256://p' "$dir/.install-release" 2> /dev/null | grep . || echo none)" \
+    -mtime +14 -exec rm -rf {} + 2> /dev/null || true
 }
 # The database saved into the new file $1, which only the install's owner on the host can read, then read back whole:
 # pg_restore writes every table and row of it to nowhere, so a copy that breaks off or cannot be read is never used.
@@ -1048,6 +1059,7 @@ update_to() {
     back=main@${running##*@}
     mkdir -p ".gtmworks-main/${running##*@sha256:}"
     cp install.sh docker-compose.install.yml ".gtmworks-main/${running##*@sha256:}/"
+    touch ".gtmworks-main/${running##*@sha256:}"
   fi
   # Only an update that goes ahead removes older copies: one that waits would push out the last update's way back.
   [ -z "$copy" ] || prune_copies "$dir/backups" "$copy"
