@@ -51,7 +51,7 @@
   "settingsModelsKeyNoEngine": "The company’s space in the agent engine isn’t ready yet.",
   "settingsModelsKeyUnread": "Couldn’t read the keys right now.",
   "settingsModelsKeyWaiting": "Waiting for this key:",
-  "settingsModelsKeyLeftover": "A removed key is still held by:",
+  "settingsModelsKeyLeftover": "The removed {0} key is still held by:",
   "settingsModelsKeyError": "Couldn’t save that key. Try again.",
   "settingsModelsKeyRefused": "Only an Administrator changes keys.",
   "settingsModelsAnAgent": "an agent",

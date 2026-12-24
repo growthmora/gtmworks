@@ -274,6 +274,13 @@ test('Connect on a row opens the app\'s page in the sheet when it needs a value 
  expect(toast).not.toHaveBeenCalled();
 });
 
+test('Connect of an App whose vendor refuses gtmworks says which App and why, in place of "Try again"', async () => {
+ signInToApp.mockReset(); signInToApp.mockResolvedValue({ error: 'connectUnregistered' });
+ const screen = await drawn({ owner: true });
+ await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Mixpanel refused the sign-in: it lets no new app register on its own, so it can’t be connected yet.');
+});
+
 // #4487: Connect says whether another Agent has the App on, as the Company's list has it, so no vendor window opens for a
 // sign-in that is there already; the Agent's own state says nothing of that.
 for (const [other, state, shared] of [['ag-2', 'connected', true], ['ag-2', 'checking', true], ['ag-2', 'waiting', false], ['ag-1', 'checking', false]] as const) test(`Connect with ${other} reading ${state} says shared: ${shared}`, async () => {
@@ -286,6 +293,22 @@ for (const [other, state, shared] of [['ag-2', 'connected', true], ['ag-2', 'che
   const screen = await drawn({ owner: true, company });
   await screen.getByRole('button', { name: 'Connect' }).click();
   await expect.poll(() => signInToApp.mock.calls[0]?.[0]).toMatchObject({ app: 'mixpanel', shared });
+ } finally { vi.unstubAllGlobals(); }
+});
+
+// #4513: nothing on a page reads the Company's list before it is shown, and Connect asks it both of these.
+test('a row that offers Connect reads the Company\'s list itself, so its Connect knows a sign-in another Agent has', async () => {
+ signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' });
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', (url: string) => { asked.push(String(url)); return Promise.resolve(Response.json({ apps: [{ key: 'mixpanel', name: 'Mixpanel', mark: 'MP', state: 'connected',
+  agents: ['ag-1', 'ag-2'].map(id => ({ id, name: id, connection: id, main: id === 'ag-1', own: true, state: id === 'ag-2' ? 'connected' : 'off' })) }] })); });
+ try {
+  const reading = await drawn({ company: 'co-reads' });
+  expect(asked, 'a person who cannot connect reads nothing for it').toEqual([]);
+  await reading.unmount();
+  const screen = await drawn({ owner: true, company: 'co-reads' });
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  await expect.poll(async () => { signInToApp.mockClear(); await screen.getByRole('button', { name: 'Connect' }).click(); return signInToApp.mock.calls[0]?.[0].shared; }).toBe(true);
  } finally { vi.unstubAllGlobals(); }
 });
 

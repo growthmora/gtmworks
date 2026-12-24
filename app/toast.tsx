@@ -8,6 +8,7 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { isolate } from '@/lib/bidi';
 import { leave } from '@/lib/motion';
+import { topModal } from '@/lib/top-modal';
 
 type ToastAction={label:string,run:()=>void};
 // `from`: the page a toast raised as its page opens another was raised on (opensPage); its clock waits until the page
@@ -25,7 +26,7 @@ function show(next:ToastState) { shown=next; listeners.forEach(listener=>listene
 function subscribe(listener:()=>void) { listeners.add(listener); return ()=>{ listeners.delete(listener); }; }
 
 // The polite live region stays one element for the whole visit, so a toast is announced as a change to it. A modal
-// dialog puts the rest of the page under it and makes it inert, so the region sits in the topmost open dialog: it moves
+// dialog puts the rest of the page under it and makes it inert, so the region sits in the topmost modal one (lib/top-modal.ts): it moves
 // when a toast is raised and whenever a dialog opens, closes or leaves the page with the region in it (Back from
 // the card sheet unmounts it open), so a toast already showing follows the sheet in and survives it. The phone shell's open
 // overlay (app/frame: the drawer, Lead's dock) is a modal dialog too and is treated the same (#4324): the keyboard it holds
@@ -36,7 +37,7 @@ function liveRegion() {
  return region;
 }
 function place() {
- const home=[...document.querySelectorAll('dialog[open]')].pop()??document.querySelector('.app-layout > [aria-modal="true"]')??document.body;
+ const home=topModal()??document.querySelector('.app-layout > [aria-modal="true"]')??document.body;
  if(liveRegion().parentElement===home) return;
  home.append(liveRegion());
  // Moved, it says nothing of the pointer or the focus it lost: its clock goes on until they come back to it.

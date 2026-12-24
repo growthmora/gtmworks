@@ -14,7 +14,7 @@ import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from '@/app/toast';
 import { signInToApp } from '@/app/app-sign-in';
 import { removeAgentApp } from '@/app/agent-app-remove';
-import { appsChanged, onForAnother, useAppsChanges, useAppsFollowed, useHeldApps } from '@/app/company-apps-read';
+import { appsChanged, onForAnother, useAppsChanges, useAppsFollowed, useHeldApps, warmApps } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { useAgentToolsRead, settledState, type AgentToolItem } from '@/app/agent-tools-read';
 import type { AppState } from '@/lib/app-catalogue.mjs';
@@ -62,6 +62,10 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
  const changed=useAppsChanges();
  const askedFor=useRef('');
  useEffect(()=>{ const ask=`${lacking}|${changed}`; if(given!==undefined||!lacking||askedFor.current===ask) return; askedFor.current=ask; reload(); },[lacking,changed,given,reload]);
+ // Connect asks the Company's list whether another Agent is signed in already and how a server a person added signs in
+ // (#4487, #4517), and no page reads that list by itself since #4513: it is read once a row offers Connect.
+ const offers=owner&&!!tools?.some(tool=>tool.state==='missing'); const {person}=reader;
+ useEffect(()=>{ if(offers) warmApps({company,person}); },[offers,company,person]);
  const stateOf=(tool:AgentToolItem):State=>{
   const own=states[tool.key];
   if(own) return own;
@@ -82,12 +86,12 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
   following.current.delete(controller);
   if(controller.signal.aborted) return;
   if('state' in result) { if(result.state==='manual') { handOff(tool.key); setStates(now=>{ const rest={...now}; delete rest[tool.key]; return rest; }); return; } set(tool.key,'connected'); toast(t('connectConnected',tool.name)); void appsChanged(reader,{tests}); }
-  else { set(tool.key,'missing'); setError(result.error); }
+  else { set(tool.key,'missing'); setError(t(result.error,tool.name)); }
  };
  const disconnect=async(tool:AgentToolItem)=>{
   setError('');
   const done=await removeAgentApp({company,agent,app:tool.key});
-  if(!done) { setError('agentToolsFailed'); return; }
+  if(!done) { setError(t('agentToolsFailed')); return; }
   set(tool.key,'missing'); toast(t('agentToolDisconnected',tool.name),{icon:'x'}); void appsChanged(reader,{tests});
   manage.current?.focus();
  };
@@ -121,6 +125,6 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
  return <section className="dp-sec dp-tools"><h3 className="dp-label"><span>{t('agentTools')}</span>
   {owner&&!!tools?.length&&<button ref={manage} type="button" className="link-btn" aria-pressed={managing} onClick={()=>{ setManaging(on=>!on); manage.current?.focus(); }}>{t(managing?'agentToolsDone':'agentToolsManage')}</button>}</h3>
   {body}
-  {error&&<p className="dp-tools__err" role="alert">{t(error)}</p>}
+  {error&&<p className="dp-tools__err" role="alert">{error}</p>}
  </section>;
 }

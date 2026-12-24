@@ -1,15 +1,21 @@
+import { useContext } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
+import { ConversationComposer } from '@/app/conversation/composer';
+import { ChatSay } from '@/app/conversation/request-box';
+import type { MessageBoxHandle } from '@/app/conversation-composer';
 import { QueuePanel, type QueuePanelActs } from '@/app/conversation/queue';
 import { changeQueue, nextUp, queueActs, readQueue, useQueue } from '@/app/conversation/queue-store';
+import { untilDrawn } from './fake-clock';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
 // #1500: the queue above the box, on its own (design-reference-conversation: 3-steer-queue-shelf, the queue panel). The
 // person's browser keeps it beside their unsent draft; the panel draws it and changes it. Handing a message to the Engine,
 // Edit in the box and Stop are the composer's, proven in tests/conversation-queue.spec.ts.
-afterEach(() => { vi.restoreAllMocks(); });
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/c1', useSearchParams: () => new URLSearchParams() }));
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function Harness({ person, conversation, busy, held, acts }: { person: string, conversation: string, busy: boolean, held: boolean, acts: QueuePanelActs }) {
  const [queue, change] = useQueue(person, conversation);
@@ -219,4 +225,45 @@ test('the queue is its person\'s: another person on the same browser finds none,
  changeQueue('p2', 'c1', queueActs.pause);
  changeQueue('p2', 'c1', queue => queueActs.remove(queue, queue.entries[0].id));
  expect(readQueue('p2', 'c1')).toEqual({ entries: [], paused: false });
+});
+
+// #4650: an App's box tells the Agent "carry on" by itself once its sign-in is done (request-box.tsx ChatSay, #4561), through
+// the message box's own send, as the page wires it (app/conversation/view.tsx).
+const carryOn = 'Canva is connected. Carry on with what I asked.';
+function Press() { const say = useContext(ChatSay); return <button type="button" onClick={() => say?.(carryOn)}>The sign-in ends</button>; }
+const chat = async ({ busy = true, answer }: { busy?: boolean, answer?: (words: string) => Promise<string | null> } = {}) => {
+ const box: { current: MessageBoxHandle | null } = { current: null };
+ const conversation = { id: 'c1', agent_id: 'a-1', agent_name: 'Ads', face: 'c-1' };
+ const record = { conversation, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
+ return render(<div className="gw" style={{ paddingTop: 320 }}><><ChatSay value={words => box.current?.say(words)}><Press/>
+  <ConversationComposer company="co-1" conversation={conversation} record={record} writer asked={() => {}} sending={() => () => false} box={box} usage={false} steer={answer ? { answer } : undefined}
+   turn={{ busy, held: false, person: 'p1' }}/></ChatSay></></div>);
+};
+
+test('what the chat says by itself while a queued message is edited is a message of its own: the queued words and the edit stay', async () => {
+ queued('one', 'two');
+ const screen = await chat();
+ await screen.getByRole('button', { name: /2 queued/ }).click();
+ await screen.getByRole('button', { name: 'Edit queued message 2' }).click();
+ const box = screen.getByRole('textbox', { name: 'Message' });
+ await expect.element(box).toHaveValue('two');
+ await box.fill('two, shorter');
+ await screen.getByRole('button', { name: 'The sign-in ends' }).click();
+ await untilDrawn(() => words().length === 3, 'the sentence queued');
+ expect(words()).toEqual(['one', 'two', carryOn]);
+ await expect.element(box).toHaveValue('two, shorter');
+ // The edit is still open, and saved it takes its own message's place.
+ await userEvent.click(box);
+ await userEvent.keyboard('{Enter}');
+ await untilDrawn(() => words()[1] === 'two, shorter', 'the edit saved');
+ expect(words()).toEqual(['one', 'two, shorter', carryOn]);
+});
+
+test('what the chat says by itself never answers the question the Turn waits on: it waits for its own Turn', async () => {
+ const answer = vi.fn(async () => null);
+ const screen = await chat({ answer });
+ await screen.getByRole('button', { name: 'The sign-in ends' }).click();
+ await untilDrawn(() => words().length === 1, 'the sentence queued');
+ expect(words()).toEqual([carryOn]);
+ expect(answer).not.toHaveBeenCalled();
 });

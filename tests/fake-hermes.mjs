@@ -12,7 +12,7 @@ import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
-import { everyAgentTools } from '../lib/engine/plan-board-tools.mjs';
+import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 import { walkTip } from './fake-hermes-socket/sessions.mjs';
 import { originOf, readLaneClock } from './lane.mjs';
@@ -788,7 +788,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,author?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
@@ -1164,6 +1164,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   // What the plugin was asked of many profiles at once (#4510), in order.
   rosterReads:/** @type {{what:string,profiles:string[]}[]} */([]),rosterGone:false,
+  // A plugin from before the read of many Tasks (#4510).
+  cardsGone:false,
   // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
   botChatReads:/** @type {string[]} */([]),botChatGone:false,
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
@@ -1449,21 +1451,32 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    {role:'assistant',content:settings.reply(inputText(run.input),[],[]),timestamp:at+1.5});
  };
  // The plugin's tool, called inside a Run's turn (#885, `agentAsks`): the answer is the plugin's own JSON.
- const madeAgent=(run,turn)=>{
+ const madeAgent=(run,turn,watched)=>{
   const asked=run.agent; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_make_agent',tool_call_id:call,preview:asked.name});
-  const answer=makeAgentAnswer(run.profile,run.sessionId,asked,at);
+  watched?.step({tool:'gtmworks_make_agent',args:asked},call);
+  const answer=makeAgentAnswer(run.profile,run.sessionId,asked,at,run.author);
   run.told=[...(run.told??[]),answer];
   push(run.id,{event:'tool.completed',tool:'gtmworks_make_agent',tool_call_id:call,error:answer.success!==true});
+  watched?.stepDone({tool:'gtmworks_make_agent',result:JSON.stringify(answer),failed:answer.success!==true},call);
   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
    {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
  };
+ // The mark the plugin finds for a Run: its session's own, or in a Team chat the one of the message that started it, named by
+ // the author the message was sent with (#4607, gtmworks-plugin/writers.py).
+ const markOf=(profile,session,author)=>{
+  const held=settings.ownerSessions.get(profile); const own=held?.get(session);
+  if(own||!author) return own;
+  const [,person,key]=/^gtmworks:([0-9a-f-]{36}):([0-9a-f-]{36})$/.exec(author)??[];
+  const mark=key?held?.get(`team-chat:${key}`):undefined;
+  return mark?.person===person?mark:undefined;
+ };
  // The plugin's make tool's own answer, in the session `session` of the profile `from` (a Run's, or a Turn's on the
  // socket, #1485: the plugin reads the stored session id either way).
- const makeAgentAnswer=(from,session,asked,at)=>{
-  const run={profile:from,sessionId:session};
+ const makeAgentAnswer=(from,session,asked,at,author)=>{
+  const run={profile:from,sessionId:session,author};
   // The make tool is the main Agent's (#885): a mark that names its tools lets it only when `make` is among them (#1133).
-  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const held=markOf(run.profile,run.sessionId,run.author);
   const mark=held&&held.until<=Date.now()/1000?null:held;
   const mayMake=Boolean(mark)&&(!Array.isArray(mark.tools)||mark.tools.includes('make'));
   const name=String(asked.name||'').trim(); const wanted=name.toLowerCase();
@@ -1517,7 +1530,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const addedRoutine=(run,turn)=>{
   const asked=run.teamRoutine; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_add_routine',tool_call_id:call,preview:`${asked.agent} ${asked.name}`});
-  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const held=markOf(run.profile,run.sessionId,run.author);
   const mark=held&&held.until>Date.now()/1000&&(!Array.isArray(held.tools)||held.tools.includes('make'))?held:null;
   const wanted=String(asked.agent??'').trim().toLowerCase();
   // As the plugin's _agreed: one Agent of the team by that name, never the first of several.
@@ -1572,7 +1585,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   const asked=run.setting; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_change_agent_setting',tool_call_id:call,preview:`${asked.agent} ${asked.setting}`});
   // A team tool, as the make tool (#1134): only a mark that lets `make` lets it (#1133).
-  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const held=markOf(run.profile,run.sessionId,run.author);
   const mark=held&&(!Array.isArray(held.tools)||held.tools.includes('make'))?held:null;
   const wanted=String(asked.agent??'').trim().toLowerCase();
   const found2=[...settings.profiles].find(([profile,held])=>profile.startsWith('ag-')&&String(held.display_name??'').trim().toLowerCase()===wanted);
@@ -1803,7 +1816,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{}); return;
   }
   if(run.card&&!run.stopped) madeCard(run,found);
-  if(run.agent&&!run.stopped) madeAgent(run,found);
+  if(run.agent&&!run.stopped) madeAgent(run,found,watched);
   if(run.teamRoutine&&!run.stopped) addedRoutine(run,found);
   if(run.setting&&!run.stopped) changedSetting(run,found);
   if(run.skillEdit&&!run.stopped) patchedSkill(run,found);
@@ -2110,7 +2123,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
-   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginLoaded(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:[...everyAgentTools,...(pluginToolOffered(settings,name)?['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_add_routine','gtmworks_remove_agent']:[])]}]:[])]}); }
+   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginLoaded(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:[...everyAgentTools,...(pluginToolOffered(settings,name)?mainAgentTools:[])]}]:[])]}); }
    // A session's sidebar flag (#674; api_server.py _handle_patch_session): archived on the profile's own sessions, a
    // session the profile does not keep is 404 session_not_found, and a field it does not take is refused.
    const sessionPatch=request.method==='PATCH'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions\/([^/?]+)$/);
@@ -2183,7 +2196,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const botChat=typeof sent.session_id==='string'&&[...settings.botChats.values()].some(chat=>chat.id===sent.session_id);
      const asks=settings.routineAsks(inputText(sent.input));
      if(asks&&enabledToolsets(profileOf(runProfile)?.config).includes('cronjob')) cronStore(runProfile).push(cronJob({...asks,origin:{platform:'api_server'}}));
-     run={id:`run_${instance}_${settings.runs.length+1}`,profile:runProfile,key,session:request.headers['x-hermes-session-key'],input:sent.input,instructions:sent.instructions,history:sent.conversation_history,body:raw,reads:0,asked,approvals,created:Date.now()/1000,
+     run={id:`run_${instance}_${settings.runs.length+1}`,profile:runProfile,key,session:request.headers['x-hermes-session-key'],input:sent.input,instructions:sent.instructions,history:sent.conversation_history,body:raw,reads:0,asked,approvals,created:Date.now()/1000,author:sent.author?.id,
       ...(botChat?{botChat:true,deliveryId:randomUUID().replaceAll('-','')}:{}),
       told:(settings.sessions.get(typeof sent.session_id==='string'?sent.session_id:request.headers['x-hermes-session-key'])?.messages??[]).filter(message=>message.role==='user'&&String(message.content).startsWith('[kanban]')).map(message=>message.content)}; settings.runs.push(run);
      const card=enabledToolsets(profileOf(runProfile)?.config).includes('kanban')?settings.kanbanAsks(inputText(sent.input),String(sent.instructions??'')):null;
@@ -2606,9 +2619,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
    if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
    if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
-   const looks=url.searchParams.get('looks')!=='false';
+   const looks=url.searchParams.get('looks')!=='false', before=settings.runsEarlier?Infinity:Number(url.searchParams.get('before')??Infinity);
+   const past=cronRuns(owner,id).filter(run=>(!looks||!settings.sessions.get(run.id)?.asleep)&&run.started_at<before);
    // Each run with how it ended in the Engine's own ledger (`endedAs`), null for one going or forgotten there.
-   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!looks||!settings.sessions.get(run.id)?.asleep).slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
+   return send(response,200,{...(settings.runsEarlier?{}:{more:past.length>limit}),runs:past.slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
   }
   // #4510: what every Routine of the profile did since a time, in one answer (gtmworks-plugin/routine_week.py).
   if(url.pathname==='/api/plugins/gtmworks/routine-week'&&request.method==='GET') {
@@ -3176,11 +3190,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // in one answer, or `unchanged` while it reads as it did when `mark` was given.
    const forLists=url.pathname==='/api/plugins/gtmworks/session-list';
    if(forLists&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
-   if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET') {
+   // And its read of sessions by their ids (session_list's neighbour `sessions_named`): the same rows, whatever their place.
+   const forNamed=url.pathname==='/api/plugins/gtmworks/sessions-named'&&request.method==='POST';
+   if(forNamed&&(settings.pluginRouteGone||!pluginLoaded(settings,String(body?.profile??'')))) return send(response,404,{detail:'Plugin not found'});
+   if(forNamed&&!(Array.isArray(body?.sessions)&&body.sessions.length&&body.sessions.length<=1000)) return send(response,422,{detail:'sessions'});
+   if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET'||forNamed) {
     if(settings.sessionListStatus) return send(response,settings.sessionListStatus,{detail:'Session store is busy (disk I/O or lock). Retry; the list was not cleared.'});
-    const profile=url.searchParams.get('profile')||'default';
+    const profile=(forNamed?body.profile:url.searchParams.get('profile'))||'default';
     if(profile!=='default'&&!settings.profiles.has(profile)&&![...settings.sessions.values()].some(session=>session.profile===profile)&&!settings.runs.some(run=>run.profile===profile&&!settings.unknownProfiles.includes(profile))) return send(response,404,{detail:`Profile '${profile}' not found`});
-    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage||forLists?'include':url.searchParams.get('archived')??'exclude';
+    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage||forLists||forNamed?'include':url.searchParams.get('archived')??'exclude';
     if(!Number.isInteger(limit)||limit<0||limit>(forLists?1000:100)) return send(response,422,{detail:'limit'});
     if(!['exclude','only','include'].includes(archived)) return send(response,400,{detail:'archived must be one of: exclude, only, include'});
     // A Run on a session makes it, as the Engine stores a Run's turns in its session: one this fake holds no messages
@@ -3213,12 +3231,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const since=Date.now()/1000-Number(url.searchParams.get('days'))*86400;
      return send(response,200,{whole:true,sessions:rows.filter(row=>row.started_at>=since).map(row=>Object.fromEntries(['source','created_source','title','model','input_tokens','output_tokens','cache_read_tokens','cache_write_tokens','cost_status','started_at'].map(name=>[name,/** @type {any} */(row)[name]??null])))});
     }
+    if(forNamed) { const named=new Set(body.sessions); return send(response,200,{sessions:rows.filter(row=>named.has(row.id))}); }
     if(forLists||url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
     if(forLists) {
      const mark=createHash('sha256').update(JSON.stringify([...held].map(([id,session])=>[id,session.messages.length]).concat(/** @type {any} */(rows)))).digest('hex').slice(0,32);
      if(url.searchParams.get('mark')===mark) return send(response,200,{unchanged:true,mark});
-     return send(response,200,{mark,total:rows.length,sessions:rows.slice(0,limit)});
+     return send(response,200,{mark,total:rows.length,chat:rows.find(row=>row.title==='Bot Chat')??null,sessions:rows.slice(0,limit)});
     }
     return send(response,200,{sessions:rows.slice(offset,offset+limit),total:rows.length,limit,offset,storage:{}});
    }
@@ -4106,7 +4125,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!settings.catalog.includes(body?.name)) return send(response,404,{detail:`No catalog entry '${body?.name}'`});
     // As Hermes leaves an entry it cannot probe yet: no tool filter, every tool on once signed in.
     const auth=settings.catalogAuth[body.name]||'oauth';
-    keepServers({...servers,[body.name]:{url:`https://mcp.${body.name}.example/mcp`,...(auth==='oauth'?{auth:'oauth'}:{}),enabled:body.enable!==false}});
+    // A client of the Company's own (Asana's manifest): the id goes into the entry, the secret into the profile's .env, which the
+    // entry names, with the port of the Engine's machine the manifest has the vendor come back to.
+    const own=(settings.catalogEnv[body.name]??[]).map(field=>field.name); const id=own.find(name=>name.endsWith('_CLIENT_ID')), secret=own.find(name=>name.endsWith('_CLIENT_SECRET'));
+    if(secret&&body.env?.[secret]) (home.env||={})[secret]=String(body.env[secret]);
+    keepServers({...servers,[body.name]:{url:`https://mcp.${body.name}.example/mcp`,...(auth==='oauth'?{auth:'oauth'}:{}),...(id&&secret?{oauth:{client_id:String(body.env?.[id]??''),client_secret:`\${${secret}}`,redirect_host:'localhost',redirect_port:27890}}:{}),enabled:body.enable!==false}});
     return send(response,200,{ok:true,name:body.name,background:false});
    }
    // The dashboard's own server routes (hermes_cli/web_routers/mcp.py): add a remote server by address, replace the whole
@@ -4529,6 +4552,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const state=settings.kanban.on(url.searchParams.get('board')||'default');
    if(!state) return send(response,404,{detail:`board ${url.searchParams.get('board')} does not exist`});
+   // Many Tasks of a board read whole in one answer (#4510, gtmworks-plugin/cards.py), one the board does not hold left out.
+   if(url.pathname==='/api/plugins/gtmworks/cards'&&request.method==='GET') {
+    if(settings.cardsGone) return send(response,404,{detail:'Not Found'});
+    const asked=url.searchParams.getAll('task');
+    if(!asked.length||asked.length>200) return send(response,422,{detail:[{msg:'task'}]});
+    return send(response,200,{cards:Object.fromEntries(asked.flatMap(id=>{ const whole=state.detail(id); if(!whole) return [];
+     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
+      runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
+   }
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,state.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A Card made (create_task: an empty title is a 400) and its Agent changed (update_task's assign_task: "" clears it,

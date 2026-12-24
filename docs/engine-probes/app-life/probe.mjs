@@ -1,7 +1,7 @@
 // The app-life probe (run.sh beside it, docs/engine-probes/app-life.md): what becomes of an App's sign-in through its life,
 // on the pinned Engine, against a vendor that can behave as each kind does. Every step is gtmworks's own driver.
-import {main,fail,makeProfile,sleep,restartEngine} from '../engine-stack/engine.mjs';
-import {add,start,consent,state,ended,log,sh,conn,call,vendor,VENDOR,TTL} from './lib.mjs';
+import {main,fail,must,manage,makeProfile,sleep,restartEngine} from '../engine-stack/engine.mjs';
+import {add,back,start,consent,state,ended,log,sh,conn,call,vendor,VENDOR,TTL} from './lib.mjs';
 import {joinSignIn,shareSignIn} from '../../../lib/engine/app-sign-ins.mjs';
 import {cancelAppSignIn,disconnectApp,pollAppSignIn} from '../../../lib/engine/apps.mjs';
 import {removeAgent} from '../../../lib/engine/agents.mjs';
@@ -51,6 +51,14 @@ await main(async()=>{
  // W. A person who takes six minutes at the vendor, while the rest runs.
  await add(A,'late','keep.late'); const late=await start(A,'late','keep.late'), asked=Date.now();
  for(const [mode,want] of Object.entries(kinds)) answer(`K ${mode}`,await life(mode),want);
+
+ // C. A client the Company made at the vendor, in the entry as the Engine's catalogue writes Asana's.
+ await must('its secret',manage(`/api/env?profile=${A}`,{method:'PUT',body:{key:'OWN_CLIENT_SECRET',value:'own-secret'}}));
+ await add(A,'mine','nodoor.own');
+ await must('its client',manage(`/api/config?profile=${A}`,{method:'PUT',body:{config:{mcp_servers:{mine:{oauth:{client_id:'own-client',client_secret:'${OWN_CLIENT_SECRET}',redirect_host:'localhost',redirect_port:27890,redirect_uri:back('mine')}}}}}}));
+ await joinSignIn(conn(A),{app:'mine',profiles:[A]});
+ const finished=(await consent(A,'mine',await start(A,'mine','nodoor.own'))).state; await shareSignIn(conn(A),'mine'); await ended();
+ answer('C a client of the Company\'s own, then a renewal',[finished,await state(A,'mine'),(await log('nodoor.own','register')).length],['approved','connected',0]);
 
  // P. Pressed twice, cancelled, refused at the vendor.
  await add(A,'press','keep.press');

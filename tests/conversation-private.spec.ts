@@ -42,10 +42,10 @@ test('in a team a direct Conversation says it is private; worked alone it does n
  await page.setViewportSize({width:390,height:844});
  await expect(page.locator('.priv-line')).toBeVisible();
  await expect(page.locator('.chat__sub')).toBeHidden();
- await expect(page.locator('.priv-line')).toHaveText('Just you and Ads');
+ await expect(page.locator('.priv-line')).toHaveText('A private chat with Ads');
  await page.setViewportSize({width:1280,height:720});
  await page.goto(`/c/rs-learning/chat/${ads}`);
- await expect(page.locator('.priv-line')).toHaveText('Just you and Ads');
+ await expect(page.locator('.priv-line')).toHaveText('A private chat with Ads');
  await page.context().clearCookies();
 
  await laneRunAsync(`update public.companies set work_mode='alone' where id='${rsConsultations}'`);
@@ -57,5 +57,5 @@ test('in a team a direct Conversation says it is private; worked alone it does n
  await expect(page.locator('.priv-line')).toHaveCount(0);
  await laneRunAsync(`update public.companies set work_mode='team' where id='${rsConsultations}'`);
  await page.goto(`/c/rs-consultations/conversations/${omars}`);
- await expect(page.locator('.priv-line')).toHaveText('Just you and Ads');
+ await expect(page.locator('.priv-line')).toHaveText('A private chat with Ads');
 });

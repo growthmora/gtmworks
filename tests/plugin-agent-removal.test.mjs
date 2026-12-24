@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const script=String.raw`
-import importlib.util, json, pathlib, sqlite3, sys, types
+import importlib.util, json, pathlib, sqlite3, sys, time, types
 
 plugin = pathlib.Path(sys.argv[1])
 store = pathlib.Path(sys.argv[2]) / 'data.db'
@@ -56,13 +56,15 @@ for name, display in ((writer, 'Writer'), (seo, 'SEO'), (main, 'Lead')):
     held[name] = Profile(name, display)
 
 admin = '20000000-0000-0000-0000-000000000001'
-marked = {'s': 1.0}
+# Marks are told in seconds from the start of this run, as the asks are kept in the clock's own time.
+started = time.time()
+marked = {'s': -9.0}
 def read(session):
     if session == 'unmarked':
         return None
     if session == 'signins':
-        return {'person': admin, 'until': 9e9, 'tools': ['connections'], 'marked': 1.0}
-    return {'person': admin, 'until': 9e9, 'tools': ['make', 'connections'], 'marked': marked.get(session, 1.0)}
+        return {'person': admin, 'until': 9e9, 'tools': ['connections'], 'marked': started}
+    return {'person': admin, 'until': 9e9, 'tools': ['make', 'connections'], 'marked': started + marked.get(session, 0)}
 module.marks.read = read
 
 def call(agent, session='s'):
@@ -84,19 +86,24 @@ out['unknown'] = call('Nobody')
 out['first'] = call('Writer')
 out['same_turn'] = call('Writer')
 # The Administrator writes again while this turn is still running: the mark is newer, but the turn is the same one.
-marked['s'] = 1.5
+marked['s'] = 100.0
 out['same_turn_after_message'] = call('Writer')
 out['held_after_same_turn'] = writer in held
-turn(2.0)
+turn(200.0)
 out['other'] = call('SEO')
 out['held_after_other'] = [writer in held, seo in held]
-turn(3.0)
+turn(300.0)
 out['writer_after_other'] = call('Writer')
 out['held_after_writer_named_again'] = writer in held
 # A new turn with no newer mark (no message from the Administrator started it) carries nothing out.
 module._removal_turn(session_id='s', turn_id='s:s:unasked')
 out['turn_without_message'] = call('Writer')
-turn(4.0)
+# A message sent before the removal was asked, whose turn comes after: no answer to it.
+module.removals.ask('early', admin, writer, {'turn_id': 'early:1', 'marked': started - 9})
+marked['early'] = -1.0
+module._removal_turn(session_id='early', turn_id='early:2')
+out['sent_before_asked'] = call('Writer', 'early')
+turn(400.0)
 out['confirmed'] = call('Writer')
 out['deleted'] = deleted
 out['again'] = call('Writer')
@@ -133,6 +140,7 @@ test('the main Agent asks once, and removes only the Agent named first, in a lat
   assert.equal(out.writer_after_other.removed,false);
   assert.equal(out.held_after_writer_named_again,true);
   assert.equal(out.turn_without_message.removed,false,'a turn no new message started carries nothing out');
+  assert.equal(out.sent_before_asked.removed,false,'a message sent before the ask is no answer to it');
   // After the Administrator's answer, in a later turn, the Agent named is removed and the act is kept.
   assert.deepEqual([out.confirmed.success,out.confirmed.removed,out.confirmed.agent],[true,true,'Writer']);
   assert.deepEqual(out.deleted,[`ag-${'a'.repeat(32)}`]);

@@ -75,9 +75,9 @@ test('every Card on the Engine is in its column with its title, its Agent and it
   const sent=JSON.stringify(read);
   for(const secret of [fake.settings.key,companyProfile,profileOf(ads),fake.address,fake.managementAddress]) assert.ok(!sent.includes(secret),secret);
   // The board was read on the management listener with the Engine's key, and nothing was written there: the board, and
-  // the Card that may wait for another read whole for the Cards it still waits for (#906).
-  const asked=fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban'));
-  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board?board=default','GET /api/plugins/kanban/workflow?board=default',`GET /api/plugins/kanban/tasks/${waits}?board=default`].sort());
+  // the Card that may wait for another, with every such Card in one read, for the Cards it still waits for (#906, #4510).
+  const asked=fake.settings.managementRequests.filter(request=>/^\/api\/plugins\/(?:kanban|gtmworks\/cards)/.test(String(request.path)));
+  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board?board=default','GET /api/plugins/kanban/workflow?board=default',`GET /api/plugins/gtmworks/cards?task=${waits}&board=default`].sort());
   for(const request of asked) assert.equal(request.authorization,`Bearer ${fake.settings.key}`);
  } finally { await fake.close(); }
 });
@@ -103,7 +103,7 @@ test('the week read dates a stop by its own event and keeps a finished Task once
   assert.equal(read.cards.find(card=>card.id===question).stoppedAt,stopped);
   assert.deepEqual(read.archivedDone.map(({id,column,completedAt,agent})=>[id,column,!!completedAt,agent?.name]),[[done,'done',true,'Ads']]);
   const asked=fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`);
-  assert.ok(asked.includes(`GET /api/plugins/kanban/tasks/${question}?board=default`),'the stopped Card is read whole');
+  assert.ok(asked.includes(`GET /api/plugins/gtmworks/cards?task=${question}&board=default`),'the stopped Card is read for its stop');
   assert.ok(asked.includes('GET /api/plugins/kanban/board?include_archived=true&board=default'),'live and archived membership come from one answer');
  } finally { await fake.close(); }
 });
@@ -284,7 +284,7 @@ test('a Card waits for its open parents only', async () => {
   assert.deepEqual((await readCompanyCard(windowReader,{company,me:omar,card:waits})).card.symbol,{kind:'waits',count:1});
   assert.equal((await readCompanyCard(windowReader,{company,me:omar,card:free})).card.symbol,null);
   // A Card the Engine does not answer for whole waits for one, never the board's count of every link.
-  fake.settings.managedFail=(method,path)=>path.startsWith(`/api/plugins/kanban/tasks/${waits}`)?500:null;
+  fake.settings.managedFail=(method,path)=>path.startsWith('/api/plugins/gtmworks/cards')||path.startsWith(`/api/plugins/kanban/tasks/${waits}`)?500:null;
   const unread=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found.symbol]));
   assert.deepEqual(unread[waits],{kind:'waits',count:1});
   kanban.link(card({title:'Logo',status:'ready'}),waits);

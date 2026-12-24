@@ -364,31 +364,50 @@ function drawSettings(body) {
     held.board.features?.cardAging ? choices('cardAging', ['fade', 'wear']) : el('p', { class: 'note', id: 'setting-aging-off', text: t('agingOffSaid') }));
 }
 
-// Activity: All, or its Comments alone; newest first, fifty at a time.
-export async function readArchived() {
-  const turn = ++archiveTurn, asked = archiveQuery;
+// Archived items: a board of a year holds more archived cards than one read gives, so they are read a page at a time, as
+// many as are shown already and, with `more`, the page after them.
+const archivedPath = (asked, after) => {
+  const query = new URLSearchParams({ ...(asked.trim() ? { q: asked } : {}), ...(after ? { after } : {}) }).toString();
+  return `boards/${boardId}/archived${query ? `?${query}` : ''}`;
+};
+export async function readArchived(more = false) {
+  const turn = ++archiveTurn, asked = archiveQuery, wanted = (archive?.cards.length ?? 0) + (more ? 1 : 0);
   try {
-    const read = await api('GET', `boards/${boardId}/archived${asked.trim() ? `?q=${encodeURIComponent(asked)}` : ''}`);
+    const read = await api('GET', archivedPath(asked));
+    while (read.next && read.cards.length < wanted) {
+      const older = await api('GET', archivedPath(asked, read.next));
+      read.cards.push(...older.cards); read.next = older.next;
+    }
     // An answer to a search the person has changed meanwhile is not taken for the one they search now (#1690).
     if (turn !== archiveTurn || asked !== archiveQuery) return;
     archive = read;
     // What was chosen and is no longer there is no longer chosen.
-    for (const id of chosen.cards) if (!read.cards.some(one => one.id === id)) chosen.cards.delete(id);
+    const there = new Set(read.cards.map(one => one.id));
+    for (const id of chosen.cards) if (!there.has(id)) chosen.cards.delete(id);
     for (const id of chosen.lists) if (!held.board?.archivedLists.some(one => one.id === id)) chosen.lists.delete(id);
   } catch { if (turn === archiveTurn && asked === archiveQuery) held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'archived') drawBoardMenu();
 }
+/** The most items one act takes (store/board-menu.mjs archivedPage): more are sent a part at a time. */
+const actPart = 1000;
 async function archiveAct(act, cards, lists) {
   held.menuSaid = ''; confirmDelete = null;
   // A list archived while its making was on its way is chosen by its object: its id is the store's by the time this is sent.
   const chosenLists = lists.map(id => held.board.archivedLists.find(one => one.id === id) ?? { id });
-  const made = await write('POST', `boards/${boardId}/archived`, () => ({ act, ...(cards.length ? { cards } : {}), ...(chosenLists.length ? { lists: chosenLists.map(one => one.id) } : {}) }));
-  if (made) {
+  const items = [...chosenLists.map(list => ({ list })), ...cards.map(card => ({ card }))];
+  let done = 0, waiting = 0, left = false;
+  for (let at = 0; at < items.length && !left; at += actPart) {
+    const part = items.slice(at, at + actPart), partCards = part.flatMap(one => one.card ?? []), partLists = part.flatMap(one => one.list ?? []);
+    const made = await write('POST', `boards/${boardId}/archived`, () => ({ act, ...(partCards.length ? { cards: partCards } : {}), ...(partLists.length ? { lists: partLists.map(one => one.id) } : {}) }));
+    if (!made) { left = true; break; }
     for (const id of [...made.cards, ...made.lists]) { chosen.cards.delete(id); chosen.lists.delete(id); }
-    held.menuSaid = made.waiting.length ? t('restoreListFirst') : t(act === 'delete' ? 'deletedCount' : 'restoredCount', made.cards.length + made.lists.length);
-    // What came back to the board is read with it.
-    if (act === 'restore') refresh();
-  } else held.menuSaid = t('saveFailed');
+    done += made.cards.length + made.lists.length; waiting += made.waiting.length;
+  }
+  const said = t(act === 'delete' ? 'deletedCount' : 'restoredCount', done);
+  // What stopped half way says how many it did; those it did not are still chosen.
+  held.menuSaid = left ? (done ? `${said} ${t('saveFailed')}` : t('saveFailed')) : waiting ? t('restoreListFirst') : said;
+  // What came back to the board is read with it.
+  if (act === 'restore' && done) refresh();
   await readArchived();
 }
 function drawArchive(body) {
@@ -418,7 +437,7 @@ function drawArchive(body) {
       const all = el('input', { type: 'checkbox', id: 'archive-all', checked: items.every(one => picked.has(one.id)),
         onchange: event => { for (const one of items) { if (event.target.checked) picked.add(one.id); else picked.delete(one.id); } drawBoardMenu(); } });
       const ids = [...picked];
-      const bulk = el('div', { class: 'row bulk' }, el('label', {}, all, el('span', { text: t('selectAll') })),
+      const bulk = el('div', { class: 'row bulk' }, el('label', {}, all, el('span', { text: t(archiveTab === 'cards' && archive.next ? 'selectAllShown' : 'selectAll') })),
         ids.length ? el('span', { class: 'note', text: t('chosenCount', ids.length) }) : null,
         ids.length ? el('button', { type: 'button', id: 'restore-chosen', text: t('restoreChosen'), onclick: () => archiveAct('restore', archiveTab === 'cards' ? ids : [], archiveTab === 'lists' ? ids : []) }) : null,
         ids.length && archiveTab === 'cards' ? el('button', { type: 'button', class: 'danger', id: 'delete-chosen', text: t('deleteChosen'), onclick: () => { confirmDelete = ids; drawBoardMenu(); } }) : null);
@@ -439,11 +458,13 @@ function drawArchive(body) {
         onchange: event => { if (event.target.checked) picked.add(one.id); else picked.delete(one.id); drawBoardMenu(); } }) : null, name);
       if (canChange) {
         row.append(el('button', { type: 'button', 'aria-label': t(archiveTab === 'cards' ? 'restoreCard' : 'restoreList', called), text: t('restore'),
-          onclick: () => { if (archiveTab === 'lists') { chosen.lists.delete(one.id); archiveList(one, false).then(readArchived); drawBoardMenu(); } else archiveAct('restore', [one.id], []); } }));
+          onclick: () => { if (archiveTab === 'lists') { chosen.lists.delete(one.id); archiveList(one, false).then(() => readArchived()); drawBoardMenu(); } else archiveAct('restore', [one.id], []); } }));
         if (archiveTab === 'cards') row.append(el('button', { type: 'button', class: 'danger', 'aria-label': t('deleteCard', called), text: t('delete'), onclick: () => { confirmDelete = [one.id]; drawBoardMenu(); } }));
       }
       return row;
     })));
+    if (archiveTab === 'cards' && archive.next) panel.append(el('button', { type: 'button', id: 'archive-more', text: t('archivedMore', items.length),
+      onclick: event => { event.target.disabled = true; readArchived(true); } }));
   }
   body.append(panel);
 }

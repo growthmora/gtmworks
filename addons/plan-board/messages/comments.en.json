@@ -17,6 +17,7 @@
   "copiedCommentBy": "copied a comment by {0}",
   "linkedCommentGone": "That comment has been deleted.",
   "loadOlderComments": "Show older comments",
+  "loadOlderActivity": "Show older activity",
   "reply": "Reply",
   "deleteComment": "Delete comment",
   "deleteCommentSaid": "Delete this comment? There is no undo.",

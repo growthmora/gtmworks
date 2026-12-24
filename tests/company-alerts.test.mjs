@@ -73,6 +73,10 @@ test('a key is judged from the Agent\'s own copy, by its name, and a model every
   [{subject:'openrouter',reason:'quota',names:['Our key']}],'the model it runs on is cooled; the other Agent\'s is not');
  settings.profilePools.set('ag-lead',{openrouter:[key('k')]});
  assert.deepEqual((await aiAccountFaults(work({agents:both}))).faults,[]);
+ // A key's switch takes its models out of the lists and reaches no Agent: one on it is told of when it runs out.
+ settings.profilePools.set('ag-lead',{openrouter:[key('k',used)]});
+ assert.deepEqual((await aiAccountFaults(work({agents:both,accounts:[{provider:'openrouter',account:'key',enabled:false,name:'Our key'}]}))).faults,
+  [{subject:'openrouter',reason:'quota',names:['Our key']}],'switched off, and still what its Agents answer on');
 });
 
 test('what cannot be told raises nothing and ends nothing', async t => {

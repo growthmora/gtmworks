@@ -42,6 +42,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import sys
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -76,6 +77,7 @@ names = _beside("names")
 profile_reads = _beside("profile_reads")
 teamchat = _beside("teamchat")
 roster = _beside("roster")
+cards = _beside("cards")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
@@ -87,6 +89,7 @@ subscription_accounts = _beside("subscription_accounts")
 account_states = _beside("account_states")
 settings_files = _beside("settings_files")
 warm = _beside("warm")
+routine_history = _beside("routine_history")
 routine_week = _beside("routine_week")
 
 router = APIRouter()
@@ -597,6 +600,17 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
 
 
+# Many Tasks of one board read whole in one answer (#4510, cards.py): those a board's own answer cannot say enough of.
+@router.get("/cards")
+def cards_whole(task: list[str] = Query(min_length=1, max_length=cards.MOST), board: str = Query(default="default", min_length=1, max_length=64)):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", board):
+        raise HTTPException(status_code=422, detail="a board is named")
+    told = cards.whole(board, task)
+    if told is None:
+        raise HTTPException(status_code=404, detail=f"board {board!r} does not exist")
+    return {"cards": told}
+
+
 def _named(profile: list[str]) -> list[str]:
     if not all(session_reads.PROFILE.match(name) for name in profile):
         raise HTTPException(status_code=422, detail="profiles are named")
@@ -716,23 +730,25 @@ def _ended_as(run: str) -> str | None:
 # One Routine's run history, as the Engine's own route answers it (GET /api/cron/jobs/<id>/runs), each run with how it
 # ended (`ended_as`) from the Engine's own ledger: the Engine's rows name a stopped run and leave a failed one, and one a
 # restart cut off, looking like any that finished. With `looks`, a Routine that runs only when something is new: without the
-# looks that woke nobody, as the Engine lists one row for every fire and such a Routine would show nothing else.
+# looks that woke nobody, as the Engine lists one row for every fire and such a Routine would show nothing else. With `before`,
+# the runs that started before it, however many came since (routine_history.py); `more` says whether any is older still.
 @router.get("/routine-runs/{job}")
-def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100), looks: bool = True):
+def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100), looks: bool = True,
+                 before: float | None = Query(default=None, gt=0)):
     if not look_store.JOB.match(job):
         raise HTTPException(status_code=422, detail="a Routine is named")
     from cron.executions import list_executions
     from hermes_cli.web_routers import cron, sessions as engine_sessions
     from hermes_cli.web_server_profiles import _config_profile_scope
-    rows = cron._list_cron_job_runs_sync(job, profile, 100 if looks else limit)["runs"]
-    if looks:
-        past = engine_sessions._with_db(profile, lambda db: db.list_cron_job_runs(job, limit=limit), read_only=True)
-        rows = look_store.runs(rows, past, limit)
+    asked = routine_history.FULL if looks or before else min(limit + 1, routine_history.FULL)
+    newest = cron._list_cron_job_runs_sync(job, profile, asked)["runs"]
+    rows, more = engine_sessions._with_db(profile, lambda db: routine_history.page(
+        newest, asked, lambda most, place: db.list_cron_job_runs(job, limit=most, offset=place), limit, before, look_store.ran if looks else lambda row: True), read_only=True)
     with _config_profile_scope(profile):
         ended = {run["id"]: run["status"] for run in list_executions(job_id=job, limit=500)}
         for run in {row.get("cron_execution_id") for row in rows} - ended.keys() - {None}:
             ended[run] = _ended_as(run)
-    return {"runs": [{**row, "ended_as": ended.get(row.get("cron_execution_id"))} for row in rows], "limit": limit}
+    return {"runs": [{**row, "ended_as": ended.get(row.get("cron_execution_id"))} for row in rows], "limit": limit, "more": more}
 
 
 # What the profile's Routines did since a time, in one answer (#4510, routine_week.py).
@@ -745,7 +761,7 @@ def routine_week_of(profile: str = Query(min_length=1, max_length=64), since: in
     with _config_profile_scope(profile):
         claims = list_executions(limit=routine_week.LEDGER)
     def history(job: dict) -> list:
-        return routine_runs(job["id"], profile, routine_week.RUNS, job.get("script") == look_store.script_name(job["id"]))["runs"]
+        return routine_runs(job["id"], profile, routine_week.RUNS, job.get("script") == look_store.script_name(job["id"]), None)["runs"]
     return routine_week.read(jobs, claims, history, since)
 
 
@@ -806,6 +822,8 @@ LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_
 # store since the caller's last read, named by the `mark` that read was given. The sidebar reads every Agent's list each 15 s
 # while anyone has a page open and the worker each 5 s, and most Agents did nothing in between: over HTTP each was a list
 # of up to ten pages, about 160 KB each with every column.
+# `chat` is the profile's Bot Chat where the list does not reach it: an Agent whose Routines run every hour has a hundred
+# newer sessions in four days, and the sidebar marks the Team chat from this row.
 @router.get("/session-list")
 def session_list(profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=100, ge=1, le=1000),
                  mark: str = Query(default="", max_length=200)):
@@ -816,8 +834,37 @@ def session_list(profile: str = Query(min_length=1, max_length=64), limit: int =
     if now and now == mark:
         return {"unchanged": True, "mark": now}
     read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)
-    return {"mark": now, "total": read["total"],
-            "sessions": [{name: row[name] for name in LISTED if name in row} for row in read["sessions"]]}
+    listed = [_listed(row) for row in read["sessions"]]
+    chat = next((row for row in listed if row.get("title") == teamchat.TITLE), None)
+    if chat is None and read["total"] > len(listed):
+        def find(db):
+            row = db.get_session_by_title(teamchat.TITLE)
+            return row and db._get_session_rich_rows_batch([row["id"]], compact_rows=True).get(row["id"])
+        found = engine_sessions._with_db(profile, find, read_only=True)
+        chat = _listed(found) if found else None
+    return {"mark": now, "total": read["total"], "chat": chat, "sessions": listed}
+
+
+def _listed(row) -> dict:
+    return {name: row[name] for name in LISTED if name in row}
+
+
+class NamedSessions(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    sessions: list[str] = Field(min_length=1, max_length=1000)
+
+
+# The same row of each session named, by the Engine's own batch read of rows by id (hermes_state_portability.py
+# `_get_session_rich_rows_batch`): a person's Conversations are found by their ids however many newer sessions the profile
+# holds. A year of Routines makes thousands, and a Conversation past the newest thousand had no title and no archived mark.
+# A session the store does not hold is left out. A POST only for the length of the list.
+@router.post("/sessions-named")
+def sessions_named(asked: NamedSessions):
+    if not session_reads.PROFILE.match(asked.profile) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
+        raise HTTPException(status_code=422, detail="a profile and stored sessions are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    rows = engine_sessions._with_db(asked.profile, lambda db: db._get_session_rich_rows_batch(list(dict.fromkeys(asked.sessions)), compact_rows=True), read_only=True)
+    return {"sessions": [_listed(row) for row in rows.values()]}
 
 
 @router.post("/reads")

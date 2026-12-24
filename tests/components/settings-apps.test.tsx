@@ -361,6 +361,14 @@ test('turning an Agent on signs in for that Agent alone, and off turns it off fo
     { company: 'c-1', agent: lead, app: 'klaviyo', action: 'disconnect' }]);
 });
 
+test('an App whose client the Company makes at the vendor says which address to name there', async () => {
+  const wayBack = 'https://gtm.example/api/apps/callback/asana';
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={{ ...item('canva'), name: 'Asana', fields: [{ name: 'ASANA_CLIENT_ID', prompt: 'Client ID', required: true }], wayBack }} text={text} failed={false}/>);
+  expect(document.querySelector('#app-way-back')?.textContent).toBe(`In Asana, set this as the app’s redirect URL: ${wayBack}`);
+  await screen.rerender(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  expect(document.querySelector('#app-way-back')).toBeNull();
+});
+
 test('an Agent whose sign-in needs attention gets its own Reconnect', async () => {
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
@@ -373,6 +381,27 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsAgentNotOwn']);
   expect(sent).toEqual([{ company: 'c-1', agent: lead, app: 'notion', action: 'connect' }]);
   expect(opened.close).toHaveBeenCalledTimes(1);
+});
+
+// "The sign-in stopped working" sent a person to sign in again to an App whose server was down for a moment, or that has no
+// sign-in at all.
+test('an App that did not answer is said to have lost its sign-in only when that may be why', async () => {
+  const notion = item('notion');
+  const said = async (auth: AppItem['auth'], reason?: string) => {
+    const agents = notion.agents.map(agent => agent.state === 'attention' ? { ...agent, ...(reason ? { reason } : {}) } : agent);
+    const screen = await render(<AppDetail place={settings} company="c-1" owner item={{ ...notion, auth, agents }} text={text} failed={false}/>);
+    const line = document.querySelector('.apps-detail .sov-warn[role=note] > span')?.firstChild?.textContent;
+    await screen.unmount();
+    return line;
+  };
+  expect(await said('oauth')).toBe(text.attentionNote);
+  expect(await said('oauth', 'Client error 403 Forbidden')).toBe(text.attentionNote);
+  expect(await said('header', 'Invalid key')).toBe(text.attentionNote);
+  expect(await said('oauth', "MCP server 'notion': both Streamable HTTP and SSE transports failed (Streamable HTTP: Server returned an error response")).toBe(text.attentionSilent);
+  expect(await said('oauth', "Connecting to MCP server 'notion' timed out after 30s")).toBe(text.attentionSilent);
+  expect(await said('header', "MCP server 'notion': both Streamable HTTP and SSE transports failed (Streamable HTTP: Server returned an error response (HTTP 401 from POST https://mcp.example.com/mcp")).toBe(text.attentionNote);
+  expect(await said('none')).toBe(text.attentionSilent);
+  expect(await said('command', 'Connection closed')).toBe(text.attentionSilent);
 });
 
 // #1362: an App on its Agents that nobody signed in to yet waits for its sign-in: it is not counted connected, and it is
@@ -970,6 +999,8 @@ test('a catalogue app turned on but not answered shows the Engine’s own reason
   await expect.poll(() => alert.element().querySelector('[dir="auto"]')?.textContent).toBe(reason);
   expect(alert.element().textContent).toContain(text.connectAttention);
   expect(sent).toEqual([{ company: 'c-1', app: 'deepwiki', action: 'connect', agent: lead }]);
+  // The App is on for the Agent now, so the page reads it again and stops offering Connect.
+  await expect.poll(redrawn).toBe(1);
 });
 
 // #458: a server the Owner added is an app like any other: its own page has the per-Agent switches and Reconnect, and

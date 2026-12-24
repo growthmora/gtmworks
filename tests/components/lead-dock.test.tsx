@@ -46,6 +46,12 @@ test('a writer\'s dock opens on Private; a Viewer\'s on Team, with no Private', 
  await expect.element(writer.getByRole('button', { name: 'Private', exact: true })).toHaveAttribute('aria-pressed', 'true');
  await expect.element(writer.getByRole('button', { name: 'Team', exact: true })).toHaveAttribute('aria-pressed', 'false');
  expect(document.querySelector('.dock-frame')?.getAttribute('src')).toBe('/c/rs-learning/chat/a3701000-0000-4000-8000-000000000002');
+ // Every Administrator may read a private chat too (ADR 0072), so the dock says only what holds (#4650).
+ const foot = () => document.querySelector('.dock-foot')?.textContent;
+ expect(foot()).toBe('This stays out of the Team chat.');
+ await expect.element(writer.getByRole('button', { name: 'Private', exact: true })).toHaveAttribute('title', 'A private chat with Lead');
+ await writer.getByRole('button', { name: 'Team', exact: true }).click();
+ await expect.poll(foot).toBe('Everyone who works with Lead reads this.');
  writer.unmount();
  const viewer = await dock(true);
  await expect.element(viewer.getByRole('button', { name: 'Team', exact: true })).toHaveAttribute('aria-pressed', 'true');

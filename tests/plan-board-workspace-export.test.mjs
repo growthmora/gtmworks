@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { exportedActivityOf } from '../addons/plan-board/routes/board-export.mjs';
 import { boardsAtOnce, eachBoard } from '../addons/plan-board/routes/workspace.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 
@@ -35,6 +36,13 @@ test('a failure that is no refusal fails the export (#2861)',async()=>{
  const store={workspaceBoards:async()=>[{id:'one'},{id:'two'}]};
  await assert.rejects(eachBoard(store,{},async id=>{ if(id==='two') throw new Error('database gone'); return id; }),/database gone/);
  assert.deepEqual(await eachBoard({workspaceBoards:async()=>[]},{},async id=>id),[]);
+});
+
+test('a board\'s export holds all of its activity, not its newest thousand entries',async()=>{
+ const kept=Array.from({length:1401},(_,at)=>({id:1401-at}));
+ const store={activity:async(_by,_board,{before=Infinity,limit})=>kept.filter(entry=>entry.id<before).slice(0,limit)};
+ assert.deepEqual(await exportedActivityOf(store,{},'board'),kept);
+ assert.deepEqual(await exportedActivityOf({activity:async()=>[]},{},'board'),[]);
 });
 
 test('no Plan board store keeps its own copy of whether the asking person reads a board (#2861)',()=>{
