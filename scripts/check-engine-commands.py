@@ -163,30 +163,32 @@ def a_patch_of_files_by_name() -> None:
 
 
 def a_background_command_after_a_restart() -> None:
-    """The first Agent there is leaves two commands running, and the process that serves its chat ends. The one after it finds
-    both again, tells how each ended, the one that ended meanwhile too, and stops one (gtmworks-plugin/kept_commands.py)."""
+    """The first Agent there is leaves three commands running, and the process that serves its chat ends. The one after finds
+    them again, tells how two ended, one of them meanwhile, and stops the third (gtmworks-plugin/kept_commands.py)."""
     import subprocess
     agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
     if agent is None:
         return told("a background command is found again after a restart", False, "this Engine has no Agent")
     begin = ("import json, os; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
-             "for line in ('echo short; exit 4', 'sleep 9; echo long; exit 3', 'sleep 1235'):\n"
+             "for line in ('sleep 1235', 'sleep 40; echo long; exit 3', 'sleep 14; echo short; exit 4'):\n"
              "    print('SAID', json.loads(model_tools.handle_function_call('terminal', {'command': line, 'background': True, 'notify_on_complete': True}, task_id='kept'))['session_id'], flush=True)\n"
              "os._exit(0)")
     after = ("import json, sys, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); from tools.process_registry import process_registry as r\n"
              "names, until = sys.argv[2:], time.time() + 30\n"
              "while time.time() < until and not all(r.get(name) for name in names): time.sleep(0.2)\n"
-             "stopped = r.kill_process(names[2])\n"
-             "ends = [r.wait(name, timeout=30) for name in names[:2]]; time.sleep(1)\n"
-             "print('SAID', json.dumps([[end.get('exit_code'), end.get('output', '').strip()] for end in ends] + [stopped['status'], sorted(r.completion_queue.get()['session_id'] for _ in range(2)) == sorted(names[:2])]))")
+             "stopped = r.kill_process(names[0])\n"
+             "ends = [r.wait(name, timeout=60) for name in names[1:]]\n"
+             "print('SAID', json.dumps([[end.get('exit_code'), end.get('output', '').strip()] for end in ends] + [stopped['status'], sorted(r.completion_queue.get(timeout=9)['session_id'] for _ in names) == sorted(names)]))")
     run = lambda code, *words: subprocess.run([sys.executable, "-c", code, "dashboard", *words], capture_output=True, text=True, timeout=120,
                                               env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
     first = run(begin)
     names = [line[5:] for line in first.stdout.splitlines() if line.startswith("SAID ")]
+    if len(names) == 3:
+        terminal("kept").execute(f"until [ -s /tmp/hermes_bg_{names[2]}.exit ]; do sleep 0.2; done")
     then = run(after, *names) if len(names) == 3 else first
     said = next((line[5:] for line in then.stdout.splitlines() if line.startswith("SAID ")), "") if then is not first else ""
     told("a background command is found again after a restart, and its end is told",
-         said == '[[4, "short"], [3, "long"], "killed", true]', said or then.stderr[-300:])
+         said == '[[3, "long"], [4, "short"], "killed", true]', said or then.stderr[-300:])
 
 
 # A profile with no settings of its own: the managed ones are what every Agent has.
