@@ -1,5 +1,6 @@
 import { locale } from '@/lib/i18n.mjs';
 import { markOf as letterOf } from '@/lib/app-mark.mjs';
+import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
 import { entryId } from '@/lib/provider-entry.mjs';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
 import { droppedAccount, keyAccount, nameKey } from '@/lib/provider-names.mjs';
@@ -17,9 +18,9 @@ export type KeyRow={provider:string,label:string,set:boolean};
 // `own` is its kind's own name, which it reads under until the Owner names it. A subscription the Engine lists no account
 // for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.
 // `on` is the Owner's switch (#619): off, the Provider stays connected and is skipped. `out`: the pool found it out of
-// usage (#2702), or its sign-in ended (`dead`); null when that could not be read. A provider's only sign-in that the Engine
+// usage (#2702), or its sign-in ended (`dead`); null when that could not be read, or is still on its first read (`reading`, #4660). A provider's only sign-in that the Engine
 // dropped (#4488) has no account and is `dead` with the state `notConnected`.
-export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,dead?:true,on:boolean,email?:string|null,older?:true,stateOlder?:true};
+export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,reading?:true,dead?:true,on:boolean,email?:string|null,older?:true,stateOlder?:true};
 
 // How much of an account's usage is spent (#3707; lib/engine/models.mjs readUsage): the windows the Engine read for it,
 // null when it could not read them now, `reading` while the new account's own usage is being read after a sign-in or
@@ -39,8 +40,10 @@ export const nearlyOut=90;
 // The list is in the Owner's order (#619): each Provider the Owner placed in its place, then the rest in the Engine's own
 // order, a signed-in subscription before a key (agent/credential_pool.py _normalize_pool_priorities, v0.23.0) and
 // accounts of one kind as the Engine lists them, so a Provider connected after the last ordering comes last. A second
-// account of one kind reads as its kind's name and its place among the Engine's: ChatGPT 2.
-export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],accounts:SubscriptionAccount[]|null|undefined,keys:KeyRow[]|null,names:Record<string,string>,order:Record<string,Placed>,keysOut:string[]|null=null):Entry[] {
+// account of one kind reads as its kind's name and its place among the Engine's: ChatGPT 2. `keysOut` is the keys found
+// out of usage: null when they could not be read, `reading` while their first read is on its way (#4660).
+export type KeysOut=string[]|null|'reading';
+export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],accounts:SubscriptionAccount[]|null|undefined,keys:KeyRow[]|null,names:Record<string,string>,order:Record<string,Placed>,keysOut:KeysOut=null):Entry[] {
  const signed=subscriptions.flatMap((provider):Entry[]=>{
   if(!signIns) return [];
   const own=t(subscriptionById[provider].message);
@@ -54,8 +57,8 @@ export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns
   return held.map((row,at)=>{ const placed=at?`${own} ${at+1}`:own;
    return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:!!row.exhausted,out:!!row.dead||row.exhausted,...row.dead?{dead:row.dead}:{},on:providerOn(order,{provider,account:row.account}),...('email' in row?{email:row.email??null}:{}),...(row.older?{older:true as const}:{}),...(row.stateOlder?{stateOlder:true as const}:{})}; });
  });
- const held=(keys??[]).filter(row=>row.set).map(row=>{ const out=keysOut===null?null:keysOut.includes(row.provider);
-  return {id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!out,out,on:providerOn(order,{provider:row.provider,account:keyAccount})}; });
+ const held=(keys??[]).filter(row=>row.set).map(row=>{ const out=Array.isArray(keysOut)?keysOut.includes(row.provider):null;
+  return {id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!out,out,...keysOut==='reading'?{reading:true as const}:{},on:providerOn(order,{provider:row.provider,account:keyAccount})}; });
  return inOrder([...signed,...held],order);
 }
 export const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{key:string,mark:string}=>({key:entry.kind==='subscription'?subscriptionById[entry.provider as SubscriptionProvider].logo:entry.provider,mark:entry.kind==='subscription'?'':letterOf(entry.name)});
@@ -63,7 +66,7 @@ export const partial=(state:Entry['state'])=>state==='mainAgentOnly'||state==='s
 // What the status part reads of each account: its provider, its switch and whether it is out. A sign-in only some Agents hold
 // (the main Agent's alone, or a few) is not known to serve any one Agent, so it is never read as a working account. A key is
 // each Agent's own copy (`key`), judged for an Agent from its own profile's pool when that was read (#3406).
-export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on,out:partial(entry.state)?null:entry.out,...entry.dead?{dead:true}:{},...entry.kind==='key'?{key:true}:{}}));
+export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on,out:partial(entry.state)?null:entry.out,...entry.dead?{dead:true}:{},...entry.kind==='key'?{key:true}:{},...entry.reading?{reading:true}:{}}));
 // Every provider the Company connects through gtmworks: an Agent on one of them with no account left is said to be removed.
 export const knownProviders=(keys:KeyRow[]|null)=>[...subscriptions,...(keys??[]).map(row=>row.provider)];
 // A provider's name in the person's words: its account's, else its subscription's or its key's own, else the Engine's.
@@ -76,17 +79,22 @@ export function providerName(t:(key:string)=>string,provider:string|null,entries
 }
 
 // A time the Engine gave: the hour alone when it is today, the weekday and hour within the next six days, and the day
-// and month with the hour for anything further away or already past on another day.
-export function clockOf(at:string|number,now=Date.now()):string {
+// and month with the hour for anything further away or already past on another day. The hour and the days are those of
+// `zone`, the reader's (`useZone`, drawn by `ReaderLine`, app/agent-made.tsx; undefined: the browser's own), never the
+// machine's that draws the page (#4660).
+export function clockOf(at:string|number,zone:string|undefined,now=Date.now()):string {
  const date=new Date(at); if(Number.isNaN(date.getTime())) return '';
- const today=new Date(now);
- const days=Math.round((Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000);
+ const day=(time:Date)=>Date.parse(dayOf(time.toISOString(),zone));
+ const days=Math.round((day(date)-day(new Date(now)))/86400000);
  const format:Intl.DateTimeFormatOptions=days===0?{hour:'numeric',minute:'2-digit'}
   :days>0&&days<=6?{weekday:'short',hour:'numeric',minute:'2-digit'}
   :{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'};
- return date.toLocaleString(locale,format);
+ return dateFormatter(locale,{...format,timeZone:zone}).format(date);
 }
-// How long until that time (or since it): "in 3 hours".
+// What a part says around the time it names, if any: drawn with that time by `ReaderLine`, or read as one text in `zone`.
+export type Said={at:string|number|null,words:(time:string)=>string};
+export const textOf=({at,words}:Said,zone:string|undefined)=>words(at===null?'':clockOf(at,zone));
+// How long until that time (or since it): "in 3 hours". It reads the time now, so it is drawn only once the page has hydrated.
 export function fromNowOf(at:string|number,now=Date.now()):string {
  const ms=new Date(at).getTime()-now; if(!Number.isFinite(ms)) return '';
  const format=new Intl.RelativeTimeFormat(locale,{numeric:'auto'});

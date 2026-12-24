@@ -61,6 +61,15 @@ export function ReaderTime({at,className,orDay=false,withDay=false,clock}:{at:st
  const text=past?withDay?`${madeDay(at,zone)}, ${clock??clockOf(at,zone)}`:madeDay(at,zone):clock??clockOf(at,zone);
  return <time className={className} dateTime={at} data-utc={zone}>{text}</time>;
 }
+// A sentence with a time in it (#4660): `words` says it around the time, which alone is hidden until the reader's zone is known,
+// as ReaderTime's is. `format` gives the time in that zone. With no time (`at` null) the sentence is drawn as it is.
+export function ReaderLine({at,words,format}:{at:string|number|null,words:(time:string)=>string,format:(at:string|number,zone:string|undefined)=>string}) {
+ const zone=useZone();
+ if(at===null) return words('');
+ const [before,after='']=words(timeMark).split(timeMark); const date=new Date(at);
+ return <>{before}<time dateTime={Number.isNaN(date.getTime())?undefined:date.toISOString()} data-utc={zone}>{format(at,zone)}</time>{after}</>;
+}
+const timeMark='{time}';
 // The time of day in the reader's zone, one way on every screen ("2:40 PM", never "02:40 PM"), from a formatter built once (lib/activity-log dateFormatter), for a
 // time drawn inside a longer line: the log's "Today · 2:40 PM", the made line's sentence, the usage reset's.
 export function clockOf(at:string|Date,zone:string|undefined) {
