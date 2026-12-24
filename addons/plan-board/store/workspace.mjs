@@ -14,8 +14,6 @@ import { iso } from './rows.mjs';
 
 /** How many cards Home's Up next shows. */
 const upNextCount=8;
-/** How many past exports the workspace's Export page lists, the newest first. */
-const exportsListed=50;
 /** The formats a workspace export is written in. */
 export const exportFormats=Object.freeze(/** @type {const} */(['csv','json','zip']));
 /** Who has a Home of their own: anyone signed in with a standing in the Company. @param {Asker} by */
@@ -85,7 +83,7 @@ export const workspaceStore=({inCompany})=>({
    return {...row,madeAt:iso(row.madeAt)};
   }),
   /**
-   * The workspace's past exports (#2458), the newest first: each with its format, how many boards it held, when, and
+   * The workspace's past exports (#2458), every one, the newest first: each with its format, how many boards it held, when, and
    * who made it by their name now. For a Company Administrator alone. @param {Asker} by
    * @returns {Promise<Array<{id:string,format:string,boards:number,madeAt:string,by:string}>>}
    */
@@ -93,7 +91,7 @@ export const workspaceStore=({inCompany})=>({
    administrator(by);
    const rows=await db.query(`select x.id,x.format,x.boards,x.made_at as "madeAt",coalesce(p.name,'') as by
     from plan_board.workspace_exports x left join plan_board.people p on p.company_id=x.company_id and p.person_id=x.person_id
-    where x.company_id=$1 order by x.made_at desc,x.id limit $2`,[by.company,exportsListed]);
+    where x.company_id=$1 order by x.made_at desc,x.id`,[by.company]);
    return rows.map(row=>({...row,madeAt:/** @type {string} */(iso(row.madeAt))}));
   },{snapshot:true}),
 });

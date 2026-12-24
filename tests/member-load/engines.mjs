@@ -45,15 +45,20 @@ export async function loadEngine(kind,{company}) {
   const live=()=>[...fake.settings.chat.live.values()];
   return {
    kind,describe:'the lane\'s fake Hermes (tests/fake-hermes.mjs): a deterministic simulation, never capacity',
-   model:'the fake Engine holds each Turn\'s model call for the chosen time, then lets it go',
+   model:'the fake Engine holds each Turn\'s model call for the chosen time, and until the page has seen the Turn begin, then lets it go',
    async profiles(agents) { for(const agent of agents) fake.settings.profiles.set(profileOf(company,agent.id,agent.main),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}}); },
    // Team chat Runs held until let go: the shared Conversation stays busy with a Turn running.
    holdTeamRuns(on) { fake.settings.liveHold=on; },
-   /** The model's time of the Turn whose message carries the marker: held until `ms` passed, then let go. */
-   async drive(marker,ms,until) {
+   /**
+    * The model's time of the Turn whose message carries the marker: held until `ms` passed and `begun` answered, then let
+    * go. The caller's `begun` waits for the page to see the Turn begin (#4572): on a loaded lane the page's live read can
+    * open later than `ms`, and a Turn already over by then has only its end to tell.
+    * @param {string} marker @param {number} ms @param {number} until @param {()=>Promise<unknown>} [begun]
+    */
+   async drive(marker,ms,until,begun=async()=>{}) {
     let held;
     while(!(held=live().find(chat=>chat.running&&String(chat.prompt??'').includes(marker)))) { if(Date.now()>until) return null; await sleep(20); }
-    const from=Date.now(); await sleep(ms);
+    const from=Date.now(); await Promise.all([sleep(ms),begun()]);
     fake.settings.chat.release(held.live);
     return Date.now()-from;
    },

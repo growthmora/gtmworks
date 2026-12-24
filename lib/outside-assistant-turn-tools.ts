@@ -78,10 +78,10 @@ function pendingOf(asking:LiveAsking) {
   return {state:'question' as const,run:asking.run,question:{id:asking.id,parts:parts.map(part=>({text:part.text,choices:part.choices,multiple:part.multiple}))},
    next:'Call answer_question with this question id and one answer per part: a pick (the number of a choice, counting from 0), picks (several choices of a part that takes several), text (your own words) or skip.'};
  }
- // A box that connects an App (#4561) or installs a Skill (#4563) is pressed by an Administrator in gtmworks; an assistant may
+ // A box that connects an App (#4561) or installs a Skill (#4563) or a plugin (#4564) is pressed by an Administrator in gtmworks; an assistant may
  // only go on without it.
  if(asking.kind==='box') {
-  const text=asking.skills.length?`Install the skill ${asking.skills.map(skill=>skill.name).join(', ')}?`:`Connect ${asking.apps.map(app=>appByKey(app)?.name??app).join(', ')}?`;
+  const text=asking.plugins.length?`Install the plugin ${asking.plugins.map(plugin=>plugin.name).join(', ')}?`:asking.skills.length?`Install the skill ${asking.skills.map(skill=>skill.name).join(', ')}?`:`Connect ${asking.apps.map(app=>appByKey(app)?.name??app).join(', ')}?`;
   return {state:'question' as const,run:asking.run,question:{id:asking.id,parts:[{text,choices:[],multiple:false}]},
    next:'Ask the person to press the box in this Conversation in gtmworks, where an Administrator approves it. To go on without it, call answer_question with this question id and one part: skip.'};
  }

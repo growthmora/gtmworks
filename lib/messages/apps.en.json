@@ -74,7 +74,7 @@
  "pasteDoing": "Finishing…",
  "pasteNeeded": "Paste the last page’s address first.",
  "signInFailed": "The sign-in didn’t finish. Try again.",
- "signInCancelled": "The sign-in to {0} was cancelled.",
+ "signInCancelled": "The sign-in to {0} was cancelled. You can close its window.",
  "popupBlocked": "Your browser blocked the sign-in window. Allow pop-ups, then try again.",
  "unreadable": "The apps can’t be read right now. Try again in a minute.",
  "noneOffered": "The engine offers no apps yet.",

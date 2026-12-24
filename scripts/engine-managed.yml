@@ -103,13 +103,17 @@ display:
 agent:
   disabled_toolsets: [browser, tts, project, desktop_ui, catalog, onboarding]
 # gtmworks's plugin for every Agent (#1056, spec #1054): it is mounted read-only where the Engine scans its bundled
-# plugins (scripts/engine-template.yml), and this names it, which a bundled plugin of its kind needs (probe #1039,
-# docs/engine-probes/profile-setup.md, questions 3 and 4). `disabled` pinned empty keeps a profile's own list from
-# switching it off, and a profile's own `enabled` list is replaced by this one, so nothing in a profile enables or
-# disables it. The Engine loads it at its start: no upload, no profile write and no gateway restart by gtmworks.
+# plugins (scripts/engine-template.yml). Its own plugin.yaml says it is a `backend`, a kind Hermes loads for every profile
+# without a list naming it, and `disabled` pinned empty keeps a profile's own list from switching it off, so nothing in a
+# profile enables or disables it. The Engine loads it at its start: no upload, no profile write and no gateway restart by
+# gtmworks. `enabled` is not here since #4564: a managed list replaces a profile's own, and that own list says which
+# plugins of Hermes's catalogue an Administrator put on that Agent (docs/engine-probes/agent-plugins.md, P1).
 plugins:
-  enabled: [gtmworks]
   disabled: []
+  # A catalogue plugin's code runs in Hermes's plugin host, a process of its own for each profile, never in the gateway's
+  # or the management process's (#4564, ADR 0087): one that crashes, hangs or ends its process takes no Agent with it.
+  # Hermes's own plugins and gtmworks's are bundled, and stay where they are.
+  isolation: host
   # The Apps the plugin itself may call, with no Agent and no model: the Numbers page reads the ad spend (#4198) and the
   # leads and sales (#4199) from them, and a Routine that runs only when something is new looks in Odoo (#4204). The
   # Engine's list names Apps, not tools; the tools it may call are the plugin's own (gtmworks-plugin/app_read.py READS).

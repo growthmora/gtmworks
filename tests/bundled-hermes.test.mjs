@@ -145,7 +145,9 @@ test('an Engine publishes no host port, joins its install network and its work n
   platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
   // #4198, #4199, #4204: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales and a Routine's look.
-  plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
+  // #4564: no `enabled` here, as it would replace the profile's own list, which says the catalogue plugins an Administrator put on
+  // that Agent; gtmworks's own loads by its kind. A catalogue plugin's code never runs in the gateway's process.
+  plugins:{disabled:[],isolation:'host',entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
  // cont-init hook that adds that key to the pinned Engine runs before anything starts and fails the start if the pinned
@@ -168,6 +170,21 @@ test('an Engine publishes no host port, joins its install network and its work n
  assert.doesNotMatch(launch,/external_dirs/,'the launch profile names no shared Skills folder');
  // Only the address the browser reaches (the gateway) is published, on loopback.
  for(const [name,service] of Object.entries(compose.services)) for(const port of service.ports||[]) assert.match(port,/^127\.0\.0\.1:/,name);
+});
+
+// A hook that fails stops the Engine for good: an unreadable config kept a Company's Engine down for the sake of a theme.
+test('an Engine whose dashboard theme cannot be chosen starts all the same', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-theme-')); t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const run=(/** @type {string} */ python,/** @type {string} */ hermes)=>{
+  for(const [name,script] of [['python',python],['hermes',hermes]]) writeFileSync(join(directory,name),`#!/bin/sh\n${script}\n`,{mode:0o755});
+  const hook=readFileSync('scripts/engine-dashboard-theme.sh','utf8').replaceAll('/opt/hermes/.venv/bin',directory).replace('/command/s6-setuidgid hermes ','');
+  return spawnSync('sh',['-c',hook],{encoding:'utf8'});
+ };
+ const said=[run('cat > /dev/null; exit 1','exit 9'),run('cat > /dev/null; echo','exit 1'),run('cat > /dev/null; echo','exit 0'),run('cat > /dev/null; echo mine','exit 9')];
+ assert.deepEqual(said.map(one=>one.status),[0,0,0,0]);
+ assert.match(said[0].stderr,/config could not be read\. The Engine starts without it\./);
+ assert.match(said[1].stderr,/config could not be written\. The Engine starts without it\./);
+ assert.deepEqual(said.slice(2).map(one=>one.stderr),['','']);
 });
 
 // #872 (spec #866): the Engine's own dashboard is in gtmworks's colours with no choice made by the person. Every Engine,
@@ -205,6 +222,28 @@ test('every Engine carries gtmworks\'s dashboard theme in DESIGN.md\'s values, a
  // It ships with the release beside the Engine's other files.
  assert.ok(readFileSync('scripts/release-assets.mjs','utf8').includes("'scripts/engine-dashboard-theme.yaml', 'scripts/engine-dashboard-theme.sh'"));
  for(const name of ['engine-dashboard-theme.yaml','engine-dashboard-theme.sh']) assert.equal((readFileSync('Dockerfile','utf8').match(new RegExp(`/app/scripts/${name.replace('.','\\.')} `,'g'))??[]).length,2,`the image carries ${name} for the install and the release`);
+});
+
+// A power cut left the turn that ran holding its chat, and Hermes cannot tell that its holder is gone: the next message read
+// "Thinking…" for up to five minutes. Measured on the pinned Engine: docs/engine-probes/after-stop.md.
+test('as an Engine starts, before any of its processes, no chat is held by one that is gone', t => {
+ const engine=template.services.engine;
+ assert.ok(engine.volumes.includes('./engine-after-stop.sh:/etc/cont-init.d/016-engine-after-stop:ro'),'before Hermes starts a profile (02)');
+ assert.ok(statSync('scripts/engine-after-stop.sh').mode&0o111,'executable as s6 runs it');
+ const hook=readFileSync('scripts/engine-after-stop.sh','utf8'),script=hook.slice(hook.indexOf("<<'PY'"),hook.lastIndexOf('\nPY\n')).split('\n').slice(1).join('\n');
+ const home=mkdtempSync(join(tmpdir(),'gtmworks-after-stop-'));
+ t.after(()=>rmSync(home,{recursive:true,force:true}));
+ for(const profile of ['co-a','ag-b','ag-c']) mkdirSync(join(home,'profiles',profile),{recursive:true});
+ const python=(/** @type {string} */ code)=>{ const ran=spawnSync('python3',['-',home],{input:code,encoding:'utf8'}); assert.equal(ran.status,0,ran.stderr); return ran; };
+ const table='(id text primary key, holder text, acquired_at real, expires_at real)';
+ python(`import sqlite3\nfor name in ('', 'profiles/co-a/', 'profiles/ag-b/'):\n  with sqlite3.connect(f'${home}/{name}state.db') as rows:\n    rows.execute('create table session_turn_leases ${table}')\n    if name: rows.execute('create table compression_locks ${table}')\n    rows.execute("insert into session_turn_leases values('chat', 'pid=7:pidns=1', 1, 9e9)")\n    if name: rows.execute("insert into compression_locks values('chat', 'pid=7:pidns=1', 1, 9e9)")\n`);
+ // One that is no database is said and stops none of the others.
+ writeFileSync(join(home,'profiles/ag-c/state.db'),'not a database, and long enough to be read as one '.repeat(40));
+ const ran=python(script);
+ assert.match(ran.stdout,/co-a: 1 of session_turn_leases held by a process that is gone/); assert.match(ran.stderr,/ag-c/);
+ const left=python(`import sqlite3, json\nprint(json.dumps([sqlite3.connect(f'${home}/{name}state.db').execute(f'select holder, expires_at from {t}').fetchall() for name, t in (('', 'session_turn_leases'), ('profiles/co-a/', 'session_turn_leases'), ('profiles/co-a/', 'compression_locks'), ('profiles/ag-b/', 'session_turn_leases'))]))`);
+ assert.deepEqual(JSON.parse(left.stdout),Array(4).fill([['pid=7:pidns=1',0]]),'ended, for Hermes to take over from, and not removed');
+ assert.match(hook,/^exit 0$/m,'it fails no start');
 });
 
 test('every Company\'s work sandbox is the least container its Agents\' work needs, on a network with no way out', () => {
@@ -284,6 +323,14 @@ test('every container checks every 5 s while starting and every 30 s once health
  assert.ok(healthcheck,'the Plan board image has a health check');
  for(const option of ['--interval=30s','--start-interval=5s','--start-period=120s','--timeout=5s','--retries=10']) {
   assert.ok(healthcheck.includes(option),`the Plan board health check has ${option}`);
+ }
+});
+
+// Docker keeps a container's log whole unless it is told otherwise, and the gateway's alone grew by 90 MB a day with nobody
+// signed in: an install left alone filled its own disk within the year.
+test('every container that keeps running has a log of a fixed size', () => {
+ for(const [name,service] of Object.entries({...compose.services,...template.services})) {
+  if(service.restart!=='no') assert.deepEqual(service.logging,{driver:'json-file',options:{'max-size':'20m','max-file':'5'}},name);
  }
 });
 

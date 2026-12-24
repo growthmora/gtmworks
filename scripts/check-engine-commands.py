@@ -1,0 +1,89 @@
+"""What two Agents' commands do to each other in one Company's work sandbox, on the pinned Engine (docs/engine-probes/
+shared-connection.md). The install job runs it in an Engine that is up (scripts/ci-install-check.sh, agents-sandbox), and
+so does anyone, by hand:
+
+    docker exec -i -u hermes <engine container> sh -c 'cd /opt/hermes && exec .venv/bin/python -' < scripts/check-engine-commands.py
+
+Each question is asked of Hermes's own terminals, made as a chat's first command makes one. It prints one line for each and
+ends with status 1 when an answer is not the one an Agent needs. What it writes in the sandbox it removes.
+"""
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from tools.terminal_scope import build_profile_terminal_scope, set_terminal_scope
+from tools.terminal_tool import _get_env_config
+from tools.terminal_tool_lifecycle import _create_configured_env
+
+failed = False
+
+
+def terminal(name: str):
+    config = _get_env_config()
+    assert config["env_type"] == "ssh", config["env_type"]
+    return _create_configured_env(config, "ssh", image="", cwd="/work", timeout=60, task_id=name, host_cwd=None)
+
+
+def told(question: str, good: bool, answer: object) -> None:
+    global failed
+    failed = failed or not good
+    print(f"{'ok ' if good else 'BAD'} {question}: {answer}", flush=True)
+
+
+def begin(env, command: str, **options):
+    """A command begun on a thread of its own, as two Agents' are; ``join`` gives its answer."""
+    answer: dict = {}
+    thread = threading.Thread(target=lambda: answer.update(env.execute(command, **options)))
+    thread.start()
+
+    def join() -> dict:
+        thread.join()
+        return answer
+    return join
+
+
+def another_chat_closes() -> None:
+    """An Agent's chat goes quiet and Hermes closes its terminal, while another Agent's command runs."""
+    working, quiet = terminal("working"), terminal("quiet")
+    quiet.execute("true")
+    join = begin(working, "for i in 1 2 3 4 5 6; do echo $i; sleep 1; done; echo whole")
+    time.sleep(2)
+    quiet.cleanup()
+    answer = join()
+    told("a chat closed beside a running command leaves it running",
+         answer["returncode"] == 0 and answer["output"].split() == [*"123456", "whole"], answer)
+    after = terminal("after").execute("echo here")
+    told("and the next command runs", after["returncode"] == 0 and after["output"].strip() == "here", after)
+
+
+def a_command_out_of_time() -> None:
+    """A command whose time ran out ends in the sandbox too (sandbox/work-shell), as one a person stops does."""
+    env, left = terminal("late"), "/tmp/check-engine-commands-late"
+    answer = env.execute(f"rm -f {left}; sleep 6; touch {left}", timeout=2)
+    time.sleep(6)
+    seen = env.execute(f"[ -e {left} ] && echo ran on || echo ended")["output"].strip()
+    told("a command whose time ran out ends there", answer["returncode"] == 124 and seen == "ended", seen)
+
+
+def code_in_the_chats_folder() -> None:
+    """An Agent's code makes a file by its name alone: it is where the chat's terminal is (sandbox/agent_code.py)."""
+    from tools.code_kernel_remote import execute_in_remote_kernel, shutdown_all_remote_kernels
+    env, name = terminal("code"), "check-engine-commands.txt"
+    run = lambda code: execute_in_remote_kernel(code, env=env, env_type="ssh", task_env_id="code", timeout=30, reset=False,
+                                                sandbox_tools=frozenset({"terminal"}), max_tool_calls=5)
+    env.execute('mkdir -p "/work/تقارير يناير" && cd "/work/تقارير يناير"')
+    answer = run(f"import os; open('{name}', 'w').write('whole'); print(os.getcwd())")
+    seen = env.execute(f"cat '/work/تقارير يناير/{name}'; rm -r '/work/تقارير يناير'", cwd="/")["output"].strip()
+    told("a file an Agent's code makes by name is in the chat's folder", seen == "whole", answer["stdout"].strip())
+    told("and the code goes on where it was", run("print(os.path.basename('a/b'))")["stdout"].strip() == "b", "")
+    shutdown_all_remote_kernels()
+
+
+# A profile with no settings of its own: the managed ones are what every Agent has.
+set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
+another_chat_closes()
+a_command_out_of_time()
+code_in_the_chats_folder()
+sys.exit(1 if failed else 0)

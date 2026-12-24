@@ -52,6 +52,8 @@ test('the plugin writes the mark\'s Company default thinking level into a new pr
   assert.equal(config.agent.reasoning_effort,'high');
   assert.deepEqual(config.agent.disabled_toolsets,['web']);
   assert.equal(config.terminal.cwd,`/work/${made.split('/').pop()}`);
+  // Its voice reads Arabic, as a profile the worker makes has (#4758).
+  assert.deepEqual(config.tts,{edge:{voice:'en-US-AvaMultilingualNeural'}});
   assert.equal(high.effort,'high');
   assert.equal(bad.effort,null);
  } finally { rmSync(dir,{recursive:true,force:true}); }

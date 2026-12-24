@@ -1,0 +1,5 @@
+{
+ "issue": 4775,
+ "date": "2026-12-24",
+ "en": { "title": "A reply no longer blinks as it ends", "body": "In a chat with an agent, yours or your team's, a reply you read as it is written now stays in place when it ends, where it used to vanish and fade back in." }
+}

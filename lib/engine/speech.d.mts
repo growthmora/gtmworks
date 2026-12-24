@@ -1,6 +1,9 @@
 export type VoiceChoice={id:string,name:string,label:string};
 export type VoiceList={state:'found',available:boolean,voices:VoiceChoice[],error?:string}|{state:'refused'|'unreachable'|'failed',available:false,voices:[]};
 export const speakLimit:number;
+export const agentVoice:string;
+export const missingVoice:(config:unknown)=>{tts:{edge:{voice:string}}}|null;
+export function giveVoice(connection:import('../engine.mjs').EngineConnection):Promise<{state:'given'|'kept'|'refused'|'unreachable'|'failed'}>;
 export function readVoices(connection:import('../engine.mjs').EngineConnection):Promise<VoiceList>;
 export function speakText(connection:import('../engine.mjs').EngineConnection,say:{text:string}):Promise<{state:'spoken',dataUrl:string,mimeType:string|null,provider:string|null}|{state:'refused'|'unreachable'|'failed'|'tooLarge'|'unavailable',dataUrl:null,mimeType:null,provider:null}>;
 export const speechEnvs:Readonly<{deepgram:string,elevenlabs:string,openai:string,groq:string}>;

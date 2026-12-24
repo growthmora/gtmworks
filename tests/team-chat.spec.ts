@@ -1031,3 +1031,22 @@ test(`on ${screen}, an image a Member sends is drawn as they press Send, and a s
  expect(await kept(),'gtmworks keeps no copy').toEqual(before);
  await second.close();
 });
+
+// #4771: last, so the messages the tests before it count on stay on the newest page.
+test('a reference typed in a Team chat goes to the Agent as words the Engine reads nothing for, and the chat shows it as it was typed',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const typed='Read @file:brief.md and @folder:plans, then @diff';
+ await send(page,typed);
+ const named=()=>runsIn().find(run=>String(run.input).includes('brief.md'));
+ await expect.poll(()=>!!named(),{timeout:20000}).toBe(true);
+ // The words' own references, as the pinned Engine finds them (agent/context_references.py): none is left.
+ const input=String(named()!.input);
+ expect(input).not.toMatch(/@(?:(?:diff|staged)\b|(?:file|folder|git):)/);
+ // Drawn once, as typed, from this page's copy and from the Engine's record after it.
+ const mine=page.locator('.msg[data-author=person] .bubble').filter({hasText:'brief.md'});
+ await expect(mine).toHaveCount(1); await expect(mine).toHaveText(typed);
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'brief.md'}).locator('xpath=following::*[contains(@class,"msg") and @data-author="agent"]').first()).toBeVisible({timeout:20000});
+ await page.reload();
+ await expect(mine).toHaveCount(1); await expect(mine).toHaveText(typed);
+});

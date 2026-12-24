@@ -77,7 +77,7 @@ const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-st
 const {agentEngine,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
-const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,attachedRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
@@ -166,8 +166,7 @@ const checkProfile=async(engine,profile)=>{
  // profile. A key or provider they may still lack is another ticket of #1126; being offered is this release's.
  for(const name of ['x_search','video','video_gen']) assert.ok(enabled.includes(name),`${profile} offers ${name}`);
  // The main Agent's profile also offers its plugin's tool (#884). Any other profile the plugin is loaded on offers its
- // toolset for the Plan card tools of a mention (#1384) and a board member's tools (#3421) alone, none of the main
- // Agent's own.
+ // toolset for the tools every Agent gets alone (everyAgentTools, #4728), none of the main Agent's own.
  const ownSet=toolsets.data.find(toolset=>toolset.enabled&&toolset.name===mainAgentToolset);
  if(ownSet&&!isMainAgentProfile(profile)&&Array.isArray(ownSet.tools))
   assert.deepEqual(ownSet.tools.filter(tool=>!everyAgentTools.includes(tool)),[],`${profile} is offered no tool of the main Agent's own`);
@@ -385,7 +384,7 @@ try {
  // four Agents, and the fake model sees the marker in the first one's requests alone, on the other Engine never.
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
- const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,attachedRule];
+ const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule];
  // An App's box and an attached file are a chat's: a Routine's run, where neither can be used, holds the other rules alone, so
  // the room goes to the Company's Skills (#4586).
  const routineRules=[publishingRule,doingWorkRule,reviewRule];
@@ -1313,7 +1312,7 @@ try {
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
  // #1056, #1128: every board session's prompt carries gtmworks's rules, the second Agent's worker and its reviewer
  // included; a worker working a Card may still make the further Cards it needs.
- const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,attachedRule];
+ const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule];
  assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
  assert.ok(seen.prompts.every(text=>rules.every(rule=>text.includes(rule))),'every rule is in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{

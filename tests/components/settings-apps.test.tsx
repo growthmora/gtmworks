@@ -277,6 +277,60 @@ test('a refused connect closes the window it opened and says why, in the reader\
   expect((opened.close as Mock).mock.calls.length).toBe(1);
 });
 
+// #4791: a browser lets no page close the window once it shows the vendor, so the person is told it is theirs to close.
+test('Cancel says the sign-in was cancelled and names its window, leaves that window alone, and the page is ready for a new sign-in', async () => {
+  const opened = [0, 1].map(() => ({ opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() }));
+  const windows = [...opened];
+  vi.stubGlobal('open', vi.fn(() => windows.shift()));
+  const sent = answers([200, { url: 'https://auth.canva.example/a' }], [200, { status: 'cancelled' }], [200, { url: 'https://auth.canva.example/b' }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Canva in its window.');
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => toast.mock.calls).toEqual([['The sign-in to Canva was cancelled. You can close its window.', { icon: 'x' }]]);
+  await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.poll(() => opened[1].location.href).toBe('https://auth.canva.example/b');
+  expect(sent.filter(body => body.action !== 'poll').map(body => body.action)).toEqual(['connect', 'cancel', 'connect']);
+  expect(opened[0].close).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenCalledTimes(1);
+  // The second sign-in is still followed: leaving the page cancels it here, not in the next test.
+  await screen.unmount();
+});
+
+test('Cancel says what the server answers: connected of a sign-in that had just finished, and the failure when it could not be cancelled', async () => {
+  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
+  answers([200, { url: 'https://auth.canva.example/a' }], [200, { status: 'connected' }], [200, { status: 'connected', agents: [writer] }], [200, { url: 'https://auth.canva.example/b' }], [503, { error: 'appsFailed' }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  // The Agents named are the Engine's, not the ones picked here: another tab signed in for Writer.
+  await expect.poll(() => toast.mock.calls).toEqual([['Canva connected · Writer']]);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsFailed']);
+  expect(toast).toHaveBeenCalledTimes(1);
+  await expect.element(screen.getByRole('button', { name: 'Connect', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('leaving the page while Cancel is being answered cancels once and says so once', async () => {
+  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
+  let answer: (response: Response) => void = () => {}; const cancels: unknown[] = [];
+  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+    const action = init?.body ? JSON.parse(String(init.body)).action : '';
+    if (action === 'cancel') { cancels.push(action); return new Promise<Response>(resolve => { answer = resolve; }); }
+    return Promise.resolve(new Response(JSON.stringify(action === 'connect' ? { url: 'https://auth.canva.example/a' } : action ? { status: 'waiting' } : { apps: items, history: { added: null, connected: null } }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => cancels.length).toBe(1);
+  await screen.unmount();
+  answer(new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 }));
+  await expect.poll(() => toast.mock.calls).toEqual([['The sign-in to Canva was cancelled. You can close its window.', { icon: 'x' }]]);
+  expect(cancels).toHaveLength(1);
+});
+
 test('Disconnect asks first, naming the Agents that lose it, then turns the app off for every one and returns to the list', async () => {
   const sent = answers([200, { status: 'off' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
@@ -399,6 +453,7 @@ test('an App that did not answer is said to have lost its sign-in only when that
   expect(await said('header', 'Invalid key')).toBe(text.attentionNote);
   expect(await said('oauth', "MCP server 'notion': both Streamable HTTP and SSE transports failed (Streamable HTTP: Server returned an error response")).toBe(text.attentionSilent);
   expect(await said('oauth', "Connecting to MCP server 'notion' timed out after 30s")).toBe(text.attentionSilent);
+  expect(await said('header', "MCP server 'notion': both Streamable HTTP and SSE transports failed (Streamable HTTP: Server returned an error response (HTTP 401 from POST https://mcp.example.com/mcp")).toBe(text.attentionNote);
   expect(await said('none')).toBe(text.attentionSilent);
   expect(await said('command', 'Connection closed')).toBe(text.attentionSilent);
 });
@@ -998,6 +1053,8 @@ test('a catalogue app turned on but not answered shows the Engine’s own reason
   await expect.poll(() => alert.element().querySelector('[dir="auto"]')?.textContent).toBe(reason);
   expect(alert.element().textContent).toContain(text.connectAttention);
   expect(sent).toEqual([{ company: 'c-1', app: 'deepwiki', action: 'connect', agent: lead }]);
+  // The App is on for the Agent now, so the page reads it again and stops offering Connect.
+  await expect.poll(redrawn).toBe(1);
 });
 
 // #458: a server the Owner added is an app like any other: its own page has the per-Agent switches and Reconnect, and
@@ -1054,6 +1111,28 @@ test('the own tool signs in once for every picked Agent, and says a sign-in that
   expect(open).toHaveBeenCalledTimes(2);
 });
 
+test('leaving the own tool while its sign-in is followed cancels it and says so', async () => {
+  const cancelled: unknown[] = []; const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    const cancels = init?.body && JSON.parse(String(init.body)).action === 'cancel';
+    if (cancels) cancelled.push(JSON.parse(String(init.body)));
+    return Promise.resolve(new Response(JSON.stringify(cancels ? { status: 'cancelled' } : url === '/api/company-servers' ? { key: 'my-oauth', url: 'https://auth.example/a' } : init?.body ? { status: 'waiting' } : { apps: items }), { status: 200 }));
+  });
+  vi.stubGlobal('open', vi.fn(() => opened));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My OAuth');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://oauth.example/mcp');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.element(screen.getByText('Finish signing in to My OAuth in its window.')).toBeVisible();
+  // The name can still be typed over; the sign-in is the added server's.
+  await screen.getByRole('textbox', { name: /Name/ }).fill('Other Tool');
+  await expect.element(screen.getByText('Finish signing in to My OAuth in its window.')).toBeVisible();
+  await screen.unmount();
+  await expect.poll(() => toast.mock.calls).toEqual([['The sign-in to My OAuth was cancelled. You can close its window.', { icon: 'x' }]]);
+  expect(cancelled).toEqual([{ company: 'c-1', agent: lead, app: 'my-oauth', action: 'cancel' }]);
+  expect(opened.close).not.toHaveBeenCalled();
+});
+
 // #4621: a vendor that takes no public way back ends its sign-in on a page that does not open: its address is pasted here.
 test('a sign-in whose last page does not open takes that page\'s address, says one that is not its own, and connects', async () => {
   const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
@@ -1084,7 +1163,7 @@ test('a sign-in whose last page does not open takes that page\'s address, says o
   await expect.poll(() => toast.mock.calls, { timeout: 8000 }).toEqual([['Vercel connected · Lead']]);
   await expect.element(field).not.toBeInTheDocument();
   expect(sent.filter(body => body.action === 'finish').at(-1)).toEqual({ company: 'c-1', agent: lead, app: 'vercel', action: 'finish', address: 'http://127.0.0.1:47613/callback?code=c&state=s' });
-  expect((opened.close as Mock).mock.calls.length).toBe(1);
+  expect((opened.close as Mock).mock.calls.length, 'its last page is another site\'s: nothing here can close it').toBe(0);
   expect(location.href).not.toContain('127.0.0.1:47613');
 });
 

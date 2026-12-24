@@ -2,6 +2,7 @@ import { agentLogFilter } from '@/lib/agent-details.mjs';
 import { automaticLineKey, describeEntry, logCursor, logPageSize, type LogLink, type LogRow, type LogValue, type Who as Filter } from '@/lib/activity-log.mjs';
 import type { I18n } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
+import { formerMembers } from '@/lib/former-members';
 
 // How the Company's Activity log is read, by the page (app/c/[slug]/log/page.tsx) and by the Outside assistant's tool
 // (app/mcp/route.ts, #2139) alike: the same filters, the same cursor, fifty rows at a time, read as the signed-in person
@@ -19,14 +20,14 @@ export type LogPeople = Awaited<ReturnType<typeof logPeople>>;
 // legacy role agents' memberships among them), and its Agents. A row the old board wrote names its Card by number only;
 // the old board is switched off (#846) and its Cards are not read.
 export async function logPeople(db: Db, company: string) {
- const [{ data: members }, { data: former }, { data: agents }] = await Promise.all([
+ const [{ data: members }, former, { data: agents }] = await Promise.all([
   db.from('members').select('person_id,removed_at,people(name)').eq('company_id', company),
   // A removed membership's row is hidden from its readers; its name still reads (spec #695).
-  db.rpc('former_member_names', { c: company }),
+  formerMembers(db, company),
   db.from('hermes_agents').select('id,name,connection_id,is_default').eq('company_id', company),
  ]);
  const rows = [...(members || []) as unknown as { person_id: string, removed_at: string | null, people: { name: string } | null }[],
-  ...((former || []) as { person_id: string, name: string }[]).map(({ person_id, name }) => ({ person_id, removed_at: 'removed', people: { name } }))];
+  ...former.map(({ id, name }) => ({ person_id: id, removed_at: 'removed', people: { name } }))];
  return {
   members: rows,
   agents: (agents || []) as { id: string, name: string, connection_id: string, is_default: boolean }[],

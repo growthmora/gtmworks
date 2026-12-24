@@ -204,5 +204,10 @@
   "logActAgentExported": "exported the agent",
   "logActAgentImported": "imported the agent",
   "logActAssistantEnded": "ended an outside assistant of",
-  "logActMemberLeft": "left the company"
+  "logActMemberLeft": "left the company",
+  "logActAgentPluginInstalled": "gave {0} the plugin",
+  "logActAgentPluginOn": "switched on for {0} the plugin",
+  "logActAgentPluginOff": "switched off for {0} the plugin",
+  "logActAgentPluginRemoved": "took from {0} the plugin",
+  "logActAgentPluginStopped": "switched off for {0}, since it didn’t run, the plugin"
 }

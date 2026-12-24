@@ -6,7 +6,7 @@ export function conversationUnread(conversation: { at: string, readAt: string | 
 export function conversationAt(input: { session: string | null, heardAt: number | null, last: string }): string;
 export function snoozePresets(now?: Date, locale?: string): { key: 'laterToday' | 'tomorrow' | 'nextWeek', at: string }[];
 export function settleSnooze(input: { at: string, readAt: string | null, snoozedAt?: string | null, snoozedUntil?: string | null, archived: boolean }, now?: Date): { at: string, unread: boolean, snoozed: false } | { at: string, unread: false, snoozed: true, snoozedUntil: string };
-export function sidebarChats<T extends { archived: boolean, pinned: boolean, unread: boolean, asks?: boolean, snoozedUntil?: string, status?: 'running' | 'waiting' | 'idle' }>(chats: T[], newest?: number): T[];
+export function sidebarChats<T extends { archived: boolean, pinned: boolean, unread: boolean, asks?: boolean, snoozedUntil?: string, status?: 'running' | 'waiting' | 'idle' }>(chats: T[], newest?: number, fits?: ((chat: T) => boolean) | null): T[];
 export type CompanyAgent = { id: string, connection_id: string, name: string, is_default: boolean, requested_by: string | null, requester_opened_at: string | null, template: string | null };
 export function isNewFor(agent: { is_default: boolean, requested_by?: string | null, requester_opened_at?: string | null }, person: string): boolean;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
