@@ -7,7 +7,8 @@ import { areas } from '../lib/messages/areas.mjs';
 // The Role is Administrator (#902). The install owner and the CLI's --owner flag are not the Role.
 const oldRoleName=/(?<![Ii]nstall[\s-]+|--)\b[Oo]wners?\b/i;
 // A decision's number is the developers' own: a person reads the fact, and the number stays in a code comment (#4555).
-const decisionNumber=/\bADRs?(?![A-Za-z])/;
+// The What's new entries are held to it too (tests/updates.test.mjs, #4586).
+export const decisionNumber=/\bADRs?(?![A-Za-z])/;
 // The interface is English only (ADR 0070): a catalogue is one English file.
 export function catalogueProblems(en) {
  const problems=[];

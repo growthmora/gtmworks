@@ -51,11 +51,11 @@ const { holdingDoor, holdingUpgrades } = await import('../lib/holding-door.mjs')
 const { handBack } = await import('../lib/takeover.mjs');
 const { holdWhole } = await import('../lib/whole-answer.mjs');
 const { drainOnClose } = await import('../lib/graceful-close.mjs');
-const { guardUpgrades, requestUrl, webRequests, webUpgrade } = await import('./web-requests.mjs');
+const { guardUpgrades, packedFiles, requestUrl, webRequests, webUpgrade } = await import('./web-requests.mjs');
 
 const app = next({ dev, dir, port, hostname: host ?? 'localhost' });
 await app.prepare();
-const nextHandler = app.getRequestHandler();
+const nextHandler = dev ? app.getRequestHandler() : packedFiles(dir, app.getRequestHandler());
 const { openTurnsAnswer, openTurnsPath, ownerKeyHeader } = await import('../lib/open-turns-read.mjs');
 const { isUuid } = await import('../lib/uuid.mjs');
 // A page process's owner read is one tiny answer asked on every Company render (#3532, #3755): answered here, before
