@@ -58,7 +58,17 @@ def another_chat_closes() -> None:
     told("and the next command runs", after["returncode"] == 0 and after["output"].strip() == "here", after)
 
 
+def a_command_out_of_time() -> None:
+    """A command whose time ran out ends in the sandbox too (sandbox/work-shell), as one a person stops does."""
+    env, left = terminal("late"), "/tmp/check-engine-commands-late"
+    answer = env.execute(f"rm -f {left}; sleep 6; touch {left}", timeout=2)
+    time.sleep(6)
+    seen = env.execute(f"[ -e {left} ] && echo ran on || echo ended")["output"].strip()
+    told("a command whose time ran out ends there", answer["returncode"] == 124 and seen == "ended", seen)
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
+a_command_out_of_time()
 sys.exit(1 if failed else 0)
