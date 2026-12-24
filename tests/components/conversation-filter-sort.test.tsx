@@ -227,6 +227,56 @@ test('a list extended with Show more, read again after a Conversation sorts ahea
  await expect.element(screen.getByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
 });
 
+// A list of 24 Conversations, eight to a page, in a page as tall as a phone's.
+const long = Array.from({ length: 24 }, (_, n) => chat(`cv-long-${n}`, `Chat ${n}`, mira, n + 1, 60, null, 'idle'));
+const eightAPage = (rows: typeof list, asked: { show?: string, reach?: number }, after: Parameters<ListPageReader>[3]): ConversationPage => {
+ const { next } = conversationViewPage(rows, asked, after, after ? 8 : Math.max(8, asked.reach ?? 0));
+ const page = pageOfRows(rows, asked), from = after ? rows.findIndex(row => row.id === after.id) + 1 : 0;
+ return { ...page, items: page.items.slice(from, next ? rows.findIndex(row => row.id === next.id) + 1 : undefined), next };
+};
+const longTree = (rows: typeof list, key = 'first') => <div className="gw" style={{ height: 400 }}><main className="board-view board-view--page all-convos" style={{ height: 400 }}><AllConversations key={key} slug="saltmarsh" company={company} person="p-nour" tab="current" first={eightAPage(rows, {}, null)} conversationListPage={listPage}/></main></div>;
+const readAll = async (screen: Awaited<ReturnType<typeof render>>) => {
+ for (const shown of [16, 24]) { await screen.getByRole('button', { name: 'Show more' }).click(); await vi.waitFor(() => expect(titles()).toHaveLength(shown)); }
+};
+
+test('the server\'s page read again (an archive refreshes it) leaves a list as far as Show more took it, and the reader where they were', async () => {
+ let rows = long;
+ listPage.mockImplementation(async (_company, tab, asked, after) => eightAPage(rows, { ...asked, show: tab }, after));
+ const screen = await render(longTree(rows));
+ await readAll(screen);
+ const box = document.querySelector('.cvp')!; box.scrollTop = 700; const top = box.scrollTop;
+ expect(top).toBeGreaterThan(500);
+ rows = long.filter(row => row.id !== 'cv-long-20'); listPage.mockClear();
+ await screen.rerender(longTree(rows));
+ await vi.waitFor(() => expect(titles()).toEqual(rows.map(row => row.title)));
+ expect(listPage).toHaveBeenCalledTimes(1);
+ expect(box.scrollTop).toBe(top);
+});
+
+test('Back from a Conversation opened in the list finds it as it was left; opened any other way it begins at its start', async () => {
+ listPage.mockImplementation(async (_company, tab, asked, after) => eightAPage(long, { ...asked, show: tab }, after));
+ const stay = (event: Event) => event.preventDefault(); document.addEventListener('click', stay);
+ const entry = window.history.state;
+ try {
+  const first = await render(longTree(long));
+  await readAll(first);
+  document.querySelector('.cvp')!.scrollTop = 700; const top = document.querySelector('.cvp')!.scrollTop;
+  // Pressed where it is: the tool's own click would scroll to it first.
+  (first.getByRole('link', { name: /Chat 17/ }).element() as HTMLElement).click();
+  const left = window.history.state;
+  await first.unmount();
+  const back = await render(longTree(long, 'back'));
+  expect(titles()).toHaveLength(24);
+  expect(document.querySelector('.cvp')!.scrollTop).toBe(top);
+  await vi.waitFor(() => expect(listPage).toHaveBeenLastCalledWith(company, 'current', expect.objectContaining({ reach: 24 }), null));
+  await back.unmount();
+  window.history.replaceState(entry, '');
+  await render(longTree(long, 'again'));
+  expect(titles()).toHaveLength(8);
+  expect(left).not.toEqual(entry);
+ } finally { document.removeEventListener('click', stay); window.history.replaceState(entry, ''); }
+});
+
 test('a long name keeps every count in the Filter panel, and its foot stays in sight under any number of choices', async () => {
  const many = Array.from({ length: 40 }, (_, n) => chat(`cv-${n}`, `Chat ${n}`, [`a-${n}`, n === 7 ? 'Senior International Marketing Performance and Partnerships Planner' : `Agent ${n}`], n + 1, 60, null, 'idle'));
  listPage.mockImplementation(async (_company, tab, asked) => pageOfRows(many, { me: 'p-nour', ...asked, show: tab }));
