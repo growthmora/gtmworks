@@ -10,7 +10,7 @@ Nothing in it reaches GitHub or another vendor.
 
 ## 1. The answers
 
-B1 to B6 were asked twice, in a private Conversation and in a Team chat, with the same answers.
+B1 to B6 and B13 were asked twice, in a private Conversation and in a Team chat, with the same answers.
 
 | | Question | Answer |
 | --- | --- | --- |
@@ -24,6 +24,7 @@ B1 to B6 were asked twice, in a private Conversation and in a Team chat, with th
 | B8 | Is the typed key in a log? | No. |
 | B9 | A sign-in at a vendor that answers as GitHub documents it? | It fails (section 3). |
 | B10 | A report on gtmworks's own repository, through the App `github`? | One that names a Member, or carries `ready-for-agent`, is refused before the App's server is asked. The same words about nobody go. Another repository is not checked. |
+| B13 | Two Apps on one card, one connected? | `connection.update` brings the whole card at each change, with no `settled_by`: that App `initiated`, then `connected`, the other still `pending`, and the turn waits on (#4832). |
 
 ## 2. How the card is held open
 

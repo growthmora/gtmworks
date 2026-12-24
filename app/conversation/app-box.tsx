@@ -16,7 +16,8 @@ import en from '@/lib/messages/app-box.en.json';
 // (turn.tsx), so gtmworks keeps nothing for it. An Administrator presses it and signs in in the vendor's window, or types the
 // App's key in the box: /api/company-apps, the Apps screen's own route, checks them and writes it to the Agent's profile, and
 // nothing typed here is ever a message. While the Turn waits, gtmworks's plugin sees the App and the same Turn carries on
-// (gtmworks-plugin/app_box.py); a box pressed later sends one short message, so the Agent carries on then too.
+// (gtmworks-plugin/app_box.py); a box pressed later sends one short message, so the Agent carries on then too. A press that is
+// finished on the App's own page over the chat, not here, does the same (#4832).
 //
 // What any such box is made of is request-box.tsx.
 
@@ -45,6 +46,8 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
  const [here,setHere]=useState(false);
  const done=press?.at==='connected'||(waits?here:state==='connected'); const unsure=!waits&&!done&&state==='checking';
  useEffect(()=>{ if(unsure) retestApp({company,person},app); },[unsure,company,person,app]);
+ // Connected on its own page after the Turn went on: the list says so, and the press ends as one finished in the box.
+ useEffect(()=>{ if(press?.at==='page'&&!waits&&state==='connected') setPress(key,{at:'connected',read:true}); },[press,waits,state,key]);
  const pressable=usePressers(company,person); const read=unsure?null:pressable;
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [missing,setMissing]=useState(false);
  const [leaving,setLeaving]=useState(false); const [refused,setRefused]=useState('');
@@ -65,8 +68,10 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
  const valueOf=(one:string)=>one?values[one]??'':token;
  const connect=async()=>{
   if(press?.at==='connecting') return;
+  // The newest press of the App for this Agent is the one that tells it, whichever box was sent to its page before.
+  const of=`${agent.id}:${app}`; for(const [other,one] of [...presses]) if(one.of===of) setPress(other,null);
   // An App that starts by a command has more to fill in than a key: its own form opens over the chat.
-  if(item?.source==='own') { openSheet?.(null,app,agent.id); return; }
+  if(item?.source==='own') { setPress(key,{at:'page',of}); openSheet?.(null,app,agent.id); return; }
   if(fields.some(one=>one.required&&!valueOf(one.name).trim())) { setMissing(true); return; }
   setMissing(false); setRefused('');
   const ended=new AbortController();
@@ -74,6 +79,7 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
   const result:SignInOutcome=await signInToApp({company,agent:agent.id,app,name,shared:onForAnother(items,app,agent.id),auth:item?.auth,clientReady:!!item&&!item.clientNeeded,signal:ended.signal,openApp:one=>openSheet?.(null,one,agent.id),
    typed:{...(item?.auth==='header'?{token}:{}),...(item?.fields?.length?{fields:values}:{}),...(keyNames.length?{keys:keyNames.map(one=>({name:one,value:values[one]??''}))}:{})}});
   if('state' in result&&result.state==='connected') { setToken(''); setValues({}); setHere(true); setPress(key,{at:'connected'}); void Promise.resolve(appsChanged(reader)).finally(()=>letGo(key,'read')); return; }
+  if('state' in result&&result.state==='manual'&&!ended.signal.aborted) { setPress(key,{at:'page',of}); return; }
   setPress(key,ended.signal.aborted||!('error' in result)?null:{at:'failed',error:result.error,...(result.why?{why:result.why}:{})});
  };
  const connecting=press?.at==='connecting';
