@@ -1,5 +1,6 @@
 'use client';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useRouter } from 'next/navigation';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
@@ -26,7 +27,7 @@ export function useConversationBranches(company:string,conversation:string) {
  const read=async()=>{
   if(asked.current) return; asked.current=true;
   try {
-   const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=branches`,{cache:'no-store'});
+   const response=await readRoute(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=branches`);
    if(!response.ok) { asked.current=false; await response.arrayBuffer().catch(()=>{}); return; }
    const body=await response.json() as Partial<ConversationBranches>;
    setLines({...empty,...body,may:body.may===true});

@@ -134,6 +134,7 @@ test('every route of the plugin is one of those acts, or says here why it has no
   ['POST /gtmworks/work-faults','nothing is told of what failed, so no alert is raised or taken down (lib/company-work-faults.mjs)'],
   ['POST /session-marks','the resume goes on, held by its own guards (tests/conversation-turns-subagents.test.mjs)'],
   ['POST /turn-stops','the Turn is stopped; only its mark in the session is missing'],
+  ['GET /app-sign-ins/waiting','the App is tested then, and the Engine\'s words say it waits, as before (tests/hermes-apps.test.mjs)'],
   ['POST /app-sign-ins/share','each Agent keeps the sign-in it made, as that plugin has it (tests/company-apps.test.mjs)'],
   ['POST /app-sign-ins/leave','that plugin shares no sign-in, so the App is turned off or removed as before (tests/company-apps.test.mjs)'],
   ['POST /app-sign-ins/prune','that plugin shares no sign-in, so a deleted Agent leaves none'],

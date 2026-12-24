@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { AgentFace } from '@/components/agent-face';
@@ -106,6 +106,8 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
  const currentState=current?states(current.id)??'idle':'idle';
  const currentName=current?shownName(renamed,current.id,current.name):'';
  const currentAbout=current?abouts[current.id]:undefined;
+ // The strip outlives the page: a link of the card gives way to the page it opens, unless the press opens a new tab (#4586).
+ const follow=(event:ReactMouseEvent)=>{ if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey) setOpen(null); };
  useEffect(()=>{
   if(!open) return;
   card.current?.querySelector<HTMLElement>('a[href],button')?.focus();
@@ -148,9 +150,9 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
   </div>
   {currentAbout&&<p className="astrip-card__about"><bdi dir="auto">{currentAbout}</bdi></p>}
   <div className="astrip-card__acts">
-   <Link className="astrip-card__act astrip-card__act--primary" href={agentPageHref(slug,current.id)}>{t('agentCardOpenPage')}</Link>
-   {writer&&<Link className="astrip-card__act" href={`/c/${slug}/chat/${current.id}`}>{t('agentCardTalk')}</Link>}
-   <Link className="astrip-card__act" href={agentPageHref(slug,current.id,'activity')}>{t('agentCardScreen')}</Link>
+   <Link onClick={follow} className="astrip-card__act astrip-card__act--primary" href={agentPageHref(slug,current.id)}>{t('agentCardOpenPage')}</Link>
+   {writer&&<Link onClick={follow} className="astrip-card__act" href={`/c/${slug}/chat/${current.id}`}>{t('agentCardTalk')}</Link>}
+   <Link onClick={follow} className="astrip-card__act" href={agentPageHref(slug,current.id,'activity')}>{t('agentCardScreen')}</Link>
   </div>
  </div>}
  {tip&&tip.key!==open&&<span className="astrip-tip" role="tooltip" style={{top:tip.y}}><bdi>{tip.name}</bdi>{tip.state&&<> · {tip.state}</>}</span>}

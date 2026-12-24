@@ -10,8 +10,9 @@ import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
-import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentSession, readAgentTools, readCompanyUsage, readAgentUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
+import { callbackOf, changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentSession, readAgentTools, readCompanyUsage, readAgentUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer, serverOf } from '../lib/company-servers.mjs';
+import { loopbackBack } from '../lib/app-loopback.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
@@ -216,8 +217,9 @@ test('the list is read without a test, each app on reads checking, and its own t
   // A test's verdict is kept for the Company for a while (#2612); the server's answer below changes behind gtmworks's back.
   forgetKept();
   fake.settings.appErrors.klaviyo='Invalid key';
+  // Writer never signed in, so its App waits for that whatever a test of it would say (#4621).
   assert.deepEqual(await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'klaviyo'})),{state:'attention',agents:[
-   {id:lead,state:'attention',reason:'Invalid key'},{id:writer,state:'attention',reason:'Invalid key'},{id:analyst,state:'off'},{id:helper,state:'attention',reason:'Invalid key'}]});
+   {id:lead,state:'attention',reason:'Invalid key'},{id:writer,state:'waiting'},{id:analyst,state:'off'},{id:helper,state:'attention',reason:'Invalid key'}]});
   fake.settings.appErrors={};
   assert.equal(await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'not a key'})),null);
   // A test no Agent's own profile answered is no answer: the app reads checking and is tested again, never off.
@@ -975,7 +977,7 @@ test('a catalogue app’s field value never reaches the browser in a reason', as
  try {
   makeProfile(fake,companyProfile(company));
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
-  fake.settings.catalog.push('alltrails');
+  fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
   fake.settings.catalogEnv.alltrails=[{name:'ALLTRAILS_TOKEN',prompt:'Token',required:true}];
   const secret='field-secret-value';
   fake.settings.appErrors['alltrails']=`Invalid key ${secret} refused`;
@@ -1676,4 +1678,91 @@ test('Agents that hold two servers under one name are signed in a server at a ti
   assert.equal(typeof (await change('connect',{agents:[writer]})).body.url,'string');
   assert.equal(serversOf(fake,writerRow.profile)['my-oauth'].url,'https://two.example/mcp');
  } finally { await fake.close(); }
+});
+
+// #4621: a vendor that registers an App only with a way back on the person's own computer. Nothing opens there, so the
+// person pastes the last page's address, which finishes the sign-in for every picked Agent as the vendor's own way back does.
+const ends=(started,{code='one-time-code-7391',...changed}={})=>{ const page=new URL(String(started.body.url)); const last=new URL(String(page.searchParams.get('redirect_uri')));
+ for(const [name,value] of Object.entries({code,state:page.searchParams.get('state'),...changed})) if(value!==null) last.searchParams.set(name,value);
+ return last.href; };
+const waysBack=(fake,app,rows=[leadRow,writerRow])=>rows.map(row=>serversOf(fake,row.profile)[app]?.oauth?.redirect_uri);
+for(const [what,add] of /** @type {[string,boolean][]} */([['a catalogue App',false],['a server added by address',true]])) test(`${what} whose vendor takes only a loopback way back is connected for every picked Agent by its last page's address`, async () => {
+ const app=add?'my-oauth':'klaviyo';
+ const {fake,omar,change,states,flows}=await threeAgents(app);
+ const wrote=[]; const {log,error}=console; console.log=(...said)=>{ wrote.push(said); }; console.error=(...said)=>{ wrote.push(said); };
+ try {
+  fake.settings.wayBackTaken[app]='loopback';
+  const connect=()=>add?changeCompanyServer(omar.db,{company,person:owner,agents:[lead,writer],action:'add',name:'My OAuth',url:'https://oauth.example/mcp',kind:'oauth'}):change('connect',{agents:[lead,writer]});
+  const started=await connect();
+  assert.deepEqual([started.status,started.body.paste],[200,true],'started in the same press');
+  assert.equal(new URL(String(started.body.url)).searchParams.get('redirect_uri'),loopbackBack);
+  assert.deepEqual(waysBack(fake,app),[loopbackBack,loopbackBack],'every picked Agent keeps the way back its sign-in is made with');
+  assert.equal(flows(),1);
+  assert.deepEqual(await states(),{Lead:'waiting',Writer:'waiting',Analyst:'off'});
+  const last=ends(started);
+  assert.deepEqual(await change('finish',{agent:lead,address:`  ${last.replace('http://','')}\n`}),{status:200,body:{status:'connected'}},'as a browser copies it, `http://` left out');
+  assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead,writer]}});
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
+  assert.deepEqual(omar.logged,[['app_connected',app,lead],['app_connected',app,writer]]);
+  // The code went to the Engine alone, in the one call that hands it on.
+  assert.match(fake.settings.appCallbacks.at(-1),/one-time-code-7391/);
+  assert.doesNotMatch(JSON.stringify([omar.calls,omar.logged,wrote,[...fake.settings.profiles]]),/one-time-code-7391/,'in no log and no database call');
+  // Reconnect begins with the way back the vendor takes: no refusal is asked for first.
+  fake.settings.appErrors[app]='401 Unauthorized'; forgetKept();
+  const asked=()=>fake.settings.managed.filter(one=>one.method==='POST'&&String(one.path).includes(`/${app}/auth`)).length;
+  const before=asked();
+  const again=await change('connect',{agents:[lead,writer]});
+  assert.deepEqual([again.body.paste,asked()-before],[true,1]);
+  delete fake.settings.appErrors[app];
+  assert.deepEqual(await change('finish',{agent:lead,address:ends(again)}),{status:200,body:{status:'connected'}});
+  // An Agent given that sign-in later is given its way back too, with no window: its own Reconnect begins there.
+  assert.deepEqual(await change('connect',{agent:analyst}),{status:200,body:{status:'connected',agents:[analyst]}});
+  assert.equal(serversOf(fake,analystRow.profile)[app].oauth.redirect_uri,loopbackBack);
+ } finally { console.log=log; console.error=error; await fake.close(); }
+});
+test('an address that is not this sign-in\'s last page is refused and the sign-in stays open', async () => {
+ const {fake,omar,change,states}=await threeAgents();
+ try {
+  fake.settings.wayBackTaken.klaviyo='loopback';
+  const replaced=await change('connect',{agent:lead});
+  const started=await change('connect',{agents:[lead,writer]});
+  const wrong=status=>({status,body:{error:'appsPasteWrong'}});
+  const handed=fake.settings.appCallbacks.length;
+  for(const address of [undefined,'','not an address',ends(started).replace('127.0.0.1','example.com'),ends(started).replace('127.0.0.1','localhost'),ends(started).replace(':47613',':47614'),ends(started).replace('/callback','/other'),String(started.body.url),ends(started,{state:null}),ends(started,{code:null})])
+   assert.deepEqual(await change('finish',{agent:lead,address}),wrong(400),String(address));
+  assert.equal(fake.settings.appCallbacks.length,handed,'none of those reached the Engine');
+  assert.deepEqual(await change('finish',{agent:lead,address:ends(started,{state:'another-state'})}),wrong(409));
+  assert.deepEqual(await change('finish',{agent:lead,address:ends(replaced)}),wrong(409),'the answer of a sign-in this one replaced');
+  // Another person's press finds no sign-in of their own; one who is no Owner is refused before anything is read.
+  const mona=sessions(fake,{person:member,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  assert.deepEqual(await changeCompanyApp(mona.db,{company,person:member,agent:lead,app:'klaviyo',action:'finish',address:ends(started)}),wrong(409));
+  const noOwner=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow,writerRow]});
+  assert.equal((await changeCompanyApp(noOwner.db,{company,person:member,agent:lead,app:'klaviyo',action:'finish',address:ends(started)})).status,403);
+  assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'waiting'}},'still open');
+  assert.deepEqual(omar.logged,[]);
+  assert.deepEqual(await change('finish',{agent:lead,address:ends(started)}),{status:200,body:{status:'connected'}});
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
+ } finally { await fake.close(); }
+});
+test('a vendor that takes neither way back is said to accept only Apps it approved, wherever the sign-in was asked for', async () => {
+ const {fake,change,states,omar}=await threeAgents();
+ const lines=[]; const error=console.error; console.error=line=>{ lines.push(JSON.parse(line)); };
+ try {
+  fake.settings.wayBackTaken.klaviyo='none'; fake.settings.wayBackTaken['my-oauth']='none';
+  assert.deepEqual(await change('connect',{agents:[lead,writer]}),{status:502,body:{error:'appsVendorApproves'}});
+  assert.deepEqual(waysBack(fake,'klaviyo'),[callbackOf('klaviyo'),callbackOf('klaviyo')],'a way back that did not help is not kept');
+  assert.deepEqual(await states(),{Lead:'waiting',Writer:'waiting',Analyst:'off'},'a first try that failed is no sign-in that stopped working');
+  assert.deepEqual(await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My OAuth',url:'https://oauth.example/mcp',kind:'oauth'}),{status:502,body:{error:'appsVendorApproves'}});
+  assert.deepEqual(lines.map(line=>[line.event,line.app,line.reason]),[['app_sign_in_failed','klaviyo','redirect'],['app_sign_in_failed','my-oauth','redirect']],'one line for one press');
+  // An App that kept the loopback way back whose vendor now takes gtmworks's own again signs in with no paste.
+  for(const row of [leadRow,writerRow]) serversOf(fake,row.profile).klaviyo.oauth.redirect_uri=loopbackBack;
+  fake.settings.wayBackTaken.klaviyo='public';
+  const started=await change('connect',{agents:[lead,writer]});
+  assert.deepEqual([started.status,Object.keys(started.body)],[200,['url']]);
+  assert.deepEqual(waysBack(fake,'klaviyo'),[callbackOf('klaviyo'),callbackOf('klaviyo')]);
+  // An earlier plugin that cannot say which App waits would have a list read end the sign-in while the person pastes (#4621).
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['GET /app-sign-ins/waiting']}; forgetOlderPlugins(); fake.settings.wayBackTaken.klaviyo='loopback';
+  assert.deepEqual(await change('connect',{agent:lead}),{status:409,body:{error:'agentsOlder'}});
+  assert.equal(serversOf(fake,leadRow.profile).klaviyo.oauth.redirect_uri,callbackOf('klaviyo'));
+ } finally { console.error=error; await fake.close(); forgetOlderPlugins(); }
 });

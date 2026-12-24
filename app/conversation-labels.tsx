@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { noChange, readStore } from '@/lib/hydrated';
 import { lookChoices } from '@/lib/agent-look-words.mjs';
@@ -54,7 +55,7 @@ export function ConversationLabelsProvider({ company, person, children }: { comp
  const settle = useCallback((data: LabelsRead) => store.set({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {}, state: 'read' }), [store]);
  const again = useRef(nothing);
  const read = useCallback(async () => {
-  const answer = await fetch(`/api/conversation-labels?${new URLSearchParams({ company, person })}`, { cache: 'no-store' }).catch(() => null);
+  const answer = await readRoute(`/api/conversation-labels?${new URLSearchParams({ company, person })}`).catch(() => null);
   const data = await answer?.json().catch(() => null) as LabelsRead | null;
   return answer?.ok && data && Array.isArray(data.labels) ? { labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} } : null;
  }, [company, person]);

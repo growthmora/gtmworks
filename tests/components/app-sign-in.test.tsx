@@ -168,6 +168,19 @@ test('an app that signs in only with the install\'s own client opens its own pag
  expect(fetch).not.toHaveBeenCalled();
 });
 
+// #4621: a sign-in whose last page does not open is finished by pasting its address, which only the App's own page takes.
+test('a sign-in that ends by a pasted address is stopped here and opened on the App\'s own page', async () => {
+ const opened = vendor();
+ const fetch = vi.fn((_url: string, init: RequestInit) => JSON.parse(String(init.body)).action === 'connect' ? answer({ url: 'https://vendor.example/sign-in', paste: true }) : answer({ status: 'cancelled' }));
+ vi.stubGlobal('fetch', fetch);
+ const openApp = vi.fn();
+ await expect(signInToApp({ ...given, openApp })).resolves.toEqual({ state: 'manual' });
+ expect(openApp).toHaveBeenCalledWith('gmail');
+ expect(actions(fetch.mock.calls)).toEqual(['connect', 'cancel']);
+ expect(opened.location.href).toBe('');
+ expect(opened.close).toHaveBeenCalled();
+});
+
 // #4487: an App another Agent is signed in to connects with no sign-in (#4449), so the server is asked before any window.
 test('with another Agent signed in, an answer of connected opens no window', async () => {
  const open = vi.spyOn(window, 'open');

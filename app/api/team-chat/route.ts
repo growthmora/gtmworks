@@ -8,6 +8,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { bodyLengthRefused, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
+import { asOneRequest } from '@/lib/one-request.mjs';
 
 // An Agent's team chat (#1027, ADR 0037): the page reads it (GET) while the Agent is writing, and one person's message
 // goes to the Engine's Bot Chat as one Run (POST). The page's own render reads it too; neither keeps a message.
@@ -17,7 +18,8 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const refuse=(error:string,status:number)=>reply({error},status);
 
-export async function GET(request:NextRequest) {
+export const GET=(request:NextRequest)=>asOneRequest(()=>read(request));
+async function read(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return refuse('signedOut',401);

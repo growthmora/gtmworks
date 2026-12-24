@@ -91,7 +91,9 @@ const ConnectApps=lazy(()=>import('./plus-menu-apps'));
 // suggestion pressed while it sends is left, as ever.
 // `read`: the words in the box now, as a queued message taken in to be edited leaves them aside (#1500). `took`: the message on
 // its way was taken, told by a page that leaves for its Conversation without ending the send (#4239): nothing of it is kept.
-export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,read:()=>string,took:()=>void,say:(sentence:string)=>void};
+// `start` puts a command first in a box opened for it (app/said-command.ts): an unsent message the box holds waits aside and
+// comes back once the command is sent, or with Undo.
+export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,start:(command:string)=>void,read:()=>string,took:()=>void,say:(sentence:string)=>void};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
 // reader's attention. With reduced motion there is none.
@@ -364,6 +366,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417). A refused
  // message holds them aside, and the kept draft keeps them so (Codex on #1575).
  const heldAfter=useRef('');
+ // The words a command put in the box set aside (`start`), named at the box's top while they wait.
+ const starting=useRef(''); const [started,setStarted]=useState(0); const [aside,setAside]=useState('');
  // A refused send's text, files and key (#877). The key is chosen as a message goes: the same message as the refused one
  // (sent again as it was, or brought back by an undo, a redo, a word typed and taken back, a file added and taken off)
  // goes with that key, so Try again replays the Run the Engine may have started rather than a second one. Any other
@@ -400,7 +404,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
   // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
-  setText(kept.text); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
+  setText(kept.text); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; if(kept.after&&!kept.key) setAside(kept.after); setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
   const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
@@ -457,7 +461,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  linkAdded.current=()=>{ touched(); if(field.current?.closest('[inert]')) askComposerFocus(location.pathname+location.search); else field.current?.focus(); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undoDraft() {
-  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; refused.current=null; setText(''); setFiles([]); setLinks([]); linking.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; setAside(''); refused.current=null; setText(''); setFiles([]); setLinks([]); linking.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
@@ -526,19 +530,27 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // The same text draws nothing new, so the caret is put at its end here.
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
- },read:()=>text,took:()=>{ going.current=null; },say(sentence) {
+ },start(command) { starting.current=command; setStarted(count=>count+1); },read:()=>text,took:()=>{ going.current=null; },say(sentence) {
   // A message the chat itself sends for the person, after a press of theirs (#4561): what they are writing stays in the box.
   // One that could not go is left in an empty box, to send again.
   void Promise.resolve(send(sentence,newId(),[],'',[],[])).then(sent=>{ if(failureOf(sent)&&!field.current?.value.trim()) put(sentence,sentence.length); });
  }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ // A command waits for the box's own unsent message to be back in it, so it never takes its place. Words given back to the
+ // person meanwhile wait aside with it.
  useEffect(()=>{
-  if(busy||!insertLater.current.length) return;
-  const words=insertLater.current.join('\n'); insertLater.current=[];
+  const words=insertLater.current.join('\n'); const command=starting.current;
+  if(busy||!words&&!command) return;
+  insertLater.current=[]; starting.current='';
+  if(command) {
+   const held=[text.trim()&&text!==command?text:'',words,heldAfter.current].filter(Boolean).join('\n');
+   if(held) { heldAfter.current=held; refused.current=null; setAside(held); }
+   put(command,command.length); return;
+  }
   // Added to the box's latest words (#1847), so an insert that landed after this render is kept too.
   undo.record({text,caret:field.current?.selectionStart??text.length,references});
   setText(now=>{ const next=now.trim()?`${now.trimEnd()}\n${words}`:words; caret.current=next.length; caretEnd.current=next.length; return next; });
   focusing.current=true; setList(null); touched(); walk.current=notWalking;
- },[busy]); // eslint-disable-line react-hooks/exhaustive-deps -- once the box is free
+ },[busy,started]); // eslint-disable-line react-hooks/exhaustive-deps -- once the box is free
  // A chip taken off (its cross, or Backspace at the start of the box) is one step of the undo, the words left as they are.
  function dropReference(reference:Reference) {
   undo.record({text,caret:field.current?.selectionStart??text.length,references});
@@ -962,7 +974,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   flights.fly(sendButton.current);
   const key=keyFor(said,carried,linked,chats.map(chat=>chat.id)); setOpened(null); setLinkField(false);
   // The words waiting aside go with the message as `rest`, and wait nowhere else meanwhile: a refusal sets them aside again.
-  const rest=after||heldAfter.current; heldAfter.current='';
+  const rest=[heldAfter.current,after].filter(Boolean).join('\n'); heldAfter.current='';
+  // Not sent as it was: they wait on, behind what is in the box now. A refused message says its own line, and theirs only
+  // if it was up.
+  const waitOn=(named=true)=>{ heldAfter.current=rest; setAside(now=>named||now?rest:''); };
   if(drawn) { setText(rest); setFiles([]); setLinks([]); if(chats.length) linking.clear(); } else setText(said);
   // `rest` goes with the message: a place that moves to another page when it is sent (a new chat) hands it on there.
   if(chip) setChips([]);
@@ -973,13 +988,13 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   setBusy(false);
   const failure=failureOf(answered);
   // A command the Role does not allow comes back as it was typed, with the line that says who can run it (#1490).
-  if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:said.trim().split(/\s/)[0]||answered.name,line:answered.blocked}); setText(said); setFiles(carried); return; }
+  if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:said.trim().split(/\s/)[0]||answered.name,line:answered.blocked}); waitOn(); setText(said); setFiles(carried); return; }
   if(!failure&&place?.person&&slash) { const name=said.trim().split(/\s/)[0]; if(slashList?.commands.some(entry=>entry.name===name)) countCommandUse(place.person,name); }
-  if(answered&&typeof answered==='object'&&'fill' in answered) { heldAfter.current=''; setFiles([]); undo.reset(); refused.current=null; caret.current=answered.fill.length; setText(answered.fill); return; }
+  if(answered&&typeof answered==='object'&&'fill' in answered) { waitOn(); setFiles([]); undo.reset(); refused.current=null; caret.current=answered.fill.length; setText(answered.fill); return; }
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
-  if(failure) { setError(failure); refused.current={text:said,files:carried,links:linked,chats:chats.map(chat=>chat.id),key}; heldAfter.current=rest; setText(said); setFiles(carried); setLinks(linked); if(chats.length) linking.set(chats); keepRefused(said,carried,rest,key,linked,chats); }
-  else { heldAfter.current=''; setText(rest); setFiles([]); setLinks([]); if(chats.length) linking.clear(); undo.reset(); refused.current=null; }
+  if(failure) { setError(failure); refused.current={text:said,files:carried,links:linked,chats:chats.map(chat=>chat.id),key}; waitOn(false); setText(said); setFiles(carried); setLinks(linked); if(chats.length) linking.set(chats); keepRefused(said,carried,rest,key,linked,chats); }
+  else { heldAfter.current=''; setAside(''); setText(rest); setFiles([]); setLinks([]); if(chats.length) linking.clear(); undo.reset(); refused.current=null; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
@@ -1017,7 +1032,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   setBusy(false);
   if(failure) { setError(failure); return; }
   // The words typed after an early Enter whose message was refused come back, as a send's would (#1837).
-  const rest=heldAfter.current; heldAfter.current='';
+  const rest=heldAfter.current; heldAfter.current=''; setAside('');
   setText(rest); undo.reset(); refused.current=null; field.current?.focus();
  }
  // Floating out of its dock (#1507, app/floating-box.tsx): the box's own class and its grip or bar, in a private
@@ -1037,8 +1052,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
      comes back, so a screen reader hears it restored as the box opens. */}
   {editing&&<div className="composer__lines" role="status"><p className="composer__ctx"><ShellIcon name="pencil"/><span>{editing.line}</span>
    <button type="button" className="link-btn" onClick={()=>{ editing.leave(); field.current?.focus(); }}>{editing.cancel}</button></p></div>}
-  {(restored||lost.length>0||cleared)&&<div className="composer__lines" role="status">
-   {restored&&<p className="composer__ctx"><ShellIcon name="unsent"/><span>{t(maybeSent?'draftMaybeSent':'draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undoDraft}>{t('draftUndo')}</button></p>}
+  {(restored||lost.length>0||cleared||!!aside&&!busy)&&<div className="composer__lines" role="status">
+   {!!aside&&!busy&&<p className="composer__ctx"><ShellIcon name="unsent"/><span>{t('draftAside')}</span><button type="button" className="link-btn link-btn--strong" onClick={()=>{ heldAfter.current=''; setAside(''); put(aside,aside.length); }}>{t('draftUndo')}</button></p>}
+   {restored&&!aside&&<p className="composer__ctx"><ShellIcon name="unsent"/><span>{t(maybeSent?'draftMaybeSent':'draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undoDraft}>{t('draftUndo')}</button></p>}
    {lost.length>0&&<p className="composer__ctx composer__ctx--lost"><ShellIcon name="alert"/><span>{lostLine(t,locale,lost)}</span>
     {attach&&<button type="button" className="link-btn" onClick={()=>picker.current?.click()}>{t('plusAttach')}</button>}</p>}
    {cleared&&<p className="composer__ctx composer__ctx--done"><ShellIcon name="check"/><span>{t('draftCleared')}</span></p>}

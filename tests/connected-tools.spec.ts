@@ -6,6 +6,7 @@ import { signIn } from './sign-in';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 import { appOrigin } from './lane.mjs';
 import appsEn from '../lib/messages/apps.en.json';
+import { readsIn } from './reads-in';
 
 // #204, an Agent's "Connected tools" in its details. RS Learning runs on its own profile in a fake Engine whose MCP
 // catalogue and sign-ins answer as the pinned release's do: Lead keeps that profile, and Writer has a profile of its
@@ -142,7 +143,7 @@ test('an Engine that does not answer keeps the last good list, with no can\'t-be
 test('opening a Conversation asks no App\'s test',async({page})=>{
  const tests:string[]=[];
  page.on('request',request=>{ const url=request.url(); if(url.includes('/api/company-apps')&&url.includes('test=')) tests.push(url); });
- const agentList=page.waitForResponse(response=>{ const url=response.url(); return url.includes('/api/company-apps?company=')&&url.includes('agent=')&&!url.includes('test='); });
+ const agentList=page.waitForResponse(response=>readsIn(response.url()).some(read=>read.pathname==='/api/company-apps'&&read.searchParams.has('agent')&&!read.searchParams.has('test')));
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.composer__input')).toBeVisible();
  await agentList;

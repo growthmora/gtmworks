@@ -743,6 +743,8 @@
 .gw :is(.sov, .ag-page) .ab-note .panel-row__text { gap: 2px; }
 .gw :is(.sov, .ag-page) .ab-note .panel-row__meta { white-space: nowrap; line-height: 1.5; }
 .gw :is(.sov, .ag-page) .ab-notes + .ab-older > summary::before, .gw :is(.sov, .ag-page) .ab-older .ab-notes > .panel-row:first-child::before { content: ""; position: absolute; top: 0; inset-inline: var(--s2); height: 0.5px; background: var(--gw-border-2); }
+/* Hundreds of rows: only those on the screen are laid out and painted (#4510). */
+.gw :is(.sov, .ag-page) .ab-older .ab-note { content-visibility: auto; contain-intrinsic-block-size: auto 58px; }
 .gw :is(.sov, .ag-page) .ab-older > summary { list-style: none; cursor: pointer; color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .ab-older > summary::-webkit-details-marker { display: none; }
 .gw :is(.sov, .ag-page) .ab-older > summary:hover { background: var(--gw-bg-hover); }

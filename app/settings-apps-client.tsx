@@ -15,6 +15,7 @@ import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { toast } from './toast';
 import { AgentsOlder, agentsOlder } from './agents-older';
+import { AppSignInPaste, type PasteResult } from './app-sign-in-paste';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
 import { useSettingsRedraw } from './settings-redraw';
@@ -201,6 +202,11 @@ async function askServer(body:Record<string,unknown>) {
 }
 // A sign-in Hermes keeps for fifteen minutes is followed at most that long.
 const pollEvery=2000, pollFor=15*60*1000;
+// The address a person pastes from the last page of a sign-in that ends on their own computer (#4621), in the request's body.
+const finishSignIn=(company:string,agent:string,app:string)=>async(address:string):Promise<PasteResult>=>{
+ const answer=await ask({company,agent,app,action:'finish',address});
+ return answer.ok?{connected:answer.body.status==='connected'}:{error:`error.${String(answer.body.error||'appsFailed')}`};
+};
 // A step that was added but did not connect: the fixed line, and the Engine's own reason under it when its test gave one
 // (#947). The reason is the Engine's words, redacted there, so it is drawn in its own direction and never translated.
 type Failure={key:string,reason:string};
@@ -211,7 +217,8 @@ const Why=({said}:{said:string})=>said?<><br/><span dir="auto">{said}</span></>:
 
 // The one sign-in the Owner asked for, for every Agent it is for (#4449): `following` is the Agent it runs in, whose
 // window is open; `one` says the press was one Agent's own, on its row.
-type Run={agents:string[],following:string|null,one:boolean};
+// `paste`: its vendor's last page does not open, and the person pastes that page's address (#4621).
+type Run={agents:string[],following:string|null,one:boolean,paste?:boolean};
 const idle:Run={agents:[],following:null,one:false};
 // The Agents an answer says have the App now, or those that were asked for.
 const havingIn=(body:Record<string,unknown>,asked:string[])=>Array.isArray(body.agents)?body.agents.filter((id):id is string=>typeof id==='string'):asked;
@@ -379,6 +386,8 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     setRun(idle); now.refreshApps();
     return;
    }
+   // A vendor's last page that did not open is left in its window: nothing is to be read there any more.
+   if(now.run.paste) vendor.current?.close();
    setRun(idle); now.connected(havingIn(answer.body,now.run.agents),now.run.one);
   };
   timer=setTimeout(poll,pollEvery);
@@ -430,7 +439,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   opened??=window.open('about:blank','_blank');
   if(!opened) { windowFirst.current=true; setError('popupBlocked'); await ask({company,agent,app:item.key,action:'cancel'}); return; }
   windowFirst.current=false;
-  opened.opener=null; opened.location.href=answer.body.url; vendor.current=opened; setRun({agents:ids,following:agent,one});
+  opened.opener=null; opened.location.href=answer.body.url; vendor.current=opened; setRun({agents:ids,following:agent,one,paste:answer.body.paste===true});
  });
  const cancel=()=>startTransition(async()=>{
   if(run.following) await ask({company,agent:run.following,app:item.key,action:'cancel'});
@@ -587,7 +596,8 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
        {face(agent)}<span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
        <span className="tm-check" aria-hidden="true">{picked&&<ShellIcon name="check"/>}</span></button>; })}</div>
      <span className="set-err" id="app-pick-err" hidden={!pickError}>{say('pickOne')}</span></section>}
-   {waiting&&<p className="set-hint" role="status">{named(say('waiting'),item.name)}</p>}
+   {run.following&&(run.paste?<AppSignInPaste key={run.following} hint={named(say('pasteWaiting'),item.name)} say={say} finish={finishSignIn(company,run.following,item.key)}/>
+    :<p className="set-hint" role="status">{named(say('waiting'),item.name)}</p>)}
    {error===`error.${agentsOlder}`?<p className="set-hint"><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:error&&<p className="set-err" role="alert">{say(failureKey(error),item.name)}<Why said={failureReason(error)}/></p>}
    {results&&setResults&&<AddResultsPanel results={results} setResults={setResults} company={company} nameOf={nameOf} say={say}/>}
    {/* A server the Owner added keeps Remove while it is off for every Agent: it is still in their profiles. */}
@@ -643,7 +653,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  const [failed,setFailed]=useState<{agent:string,reason:string}[]>([]);
  // Which press runs (#2701): only the pressed button says so.
  const [error,setError]=useState<string|Failure>(''); const [busy,setBusy]=useState<false|'test'|'add'>(false);
- const [following,setFollowing]=useState<{key:string,agent:string}|null>(null);
+ const [following,setFollowing]=useState<{key:string,agent:string,paste:boolean}|null>(null);
  // The App of the name typed, when the name is taken (#2607): its page is where it is given to more Agents.
  const [taken,setTaken]=useState<string|null>(null);
  const nameOf=(id:string)=>item.agents.find(agent=>agent.id===id)?.name??'';
@@ -682,6 +692,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
    if(answer.ok&&status==='waiting'&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
    setFollowing(null);
    if(answer.ok&&status==='connected') {
+    if(following?.paste) vendor.current?.close();
     // Its one sign-in is every picked Agent's (#4449); the form finishes on the new App's own page (#2696).
     toast(say('ownAdded',name.trim()||key));
     await refreshApps(key);
@@ -737,7 +748,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     const url=answer.ok&&typeof answer.body.url==='string'?answer.body.url:null;
     if(!url) { popup?.close(); setBusy(false); if(answer.body.error==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${String(answer.body.error||'appsFailed')}`); return; }
     const added=String(answer.body.key||''); popup!.opener=null; popup!.location.href=url; vendor.current=popup; setToken('');
-    setFollowing({key:added,agent}); setBusy(false); return;
+    setFollowing({key:added,agent,paste:answer.body.paste===true}); setBusy(false); return;
    }
    // Every picked Agent is asked, whatever the one before answered (#2608): each ends with its own outcome. A refusal of
    // the request itself (a name in use, a token or command that can't be used) is the same for every Agent, so it stops
@@ -808,8 +819,9 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
      return <button key={agent.id} type="button" className="panel-row tm-pick" role="checkbox" id={`own-pick-${agent.id}`} aria-checked={picked} aria-disabled={Boolean(busy)||undefined} onClick={()=>pick(agent.id)}>
       {face(agent)}<span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
       <span className="tm-check" aria-hidden="true">{picked&&<ShellIcon name="check"/>}</span></button>; })}</div></section>}
-   {following&&<p className="set-hint" role="status">{say('waiting',name.trim())}</p>}
-   {error===`error.${agentsOlder}`?<p className="set-hint" id="own-err" tabIndex={-1}><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:error&&<p className="set-err" role="alert" id="own-err" tabIndex={-1}>{say(errorKey)}<Why said={failureReason(error)}/>
+   {following&&(following.paste?<AppSignInPaste key={following.key} hint={named(say('pasteWaiting'),name.trim()||following.key)} say={say} finish={finishSignIn(company,following.agent,following.key)}/>
+    :<p className="set-hint" role="status">{say('waiting',name.trim())}</p>)}
+   {error===`error.${agentsOlder}`?<p className="set-hint" id="own-err" tabIndex={-1}><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:error&&<p className="set-err" role="alert" id="own-err" tabIndex={-1}>{say(errorKey,name.trim())}<Why said={failureReason(error)}/>
     {taken&&<>{' '}<button type="button" className="link-btn" id="own-taken-open" onClick={()=>openApp(taken)}>{named(say('takenOpen'),taken)}</button></>}</p>}
    {results&&<AddResultsPanel results={results} setResults={setResults} company={company} nameOf={nameOf} say={say} open={openApp}/>}
    {tools&&<section className="apps-sec" id="own-tools-sec" tabIndex={-1} aria-labelledby="own-tools-h"><h4 className="apps-sec__h" id="own-tools-h">{say('toolsListed')} <span className="num muted">{tools.length}</span></h4>

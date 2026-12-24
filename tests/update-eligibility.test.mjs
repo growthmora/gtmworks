@@ -416,6 +416,9 @@ test('the artifact verifier normalises a rebuild and changes only presentation f
       write('.next/server/app/page.js', `import "${'/_next/static/chunks/main-' + chunkHash + '.js'}"; const id="${action}"; console.log(id);`);
       write(`.next/static/chunks/main-${chunkHash}.js`, `const id="${action}"; export default id;`);
       write('.next/static/css/app-abc.css', css);
+      // The packed copies the build leaves beside them (#4510) hold the build's own values where nobody can read them.
+      write(`.next/static/chunks/main-${chunkHash}.js.br`, `packed ${identity} ${action}`);
+      write('.next/static/css/app-abc.css.br', `packed ${identity} ${css}`);
     };
     build({ identity: 'gAAA', action: 'a'.repeat(40), key: 'key-one', css: '.a{color:red}', chunkHash: '1111aaaa' });
     const first = JSON.parse(execFileSync(process.execPath, ['scripts/update-artifacts.mjs'], { env: { ...process.env, ARTIFACT_ROOT: root }, encoding: 'utf8' }));

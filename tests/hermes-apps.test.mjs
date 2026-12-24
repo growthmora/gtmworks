@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys, replaceServerToken, appTestTimes } from '../lib/engine/apps.mjs';
+import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, readWayBack, writeWayBack, testApp, testServer, replaceCommandKeys, replaceServerToken, appTestTimes } from '../lib/engine/apps.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
+import { loopbackBack } from '../lib/app-loopback.mjs';
+import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 
 // The app driver (#30, #458) against a fake of the pinned release's MCP routes: the catalogued apps, a ready-made remote
@@ -205,10 +207,38 @@ test('an App never signed in to waits for its sign-in, and one whose token was r
  } finally { await fake.close(); }
 });
 
-test('a reason longer than a card shows is cut between words, and empty words leave no reason', async () => {
+// #4621: a first try that failed leaves words like those of a sign-in that ended, so gtmworks's plugin says which Apps have
+// never been signed in to, and such an App is not tested: the pinned release's test of it takes over a sign-in under way.
+test('an App nobody signed in to waits whatever a test of it would say, and a vendor\'s JSON is no reason', async () => {
  const {fake,target}=await companyEngine();
  try {
   await prepareApp(target,'meta-ads',back('meta-ads'));
+  const tests=()=>fake.settings.managed.filter(one=>one.method==='POST'&&String(one.path).includes('/meta-ads/test')).length;
+  const refused='Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}';
+  fake.settings.appErrors['meta-ads']='MCP OAuth requires browser authorization but no interactive session is available.';
+  assert.deepEqual(await testServer(target,'meta-ads'),{state:'waiting',tools:[]});
+  assert.equal(tests(),0,'a sign-in open at the vendor is left alone');
+  // An earlier plugin cannot say so: the App is tested, and a registration that is refused is still no sign-in that ended.
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['GET /app-sign-ins/waiting']}; forgetOlderPlugins();
+  fake.settings.appErrors['meta-ads']=refused;
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'waiting'});
+  assert.equal(tests(),1);
+  fake.settings.earlierPlugin=null; forgetOlderPlugins();
+  // One that was signed in and whose sign-in was taken back needs attention, with the words before the vendor's JSON.
+  fake.settings.appTokens.add(`${target.profile}:meta-ads`);
+  fake.settings.appErrors['meta-ads']='HTTP 401: {"error":"invalid_token","error_description":"revoked"}';
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'attention',reason:'HTTP 401'});
+  fake.settings.appErrors['meta-ads']='{"error":"invalid_token"}';
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'attention'});
+  fake.settings.appErrors['meta-ads']='Tools [ads, reports] are off {beta}';
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'attention',reason:'Tools [ads, reports] are off {beta}'},'brackets in plain words stay');
+ } finally { forgetOlderPlugins(); await fake.close(); }
+});
+
+test('a reason longer than a card shows is cut between words, and empty words leave no reason', async () => {
+ const {fake,target}=await companyEngine();
+ try {
+  await prepareApp(target,'meta-ads',back('meta-ads')); fake.settings.appTokens.add(`${target.profile}:meta-ads`);
   fake.settings.appErrors['meta-ads']='Unsupported MCP-Protocol-Version: 2025-11-25. '+'detail '.repeat(200);
   const tested=await testServer(target,'meta-ads');
   assert.equal(tested.state,'attention');
@@ -375,7 +405,7 @@ test('clearing one server\'s tool filter leaves another server in the profile un
 test('a state never carries the Engine\'s error text, a path or a token', async () => {
  const {fake,target}=await companyEngine();
  try {
-  fake.settings.appsUnreachable.add('klaviyo');
+  fake.settings.appsUnreachable.add('klaviyo'); fake.settings.appTokens.add(`${target.profile}:klaviyo`);
   await prepareApp(target,'klaviyo',back('klaviyo'));
   const token='hdr-value-7391';
   assert.equal(await prepareServer(target,{key:'my-crm',url:'https://crm.example/mcp',auth:'header',token,redirectUri:null}),null);
@@ -815,6 +845,27 @@ test('Open Design is a preset of the command card: a form until its server is ad
  } finally { await fake.close(); }
 });
 
+test('a vendor that refuses only the way back is told from one that registers no App', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  fake.settings.wayBackTaken['tiktok-ads']='loopback';
+  assert.equal((await startAppSignIn(target,'tiktok-ads',back('tiktok-ads'))).reason,'redirect');
+  assert.equal(await readWayBack(target,'tiktok-ads'),back('tiktok-ads'));
+  const entry=servers()['tiktok-ads'];
+  assert.equal(await writeWayBack(target,'tiktok-ads',loopbackBack),null);
+  assert.deepEqual(servers()['tiktok-ads'],{...entry,oauth:{...entry.oauth,redirect_uri:loopbackBack}},'the rest of the entry stays');
+  assert.equal((await startAppSignIn(target,'tiktok-ads',loopbackBack,{prepared:true})).state,'started');
+  assert.equal(await writeWayBack(target,'own',loopbackBack),'failed');
+  assert.equal(await readWayBack(target,'klaviyo'),null);
+  // The same refusal in other words, and a refusal of something else.
+  for(const [words,reason] of [['Registration failed: 400 Invalid redirect URI: must be localhost','redirect'],['Registration failed: 422 redirect_uris[0] is not allowed','redirect'],['Registration failed: 403 forbidden','registration'],['access denied','other']]) {
+   fake.settings.appAuthFailure={status:502,detail:words};
+   const said=await startAppSignIn(target,'klaviyo',back('klaviyo'));
+   assert.equal(said.state==='vendorRefused'?said.reason:'other',reason,words);
+  }
+ } finally { await fake.close(); }
+});
+
 // #914: Meta refuses OAuth dynamic client registration, so its server signs in with the install's own Meta app: its id
 // (and a secret, when the install has one) are written into the server's oauth config, the config Hermes reads to skip
 // registration, and the vendor's page is asked for with that id.
@@ -868,7 +919,7 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
   other.fake.settings.catalog.push('alltrails'); other.fake.settings.catalogAuth.alltrails='none';
   for(const at of [target,agent,other.target]) assert.equal(await prepareApp(at,'alltrails',null),null);
-  await prepareApp(target,'meta-ads',back('meta-ads'));
+  await prepareApp(target,'meta-ads',back('meta-ads')); fake.settings.appTokens.add(`${target.profile}:meta-ads`);
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
   const testOf=path=>/^\/api\/mcp\/servers\/([^/]+)\/test\?profile=([^&]+)/.exec(path)?.slice(1).map(decodeURIComponent).join('@');
   fake.settings.managedDelay=(method,path)=>method==='POST'&&testOf(path)===`meta-ads@${target.profile}`?held:null;
@@ -883,7 +934,7 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   await new Promise(resolve=>setTimeout(resolve,50));
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`],'the next test waits while the first is with the Engine');
   release();
-  assert.equal((await first).state,'waiting','no token yet: it waits for its first sign-in (#1362)');
+  assert.equal((await first).state,'connected');
   assert.equal((await second).state,'connected','the working app answers once the first has');
   assert.equal((await third).state,'connected');
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`,`alltrails@${target.profile}`,`alltrails@${agent.profile}`],'in the order they were asked');
@@ -898,7 +949,7 @@ test('a test the Engine never answered keeps its turn for the Engine’s whole p
   Object.assign(appTestTimes,{answer:200,probe:900});
   fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
   assert.equal(await prepareApp(target,'alltrails',null),null);
-  await prepareApp(target,'meta-ads',back('meta-ads'));
+  await prepareApp(target,'meta-ads',back('meta-ads')); fake.settings.appTokens.add(`${target.profile}:meta-ads`);
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
   const tests=/** @type {{key:string,at:number}[]} */([]);
   fake.settings.managedDelay=(method,path)=>{

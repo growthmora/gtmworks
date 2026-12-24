@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import type { Request } from '@playwright/test';
 
 // #4561 (ADR 0083): the box an Agent puts in a chat to connect an App, in a private Conversation and in an Agent's Team chat.
 // The fake Engine plays Hermes's own connection card with gtmworks's plugin beside it, as docs/engine-probes/app-box.md recorded
@@ -28,7 +29,8 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
-test.afterEach(()=>{ fake.settings.profiles.get(profile)!.config.mcp_servers={}; fake.settings.boxes=()=>[]; });
+// An App one test signed in to is new to the next: its sign-in goes with it, or a press would connect it with no window.
+test.afterEach(()=>{ fake.settings.profiles.get(profile)!.config.mcp_servers={}; fake.settings.appTokens.clear(); fake.settings.appSharers.clear(); fake.settings.boxes=()=>[]; });
 
 const box=(page:Page,app:string)=>page.locator(`.app-box[data-box=${app}]`);
 const send=async(page:Page,text:string)=>{ const words=page.getByLabel('Message',{exact:true}); await words.fill(text); await words.press('Enter'); };
@@ -142,6 +144,9 @@ test('an App this install is not set up for says so, and an Administrator can go
 
 test('a box pressed after the reply went on without it tells the Agent once, in the person\'s own chat',async({page})=>{
  test.setTimeout(120000);
+ const acting=new Set<Request>(); let lastActed=0;
+ page.on('request',one=>{ if(one.headers()['next-action']) { acting.add(one); lastActed=Date.now(); } });
+ const over=(one:Request)=>{ if(acting.delete(one)) lastActed=Date.now(); }; page.on('requestfinished',over); page.on('requestfailed',over);
  await approving(page);
  await signIn(page,'omar@example.com',chats.private);
  await send(page,enable('canva'));
@@ -152,5 +157,30 @@ test('a box pressed after the reply went on without it tells the Agent once, in 
  await vendor.close().catch(()=>{});
  const words=page.locator('.msg[data-author=person]').getByText('Canva is connected. Carry on with what I asked.');
  await expect(words).toHaveCount(1,{timeout:20000});
+ // What the page tells the server as the chat is read ends first: a reload cuts an action short (#4621).
+ await expect.poll(()=>acting.size===0&&Date.now()-lastActed>1000,{timeout:20000}).toBe(true);
  await page.reload(); await expect(box(page,'canva')).toContainText('Connected',{timeout:20000}); await expect(words).toHaveCount(1);
+});
+
+// #4621: a sign-in whose last page does not open is finished on the App's own page, which opens over the chat.
+test('an App whose sign-in ends on a page that does not open is finished on its own page over the chat, and the same reply carries on',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.wayBackTaken.canva='loopback'; fake.settings.reply=()=>'Here is what I found in it.';
+ try {
+  await approving(page);
+  await page.context().route(/^http:\/\/127\.0\.0\.1:47613\//,route=>route.abort('connectionrefused'));
+  await signIn(page,'omar@example.com',chats.private);
+  await send(page,enable('canva'));
+  await box(page,'canva').getByRole('button',{name:'Connect Canva for Mona'}).click({timeout:20000});
+  // The box's press turned the App on, so its page, once read again, has it waiting for its sign-in.
+  const sheet=page.getByRole('dialog'); const signInTo=sheet.getByRole('button',{name:'Sign in',exact:true}).first();
+  await expect(signInTo).toBeVisible({timeout:20000});
+  const [vendor]=await Promise.all([page.waitForEvent('popup'),signInTo.click()]);
+  const last=await vendor.waitForEvent('requestfailed',{predicate:request=>request.url().startsWith('http://127.0.0.1:47613/callback?'),timeout:15000}).then(request=>request.url());
+  await page.bringToFront();
+  await sheet.getByRole('textbox',{name:'Address of the last page'}).fill(last);
+  await sheet.getByRole('button',{name:'Finish sign-in'}).click();
+  await expect(reply(page,'Here is what I found in it.')).toHaveCount(1,{timeout:30000});
+  await expect(box(page,'canva')).toContainText('Connected',{timeout:20000});
+ } finally { delete fake.settings.wayBackTaken.canva; }
 });

@@ -1011,6 +1011,60 @@ test('the own tool signs in once for every picked Agent, and says a sign-in that
   expect(open).toHaveBeenCalledTimes(2);
 });
 
+// #4621: a vendor that takes no public way back ends its sign-in on a page that does not open: its address is pasted here.
+test('a sign-in whose last page does not open takes that page\'s address, says one that is not its own, and connects', async () => {
+  const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
+  vi.stubGlobal('open', vi.fn(() => opened));
+  const sent: Record<string, string>[] = []; let connected = false;
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (!init?.body) return Promise.resolve(new Response(JSON.stringify(url.includes('&history=') ? { history: { added: null, connected: null } } : { apps: items }), { status: 200 }));
+    const body = JSON.parse(String(init.body)); sent.push(body);
+    if (body.action === 'connect') return Promise.resolve(new Response(JSON.stringify({ url: 'https://auth.vercel.example/authorize?state=s', paste: true }), { status: 200 }));
+    if (body.action === 'finish' && !body.address.includes('state=s')) return Promise.resolve(new Response(JSON.stringify({ error: 'appsPasteWrong' }), { status: 409 }));
+    if (body.action === 'finish') connected = true;
+    return Promise.resolve(new Response(JSON.stringify({ status: connected ? 'connected' : 'waiting' }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('vercel')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  const field = screen.getByRole('textbox', { name: text.pasteLabel });
+  await expect.element(field).toHaveFocus();
+  await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Vercel in its window. Its last page won’t open, and that’s expected: copy that page’s whole address and paste it here.');
+  await screen.getByRole('button', { name: text.pasteDo }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(text.pasteNeeded);
+  expect(sent.some(body => body.action === 'finish')).toBe(false);
+  await field.fill('http://127.0.0.1:47613/callback?code=c&state=old');
+  await screen.getByRole('button', { name: text.pasteDo }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsPasteWrong']);
+  await expect.element(field).toHaveFocus();
+  await field.fill('http://127.0.0.1:47613/callback?code=c&state=s');
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => toast.mock.calls, { timeout: 8000 }).toEqual([['Vercel connected · Lead']]);
+  await expect.element(field).not.toBeInTheDocument();
+  expect(sent.filter(body => body.action === 'finish').at(-1)).toEqual({ company: 'c-1', agent: lead, app: 'vercel', action: 'finish', address: 'http://127.0.0.1:47613/callback?code=c&state=s' });
+  expect((opened.close as Mock).mock.calls.length).toBe(1);
+  expect(location.href).not.toContain('127.0.0.1:47613');
+});
+
+test('the own tool takes its last page\'s address too, and names a vendor that accepts only apps it approved', async () => {
+  const sent: Record<string, string>[] = []; let refused = true;
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') { const answer = refused ? [502, { error: 'appsVendorApproves' }] as const : [200, { key: 'my-oauth', url: 'https://auth.example/a', paste: true }] as const; refused = false; return Promise.resolve(new Response(JSON.stringify(answer[1]), { status: answer[0] })); }
+    if (url === '/api/company-apps' && init?.body) { const body = JSON.parse(String(init.body)); sent.push(body); return Promise.resolve(new Response(JSON.stringify({ status: sent.some(one => one.action === 'finish') ? 'connected' : 'waiting' }), { status: 200 })); }
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My OAuth');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://oauth.example/mcp');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent('My OAuth refused the sign-in: it accepts sign-ins only from apps it has approved.');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await screen.getByRole('textbox', { name: text.pasteLabel }).fill('http://127.0.0.1:47613/callback?code=c&state=s');
+  await screen.getByRole('button', { name: text.pasteDo }).click();
+  await expect.poll(() => asked(), { timeout: 8000 }).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-oauth'));
+  expect(sent.find(body => body.action === 'finish')).toMatchObject({ agent: lead, app: 'my-oauth', address: 'http://127.0.0.1:47613/callback?code=c&state=s' });
+});
+
 // #914: Meta refuses dynamic client registration, so Meta Ads connects only with the install's own Meta app.
 test('an app whose install has no client of its own opens no window and says what the install owner adds first, with the steps', async () => {
   const open = vi.fn();
