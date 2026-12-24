@@ -250,8 +250,8 @@ test('on main, the newest Add-on is named by its version and the commit of its o
  const check = await checkUpdate({ installed: 'main', local, source, fetch: same, addon: addonImage('a') });
  assert.equal(check.update?.entries.length, 1);
  assert.deepEqual(check.addon, { version: '0.11.0 (main 2f437a0)', changed: false });
- // A build that cannot name its own Add-on still names the newest one's version, never whether its image is another.
- assert.deepEqual(await carried({ installed: 'main', fetch: answering(mainCarrying('b')) }), { version: '0.11.0 (main 2f437a0)', changed: null });
+ // A build that cannot name its own Add-on cannot tell, as it is not offered another blind.
+ assert.equal(await carried({ installed: 'main', fetch: answering(mainCarrying('b')) }), null);
 });
 
 test('an Add-on version that cannot be read is not guessed, and the update of gtmworks is still offered', async () => {

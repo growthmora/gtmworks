@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { newestBuild } from '@/lib/newest-build';
+import { newestBuild } from '@/lib/update-check';
 import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 
 // Update ready (#442, #917), for the install owner: the newer gtmworks on this install's channel, if there is one
-// (lib/newest-build.ts), the day the reader joined and what's new as this build ships it (app/update-ready.tsx reads both
+// (lib/update-check.ts), the day the reader joined and what's new as this build ships it (app/update-ready.tsx reads both
 // for What's new; the server reads the list from its files, #1231). An update is install-wide, so the answer names no
 // Company.
 export const dynamic = 'force-dynamic';

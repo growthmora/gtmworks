@@ -150,3 +150,12 @@ test('an install that runs from its source checks nothing, and its Update asks f
  expect(version()?.textContent).toBe(`Version ${running}`);
  expect(fetched).not.toHaveBeenCalled();
 });
+
+test.each([['requested', 'addonUpdateRequested'], ['working', 'addonUpdating']] as const)('while the updater has it %s, the row shows the progress and the version, with no Update', async (state, said) => {
+ const fetched = checked({ version: published, changed: true });
+ const { screen, button, version } = await drawn(on(state));
+ await answered(fetched);
+ await expect.element(screen.getByText(words[said], { exact: true })).toBeVisible();
+ expect(version()?.textContent).toBe(`Version ${running}`);
+ for (const name of [words.addonUpdate, 'Try again']) await expect.element(button(name)).not.toBeInTheDocument();
+});

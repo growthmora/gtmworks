@@ -49,8 +49,11 @@ test('the Add-on that runs is told up to date, or the version it goes to, or not
  const main = '0.10.0 (main 311e168)', next = '0.10.0 (main 2f437a0)';
  assert.deepEqual(addonNext({ version: next, changed: true }, main), { standing: 'newer', version: next });
  assert.deepEqual(addonNext({ version: next, changed: false }, next), { standing: 'current', version: next });
- // gtmworks was updated and its Add-on has not started yet: the one that runs is still the old one.
- assert.deepEqual(addonNext({ version: next, changed: false }, main), { standing: 'newer', version: next });
+ // gtmworks was updated and its Add-on has not started yet: no update brings it, and the one that runs is not the newest.
+ assert.equal(addonNext({ version: next, changed: false }, main), null);
+ // A newer release: its Add-on's version alone tells whether it is another.
+ assert.deepEqual(addonNext({ version: '0.12.0', changed: null }, '0.11.0'), { standing: 'newer', version: '0.12.0' });
+ assert.deepEqual(addonNext({ version: '0.11.0', changed: null }, '0.11.0'), { standing: 'current', version: '0.11.0' });
  assert.deepEqual(addonNext({ version: '', changed: true }, main), { standing: 'newer', version: '' });
  assert.deepEqual(addonNext({ version: '', changed: false }, main), { standing: 'current', version: main });
  for (const carried of [null, undefined, { version: '', changed: null }]) assert.equal(addonNext(carried, main), null);

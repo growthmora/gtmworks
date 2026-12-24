@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { newestBuild } from '@/lib/newest-build';
+import { newestBuild } from '@/lib/update-check';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The Plan board Add-on the newest gtmworks carries (#4535), for Settings › Add-ons, which is any Administrator's of the

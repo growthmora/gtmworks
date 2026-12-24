@@ -11,7 +11,7 @@ import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 type Check=Awaited<ReturnType<typeof checkUpdate>>;
 const hour=3600_000, fiveMinutes=300_000;
 // Held for the whole server: each route's own bundle may hold its own copy of this module.
-const kept=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.newestBuild')]??={}) as {check?:{until:number,answer:Promise<Check>}};
+const kept=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.updateCheck')]??={}) as {check?:{until:number,answer:Promise<Check>}};
 // The Plan board Add-on this build pins (#1546), written beside its release sources (Dockerfile): a main build whose only
 // difference is another Add-on is still an update (#3410). A build with none (a source checkout) names nothing.
 const ownAddon=()=>{ try { return readFileSync(join(process.cwd(),'release-source','plan-board-image'),'utf8').trim(); } catch { return ''; } };

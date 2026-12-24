@@ -1,6 +1,6 @@
 'use client';
 import './update-ready.css';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { Dialog, DialogContent, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { ShellIcon } from '@/components/shell-icon';
@@ -77,6 +77,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  // The newer version found, and whether this person hid it until the next one: it then shows only in a window asked for.
  const [found,setFound]=useState<Update|null>(null);
  const [hidden,setHidden]=useState(false);
+ const take=useCallback((next:Update|null|undefined)=>{ if(next) { setFound(next); setHidden(read(hiddenKey(person))===updateKey(next)); } },[person]);
  const [shipped,setShipped]=useState<Entry[]>([]);
  const [fresh,setFresh]=useState<Entry[]>([]);
  const [opened,setOpened]=useState<Opened|null>(null);
@@ -88,7 +89,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
   let live=true;
   fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
    if(!live||!body) return;
-   if(body.update) { setFound(body.update); setHidden(read(hiddenKey(person))===updateKey(body.update)); }
+   take(body.update);
    // What's new as this build ships it, read by the server from its files (#1231): what this person has not seen yet.
    const list=Array.isArray(body.shipped)?body.shipped:[];
    setShipped(list);
@@ -98,7 +99,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
    setFresh(unseen);
   }).catch(()=>{});
   return ()=>{live=false;};
- },[person,installOwner]);
+ },[person,installOwner,take]);
  useEffect(()=>{
   const closed=()=>setResultSeen(read(resultSeenKey));
   window.addEventListener(seenEvent,closed);
@@ -130,18 +131,17 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const opener=useRef(openWindow);
  useEffect(()=>{ opener.current=openWindow; });
  // Asked for by the Add-ons page: an update this page's own check missed is read again first, as that page has found one.
+ const asker=useRef(async()=>{});
+ useEffect(()=>{ asker.current=async()=>{
+  if(!found) take((await fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).catch(()=>null) as {update?:Update|null}|null)?.update);
+  opener.current(true);
+ }; });
  useEffect(()=>{
   if(!installOwner) return;
-  let live=true;
-  const open=async()=>{
-   const later=found?null:await fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).catch(()=>null) as {update?:Update|null}|null;
-   if(!live) return;
-   if(later?.update) { setFound(later.update); setHidden(read(hiddenKey(person))===updateKey(later.update)); }
-   opener.current(true);
-  };
+  const open=()=>void asker.current();
   window.addEventListener(openEvent,open);
-  return ()=>{ live=false; window.removeEventListener(openEvent,open); };
- },[installOwner,person,found]);
+  return ()=>window.removeEventListener(openEvent,open);
+ },[installOwner]);
  useEffect(()=>{
   const before=followed.current; followed.current=state;
   if(!state||!installOwner) return;
