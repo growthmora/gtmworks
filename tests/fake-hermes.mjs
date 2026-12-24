@@ -2606,9 +2606,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
    if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
    if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
-   const looks=url.searchParams.get('looks')!=='false';
+   const looks=url.searchParams.get('looks')!=='false', before=settings.runsEarlier?Infinity:Number(url.searchParams.get('before')??Infinity);
+   const past=cronRuns(owner,id).filter(run=>(!looks||!settings.sessions.get(run.id)?.asleep)&&run.started_at<before);
    // Each run with how it ended in the Engine's own ledger (`endedAs`), null for one going or forgotten there.
-   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!looks||!settings.sessions.get(run.id)?.asleep).slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
+   return send(response,200,{...(settings.runsEarlier?{}:{more:past.length>limit}),runs:past.slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
   }
   // #4510: what every Routine of the profile did since a time, in one answer (gtmworks-plugin/routine_week.py).
   if(url.pathname==='/api/plugins/gtmworks/routine-week'&&request.method==='GET') {

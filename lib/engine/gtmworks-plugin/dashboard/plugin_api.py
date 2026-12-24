@@ -87,6 +87,7 @@ subscription_accounts = _beside("subscription_accounts")
 account_states = _beside("account_states")
 settings_files = _beside("settings_files")
 warm = _beside("warm")
+routine_history = _beside("routine_history")
 routine_week = _beside("routine_week")
 
 router = APIRouter()
@@ -716,23 +717,25 @@ def _ended_as(run: str) -> str | None:
 # One Routine's run history, as the Engine's own route answers it (GET /api/cron/jobs/<id>/runs), each run with how it
 # ended (`ended_as`) from the Engine's own ledger: the Engine's rows name a stopped run and leave a failed one, and one a
 # restart cut off, looking like any that finished. With `looks`, a Routine that runs only when something is new: without the
-# looks that woke nobody, as the Engine lists one row for every fire and such a Routine would show nothing else.
+# looks that woke nobody, as the Engine lists one row for every fire and such a Routine would show nothing else. With `before`,
+# the runs that started before it, however many came since (routine_history.py); `more` says whether any is older still.
 @router.get("/routine-runs/{job}")
-def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100), looks: bool = True):
+def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100), looks: bool = True,
+                 before: float | None = Query(default=None, gt=0)):
     if not look_store.JOB.match(job):
         raise HTTPException(status_code=422, detail="a Routine is named")
     from cron.executions import list_executions
     from hermes_cli.web_routers import cron, sessions as engine_sessions
     from hermes_cli.web_server_profiles import _config_profile_scope
-    rows = cron._list_cron_job_runs_sync(job, profile, 100 if looks else limit)["runs"]
-    if looks:
-        past = engine_sessions._with_db(profile, lambda db: db.list_cron_job_runs(job, limit=limit), read_only=True)
-        rows = look_store.runs(rows, past, limit)
+    asked = routine_history.FULL if looks or before else min(limit + 1, routine_history.FULL)
+    newest = cron._list_cron_job_runs_sync(job, profile, asked)["runs"]
+    rows, more = engine_sessions._with_db(profile, lambda db: routine_history.page(
+        newest, asked, lambda most, place: db.list_cron_job_runs(job, limit=most, offset=place), limit, before, look_store.ran if looks else lambda row: True), read_only=True)
     with _config_profile_scope(profile):
         ended = {run["id"]: run["status"] for run in list_executions(job_id=job, limit=500)}
         for run in {row.get("cron_execution_id") for row in rows} - ended.keys() - {None}:
             ended[run] = _ended_as(run)
-    return {"runs": [{**row, "ended_as": ended.get(row.get("cron_execution_id"))} for row in rows], "limit": limit}
+    return {"runs": [{**row, "ended_as": ended.get(row.get("cron_execution_id"))} for row in rows], "limit": limit, "more": more}
 
 
 # What the profile's Routines did since a time, in one answer (#4510, routine_week.py).
@@ -745,7 +748,7 @@ def routine_week_of(profile: str = Query(min_length=1, max_length=64), since: in
     with _config_profile_scope(profile):
         claims = list_executions(limit=routine_week.LEDGER)
     def history(job: dict) -> list:
-        return routine_runs(job["id"], profile, routine_week.RUNS, job.get("script") == look_store.script_name(job["id"]))["runs"]
+        return routine_runs(job["id"], profile, routine_week.RUNS, job.get("script") == look_store.script_name(job["id"]), None)["runs"]
     return routine_week.read(jobs, claims, history, since)
 
 
