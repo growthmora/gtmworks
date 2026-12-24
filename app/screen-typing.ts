@@ -27,7 +27,8 @@ export function typeInto(field: HTMLTextAreaElement, press: (keysym: number) => 
   type(now.slice(same).join('')); composed = text;
  };
  const keydown = (event: KeyboardEvent) => {
-  if (event.isComposing || !Object.hasOwn(named, event.key)) return;
+  // 229 is the phone's own: Safari sends it for the Enter that ends a composed word, which is no Enter for the Screen.
+  if (event.isComposing || event.keyCode === 229 || !Object.hasOwn(named, event.key)) return;
   event.preventDefault(); press(named[event.key]);
  };
  const beforeinput = (event: InputEvent) => {

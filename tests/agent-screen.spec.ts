@@ -322,6 +322,10 @@ test.describe('on a phone',()=>{
   // A tap on the Screen reaches it and leaves the keyboard where it was.
   await view.locator('.scr__live canvas').tap({position:{x:40,y:40}});
   await expect(field).toBeFocused();
+  // Hidden with the phone's own key, the keyboard leaves the field focused: Keyboard focuses it anew, which opens it again.
+  await field.evaluate(element=>element.addEventListener('focus',()=>element.setAttribute('data-focused','again'),{once:true}));
+  await keyboard.tap();
+  await expect(field).toHaveAttribute('data-focused','again');
   await page.keyboard.type('n1'); await page.keyboard.press('Enter');
   await expect.poll(typed).toEqual([0x50,0x61,0x73,0xff08,0x6e,0x31,0xff0d]);
   await expect(field).toHaveValue('');

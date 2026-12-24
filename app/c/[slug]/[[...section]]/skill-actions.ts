@@ -5,8 +5,9 @@ import { supabase } from '@/lib/supabase';
 import { actionPermission } from '@/lib/route-permissions.mjs';
 import { changeCompanySkill, skillProblems, skillStops } from '@/lib/company-skills.mjs';
 import type { SkillAnswer } from './skill-answer';
-// A SKILL.md, uploaded or written, its text sent by the form either way, goes into the chosen Agent's own profile in the Engine (#343); lib/company-skills.mjs
-// refuses anything else, and the database checks the Role and the text again and logs the write. The text is never logged.
+// A SKILL.md, uploaded or written (the form sends its text either way), goes into the chosen Agent's own profile in the
+// Engine (#343); lib/company-skills.mjs refuses anything else, and the database checks the Role and the text again and
+// logs the write. The text is never logged.
 // The answer stays on the page with the form (#1360), so a refused text is still in its box: written with the Skill's
 // name, a refusal the page names, the Engine's own sentence when it refused the text, what stopped it when gtmworks knows,
 // that the Engine may hold it when it was asked and did not say, or a failure. The last three are logged by the state only.

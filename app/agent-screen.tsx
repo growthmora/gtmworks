@@ -231,6 +231,8 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   screen.closedByPerson();
   stopLeaving.current=leave(leaveMs,()=>setLeaving(true),()=>dialog.close());
  };
+ // Hidden with the phone's own key, the keyboard leaves its field focused, and only a new focus opens it again.
+ const openKeyboard=()=>{ field.current?.blur(); field.current?.focus({preventScroll:true}); };
  const awake=state==='awake'; const types=awake&&mine&&touch;
  const named=(key:string)=>t(key,'{0}').split('{0}').flatMap((part,at)=>at?[<bdi key={at}>{name}</bdi>,part]:[part]);
  let foot:ReactNode;
@@ -239,7 +241,7 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
  else if(other) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{screen.by?t('screenHeldBy',screen.by):t('screenHeldByOther')}</span></div>;
  else if(!canWake) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{t('screenFootViewer')}</span></div>;
  else if(mine) foot=<><div className={`vw-mode${screen.reconnecting?' is-lost':''}`} aria-live="polite">{screen.reconnecting?<><b>{t('screenConnectionLost')}</b><span>{t('screenReconnecting')}</span></>:<><b>{t('screenYouHaveControl')}</b><span>{t('screenFootControl',name)}</span></>}</div>
-  <span className="vw-foot__acts">{types?<button type="button" className="btn btn--secondary" onClick={()=>field.current?.focus({preventScroll:true})}><ShellIcon name="keyboard"/><span>{t('screenKeyboard')}</span></button>:null}
+  <span className="vw-foot__acts">{types?<button type="button" className="btn btn--secondary" onClick={openKeyboard}><ShellIcon name="keyboard"/><span>{t('screenKeyboard')}</span></button>:null}
    <button ref={doneButton} type="button" className="btn btn--primary" onClick={()=>screen.giveBack()}>{t('screenDone')}</button></span></>;
  else if(asking) foot=<><div className="vw-mode" id="vw-confirm-t"><b>{named('screenTakeAsk')}</b><span>{t('screenTakeBody')}</span></div>
   <span className="vw-foot__acts"><button type="button" className="btn btn--secondary" onClick={()=>{ setAsking(false); focusLater(takeButton); }}>{t('cancel')}</button>

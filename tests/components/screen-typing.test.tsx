@@ -47,6 +47,11 @@ test('text that comes whole, as a code the phone offers or a paste, is typed out
  expect(field.value).toBe('');
 });
 
+test('the Enter that ends a composed word on an iPhone is the phone\'s own, not a press on the Screen', () => {
+ field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }));
+ expect(keys).toEqual([]);
+});
+
 test('a phone that names a deletion and a new line with no key press sends Backspace and Enter', () => {
  for (const inputType of ['deleteContentBackward', 'insertLineBreak', 'insertParagraph']) field.dispatchEvent(new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }));
  expect(keys).toEqual([BackSpace, Return, Return]);
