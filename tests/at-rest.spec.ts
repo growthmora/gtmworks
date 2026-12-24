@@ -21,10 +21,12 @@ test('an element drawn anew between finding it and measuring it is found again',
   // Its place moves for a while, and then the board draws another card in its stead, as a live change does.
   await page.evaluate(() => {
     const board = document.getElementById('board')!; let left = 300;
+    const said: string[] = []; Object.assign(window, { said }); addEventListener('error', event => said.push(event.message));
     const slide = () => { const card = board.querySelector<HTMLElement>('.card')!; left -= 20; if (left > 100) { card.style.left = `${left}px`; requestAnimationFrame(slide); return; } const next = card.cloneNode(true) as HTMLElement; next.style.left = '100px'; card.replaceWith(next); };
     slide();
   });
   expect(await page.locator('.card').boundingBox()).toEqual({ x: 100, y: 30, width: 120, height: 44 });
+  expect(await page.evaluate(() => (window as unknown as { said: string[] }).said), 'the wait itself is no error of the page').toEqual([]);
 });
 
 test('a size is given to a hundredth of a pixel, in the page and in a frame of it that slides in', async ({ page }) => {

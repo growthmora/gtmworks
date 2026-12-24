@@ -34,9 +34,10 @@ const untilAtRest = (element: Element, within: number) => new Promise<Rest>(reso
     return found;
   };
   const named = (animation: Animation) => animation instanceof CSSAnimation ? animation.animationName : animation instanceof CSSTransition ? `transition ${animation.transitionProperty}` : animation.id || 'a script animation';
-  // The browser tells an observer in the next frame it draws; a test's fake clock moves `requestAnimationFrame`, never this
-  // (nor `IntersectionObserver`, but a spec that stops the router's prefetch puts its own in its place).
-  const frame = () => new Promise<void>(next => { const seen = new ResizeObserver(() => { seen.disconnect(); next(); }); seen.observe(document.documentElement); });
+  // The browser's own frame, kept before any script of the page or a test's fake clock takes its place (`measureAtRest`).
+  const own = (window as unknown as { [kept: symbol]: typeof requestAnimationFrame | undefined })[Symbol.for('gtmworks: the browser\'s own frame')] ?? requestAnimationFrame.bind(window);
+  // Two of them: what the page moves in a frame of its own, asked for after this one, has moved by the second.
+  const frame = () => new Promise<void>(next => { own(() => own(() => next())); });
   const place = () => { const { x, y, width, height } = element.getBoundingClientRect(); return [x, y, width, height]; };
   let over = false;
   AbortSignal.timeout(within).addEventListener('abort', () => { over = true; const still = moving().map(named); resolve({ moving: still.length ? still : ['its place'] }); });
@@ -126,6 +127,7 @@ function waitOnLocators(page: Page) {
 
 /** Makes every measure on the context's pages wait until what it measures is at rest (tests/offline-browser.ts calls it for each context). */
 export function measureAtRest(context: BrowserContext) {
+  void context.addInitScript(() => { Object.defineProperty(window, Symbol.for('gtmworks: the browser\'s own frame'), { value: requestAnimationFrame.bind(window) }); });
   context.on('page', waitOnLocators);
   context.pages().forEach(waitOnLocators);
 }
