@@ -7,6 +7,11 @@ display 20. If this server is no longer running, remove /tmp/.X20-lock and start
 a colleague is at work, and one that did as it was told would have ended that work.
 
 So the sandbox is asked first, when the Agent's own Screen is not up. Nothing is refused that would have worked.
+
+Hermes puts a Screen to sleep once nobody has used it for a while (tools/bot_desktop/runtime.py `stop_if_idle`), and looks only
+at the Screens of the profiles its dashboard was asked about since it started (tui_gateway/methods_display_watch.py). One left
+up over a restart of the Engine stayed up, and every other Agent without one. So an Agent that needs it applies that same
+rule to it first.
 """
 from __future__ import annotations
 
@@ -23,15 +28,14 @@ MEANWHILE = ("Do not stop its programs or remove its lock: that would end the ot
              "and otherwise tell your person that you are waiting for the Screen, and try again later.")
 
 
-def holder(profile: str) -> str | None:
-    """The profile of the other Agent whose Screen is up, or None when this Agent's is, or none."""
+def _sandbox():
+    """The sandbox's terminal, or None when a start would not meet another Agent's Screen: this one's own is up, or its Screen is
+    not in the sandbox."""
     from tools.bot_desktop import placement, runtime
 
     if placement.resolve().where != placement.TERMINAL or runtime.published_env().get("DISPLAY"):
         return None
-    env = placement.terminal_environment()
-    names = env.execute(ASK, timeout=15)["output"].split() if env else []
-    return next((name for name in names if name != profile), None)
+    return placement.terminal_environment()
 
 
 def _minutes(home: Path) -> int | None:
@@ -44,13 +48,21 @@ def _minutes(home: Path) -> int | None:
 
 def taken(tool: str, profile: str, home: Path) -> str | None:
     """What to answer in place of a start that cannot succeed, or None to let the call go on."""
-    if tool != TOOL or (other := holder(profile)) is None:
+    if tool != TOOL or (env := _sandbox()) is None:
         return None
-    from tools.bot_desktop import lease, runtime
+    other = next((name for name in env.execute(ASK, timeout=15)["output"].split() if name != profile), None)
+    if other is None:
+        return None
+    from tools.bot_desktop import lease, runtime, sandbox_host
 
     at = home.parent / other
-    used, sleeps = _minutes(at), int(runtime.idle_stop_seconds() // 60)
-    if lease.human_holds(str(at)):
+    used, sleeps, person = _minutes(at), int(runtime.idle_stop_seconds() // 60), lease.human_holds(str(at))
+    if used is not None and 0 < sleeps * (runtime.HUMAN_LEASE_ABANDONED_WINDOWS if person else 1) <= used:
+        sandbox_host.stop(env, other)
+        if person:
+            lease.release(profile_key=str(at))
+        return None
+    if person:
         since = "A person is using it there now."
     else:
         since = f"It was last used {used} minute{'' if used == 1 else 's'} ago" if used is not None else "It is in use"
