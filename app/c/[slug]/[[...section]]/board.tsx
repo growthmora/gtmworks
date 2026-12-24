@@ -298,7 +298,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {!showArchived&&read.state==='reading'&&!cards&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
   {showArchived&&<ArchivedList key={`${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
-  {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{writer?t('boardEmpty',main.name):t('boardEmptyReader')}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
+  {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{admin?t('boardEmpty',main.name):writer?t('boardEmptyMember',main.name):t('boardEmptyReader')}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
   {!showArchived&&cards&&<WaitsStrip cards={cards} onOpen={showCard}/>}
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('boardDragHint')}</p>}
