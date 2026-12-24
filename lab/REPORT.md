@@ -2,9 +2,11 @@
 
 2026-12-24.
 
-**Not merged yet:** #4899 is built and in its checks. Everything else is on `main`.
+Everything below is merged and on `main`.
 
 Everything here was tested on the local app with the fake Engine and in a real browser, and on the pinned Engine image where the claim is about the Engine. No real model was asked anywhere. What a real model does is in "The live script", and what Hermes already saw live is marked there.
+
+The pinned Engine is v0.23.0. The move to v1.1.0 is its own work (#4864). What this report says about the Engine, GitHub's sign-in and the last section included, was measured on v0.23.0 and must be measured again after it; the probes in `docs/engine-probes/` do that.
 
 ## Where the eight points stand
 
@@ -41,6 +43,8 @@ Everything here was tested on the local app with the fake Engine and in a real b
 | News of a finished Task was drawn as the person's own message (private chat) or as raw text with an internal name (Team chat) | The Engine words this news in two ways, and each chat knew neither or one | One line: which Task, what became of it, with its link | #4899 |
 
 Three faults of the checks were found and fixed on the way: a Team chat's turn that was over before the page looked (#4648), a sign-in that began in the moment the box's time was cut (#4757), and a sidebar read that landed late and took away the reason a reply did not come (#4757).
+
+One fault of `main` was fixed because it stopped these pull requests: since #4905 a file served under a Company's address had lost its own policy to the page's (#4938).
 
 **One of my own.** #4540 left the main Agent's Routines with a pointer to the Company's Skills instead of the Skills for a few hours. #4590 fixed it.
 
