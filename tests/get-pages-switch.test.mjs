@@ -167,6 +167,15 @@ test('a version that stops answering just after the switch, or before the update
  later.busy(); later.m.tick(3700); ok(later.run()); assert.deepEqual(later.asked(),[],'the build that failed is not tried again');
 });
 
+test('a build held while the server\'s clock was ahead waits a day at most from now, never for that day',t=>{
+ const {m,run,busy,asked}=working(t);
+ assert.equal(run({SWITCH_END:'1'}).status,1);
+ const held=join(m.dir,'.gtmworks-switch-held'), written=readFileSync(held,'utf8');
+ busy(); m.tick(3700); ok(run()); assert.deepEqual(asked(),[],'held for the day');
+ writeFileSync(held,written.replace(/ (\d+) /,(_,at)=>` ${Number(at)+86400*365} `));
+ busy(); m.tick(3700); ok(run()); assert.deepEqual(asked(),['begin','commit','watch']);
+});
+
 test('waits that are nobody\'s fault undo the switch and are no failure: a long write, a slow migration, another install step',t=>{
  for(const [status,code] of [['86','busy'],['76','unread'],['85','slow']]) {
   const {m,run,asked,why}=working(t);

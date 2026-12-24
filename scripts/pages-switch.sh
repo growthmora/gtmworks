@@ -122,8 +122,11 @@ sw_files_back() {
 # before was proven with, so nothing goes back by itself from then on.
 sw_agents() { cat .engines/*/.env 2> /dev/null | grep '^ENGINE_PLUGIN_REVISION=' | sort | cksum; }
 sw_can_go_back() { sw_runs "$(sw_get old_web)" && [ "$(sw_agents)" = "$(sw_get agents)" ]; }
+# How long ago a moment was, in seconds. One later than now was written while the server's clock was ahead (scripts/get.sh
+# moment_in), so it is long ago, or what waits for it would wait for that day.
+sw_age() { sa_age=$(( $(date +%s) - ${1:-0} )); [ "$sa_age" -ge 0 ] || sa_age=9999999999; echo "$sa_age"; }
 # How long the version before is kept whoever is connected, and may take back by itself.
-sw_is_new() { [ $(( $(date +%s) - $(sw_get live) )) -lt "${GTMWORKS_SWITCH_KEEP:-600}" ]; }
+sw_is_new() { [ "$(sw_age "$(sw_get live)")" -lt "${GTMWORKS_SWITCH_KEEP:-600}" ]; }
 
 sw_begin() {
   [ ! -f "$sw_state" ] || { sw_say 'A switch of the pages is not finished yet.' >&2; return 1; }
@@ -342,8 +345,9 @@ sw_gone() {
     sw_set open "$sg_open"
     [ "$sg_open" = 0 ] || { sw_set empty ''; return 1; }
     if [ "$(sw_get routed)" = yes ]; then
-      [ -n "$(sw_get empty)" ] || sw_set empty "$(date +%s)"
-      [ $(( $(date +%s) - $(sw_get empty) )) -ge "${GTMWORKS_SWITCH_EMPTY:-120}" ] || return 1
+      sg_empty=$(sw_get empty)
+      [ -n "$sg_empty" ] && [ "$sg_empty" -le "$(date +%s)" ] || { sg_empty=$(date +%s); sw_set empty "$sg_empty"; }
+      [ "$(sw_age "$sg_empty")" -ge "${GTMWORKS_SWITCH_EMPTY:-120}" ] || return 1
     fi
   fi
   # What the app holds is the serving one's, or taking the other away would end it.
@@ -376,7 +380,7 @@ sw_back_on_fault() {
   # Just after the server itself started again nothing answers yet, and that is no version's fault: the one before has not
   # run for two minutes either.
   sb_started=$(docker inspect -f '{{.State.StartedAt}}' "$(sw_get old_web)" 2> /dev/null) && sb_started=$(date -d "$sb_started" +%s 2> /dev/null) || sb_started=0
-  [ $(( $(date +%s) - sb_started )) -ge 120 ] || return 0
+  [ "$(sw_age "$sb_started")" -ge 120 ] || return 0
   sw_fault || return 0
   if [ -z "${1:-}" ] || ! sw_can_go_back; then
     # The switch is long done, or a Company's Agents have moved on, so the version before only stands in: it held again when

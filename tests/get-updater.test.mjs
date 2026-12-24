@@ -676,6 +676,23 @@ test('a failed update, automatic or Update now, holds the automatic update for a
  assert.deepEqual(asked.installer(),[]);
 });
 
+// The clock was ahead when these were written, as a machine's may be before it has asked the time: the pause of an hour and
+// the quiet hour once lasted until that day.
+test('a moment written while the clock was ahead holds no automatic update', t => {
+ const m=machine(t),year=365*86400;
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=');
+ m.freeze();
+ for(const name of ['.gtmworks-busy-at','.gtmworks-auto-failed','.gtmworks-auto-due']) writeFileSync(join(m.dir,name),`${m.now()+year}\n`);
+ ok(m.gtmworks(['updater']));
+ assert.equal(Number(m.file('.gtmworks-busy-at')),m.now(),'the quiet hour begins now');
+ assert.equal(Number(m.file('.gtmworks-auto-due')),m.now());
+ m.tick(3600);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates().at(-1),'updated v1.10.0');
+});
+
 // #1596: an update a held install lock stops deploys nothing, so it stays due with the time it has waited.
 test('an automatic update stopped at the install lock stays due, and the next free run goes ahead', async t => {
  const m=machine(t);

@@ -29,6 +29,7 @@ import { callsBefore, madeCall, replySteps, rowsBefore } from './team-chat-steps
 import { readVoiceNote, voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
 import { agentReaction } from './message-reactions.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
+import { markTeamChatMessage, teamChatAuthor } from './team-chat-writer.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { delegationRow } from './turn-cards.mjs';
@@ -516,13 +517,19 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  if(error) return {state:'failed'};
  if(writable!==true) return {state:'notAllowed'};
  const {data:me}=await db.from('people').select('name').eq('id',person).maybeSingle<{name:string}>();
- const opened=await openChat(target.engine,{company,name:target.agent.name});
+ // An Administrator's message is marked before it is sent, so the turn it starts finds its right (#4607). A press never is: its
+ // words are an Agent's (ADR 0086).
+ const [opened,models]=await Promise.all([openChat(target.engine,{company,name:target.agent.name}),pressed?async()=>{}:markTeamChatMessage(db,{engine:target.engine,company,person,sendKey})]);
  if(opened.state!=='found') return {state:'failed'};
  // A send tried again with its key sends the same Run, its files staged once (lib/team-chat-sends.mjs).
  let kept:string[]|undefined;
  const sent=await sendOnce({key:`${agent}:${person}:${sendKey}`,files,
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
-  start:({refs,paths})=>{ if(refs.length) kept=refs; return target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${message}`,paths)}`,idempotencyKey:`team-chat:${sendKey}`}); }});
+  start:({refs,paths})=>{
+   if(refs.length) kept=refs;
+   const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${message}`,paths)}`;
+   return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({profile:target.engine.profile,person,sendKey,input})});
+  }}).finally(()=>{ void models(); });
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();

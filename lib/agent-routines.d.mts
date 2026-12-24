@@ -14,7 +14,7 @@ export function readCompanyRoutineWeek(db: unknown, request: { company: string, 
 export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, was?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, options?: unknown, look?: unknown, blueprint?: unknown, values?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
 export function readAgentRoutines(db: unknown, request: { company: string, agent: unknown }): Promise<OneAgentRoutines>;
 export function readRoutineLastResult(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<RoutineLastResult | { state: 'invalid' | 'noEngine' }>;
-export function readRoutineRuns(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<import('./engine.mjs').RoutineRunsRead | { state: 'invalid' | 'noEngine', runs: null }>;
+export function readRoutineRuns(db: unknown, request: { company: string, agent: unknown, routine: unknown, before?: number | null }): Promise<import('./engine.mjs').RoutineRunsRead | { state: 'invalid' | 'noEngine', runs: null, next: null }>;
 // One run of one of an Agent's Routines (#1825), by its session: what it was asked, its steps as a reply draws them, and
 // the text it ended with. A session that is no run of the Agent's own job, or an Agent the reader is not shown, is missing.
 export type RoutineRun = {

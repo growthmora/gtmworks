@@ -4,7 +4,7 @@
   "conversationNew": "New",
   "conversationMessage": "Message",
   "conversationSend": "Send",
-  "conversationPrivate": "Just you and {0}",
+  "conversationPrivate": "A private chat with {0}",
   "conversationNoAgent": "Lead is being set up and appears here by itself. If it takes more than a few minutes, ask the install owner whether the Engine is running.",
   "conversationMessages": "Messages",
   "conversationReplyFailed": "The agent didn’t finish this reply. Send the message again.",

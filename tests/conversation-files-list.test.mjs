@@ -157,11 +157,12 @@ test('a file an old reply names is listed past 1,100 newer messages',async()=>{
   const old=[{key:`f${number}-0`,name:'old.pdf',author:'agent',image:false,size:7,at:new Date(messages[1].timestamp*1000).toISOString(),state:'found'}];
   assert.deepEqual(await listed(read),old);
   // Told in parts, the older rows asked for next.
+  const readWhole=async()=>{ fake.settings.pluginFilesGone=false; try { return await read('s-files'); } finally { fake.settings.pluginFilesGone=true; } };
   fake.settings.pluginFilesMost=400; assert.deepEqual(await listed(read),old);
   assert.equal((await read('s-nobody')).state,'missing');
   // A plugin from before the read: the newest pages are walked, as they were.
   fake.settings.pluginFilesGone=true; assert.deepEqual(await listed(read),[]);
-  const walked=await read('s-files'); assert.equal(walked.state==='found'&&walked.messages.length,1000);
+  const walked=await read('s-files'); assert.equal(walked.state==='found'&&walked.messages.length,1000); assert.equal(walked.whole,false); assert.equal((await readWhole()).whole,true);
   fake.settings.pluginFilesGone=false; fake.settings.messagesFail=()=>true; assert.equal((await read('s-files')).state,'unreachable');
  } finally { await fake.close(); }
 });

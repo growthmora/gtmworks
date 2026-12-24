@@ -263,7 +263,7 @@ out['tool_let'] = [refused(action='create', prompt='x', schedule='1h'), refused(
 # The run history without the looks that woke nobody.
 rows = [{'id': 'local-3', 'message_count': 0, 'scheduler_owned': False, 'is_active': True, 'started_at': 30}, {'id': 'local-9', 'message_count': 0, 'scheduler_owned': True, 'started_at': 40},
         {'id': 'cron_output:x:1', 'title': 'COMPLETED · Script gate', 'started_at': 20}, {'id': 'cron_output:x:2', 'title': 'FAILED · no model', 'started_at': 10}, {'id': 'local-2', 'message_count': 4, 'started_at': 5}]
-out['runs'] = [row['id'] for row in store.runs(rows, [{'id': 'local-2', 'message_count': 4, 'started_at': 5}, {'id': 'local-1', 'message_count': 2, 'started_at': 1}, {'id': 'local-0', 'message_count': 0, 'started_at': 0}], 10)]
+out['runs'] = [row['id'] for row in rows if store.ran(row)]
 # What the plugin registers: Hermes wires two factories of one plugin with one qualified name once (gateway/platforms/base.py
 # _wire_plugin_handlers), so each module's has its own.
 factories = []
@@ -356,7 +356,7 @@ test('the looks of a Routine that runs only when something is new',async t=>{
  await t.test('an Agent\'s scheduling tool is refused a script, a command and a folder of the Engine',()=>{
   assert.deepEqual(out.tool_refused,Array(11).fill(true)); assert.deepEqual(out.tool_let,Array(6).fill(false));
  });
- await t.test('the run history leaves out the looks that woke nobody',()=>assert.deepEqual(out.runs,['local-9','cron_output:x:2','local-2','local-1']));
+ await t.test('the run history leaves out the looks that woke nobody',()=>assert.deepEqual(out.runs,['local-9','cron_output:x:2','local-2']));
  await t.test('its routes are wired beside the ad spend\'s, by a name of their own',()=>assert.deepEqual(out.factories,[3,3]));
  await t.test('only read tools of the App were called',()=>assert.deepEqual(out.tools,['get_fields','list_models','search_records']));
 });

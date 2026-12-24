@@ -150,6 +150,16 @@ test('the version before goes only once nobody is connected to it, and is kept f
  assert.equal(m.one(next[0]).board,undefined); assert.deepEqual(m.read().broken,[]); assert.equal(existsSync(m.at('.gtmworks-switch/previous')),false);
 });
 
+test('moments written while the server\'s clock was ahead keep the version before for no longer than any other',t=>{
+ const m=install(t); m.begin(); m.beside(); m.step('commit');
+ m.change(world=>{ for(const one of world.containers) one.open=0; });
+ const state=m.at('.gtmworks-switch/state'), ahead=Math.floor(Date.now()/1000)+86400*365;
+ writeFileSync(state,readFileSync(state,'utf8').replace(/^live=.*$/m,`live=${ahead}`)+`empty=${ahead}\n`);
+ assert.equal(m.step('tick',{GTMWORKS_SWITCH_KEEP:'600',GTMWORKS_SWITCH_EMPTY:'120'}).status,0); assert.equal(m.phase(),'kept','nobody was seen on it for two minutes yet');
+ writeFileSync(state,readFileSync(state,'utf8').replace(/^empty=(\d+)$/m,(_,at)=>`empty=${Number(at)-121}`));
+ assert.equal(m.step('tick',{GTMWORKS_SWITCH_KEEP:'600',GTMWORKS_SWITCH_EMPTY:'120'}).status,0); assert.equal(m.phase(),null);
+});
+
 test('once a Company\'s Agents took the new version nothing goes back by itself, and a Plan board the release did not change stays the one it is',t=>{
  const m=install(t,{board:'one'}); m.begin(); m.beside(); m.step('commit');
  assert.deepEqual(m.read().containers.filter((/** @type {any} */ one)=>one.service==='plan-board').map((/** @type {any} */ one)=>[one.name,one.timers]),[[old[1],'held']]);

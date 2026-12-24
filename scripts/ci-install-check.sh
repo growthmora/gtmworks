@@ -3408,11 +3408,14 @@ mkdir -p backups "$RUNNER_TEMP/low-space-bin"
 dd if=/dev/zero of="backups/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-1.tgz" bs=1048576 count=1 2> /dev/null || fail 'make a last archive of 1 MiB'
 printf '%s\n' '#!/bin/sh' "echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'" "echo 'fake 1000000 1 100 1% /'" > "$RUNNER_TEMP/low-space-bin/df"
 chmod 755 "$RUNNER_TEMP/low-space-bin/df"
-if PATH="$RUNNER_TEMP/low-space-bin:$PATH" gtmworks update > "$RUNNER_TEMP/low-space.log" 2>&1; then cat "$RUNNER_TEMP/low-space.log"; fail 'an update without room for its backup must fail'; fi
+# An update writes the updater's cron line with the PATH it runs with, so this one gets a cron table of its own: the
+# line the next checks run would else keep the small disk, and every backup the updater takes would be refused (#4766).
+if CRONTAB_FILE="$RUNNER_TEMP/low-space-crontab" PATH="$RUNNER_TEMP/low-space-bin:$PATH" gtmworks update > "$RUNNER_TEMP/low-space.log" 2>&1; then cat "$RUNNER_TEMP/low-space.log"; fail 'an update without room for its backup must fail'; fi
 cat "$RUNNER_TEMP/low-space.log"
 grep -F 'Not enough free space in ' "$RUNNER_TEMP/low-space.log" || fail 'the low-space refusal says what is wrong'
 grep -F 'Nothing was changed.' "$RUNNER_TEMP/low-space.log" || fail 'the low-space refusal says nothing changed'
 [[ $(cat .install-release) == "$head_before" && $(compose ps -q web) == "$web_before" ]] || fail 'the low-space refusal changes nothing'
+if grep -F low-space-bin "$CRONTAB_FILE"; then fail "the updater's cron line keeps this machine's own PATH"; fi
 rm -f backups/gtmworks-*.tgz
 # Every backup keeps the newest 3 archives gtmworks named, whatever the free space (#1115, #3676): of 24 dated archives,
 # four a day for the six days before today, the update's own and the two newest stay; the file the owner put there stays.

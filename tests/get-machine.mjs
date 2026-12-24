@@ -498,11 +498,11 @@ export function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3
   // The hour on the machine's clock, some hours on, as the updater's date +%H writes it (its time zone, two digits).
   hour:(later=0)=>spawnSync(join(tools,'date'),['-d',`@${now()+later*3600}`,'+%H'],{env,encoding:'utf8'}).stdout.trim(),
   idle:()=>writeFileSync(join(dir,'.gtmworks-busy-at'),`${now()-7200}\n`),
-  // The nightly backup (#4493) is due at an hour of the clock, so it stays out of every test but its own: last made far
-  // from now.
-  line:(args=[],options)=>{ const run=spawn([getScript,...args],options); if(existsSync(dir)) writeFileSync(join(dir,'.gtmworks-nightly-backup'),'99999999999\n'); return run; },
+  // The nightly backup (#4493) is due at an hour of the clock, so it stays out of every test but its own: last made a
+  // moment before each command, until a test of it takes the record away.
+  line:(args=[],options)=>{ const run=spawn([getScript,...args],options); if(existsSync(dir)) writeFileSync(join(dir,'.gtmworks-nightly-backup'),'just made\n'); return run; },
   piped:(args=[],options)=>spawn(['-s','--',...args],{...options,input:getText}),
-  gtmworks:(args=[],options)=>spawn([join(home,'.local/bin/gtmworks'),...args],options),
+  gtmworks:(args=[],options)=>{ const nights=join(dir,'.gtmworks-nightly-backup'); if(read(nights)==='just made\n') { writeFileSync(nights,`${now()}\n`); const run=spawn([join(home,'.local/bin/gtmworks'),...args],options); if(existsSync(nights)) writeFileSync(nights,'just made\n'); return run; } return spawn([join(home,'.local/bin/gtmworks'),...args],options); },
   spawnIn:(args,options)=>spawn(args.slice(1),options),
   docker:()=>read(logs.DOCKER_LOG),curl:()=>read(logs.CURL_LOG),// The updater's every run first asks the installer to mount the work disks after a restart (#507): listed apart.
   installer:()=>read(logs.INSTALLER_LOG).split('\n').filter(line=>line&&!line.endsWith(' disks')),

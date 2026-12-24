@@ -204,7 +204,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // same Agents with the line under each name and their state (#154; design-reference: mentionMenu).
  const callable=agents.map(({id,connection_id,name})=>({id,connection_id,name,status:states[id]??'idle'}));
  // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
- const place=company?.id?{company:company.id,owner,person:personId}:null;
+ const place=company?.id?{company:company.id,owner,person:personId,conversations:searchBoxConversations}:null;
  // The workspace (data-workspace, which a browser test reads as the page hydrated) is drawn here, around the Shell's own tree, and
  // not by the layout around <Shell/>: Shell is async, so Next sends its tree as a row of its own, and a host element whose
  // direct child is that row is thrown away by React when the row has not reached the browser as the page hydrates (a

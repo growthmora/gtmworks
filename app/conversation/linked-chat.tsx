@@ -7,8 +7,10 @@ import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { Strip, Tile } from '@/app/composer-attachments';
 import { useOwnSidebarChats, useSidebarChats } from '@/app/sidebar-live';
+import { useComposerPlace } from '@/app/composer-place';
 import { maxLinkedChats } from '@/lib/attachments.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { searchFold, typedWordStart } from '@/lib/arabic-search.mjs';
 import { toast } from '@/app/toast';
 import { chatDragType, chatLinkStore, useChatLinkStore, type LinkedChat } from '@/app/conversation/linked-chat-row';
 
@@ -43,11 +45,11 @@ export function useChatLinks({on,conversation,box,busy,added}:{on:boolean,conver
  useEffect(()=>{ listed.current=chatsListed; },[chatsListed]);
  useEffect(()=>{
   if(!on||!conversation) return;
-  const add=(chat:LinkedChat)=>{
+  const add=(chat:LinkedChat,own=false)=>{
    if(busy||chat.id===conversation) return;
    // Only the person's own Conversations (their list's rows) and the Team chats they read are linked (#3706, CRITIQUE Fix 1):
    // anything else dropped is refused here, as the server refuses it (lib/conversation-links.mjs).
-   if(!linkableHere(chat.id,listed.current)) { setSaid(text.current('chatLinkOnlyOwn')); toast(text.current('chatLinkOnlyOwn'),{icon:'x'}); return; }
+   if(!own&&!linkableHere(chat.id,listed.current)) { setSaid(text.current('chatLinkOnlyOwn')); toast(text.current('chatLinkOnlyOwn'),{icon:'x'}); return; }
    const current=held.current;
    if(current.some(each=>each.id===chat.id)) { setSaid(text.current('chatLinkAlready',chat.title)); return; }
    if(current.length>=maxLinkedChats) return;
@@ -123,35 +125,50 @@ const linkableHere=(id:string,listed:{id:string}[]|null|undefined)=>id.startsWit
 
 // "Link a conversation…" (#3706; design-reference-layout r10-homes: the + menu's picker, CRITIQUE Fix 1): the person's own
 // Conversations and the Team chats of the Agents they may talk to, never anyone else's private words. A row links it as
-// a dragged row does; Escape or Cancel closes it.
+// a dragged row does; Escape or Cancel closes it. The newest are offered, then every one of them by its title: the sidebar's
+// list until the Shell's read of them all is back.
+const pickedAtOnce=12;
 export function LinkChatPicker({conversation,agents,close}:{conversation:string,agents:{id:string,name:string}[],close:(focus:boolean)=>void}) {
- const {t}=useI18n(); const listed=useOwnSidebarChats(); const menu=useRef<HTMLDivElement>(null);
+ const {t}=useI18n(); const listed=useOwnSidebarChats(); const menu=useRef<HTMLDivElement>(null); const field=useRef<HTMLInputElement>(null);
+ const place=useComposerPlace(); const [every,setEvery]=useState<{id:string,title:string,agent?:string}[]|null>(null); const [typed,setTyped]=useState('');
  const closing=useRef(close);
  useEffect(()=>{ closing.current=close; },[close]);
  useEffect(()=>{
-  menu.current?.querySelector<HTMLButtonElement>('.menu__item')?.focus();
+  // On a phone the field waits for a press, which brings the keyboard up over the list.
+  if(field.current&&!matchMedia('(pointer: coarse)').matches) field.current.focus(); else menu.current?.querySelector<HTMLButtonElement>('.menu__item')?.focus();
   // A press outside closes it, as the + menu does.
   const outside=(event:MouseEvent)=>{ if(!menu.current?.contains(event.target as Node)) closing.current(false); };
   document.addEventListener('click',outside);
   return ()=>document.removeEventListener('click',outside);
  },[]);
- const own=(listed??[]).filter(chat=>chat.id!==conversation).slice(0,12);
- const link=(chat:LinkedChat)=>{ close(true); for(const ask of chatLinkStore.asks) ask(chat); };
+ const company=place?.company, read=place?.conversations;
+ useEffect(()=>{ let left=false; if(company&&read) void read(company).then(found=>{ if(!left&&found) setEvery(found); },()=>{}); return ()=>{ left=true; }; },[company,read]);
+ const yours=(every??listed??[]).filter(chat=>chat.id!==conversation);
+ const words=searchFold(typed).split(' ').filter(Boolean);
+ const fits=(name:string)=>{ const folded=searchFold(name); return words.every(word=>typedWordStart(folded,word)>=0); };
+ const found=yours.filter(chat=>fits(chat.title)); const own=found.slice(0,pickedAtOnce);
+ const teams=agents.filter(agent=>fits(t('teamChatWith',agent.name)));
+ const many=yours.length>pickedAtOnce||agents.length>pickedAtOnce;
+ const link=(chat:LinkedChat)=>{ close(true); for(const ask of chatLinkStore.asks) ask(chat,true); };
  const keys=(event:ReactKeyboardEvent)=>{
   const list=[...menu.current?.querySelectorAll<HTMLButtonElement>('.menu__item')??[]]; const at=list.indexOf(document.activeElement as HTMLButtonElement);
   const move=(index:number)=>{ event.preventDefault(); list[index]?.focus(); };
-  if(event.key==='ArrowDown') move((at+1)%list.length); else if(event.key==='ArrowUp') move((at-1+list.length)%list.length);
+  if(event.key==='ArrowDown') move((at+1)%list.length); else if(event.key==='ArrowUp') move(at<0?list.length-1:(at-1+list.length)%list.length);
   else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
  };
- return <div ref={menu} className="menu link-pick" role="menu" aria-label={t('chatLinkPick')} onKeyDown={keys}>
+ return <div ref={menu} className="menu link-pick" onKeyDown={keys}>
+  {many&&<input ref={field} className="link-pick__find" type="search" dir="auto" autoComplete="off" spellCheck={false} aria-label={t('chatLinkFind')} placeholder={t('chatLinkFind')} value={typed} maxLength={200} onChange={event=>setTyped(event.target.value)}/>}
+  <div role="menu" aria-label={t('chatLinkPick')}>
   <div className="menu__label">{t('chatLinkYours')}</div>
   {own.length?own.map(chat=><button key={chat.id} type="button" className="menu__item" role="menuitem" onClick={()=>link({id:chat.id,title:chat.title})}>
    <span aria-hidden="true">{chat.agent?<AgentFace agent={chat.agent} size={20}/>:<ShellIcon name="chat"/>}</span><bdi className="menu__t" dir="auto">{chat.title}</bdi></button>)
-   :<p className="menu__d link-pick__none">{t('chatLinkNoneYours')}</p>}
-  {agents.length>0&&<><div className="menu__sep" role="separator"/><div className="menu__label">{t('chatLinkTeamChats')}</div></>}
-  {agents.map(agent=><button key={agent.id} type="button" className="menu__item" role="menuitem" onClick={()=>link({id:`team:${agent.id}`,title:t('teamChatWith',agent.name)})}>
+   :<p className="menu__d link-pick__none">{t(yours.length?'chatLinkNoneFound':'chatLinkNoneYours')}</p>}
+  {found.length>own.length&&<p className="menu__d link-pick__none" role="status">{t('chatLinkFirst',String(own.length),String(found.length))}</p>}
+  {teams.length>0&&<><div className="menu__sep" role="separator"/><div className="menu__label">{t('chatLinkTeamChats')}</div></>}
+  {teams.map(agent=><button key={agent.id} type="button" className="menu__item" role="menuitem" onClick={()=>link({id:`team:${agent.id}`,title:t('teamChatWith',agent.name)})}>
    <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{t('teamChatWith',agent.name)}</bdi></button>)}
   <div className="menu__sep" role="separator"/>
   <button type="button" className="menu__item" role="menuitem" onClick={()=>close(true)}><ShellIcon name="x"/><span className="menu__t">{t('chatLinkCancel')}</span></button>
+  </div>
  </div>;
 }
