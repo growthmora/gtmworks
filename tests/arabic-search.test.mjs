@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { holdsWords, searchFold, startsWords, typedWordSpan } from '../lib/arabic-search.mjs';
+import { compareNames as inPlanBoard } from '../addons/plan-board/public/folded.mjs';
+import { compareNames, holdsWords, searchFold, startsWords, typedWordSpan } from '../lib/arabic-search.mjs';
 
 // One reading of a search for the Apps search (#201) and Find a setting (#613).
 test('a search reads text without case, Arabic marks or tatweel, and every hamza seat as its letter', () => {
@@ -55,3 +56,11 @@ test('several words are found anywhere, in any order, and part of one word too',
   assert.equal(holdsWords('Plan 10 t_0a1', 'plan 0'), false);
 });
 
+test('names are ordered as they are read: two people called Ahmad stand together however each was typed', () => {
+  const names = ['ياسمين', 'احمد سعيد', 'بدر', 'أحمد عبدالله', 'Maya', 'إسراء', 'omar', 'اسلام', 'آية', 'فريق 10', 'فريق ٢'];
+  const order = ['Maya', 'omar', 'احمد سعيد', 'أحمد عبدالله', 'إسراء', 'اسلام', 'آية', 'بدر', 'فريق ٢', 'فريق 10', 'ياسمين'];
+  assert.deepEqual([...names].sort(compareNames), order);
+  assert.deepEqual([...names].sort(inPlanBoard), order, 'the Plan board orders them the same');
+  assert.ok(compareNames('احمد', 'أحمد') !== 0, 'two spellings keep one order');
+  assert.equal(compareNames(null, undefined), 0);
+});

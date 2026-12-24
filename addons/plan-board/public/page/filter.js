@@ -1,4 +1,4 @@
-import { boardPage, el, locale, say, t, visitor } from './shared.js';
+import { boardPage, el, say, t, visitor } from './shared.js';
 import { held } from './state.js';
 import { draw, forgetFilterOpened } from './lists.js';
 import { tools } from './sharing.js';
@@ -6,7 +6,7 @@ import { heads } from './board-menu.js';
 import { initials, myself, personOf } from './card.js';
 import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
-import { holds } from '../folded.mjs';
+import { holds, compareNames } from '../folded.mjs';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../card-filter.mjs';
 import { calledApart } from './faces.js';
 
@@ -183,9 +183,9 @@ function drawPanel() {
   const board = held.board;
   panelHadBoard = Boolean(board);
   const people = board ? [...(board.members?.length ? board.members : (board.people ?? []).map(person => person.id)).map(personOf)]
-    .sort((one, other) => one.name.localeCompare(other.name, locale)) : [];
+    .sort((one, other) => compareNames(one.name, other.name)) : [];
   const memberFirst = people.slice(0, shownMembers), memberRest = people.slice(shownMembers);
-  const labels = [...(board?.labels ?? [])].sort((one, other) => labelText(one).localeCompare(labelText(other), locale));
+  const labels = [...(board?.labels ?? [])].sort((one, other) => compareNames(labelText(one), labelText(other)));
   const labelFirst = labels.slice(0, shownLabels), labelRest = labels.slice(shownLabels);
   const keyword = el('input', { type: 'search', id: 'filter-keyword', dir: 'auto', maxlength: '200', autocomplete: 'off', value: held.filter.keyword,
     placeholder: t('keywordPlaceholder'), oninput: event => apply({ ...copy(), keyword: event.target.value.replace(/\s+/g, ' ').trim() }) });

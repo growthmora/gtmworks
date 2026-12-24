@@ -7,7 +7,7 @@ import { lineChoices, lineKey } from '@/lib/board-lines.mjs';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 import { CardLineName, useLineWords } from '@/app/card-line';
 import { searchedText } from '@/lib/board-search.mjs';
-import { holdsWords } from '@/lib/arabic-search.mjs';
+import { holdsWords, compareNames } from '@/lib/arabic-search.mjs';
 
 // The board's filters (spec #831, #837, #2156; design-reference-card: renderBoard's #bf-who and #bf-proj, popHTML 'bf-who' and
 // 'bf-proj', bfMatch; the Engine's own page: BoardToolbar): by Assignee (everyone, no one, or an Agent) and by Business line (#1158):
@@ -88,7 +88,7 @@ function FilterMenu({id,label,value,shownValue,icon,items,onChoose=()=>{},classN
 function useFilterItems(cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter) {
  const {t}=useI18n();
  const words=useLineWords();
- const byName=(a:{name:string},b:{name:string})=>a.name.localeCompare(b.name);
+ const byName=(a:{name:string},b:{name:string})=>compareNames(a.name,b.name);
  const agents=[...new Map(cards.flatMap(card=>card.agent?[[card.agent.id,card.agent] as const]:[])).values()].sort(byName);
  const lineValues=lineChoices(lines,cards);
  const who=filter.who;
