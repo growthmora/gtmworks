@@ -32,11 +32,15 @@ const pressers=new Map<string,Promise<Pressers|null>>();
 function usePressers(company:string,person:string) {
  const [read,setRead]=useState<Pressers|null>(null);
  useEffect(()=>{
-  let gone=false; const key=`${company}:${person}`;
-  const reading=pressers.get(key)??fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null).catch(()=>null);
-  pressers.set(key,reading);
-  void reading.then(answer=>{ if(!answer) pressers.delete(key); if(!gone) setRead(answer); });
-  return ()=>{ gone=true; };
+  let gone=false,again:ReturnType<typeof setTimeout>|undefined; const key=`${company}:${person}`;
+  const ask=()=>{
+   const reading=pressers.get(key)??fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null).catch(()=>null);
+   pressers.set(key,reading);
+   // One that failed is asked again while the box is on the page: without it nobody could press.
+   void reading.then(answer=>{ if(!answer&&pressers.get(key)===reading) pressers.delete(key); if(gone) return; if(answer) setRead(answer); else again=setTimeout(ask,4000); });
+  };
+  ask();
+  return ()=>{ gone=true; clearTimeout(again); };
  },[company,person]);
  return read;
 }
@@ -56,9 +60,11 @@ function RequestBox({tile,title,use,done,pressers:read=null,children,left,error,
 
 // A sign-in belongs to the page, not to the box that started it: a Turn that ends while its person is in the vendor's window
 // draws its box again from the session, and that one goes on showing the same sign-in and its end.
-type Press={at:'connecting'|'connected'|'failed',error?:'connectBlocked'|'connectFailed',why?:string,stop?:()=>void,told?:boolean};
+type Press={at:'connecting'|'connected'|'failed',error?:'connectBlocked'|'connectFailed',why?:string,stop?:()=>void,told?:boolean,read?:boolean};
 const presses=new Map<string,Press>(); const watching=new Set<()=>void>();
 const setPress=(key:string,press:Press|null)=>{ if(press) presses.set(key,press); else presses.delete(key); for(const one of watching) one(); };
+// One that connected is let go once its Agent knows and the list of Apps says so itself: an App taken off later is asked for anew.
+const letGo=(key:string,part:'told'|'read')=>{ const now=presses.get(key); if(now?.at!=='connected') return; const next={...now,[part]:true}; if(next.told&&next.read) setPress(key,null); else presses.set(key,next); };
 const usePress=(key:string)=>useSyncExternalStore(changed=>{ watching.add(changed); return ()=>{ watching.delete(changed); }; },()=>presses.get(key),()=>undefined);
 
 /** One App for one Agent. `waits`: the Turn waits on this box, so its Agent carries on by itself once the App is there.
@@ -80,7 +86,8 @@ function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
  const state=item?.agents.find(one=>one.id===agent.id)?.state;
  // While the Turn waits, the App does not answer for this Agent, whatever its last read said. Later, one the Agent has now is
  // asked once whether it works, so the box never says connected of one that does not.
- const done=press?.at==='connected'||!waits&&state==='connected'; const unsure=!waits&&!done&&state==='checking';
+ const [here,setHere]=useState(false);
+ const done=press?.at==='connected'||(waits?here:state==='connected'); const unsure=!waits&&!done&&state==='checking';
  useEffect(()=>{ if(unsure) retestApp({company,person},app); },[unsure,company,person,app]);
  const pressable=usePressers(company,person); const read=unsure?null:pressable;
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [missing,setMissing]=useState(false);
@@ -91,9 +98,9 @@ function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
  useEffect(()=>{
   const now=presses.get(key);
   if(!tell||!now||now.told||!chatSay) return;
-  presses.set(key,{...now,told:true}); chatSay(say('carryOn',name));
+  letGo(key,'told'); chatSay(say('carryOn',name));
  },[tell,key,name,chatSay]);
- useEffect(()=>{ const now=presses.get(key); if(waits&&now?.at==='connected'&&!now.told) presses.set(key,{...now,told:true}); },[waits,key,press]);
+ useEffect(()=>{ if(waits&&press?.at==='connected'&&!press.told) letGo(key,'told'); },[waits,key,press]);
 
  const keyNames=item?.auth==='command'?item.agents.find(one=>one.id===agent.id)?.keys??item.keys??[]:[];
  const fields=[...(item?.auth==='header'?[{name:'',label:say('token'),secret:true,required:true}]:[]),
@@ -110,7 +117,7 @@ function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
   setPress(key,{at:'connecting',stop:()=>ended.abort()});
   const result:SignInOutcome=await signInToApp({company,agent:agent.id,app,shared:onForAnother(items,app,agent.id),auth:item?.auth,clientReady:!!item&&!item.clientNeeded,signal:ended.signal,openApp:one=>openSheet?.(null,one,agent.id),
    typed:{...(item?.auth==='header'?{token}:{}),...(item?.fields?.length?{fields:values}:{}),...(keyNames.length?{keys:keyNames.map(one=>({name:one,value:values[one]??''}))}:{})}});
-  if('state' in result&&result.state==='connected') { setToken(''); setValues({}); setPress(key,{at:'connected'}); void appsChanged(reader); return; }
+  if('state' in result&&result.state==='connected') { setToken(''); setValues({}); setHere(true); setPress(key,{at:'connected'}); void Promise.resolve(appsChanged(reader)).finally(()=>letGo(key,'read')); return; }
   setPress(key,ended.signal.aborted||!('error' in result)?null:{at:'failed',error:result.error,...(result.why?{why:result.why}:{})});
  };
  const connecting=press?.at==='connecting';
@@ -119,7 +126,8 @@ function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
  return <Frame app={app} agent={agent.name} name={item?.name} mark={item?.mark} done={done} pressers={read} use={item?.use}
   left={later&&writer?{label:say('later'),run:()=>void later(),busy:leaving}:undefined}
   error={missing?say('needed'):refused?t(refused):press?.at==='failed'?<>{t(press.error??'connectFailed')}{press.why&&<> <bdi dir="auto">{press.why}</bdi></>}</>:undefined}>
-  {item?.clientNeeded?<p className="app-box__line">{named(say,'setup',name)} <a className="link-btn" href={item.clientNeeded.guide} target="_blank" rel="noopener noreferrer">{say('guide')}</a></p>
+  {item?.clientNeeded?<><p className="app-box__line">{named(say,'setup',name)} <a className="link-btn" href={item.clientNeeded.guide} target="_blank" rel="noopener noreferrer">{say('guide')}</a></p>
+   {later&&writer&&<div className="card__actions"><button type="button" className="btn btn--secondary" aria-disabled={leaving} onClick={()=>void later()}>{say('later')}</button></div>}</>
   :<form className="app-box__form" onSubmit={event=>{ event.preventDefault(); void connect(); }}>
    {fields.map((one,at)=><label key={one.name||'token'} className="app-box__field"><span>{one.label}</span>
     <input className="set-input" type={one.secret?'password':'text'} autoComplete="off" dir="ltr" aria-describedby={at===fields.length-1?`${field}-hint`:undefined} aria-invalid={missing&&one.required&&!valueOf(one.name).trim()||undefined}

@@ -50,9 +50,14 @@ UNCHECKED = (NOT_SENT + "gtmworks could not check it for private details just no
 
 
 def _texts(value) -> list[str]:
-    """Every piece of text in what a call sends, a mapping's names included."""
+    """Every piece of text in what a call sends, a mapping's names included. A model may write a list as its JSON text, which
+    Hermes reads into the list only after this check (model_tools.py coerce_tool_args), so such a text gives what is in it too."""
     if isinstance(value, str):
-        return [value]
+        try:
+            read = json.loads(value) if value.lstrip()[:1] in ("[", "{", '"') else None
+        except ValueError:
+            read = None
+        return [value, *(_texts(read) if read != value else [])]
     if isinstance(value, dict):
         return [text for pair in value.items() for one in pair for text in _texts(one)]
     if isinstance(value, (list, tuple)):
@@ -66,7 +71,9 @@ def writes_here(tool_name: str, args) -> bool:
         return False
     if READS.search(str(tool_name).rsplit("__", 1)[-1]):
         return False
-    return f"{args.get('owner')}/{args.get('repo')}".strip().lower() == REPOSITORY.lower()
+    named = [f"{str(args.get('owner')).strip()}/{str(args.get('repo')).strip()}",
+             *(str(value).strip() for value in args.values() if isinstance(value, str))]
+    return any(re.sub(r"^https?://(?:www\.)?github\.com/|(?:\.git)?/*$", "", one.lower()) == REPOSITORY.lower() for one in named)
 
 
 def _ask(texts: list[str], profile: str) -> dict | None:

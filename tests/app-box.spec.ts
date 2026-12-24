@@ -101,6 +101,45 @@ for(const kind of ['private','team'] as const) {
  });
 }
 
+test('a box for two Apps keeps Not now when the last is connected first, and an App taken off later is asked for with its button again',async({page})=>{
+ test.setTimeout(120000);
+ await approving(page);
+ // The first read of who may press fails: the box asks again by itself.
+ let failed=0;
+ await page.route(/\/api\/company-apps\?.*who=1/,route=>failed++?route.continue():route.fulfill({status:503,json:{error:'appsUnread'}}));
+ await signIn(page,'omar@example.com',chats.team);
+ fake.settings.boxes=()=>['github','canva']; fake.settings.reply=()=>'I used what I have.';
+ await send(page,'Compare our issues and our designs');
+ await box(page,'canva').last().getByRole('button',{name:'Connect Canva for Mona'}).waitFor({timeout:20000});
+ expect(failed).toBeGreaterThan(1);
+ const [vendor]=await Promise.all([page.waitForEvent('popup'),box(page,'canva').last().getByRole('button',{name:'Connect Canva for Mona'}).click()]);
+ await expect(box(page,'canva').last()).toContainText('Connected',{timeout:30000}); await vendor.close().catch(()=>{});
+ await box(page,'github').last().getByRole('button',{name:'Not now'}).click();
+ await expect(reply(page,'I used what I have.').last()).toBeVisible({timeout:20000});
+ // Taken off, then asked for again on the same page.
+ fake.settings.profiles.get(profile)!.config.mcp_servers={};
+ fake.settings.boxes=()=>['canva'];
+ await send(page,'Read our designs again');
+ const again=page.locator('.app-box[data-box=canva][data-state=waiting]').last();
+ await expect(again.getByRole('button')).toHaveText(['Connect','Not now'],{timeout:20000});
+ await again.getByRole('button',{name:'Not now'}).click();
+});
+
+test('an App this install is not set up for says so, and an Administrator can go on without it',async({page})=>{
+ test.setTimeout(120000);
+ // The lane holds a client for Meta; an install without one lists the App with the guide to make it (lib/company-apps.mjs).
+ await page.route(/\/api\/company-apps\?(?!.*who=1)/,async route=>{
+  const answer=await route.fetch(); const body=await answer.json();
+  await route.fulfill({response:answer,json:{...body,...(Array.isArray(body.apps)?{apps:body.apps.map((app:{key:string})=>app.key==='meta-ads'?{...app,clientNeeded:{guide:'https://example.com/guide'}}:app)}:{})}});
+ });
+ await signIn(page,'omar@example.com',chats.private);
+ await send(page,enable('meta-ads'));
+ const meta=box(page,'meta-ads').last();
+ await expect(meta).toContainText('needs a one-time setup on this install first.',{timeout:20000});
+ await meta.getByRole('button',{name:'Not now'}).click();
+ await expect(reply(page,'Here is what I found in it.').last()).toBeVisible({timeout:20000});
+});
+
 test('a box pressed after the reply went on without it tells the Agent once, in the person\'s own chat',async({page})=>{
  test.setTimeout(120000);
  await approving(page);
