@@ -1,12 +1,13 @@
 import { test, expect, type Page } from './offline-browser';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { localQuery, resetFirstRun } from '../scripts/first-run-db.mjs';
+import { localQuery, localStatement, resetFirstRun } from '../scripts/first-run-db.mjs';
 import { signIn } from './sign-in';
 import { pageRequests } from './page-quiet';
 import { dialogExit, recordDialogExit, dialogRecords, type DialogExitRecord } from './dialog-exit';
 import { inbox, serverLogOf } from './lane.mjs';
 import { expectDarkContrast } from './contrast';
+import { loseNextAnswer } from './lose-answer';
 
 // The install's setup code (playwright.config.ts), as the installer's setup link carries it (issue #50).
 const code=process.env.SETUP_CODE!;
@@ -17,6 +18,9 @@ const counts=(baseURL:string)=>localQuery(`select
  (select count(*)::int from public.companies) companies,
  (select count(*)::int from public.members where role='owner') owners`,baseURL)[0];
 test.beforeEach(({baseURL})=>resetFirstRun(baseURL));
+// The case that fails a save takes the right to it away: it is back for every other.
+const savable='grant execute on function public.choose_work_mode(uuid,text) to authenticated';
+test.afterEach(({baseURL})=>localStatement(savable,baseURL));
 test.afterEach(async({},testInfo)=>{
  if(testInfo.status===testInfo.expectedStatus) return;
  const log=await readFile(join(process.cwd(),serverLogOf()),'utf8').catch(error=>{
@@ -312,6 +316,36 @@ test('"Make invite links" with two named rows makes two Invite links with their 
  expect(mailbox.messages ?? []).toHaveLength(0);
 });
 
+// The answer is saved and its reply is lost on the way back: pressed again, the question is over, never "not saved" for good.
+test('an answer whose reply was lost is taken as given when it is pressed again, and its Invite links are shown, none made twice',async({page,baseURL,clientErrors})=>{
+ clientErrors.expect({source:'server-action'}); // the action whose reply is dropped here
+ await newOwner(page);
+ workerAddsLead(baseURL!);
+ await page.reload();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByRole('radio',{name:'With a team'}).check();
+ await dialog.getByRole('button',{name:'Continue'}).click();
+ await dialog.locator('#fr-label-0').fill('Nour Salah');
+ await dialog.locator('#fr-role-0').selectOption('manager');
+ await loseNextAnswer(page);
+ await dialog.getByRole('button',{name:'Make invite links'}).click();
+ await expect(dialog.getByRole('alert')).toHaveText('Answer not saved. Try again.');
+ expect(workspace(baseURL!)).toEqual([{work_mode:'team',agents:'Lead:true',conversations:1}]);
+ // A person added to the list since is given a link too.
+ await dialog.getByRole('button',{name:'Add member'}).click();
+ await dialog.locator('#fr-label-1').fill('Karim Adel');
+ await dialog.getByRole('button',{name:'Make invite links'}).click();
+ await expect(page.getByRole('dialog',{name:'Your invite links'})).toBeVisible();
+ await expect(dialog.locator('.fr-link input')).toHaveCount(2);
+ expect(links(baseURL!)).toEqual([{label:'Karim Adel',role:'contributor'},{label:'Nour Salah',role:'manager'}]);
+ // The link shown for the first is the one that was made, so it opens.
+ const secret=(await dialog.getByRole('textbox',{name:'Invite link for Nour Salah'}).inputValue()).split('#code=')[1];
+ expect((await page.request.post('/join/submit',{form:{code:secret,check:'1'}})).status()).toBe(200);
+ await dialog.getByRole('button',{name:'Done'}).click();
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}/);
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('"Back" and Escape return to the question with the team chosen and nothing saved; "Skip" saves team with no invitation (#186)',async({page,baseURL})=>{
  const slug=await newOwner(page);
  await expect(page.getByRole('dialog',{name:question})).toBeVisible();
@@ -367,8 +401,8 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  expect(parts).toEqual(motion==='reduce'?[['none','0s','0s','ease','none'],['none','0.04s','0s','ease','none'],['none','0.08s','0s','ease','none']]
   :[['gw-rise','0s','0.26s','cubic-bezier(0.16, 1, 0.3, 1)','both'],['gw-rise','0.04s','0.26s','cubic-bezier(0.16, 1, 0.3, 1)','both'],['gw-rise','0.08s','0.26s','cubic-bezier(0.16, 1, 0.3, 1)','both']]);
 
- // The answer cannot be saved (it was given elsewhere meanwhile): the question stays with its error and does not leave.
- localQuery(`update public.companies set work_mode='alone' where slug='${slug}' returning id`,baseURL);
+ // The answer cannot be saved: the question stays with its error and does not leave.
+ localStatement('revoke execute on function public.choose_work_mode(uuid,text) from authenticated',baseURL);
  await recordLeave(page);
  await dialog.getByRole('radio',{name:'Alone'}).check();
  const requests=await pageRequests(page);
@@ -383,7 +417,7 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  // The Chats landing the question stands over (#3701): the page the dialog leaves from.
  const landing=new URL(page.url()).pathname;
 
- localQuery(`update public.companies set work_mode=null where slug='${slug}' returning id`,baseURL);
+ localStatement(savable,baseURL);
  await dialog.getByRole('button',{name:'Continue'}).click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}`));
  await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();

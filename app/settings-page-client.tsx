@@ -24,8 +24,8 @@ export function OwnVoice({preferences,asked}:{preferences:VoicePreferences,asked
 // reads the section again after a successful make, so the new link joins the pending list above it at once (#951).
 export function InviteLink({company,agents}:{company:string,agents:TeamAgent[]}) {
  const redraw=useSettingsRedraw();
- const make=async(label:string,role:string,chosen:string[])=>{
-  const answer=await makeInviteLink(company,label,role,chosen);
+ const make=async(label:string,role:string,chosen:string[],attempt?:string)=>{
+  const answer=await makeInviteLink(company,label,role,chosen,attempt);
   if(answer.link) redraw.inPlace();
   return answer;
  };
@@ -59,8 +59,8 @@ export function AddMember({company,candidates,agents}:{company:string,candidates
 export function SettingsTeamTable({company,members,ended,links,joined,agents,allowed,userId,owner,candidates}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],joined:LiveJoin[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,candidates:TeamCandidate[]}) {
  const redraw=useSettingsRedraw();
  useMembersLive({company,members,links,joined});
- const makeLink=async(label:string,role:string,chosen:string[])=>{
-  const answer=await makeInviteLink(company,label,role,chosen);
+ const makeLink=async(label:string,role:string,chosen:string[],attempt?:string)=>{
+  const answer=await makeInviteLink(company,label,role,chosen,attempt);
   if(answer.link) redraw.inPlace();
   return answer;
  };
