@@ -110,6 +110,8 @@ Four mistakes were my own and were caught before a person met them:
 - The order of names (#4959) missed the Plan board's "Sort by name". Trying it by hand showed that.
 - A repair for a comment's link opened signed out read the address in the sign-in form, which a security rule of this repository forbids. It was closed (#4999), and is question 4.
 
+One was caught only after it merged, by the whole suite on `main`: #4984 gave names a taller line, and in the phone's menu an Agent's face with a one-line name then stood 3 px lower than one with a two-line name. It is ticket #5005, and another session's repair for it is #5008.
+
 ## Pictures
 
 Before on the left, after on the right.
