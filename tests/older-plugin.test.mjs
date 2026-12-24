@@ -129,6 +129,7 @@ test('every route of the plugin is one of those acts, or says here why it has no
   ['GET /routine-week','each Routine\'s history is read by itself then (tests/routine-runs.test.mjs)'],
   ['GET /abouts','the Engine\'s own list of profiles is read then (tests/roster.test.mjs)'],
   ['GET /projects','each Agent\'s projects are read by themselves then (tests/roster.test.mjs)'],
+  ['GET /cards','each such Task is read by itself then (tests/board-tasks-together.test.mjs)'],
   ['GET /bot-chat','the Engine\'s roster names the chat then, as before (tests/team-chat-open.test.mjs)'],
   ['GET /session-list','the Engine\'s own list is read then (tests/hermes-session-list.test.mjs)'],
   ['GET /session-message','the session is read back page by page then, as before (tests/hermes-session-messages.test.mjs)'],
