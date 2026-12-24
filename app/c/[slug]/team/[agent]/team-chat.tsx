@@ -11,7 +11,7 @@ import { useTeamLive } from './team-live';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
-import { referenceText, sameSentWords } from '@/lib/reference-text.mjs';
+import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
@@ -24,7 +24,7 @@ import { useHydrated } from '@/lib/hydrated';
 import { handImagesOver, keepSentImages, sentImageName } from '@/lib/sent-images';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
-import { keepRun, keepSent, notAnswered, readRun, readSent, sentPlace, withSent, type SentMessage } from './team-sent';
+import { keepRun, keepSent, notAnswered, notHeld, readRun, readSent, sentAs, sentPlace, withSent, type SentMessage } from './team-sent';
 import type { NotAnswered } from '@/lib/model-causes';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
@@ -127,27 +127,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The chat could not be read a few times in a row: what is drawn is what was last read, and nobody can say who is writing.
  const [unread,setUnread]=useState(false); const missed=useRef(0);
 
- // A message the person sent leaves the page's own list once the session holds it: the same words by the same Member, at
- // or after the moment they were sent, with the same files (#2084), each matched by the name the Engine kept it under.
- const sentAs=(message:ConversationMessage)=>message.files?.length?`${message.files.map(file=>file.ref??'').join('\n')}\n\n${message.body}`:message.body;
- const covered=(stored:ConversationMessage[])=>{
-  changeSent(list=>{
-   const free=[...stored]; const held=new Map<number,number>();
-   const left=list.filter(({message:mine,known,refs,end})=>{
-    if(end) return true;
-    // The words as the session stores them, not a clock, and only a message this send put there: a browser a few seconds
-    // fast no longer keeps its copy, and an older or another Member's identical words are not taken for it.
-    const at=free.findIndex(one=>one.author==='person'&&sameSentWords(sentAs(one),sentAs(mine))&&!known.includes(one.id)&&(!one.author_name||one.author_name===mine.author_name)&&(!refs||(one.files??[]).map(file=>file.ref).join('\n')===refs.join('\n')));
-    if(at<0) return true;
-    // The images go with it (#4534) once it is this very message: by the names the Engine kept them under, or, before the send
-    // is answered, as the one message on its way that it can be.
-    if(refs||list.filter(one=>!one.end&&sameSentWords(sentAs(free[at]),sentAs(one.message))).length===1) handImagesOver(mine.files,free[at].files);
-    held.set(mine.id,free[at].id); free.splice(at,1); return false;
-   });
-   // One sent after it keeps its place after the stored message, whose id is another.
-   return held.size?left.map(one=>({...one,known:one.known.map(id=>held.get(id)??id)})):list;
-  });
- };
+ // A message the person sent leaves the page's own list once the session holds it (notHeld), and its images go with it (#4534)
+ // once it is certain which message it is.
+ const covered=(stored:ConversationMessage[])=>changeSent(list=>[...notHeld(stored,list,(mine,one,certain)=>{ if(certain) handImagesOver(mine.files,one.files); })]);
 
  // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
  // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
@@ -296,9 +278,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return ()=>watch.disconnect();
  },[lost]);
 
+ // A copy this tab kept through a reload is not drawn beside the stored message the page came with, before any read lets it go.
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
  // poll meanwhile, waits until the Turn's end lets the live one go; so does the Turn's reply (#2731, ./team-turn-reply.ts).
- const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(record.messages,live.working?turnHeld:null),failedTurn,owner),sent,owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,failedTurn,owner]);
+ const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(record.messages,live.working?turnHeld:null),failedTurn,owner),notHeld(record.messages,sent),owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,failedTurn,owner]);
  // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
  // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
  const stopTurn=async():Promise<string|null>=>{
