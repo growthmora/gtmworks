@@ -64,7 +64,7 @@ test('the login shell tells the code where its chat works, and marks that Hermes
   const kept = [`/tmp/hermes-snap-${terminal}.sh`, `/tmp/hermes-folder-${terminal}`]; t.after(() => kept.forEach(file => rmSync(file, { force: true })));
   const from = `source ${kept[0]} >/dev/null 2>&1 || true\n`;
   // A command of the Agent's, which begins in its folder, then Hermes's own first look for a Python, from the root.
-  command(`${from}builtin cd -- /work/ag-none/sub || true\nexit 0`);
+  command(`${from}builtin cd -- /work/ag-none/sub 2> /dev/null || true\nexit 0`);
   assert.equal(readFileSync(kept[1], 'utf8'), '/work/ag-none/sub');
   // Where that command ended, as Hermes keeps the terminal's environment, is where the chat works now.
   writeFileSync(kept[0], 'declare -x LANG="C.UTF-8"\ndeclare -x PWD="/work/ag-none/مشروع جديد"\n');
