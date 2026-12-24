@@ -22,7 +22,9 @@ let shown:ToastState=null;
 let count=0;
 let stop=()=>{};
 const listeners=new Set<()=>void>();
-function show(next:ToastState) { shown=next; listeners.forEach(listener=>listener()); }
+// Toasts that wait for the one showing to leave (`inTurn`), oldest first.
+const queue:Toast[]=[];
+function show(next:ToastState) { const turn=next?undefined:queue.shift(); shown=turn?{toast:turn,leaving:false}:next; listeners.forEach(listener=>listener()); }
 function subscribe(listener:()=>void) { listeners.add(listener); return ()=>{ listeners.delete(listener); }; }
 
 // The polite live region stays one element for the whole visit, so a toast is announced as a change to it. A modal
@@ -50,9 +52,11 @@ function place() {
 // that takes longer to arrive than the toast's time still shows it there (#746).
 // A toast with an action stays while the pointer or the focus is on it (#4435), and has its whole time again once both
 // have left or its action is pressed; one whose raiser gave it a time (what its action takes back is timed too) keeps to that time.
+// One of several told together (`inTurn`, #4908) replaces nothing: it waits until the toast showing has left.
 export const toastTime={plain:2800,action:6000};
 const on=new Set<'pointer'|'focus'>();
-export function toast(text:string,{icon='check',action,opensPage=false,time}:{icon?:ShellIconName,action?:ToastAction,opensPage?:boolean,time?:number}={}) {
+export function toast(text:string,{icon='check',action,opensPage=false,time,inTurn=false}:{icon?:ShellIconName,action?:ToastAction,opensPage?:boolean,time?:number,inTurn?:boolean}={}) {
+ if(inTurn&&shown) { queue.push({id:++count,text,icon,action,time}); return; }
  place(); stop(); stop=()=>{}; on.clear();
  show({toast:{id:++count,text,icon,action,from:opensPage?location.pathname:undefined,time},leaving:false});
 }
@@ -91,7 +95,7 @@ export function ToastHost() {
   place();
   const dialogs=new MutationObserver(place);
   dialogs.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-modal']});
-  return ()=>{ dialogs.disconnect(); stop(); show(null); liveRegion().remove(); };
+  return ()=>{ dialogs.disconnect(); stop(); queue.length=0; show(null); liveRegion().remove(); };
  },[]);
  if(!state) return null;
  const {toast:current,leaving}=state;

@@ -151,7 +151,7 @@ button.wide { width: 100%; background: var(--pb-btn2); }
   max-width: 40%; height: 24px; margin: 0; padding: 2px 4px; border: 0; border-radius: var(--pb-r-3); background: var(--pb-card-chip-bg); color: var(--pb-card-fg);
   font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; }
 button.card-list:hover { background: var(--pb-card-chip-hover); }
-.card-back .card-list-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card-back .card-list-name { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
 .card-back .card-list .card-icon { flex: none; }
 .card-back .card-tools { position: absolute; inset-block-start: 12px; inset-inline-end: 16px; z-index: 2; display: flex; gap: 8px; }
 .card-back .card-tool { width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pb-r-full); display: grid; place-items: center; background: transparent; color: var(--pb-card-fg); }
@@ -167,7 +167,7 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
   box-shadow: var(--pb-shadow-raised); opacity: 0; visibility: hidden; transform: translateY(-8px);
   transition: opacity 150ms cubic-bezier(0.2, 0, 0, 1), transform 150ms cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 150ms; }
 .card-back .card-sticky.is-on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-.card-back .card-sticky-title { flex: 1; min-width: 0; font: var(--pb-fw-653) var(--pb-fs-16)/var(--pb-lh-24) var(--pb-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-back .card-sticky-title { flex: 1; min-width: 0; font: var(--pb-fw-653) var(--pb-fs-16)/var(--pb-lh-24) var(--pb-font); white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; }
 .card-back .card-sticky .card-done { width: 32px; height: 24px; margin: 0; }
 .card-back .card-header { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; padding: 20px 0 16px; margin-block-end: 8px; }
 .card-back .card-done { width: 32px; height: 32px; margin-block-start: 21px; margin-inline-start: -3px; padding: 0; border: 0; border-radius: var(--pb-r-6);
@@ -198,14 +198,14 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .card-data-item .face { width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pb-r-full); display: inline-grid; place-items: center;
   background: var(--pb-btn2); color: var(--pb-card-fg); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); }
 .card-back .card-data-item .chip.label { min-width: 48px; max-width: 100%; height: 32px; padding: 0 12px; border-radius: var(--pb-r-4); display: inline-block;
-  font: var(--pb-fw-500) var(--pb-fs-14)/32px var(--pb-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  font: var(--pb-fw-500) var(--pb-fs-14)/32px var(--pb-font); white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; }
 .card-back .card-data-item .face.add, .card-back .card-data-item .chip.add { width: 32px; min-width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pb-r-full);
   display: inline-grid; place-items: center; background: var(--pb-btn2); color: var(--pb-btn-fg); font-size: var(--pb-fs-16); line-height: 1; }
 .card-back .card-data-item .face.add:hover, .card-back .card-data-item .chip.add:hover { background: var(--pb-btn2-hover); }
 .card-back .card-data-item .vote-count { margin: 0 0 4px; font-size: var(--pb-fs-12); color: var(--pb-btn-fg); }
 .card-back .card-due { display: flex; align-items: center; gap: 8px; }
 .card-back .card-due-tick { width: 16px; height: 16px; margin: 0; accent-color: var(--pb-primary); }
-.card-back .card-due-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-back .card-due-text { white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 .card-back .card-lozenge { display: inline-block; padding: 0 4px; border-radius: var(--pb-r-3); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-600); white-space: nowrap; }
 .card-back .card-lozenge.soon { background: var(--pb-due-soon-bg); color: var(--pb-due-soon-fg); }
 .card-back .card-lozenge.over { background: var(--pb-due-over-bg); color: var(--pb-due-over-fg); }
@@ -274,7 +274,7 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .card-back .attachment-text { min-width: 0; }
 .card-back .attachment-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--pb-card-fg); font: var(--pb-fw-600) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font);
-  text-align: start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-decoration: none; }
+  text-align: start; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; text-decoration: none; }
 .card-back .attachment-name:hover { text-decoration: underline; }
 .card-back .attachment-text .muted { margin: 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-btn-fg); }
 .card-back .cover-tag { display: inline-flex; align-items: center; gap: 2px; font-size: var(--pb-fs-12); color: var(--pb-btn-fg); }

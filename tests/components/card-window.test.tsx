@@ -21,7 +21,7 @@ let made = 0;
 const cardOf = (id: string, comments: CompanyCard['comments'], activity: CompanyCard['activity'] = []): CompanyCard => ({
  id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, limit: null, line: null, madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
- modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments, review: null, activity, runs: [], files: [],
+ modelOverride: null, providerOverride: null, effort: null, blocks: 0, failures: 0, cause: null, latest: null, steps: [], waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments, review: null, activity, runs: [], files: [],
 });
 const openCard = async (more: Partial<CompanyCard>) => {
  const id = `t_${String(++made).padStart(8, '0')}`;
@@ -119,7 +119,7 @@ test('a question callout and a sent-back reason are drawn as Markdown too', asyn
 test('a Card\'s summary and a Run\'s summary draw inline code, bold and a list, with no raw marks', async () => {
  const { screen } = await openCard({ column: 'done',
   summary: 'Shipped the **post** with `post.txt`\n\n- ready\n- approved',
-  runs: [{ id: 1, n: 1, agent: ads, state: 'done', summary: 'Wrote **draft** and named `draft.txt`\n\n- one\n- two', startedAt: null, endedAt: null }] });
+  runs: [{ id: 1, n: 1, agent: ads, state: 'done', cause: null, summary: 'Wrote **draft** and named `draft.txt`\n\n- one\n- two', startedAt: null, endedAt: null }] });
  await expect.poll(() => document.querySelector('.cw-sum')).not.toBeNull();
  const summary = document.querySelector('.cw-sum')!;
  expect(summary.querySelector('b')?.textContent).toBe('post');

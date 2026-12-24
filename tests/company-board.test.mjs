@@ -79,7 +79,7 @@ test('every Card on the Engine is in its column with its title, its Agent and it
   // The board was read on the management listener with the Engine's key, and nothing was written there: the board, and
   // the Card that may wait for another, with every such Card in one read, for the Cards it still waits for (#906, #4510).
   const asked=fake.settings.managementRequests.filter(request=>/^\/api\/plugins\/(?:kanban|gtmworks\/cards)/.test(String(request.path)));
-  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board?board=default','GET /api/plugins/kanban/workflow?board=default',`GET /api/plugins/gtmworks/cards?task=${waits}&board=default`].sort());
+  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board?board=default','GET /api/plugins/kanban/orchestration','GET /api/plugins/kanban/workflow?board=default',`GET /api/plugins/gtmworks/cards?task=${waits}&board=default`].sort());
   for(const request of asked) assert.equal(request.authorization,`Bearer ${fake.settings.key}`);
  } finally { await fake.close(); }
 });
@@ -419,5 +419,60 @@ test('a Task with no Agent made after a thousand others is on the board of a Mem
   const read=await readCompanyBoard(capped,{company,me:sara});
   assert.equal(read.state,'found');
   assert.deepEqual(read.cards.map(card=>card.id),[late]);
+ } finally { await fake.close(); }
+});
+
+// #4908: a tile says how long its Run has worked, whether that Run has gone quiet, and what holds a blocked Task, each from
+// the Engine's own fields; and the board is read again when a Run is due to be called quiet.
+test('a Running Task carries when its Run began and whether it went quiet, and a blocked one the kind of its block (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const { kanban }=fake.settings; const now=Math.floor(Date.now()/1000);
+  const running=(title,beat)=>{ const task=kanban.task({title,status:'running',assignee:profileOf(ads),started_at:now-9000,last_heartbeat_at:beat}); task.current_run_id=kanban.run(task.id,{started_at:now-300}).id; return task.id; };
+  const [quiet,beating,silent]=[running('Quiet',now-130),running('Beating',now-20),running('No beat yet',null)];
+  const blocked=['needs_input','capability','transient','dependency','a kind of tomorrow',null].map(kind=>kanban.task({title:String(kind),status:'blocked',assignee:profileOf(ads),block_kind:kind}).id);
+  const done=kanban.task({title:'Unblocked and ready',status:'ready',assignee:profileOf(ads),block_kind:'needs_input',last_heartbeat_at:now-900}).id;
+  const shown=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(card=>[card.id,card]));
+  assert.deepEqual([quiet,beating,silent,done].map(id=>[shown[id].runAt,shown[id].quiet]),[[now-300,true],[now-300,false],[now-300,false],[null,false]]);
+  assert.ok(shown[beating].staleIn<=101&&shown[beating].staleIn>90,String(shown[beating].staleIn));
+  assert.deepEqual(blocked.map(id=>shown[id].blockKind),['needs_input','capability','transient','dependency',null,null]);
+  assert.equal(shown[done].blockKind,null);
+ } finally { await fake.close(); }
+});
+
+// #4908: the Engine gives a Ready Task with no Agent to the board's default Agent when one is set (its orchestration
+// settings' default_assignee), so only a board with none says the Task needs one. And every Role reads whether the
+// Orchestrator breaks new Tasks up by itself.
+test('a Ready Task with no Agent names the default Agent that will take it, and needs one only when there is none (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const { kanban }=fake.settings;
+  const loose=kanban.task({title:'Pick a venue',status:'ready'}).id; const left=kanban.task({title:'Its Agent is gone',status:'ready',assignee:`ag-${'d'.repeat(32)}`}).id;
+  const todo=kanban.task({title:'Not Ready',status:'todo'}).id;
+  const read=async()=>{ const board=await readCompanyBoard(reader(),{company,me:omar}); return {board,shown:Object.fromEntries(board.cards.map(card=>[card.id,card]))}; };
+  let {board,shown}=await read();
+  assert.deepEqual([shown[loose].needsAssignee,shown[loose].taker],[true,null]);
+  assert.deepEqual(board.orchestrator,{auto:true});
+  Object.assign(kanban.orchestration,{default_assignee:profileOf(ads),auto_decompose:false});
+  ({board,shown}=await read());
+  assert.deepEqual([shown[loose].needsAssignee,shown[loose].taker],[false,{id:ads,name:'Ads'}]);
+  // The dispatcher gives the default Agent only a Task with none: one left with a removed Agent still needs one.
+  assert.deepEqual([shown[left].needsAssignee,shown[left].taker],[true,null]);
+  assert.deepEqual([shown[todo].needsAssignee,shown[todo].taker],[false,null]);
+  assert.deepEqual(board.orchestrator,{auto:false});
+  // A default Agent hidden from the reader takes it all the same, and is not named.
+  kanban.orchestration.default_assignee=profileOf(seo);
+  ({board,shown}=await read());
+  assert.deepEqual([shown[loose].needsAssignee,shown[loose].taker],[false,{id:'',name:''}]);
+  assert.ok(!JSON.stringify(board).includes(seo.replaceAll('-','')));
+  // One removed for good takes nothing: the Task needs an Agent.
+  kanban.orchestration.default_assignee=`ag-${'d'.repeat(32)}`;
+  ({board,shown}=await read());
+  assert.deepEqual([shown[loose].needsAssignee,shown[loose].taker],[true,null]);
+  // Settings the Engine does not answer leave the board as it is, saying nothing of either.
+  fake.settings.managedFail=(method,path)=>path.startsWith('/api/plugins/kanban/orchestration')?500:null;
+  ({board,shown}=await read());
+  assert.equal(board.state,'found'); assert.equal(board.orchestrator,null);
+  assert.deepEqual([shown[loose].needsAssignee,shown[loose].taker],[false,null]);
  } finally { await fake.close(); }
 });

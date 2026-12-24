@@ -1,4 +1,5 @@
 import { expect as baseExpect, type BrowserContext, type ElementHandle, type Frame, type Locator, type Page } from '@playwright/test';
+import { pressed, whereMeasuredIsNow } from './at-rest';
 
 // A click, a press or typing on a control the server drew does nothing before the page's scripts have wired it: the press
 // is lost and the test fails one run in many (#1418, #2720, #3091, #3271, #3275). Each of those was fixed by one more wait
@@ -202,14 +203,21 @@ function waitOnPage(page: Page) {
   mouse.down = async options => {
     const pointer = pointers.get(page);
     if (!atOnce && pointer) await handleWired(`the element at ${pointer.x}, ${pointer.y}`, () => elementAt(page, pointer.x, pointer.y), deadlineOf(limitOf(page)));
+    // What was measured there may have moved since (tests/at-rest.ts, #4772): the pointer goes to it, then presses.
+    const there = pointer && await whereMeasuredIsNow(page, pointer);
+    if (there && there !== pointer) await mouse.move(there.x, there.y);
     return down(options);
   };
+  const up = mouse.up.bind(mouse);
+  mouse.up = async options => { pressed(page); return up(options); };
   for (const name of ['click', 'dblclick'] as const) {
     const act = mouse[name].bind(mouse);
     mouse[name] = async (x: number, y: number, options?: Parameters<typeof act>[2]) => {
       if (!atOnce) await handleWired(`the element at ${x}, ${y}`, () => elementAt(page, x, y), deadlineOf(limitOf(page)));
-      pointers.set(page, { x, y });
-      return act(x, y, options);
+      const there = await whereMeasuredIsNow(page, { x, y });
+      pressed(page);
+      pointers.set(page, there);
+      return act(there.x, there.y, options);
     };
   }
 }

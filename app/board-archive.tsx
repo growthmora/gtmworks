@@ -117,15 +117,18 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
 /**
  * The Card window's More menu (design-reference-card: #cw-more, popHTML 'more'), for a Member who may write: "Archive
  * the card", or "Restore the card" once it is archived, and for an Administrator or a Manager "Delete the task" (#2161). Enter or a press opens it with the keyboard on its item, Escape
- * closes it back to its button without closing the Card, and the keyboard is back on the button after a choice.
+ * closes it back to its button without closing the Card, and the keyboard is back on the button after a choice. `more`
+ * are the window's own acts between them (#4908), its copies among them, which a Viewer has too: `archive` and `restore` are
+ * left out for one.
  */
-export function CardMore({archived,archive,restore,remove,removeLabel}:{archived:boolean,archive:()=>void,restore:()=>void,remove?:()=>void,removeLabel?:string}) {
+export type MoreItem={key:string,icon:import('@/components/shell-icon').ShellIconName,label:string,run:()=>void,checked?:boolean};
+export function CardMore({archived,more=[],archive,restore,remove,removeLabel}:{archived:boolean,more?:MoreItem[],archive?:()=>void,restore?:()=>void,remove?:()=>void,removeLabel?:string}) {
  const {t}=useI18n(); const menuId=useId();
  const [open,setOpen]=useState(false);
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   if(!open) return;
-  menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  menu.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
   const outside=(event:PointerEvent)=>{ if(!menu.current?.contains(event.target as Node)&&!button.current?.contains(event.target as Node)) setOpen(false); };
   document.addEventListener('pointerdown',outside);
   return ()=>document.removeEventListener('pointerdown',outside);
@@ -137,7 +140,7 @@ export function CardMore({archived,archive,restore,remove,removeLabel}:{archived
   else if(event.key==='ArrowDown'||event.key==='ArrowUp') {
    // The menu's items are walked with the arrow keys, round the ends (Archive, and Delete for an Administrator or a Manager).
    event.preventDefault();
-   const items=[...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')??[])]; if(!items.length) return;
+   const items=[...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]')??[])]; if(!items.length) return;
    const at=items.indexOf(document.activeElement as HTMLElement);
    items[(at+(event.key==='ArrowDown'?1:items.length-1))%items.length].focus();
   }
@@ -146,8 +149,11 @@ export function CardMore({archived,archive,restore,remove,removeLabel}:{archived
   <button ref={button} type="button" className="circle-btn" aria-haspopup="menu" aria-expanded={open} aria-controls={open?menuId:undefined} aria-label={t('cardMore')} title={t('cardMore')}
    onClick={()=>setOpen(!open)}><ShellIcon name="dots"/></button>
   {open&&<div ref={menu} className="menu cw-pop" id={menuId} role="menu" aria-label={t('cardMore')} onKeyDown={keys}>
-   {archived?<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(restore)}><ShellIcon name="restore"/><span className="menu__t">{t('cardRestore')}</span></button>
-    :<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(archive)}><ShellIcon name="archive"/><span className="menu__t">{t('cardArchive')}</span></button>}
+   {archived?restore&&<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(restore)}><ShellIcon name="restore"/><span className="menu__t">{t('cardRestore')}</span></button>
+    :archive&&<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(archive)}><ShellIcon name="archive"/><span className="menu__t">{t('cardArchive')}</span></button>}
+   {more.length>0&&(archive||restore)&&<div className="menu__sep" role="separator"/>}
+   {more.map(item=><button key={item.key} type="button" className="menu__item" role={item.checked===undefined?'menuitem':'menuitemcheckbox'} aria-checked={item.checked} onClick={()=>choose(item.run)}><ShellIcon name={item.icon}/><span className="menu__t">{item.label}</span>{item.checked&&<ShellIcon name="check"/>}</button>)}
+   {more.length>0&&remove&&!archived&&<div className="menu__sep" role="separator"/>}
    {/* Deleting for good (#2161): an Administrator's or a Manager's, and of a Task that is not archived; its own confirmation asks first. */}
    {remove&&!archived&&<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(remove)}><ShellIcon name="trash"/><span className="menu__t">{removeLabel}</span></button>}
   </div>}

@@ -34,7 +34,7 @@
 @media (hover: hover) { .gw button.srow__open:hover { background: var(--gw-bg-hover); } }
 .gw .srow__ic { color: var(--gw-text-2); }
 .gw .srow__txt { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
-.gw .srow__t { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-1); }
+.gw .srow__t { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-1); }
 .gw .srow__m { display: flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
 .gw .srow__m--fail { color: var(--gw-danger-text); }
 .gw .srow__m--wait { color: var(--gw-wait-text); }
@@ -77,7 +77,7 @@
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--gw-r-md);
   background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); font: inherit; font-size: var(--gw-fs-sm); color: var(--gw-text-2); text-align: start; cursor: pointer;
 }
-.gw .shelf-fold__t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .shelf-fold__t { flex: 1; min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
 .gw .shelf-fold .gw-icon { width: 16px; height: 16px; flex: none; }
 @media (hover: hover) { .gw .shelf-pill:hover { background: var(--gw-bg-elevated-hover); color: var(--gw-text-1); } }
 @media (max-width: 767px) {

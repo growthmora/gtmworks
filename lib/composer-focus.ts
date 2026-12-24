@@ -3,7 +3,9 @@
 // while the person types in a field or while a layer is open: the card sheet (<dialog open>), first
 // run and every Paperclip dialog. The phone drawer (#sidebar) takes role=dialog while it covers the page, and the
 // reference lets N work there.
-export const startsNewChat=(event:KeyboardEvent)=>event.code==='KeyN'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.defaultPrevented&&!event.isComposing
+export const startsNewChat=(event:KeyboardEvent)=>event.code==='KeyN'&&atRest(event);
+/** Whether a single-key press is a shortcut: no other key held but Shift, no field being typed in and no layer open. */
+export const atRest=(event:KeyboardEvent)=>!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.defaultPrevented&&!event.isComposing
  &&!(event.target instanceof Element&&event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
  &&!document.querySelector('dialog[open], [role="dialog"]:not(#sidebar), [role="alertdialog"]');
 

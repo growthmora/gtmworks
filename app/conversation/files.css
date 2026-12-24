@@ -9,7 +9,7 @@
 }
 .gw a.file-chip { text-decoration: none; }
 .gw .file-chip .gw-icon { width: 14px; height: 14px; flex: none; }
-.gw .file-chip bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .file-chip bdi { overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .gw .file-chip button { display: inline-flex; color: var(--gw-text-3); border-radius: 50%; }
 @media (hover: hover) { .gw .file-chip button:hover { color: var(--gw-text-1); } }
 /* The files an Agent hands over in its reply (#708) sit under its bubble on its own side; an image is a thumbnail of
@@ -53,4 +53,4 @@
 /* The words of a voice note (#4567), folded under its sound. */
 .gw .reply-media__said summary { width: fit-content; color: var(--gw-text-2); min-height: 24px; font-size: var(--gw-fs-sm); cursor: pointer; }
 .gw .reply-media__said p { margin: 4px 0 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.gw .reply-media__name { font-size: var(--gw-fs-sm); color: var(--gw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .reply-media__name { font-size: var(--gw-fs-sm); color: var(--gw-text-2); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }

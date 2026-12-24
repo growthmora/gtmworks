@@ -10,7 +10,8 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams() }));
+const address = vi.hoisted(() => ({ search: '' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams(address.search) }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
 // The Kanban board and "Waiting on you" (spec #2118, #2154): the board's columns are the Engine's own workflow, and
@@ -19,6 +20,7 @@ vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll,
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 let company = '';
 let companies = 0;
+let orchestrates = true;
 const columns = [
  { key: 'triage', label: 'Triage', icon: '◇', dragTarget: true }, { key: 'todo', label: 'Todo', icon: '◻', dragTarget: true },
  { key: 'scheduled', label: 'Scheduled', icon: '⏱', dragTarget: false }, { key: 'ready', label: 'Ready', icon: '▶', dragTarget: true },
@@ -37,10 +39,10 @@ beforeEach(() => {
  vi.stubGlobal('WebSocket', Socket);
  vi.stubGlobal('fetch', async (url: string) => {
   const every=url.startsWith(`/api/board/every?company=${company}`), one=url.startsWith(`/api/board?company=${company}`);
-  return new Response(JSON.stringify(every ? { cards: [mine, theirs, planned], boards: [{ slug: 'default', name: 'Default' }], columns, manual } : one ? { cards: [mine, theirs, planned], main: null, columns, manual } : {}), { status: every || one ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify(every ? { cards: [mine, theirs, planned], boards: [{ slug: 'default', name: 'Default' }], columns, manual } : one ? { cards: [mine, theirs, planned], main: null, orchestrator: { auto: orchestrates }, columns, manual } : {}), { status: every || one ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
  });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); address.search = ''; });
 const show = (which: 'board' | 'waiting', more: Partial<ComponentProps<typeof Waiting>> = {}) => render(<><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
  {which === 'board' ? <Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/> : <Waiting company={company} slug="rs-learning" writer me="p-1" items={[item]} people={{ slug: 'rs-learning' }} {...more}/>}
 </main></LooksProvider></>);
@@ -84,6 +86,60 @@ test('the board draws the Engine\'s eight columns in its order and with its labe
  await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('1 selected');
  await screen.getByRole('button', { name: 'Select all visible' }).click();
  await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('3 selected');
+});
+
+// #4908: a collapsed column stays so in this browser, and its Tasks, out of sight, are in no selection.
+test('a collapsed column stays collapsed when the board is drawn again, and no selection reaches its Tasks', async () => {
+ const screen = await show('board');
+ await screen.getByRole('checkbox', { name: /^Select December ad copy/ }).click();
+ await screen.getByRole('checkbox', { name: /^Select Mona decides the copy/ }).click();
+ await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('2 selected');
+ await screen.getByRole('heading', { name: 'Ready' }).getByRole('button').click(); await screen.getByRole('button', { name: 'Collapse' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Open Ready (1)' })).toBeVisible();
+ await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('1 selected');
+ await screen.getByRole('button', { name: 'Select all visible' }).click();
+ await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('2 selected');
+ await screen.unmount();
+ const again = await show('board');
+ await again.getByRole('button', { name: 'Open Ready (1)' }).click();
+ await expect.element(again.getByRole('article', { name: /^December ad copy/ })).toBeVisible();
+});
+
+// #4908: the Engine's own `include_archived_by_default` adds the archived Tasks and takes no live one away, and the list is
+// drawn once beside an open Task's window.
+test('where the Engine shows archived Tasks at first their list is under the board, which stays, and hiding it leaves the board', async () => {
+ const rest = globalThis.fetch;
+ vi.stubGlobal('fetch', async (url: string) => {
+  const body = url.startsWith('/api/board/boards') ? { boards: [{ slug: 'default', name: 'Default', total: 3 }], defaults: { line: '', lanes: true, archived: true, markdown: true } }
+   : url.startsWith('/api/board/archive') ? { cards: [{ id: 't_old', title: 'Last year’s brief', agent: null, line: null, createdAt: 1700000000 }], total: 1, next: null } : null;
+  // The board answers after its archive, on a page opened at a Task's own address.
+  if (!body) await new Promise(done => setTimeout(done, 400));
+  return body ? new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }) : rest(url);
+ });
+ address.search = 'card=t_0000beef';
+ const screen = await show('board');
+ await expect.element(screen.getByRole('list', { name: 'Archived tasks' }).getByText('Last year’s brief')).toBeVisible();
+ await expect.element(screen.getByRole('article', { name: /^December ad copy/ })).toBeVisible();
+ await expect.poll(() => document.querySelector('dialog.cw')).not.toBeNull();
+ expect(document.querySelectorAll('.arch-row').length).toBe(1);
+ address.search = '';
+ await screen.rerender(<LooksProvider looks={{ agents: {}, removed: {} }}><main className="content"><Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/></main></LooksProvider>);
+ await screen.getByRole('checkbox', { name: /^Show archived/ }).click();
+ await expect.poll(() => document.querySelector('.arch')).toBeNull();
+ await expect.element(screen.getByRole('article', { name: /^December ad copy/ })).toBeVisible();
+});
+
+// #4908: whether the Orchestrator works by itself is the Administrator's to change, and everyone's to read.
+test('Triage says whether the Orchestrator works by itself, to a Viewer too', async () => {
+ for (const [auto, words] of [[true, /breaks them up by itself/], [false, /waits until it is asked/]] as const) {
+  orchestrates = auto; company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
+  const screen = await render(<Board company={company} name="RS Learning" slug="rs-learning" writer={false} me="p-1"/>);
+  const triage = screen.getByRole('heading', { name: 'Triage' }).getByRole('button');
+  await expect.element(triage).toHaveAttribute('title', expect.stringMatching(words)); await triage.click();
+  await expect.element(screen.getByText(words)).toBeVisible();
+  await screen.unmount();
+ }
+ orchestrates = true;
 });
 
 test('a waiting list the server could not read says so, never "Nothing waiting on you" (#4231)', async () => {

@@ -24,12 +24,12 @@ const agent = { id: 'ag-1', name: 'Content' };
 const card = (more: Partial<CompanyCard>): CompanyCard => ({
  id: 't_1', title: 'طلب وصول (قراءة فقط) لأداء المحتوى العادي', column: 'waiting', archived: false, symbol: { kind: 'question' }, agent,
  question, limit: null, line: null, madeBy: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null,
- skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [],
+ skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, effort: null, blocks: 0, failures: 0, cause: null, latest: null, steps: [], waitsFor: [], waitedBy: [], childResults: [], diagnostics: [],
  comments: [{ id: 1, author: { person: 'Omar' }, body: question, at: 1764400000000 }, { id: 2, author: { agent }, body: english, at: 1764400000000 },
   { id: 3, author: { agent }, body: twoLines, at: 1764400000000 }, { id: 4, author: { person: 'Omar' }, body: withLink, at: 1764400000000 },
   { id: 5, author: { person: 'Omar' }, body: withApostrophe, at: 1764400000000 }, { id: 6, author: { person: 'Omar' }, body: withDigits, at: 1764400000000 },
   { id: 7, author: { person: 'Omar' }, body: withHyphen, at: 1764400000000 }],
- review: null, activity: [], runs: [{ id: 1, n: 1, agent, state: 'done', summary: withId, startedAt: 1764400000000, endedAt: 1764400060000 }], files: [], ...more,
+ review: null, activity: [], runs: [{ id: 1, n: 1, agent, state: 'done', cause: null, summary: withId, startedAt: 1764400000000, endedAt: 1764400060000 }], files: [], ...more,
 });
 // The window's own stylesheets, so a test reads the direction the text is drawn in, not only its attribute.
 const styled = async () => {

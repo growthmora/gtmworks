@@ -25,7 +25,7 @@
 .sn-shield { position: fixed; pointer-events: auto; background: transparent; cursor: crosshair; }
 
 .sn-box { position: fixed; z-index: 3; width: 340px; border-radius: var(--gw-r-lg); padding: 10px; background: var(--gw-bg-pop); color: var(--gw-text-1); border: 1px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover); pointer-events: auto; }
-.sn-what { color: var(--gw-text-3); font-size: var(--gw-fs-xs); margin: 0 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-what { color: var(--gw-text-3); font-size: var(--gw-fs-xs); margin: 0 2px 6px; overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .sn-box textarea, .sn-list textarea { width: 100%; resize: vertical; background: var(--gw-bg-input); color: var(--gw-text-1); border: 1px solid var(--gw-border-2); border-radius: var(--gw-r-sm); padding: 8px; font: inherit; font-size: var(--gw-fs-base); line-height: 1.5; }
 .sn-row, .sn-actions, .sn-inline { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-height: 30px; }
 .sn-grow { flex: 1; min-width: 0; }

@@ -26,7 +26,7 @@ html:not([data-in-work]) .work-tabs { display: none; }
 .board-name-button > svg { flex: none; color: var(--pb-text-3); }
 .board-name-button:is(:hover, [aria-expanded="true"]) > svg { color: var(--pb-text-1); }
 /* A name longer than its room ends in "…" on its own words, the full name in the button's label (#3849). */
-#board-name > bdi, .board-name-button > bdi { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#board-name > bdi, .board-name-button > bdi { display: block; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .board-name-input { height: var(--pb-row); font-size: var(--pb-fs-sm); line-height: var(--pb-row); }
 .watch-eye { display: inline-grid; place-items: center; width: 24px; height: var(--pb-row); color: var(--pb-text-3); flex: none; }
 .watch-eye[hidden] { display: none; }
@@ -57,7 +57,7 @@ html:not([data-in-work]) .work-tabs { display: none; }
 .board-head > .tb-icon:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 .board-head > .tb-icon svg { width: 18px; height: 18px; }
 /* A person who cannot change the board is told what lets them (CRITIQUE Fix 7, Fix 10). */
-.next-step { margin: 0; padding: 0 6px; max-width: 34ch; color: var(--pb-text-3); font-size: var(--pb-fs-xs); line-height: var(--pb-row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.next-step { margin: 0; padding: 0 6px; max-width: 34ch; color: var(--pb-text-3); font-size: var(--pb-fs-xs); line-height: var(--pb-row); white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; flex: 0 1 auto; }
 .next-step[hidden] { display: none; }
 
 /* ───────── the filter's banner: how many cards are shown, and Clear ───────── */
@@ -115,7 +115,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
 .board .add-template:hover, .board .add-template[aria-expanded="true"] { background: var(--pb-hover); color: var(--pb-text-1); }
 .board .template-menu { margin: 0 8px 8px; padding: 4px; display: grid; gap: 0; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-8); background: var(--pb-pop-bg); box-shadow: var(--pb-shadow); }
 .board .template-menu-title { margin: 0; padding: 6px 8px 4px; color: var(--pb-text-3); font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); }
-.board .template-pick { height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-1); font: var(--pb-fs-sm)/var(--pb-row) var(--pb-font); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.board .template-pick { height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-1); font: var(--pb-fs-sm)/var(--pb-row) var(--pb-font); text-align: start; white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; cursor: pointer; }
 .board .template-pick:hover { background: var(--pb-hover); }
 .board .template-menu .note { margin: 0; padding: 4px 8px 6px; color: var(--pb-text-3); font-size: var(--pb-fs-xs); outline: none; }
 
@@ -126,7 +126,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
 .face-card-head { display: flex; align-items: center; gap: 10px; }
 .face-card-head .face.large { width: 40px; height: 40px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--pb-agent-slate); font-weight: 600; flex: none; }
 .face-card-who { min-width: 0; }
-.face-card-who h2 { margin: 0; font: var(--pb-fw-semibold) var(--pb-fs-sm)/20px var(--pb-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.face-card-who h2 { margin: 0; font: var(--pb-fw-semibold) var(--pb-fs-sm)/20px var(--pb-font); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .face-card-who p { margin: 0; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
 .face-card-action { display: flex; align-items: center; height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1);
   font: var(--pb-fw-medium) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); text-decoration: none; cursor: pointer; }
@@ -164,7 +164,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board-head .work-tab[aria-current="page"]::after { inset-inline: 4px; }
   .board-head #board-name { flex: 1 1 min(96px, 20vw); min-width: 0; max-width: none; }
   .board-head .board-name-button { padding-inline: 6px 0; line-height: 18px; }
-  .board-head #board-name > bdi, .board-head .board-name-button > bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
+  .board-head #board-name > bdi, .board-head .board-name-button > bdi { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.55; white-space: normal; overflow-wrap: anywhere; }
   .board-head .views-button { width: 44px; padding: 0; justify-content: center; }
   .board-head .views-button > :not(:first-child) { display: none; }
   .board-head #star-button, .board-head .watch-eye, .board-head .views-word { display: none; }

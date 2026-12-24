@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, realpathSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { getText, repo, hex, mainHex, mainAddonHex, ref, sandboxRef, mainRef, mainSandboxRef, alpineRef, tools, machine, ok, utc } from './get-machine.mjs';
@@ -925,7 +925,9 @@ const warmExtra = (files, decision, revalidate, newer) => ({
  GTMWORKS_WARM_VERIFY_WAIT:'0',
  GTMWORKS_WARM_MEM_MB:'2048',
  GTMWORKS_WARM_DISK_MB:'4096',
+ SWITCH_SCRIPT:resolve('scripts/pages-switch.sh'),
 });
+const sessionsOf=m=>readFileSync(`${m.env.DB_FILE}.sessions`,'utf8').trim().split('\n');
 const dueAuto = (m, extra={}) => {
  m.freeze();
  m.setRow('button=t auto=t state=idle used=7200');
@@ -956,8 +958,11 @@ test('the designated warm-up privately prepares the exact candidate, probes it a
  assert.match(docker,/run -d --name gtmworks-install-warm [^\n]*--env-file [^\n]*candidate\.env/);
  assert.match(m.file('.gtmworks-warm/candidate.env'),/^GTMWORKS_WEB_ROLE=page$/m);
  assert.doesNotMatch(docker,/run -d[^\n]*gtmworks-install-warm[^\n]*-p /);
- assert.match(docker,/exec gtmworks-install-warm node \/app\/scripts\/update-warmup-probe\.mjs http:\/\/127\.0\.0\.1:3000 gcandidate3504/);
- assert.match(docker,/exec gtmworks-install-warm node \/app\/scripts\/update-warmup-probe\.mjs http:\/\/gateway:8080 gcandidate3504/);
+ assert.match(docker,/exec -i gtmworks-install-warm node \/app\/scripts\/update-warmup-probe\.mjs http:\/\/127\.0\.0\.1:3000 gcandidate3504 acme true$/m);
+ assert.match(docker,/exec -i gtmworks-install-warm node \/app\/scripts\/update-warmup-probe\.mjs http:\/\/gateway:8080 gcandidate3504 acme true$/m);
+ // Signed in as an Administrator who is there already (#4544): a session opened and deleted around each check, and nothing else written.
+ assert.deepEqual(sessionsOf(m),['open','gone','open','gone']);
+ assert.doesNotMatch(docker,/the-cookie/);
  assert.match(docker,/compose --env-file \.env\.install -f docker-compose\.install\.yml exec -T gateway nginx -s reload/);
  assert.match(docker,/\/app\/scripts\/update-warmup\.mjs route \/base\.conf/);
  assert.match(docker,/\/app\/scripts\/update-warmup\.mjs validate \/base\.conf \/pair\.conf/);
@@ -1006,6 +1011,7 @@ test('a warm-up whose candidate fails its private probes or exposes a port leave
   assert.equal(m.file('.install-release'),`${mainRef}\n`,`${label}: the last-good release record is kept`);
   assert.equal(existsSync(join(m.dir,'.gtmworks-pair')),false,`${label}: the abandoned candidate journal is cleared: ${m.file('.gtmworks-pair')} | ${m.file('.gtmworks-updater.log')}`);
   assert.equal(existsSync(m.env.WARM_CANDIDATE_FILE),false,`${label}: the candidate container is removed`);
+  if(label!=='public port') assert.deepEqual(sessionsOf(m),['open','gone'],`${label}: the session the check opened is gone`);
   assert.deepEqual(m.installer().filter(line=>/ (update|install)$/.test(line)),[],`${label}: nothing was installed`);
   assert.ok(existsSync(join(m.dir,'.gtmworks-auto-failed')),`${label}: the failure pause is recorded`);
   assert.doesNotMatch(m.installer().join('\n'),/ restore /,`${label}: no backup was restored over newer data`);

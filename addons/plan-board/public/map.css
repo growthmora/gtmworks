@@ -39,7 +39,7 @@
 .pin-mark { display: inline-block; width: 8px; height: 8px; margin-inline-end: var(--pb-space-xs); border: 2px solid currentColor;
   border-radius: var(--pb-radius-full) var(--pb-radius-full) var(--pb-radius-full) 0; transform: rotate(-45deg); vertical-align: middle; }
 .badge-location { display: inline-flex; align-items: center; max-width: 14em; color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
-.badge-location bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge-location bdi { overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The open card's location, and the Location popover's search, places and map. */
 .card-location { display: grid; gap: var(--pb-space-xs); margin-block: var(--pb-space-sm); }

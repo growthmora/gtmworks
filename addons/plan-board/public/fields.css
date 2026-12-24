@@ -32,7 +32,7 @@
 .custom-field .field-value { margin: 0; font-size: var(--pb-fs-sm); }
 
 /* A field's badge on a card's front: its name and value, a dropdown's option in its colour, a ticked checkbox. */
-.badge.field-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--pb-fw-medium); }
+.badge.field-badge { max-width: 100%; overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--pb-fw-medium); }
 .badge.field-badge .field-name { color: var(--pb-text-2); }
 .badge.field-badge.coloured { background-color: var(--label); color: var(--ink); }
 

@@ -19,7 +19,7 @@
 .gw :is(.log-page, .numbers-page) .muted { color: var(--gw-text-3); }
 .gw :is(.log-page, .numbers-page) .od-field { display: grid; gap: 2px; min-width: 0; }
 .gw :is(.log-page, .numbers-page) .od-field > * { display: block; min-width: 0; }
-.gw :is(.log-page, .numbers-page, .details, .ag-panel, .sheet) .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw :is(.log-page, .numbers-page, .details, .ag-panel, .sheet) .od-truncate { display: block; max-width: 100%; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .gw :is(.log-page, .numbers-page, .details, .ag-panel, .sheet) .pg-icon { width: var(--od-icon-size, 18px); height: var(--od-icon-size, 18px); flex: none; display: inline-block; }
 .gw :is(.log-page, .numbers-page) .panel-card { display: flex; flex-direction: column; padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); list-style: none; margin: 0; }
 .gw :is(.log-page, .numbers-page) .panel-empty { margin: 0; padding: var(--s2); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
