@@ -5,7 +5,7 @@
 // slow moment never reads as "can't be read". The details' Connected tools (app/connected-tools.tsx) and the Agent's
 // page in Settings (app/settings-agent-tools.tsx) both read through here, so the states are the one Connect apps computes
 // (lib/company-apps.mjs) and never a second classification.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useReadOpen } from './settled';
 import type { AgentTool } from '@/lib/company-apps.mjs';
@@ -38,8 +38,10 @@ export function useAgentToolsRead({company,agent,given,only,tests=true}:{company
  const [read,setRead]=useState<AgentToolItem[]|null|undefined>(()=>keptOf(`${company}:${agent}`)); const [reads,setReads]=useState(0);
  // Each connected app's own test (#770).
  const [tested,setTested]=useState<Record<string,AgentToolItem['state']>>({});
- // The apps whose test has answered or failed: one whose test failed stays as it was drawn, but is no longer waited for.
- const [answered,setAnswered]=useState<{checking:string,keys:readonly string[]}>({checking:'',keys:[]});
+ // The apps whose test has answered or failed, in this round of tests.
+ const [answered,setAnswered]=useState<{round:string,keys:readonly string[]}>({round:'',keys:[]});
+ // A test that could not be made leaves its row `unchecked` (#4843), and the next read of the list starts a new round.
+ const unmade=useRef(false); const [again,setAgain]=useState(0);
  // A request of the list is out, for the region's `aria-busy` (#2752): busy through a failed read's next request, settled in the pause before it.
  const [out,setOut]=useState(false);
  useEffect(()=>{
@@ -50,7 +52,7 @@ export function useAgentToolsRead({company,agent,given,only,tests=true}:{company
    .then(tools=>{
     if(!live) return;
     setOut(false);
-    if(tools) { keptTools.set(`${company}:${agent}`,{tools,at:Date.now()}); setRead(tools); return; }
+    if(tools) { keptTools.set(`${company}:${agent}`,{tools,at:Date.now()}); setRead(tools); if(unmade.current) { unmade.current=false; setAgain(count=>count+1); } return; }
     setRead(now=>now??null);
     failures++; timer=setTimeout(ask,Math.min(2000*2**(failures-1),30000));
    }); };
@@ -58,18 +60,24 @@ export function useAgentToolsRead({company,agent,given,only,tests=true}:{company
   return ()=>{ live=false; clearTimeout(timer); };
  },[given,company,agent,reads]);
  // Each connected app's own test (#770), when this part asks them: its row reads "Checking…" until its answer, which no
- // other row waits for.
+ // other row waits for, or until its request fails (#4843).
  const checking=tests?(read??[]).filter(tool=>tool.state==='checking'&&(!only||only.includes(tool.key))).map(tool=>tool.key).join(','):'';
+ const round=`${again}:${checking}`;
  useEffect(()=>{
   if(!checking) return;
   let live=true;
   for(const key of checking.split(',')) void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store'})
    .then(response=>response.ok?response.json():null).catch(()=>null)
-   .then(body=>{ if(live) setAnswered(now=>({checking,keys:[...(now.checking===checking?now.keys:[]),key]})); if(live&&(body?.state==='connected'||body?.state==='waiting'||body?.state==='attention'||body?.state==='unchecked')) setTested(now=>({...now,[key]:body.state})); });
+   .then(body=>{
+    if(!live) return;
+    const made=body?.state==='connected'||body?.state==='waiting'||body?.state==='attention'||body?.state==='unchecked';
+    if(!made) unmade.current=true;
+    setAnswered(now=>({round,keys:[...(now.round===round?now.keys:[]),key]})); setTested(now=>({...now,[key]:made?body.state:'unchecked'}));
+   });
   return ()=>{ live=false; };
- },[checking,company,agent]);
+ },[round,checking,company,agent]);
  // The part is busy while its list is read, a request of it is out, or a test it asked for has not answered yet.
- useReadOpen(given===undefined&&(out||read===undefined||(tests&&(read??[]).some(tool=>tool.state==='checking'&&!(answered.checking===checking&&answered.keys.includes(tool.key))))));
+ useReadOpen(given===undefined&&(out||read===undefined||(tests&&(read??[]).some(tool=>tool.state==='checking'&&!(answered.round===round&&answered.keys.includes(tool.key))))));
  const reload=useCallback(()=>setReads(count=>count+1),[]);
  return {tools:given!==undefined?given:read,tested,reload};
 }

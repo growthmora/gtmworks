@@ -1,0 +1,5 @@
+{
+ "issue": 4843,
+ "date": "2026-12-24",
+ "en": { "title": "An agent's apps are easier to read", "body": "Sign in and Connect no longer cover the end of an app's description, and an app that could not be checked says Couldn't check instead of Checking… for good." }
+}
