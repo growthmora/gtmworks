@@ -59,6 +59,23 @@ test('a Member switches boards in their own browser, and every board read carrie
  expect(fake.settings.managementRequests.some(request=>String(request.path).includes('/api/plugins/kanban/board')&&String(request.path).includes('board=launch'))).toBe(true);
 });
 
+// #3821 set an open Task beside the board instead of over it, so the switcher is in reach while one is open.
+test('switching boards closes the Task open beside the board, which is not on the board switched to',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await page.getByRole('article',{name:/The default board task/}).getByRole('link').first().click();
+ const peek=page.locator('dialog.cw');
+ await expect(peek.getByRole('heading',{name:'The default board task'})).toBeVisible();
+ await page.getByRole('button',{name:/^Boards/}).click();
+ await boards(page).getByRole('button',{name:/^Launch/}).click();
+ await expect(page.getByRole('article',{name:/Plan the launch/})).toBeVisible();
+ await expect(peek).toHaveCount(0);
+ await expect(page).toHaveURL(/\/work\/kanban$/);
+ // The next Task opens on the board switched to.
+ await page.getByRole('article',{name:/Plan the launch/}).getByRole('link').first().click();
+ await expect(peek.getByRole('heading',{name:'Plan the launch'})).toBeVisible();
+});
+
 test('an Administrator makes, renames, exports, imports and deletes a board, each in the Activity log under their name',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await page.getByRole('button',{name:'Boards'}).click();
