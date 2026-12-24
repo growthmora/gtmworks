@@ -2,15 +2,13 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { workerPasses } from './server-time';
 import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 
 // #1031 (spec #1017, ADR 0037 item 6): Agents message each other from their team chats with the Engine's own
 // message_agent, and the team sees both sides. The fake Engine plays the exchange the probe of #969 measured
 // (tests/fake-hermes.mjs messageAsks): the ask and the tool's answer in the asking Agent's chat, the message under the
 // Engine's head and its reply in the other Agent's chat (made by the Engine if it had none), and the reply back in the
-// asking Agent's chat as a process notice, with nothing waking it. The lane's worker starts the one Run that carries the
-// asking Agent on (lib/agent-replies.mjs). No wrapper or head of the Engine's is ever drawn.
+// asking Agent's chat as a process notice, which the Engine has that Agent answer by itself (since v1.1.0, #4864). No wrapper or head of the Engine's is ever drawn.
 const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -18,15 +16,15 @@ const mainProfile=`co-${company.replaceAll('-','')}`;
 const profileOf=(id:string)=>id===mona?mainProfile:`ag-${id.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let mona=''; let reach='';
-// #3548: a reply whose one JSON line, its Arabic escaped, is past the 2,000 characters the Engine keeps of a notice.
+// #3548: a reply of many lines, its Arabic escaped in the Engine's notice.
 const longReply=Array.from({length:24},(_,n)=>`مصدر ${n+1}: ${n+3} ليدز «اتراجعت» ومطابقة للتقرير.`).join('\n');
 const chatOf=(agent:string)=>fake.settings.botChats.get(profileOf(agent));
-const runsIn=(agent:string)=>fake.settings.runs.filter(run=>run.session===chatOf(agent)?.id);
-const wakes=(agent:string)=>runsIn(agent).filter(run=>String(run.input).startsWith('[gtmworks]'));
+// The Runs gtmworks started in an Agent's chat: the ones a person's message starts, and none for a reply that comes back.
+const runsIn=(agent:string)=>fake.settings.runs.filter(run=>run.sessionId===chatOf(agent)?.id);
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
-// Nothing of the Engine's own wrapping reaches the page: its head, its process notice, its tool answer, or the wake's words.
+// Nothing of the Engine's own wrapping reaches the page: its head, its process notice, its tool answer, or the words gtmworks woke it with before v1.1.0.
 const noWrapper=async(page:Page)=>{
- for(const text of ['Message from 🤖','[IMPORTANT','Background process','bot_mode_dm','"status"','[gtmworks]','carry on with it']) await expect(page.locator('main .turns')).not.toContainText(text);
+ for(const text of ['Message from 🤖','[IMPORTANT','Background process','dm_delivery','"status"','[gtmworks]','carry on with it']) await expect(page.locator('main .turns')).not.toContainText(text);
 };
 
 test.describe.configure({mode:'serial'});
@@ -51,9 +49,8 @@ test.beforeAll(async({},testInfo)=>{
   :input.includes('Ask Reach')?{target:profileOf(reach),message:'How many leads came in this week?'}
   :input.includes('Ask the root')?{target:'hermes',message:'Ping from Mona.'}:null;
  fake.settings.messageAgentReply=(message,target)=>target==='default'?'Pong.':message.startsWith('Every lead')?longReply:'42 leads came in.';
- fake.settings.reply=(input:string)=>input.startsWith('[gtmworks]')?'Reach says 42 leads: I will plan the week with that.':'I asked.';
+ fake.settings.reply=(input:string)=>input.startsWith('[IMPORTANT: Background process')?'Reach says 42 leads: I will plan the week with that.':'I asked.';
 });
-test.afterEach(()=>{ if(fake) fake.settings.messageAgentLogs=false; });
 test.afterAll(async()=>{ await fake?.close(); });
 
 test('an Agent messages another from its team chat: both chats show both sides, and the asking Agent carries on once',async({page})=>{
@@ -73,15 +70,13 @@ test('an Agent messages another from its team chat: both chats show both sides, 
  await expect(answered.locator('.sender .face')).toHaveAttribute('data-agent',reach);
  await expect(answered.locator('.sender__to')).toHaveText('to Mona');
  await expect(answered.locator('.bubble')).toHaveText('42 leads came in.');
- // The worker starts one Run in Mona's chat for the reply, and Mona carries on with it, under the reply.
- await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(1);
+ // Mona carries on with it by herself, once, under the reply, with no Run of gtmworks's.
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('I will plan the week with that',{timeout:20000});
  await noWrapper(page);
- // Two more passes of the worker's reply loop start no second Run for the same reply.
- await workerPasses(['Agent replies']);
- expect(wakes(mona).length).toBe(1);
  await page.reload();
  await expect(page.locator('.msg[data-kind=fromAgent] .bubble')).toHaveText('42 leads came in.');
+ await expect(page.locator('.msg[data-author=agent] .bubble').filter({hasText:'I will plan the week with that'})).toHaveCount(1);
+ expect(runsIn(mona).length).toBe(1);
  await noWrapper(page);
  // Reach's own team chat, which the Engine made for the message: Mona's message with Mona's face and name, to Reach,
  // then Reach's reply under its own name.
@@ -96,13 +91,11 @@ test('an Agent messages another from its team chat: both chats show both sides, 
  await expect(page.locator('.msg[data-author=agent]').last().locator('.bubble')).toHaveText('42 leads came in.');
  await expect(page.locator('.msg[data-author=agent]').last().locator('.sender bdi').first()).toHaveText('Reach');
  await noWrapper(page);
- // Nothing woke Reach: it answered once, in the message's own turn.
- expect(wakes(reach)).toEqual([]);
+ expect(runsIn(reach)).toEqual([]);
 });
 
 test('a message to the Engine\'s root profile, and its reply, are plain lines naming that profile in the sender\'s chat',async({page})=>{
  test.setTimeout(180000);
- const before=wakes(mona).length;
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
  await send(page,'Ask the root for a ping');
  const to=page.locator('.note[data-kind=profileTo]');
@@ -112,18 +105,14 @@ test('a message to the Engine\'s root profile, and its reply, are plain lines na
  await expect(reply).toHaveCount(1,{timeout:20000});
  await expect(reply).toHaveText('Reply from @hermes Pong.');
  // The root's reply carries Mona on as any other's does.
- await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(before+1);
+ await expect(page.locator('.msg[data-author=agent] .bubble').filter({hasText:'I will plan the week with that'})).toHaveCount(2,{timeout:20000});
  await noWrapper(page);
 });
 
 test('a reply too long for the Engine\'s notice is drawn whole, once, on the web and to an Outside assistant, and never as undelivered',async({page,browser})=>{
  test.setTimeout(180000);
- fake.settings.messageAgentLogs=true;
- const before=wakes(mona).length;
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
  await send(page,'Ask Reach in full for the leads');
- // The reply comes back clipped to nothing; the worker wakes Mona once, and Mona's turn reads the delivery's log.
- await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(before+1);
  const reply=page.locator('.msg[data-kind=fromAgent]').filter({hasText:'مصدر 24'});
  await expect(reply).toHaveCount(1,{timeout:20000});
  await expect(reply.locator('.sender bdi').first()).toHaveText('Reach');
@@ -132,12 +121,7 @@ test('a reply too long for the Engine\'s notice is drawn whole, once, on the web
  await expect(reply.locator('.bubble')).toHaveText(longReply.replaceAll('\n',''));
  await expect(page.locator('[data-kind=undelivered], [data-kind=replyUnread]')).toHaveCount(0);
  await noWrapper(page);
- for(const text of ['INTERNAL NOTIFICATION','output truncated']) await expect(page.locator('main .turns')).not.toContainText(text);
- // The log the Agent read is a Step of its reply, by its name in the closed list (#4530), and is in no message's words.
- await expect(page.locator('main .turns .step__label').filter({hasText:'process_manage'})).toHaveCount(1);
- for(const words of await page.locator('main .turns .bubble, main .turns .note').allTextContents()) expect(words).not.toContain('process_manage');
- await workerPasses(['Agent replies']);
- expect(wakes(mona).length).toBe(before+1);
+ await expect(page.locator('main .turns')).not.toContainText('INTERNAL NOTIFICATION');
  // Read through the Outside assistant's read_team_chat, the same reply once, attributed, and no line calling it undelivered.
  const flow=await outsideAssistantTokens(browser,'omar@example.com','Claude');
  const client=await connectOutsideAssistant(flow.tokens.access_token);
@@ -149,7 +133,7 @@ test('a reply too long for the Engine\'s notice is drawn whole, once, on the web
   expect(messages.filter(message=>message.body===longReply)).toEqual([expect.objectContaining({kind:'fromAgent',author_name:'Reach',to:'Mona'})]);
   expect(messages.filter(message=>message.kind==='undelivered'||message.kind==='replyUnread')).toEqual([]);
   expect(messages.filter(message=>'steps' in message)).toEqual([]);
-  for(const raw of ['[IMPORTANT','process_manage','INTERNAL NOTIFICATION','bot_mode_dm']) expect(text).not.toContain(raw);
+  for(const raw of ['[IMPORTANT','INTERNAL NOTIFICATION','dm_delivery']) expect(text).not.toContain(raw);
  } finally { await client.close(); await flow.context.close(); }
  // Reach's own chat holds its reply once, under its own name.
  await page.goto(`/c/rs-learning/team/${reach}`);

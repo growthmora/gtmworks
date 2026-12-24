@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { isEngineReadBatch } from './fake-hermes.mjs';
 import { companyEngine, inReadScope, readStats } from '../lib/engine/handle.mjs';
-import { dropEngine, forgetKept, measuredRead } from '../lib/settings-part-kept.mjs';
+import { measuredRead } from '../lib/settings-part-kept.mjs';
 import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
@@ -169,59 +169,35 @@ test(`the Providers part of a Company of ${AGENTS} Agents asks for the model lis
  } finally { await fake.close(); }
 });
 
-// #2478, the production reading after the one call: the Apps part asked every profile's catalogue, about 57 KB each and
-// the Engine's own work in its one Python process (117 ms each, 2.4 s for 18 Agents), though a catalogue is the same list
-// for every profile but for which of its servers the profile has and has on, which the profile's saved settings say. It
-// asks the Company's own profile's catalogue once, and reads each Agent's apps as that Agent's own catalogue says them.
-test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and reads each Agent's apps as its own catalogue says them`,async()=>{
+// #2478, the production reading after the one call: the Apps part read a catalogue of the Engine's for every profile, 2.4 s
+// for 18 Agents. The Apps are gtmworks's own list (#4864), so it asks only each profile's saved settings, in one call.
+test(`the Apps part of a Company of ${AGENTS} Agents asks one call for each Agent's saved settings, and no catalogue`,async()=>{
  const fake=await engineServing(company);
  try {
   seed(fake);
-  const servers=[{klaviyo:{url:'https://mcp.klaviyo.example/mcp',enabled:'off'}},{canva:{url:'https://mcp.canva.example/mcp'}},{notion:{url:'https://mcp.notion.example/mcp',enabled:false}},
-   {figma:{}},{calendly:{url:'https://mcp.calendly.example/mcp',enabled:' Yes '}},{airtable:{url:'https://mcp.airtable.example/mcp',enabled:null}},{gamma:{url:'https://mcp.gamma.example/mcp',enabled:0}},
-   {attio:{url:'https://mcp.attio.example/mcp',enabled:'maybe'}}];
-  servers.forEach((held,at)=>{ fake.settings.profiles.get(people[at].profile).config.mcp_servers=held; });
+  /** @type {[string,any,string][]} */ const servers=[['klaviyo',{url:'https://mcp.klaviyo.example/mcp',enabled:'off'},'off'],['canva',{url:'https://mcp.canva.example/mcp'},'checking'],['notion',{url:'https://mcp.notion.example/mcp',enabled:false},'off'],
+   ['figma',{},'off'],['calendly',{url:'https://mcp.calendly.example/mcp',enabled:' Yes '},'checking'],['airtable',{url:'https://mcp.airtable.example/mcp',enabled:null},'checking'],['gamma',{url:'https://mcp.gamma.example/mcp',enabled:0},'off'],
+   ['attio',{url:'https://mcp.attio.example/mcp',enabled:'maybe'},'checking']];
+  servers.forEach(([key,held],at)=>{ fake.settings.profiles.get(people[at].profile).config.mcp_servers={[key]:held}; });
   const target=await companyEngine(company);
-  for(const row of people.slice(0,servers.length)) {
-   forgetKept();
-   const own=await target.on(row.profile).apps.read({test:false});
+  for(const [at,[key,,state]] of servers.entries()) {
+   const own=await target.on(people[at].profile).apps.read({test:false});
    assert.equal(own.state,'found');
-   assert.deepEqual(await target.on(row.profile).apps.read({test:false}),own,`${row.name}: the same from the catalogue kept`);
-   forgetKept();
-   assert.deepEqual(await target.on(row.profile).apps.read({test:false,catalogOf:main}),own,`${row.name}: the same apps and states as its own catalogue gives`);
+   assert.deepEqual(own.apps.filter(app=>app.installed).map(app=>[app.key,app.state]),[[key,state]],`${key}: on as Hermes reads its settings`);
   }
-  // A settings body that is no JSON is a failed read, never every App off; the profile's own catalogue read kept the
-  // Engine's states so before.
+  // A settings body that is no JSON is a failed read, never every App off.
   const garbled=people[0].profile;
   fake.settings.configGarbleAt.set(garbled,1);
-  assert.equal((await target.on(garbled).apps.read({test:false,catalogOf:main})).state,'failed','unreadable settings: a failed read');
-  // An `enabled` naming a variable (`${SWITCH}`) is expanded by the Engine before its catalogue reads it, from values
-  // this read never sees: that profile's catalogue is read as its own.
-  const referring=people[servers.length].profile;
-  fake.settings.profiles.get(referring).config.mcp_servers={klaviyo:{url:'https://mcp.klaviyo.example/mcp',enabled:'${SWITCH}'}};
-  fake.settings.managed.length=0;
-  const asOwn=await target.on(referring).apps.read({test:false,catalogOf:main});
-  assert.ok(fake.settings.managed.some(one=>one.path===`/api/mcp/catalog?profile=${referring}`),'its own catalogue is read');
-  assert.deepEqual(asOwn,await target.on(referring).apps.read({test:false}),'and its apps are as that catalogue says them');
-  delete fake.settings.profiles.get(referring).config.mcp_servers;
+  assert.equal((await target.on(garbled).apps.read({test:false})).state,'failed','unreadable settings: a failed read');
+  for(const row of people) fake.settings.profiles.get(row.profile).config.mcp_servers={};
   const db=database();
-  forgetKept(); fake.settings.managed.length=0; fake.settings.batches.length=0;
-  const listed=await inReadScope(()=>parts.apps(db));
+  const asked=()=>[...fake.settings.batches.flat(),...fake.settings.managed.map(one=>String(one.path))];
+  const list=async()=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; return inReadScope(()=>parts.apps(db)); };
+  const listed=await list();
   assert.equal(fake.settings.batches.length,1);
-  assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/mcp/catalog')),[`/api/mcp/catalog?profile=${main}`],'one catalogue, the Company\'s own profile\'s');
-  // Asked again it names none: the catalogue is the Engine image's own list, kept in the web process (#4354). The settings
-  // that say what each profile has on are read each time.
-  const catalogues=()=>[...fake.settings.batches.flat(),...fake.settings.managed.map(one=>String(one.path))].filter(path=>path.startsWith('/api/mcp/catalog'));
-  const again=async()=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; return inReadScope(()=>parts.apps(db)); };
-  assert.deepEqual(await again(),listed,'the same list');
-  assert.deepEqual(catalogues(),[],'no catalogue is read again');
-  fake.settings.profiles.get(people[0].profile).config.mcp_servers={klaviyo:{url:'https://mcp.klaviyo.example/mcp'}};
-  assert.notDeepEqual(await again(),listed,'an App turned on is seen, from the profile\'s own settings');
-  assert.deepEqual(catalogues(),[]);
-  // A write to the Engine drops it, as every kept read.
-  dropEngine(target.address);
-  await again();
-  assert.equal(catalogues().length,1,'read once more after a write');
+  assert.deepEqual(asked().filter(path=>path.startsWith('/api/mcp/')),[],'no catalogue is read');
+  fake.settings.profiles.get(people[0].profile).config.mcp_servers={klaviyo:{url:'https://mcp.klaviyo.com/mcp'}};
+  assert.notDeepEqual(await list(),listed,'an App turned on is seen, from the profile\'s own settings');
  } finally { await fake.close(); }
 });
 

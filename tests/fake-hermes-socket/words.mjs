@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 // Engine's own words, numbers and commands catalogue, as docs/engine-probes/conversation-socket.md recorded them.
 
 // The requests a client that answers them is told the Engine may send (the probe's line 1.3).
-export const serverRequests=['approval','clarify','display.install.sudo','preview.act','preview.read','secret','setup_beat','sudo',
- 'terminal.read','theme.apply','theme.pick','tour','vault.code','vault.save_login','vault.unlock_prompt','window.read'];
+export const serverRequests=['approval','clarify','device.authorize','device.cancel','device.exec','device.release','display.install.sudo','plugin.request',
+ 'preview.act','preview.read','secret','setup_beat','sudo','terminal.read','theme.apply','theme.pick','tour','vault.code','vault.save_login','vault.unlock_prompt','window.read'];
 // The plugin gate's refusals of an action, worded as tools/approval.py's _ACTION_GATE words them (lines 4.4 and 4.7).
 const stopAction=' The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attempt the same outcome via a different path.';
 export const approvalDenied=`BLOCKED: Action denied by user.${stopAction}`;

@@ -240,7 +240,7 @@ def gate(answer, port=server.server_port):
     ran = subprocess.run([sys.executable, str(stub)], capture_output=True, text=True, env={'PATH': os.environ['PATH'], 'http_proxy': 'http://127.0.0.1:9'})
     return [ran.returncode, ran.stdout.strip(), ran.stderr.strip()]
 out['gate'] = [gate({'say': looks.ASLEEP}), gate({'say': 'New: أمر'}), gate({'failed': True, 'say': 'Odoo is down.'}), gate({}), gate(None, port=9)]
-address.unlink(); out['gate'].append([subprocess.run([sys.executable, str(stub)], capture_output=True, text=True).returncode, '', 'The check for something new could not be made'])
+address.unlink(); out['gate'].append([subprocess.run([sys.executable, str(stub)], capture_output=True, text=True).returncode, 'The check for something new could not be made', ''])
 out['gate_asked'] = [said['asked'][0], said['asked'][1]['profile'] == home.name, said['asked'][1]['job'], said['asked'][1]['key'] == key()]
 
 # Off: the script, the file and what was kept go. A Routine deleted leaves nothing once another is turned on.
@@ -343,11 +343,11 @@ test('the looks of a Routine that runs only when something is new',async t=>{
   assert.deepEqual(out.no_app,[{state:'no_app'},{state:'no_app'}]); assert.deepEqual(out.unread,{state:'unread',said:'no'}); assert.equal(out.unread_script,null);
  });
  await t.test('a look is made for the profile\'s own key alone',()=>assert.deepEqual(out.keys,['PermissionError','PermissionError','PermissionError','ValueError','ValueError']));
- await t.test('the script hands Hermes\'s gate the answer, and fails when there is none',()=>{
+ await t.test('the script hands Hermes\'s gate the answer, and says so in the same way when there is none',()=>{
   const [none,some,failed,empty,nobody,nowhere]=out.gate;
   assert.deepEqual(none,[0,asleep,'']); assert.deepEqual(some,[0,'New: أمر','']);
-  assert.equal(failed[0],1); assert.match(failed[2],/^Odoo is down\. This is not the same as nothing new/);
-  for(const one of [empty,nobody,nowhere]) { assert.equal(one[0],1); assert.equal(one[1],''); assert.match(one[2],/^The check for something new could not be made/); }
+  assert.equal(failed[0],0,'Hermes keeps to itself what a script that fails wrote'); assert.match(failed[1],/^Odoo is down\. This is not the same as nothing new.*Report this to the person\./);
+  for(const one of [empty,nobody,nowhere]) { assert.equal(one[0],0); assert.equal(one[2],''); assert.match(one[1],/^The check for something new could not be made/); }
   assert.deepEqual(out.gate_asked,['/gtmworks/routine-look',true,'abc123abc123',true]);
  });
  await t.test('turned off, nothing of it is left; a deleted Routine\'s is swept',()=>{

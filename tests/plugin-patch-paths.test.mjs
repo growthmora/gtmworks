@@ -21,14 +21,14 @@ def stub(name, **values):
     return module
 profile = 'ag-' + 'a' * 32
 stub('hermes_cli', profiles=stub('hermes_cli.profiles')); stub('hermes_cli.config', read_user_config_raw=lambda path: {}, load_config_readonly=lambda: {})
-stub('hermes_constants', get_hermes_home=lambda: pathlib.Path('/nowhere') / profile); stub('utils')
+stub('hermes_constants', get_hermes_home=lambda: pathlib.Path('/nowhere') / profile)
 places = {'chat': 'ssh', 'here': 'local'}
-stub('tools', file_tools=stub('tools.file_tools',
+stub('tools'); stub('tools.builtin'); stub('tools.builtin.files', tool=stub('tools.builtin.files.tool',
         _V4A_SINGLE_HEADER_RE=re.compile(r'^(\*\*\*\s*(Update|Add|Delete)\s+File:\s*)(.+)$', re.MULTILINE),
-        _V4A_MOVE_HEADER_RE=re.compile(r'^(\*\*\*\s*Move\s+File:\s*)(.+?)\s*->\s*(.+)$', re.MULTILINE)),
-     file_tools_paths=stub('tools.file_tools_paths', _terminal_env_type_for_task=places.get,
+        _V4A_MOVE_HEADER_RE=re.compile(r'^(\*\*\*\s*Move\s+File:\s*)(.+?)\s*->\s*(.+)$', re.MULTILINE)))
+stub('terminal_backends', workspace_paths=stub('terminal_backends.workspace_paths', _terminal_env_type_for_task=places.get,
         _resolve_path_for_task=lambda path, chat: pathlib.PurePosixPath(posixpath.join('/work/agent', path))))
-stub('tools.path_security', has_traversal_component=lambda path: '..' in path.split('/'))
+stub('utils'); stub('utils.path_safety', has_traversal_component=lambda path: '..' in path.split('/'))
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec); sys.modules['gtmworks'] = module; spec.loader.exec_module(module)
 print(json.dumps([module._pre_tool_call(tool_name=tool, args=args, session_id='s', task_id=chat) for tool, args, chat in json.load(sys.stdin)]))

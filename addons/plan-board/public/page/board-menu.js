@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, notice, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
@@ -59,8 +60,8 @@ Object.assign(held, { menuOpen: false, menuPanel: 'menu', menuSaid: '' });
 // The Labels panel (#1646): what its search holds, and the label being made or edited ({id, name, colour}, id null
 // for a new one), or null while the board's labels are listed.
 export let labelSearch = '', labelEditing = null;
-Object.assign(held, { activityTab: 'all', activity: null, activityMore: false, activityTurn: 0 });
-let archive = null, archiveTab = 'cards', archiveQuery = '', archiveTurn = 0, archiveSearch = 0, confirmDelete = null;
+Object.assign(held, { activityTab: 'all', activity: null, activityMore: false });
+let archive = null, archiveTab = 'cards', archiveQuery = '', archiveSearch = 0, confirmDelete = null;
 const chosen = { cards: new Set(), lists: new Set() };
 // A board whose Company editing is on is joined unasked by a Member of the Company who reads it.
 const joinButton = el('button', { type: 'button', class: 'join-button primary', id: 'join-button', text: t('joinBoard'), onclick: async () => {
@@ -371,8 +372,9 @@ const archivedPath = (asked, after) => {
   const query = new URLSearchParams({ ...(asked.trim() ? { q: asked } : {}), ...(after ? { after } : {}) }).toString();
   return `boards/${boardId}/archived${query ? `?${query}` : ''}`;
 };
+const archiveReads = readOrder();
 export async function readArchived(more = false) {
-  const turn = ++archiveTurn, asked = archiveQuery, wanted = (archive?.cards.length ?? 0) + (more ? 1 : 0);
+  const mine = archiveReads.anew(), asked = archiveQuery, wanted = (archive?.cards.length ?? 0) + (more ? 1 : 0);
   try {
     const read = await api('GET', archivedPath(asked));
     while (read.next && read.cards.length < wanted) {
@@ -380,13 +382,13 @@ export async function readArchived(more = false) {
       read.cards.push(...older.cards); read.next = older.next;
     }
     // An answer to a search the person has changed meanwhile is not taken for the one they search now (#1690).
-    if (turn !== archiveTurn || asked !== archiveQuery) return;
+    if (asked !== archiveQuery || !archiveReads.draw(mine)) return;
     archive = read;
     // What was chosen and is no longer there is no longer chosen.
     const there = new Set(read.cards.map(one => one.id));
     for (const id of chosen.cards) if (!there.has(id)) chosen.cards.delete(id);
     for (const id of chosen.lists) if (!held.board?.archivedLists.some(one => one.id === id)) chosen.lists.delete(id);
-  } catch { if (turn === archiveTurn && asked === archiveQuery) held.menuSaid = t('loadFailed'); }
+  } catch { if (!archiveReads.older(mine) && asked === archiveQuery) held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'archived') drawBoardMenu();
 }
 /** The most items one act takes (store/board-menu.mjs archivedPage): more are sent a part at a time. */

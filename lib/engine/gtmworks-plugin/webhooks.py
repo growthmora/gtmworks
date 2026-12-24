@@ -133,6 +133,10 @@ def _completed(profile: str, held: dict) -> dict:
             continue
         key = name if name.startswith(f"{profile}-") else f"{profile}-{name}"
         done = {**route, "profile": profile, MARK: "gtmworks"}
+        # Since v1.1.0 Hermes holds a new route to its own signature and Standard Webhooks', and GitHub's is then refused
+        # (webhook.py `_SIGNATURE_SCHEMES`). With none named, every sender the page tells of is taken, as on older routes.
+        if done.get("signature") == "generic":
+            del done["signature"]
         # A route that only delivers sends its prompt to people as it is; no Agent reads it.
         if route.get("deliver_only") is not True:
             done["prompt"] = _prompt(route.get("prompt"), bool(route.get("cron_job")))

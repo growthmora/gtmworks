@@ -1192,7 +1192,7 @@ try {
  const card=await make({title:tag.card,body:`Write a short brief for the launch. ${marker}`,assignee:worker});
  cards.a=card.id;
  assert.equal(card.status,'ready');
- assert.equal(card.created_by,'dashboard');
+ assert.equal(card.created_by,'hermes');
  assert.deepEqual((await read(card.id)).runs,[],'no Run before the tick');
  // A person's file on Card A (#843), added through the Engine's own route as gtmworks adds one: the Engine keeps it in
  // its Kanban attachments folder and names it in the worker's prompt by that path, which the sandbox holds read-only.

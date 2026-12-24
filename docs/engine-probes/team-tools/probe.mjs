@@ -60,7 +60,7 @@ const RECORDED={
  'P7 an Agent given the Apps before its first Run':'on the gateway\'s housekeeping, no restart',
  'P8 an Agent made and given the Apps in one call':'on the gateway\'s housekeeping, no restart',
  'A1 a plugin tool raises the Engine\'s approval in a Run':'yes',
- 'A2 gtmworks\'s readRun sees it':'no',
+ 'A2 gtmworks\'s readRun sees it':'yes',
  'A3 gtmworks\'s permitRun answers it':'no',
  'A4 once: the person\'s answer reaches the tool':'yes, it ran',
  'A5 deny':'it did not run',
@@ -353,7 +353,7 @@ async function approval() {
  const once=await asking({choice:'once'});
  answer('A1 a plugin tool raises the Engine\'s approval in a Run',once.asked?.status==='waiting_for_approval'?'yes':'no',
   `the Run reads ${once.asked?.status}; pending_controls: ${JSON.stringify({kind:once.asked?.control.kind,command:once.asked?.control.command,description:once.asked?.control.description,choices:once.asked?.control.choices})}`);
- answer('A2 gtmworks\'s readRun sees it',once.gtmworks?'yes':'no',`readRun's permission: ${JSON.stringify(once.gtmworks)}; it reads the record's \`approval\`, which this record does not have`);
+ answer('A2 gtmworks\'s readRun sees it',once.gtmworks?'yes':'no',`readRun's permission: ${JSON.stringify(once.gtmworks)}`);
  answer('A3 gtmworks\'s permitRun answers it',once.gtmAnswer==='answered'?'yes':'no',`permitRun: ${once.gtmAnswer}; the Engine to {choice, request_id}: ${once.oldShape}`);
  answer('A4 once: the person\'s answer reaches the tool',once.answer?.ran===true?'yes, it ran':'no',`{request_id, execution_generation, choice}: ${once.raw}; the tool's answer ${JSON.stringify(once.answer)}`);
  const deny=await asking({choice:'deny'});
@@ -436,7 +436,8 @@ for(const name of asked) if(!parts[name]) { console.error(`no part ${name}: ${Ob
 await main(async()=>{
  say(`engine ${engine.image}`);
  say(`date ${new Date().toISOString().slice(0,10)}`);
- for(const name of asked.length?asked:Object.keys(parts)) await parts[name]();
+ // `connections` measures the tool as Hermes has it, which gtmworks's plugin answers itself since #4561 (app-box.md): by name only.
+ for(const name of asked.length?asked:Object.keys(parts).filter(name=>name!=='connections')) await parts[name]();
  if(changed.length) fail('every answer is the recorded one',`otherwise at ${changed.join(', ')}`);
  say('probe complete');
 });

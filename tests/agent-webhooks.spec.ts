@@ -70,14 +70,19 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
 
 
  // The event comes from outside, through the front door, with no session.
+ const at = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ type: 'form.submitted', name: 'Mona' });
  const post = (id: string) => {
-  const body = JSON.stringify({ type: 'form.submitted', name: 'Mona' }), at = String(Math.floor(Date.now() / 1000));
   return fetch(new URL(new URL(address).pathname, page.url()), { method: 'POST', body, headers: { 'x-webhook-timestamp': at, 'x-request-id': id,
    'x-webhook-signature-v2': createHmac('sha256', secret).update(`${at}.${body}`).digest('hex') } }).then(answer => answer.status);
  };
  expect(await post('lead-1')).toBe(202);
  expect(await post('lead-1'), 'the same event again').toBe(200);
- expect(fake.settings.events.map(event => [event.id, JSON.parse(event.body).name])).toEqual([['lead-1', 'Mona']]);
+ // What is signed, the time and the body, makes an event the same one; the id beside it does not (ADR 0078, #4864).
+ expect(await post('lead-other'), 'the same event under another id').toBe(200);
+ expect(fake.settings.events.map(event => event.body)).toEqual([body]);
+ // GitHub signs by itself, as the page says: its own signature is taken too.
+ expect(await fetch(new URL(new URL(address).pathname, page.url()), { method: 'POST', body: '{"zen":"Keep it"}', headers: { 'x-github-event': 'form.submitted', 'x-github-delivery': 'gh-1',
+  'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update('{"zen":"Keep it"}').digest('hex')}` } }).then(answer => answer.status), 'signed by GitHub').toBe(202);
 
  await row.getByRole('button', { name: 'Turn off' }).click();
  await expect(rowOf(page, 'new-lead').locator('.badge')).toHaveText('Off');
@@ -111,11 +116,11 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  expect(fake.settings.webhooks.size).toBe(0);
  await panel.getByRole('button', { name: 'Cancel' }).click();
 
- // The log says the event started a Run and through which webhook, once, and nothing of what it said.
+ // The log says each event started a Run and through which webhook, once, and nothing of what it said.
  await page.goto('/c/rs-learning/log');
  const line = page.getByText(/started a run of .*Lead.* for an outside event, through the webhook/);
- await expect(line).toHaveCount(1);
- await expect(page.getByText('new-lead')).toBeVisible();
+ await expect(line).toHaveCount(2);
+ await expect(page.getByText('new-lead')).toHaveCount(2);
  await expect(page.getByText('Mona')).toHaveCount(0);
 });
 

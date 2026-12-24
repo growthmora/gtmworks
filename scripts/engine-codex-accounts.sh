@@ -2,7 +2,7 @@
 # One patch to the pinned Engine (#618): a ChatGPT sign-in from Settings adds its account beside the ones the Company
 # already holds, and never overwrites one.
 #
-# The pinned Hermes v0.23.0 saves every dashboard ChatGPT sign-in (POST /api/providers/oauth/openai-codex/start, the
+# The pinned Hermes v1.1.0 saves every dashboard ChatGPT sign-in (POST /api/providers/oauth/openai-codex/start, the
 # device-code worker in hermes_cli/web_routers/oauth.py, _codex_full_login_worker) through the one singleton
 # `_save_codex_tokens`, so a second account replaces the first. Its own command line already keeps each account apart:
 # `hermes auth add openai-codex` adds an independent `manual:device_code` pool entry per account
@@ -18,7 +18,7 @@
 # _remove_codex_device_code, which otherwise clears the singleton for any `*:device_code` row).
 #
 # The image stays the pinned official one; the container's own copy is patched before s6 starts any service, the same
-# way scripts/engine-ssh-sync-files.sh runs. Each replacement is exact text and a text the pinned release does not hold
+# way scripts/engine-listener-address.sh runs. Each replacement is exact text and a text the pinned release does not hold
 # fails this hook, which fails the container's start and the install, so a pin bump cannot silently drop it. Removed when
 # the pin moves to an upstream release whose dashboard sign-in adds an account.
 set -eu
@@ -45,7 +45,7 @@ helper = '''def _gtmworks_save_codex_login(tokens: dict[str, str]) -> None:
         # pool was suppressed, and would otherwise never be listed again.
         from hermes_cli.auth import unsuppress_credential_source
         unsuppress_credential_source("openai-codex", "device_code")
-        _save_codex_tokens(tokens)
+        _save_codex_tokens(tokens, set_active=False)
         return
     if same:
         held = same[0]
@@ -66,7 +66,7 @@ helper = '''def _gtmworks_save_codex_login(tokens: dict[str, str]) -> None:
 def _codex_full_login_worker(session_id: str) -> None:'''
 removal = '''def _remove_codex_device_code(provider: str, removed) -> RemovalResult:
     """gtmworks patch (#618, scripts/engine-codex-accounts.sh): an independent account leaves alone."""
-    from agent.credential_pool import _codex_entry_tracks_singleton
+    from agent.credential_pool.entries import _codex_entry_tracks_singleton
     from hermes_cli.auth import _load_auth_store
     singleton = ((_load_auth_store().get("providers") or {}).get(provider) or {}).get("tokens") or {}
     if removed.source != "device_code" and not _codex_entry_tracks_singleton(removed, singleton):
@@ -79,7 +79,7 @@ patches = [
     # Removing one ChatGPT account from the pool (DELETE /api/credentials/pool, ops.py 438-488) runs this step, which in
     # the pinned release clears the singleton and suppresses its source for every `*:device_code` row, so removing a
     # second account would take the first's sign-in with it. A `manual:device_code` row that does not track the singleton
-    # is an independent account (credential_pool.py _codex_entry_tracks_singleton): it has nothing outside the pool to
+    # is an independent account (agent/credential_pool/entries.py _codex_entry_tracks_singleton): it has nothing outside the pool to
     # clean and is not re-seeded, so it leaves alone; the singleton's own row, or its legacy alias, still clears it.
     (root / "agent/credential_sources.py",
      'def _remove_codex_device_code(provider: str, removed) -> RemovalResult:',
@@ -90,8 +90,8 @@ patches = [
      helper),
     # The worker's save, still inside the profile scope and the session lock it ran under.
     (root / "hermes_cli/web_routers/oauth.py",
-     '            _save_codex_tokens(tokens)\n            sess["status"] = "approved"',
-     '            _gtmworks_save_codex_login(tokens)\n            sess["status"] = "approved"'),
+     '            _save_codex_tokens(tokens, set_active=False)\n            mark_provider_active_if_unset("openai-codex")\n',
+     '            _gtmworks_save_codex_login(tokens)\n            mark_provider_active_if_unset("openai-codex")\n'),
 ]
 for path, old, new in patches:
     text = path.read_text(encoding="utf-8")

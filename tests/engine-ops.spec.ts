@@ -88,7 +88,7 @@ test('the install owner reads the Engine\'s logs, runs its checks, reads its sys
   await expect(action).toBeEnabled();
  }
  // System: its host stats in words.
- for (const text of ['Engine version', 'v0.23.0', 'Linux 6.8.0', 'x86_64 · engine.local', '13% · 4 cores', '2 GB / 8 GB · 25%', '20 GB / 100 GB · 20%', '1 d 2 h']) {
+ for (const text of ['Engine version', '1.1.0', 'Linux 6.8.0', 'x86_64 · engine.local', '13% · 4 cores', '2 GB / 8 GB · 25%', '20 GB / 100 GB · 20%', '1 d 2 h']) {
   await expect(view.getByText(text, { exact: true })).toBeVisible();
  }
  // Hooks are shown read-only, each with whether it is approved.
@@ -134,7 +134,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
   const page = await context.newPage();
   await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=hermes');
   await expect(main(page).getByRole('heading', { name: 'Engine logs and system (advanced)' })).toBeVisible();
-  await expect(main(page).getByText('v0.23.0')).toBeVisible();
+  await expect(main(page).getByText('1.1.0')).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.screenshot({ path: `design/compare/3707/settings-engine-ops-admin-${width}.png` });
   await context.close();

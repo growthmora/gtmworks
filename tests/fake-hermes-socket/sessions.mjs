@@ -392,7 +392,7 @@ export function sessionCalls(ctx) {
   }],
   [['session.usage'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
-   return ok(usageOf(chat)),true;
+   return ok({...usageOf(chat),nous_route:null}),true;
   }],
   [['session.history'],async({ws,ok,fail,chatOf})=>{
    const holding=state.beforeHistory; state.beforeHistory=null;

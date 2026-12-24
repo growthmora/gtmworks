@@ -102,6 +102,12 @@ line("21", "without the wrap the store is whole", json.loads(native({"session_id
 refused = json.loads(run_tool_execution_middleware("session_search", {}, lambda _args: json.dumps({"error": "blocked"}), session_id="nour-now"))
 line("22", "a call another check refused stays refused", refused, {"error": "blocked"})
 line("23", "a script's call reaches no such tool", json.loads(model_tools.handle_function_call("session_search", {}, session_id="nour-now", task_id="t")), {"error": "session_search must be handled by the agent loop"})
+# Since v1 a Team chat gtmworks makes is one of Hermes's own app, and a chat of that app is not one by that alone.
+session("team-new", "desktop", "Bot Chat #2", "new-team-codeword")
+session("app", "desktop", "Server app", "app-codeword")
+line("26", "read a Team chat made since v1, and the server's own app chat", [call("nour-now", session_id=one).get("success") for one in ("team-new", "app")], [True, False])
+line("27", "search inside another's, and inside their own", [call("nour-now", session_id="omar-one", query="heron").get("success"), names(call("nour-now", session_id="nour-old", query="heron"))[:1]], [False, ["nour-old"]])
+line("28", "scroll by the id of another's message, from their own", call("nour-now", session_id="nour-old", around_message_id=5).get("session_id"), "nour-old")
 down["now"] = True
 line("24", "gtmworks does not answer", [call("nour-now").get("success"), call("nour-now", session_id="nour-old").get("success")], [False, False])
 line("25", "another tool goes on as it was", "error" not in json.loads(model_tools.handle_function_call("skills_list", {}, session_id="nour-now", task_id="t")), True)

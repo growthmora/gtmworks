@@ -1,14 +1,14 @@
 """An Agent that finds the Company's one Screen taken is told so, and what to do until it is free.
 
 A Company's Agents share one work sandbox, which has one display: one Agent's Screen is awake at a time (decision 0068).
-Hermes knows of no such thing (tools/bot_desktop/sandbox_host.py, "one profile per sandbox"). It tried to start a second X
+Hermes knows of no such thing (bots/desktop/sandbox_host.py, "one profile per sandbox"). It tried to start a second X
 server, twice, for three quarters of a minute, and answered the Agent with the server's own error: "Server is already active for
 display 20. If this server is no longer running, remove /tmp/.X20-lock and start again". An Agent cannot tell from that that
 a colleague is at work, and one that did as it was told would have ended that work.
 
 So the sandbox is asked first, when the Agent's own Screen is not up. Nothing is refused that would have worked.
 
-Hermes puts a Screen to sleep once nobody has used it for a while (tools/bot_desktop/runtime.py `stop_if_idle`), and looks only
+Hermes puts a Screen to sleep once nobody has used it for a while (bots/desktop/runtime.py `stop_if_idle`), and looks only
 at the Screens of the profiles its dashboard was asked about since it started (tui_gateway/methods_display_watch.py). One left
 up over a restart of the Engine stayed up, and every other Agent without one. So an Agent that needs it applies that same
 rule to it first.
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 TOOL = "computer_use"
-# The Screen of each Agent has a folder here (tools/bot_desktop/sandbox_host.py `_remote_dir`): one is up while its launcher
+# The Screen of each Agent has a folder here (bots/desktop/sandbox_host.py `_remote_dir`): one is up while its launcher
 # runs and its server answers on the socket.
 ASK = ('for s in /tmp/hermes-bot-desktop/*/; do [ -S "$s/rfb.sock" ] && kill -0 "$(cat "$s/launcher.pid")" 2>/dev/null '
        '&& basename "$s"; done')
@@ -31,7 +31,7 @@ MEANWHILE = ("Do not stop its programs or remove its lock: that would end the ot
 def _sandbox():
     """The sandbox's terminal, or None when a start would not meet another Agent's Screen: this one's own is up, or its Screen is
     not in the sandbox."""
-    from tools.bot_desktop import placement, runtime
+    from bots.desktop import placement, runtime
 
     if placement.resolve().where != placement.TERMINAL or runtime.published_env().get("DISPLAY"):
         return None
@@ -53,7 +53,7 @@ def taken(tool: str, profile: str, home: Path) -> str | None:
     other = next((name for name in env.execute(ASK, timeout=15)["output"].split() if name != profile), None)
     if other is None:
         return None
-    from tools.bot_desktop import lease, runtime, sandbox_host
+    from bots.desktop import lease, runtime, sandbox_host
 
     at = home.parent / other
     used, sleeps, person = _minutes(at), int(runtime.idle_stop_seconds() // 60), lease.human_holds(str(at))

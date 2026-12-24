@@ -107,8 +107,8 @@ def reread(args, result, task_id: str) -> str | None:
     answer = json.loads(result) if isinstance(result, str) else result
     if not isinstance(answer, dict) or answer.get("extracted_document") is not True:
         return None
-    from tools.file_tools_paths import _resolve_path_for_task
-    from tools.terminal_tool_lifecycle import get_active_env
+    from terminal_backends.workspace_paths import _resolve_path_for_task
+    from terminal_backends.lifecycle import get_active_env
     env = get_active_env(task_id or "default")
     if env is None:
         return None

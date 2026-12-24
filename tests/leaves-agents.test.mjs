@@ -18,7 +18,7 @@ const fn = name => {
 };
 const real = ['engine_project', 'engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'engine_names', 'image_id_of', 'sandbox_reachable',
   'engine_line', 'engine_template_of', 'engine_template_before', 'template_name', 'agents_folder_of', 'engine_release_lines', 'set_engine_release', 'engine_files_revision', 'work_sandbox_ref',
-  'template_lines', 'engine_unchanged', 'agents_unchanged', 'agents_can_follow', 'plugin_revision_in', 'next_release_lines', 'board_staged', 'leaves_agents', 'agents_still_left'].map(fn).join('')
+  'template_lines', 'template_image', 'engine_unchanged', 'agents_unchanged', 'agents_can_follow', 'plugin_revision_in', 'next_release_lines', 'board_staged', 'leaves_agents', 'agents_still_left'].map(fn).join('')
   + ['agents_releases', 'engine_release_names'].map(name => `${new RegExp(`^${name}=.*$`, 'm').exec(install)[0]}\n`).join('');
 
 // What Compose would hash is a line per service; the Engine's follows the plugin revision in the file it is given and the

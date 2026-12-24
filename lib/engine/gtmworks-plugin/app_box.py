@@ -109,10 +109,10 @@ def _surface() -> str:
 def _write(home: Path, change) -> None:
     """The profile's Apps changed under the Engine's own lock for them, as its own route changes them."""
     from hermes_cli.config import read_user_config_raw
-    from hermes_cli.web_routers._common import _CONFIG_MUTATION_LOCK
+    from hermes_cli.config_backend import CONFIG_MUTATION_LOCK
     from utils import atomic_yaml_write
     path = home / "config.yaml"
-    with _CONFIG_MUTATION_LOCK:
+    with CONFIG_MUTATION_LOCK:
         config = read_user_config_raw(path)
         servers = config.get("mcp_servers")
         servers = dict(servers) if isinstance(servers, dict) else {}
@@ -202,7 +202,7 @@ def _touched(home: Path, name: str) -> tuple:
 def _answers(name: str, home: Path) -> bool:
     """Whether the App's server answers with what the profile has saved, opening no browser sign-in."""
     from hermes_cli.mcp_config import _probe_single_server
-    from tools.mcp_oauth import suppress_interactive_oauth
+    from tools.mcp.auth.flows import suppress_interactive_oauth
     from . import apps
     entry = apps._servers(apps._read_config(home)).get(name)
     try:
@@ -212,6 +212,18 @@ def _answers(name: str, home: Path) -> bool:
     except Exception as exc:  # noqa: BLE001 - an App that does not answer still waits for its press
         logger.info("gtmworks: %s is saved and does not answer yet (%s)", name, type(exc).__name__)
         return False
+
+
+def _read_secrets(home: Path) -> None:
+    """The key just saved, known to the turn that waits. A turn holds the profile's secrets as they were when it began, and
+    Hermes v1.1.0 turns the App on with those: an App whose key it cannot fill in is to it another connection, whose tools it
+    takes away, and the Agent has none of them until its next message (tools/mcp/handlers.py
+    ``_register_connected_into_current_scope``; #4864)."""
+    try:
+        from agent.secret_scope import refresh_installed_secret_scope
+        refresh_installed_secret_scope(home)
+    except Exception:  # noqa: BLE001 - the App is connected all the same, and its tools are there on the next message
+        logger.warning("gtmworks: the turn that waits did not read the key just saved", exc_info=True)
 
 
 # A call whose tool has answered: its watch ends, however soon the card was closed. By session and call.
@@ -259,6 +271,7 @@ def _watch(home: Path, session_key: str, call_id: str, names: list[str], placed:
                 continue
             tried[name] = saved
             if _answers(name, home) and not operation.settled:
+                _read_secrets(home)
                 respond(operation, json.dumps({"targets": [{"name": name, "status": "approved"}]}))
         over.wait(EVERY)
 

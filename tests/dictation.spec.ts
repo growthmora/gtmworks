@@ -97,7 +97,7 @@ test.describe('on a phone', () => {
 test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route answers the profile\'s longest recording', async ({ page }) => {
  const profile = `co-${company.replaceAll('-', '')}`;
  if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
- fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
+ fake.settings.profiles.get(profile)!.config = { stt: { provider: 'groq' }, voice: { max_recording_seconds: 45 } };
  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
  const box = page.getByRole('textbox', { name: 'Message' });
  await box.fill('Plan:');
@@ -124,7 +124,7 @@ test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route a
 test('a Member\'s own longest recording governs their dictation alone, and never reaches the Agent\'s profile', async ({ page, browser }) => {
  const profile = `co-${company.replaceAll('-', '')}`;
  if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
- fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
+ fake.settings.profiles.get(profile)!.config = { stt: { provider: 'groq' }, voice: { max_recording_seconds: 45 } };
  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=your-voice');
  await page.getByRole('combobox', { name: 'Longest recording' }).selectOption('30');
  await expect(page.getByText('Saved: recordings stop at 30 seconds')).toBeVisible();

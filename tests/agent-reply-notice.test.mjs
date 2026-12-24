@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { agentTurn, replyWaiting } from '../lib/engine/bot-chat.mjs';
+import { agentTurn } from '../lib/engine/bot-chat.mjs';
 
 // #3548: a specialist's settled reply must not read as undelivered when the pinned Engine clips the notice. The fixture is the
 // live handoff of 2026-12-16, redacted (tests/fixtures/agent-reply-notice.json): the runner's one JSON line is past the
@@ -33,22 +33,17 @@ test('a clipped notice reads as the specialist\'s exact reply, once, read back f
  assert.equal(turnOf(messages,logAt),null);
 });
 
-test('the wake waits on the clipped notice once, whatever its shape, and on nothing after it',()=>{
- const shapes={
-  clipped:fixture.messages[noticeAt].content,
-  footer:`${head}${fixture.resultLine}]\n\n${fixture.footer}`,
-  lf:`${head}${fixture.resultLine}\n]\n\n${fixture.footer}`,
-  crlf:`${head}${fixture.resultLine}\r\n]\n\n${fixture.footer}`,
-  bare:`${head}${fixture.resultLine}\n]`,
-  failed:`[IMPORTANT: Background process ${fixture.process} exited (exit code 1).\nCommand: ${fixture.command}\nOutput:\n{"error": "The teammate could not be reached.", "reason": "runtime_unavailable"}\n]\n\n${fixture.footer}`,
- };
- for(const [shape,content] of Object.entries(shapes)) {
-  const messages=withNotice(content);
-  const key=replyWaiting(messages.slice(0,noticeAt+1));
-  assert.ok(key,`${shape}: waited on before the wake`);
-  assert.equal(replyWaiting(messages.slice(0,noticeAt+1)),key,`${shape}: the same key, so the wake is one Run`);
-  assert.equal(replyWaiting(messages),null,`${shape}: nothing waits once the wake ran`);
- }
+// #4864: Hermes v1.1.0's own runner has another file name, and its notice carries a reply past the 2,000 characters whole. Both
+// lines are as the pinned Engine wrote them (docs/engine-probes/bot-mode.md, question 6); the reply is this file's fixture.
+test('a reply the runner of Hermes v1.1.0 brought back reads whole, and one that Engine clipped is still found in the log',()=>{
+ const command=fixture.command.replace('/opt/hermes/tools/bot_mode_dm.py','/opt/hermes/bots/dm_delivery.py');
+ assert.notEqual(command,fixture.command);
+ const notice=(/** @type {string} */ output)=>`[IMPORTANT: Background process ${fixture.process} completed normally (exit code 0).\nCommand: ${command}\nOutput:\n${output}\n]\n\n${fixture.footer}`;
+ assert.ok(fixture.resultLine.length>2000);
+ assert.deepEqual(turnOf(withNotice(notice(fixture.resultLine)).slice(0,noticeAt+1)),answered(fixture.reply));
+ const messages=withNotice(notice('[… output truncated — showing last 0 chars]'));
+ messages[logAt].content=messages[logAt].content.replace('/opt/hermes/tools/bot_mode_dm.py','/opt/hermes/bots/dm_delivery.py');
+ assert.deepEqual(turnOf(messages),answered(fixture.reply));
 });
 
 test('an inline reply reads whole with the gateway\'s footer, its closing bracket on the line or after a line break, and bare',()=>{

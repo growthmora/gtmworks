@@ -40,23 +40,23 @@ test('a worker that never finishes a poll fails the proof at its deadline, namin
 });
 
 test('a worker that logs its first finished pass passes the proof, without waiting for the deadline (#2807)', () => {
-  const result = proof({ workerLog: 'worker: first pass finished (Agent replies)\n', seconds: '60' });
+  const result = proof({ workerLog: 'worker: first pass finished (Plan board mentions)\n', seconds: '60' });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(result.took < 15000);
   assert.match(result.runs, /gtmworks:ci npm run worker/);
 });
 
-test('another loop\'s first pass is no proof: the Agent replies loop must finish one (#2807)', () => {
+test('another loop\'s first pass is no proof: the Plan board mentions loop must finish one (#2807)', () => {
   const result = proof({ workerLog: 'worker: first pass finished (Card rows)\n' });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /the worker finished no poll within 2 s/);
 });
 
-test('an Agent replies error, or a worker that stopped, fails the proof, without waiting for the deadline', () => {
-  const failed = proof({ workerLog: 'worker: first pass finished (Card rows)\nAgent replies worker: refused\n', seconds: '60' });
+test('an error of that loop, or a worker that stopped, fails the proof, without waiting for the deadline', () => {
+  const failed = proof({ workerLog: 'worker: first pass finished (Card rows)\nPlan board mentions worker: refused\n', seconds: '60' });
   assert.notEqual(failed.status, 0);
   assert.ok(failed.took < 15000);
-  assert.notEqual(proof({ workerLog: 'worker: first pass finished (Agent replies)\n', running: 'false' }).status, 0);
+  assert.notEqual(proof({ workerLog: 'worker: first pass finished (Plan board mentions)\n', running: 'false' }).status, 0);
   // A worker that stopped before any pass fails at once, not at the deadline.
   const stopped = proof({ workerLog: '', running: 'false', seconds: '60' });
   assert.notEqual(stopped.status, 0);
@@ -68,7 +68,7 @@ test('the line the proof waits on is the one the worker logs after its first err
   assert.match(worker, /console\.log\(`worker: first pass finished \(\$\{name\}\)`\)/);
   assert.match(worker, /clearWorkerError\(name\); firstPass\(name\);/, 'only a pass that ended without an error');
   const shell = readFileSync(script, 'utf8');
-  assert.match(shell, /grep -q '\^worker: first pass finished \(Agent replies\)\$'/);
-  assert.match(worker, /loop\('Agent replies',/, 'the loop the proof names is the worker\'s');
+  assert.match(shell, /grep -q '\^worker: first pass finished \(Plan board mentions\)\$'/);
+  assert.match(worker, /loop\('Plan board mentions',/, 'the loop the proof names is the worker\'s');
   assert.doesNotMatch(shell, /^sleep 3$/m, 'no fixed wait stands in for the proof');
 });
