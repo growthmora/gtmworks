@@ -74,12 +74,6 @@ def waiting(home) -> list[str]:
             and browser_sign_in(entry) and not (tokens / f"{name}.json").exists()]
 
 
-def coming_back_to(home, start: str) -> list[str]:
-    """The Apps of a profile whose browser sign-in comes back to an address that starts so (#4621)."""
-    backs = {str(name): entry.get("oauth") for name, entry in _servers(_read_config(Path(home))).items() if isinstance(entry, dict)}
-    return [name for name, oauth in backs.items() if isinstance(oauth, dict) and str(oauth.get("redirect_uri") or "").startswith(start)]
-
-
 def _moved(entry: dict, target: str) -> dict:
     """The entry as the other profile runs it: a command server's remote command starts in that Agent's own work folder."""
     copied = json.loads(json.dumps(entry))

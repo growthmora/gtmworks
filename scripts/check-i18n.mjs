@@ -6,12 +6,15 @@ import { areas } from '../lib/messages/areas.mjs';
 
 // The Role is Administrator (#902). The install owner and the CLI's --owner flag are not the Role.
 const oldRoleName=/(?<![Ii]nstall[\s-]+|--)\b[Oo]wners?\b/i;
+// A decision's number is the developers' own: a person reads the fact, and the number stays in a code comment (#4555).
+const decisionNumber=/\bADRs?(?![A-Za-z])/;
 // The interface is English only (ADR 0070): a catalogue is one English file.
 export function catalogueProblems(en) {
  const problems=[];
  for(const key of Object.keys(en)) {
   if(typeof en[key]!=='string'||!en[key].trim()) problems.push(`en: missing or empty message ${key}`);
   else if(oldRoleName.test(en[key])) problems.push(`en: ${key} names the Administrator Role by its old name, Owner (#902)`);
+  else if(decisionNumber.test(en[key])) problems.push(`en: ${key} names an ADR, which means nothing to the person reading: say the fact, and keep the number in a code comment (#4555)`);
  }
  return problems;
 }

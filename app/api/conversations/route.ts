@@ -161,13 +161,14 @@ async function answer(db:Database,body:Record<string,unknown>,person:string) {
  const typed=[body,...(Array.isArray(body.parts)?body.parts:[])].map(part=>part&&typeof part==='object'?(part as Record<string,unknown>).text:undefined);
  if(typed.some(text=>typeof text==='string'&&messageTooLong(text))) return tooLong();
  const steer={company:body.company as string,conversation:body.conversation,run:body.run,question:body.question,person};
- if(Array.isArray(body.parts)) {
+ if(Array.isArray(body.parts)&&body.skip!==true) {
   if(body.parts.length<2||body.parts.length>5) return refuse('conversationFailed',400);
   const parts=body.parts.map(part=>part&&typeof part==='object'?(part as Record<string,unknown>).skip===true?{skip:true as const}:givenOf(part as Record<string,unknown>):null);
   if(parts.some(part=>!part)) return refuse('conversationFailed',400);
   return steered(await answerConversationTurn(db,{...steer,answer:{parts:parts as NonNullable<(typeof parts)[number]>[]}}));
  }
- const given=givenOf(body);
+ // A skip alone answers only the box that connects an App (#4561): "Not now".
+ const given=body.skip===true?{skip:true as const}:givenOf(body);
  if(!given) return refuse('conversationFailed',400);
  return steered(await answerConversationTurn(db,{...steer,answer:given}));
 }

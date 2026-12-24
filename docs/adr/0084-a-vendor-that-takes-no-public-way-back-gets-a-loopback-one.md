@@ -32,8 +32,8 @@ changes nothing for a vendor that takes gtmworks's own way back.
 4. **gtmworks's own way back is tried first,** unless the App is known to need the other; whichever is refused, the other
    follows. An App that signs in with the install's own client (Meta, #914) has its
    address registered at the vendor and keeps to it.
-5. **Only an App's own page takes the paste.** A connect card and an Agent's details open that page. In a chat, Hermes's
-   connections tool is refused such an App's sign-in, with words that send the Administrator to the Apps screen.
+5. **Only an App's own page takes the paste.** An Agent's details, and the box an Agent puts in a chat
+   ([ADR 0083](0083-an-app-is-connected-in-the-chat-and-an-agent-reports-a-fault-itself.md)), open that page.
 
 ## Consequences
 

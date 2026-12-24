@@ -1,10 +1,12 @@
 // The stand-in vendor of the team-tools probes (#1129). Not part of the product, and it holds no real key. It runs in a
-// container on the throwaway Engine's own network and serves three Apps, one for each kind of sign-in gtmworks's Apps use
+// container on the throwaway Engine's own network and serves four Apps, one for each kind of sign-in gtmworks's Apps use
 // (lib/engine/apps.mjs), as streamable HTTP MCP servers with one tool, `echo`:
 //
 //   /rot/mcp     a browser sign-in (OAuth with discovery, dynamic registration, PKCE) whose refresh token is ROTATED:
 //                each refresh hands out a new one and the one used stops working, as a vendor that rotates does
 //   /keep/mcp    the same, but the refresh token stays the same and keeps working after it is used
+//   /form/mcp    the same as /rot, but its token endpoint answers as GitHub's documents it: form-encoded, unless the
+//                request asks for JSON with an Accept header
 //   /loop/mcp    as /keep, but its registration takes only a loopback way back, as some vendors' does (#4621)
 //   /shut/mcp    as /keep, but its registration takes no way back at all (#4621)
 //   /header/mcp  a header key: `Authorization: Bearer probe-header-key`
@@ -30,11 +32,16 @@ const short=token=>String(token||'').slice(0,8);
 const json=(response,status,body,headers={})=>{ response.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store',...headers}); response.end(JSON.stringify(body)); };
 const readBody=request=>new Promise(resolve=>{ let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>resolve(raw)); });
 const bearer=request=>{ const value=String(request.headers.authorization||''); return value.startsWith('Bearer ')?value.slice(7):''; };
-const MODES=['rot','keep','loop','shut'];
+const MODES=['rot','keep','form','loop','shut'];
 const issue=(mode,family)=>{
  const token=`at-${mode}-${randomUUID()}`;
  access.set(token,{mode,family,until:Date.now()+ttl*1000});
  return token;
+};
+const tokens=(request,response,mode,body)=>{
+ if(mode!=='form'||String(request.headers.accept||'').includes('application/json')) return json(response,200,body);
+ note('form-encoded',{mode,accept:request.headers.accept??null});
+ response.writeHead(200,{'Content-Type':'application/x-www-form-urlencoded; charset=utf-8'}); response.end(new URLSearchParams(body).toString());
 };
 const newRefresh=(mode,family)=>{ const token=`rt-${mode}-${randomUUID()}`; refresh.set(token,{mode,family,live:true}); return token; };
 
@@ -85,10 +92,10 @@ const server=createServer(async(request,response)=>{
     const held=refresh.get(used);
     if(!held||!held.live||held.mode!==mode) { note('refresh-refused',{mode,refresh:short(used)}); return json(response,400,{error:'invalid_grant'}); }
     let next=used;
-    if(mode==='rot') { held.live=false; next=newRefresh(mode,held.family); }
+    if(mode!=='keep') { held.live=false; next=newRefresh(mode,held.family); }
     const token=issue(mode,held.family);
     note('refresh',{mode,family:held.family,refresh:short(used),access:short(token),new_refresh:short(next)});
-    return json(response,200,{access_token:token,token_type:'Bearer',expires_in:ttl,refresh_token:next});
+    return tokens(request,response,mode,{access_token:token,token_type:'Bearer',expires_in:ttl,refresh_token:next});
    }
    const granted=codes.get(String(form.get('code')||''));
    if(!granted||granted.mode!==mode) return json(response,400,{error:'invalid_grant'});
@@ -96,7 +103,7 @@ const server=createServer(async(request,response)=>{
    const family=randomUUID().slice(0,8);
    const token=issue(mode,family), next=newRefresh(mode,family);
    note('token',{mode,family,access:short(token),refresh:short(next)});
-   return json(response,200,{access_token:token,token_type:'Bearer',expires_in:ttl,refresh_token:next});
+   return tokens(request,response,mode,{access_token:token,token_type:'Bearer',expires_in:ttl,refresh_token:next});
   }
   if(request.method!=='POST') { response.writeHead(405); return response.end(); }
   // The three MCP servers.

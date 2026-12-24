@@ -16,7 +16,10 @@ import { pollHeader } from '@/lib/person-use.mjs';
 // `shared`: another Agent has the App on (app/company-apps-read.ts `onForAnother`), so its sign-in is given to this one (#4449)
 // and the server is asked before any window (#4487), as Settings, Apps does. Only if the vendor no longer takes that sign-in
 // does a window open after the answer; a browser that blocks that late one is told so, and the next press opens it first.
-export type SignInOutcome={state:'connected'}|{state:'manual'}|{error:'connectBlocked'|'connectFailed'};
+// `why`: the App's server's own reason, its secrets taken out by the route.
+export type SignInOutcome={state:'connected'}|{state:'manual'}|{error:'connectBlocked'|'connectFailed',why?:string};
+// What the person typed for the App where it was asked for (app/conversation/app-box.tsx): sent once with the press, kept nowhere.
+export type Typed={token?:string,fields?:Record<string,string>,keys?:{name:string,value:string}[]};
 
 // Each request, its answer's body included, ends within its own deadline (cut to the time the caller has left) or
 // when the caller stops, already stopped included, so the caller is always settled; the request is then aborted.
@@ -40,12 +43,13 @@ const pollEvery=2000, pollFor=15*60*1000;
 // The sign-ins whose late window this browser blocked, until one opens.
 const windowFirst=new Set<string>();
 
-export async function signInToApp({company,agent,app,shared=false,auth,signal,openApp}:{company:string,agent:string,app:string,shared?:boolean,auth?:AppAuth,signal?:AbortSignal,openApp?:(app:string)=>void}):Promise<SignInOutcome> {
+export async function signInToApp({company,agent,app,shared=false,auth,clientReady=false,typed,signal,openApp}:{company:string,agent:string,app:string,shared?:boolean,auth?:AppAuth,clientReady?:boolean,typed?:Typed,signal?:AbortSignal,openApp?:(app:string)=>void}):Promise<SignInOutcome> {
  // A vendor that refuses dynamic registration signs in only with the install's own client (#914), which only the server
- // knows is there: its own page says whether it can connect, so no window opens here that could close by itself.
+ // knows is there: its own page says whether it can connect, so no window opens here that could close by itself. A caller
+ // that read the App from the Company's list knows it too (`clientReady`).
  const entry=offeredApp(app);
- if(entry?.oauthClient) { if(!openApp) return {error:'connectFailed'}; openApp(app); return {state:'manual'}; }
- const key=`${company}:${agent}:${app}`; const kind=entry?.auth??auth;
+ if(entry?.oauthClient&&!clientReady) { if(!openApp) return {error:'connectFailed'}; openApp(app); return {state:'manual'}; }
+ const key=`${company}:${agent}:${app}`; const kind=auth??entry?.auth;
  const askFirst=(shared||(kind!==undefined&&kind!=='oauth'))&&!windowFirst.has(key);
  let opened=askFirst?null:window.open('about:blank','_blank');
  if(!askFirst&&!opened) return {error:'connectBlocked'};
@@ -54,7 +58,7 @@ export async function signInToApp({company,agent,app,shared=false,auth,signal,op
  const stop=()=>{ if(stopped) return; stopped=true; void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,app,action:'cancel'})}).catch(()=>{}); opened?.close(); };
  signal?.addEventListener('abort',stop,{once:true});
  try {
-  const started=await ask({company,agent,app,action:'connect'},signal);
+  const started=await ask({company,agent,app,action:'connect',...typed},signal);
   if(signal?.aborted) { stop(); return {error:'connectFailed'}; }
   // A token or a declared field is typed in the app's own page, not guessed here.
   if(started.ok&&started.body.needs==='details') { opened?.close(); openApp?.(app); return {state:'manual'}; }
@@ -62,7 +66,7 @@ export async function signInToApp({company,agent,app,shared=false,auth,signal,op
   // the state, and no vendor page follows. One the
   // Engine cannot reach (attention) did not connect, so it says so.
   if(started.ok&&started.body.status==='connected') { opened?.close(); windowFirst.delete(key); return {state:'connected'}; }
-  if(started.ok&&started.body.status==='attention') { opened?.close(); return {error:'connectFailed'}; }
+  if(started.ok&&started.body.status==='attention') { opened?.close(); return {error:'connectFailed',...(typeof started.body.reason==='string'?{why:started.body.reason}:{})}; }
   if(!started.ok||typeof started.body.url!=='string') { stop(); return {error:'connectFailed'}; }
   // Its last page does not open and its address is pasted (#4621), on the App's own page: the sign-in starts again there.
   if(started.body.paste===true) { stop(); if(!openApp) return {error:'connectFailed'}; openApp(app); return {state:'manual'}; }

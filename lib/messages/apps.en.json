@@ -149,6 +149,8 @@
  "alias.figma": "figma فيجما تصميم",
  "use.fireflies": "Meeting transcripts, summaries and action items.",
  "alias.fireflies": "fireflies فاير فلايز اجتماعات تفريغ",
+ "use.github": "Issues, pull requests, code and files.",
+ "alias.github": "github جيت هب جيتهاب",
  "use.gitlab": "Issues, merge requests, pipelines and repo context.",
  "alias.gitlab": "gitlab جيت لاب كود",
  "use.globalping": "Ping, traceroute, DNS and HTTP tests from global probes.",

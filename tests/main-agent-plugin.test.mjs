@@ -78,11 +78,10 @@ test('the plugin\'s rule is the one the install checks hold, so a wording change
  assert.match(reviewRule,/its summary saying what to check/);
  assert.match(reviewRule,/Use kanban_block only for a question/);
  assert.match(reviewRule,/starts running, never blocked to wait for an OK/);
- // #1133: only an App already on the Agent's Apps screen, only in an Administrator's Conversation, and where the
- // plugin's pre_tool_call hook refuses everyone else's.
- assert.match(connectingRule,/only for an App already on your Apps screen/);
- assert.match(connectingRule,/"mcp": true/);
- assert.match(connectingRule,/Only an Administrator connects apps/);
+ // #4561: the Agent opens the App's box in the chat, whoever asked, and the press is an Administrator's.
+ assert.match(connectingRule,/never send the person to another screen: put its box in the chat yourself/);
+ assert.match(connectingRule,/action "enable" and connectors \[\{"name": "<app>", "mcp": true\}\]/);
+ assert.match(connectingRule,/An Administrator presses it and signs in there; never ask for a key or a password in a message/);
 });
 
 test('the main Agent\'s prompt section names its team tools, so it finds them whatever its instructions say', () => {
@@ -157,8 +156,8 @@ test('gtmworks names a mark\'s life of its own, zero included, and leaves the pl
    const body=fake.settings.managementRequests.filter(request=>request.method==='POST'&&request.path.startsWith('/api/plugins/gtmworks/owner-sessions')).at(-1).body;
    assert.equal(body.seconds,sent,`seconds ${seconds}`);
   }
-  // #1133: a mark names the tools it lets, and names none for both when it names none.
-  for(const [tools,sent] of [[['connections'],['connections']],[[],[]],[undefined,undefined]]) {
+  // #1133: a mark names the tools it lets, and names none for every one when it names none.
+  for(const [tools,sent] of [[['make'],['make']],[[],[]],[undefined,undefined]]) {
    await on.plugin.markOwner({session:`tools-${tools}`,person:'owner-1',seconds:60,...(tools?{tools}:{})});
    const body=fake.settings.managementRequests.filter(request=>request.method==='POST'&&request.path.startsWith('/api/plugins/gtmworks/owner-sessions')).at(-1).body;
    assert.deepEqual(body.tools,sent,`tools ${tools}`);

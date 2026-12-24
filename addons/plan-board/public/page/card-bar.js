@@ -9,6 +9,7 @@ import { editRule, mayChange, openAutomation, triggerSaid } from './automation.j
 import { held } from './state.js';
 import { placeCardPopover } from './popover-place.js';
 import { icon } from '../card-icons.js';
+import { holds } from '../folded.mjs';
 
 // The open card's floating bar's popovers, and Attachment › Recent (#2551, from #2356), each drawn as the reference's
 // open card draws it, from what the Plan board already keeps, never a copy:
@@ -50,9 +51,9 @@ function readRecent(card) {
 export function drawRecentAttach(card) {
   if (held.recentAttach?.for !== card.id) readRecent(card);
   // What is typed in Attach's box narrows the list, by name or address, unless it is a link being pasted (#3703).
-  const typed = (held.linkDraft?.url ?? '').trim(), searching = typed && !/^https?:\/\//i.test(typed) ? typed.toLowerCase() : '';
+  const typed = (held.linkDraft?.url ?? '').trim(), searching = typed && !/^https?:\/\//i.test(typed) ? typed : '';
   const all = held.recentAttach.items;
-  const items = all?.filter(one => !searching || `${one.name ?? ''} ${one.url ?? ''}`.toLowerCase().includes(searching));
+  const items = all?.filter(one => holds(`${one.name ?? ''} ${one.url ?? ''}`, searching));
   if (all?.length && searching && !items.length) return el('section', { class: 'recent-attach' }, el('p', { class: 'muted', role: 'status', text: t('recentNoMatch', typed) }));
   if (!items?.length) return el('section', { class: 'recent-attach', hidden: true });
   const attach = one => {
