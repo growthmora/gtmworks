@@ -5,8 +5,8 @@ import { signIn } from './sign-in';
 
 // Spec #2118 (#2160): a Member who may write chooses several Tasks on the Engine's own Kanban page (a Task's box, Shift with a
 // press for a range, a column's select-all box) and acts on them at once from the bulk bar, or drags them together into a
-// column; each act is one call of the Engine's bulk route. The Activity log (a comment on each Task changed) names the person; a
-// Viewer has no box and the server refuses a bulk write. The board is the Company's fake Engine's, shaped as the pinned one
+// column; each act is one call of the Engine's bulk route for every 200 Tasks. The Activity log (a comment on each Task
+// changed) names the person; a Viewer has no box and the server refuses a bulk write. The board is the Company's fake Engine's, shaped as the pinned one
 // answers (tests/fake-hermes.mjs). The tests share the file's data in order; each puts back what it changed.
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
@@ -248,34 +248,35 @@ test('more Tasks than one call takes are moved and archived to the last, 200 a c
   const triage=page.locator('#board-cols [data-column="triage"]');
   const all=[...many,cards.idea].sort();
   await expect(triage.locator('.kcard')).toHaveCount(all.length);
-  // Every chosen Task is asked for once, in calls of the route's 200 and the rest.
-  const calls=(from:number)=>kanban.bulks.slice(from).map(call=>call.ids.length);
-  const named=(from:number)=>kanban.bulks.slice(from).flatMap(call=>call.ids).sort();
+  // Every chosen Task is asked for once, in calls of the route's 200 and the rest, and lands on the status.
   let asked=kanban.bulks.length;
+  const reached=(now:string)=>{
+   const calls=kanban.bulks.slice(asked); asked=kanban.bulks.length;
+   expect(calls.map(call=>call.ids.length)).toEqual([200,all.length-200]);
+   expect(calls.flatMap(call=>call.ids).sort()).toEqual(all);
+   expect(all.filter(id=>status(id)!==now)).toEqual([]);
+  };
+  // Some hundreds of calls to the Engine stand behind each of these lines.
+  const says=(words:string)=>expect(toast(page)).toContainText(words,{timeout:30000});
   await triage.locator('.col__sel').check();
   await expect(bar(page)).toContainText(`${all.length} selected`);
   await bar(page).getByRole('button',{name:'→ Todo'}).click();
-  await expect(toast(page)).toContainText(`${all.length} tasks moved to “Todo”`);
-  expect(calls(asked)).toEqual([200,all.length-200]);
-  expect(named(asked)).toEqual(all);
-  expect(all.filter(id=>status(id)!=='todo')).toEqual([]);
-  const line=`Status changed to todo by ${await person()}`;
-  expect(all.filter(id=>!commentsOn(id).includes(line))).toEqual([]);
-  asked=kanban.bulks.length;
+  await says(`${all.length} tasks moved to “Todo”`);
+  reached('todo');
+  const comment=`Status changed to todo by ${await person()}`;
+  expect(all.filter(id=>!commentsOn(id).includes(comment))).toEqual([]);
   await toast(page).getByRole('button',{name:'Undo'}).click();
+  await says('Moved back');
+  reached('triage');
   await expect(triage.locator('.kcard')).toHaveCount(all.length);
-  expect(calls(asked)).toEqual([200,all.length-200]);
-  expect(all.filter(id=>status(id)!=='triage')).toEqual([]);
   await expect(bar(page)).toHaveCount(0);
   // Archive goes through its own route, held to the same number.
-  asked=kanban.bulks.length;
   await triage.locator('.col__sel').check();
   await bar(page).getByRole('button',{name:'Archive'}).click();
-  await expect(toast(page)).toContainText(`${all.length} archived`);
-  expect(calls(asked)).toEqual([200,all.length-200]);
-  expect(all.filter(id=>status(id)!=='archived')).toEqual([]);
+  await says(`${all.length} archived`);
+  reached('archived');
   await toast(page).getByRole('button',{name:'Undo'}).click();
-  await expect(toast(page)).toContainText(`${all.length} restored`);
+  await says(`${all.length} restored`);
   expect(all.filter(id=>status(id)!=='triage')).toEqual([]);
  } finally { for(const id of many) kanban.status(id,'archived'); }
 });
