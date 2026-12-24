@@ -40,8 +40,8 @@ function insideOf(page:string) {
 }
 /** The query and fragment of the frame's address for the page inside's: insideOf, the other way. */
 function outsideOf(search:string,hash:string) {
- const comment=/^#comment-([0-9a-f-]{36})$/i.exec(hash)?.[1];
- return comment?`${search?`${search}&`:'?'}comment=${comment}`:`${search}${hash}`;
+ const comment=hash.replace(/^#comment-/i,'');
+ return isUuid(comment)?`${search?`${search}&`:'?'}comment=${comment}`:`${search}${hash}`;
 }
 /** Whether the page inside draws an open card: a card gone since its link was made draws none at its address, and a card closed
  * by the board itself (deleted elsewhere) leaves the address as it was. A Table cell's editor is no card. */
