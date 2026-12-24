@@ -93,7 +93,7 @@ test('the dispatch names every area once, in the matrix, the measurement and all
   const all = script.split('\n').find(line => /^ all\)/.test(line));
   assert.ok(all, 'no argument runs every area');
   const calls = [...all.matchAll(/\(([a-z][a-z0-9_]*)\)/g)].map(match => match[1]);
-  assert.deepEqual(calls, allAreas.filter(area => area !== 'pair_handoff'), 'all nine run in their order, each in its own subshell, and the measurement last');
+  assert.deepEqual(calls, allAreas.filter(area => area !== 'pair_handoff' && area !== 'pages_switch'), 'all nine run in their order, each in its own subshell, and the measurement last');
 });
 
 test('each entry runs its area with one command and holds no check of the proof', () => {

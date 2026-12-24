@@ -18,7 +18,7 @@ const fn = name => {
 };
 const real = ['engine_project', 'engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'engine_names', 'image_id_of', 'sandbox_reachable',
   'engine_line', 'engine_template_of', 'engine_template_before', 'template_name', 'agents_folder_of', 'engine_release_lines', 'set_engine_release', 'engine_files_revision', 'work_sandbox_ref',
-  'template_lines', 'engine_unchanged', 'agents_unchanged', 'agents_can_follow', 'plugin_revision_in', 'next_release_lines', 'leaves_agents', 'agents_still_left'].map(fn).join('')
+  'template_lines', 'engine_unchanged', 'agents_unchanged', 'agents_can_follow', 'plugin_revision_in', 'next_release_lines', 'board_staged', 'leaves_agents', 'agents_still_left'].map(fn).join('')
   + ['agents_releases', 'engine_release_names'].map(name => `${new RegExp(`^${name}=.*$`, 'm').exec(install)[0]}\n`).join('');
 
 // What Compose would hash is a line per service; the Engine's follows the plugin revision in the file it is given and the
@@ -26,7 +26,13 @@ const real = ['engine_project', 'engine_folder', 'sandbox_container', 'exit_cont
 const stubs = `
 release_image=gtmworks-next
 node_image=node
-compose() { cat "$INSTALL/applied"; [ -z "\${DB_FAILS:-}" ]; }
+compose() {
+  case "$*" in
+    *"to_regclass('plan_board.migrations') is null"*) echo "\${NO_BOARD-f}"; [ -z "\${BOARD_FAILS:-}" ];;
+    *'from plan_board.migrations'*) cat "$INSTALL/board-applied";;
+    *) cat "$INSTALL/applied"; [ -z "\${DB_FAILS:-}" ];;
+  esac
+}
 engine() {
   file=$(engine_folder "$1")/.env
   echo "engine engine-$(sed -n 's/^ENGINE_PLUGIN_REVISION=//p; s/^ENGINE_FILES_REVISION=//p' "$file" | paste -sd '' -)"
@@ -38,6 +44,7 @@ docker() {
     *'cat /app/release-source/plugin-revisions') cat "$RELEASE/plugin-revisions" 2> /dev/null;;
     *'ls /app/install/supabase/migrations') cat "$RELEASE/migrations";;
     *'cat /app/install/scripts/'*) cat "$RELEASE/mounted";;
+    'run --rm --entrypoint sh board@2 '*) ( cd "$RELEASE/board" && eval "$(printf '%s' "$7" | sed 's#cd /addon/migrations && ##')" );;
     *'plugin-package-write.mjs manifest'*) cat "$RELEASE/plugin.yaml";;
     *'install-env.mjs missing') cat "$RELEASE/missing";;
     'compose --project-directory '*'config --hash *') grep -q '^NEW=' "$5" && echo 'auth auth-new-setting'; cat "$RELEASE/services";;
@@ -86,6 +93,8 @@ test('a release that changes only the pages and a staged migration leaves the Ag
 });
 
 const again = name => `it starts the Engine or the work sandbox of gtmworks-engine-${name} again, or what runs there could not be read.`;
+// Which of them it is, for the updates screen (#4495): scripts/get.sh pages_code reads the same numbers.
+const codeOf = said => said.startsWith('it applies a cutover') || said.startsWith('it changes the Plan board') ? 81 : said.startsWith('it pins another Engine') ? 82 : /^it changes a (service|file a service)/.test(said) ? 83 : said.startsWith('its pages are not proven') ? 84 : 1;
 const unread = 'what the release changes could not be read.', around = 'it changes a service around the app, or one does not run as it was made.';
 const full = {
   'another plugin': [({ write }) => write('release/plugin.yaml', yaml(next)), again('first')],
@@ -106,7 +115,7 @@ const full = {
 };
 for (const [why, [change, said, env]] of Object.entries(full)) test(`an update takes the full backup for ${why}`, t => {
   const run = ask(t, change, { env });
-  assert.equal(run.status, 1);
+  assert.equal(run.status, codeOf(said));
   assert.equal(run.said, said);
 });
 
@@ -166,7 +175,23 @@ for (const [why, change, said] of [
   ['meets an install with no Engine', ({ remove }) => remove('install/.engines'), 'this install has no Engine of its own yet.'],
 ]) test(`the pages wait for the Agents when a release ${why}`, t => {
   const run = ask(t, at => { later(at); change(at); }, follow);
-  assert.deepEqual([run.status, run.said], [1, said]);
+  assert.deepEqual([run.status, run.said], [codeOf(said), said]);
+});
+// #4495: the pages that move while the version before serves beside them run the Plan board's migrations while its own still serves.
+test('a Plan board migration the version before is not said to run on holds the pages that move while people work, and only those', t => {
+  const board = (extra = {}) => at => {
+    later(at); at.write('release/docker-compose.install.yml', 'services:\n  gateway:\n    volumes:\n      - ./scripts/nginx.conf:/etc/nginx/default.conf:ro\n  plan-board:\n    image: board@2\n  end:\n');
+    at.write('install/board-applied', '0001_boards.sql\n'); at.write('release/board/0001_boards.sql', 'create table a();\n');
+    for (const [name, text] of Object.entries(extra)) at.write(`release/board/${name}`, text);
+  };
+  const asked = (change, env = {}) => { const run = ask(t, change, { ...follow, env: { PIN: 'sandbox-2', GTMWORKS_PAGES_SWITCH: 'yes', ...env } }); return [run.status, run.said]; };
+  const drops = { '0002_gone.sql': 'alter table a drop column b;\n' }, adds = { '0002_more.sql': '-- #1: more.\n-- staged\ncreate table c();\n' };
+  assert.deepEqual(asked(board()), [0, ''], 'one applied already is not asked about');
+  assert.deepEqual(asked(board(adds)), [0, '']);
+  assert.deepEqual(asked(board({ ...adds, ...drops })), [81, "it changes the Plan board's tables without saying that the version before runs on them (0002_gone.sql)."]);
+  assert.deepEqual(asked(board(drops), { GTMWORKS_PAGES_SWITCH: '' }), [0, ''], 'an update that replaces the Plan board needs no word');
+  assert.deepEqual(asked(board(drops), { NO_BOARD: 't' }), [0, ''], 'an install without the Plan board');
+  for (const env of [{ BOARD_FAILS: '1' }, { NO_BOARD: '' }]) assert.deepEqual(asked(board(adds), env), [1, "what the release changes in the Plan board's tables could not be read."]);
 });
 test('the pages\' own update asks once more before its first migration, and waits when the Agents cannot follow any more', t => {
   const asked = { run: 'agents_still_left', operation: 'update', env: { GTMWORKS_DATABASE_COPY: '/backups/database.dump', GTMWORKS_AGENTS_FOLLOW: 'yes' } };

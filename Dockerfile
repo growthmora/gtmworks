@@ -22,8 +22,9 @@ WORKDIR /app
 # The version this image is (#442): the release workflow passes X.Y.Z for a release and main for a main build, and the app
 # compares it with the newest on that channel (lib/updates.mjs). A local or CI build has none and checks nothing.
 ARG GTMWORKS_VERSION=
-# GTMWORKS_WEB_PLACE: where this container keeps what its web process is while two versions run (lib/web-place.mjs, #4495).
-ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 GTMWORKS_VERSION=$GTMWORKS_VERSION GTMWORKS_WEB_PLACE=/place/web
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 GTMWORKS_VERSION=$GTMWORKS_VERSION
+# Where this container keeps what its web process is while two versions run (lib/web-place.mjs, #4495).
+ENV GTMWORKS_WEB_PLACE=/place/web
 RUN mkdir /place && chown node:node /place
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
