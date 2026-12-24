@@ -12,7 +12,7 @@ const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const own='ag-'+'a'.repeat(32), other='ag-'+'b'.repeat(32), main='co-'+'c'.repeat(32), blank='ag-'+'e'.repeat(32);
 const script=String.raw`
-import importlib.util, json, pathlib, sys, types
+import importlib, json, pathlib, sys, types
 
 plugin = pathlib.Path(sys.argv[1])
 own, other, main, blank = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
@@ -35,9 +35,8 @@ package.profiles = module
 sys.modules['hermes_cli'] = package
 sys.modules['hermes_cli.profiles'] = module
 
-spec = importlib.util.spec_from_file_location('names', plugin / 'names.py')
-names = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(names)
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [str(plugin)]; sys.modules['gtmworks_plugin'] = package
+names = importlib.import_module('gtmworks_plugin.names')
 
 def attempt(target, name, only_if_empty=False):
     try:

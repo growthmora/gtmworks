@@ -26,10 +26,11 @@ reactions are written in, hermes_state_messages.py `set_message_reaction`); what
 docs/engine-probes/stopped-turn.md."""
 from __future__ import annotations
 
-import importlib.util
 import json
 import pathlib
 import re
+
+from . import session_reads
 
 # An Agent's profile, as gtmworks names it (lib/engine/skills.mjs ownProfile), and a stored session's id
 # (lib/engine/sessions.mjs sessionIdLike).
@@ -55,12 +56,6 @@ PARTS = "\x00json:"
 TASKS = "[Your active task list was preserved across context compression]\n"
 CONTINUE = ("Continue from the compressed conversation context above. This marker exists because no human user turn was "
             "available.")
-# The line that closes the summary, said once in session_reads.py, loaded as names.py loads its neighbour: the dashboard loads
-# this file on its own, outside the plugin's package.
-_spec = importlib.util.spec_from_file_location("gtmworks_plugin_stops_reads", pathlib.Path(__file__).with_name("session_reads.py"))
-_reads = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_reads)
-SUMMARY_END = _reads.SUMMARY_END
 
 
 def _engine():
@@ -88,12 +83,12 @@ def _wordless(content, summary) -> bool:
     text = str(content or "")
     if text.startswith(PARTS):
         try:
-            text = _reads._text(json.loads(text[len(PARTS):]))
+            text = session_reads._text(json.loads(text[len(PARTS):]))
         except ValueError:
             return False
     if not summary:
         return text.startswith(TASKS) or text.strip() == CONTINUE
-    _, closed, rest = text.rpartition(SUMMARY_END)
+    _, closed, rest = text.rpartition(session_reads.SUMMARY_END)
     return not text.lstrip().startswith(PRIOR) and not (closed and rest.strip())
 
 
