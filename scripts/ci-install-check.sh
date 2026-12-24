@@ -4683,6 +4683,8 @@ agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || miss 'every En
 [[ $(admin_db -c "select count(*) from pg_locks l join pg_stat_activity a using(pid) where l.locktype='advisory' and l.granted and a.application_name='plan-board timers'") == 1 ]] || miss 'the database gave the timers to one'
 [[ $(db -c "select to_regclass('gtmworks_install.switch_probe') is not null") == t && $(cat .install-release) == "$image" ]] || fail 'the staged migration is applied and the release recorded'
 [[ $(visited) == "$new_build" ]] || miss 'a new visit gets the new build'
+echo 'what each container holds in memory while two versions run:'
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(serving web) $(serving plan-board) $(serving worker) || true
 people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || miss 'what the people saw'
 ids=$(people state 60)
 field() { node -e "const s=JSON.parse(require('node:fs').readFileSync(0,'utf8')); console.log([].concat(eval('s.'+process.argv[1])).join('\n'))" "$1" <<< "$ids"; }
