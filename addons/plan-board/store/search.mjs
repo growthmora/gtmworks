@@ -1,6 +1,6 @@
 import { uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { folded, foldedSql } from '../public/folded.mjs';
+import { folded, foldedSql, likeText, sought } from '../public/folded.mjs';
 import { searchOf } from '../search-query.mjs';
 import { askerReads, memberReads, notFound, readsBoardOf } from './access.mjs';
 import { iso } from './rows.mjs';
@@ -17,8 +17,8 @@ import { iso } from './rows.mjs';
 
 /** The most cards a search answers with (the page shows more as asked), and the most boards. */
 const mostCards=200, mostBoards=200;
-/** A folded word as an SQL `like` pattern that finds it anywhere: its %, _ and \ only themselves. @param {string} word */
-const anywhere=word=>`%${folded(word).replace(/[%_\\]/g,mark=>`\\${mark}`)}%`;
+/** A word, or a phrase in quotes, as an SQL `like` pattern that finds it anywhere (public/folded.mjs). @param {string} word */
+const anywhere=word=>`%${likeText(sought(word))}%`;
 /** When a card `c` was last changed: made, or changed in its board's activity. */
 const touched='greatest(c.created_at,(select max(a.at) from plan_board.activity a where a.card_id=c.id))';
 /** The stretch of `due:`, `created:` and `edited:`: a day, a week, a month or a number of days (digits alone, searchOf). @param {string} value */
