@@ -5,7 +5,7 @@ import { giveSharedSpace } from './shared-space';
 import { openNavigation, signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
-// #4607 (ADR 0084): in the main Agent's Team chat, one session for everyone, a team tool works for the Administrator who wrote
+// #4607 (ADR 0085): in the main Agent's Team chat, one session for everyone, a team tool works for the Administrator who wrote
 // the message its Turn answers, and for nobody else. The fake Engine keeps each Run's author and finds its mark as the plugin
 // does (tests/fake-hermes.mjs markOf); the plugin's own rule is tests/plugin-team-writers.test.mjs, and the pinned Engine's
 // answers docs/engine-probes/team-chat-writer.md.

@@ -1,5 +1,5 @@
 file: `team-chat-administrator.spec.ts`
-promise: In the main Agent's Team chat the team tools work for the Administrator who wrote the message, and for nobody else (#4607, ADR 0084): the message goes with its writer and is marked under its own name, never the chat's session; an Agent made there is in the sidebar with no reload and in the Activity log under their name; a Member is refused before, after and behind an Administrator's Turn, and so is an Administrator whose Role was changed.
+promise: In the main Agent's Team chat the team tools work for the Administrator who wrote the message, and for nobody else (#4607, ADR 0085): the message goes with its writer and is marked under its own name, never the chat's session; an Agent made there is in the sidebar with no reload and in the Activity log under their name; a Member is refused before, after and behind an Administrator's Turn, and so is an Administrator whose Role was changed.
 runtime: 80 s
 also guarded by: plugin-team-writers.test.mjs (the plugin's rule), docs/engine-probes/team-chat-writer/probe.mjs (the pinned Engine)
 decision: new (#4607)

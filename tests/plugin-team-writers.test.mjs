@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { teamChatAuthor } from '../lib/team-chat-writer.mjs';
 
-// #4607 (ADR 0084): in the main Agent's Team chat, one session for everyone, the right to the team tools is the message's.
+// #4607 (ADR 0085): in the main Agent's Team chat, one session for everyone, the right to the team tools is the message's.
 // The plugin's own Python, with its marks, turns and removal kept in a file of the test's, and the author of the work running
 // now as Hermes holds it (gateway.session_ingress.admission_author). What Hermes itself does with the author is proved on the
 // pinned image: docs/engine-probes/team-chat-writer.md.

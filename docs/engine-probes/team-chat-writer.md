@@ -1,4 +1,4 @@
-# Whose message does a Team chat's turn answer? (#4607, ADR 0084)
+# Whose message does a Team chat's turn answer? (#4607, ADR 0085)
 
 **The plugin knows, for every turn, with Hermes's code unchanged.** Measured on 2026-12-24 on
 `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`, the image

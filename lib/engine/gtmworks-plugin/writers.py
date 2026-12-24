@@ -1,4 +1,4 @@
-"""Who wrote the message a Team chat's turn answers, and the Administrator's mark that turn acts under (#4607, ADR 0084).
+"""Who wrote the message a Team chat's turn answers, and the Administrator's mark that turn acts under (#4607, ADR 0085).
 
 A Team chat is one session for everyone, so a mark on the session (marks.py) would give an Administrator's right to whoever
 writes next. So the right is the message's. gtmworks's server marks the one message it is about to send for an Administrator,
