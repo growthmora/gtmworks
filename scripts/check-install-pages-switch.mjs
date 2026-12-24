@@ -118,8 +118,8 @@ if(mode==='model') {
  const frame=watching.frameLocator('iframe').first(); await frame.getByText('Moved in the switch').first().waitFor({timeout:60000});
  await watching.evaluate(()=>{ window.sameDocument=true; });
  // Reminders that come due one after another, before, through and after the switch.
- const reminders=[];
- const remind=async seconds=>{ const id=await cardNamed(`Due ${reminders.length} ${tag}`); await made('the Member on the card',call('POST',`${plan}/cards/${id}/members`,{cookie:admin.cookie,body:{person:member.person}}));
+ const reminders=[]; let numbered=0;
+ const remind=async seconds=>{ const id=await cardNamed(`Due ${numbered++} ${tag}`); await made('the Member on the card',call('POST',`${plan}/cards/${id}/members`,{cookie:admin.cookie,body:{person:member.person}}));
   await made('its due date',call('PATCH',`${plan}/cards/${id}`,{cookie:admin.cookie,body:{dates:{start:null,due:new Date(Date.now()+seconds*1000).toISOString(),repeat:null,reminder:0},due:null}})); reminders.push(id); };
  for(let at=1;at<=Number(process.env.SWITCH_REMINDERS||12);at++) await remind(at*10);
 
@@ -217,7 +217,7 @@ if(mode==='model') {
  }
  /** What a person taken off the board and the Company may still do with the tab and the sign-in they had. */
  async function remove() {
-  const reads=async()=>Promise.all([{},{'x-deployment-id':writing.build}].flatMap(headers=>[`${plan}/boards/${board}`,partsOf].map(path=>call('GET',path,{cookie:member.cookie,headers:path.includes('_rsc')?{...headers,rsc:'1'}:headers}).then(answer=>`${answer.status} ${answer.text.includes('Moved in the switch')||answer.text.includes('Switch proof')}`))));
+  const reads=async()=>Promise.all([{},{'x-deployment-id':writing.build}].flatMap(headers=>[`${plan}/boards/${board}`,partsOf].map(path=>call('GET',path,{cookie:member.cookie,headers:path.includes('_rsc')?{...headers,rsc:'1'}:headers}).then(answer=>`${answer.status} ${answer.text.includes(path===partsOf?agent.id:'Moved in the switch')}`))));
   const before=await reads();
   await made('off the board',call('DELETE',`${plan}/boards/${board}/members/${member.person}`,{cookie:admin.cookie}));
   await made('off the Company',call('PATCH',`/rest/v1/members?company_id=eq.${company}&person_id=eq.${member.person}`,{headers:asService,body:{removed_at:new Date().toISOString()}}));

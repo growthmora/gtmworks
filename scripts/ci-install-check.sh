@@ -4620,6 +4620,8 @@ visited() { docker run --rm --network host "$curl_image" -sS http://127.0.0.1:30
 people() { docker run --rm --network host "$curl_image" -sS --fail-with-body --max-time "${2:-600}" "http://127.0.0.1:4495/$1"; }
 # An update as the updater runs one that may switch: what decides it is proved in tests/get-pages-switch.test.mjs.
 switch_to() {
+  # The main channel is what this install follows; its test releases have files under a version's name.
+  echo main > .gtmworks-version
   GTMWORKS_AUTOMATIC_UPDATE=$(date +%s) GTMWORKS_PAGES_ALONE=yes GTMWORKS_PAGES_SWITCH=yes GTMWORKS_SWITCH_SEEN=$(date +%s) \
     GTMWORKS_SWITCH_WATCH="${watch_for:-6}" GTMWORKS_SWITCH_PROBE_TRIES="${probe_tries:-20}" gtmworks update --version "$1"
 }
@@ -4696,7 +4698,7 @@ told=$(admin_db -c "select count(*) from plan_board.notifications where kind='du
 [[ $told == $(field ids.reminders | wc -l) ]] || miss "each reminder is told once: $told of $(field ids.reminders | wc -l)"
 { caught switch-mail-old; caught switch-mail-new; } > "$RUNNER_TEMP/switch-mails" || miss 'read the mails'
 for number in $(seq 0 $(( $(field ids.reminders | wc -l) - 1 ))); do
-  [[ $(grep -o "Due $number $tag" "$RUNNER_TEMP/switch-mails" | wc -l) == 1 ]] || { cat "$RUNNER_TEMP/switch-mails"; miss "the reminder $number is mailed once"; }
+  [[ $(grep -o "Due $number $tag is due soon" "$RUNNER_TEMP/switch-mails" | wc -l) == 1 ]] || { grep -o "Due [0-9]* $tag is due soon" "$RUNNER_TEMP/switch-mails" | sort | uniq -c; miss "the reminder $number is mailed once"; }
 done
 echo "reminders: $told told and mailed once, $(caught switch-mail-old | grep -c "$tag" || true) by the version before and $(caught switch-mail-new | grep -c "$tag" || true) by the new one"
 [[ $(admin_db -c "select count(*) from plan_board.activity where kind='card.moved' and card_id='$card'") == $(node -p "JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-people.json','utf8')).moves") ]] || miss 'each move of the card is in its history once'
@@ -4704,7 +4706,7 @@ echo "reminders: $told told and mailed once, $(caught switch-mail-old | grep -c 
 
 echo '== a person taken off the board and the Company gains nothing with the tab they had'
 people remove 120 | tee "$RUNNER_TEMP/switch-removed.json"
-node -e "const {before,after,write}=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(!before.every(one=>one.startsWith('200 '))||after.some(one=>one.endsWith(' true'))||write<400) process.exit(1)" "$RUNNER_TEMP/switch-removed.json" || miss 'the old tab of a person who was taken off reads and writes nothing'
+node -e "const {before,after,write}=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(!before.every(one=>one==='200 true')||after.some(one=>one.endsWith(' true'))||write<400) process.exit(1)" "$RUNNER_TEMP/switch-removed.json" || miss 'the old tab of a person who was taken off reads and writes nothing'
 
 echo '== the version before goes only once nobody is connected to it'
 GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the old tabs open'
@@ -4735,7 +4737,7 @@ probe 'after a version that failed its check'
 echo '== a version that stops answering once it serves gives its place back, with what was written since'
 switch_release 0.0.3 "RUN printf '%s\n' \"const { phase: heldNow } = await import('../lib/holding.mjs'); setInterval(() => { if (heldNow() === 'holder') setTimeout(() => process.exit(1), 25000); }, 500).unref();\" >> /app/scripts/web-server.mjs" "$board_1"
 written() { docker run --rm --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY)=' .env.install) "$node_image" node --input-type=module -e "
-const origin='http://127.0.0.1:3000', as={origin:'http://localhost:3000','content-type':'application/json'};
+const origin='http://localhost:3000', as={origin,'content-type':'application/json'};
 const session=await (await fetch(origin+'/auth/v1/token?grant_type=password',{method:'POST',headers:{...as,apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY},body:JSON.stringify({email:'proxy-owner@example.com',password:'proxy-owner-password'})})).json();
 const cookie='sb-gtmworks-auth-token=base64-'+Buffer.from(JSON.stringify(session)).toString('base64url');
 const answer=await fetch(origin+'/c/$1/plan/addon/api/cards/$card/comments',{method:'POST',headers:{...as,cookie},body:JSON.stringify({body:'$2'})});
@@ -4755,6 +4757,7 @@ probe 'after a version that stopped answering'
 echo '== a run cut off at any step is undone by the next run of the updater'
 switch_release 0.0.4 'RUN true' "$plan_board"
 for phase in preparing taking routing worker timers switched; do
+  echo main > .gtmworks-version
   setsid env GTMWORKS_AUTOMATIC_UPDATE="$(date +%s)" GTMWORKS_PAGES_ALONE=yes GTMWORKS_PAGES_SWITCH=yes gtmworks update --version v0.0.4 > "$RUNNER_TEMP/switch-cut-$phase.log" 2>&1 &
   cut=$!
   for attempt in $(seq 1 2400); do [[ $(state_of phase) == "$phase" ]] && break; [[ $attempt == 2400 ]] && { cat "$RUNNER_TEMP/switch-cut-$phase.log"; fail "the switch reaches $phase"; }; sleep 0.05; done
