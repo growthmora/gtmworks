@@ -215,6 +215,38 @@ test('a note sent on its own while its edit is open still shows the changed word
  expect(leave()).toBe(false);
 });
 
+test('changed words of a note deleted in another tab stay at the top of the list, to copy or drop', async () => {
+ await editing('First, changed');
+ // Its only note is gone: the words are all the list has.
+ notes = [];
+ await comeBack();
+ await expect.poll(() => document.querySelector('.sn-item')).toBeNull();
+ expect(button('keep')).toBeNull();
+ expect(area('edit')?.value).toBe('First, changed'); expect(area('edit').readOnly).toBe(true);
+ expect(leave()).toBe(true);
+ // Another note in the list stands under them.
+ notes = [{ id: 'z', session: 's', words: 'Another', state: 'sent' }];
+ await comeBack();
+ await expect.poll(() => document.querySelector('.sn-item')).not.toBeNull();
+ expect(area('edit').compareDocumentPosition(document.querySelector('.sn-item')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ button('unediting').click();
+ expect(area('edit')).toBeNull();
+ expect(leave()).toBe(false);
+});
+
+test('an edit with nothing changed goes with its note when it is deleted in another tab', async () => {
+ await editing('First');
+ const [note] = notes, other = { id: 'z', session: 's', words: 'Another', state: 'sent' }; notes = [other];
+ await comeBack();
+ await expect.poll(() => document.querySelector('[data-note="z"]')).not.toBeNull();
+ expect(area('edit')).toBeNull();
+ // Back in the list, the note opens with no box.
+ notes = [note, other];
+ await comeBack();
+ await expect.poll(() => button('edit')).not.toBeNull();
+ expect(area('edit')).toBeNull();
+});
+
 test('an edit with nothing changed goes with its note when it is sent', async () => {
  await editing('First');
  button('send').click();
