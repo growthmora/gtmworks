@@ -1,0 +1,8 @@
+{
+ "issue": 4577,
+ "date": "2026-12-24",
+ "en": {
+  "title": "On a phone a Plan board says when it has lost its connection",
+  "body": "A board open on a phone now shows Reconnecting… or Disconnected on a line under its name when it stops following other people’s changes, as it does on a computer. The line goes once the board is connected again."
+ }
+}

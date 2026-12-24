@@ -6,6 +6,7 @@ import { dateFormatter } from '@/lib/activity-log.mjs';
 import { ReaderLine } from './agent-made';
 import { revokeCompanyOutsideAssistant, revokeOutsideAssistant } from './outside-assistant-actions';
 import { useSettingsRedraw } from './settings-redraw';
+import { SettingsReadAgain } from './settings-read-again';
 import { whileSaving } from './while-saving';
 
 // The day of a grant or a last use, in the reader's own zone (#4660).
@@ -64,7 +65,7 @@ export function CompanyAssistants({ company, assistants }: { company: string; as
   <h4 className="dp-label" id="sov-company-assistants">{t('settingsCompanyAssistants')}</h4>
   <div className="panel-card">
    {assistants === null
-    ? <p className="panel-empty" role="alert">{t('settingsCompanyAssistantsUnread')}</p>
+    ? <p className="panel-empty" role="alert">{t('settingsCompanyAssistantsUnread')} <SettingsReadAgain/></p>
     : assistants.length === 0
     ? <p className="panel-empty">{t('settingsCompanyAssistantsNone')}</p>
     : assistants.map(assistant => <div className="panel-row" key={`${assistant.person_id}:${assistant.client_id}`}>

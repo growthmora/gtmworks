@@ -5,6 +5,7 @@ import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { readCompanyBoard } from '@/lib/company-board.mjs';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { memberRole } from '@/lib/shared-reads.mjs';
 
 // The one guard in front of the board's routes (spec #831, #905). A write takes a JSON body from this site, from a
 // signed-in person, naming a Company (`writing`); a read of what a write needs names the Company in its address
@@ -72,7 +73,7 @@ export async function notAllowed({db,person,company}:Caller,allowed:string,about
  const words=refusalWords[about];
  if(allowed==='allowed') return null;
  if(allowed==='failed') return reply({error:words.unreachable},503);
- const {data:member}=await db.from('members').select('role').eq('company_id',company).eq('person_id',person).is('removed_at',null).maybeSingle();
+ const {data:member}=await memberRole(db,company,person);
  return member?reply({error:words.notAllowed},403):reply({error:words.notFound},404);
 }
 

@@ -10,6 +10,7 @@ export type RenderKind = 'open' | 'prefetch' | 'refresh';
 export function chatOpenLine(open: { company: string; conversation: string; steps: Record<string, number>; render?: RenderKind }, options?: { now?: Date }): string;
 export function settingsOpenLine(open: { company: string; section: string; steps: Record<string, number>; render?: RenderKind }, options?: { now?: Date }): string;
 export function settingsPartReadLine(read: { company: string; part: string; ms: number; profiles?: number; source: 'engine' | 'kept'; engine?: { engineMs: number; asked: number; joined: number; landed: number }; authMs?: number }, options?: { now?: Date }): string;
+export function readsTogetherLine(read: { ms: number; authMs: number; reads: { url: URL; status: number; ms: number }[] }, options?: { now?: Date }): string;
 export function settingsRenderKind(headers: { get(name: string): string | null }, slug: string, query: Record<string, string | undefined>): RenderKind;
 export function renderKind(headers: { get(name: string): string | null }, path: string): RenderKind;
 export type Wait = { event: 'message_drawn' | 'reply_drawn'; company: string; conversation: string; ms: number };

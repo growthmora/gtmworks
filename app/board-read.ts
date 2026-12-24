@@ -3,6 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { BoardCard } from '@/lib/company-board.mjs';
 import { followBoard } from '@/app/board-live';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
+import { read as readRoute } from '@/lib/together.mjs';
 
 // The board's read in the browser (spec #831, #834; the Kanban board #2154): the Company's Engine's own Kanban board,
 // asked of gtmworks's own /api/board after the page has drawn (ADR 0030). One read for each Company is shared by
@@ -254,7 +255,7 @@ function startEvery(company:string,week:boolean,reader:EveryReader) {
   if(stopped) return;
   if(asking) { stale=true; return; }
   asking=true; stale=false; const at=reader.generation;
-  void fetch(`/api/board/every?company=${encodeURIComponent(company)}${week?'&week=1':''}`,{cache:'no-store',signal:controller.signal})
+  void readRoute(`/api/board/every?company=${encodeURIComponent(company)}${week?'&week=1':''}`,{signal:controller.signal})
    .then(async response=>{ const body=await response.json().catch(()=>null) as {at?:unknown,cards?:unknown,archivedDone?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;

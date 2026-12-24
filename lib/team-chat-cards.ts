@@ -26,7 +26,7 @@ const reasonOf=(text:string)=>/required approval \(([^)\n]{1,200})\)/.exec(text)
  * named. */
 export type CardWait={from:string,to:string,settled:boolean};
 /** A past card as the thread draws it: an Agent's turn of its own (`asked`), where the call asked it, and its wait. */
-export type PastCard=CardWait&{message:ConversationMessage};
+export type PastCard=CardWait&{message:Omit<ConversationMessage,'steps'>};
 
 /** The settled questions and Permission requests the session message at `index` of `all` asked, in order. `newest`: no message
  * is newer than `all`. @param {SessionMessage[]} all @param {number} index @param {boolean} newest @param {string} agentName */
