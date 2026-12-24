@@ -7,8 +7,8 @@ so does anyone, by hand:
 Each question is asked of Hermes's own terminals, made as a chat's first command makes one. It prints one line for each and
 ends with status 1 when an answer is not the one an Agent needs. What it writes in the sandbox it removes.
 """
-import json
 import os
+import json
 import sys
 import tempfile
 import threading
@@ -110,11 +110,6 @@ def a_skills_script() -> None:
 def an_arabic_invoice() -> None:
     """The first Agent there is reads an Arabic PDF with ``read_file``, through Hermes's own dispatch of a tool call: its numbers
     are the ones in the file (gtmworks-plugin/arabic_pdfs.py)."""
-
-
-def two_chats_and_one_file() -> None:
-    """A chat of the first Agent there is writes a file another of its chats made (gtmworks-plugin/file_versions.py), through
-    Hermes's own dispatch of a tool call."""
     import os
     import subprocess
     agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
@@ -130,6 +125,14 @@ def two_chats_and_one_file() -> None:
     env.execute("rm -r /tmp/check-invoice", cwd="/")
     told("an Arabic PDF reads as it is written", "الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
 
+
+def two_chats_and_one_file() -> None:
+    """A chat of the first Agent there is writes a file another of its chats made (gtmworks-plugin/file_versions.py), through
+    Hermes's own dispatch of a tool call."""
+    import os
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
         return told("a chat does not take the place of another's file", False, "this Engine has no Agent")
     code = ("import json; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
             "def call(chat, tool, **args): return json.loads(model_tools.handle_function_call(tool, {'path': '/work/check-one-file.md', **args}, task_id=chat))\n"
