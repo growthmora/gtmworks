@@ -1,7 +1,7 @@
 # Can an Agent have a plugin of Hermes's catalogue, with nobody else noticing when it breaks? (#4564, ADR 0087)
 
 **Yes, on the one Agent, with no start of the Engine and no Turn cut.** Measured on 2026-12-24 on
-`nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`, the image
+`nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e`, the image
 `scripts/engine-template.yml` pins, with gtmworks's plugin and managed configuration mounted as an install mounts them and the
 fake model of `engine-stack/`.
 
@@ -26,9 +26,10 @@ and a line in the Engine's own catalogue. The press is gtmworks's own driver (`l
 | P11 | A package with a server of tools and a Skill, and no Python? | Both work in the open chats. One whose server does not answer, and one that adds nothing, are switched off with why. |
 | P12 | One that names a Python package? | With no route out it is not installed, nothing is left of it, and the others go on. With one: section 3. |
 | P13 | A plugin's tool in a Run an outside system's event started? | Refused. |
-| P14 | The Engine started again, with a plugin that no longer fits it? | The others run. That one does not, and says `requires hermes >=99.0.0, running 0.23.0`. |
+| P14 | The Engine started again, with a plugin that no longer fits it? | The others run. That one does not, and says `requires hermes >=99.0.0, running 1.1.0`. |
 | P15 | One the Engine's own update switched off? | Off, with Hermes's own reason. A later update it fits switches it on again. |
-| P16 | The rule over the whole catalogue the image ships (1,050 plugins)? | 722 offered; 227 are for the Desktop screen, 53 add a platform, 38 read as paying and 10 move the terminal. The probe names some of each. |
+| P16 | The rule over the whole catalogue the image ships (3,332 plugins)? | 2,457 offered; 579 are for the Desktop screen, 149 read as paying, 120 add a platform and 27 move the terminal. The probe names some of each. |
+| P17 | The plugins Hermes puts in every profile by itself since v1? | None: `security.allow_lazy_installs` is off in the managed file, so each profile's answer is `denied`. |
 | P17 | A plugin with a key, installed while another one runs? | It has its key: the plugins' process is started anew for it, with both. A process already up has only the keys of its start. |
 | P18 | An install that nobody finished proving, as when gtmworks stops half way? | It runs, on trial. When its time is over (4 minutes) the Engine switches it off by itself, in both processes, and the other plugin goes on. |
 

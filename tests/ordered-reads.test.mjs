@@ -51,6 +51,8 @@ test('on the Plan board\'s page each read of its API is asked through an order',
   const page = text => reads({ 'addons/plan-board/public/page/rules.js': text }, { page: true });
   assert.deepEqual(page(`export async function load() { rules = await api('GET', 'rules'); draw(); }`), [`addons/plan-board/public/page/rules.js:1 api('GET', 'rules')`]);
   assert.deepEqual(page(`export const load = () => ruleReads.ask(() => api('GET', 'rules'), read => { rules = read; draw(); }); export const add = () => api('POST', 'rules', {});`), []);
+  // A read of gtmworks's own, and one a module makes as it loads, are reads of the page too.
+  assert.deepEqual(page(`const open = () => { fetch('/api/whats-new').then(show); }; if (list) api('GET', 'saved').then(draw);`), [`addons/plan-board/public/page/rules.js:1 fetch('/api/whats-new')`, `addons/plan-board/public/page/rules.js:1 api('GET', 'saved')`]);
 });
 
 test('no screen of the tree draws a read outside an order, but the ones still waiting to be moved, a list that only shrinks', () => {

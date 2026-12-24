@@ -1,3 +1,4 @@
+import { otherBoards } from './other-boards.js';
 import { api, between, boardPage, canChange, canvas, colours, colourWords, editRefusal, el, neighboursAmong, notice, photoCredit, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { drawCardButtons } from './buttons.js';
@@ -531,9 +532,7 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
     fillPlaces();
   };
   fillLists();
-  api('GET', 'boards').then(boards => {
-    for (const one of boards) if (one.id !== held.board.id && (one.role === 'admin' || one.role === 'member')) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
-  }, () => {});
+  const readBoard = otherBoards(boardSelect);
   boardSelect.addEventListener('change', async () => {
     const chosen = boardSelect.value;
     target = null;
@@ -541,7 +540,7 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
     placeSelect.replaceChildren();
     if (chosen === held.board.id) target = { id: held.board.id, name: held.board.name, lists: held.board.lists };
     else {
-      try { const read = await api('GET', `boards/${chosen}`); if (boardSelect.value === chosen) target = { id: chosen, name: read.name, lists: read.lists }; }
+      try { const read = await readBoard(chosen); if (!read || boardSelect.value !== chosen) return; target = read; }
       catch { if (boardSelect.value === chosen) notice(t('loadFailed')); return; }
     }
     if (target?.id === boardSelect.value) fillLists();

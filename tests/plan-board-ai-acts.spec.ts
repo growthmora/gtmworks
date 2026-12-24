@@ -1,8 +1,6 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneWaits, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { noProviderError } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
@@ -249,12 +247,8 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
   const racingGrant=grantOf((await actOf(racingAct.body.id))!.session!)!;
   expect((await tool(request,'POST','suggestion',racingGrant,{summary:'First'})).status).toBe(201);
-  const closing=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
-   `begin; update public.plan_board_acts set ended_at=now(),outcome='completed' where id='${racingAct.body.id}'; select pg_sleep(3); commit;`]);
-  const closed=new Promise(done=>closing.on('exit',done));
-  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
-  expect(await tool(request,'POST','suggestion',racingGrant,{summary:'Replacement'})).toEqual({status:403,body:{error:'runEnded'}});
-  expect(await closed).toBe(0);
+  expect(await laneWaits(`update public.plan_board_acts set ended_at=now(),outcome='completed' where id='${racingAct.body.id}'`,
+   ()=>tool(request,'POST','suggestion',racingGrant,{summary:'Replacement'}))).toEqual({status:403,body:{error:'runEnded'}});
   fake.settings.planHold=false; fake.settings.planRelease!();
   expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual(expect.arrayContaining([expect.objectContaining({id:racingAct.body.id,suggestion:{text:'First'}})]));
 
@@ -283,15 +277,9 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
    fake.settings.planHold=true;
    const act=(await call(admin.request,'POST',`cards/${ordered}/acts`,{act:'summary'})).body.id as string;
    await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
-   const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
-    `begin; select 1 from public.plan_board_acts where id='${act}' for update; select pg_sleep(3); commit;`]);
-   const held=new Promise(done=>holding.on('exit',done));
-   await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
-   const waiting=meanwhile(act,ordered);
-   await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board_acts%'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
-   await expect(query(`begin; select 1 from plan_board.agent_acts where id='${act}' for update nowait; rollback;`),`${name} holds no act row while it waits`).resolves.toBeDefined();
-   expect(await held).toBe(0);
-   expect((await waiting).status,name).toBe(200);
+   const waited=await laneWaits(`select 1 from public.plan_board_acts where id='${act}' for update`,()=>meanwhile(act,ordered),
+    ()=>expect(query(`begin; select 1 from plan_board.agent_acts where id='${act}' for update nowait; rollback;`),`${name} holds no act row while it waits`).resolves.toBeDefined());
+   expect(waited.status,name).toBe(200);
    fake.settings.planHold=false; fake.settings.planRelease!();
   }
   // Adding a completed act locks its board first, as a move does before the Run's row and the act's: while the board is
@@ -299,15 +287,9 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   const finished=(await call(admin.request,'POST',`lists/${there}/cards`,{name:'Added while moving'})).body.id as string;
   const done=(await call(admin.request,'POST',`cards/${finished}/acts`,{act:'summary'})).body.id as string;
   await ended(done).toBe('completed');
-  const boardHeld=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
-   `begin; select 1 from plan_board.boards where id='${elsewhere}' for update; select pg_sleep(3); commit;`]);
-  const released=new Promise(done=>boardHeld.on('exit',done));
-  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
-  const adding=call(admin.request,'POST',`acts/${done}/add`);
-  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board.boards%'`))[0].n,{timeout:5000}).toBeGreaterThan(0);
-  await expect(query(`begin; select 1 from plan_board.agent_acts where id='${done}' for update nowait; rollback;`),'Add holds no act row while it waits for the board').resolves.toBeDefined();
-  expect(await released).toBe(0);
-  expect((await adding).status).toBe(200);
+  const added=await laneWaits(`select 1 from plan_board.boards where id='${elsewhere}' for update`,()=>call(admin.request,'POST',`acts/${done}/add`),
+   ()=>expect(query(`begin; select 1 from plan_board.agent_acts where id='${done}' for update nowait; rollback;`),'Add holds no act row while it waits for the board').resolves.toBeDefined());
+  expect(added.status).toBe(200);
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 

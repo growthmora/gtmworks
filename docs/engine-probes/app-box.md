@@ -1,7 +1,7 @@
 # Can an App be connected by a box in the chat, with the same turn carrying on? (#4561, ADR 0083)
 
-**Yes, in both kinds of chat, on Hermes's own connection card and with its code unchanged.** Measured on 2026-12-23 on
-`nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`, the image
+**Yes, in both kinds of chat, on Hermes's own connection card and with its code unchanged.** Measured on 2026-12-24 on
+`nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e`, the image
 `scripts/engine-template.yml` pins, with gtmworks's plugin mounted as an install mounts it, the fake model of `engine-stack/`
 and the stand-in vendor of `team-tools/`.
 
@@ -16,7 +16,7 @@ B13 was added on 2026-12-24. B1 to B6 and B13 were asked twice, in a private Con
 | --- | --- | --- |
 | B1 | What does the Agent's call do? | It opens one card for the App and the turn waits. The vendor is asked nothing and the profile keeps nothing. |
 | B2 | And once the App is signed in from gtmworks? | The card closes by itself (`all_resolved`), the same turn gets the App's tools, and its next call uses them. |
-| B3 | An App with a key? | The same. The key is in no event of the chat. |
+| B3 | An App with a key? | The same, once the plugin has the turn read the profile's keys again (section 2). The key is in no event of the chat. |
 | B4 | An App that works already? | It answers `connected`, with no press. |
 | B5 | "Not now"? | `connection.respond` with `continue`, or the watch's `connection`, closes the card (`continue`); the turn goes on, told that this was the person's answer. |
 | B6 | A service gtmworks has no App for? | No card, and the Agent reads which Apps there are. |
@@ -39,6 +39,10 @@ B13 was added on 2026-12-24. B1 to B6 and B13 were asked twice, in a private Con
   2026-12-24 it presses as gtmworks does (#4927).
 - Of its actions, `enable` alone waits for a press and contacts nobody before it. The plugin writes each call that names an App
   so (`gtmworks-plugin/app_box.py`).
+- Since v1.1.0 a turn holds the profile's keys as they were when it began (`agent/secret_scope.py`). A key pressed in while the
+  card is open is in none of them, so Hermes judged the App another connection than the one that had just answered and took its
+  tools away again (`tools/mcp/`, `_register_connected`): the card said connected, and the next call found no such tool. The
+  plugin has Hermes read them again, with its own `refresh_installed_secret_scope`, before it gives the card its approval (#4864).
 - `validate_mcp_names` refuses a name the profile does not have. So an App that is not there yet is written, switched off and at
   an address of nobody's, until the card is open, and then taken out.
 - The card's own sign-in ends at the Engine's loopback ([connections-tool.md](connections-tool.md), C8), which a person's browser

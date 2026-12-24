@@ -4,7 +4,8 @@ The Engine tells every session what its reader's screen can show, by the session
 ``PLATFORM_HINTS``). gtmworks's sessions take platforms made for other screens: a private Conversation is ``tui`` and a
 Team chat ``cli``, whose hints say that Markdown does not render, that there is no attachment channel, and that a file is
 delivered by stating its path. None of it is true in gtmworks, and an Agent that believed it sent people paths they cannot
-open. So the managed configuration replaces those hints with ``HINT`` (scripts/engine-managed.yml, ``platform_hints``),
+open. Since Hermes v1.0 a Team chat it makes is ``desktop``, whose hint describes Hermes's own app, and one made before keeps
+``cli``: ``chat_of`` reads both as the one chat they are. So the managed configuration replaces those hints with ``HINT`` (scripts/engine-managed.yml, ``platform_hints``),
 and this section says what is true, for each kind of session:
 
 - a chat, private or an Agent's Team chat: ``tui`` or ``cli``;
@@ -66,12 +67,19 @@ COMMENT = (HEAD + "People read your answer in gtmworks, in a web browser, as pla
            "open a path and no file is attached.")
 
 
+def chat_of(platform) -> str:
+    """The Engine's platform of a session by the one name this plugin knows each of gtmworks's places by: a Team chat is
+    ``cli``, and ``desktop`` when Hermes v1 made it (gateway/session_bot.py ``_create_bot_chat``)."""
+    platform = str(platform or "")
+    return "cli" if platform == "desktop" else platform
+
+
 PLACES = {"tui": CHAT, "cli": CHAT, "kanban": CARD_RUN, "cron": ROUTINE, "api_server": COMMENT}
 
 
 def text(platform: str, profile: str) -> str:
     """What a session on this platform is told, or nothing for one no person reads."""
-    return PLACES.get(platform, "").replace("{profile}", profile).replace("{repository}", REPOSITORY)
+    return PLACES.get(chat_of(platform), "").replace("{profile}", profile).replace("{repository}", REPOSITORY)
 
 
 # Where each turn now running is read, for a tool whose answer depends on it: its session's platform, told by the turn's
@@ -81,7 +89,7 @@ _here: dict[str, str] = {}
 
 def began(session_id: str, platform: str) -> None:
     if session_id:
-        _here[session_id] = platform
+        _here[session_id] = chat_of(platform)
 
 
 def ended(session_id: str) -> None:
@@ -112,6 +120,16 @@ def nobody(args) -> str | None:
         if name in ENGINE:
             return NOBODY.format(name=name)
     return None
+
+
+def new_exchange(session_id: str) -> None:
+    """A person wrote in this Team chat: the count of messages Agents sent each other on the last one starts again. Hermes
+    allows an exchange four (agent/bot_chain.py, since v1.1.0) and says a person's message ends it, but takes gtmworks's own,
+    which comes through its Run API, for the gateway's: an Agent then asked nobody anything until its chat had been still for
+    ten minutes."""
+    from agent import bot_chain
+    with bot_chain._LOCK:
+        bot_chain._CHAINS.pop(session_id, None)
 
 
 # The Engine reads an ``@file:``, ``@folder:``, ``@git:``, ``@diff`` or ``@staged`` of a message from its own disk by itself

@@ -98,12 +98,35 @@ function animationWaits(source) {
 }
 
 /**
+ * The database's own sleeps one file's text writes in its SQL (#4772): a transaction that holds a lock for `pg_sleep(3)`
+ * lets it go by the clock, before a slow machine has looked at what waits for it. `laneHeld` and `laneWaits`
+ * (tests/lane-db.mjs) hold it until the test is done. A `perform pg_sleep` is a loop's pause between two looks inside
+ * the database, which ends when what it looks for is there, and is not refused.
+ * @param {ts.SourceFile} source @returns {string[]}
+ */
+function databaseSleeps(source) {
+  /** @type {string[]} */
+  const found = [];
+  /** @param {ts.Node} node */
+  const visit = node => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      // A template cut by its own `${…}` still shows the call's name in the part before it.
+      for (const [call] of node.text.matchAll(/(?<!perform\s+)\bpg_sleep(_for|_until)?\s*\([^)]*\)?/gi)) found.push(call);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/**
  * The fixed waits one file's text holds, each as it is written: a `waitForTimeout` call (Playwright's fixed wait),
  * a `setTimeout` given a delay inside a `new Promise` (a timer sleep), an awaited `setTimeout` (`node:timers/promises`), and
  * a loop that waits a fixed count of steps (`countedLoops`). A `setTimeout` with no delay is a task's turn, not a time,
  * and one neither in a promise nor awaited waits for nothing. A component test moves a fake clock on and holds no timer
  * sleep, so `timers: false` leaves the timer sleeps out for it. A test's own wait for motion to end (`animationWaits`) is
- * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait.
+ * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait; and so is a
+ * lock the database holds for a time (`databaseSleeps`).
  * @param {string} text @param {string} [file] @param {{ timers?: boolean }} [options] @returns {string[]}
  */
 export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
@@ -124,7 +147,7 @@ export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
     ts.forEachChild(node, child => visit(child, inPromise));
   };
   visit(source, false);
-  return [...found, ...countedLoops(source), ...animationWaits(source)];
+  return [...found, ...countedLoops(source), ...animationWaits(source), ...databaseSleeps(source)];
 }
 
 /** Every browser test file and helper: each tracked .ts file under tests/ but the component tests, which fake timers. */

@@ -57,7 +57,7 @@ export function commandCalls(ctx) {
    const pairs=[...commandPairs,...skillNames.map(name=>[`/${name}`,engine.skillDescription?.(chat.profile,name)??'Skill'])];
    const canon={...Object.fromEntries(commandPairs.map(([name])=>[name.toLowerCase(),name])),...recordedCatalogue.aliases};
    return ok({pairs,sub:recordedCatalogue.sub,canon,commands:{},categories,skills,skill_count:skillNames.length,
-    warning:'',plugin_discovery_error:'',plugin_commands:{}}),true;
+    warning:'',plugin_discovery_error:'',plugin_commands:{},plugin_busy_commands:[],retired:{}}),true;
   }],
   // "/" alone completes the commands only; a word after it completes the commands and the Skills it begins (5.2, 5.4).
   // The words after a command complete its first argument (21.1 to 21.8): an item's text takes the place of the typed
@@ -102,7 +102,8 @@ export function commandCalls(ctx) {
     const at=users[users.length-turns]; const taken=rows.splice(at);
     return ok({type:'prefill',message:String(taken[0].content),notice:`↶ Undid ${turns} ${turns===1?'turn':'turns'} (${taken.length} message(s)). Edit and resubmit, or send a new message.`}),true;
    }
-   // The gateway's emergency stop is no command of the socket's (17.22 to 17.24).
+   // The whole Engine's emergency stop is a command of the socket's since v1 (17.22 to 17.24); gtmworks runs it for nobody.
+   if(name==='pause') return ok({output:arg.trim()==='off'?'▶️ Resumed — new work is accepted again.':'⏸️ Paused. New cron/kanban/gateway work is on hold; in-flight work finishes normally. Use `/pause off` to resume.'}),true;
    if(!state.commands.includes(name)) return ok({output:`Unknown command /${name} — nothing was sent. Did you mean /paste?\nType /help for the full list.`}),true;
    if(name==='skills'||name==='memory') { const review=pendingReview(chat,name,arg.split(/\s+/).filter(Boolean)); if(review!==null) return ok({output:review}),true; }
    return ok({output:state.outputs.get(name)??''}),true;

@@ -43,27 +43,35 @@ no_mailbox
 [[ -f .work-sandbox-image ]] || fail 'the install names the work sandbox image it got'
 node scripts/check-work-sandbox.mjs --image "$(cat .work-sandbox-image)" | tee work-sandbox.log || fail 'the work sandbox image'
 grep -qx 'work sandbox: ok' work-sandbox.log || fail 'the work sandbox image prints "work sandbox: ok"'
-# The pinned Engine's file-sync switch (#393): its cont-init hook patches the Engine's own copy to take
-# terminal.ssh_sync_files, and fails when the pinned text is not there. In a throwaway container of the pinned image with
-# the managed configuration, the hook runs twice (as a restarted Engine runs it) and the ssh environment a profile's
-# terminal builds gets sync_files off, even when the profile's own config asks for it on.
+# The pinned Engine's file-sync switch (#393, `terminal.ssh_sync_files`): in a throwaway container of the pinned image with
+# the managed configuration, the ssh environment a profile's terminal builds gets sync_files off, even when the profile's
+# own config asks for it on.
 engine_image=$(sed -n 's/^ *image: //p' scripts/engine-template.yml | head -n 1)
-docker run --rm -v "$PWD/scripts/engine-ssh-sync-files.sh:/hook:ro" -v "$PWD/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro" \
-  --entrypoint /bin/sh "$engine_image" -ec '/hook; /hook; cd /opt/hermes; exec python - <<"PY"
+docker run --rm -v "$PWD/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro" \
+  --entrypoint /bin/sh "$engine_image" -ec 'cd /opt/hermes; exec python - <<"PY"
 import pathlib, tempfile
 from unittest.mock import MagicMock
 home = pathlib.Path(tempfile.mkdtemp())
 (home / "config.yaml").write_text("terminal: {ssh_sync_files: true}\n")
-from tools.terminal_scope import build_profile_terminal_scope, set_terminal_scope
+from terminal_backends.terminal_scope import build_profile_terminal_scope, set_terminal_scope
 set_terminal_scope(build_profile_terminal_scope(home))
-from tools import terminal_tool_backends
+from terminal_backends import backends
 from tools.terminal_tool import _get_env_config
-from tools.terminal_tool_lifecycle import _create_configured_env
-terminal_tool_backends._SSHEnvironment = built = MagicMock()
+from terminal_backends.lifecycle import _create_configured_env
+backends._SSHEnvironment = built = MagicMock()
 config = _get_env_config()
 _create_configured_env(config, config["env_type"], image="", cwd="/work", timeout=30, task_id="sync-check", host_cwd=None)
-assert config["env_type"] == "ssh" and built.call_args.kwargs["sync_files"] is False, built.call_args
-PY' || fail 'the pinned Engine builds its ssh sandbox with file sync off'
+assert config["env_type"] == "ssh" and built.call_args.kwargs["sync_files"] is False and built.call_args.kwargs["passthrough_env"] is False, built.call_args
+PY' || fail 'the pinned Engine builds its ssh sandbox with file sync off and no variable passed to it'
+# Every name gtmworks's plugin takes from Hermes is there under the name it has now (#4864), in the pinned image with the plugin
+# mounted as an install mounts it: an old alias Hermes still serves for a while fails too.
+docker run --rm -i --network none -v "$PWD/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" --entrypoint /bin/sh "$engine_image" \
+  -ec 'cd /opt/hermes; exec .venv/bin/python -' < scripts/check-engine-names.py || fail "the plugin's names are all in the pinned Engine"
+# And every verb it asks of a session store answers as it reads them, on a store the pinned Engine wrote, where a sub-agent's row
+# that lost its mark is never the Conversation (#3534, #3558).
+docker run --rm --network none -e HERMES_HOME=/tmp/store -v "$PWD/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" \
+  -v "$PWD/scripts/check-engine-store.py:/check.py:ro" --entrypoint /bin/sh "$engine_image" \
+  -ec 'mkdir -p "$HERMES_HOME"; cd /opt/hermes; .venv/bin/python /check.py make; .venv/bin/python /check.py walk' || fail "the plugin reads the pinned Engine's session store"
 # A ChatGPT sign-in from Settings adds its account (#618): the cont-init hook patches the dashboard's device-code save.
 # In a throwaway container of the pinned image the hook runs twice, and the save the worker calls keeps a second account
 # beside the first, renews an account signed in again in place (same id), removes the second alone with the first still
@@ -89,6 +97,8 @@ assert [i for i, _, _ in again] == [i for i, _, _ in two] and again[0][2] == jwt
 from hermes_cli.auth import get_codex_auth_status
 asyncio.run(ops.remove_credential_pool_entry("openai-codex", 2, None))
 assert rows() == again[:1] and get_codex_auth_status().get("logged_in") is True, rows()
+from hermes_cli.auth import _load_auth_store
+assert not (_load_auth_store().get("suppressed_sources") or {}).get("openai-codex"), "the removal of one account fell back to suppressing them"
 asyncio.run(ops.remove_credential_pool_entry("openai-codex", 1, None))
 assert rows() == []
 oauth._gtmworks_save_codex_login({"access_token": jwt("c"), "refresh_token": "r"})
@@ -365,7 +375,7 @@ for file in supabase/migrations/*.verify.sql scripts/check-rls.sql; do
 done
 [[ $(compose exec -T worker node -e 'console.log(process.pid>0)') == true ]] || fail 'worker process running'
 worker_logs=$(compose logs worker) || fail 'read worker logs'
-if grep -q 'Agent replies worker:' <<< "$worker_logs"; then fail 'worker reaches the database'; fi
+if grep -q 'Plan board mentions worker:' <<< "$worker_logs"; then fail 'worker reaches the database'; fi
 }
 
 # companies: Companies and their Engines (#382, ADR 0018): the first Engine answering an Arabic message, `company add`
@@ -481,7 +491,7 @@ sleep 20
 [[ $(db -c "select m.role from public.members m join public.companies c on c.id=m.company_id join auth.users u on u.id=m.person_id where c.name='Second Company' and u.email='proxy-owner@example.com'") == owner ]] || fail "the existing Person is the second Company's Owner"
 # The second Engine is the template's own: pinned image, its own volume, key and network, no host port, and the
 # app and the worker join its network.
-[[ $(docker inspect -f '{{.Config.Image}}' "$second_container") == *'nousresearch/hermes-agent:v0.23.0@sha256:'* ]] || fail 'the second Engine runs the pinned Hermes image'
+[[ $(docker inspect -f '{{.Config.Image}}' "$second_container") == *'nousresearch/hermes-agent:v1.1.0@sha256:'* ]] || fail 'the second Engine runs the pinned Hermes image'
 ! publishes_host_port "$second_container" || fail 'the second Engine publishes no host port'
 engine_pinned "$second_container" || fail "the second Engine holds the release's managed configuration: the sandbox's terminal and no tool an Agent never gets"
 second_sandbox=$(printf '%s' "$second_container" | sed 's/^gtmworks-engine-/gtmworks-sandbox-/')
@@ -879,7 +889,7 @@ engine_key=$(first_engine_key)
 # Every toolset of the pinned Engine has its state and its reason in one record (spec #1120, ADR 0042): the Engine the
 # install runs names its static toolsets, the `hermes-*` bundles aside, and the record must name each of them. A bump of
 # the pin that gains a toolset is red here until the record says what it is and what would let it on.
-engine_toolsets=$(docker exec "$engine_id" /opt/hermes/.venv/bin/python -c 'import sys; sys.path.insert(0, "/opt/hermes"); from toolsets import TOOLSETS; print("\n".join(sorted(name for name in TOOLSETS if not name.startswith("hermes-"))))') \
+engine_toolsets=$(docker exec "$engine_id" /opt/hermes/.venv/bin/python -c 'import sys; sys.path.insert(0, "/opt/hermes"); from tools.toolsets import TOOLSETS; print("\n".join(sorted(name for name in TOOLSETS if not name.startswith("hermes-"))))') \
   || fail "read the pinned Engine's toolsets"
 recorded_toolsets=$(sed -n 's/^| `\([a-z_]*\)` | .*/\1/p' docs/adr/0042-every-toolset-has-its-state-and-its-reason-written.md | LC_ALL=C sort -u)
 [[ $engine_toolsets == "$recorded_toolsets" ]] || fail 'ADR 0042 names every toolset of the pinned Engine'
@@ -2123,6 +2133,7 @@ set +o pipefail
 fail_prefix='release install check failed: '
 start_registry
 publish_releases
+publish_failed_hermes_release
 docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stable-release-latest
 latest=$(node scripts/latest-release.mjs "$root/stable-release-latest") || fail 'the latest published release and its two files'
 releases=(v0.3.0)
@@ -2303,12 +2314,53 @@ done
 
 # One update a stable install takes: the published release named (its tag), installed from its own two files, then updated
 # to this release.
+# The Engine a release folder pins, and what one holds of its data that another release would change: each store's own version,
+# its sessions and messages, and the Company's memory.
+engine_image_of() { sed -n 's/^    image: \(nousresearch[^ ]*\)$/\1/p' "$1/scripts/engine-template.yml" | head -n 1; }
+engine_holds() {
+  docker exec -i -u hermes "$1" /opt/hermes/.venv/bin/python - "$profile" <<'PYTHON'
+import hashlib, json, sqlite3, sys
+from pathlib import Path
+home = Path("/opt/data/profiles") / sys.argv[1]
+held = {"memory": hashlib.sha256((home / "memories/MEMORY.md").read_bytes()).hexdigest()}
+for store in (Path("/opt/data/state.db"), home / "state.db"):
+    if store.is_file():
+        with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as db:
+            held[str(store)] = [db.execute("select version from schema_version").fetchall(), sorted(row[0] for row in db.execute("select id from sessions")),
+                                db.execute("select count(*) from messages").fetchone()[0]]
+print(json.dumps(held, sort_keys=True))
+PYTHON
+}
+failed_hermes_update() {
+  local image held said
+  image=$(docker inspect -f '{{.Config.Image}}' "$engine_before")
+  docker exec -u hermes -e HERMES_HOME="/opt/data/profiles/$profile" "$engine_before" /opt/hermes/.venv/bin/python -c \
+    'import sys; sys.path.insert(0, "/opt/hermes"); from hermes_state import SessionDB; db = SessionDB(); db.create_session(session_id="from-before", source="cli"); db.append_message("from-before", role="user", content="written before the update"); db.close()' \
+    || fail "write a Conversation in the Company's profile on $stable"
+  held=$(engine_holds "$engine_before") && [[ $held == *from-before* ]] || fail "read what the Engine of $stable holds"
+  mkdir -p "$RUNNER_TEMP/stable-files" && cp docker-compose.install.yml install.sh "$RUNNER_TEMP/stable-files/" || fail "keep the two files of $stable"
+  cp "$root/release-failed-hermes/docker-compose.install.yml" "$root/release-failed-hermes/install.sh" . || fail 'the files of the release whose Hermes does not come up'
+  if GTMWORKS_ENGINE_WAIT=60 sh install.sh update > failed-hermes.log 2>&1; then cat failed-hermes.log; fail "the update from $stable whose Hermes does not come up must fail"; fi
+  cat failed-hermes.log
+  grep -Fq 'the previous release keeps serving, with its own Engines again' failed-hermes.log || fail "the update from $stable whose Hermes does not come up says the previous release keeps serving"
+  cp "$RUNNER_TEMP/stable-files/docker-compose.install.yml" "$RUNNER_TEMP/stable-files/install.sh" . || fail "the two files of $stable back"
+  [[ $(docker inspect -f '{{.Config.Image}}' "$engine_before") == "$image" ]] || fail "the Engine of $stable runs its own image again"
+  engine_healthy "$engine_before" 120 || fail "the Engine of $stable is healthy again"
+  said=$(engine_holds "$engine_before") || fail "read what the Engine of $stable holds after the failed update"
+  [[ $said == "$held" ]] || { printf 'before: %s\nafter:  %s\n' "$held" "$said"; fail "the Engine of $stable is on its data from before the update"; }
+  if docker volume inspect "$(engine_value .engines/first VOLUME)_before" > /dev/null 2>&1; then fail 'the copy of the data goes once the Engine runs again'; fi
+  probe "on $stable after the update whose Hermes does not come up"
+  echo "release-update: $stable is back on its own Engine and its data from before a failed update"
+}
 stable_release_update() {
 stable_release_install "$1"
 # What the Agent was told, and the sign-in the Company made, before the update: both live in the Engine's data.
 marker="stable-update-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 tell_engine "$engine_before" "$profile" "$marker" || fail "write a memory in the Company's profile on $stable"
 sign_in_engine "$engine_before" || fail "sign the Company in on its Engine on $stable"
+# #4864: from the published release the update is first tried with an Engine that is the real pinned Hermes, opens the data and
+# never comes up. It ends with the published release's own Engine on the data from before, answering; the update below follows it.
+if [[ $1 != v0.3.0 && $(engine_image_of "$PWD") != "$(engine_image_of "$root")" ]]; then failed_hermes_update; fi
 # A Company whose own sandbox memory is below this release's default, as the release before the Screens wrote it (#711):
 # the update raises it to the default. A release of the one-Engine shape (before ADR 0018) keeps no Company limits at all,
 # so its Company follows the default and only the sandbox's memory is read after the update.
@@ -2764,7 +2816,7 @@ cp "$root/release-pages/docker-compose.install.yml" "$root/release-pages/install
 agents_containers > agents-before || fail 'read every Engine, work sandbox and helper before the pages update'
 [[ $(grep -c . agents-before) == 8 ]] || fail 'two Companies run an Engine, a work sandbox and two helpers each'
 web_before=$(compose ps -q web)
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > pages-update.log 2>&1 || { cat pages-update.log; fail 'update to the release that changes only the pages'; }
 cat pages-update.log
 [[ $(cat .install-release) == "$pages" && $(compose ps -q web) != "$web_before" ]] || fail 'the pages update replaced the app'
@@ -2772,7 +2824,7 @@ cat pages-update.log
 agents_containers > agents-after || fail 'read every Engine, work sandbox and helper after the pages update'
 diff agents-before agents-after || fail 'a pages update leaves every Engine, work sandbox and helper the same container, never started again'
 grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' pages-update.log || fail 'the pages update says the Agents were left running'
-[[ $(worker_first_event "$update_began") == create ]] || fail "a pages update leaves the worker running until the app's own replacement"
+[[ $(worker_first_event) == create ]] || fail "a pages update leaves the worker running until the app's own replacement"
 # A release that changes the plugin still makes every Engine again, with the worker stopped first as before; the work
 # sandboxes, whose image is the same, stay.
 docker build -q -t localhost:5000/gtmworks:0.0.1-plugin - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes the plugin'
@@ -2782,7 +2834,7 @@ DOCKERFILE
 plugin=$(publish 0.0.1-plugin) || fail 'push the release that changes the plugin'
 ( cd "$root" && node scripts/release-assets.mjs "$plugin" release-plugin "$sandbox" "$plan_board" ) || fail 'the release files that change the plugin'
 cp "$root/release-plugin/docker-compose.install.yml" "$root/release-plugin/install.sh" . || fail 'the release files that change the plugin in place'
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > plugin-update.log 2>&1 || { cat plugin-update.log; fail 'update to the release that changes the plugin'; }
 cat plugin-update.log
 agents_containers > agents-plugin || fail 'read every Engine, work sandbox and helper after the plugin update'
@@ -2794,7 +2846,7 @@ while read -r name before _; do
   esac
 done < agents-before
 grep -Fx 'The Agents were replaced: this update started 2 of 2 Engines and 0 of 2 work sandboxes again, and left the rest running.' plugin-update.log || fail 'the plugin update says every Engine was replaced'
-[[ $(worker_first_event "$update_began") == die ]] || fail 'the plugin update stops the worker before the Engines start'
+[[ $(worker_first_event) == die ]] || fail 'the plugin update stops the worker before the Engines start'
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the plugin update"
 # So does a release that changes only a file the Engines mount, a managed setting here (#4499): Compose does not see that
 # file's content, so the Engines' own files name its revision.
@@ -2829,7 +2881,7 @@ changed_sandbox=$(publish_sandbox 0.0.1-sandbox) || fail 'push the changed work 
 ( cd "$root" && node scripts/release-assets.mjs "$settings" release-sandbox "$changed_sandbox" "$plan_board" ) || fail 'the release files that change the work sandbox'
 cp "$root/release-sandbox/docker-compose.install.yml" "$root/release-sandbox/install.sh" . || fail 'the release files that change the work sandbox in place'
 worker_before=$(compose ps -q worker)
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > sandbox-only-update.log 2>&1 || { cat sandbox-only-update.log; fail 'update to the release that changes the work sandbox'; }
 cat sandbox-only-update.log
 agents_containers > agents-sandbox || fail 'read every Engine, work sandbox and helper after the work sandbox update'
@@ -2841,7 +2893,7 @@ while read -r name before _; do
   esac
 done < agents-settings
 grep -Fx 'The Agents were replaced: this update started 0 of 2 Engines and 2 of 2 work sandboxes again, and left the rest running.' sandbox-only-update.log || fail 'the work sandbox update says every work sandbox was replaced'
-[[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event "$update_began") ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
+[[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event) ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
 : > engines-before
 for folder in .engines/*/; do
   name=$(engine_value "$folder" NAME)
@@ -4157,6 +4209,9 @@ for failing in sandbox engine; do
     name="gtmworks-engine-$slug"
     [[ $(docker inspect -f '{{.Config.Image}}' "$name") == "$image" ]] || fail_update "the update whose $failing does not start runs the Engine $name from its image again"
     engine_healthy "$name" 60 || fail_update "the Engine $name is healthy after the update whose $failing does not start"
+    # The data is the one from before the update (#4864): what the failed release's Hermes wrote is gone, and no copy stays.
+    if docker exec "$name" test -e /opt/data/made-by-the-next-release; then fail_update "the Engine $name keeps nothing the release whose $failing does not start wrote in its data"; fi
+    if docker volume inspect "$(engine_value ".engines/$slug" VOLUME)_before" > /dev/null 2>&1; then fail_update "the copy of the data of $name goes once it runs again"; fi
     for part in sandbox exit; do
       engine_healthy "gtmworks-$part-$slug" 60 || fail_update "the $part of $name is healthy after the update whose $failing does not start"
       [[ $(docker inspect -f '{{.Config.Image}}' "gtmworks-$part-$slug") == "$sandbox" ]] || fail_update "the $part of $name runs the image recorded before the update whose $failing does not start"
@@ -4262,7 +4317,7 @@ echo "sizes: one short render at the default limits took $render_seconds s and p
 # launcher.sh, read out of the Engine's image, runs in the first Company's sandbox, and the sandbox's Chromium opens a
 # page through the Company's exit. A Company has one awake Screen, shared by its Agents (vault decision 0068), and the
 # default memory must hold it beside the render.
-launcher=$(docker exec "$engine_id" base64 -w0 /opt/hermes/tools/bot_desktop/launcher.sh) || fail "the pinned Engine's Screen launcher"
+launcher=$(docker exec "$engine_id" base64 -w0 /opt/hermes/bots/desktop/launcher.sh) || fail "the pinned Engine's Screen launcher"
 docker exec -i -e SCREEN_LAUNCHER="$launcher" "$first_sandbox" node --input-type=module - < sandbox/check/screen.mjs | tee screen-defaults.log \
   || fail 'one Screen wakes with a page open in a sandbox at the default limits'
 screen_peak=$(sed -n 's/^screen=.*"peakMiB":\([0-9]*\).*/\1/p' screen-defaults.log)

@@ -1,4 +1,5 @@
-import { api, between, canvas, el, moveOf, notice, placedAmong, t } from './shared.js';
+import { otherBoards } from './other-boards.js';
+import { between, canvas, el, moveOf, notice, placedAmong, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, currentList, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
@@ -185,9 +186,7 @@ function drawMovePanel(list) {
   fillPositions();
   // The Company's other boards the person may change lists on (a Member or Admin of it), read when the panel opens;
   // another board's lists when it is chosen. A board they only read or observe would refuse the move (#1642).
-  api('GET', 'boards').then(boards => {
-    for (const one of boards) if (one.id !== held.board.id && (one.role === 'admin' || one.role === 'member')) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
-  }, () => {});
+  const readBoard = otherBoards(boardSelect);
   // Until the chosen board's lists are read, there is nothing to move to: Move waits for them.
   boardSelect.addEventListener('change', async () => {
     const chosen = boardSelect.value;
@@ -196,7 +195,7 @@ function drawMovePanel(list) {
     positionSelect.replaceChildren();
     if (chosen === held.board.id) target = { id: held.board.id, lists: held.board.lists };
     else {
-      try { const read = await api('GET', `boards/${chosen}`); if (boardSelect.value === chosen) target = { id: chosen, lists: read.lists }; }
+      try { const read = await readBoard(chosen); if (!read || boardSelect.value !== chosen) return; target = read; }
       catch { if (boardSelect.value === chosen) notice(t('loadFailed')); return; }
     }
     if (target?.id !== boardSelect.value) return;

@@ -15,7 +15,7 @@ the Engine for each profile's key and address one call at a time grew with the n
 `/api/env/reveal?profile=<name>&key=<variable>` and answered as the Engine's own reveal route (POST /api/env/reveal)
 answers, status and body, from the profile's .env read by the Engine's own `load_env` under the Engine's own profile
 scope (`reveal`, given that read by dashboard/plugin_api.py). Not through the route itself: it admits five reveals per 30
-seconds for the whole process (v0.23.0 hermes_cli/web_routers/config_env.py `_REVEAL_MAX_PER_WINDOW`), a guard for the
+seconds for the whole process (hermes_cli/web_routers/config_env.py `_REVEAL_MAX_PER_WINDOW`), a guard for the
 browser's session token, so a batch of a Company's 19 profiles came back with 33 of its 38 reveals refused (429), every
 Settings part that read a served list read it as unread, and the browser asked again after 3, 10 and 30 seconds (#2478,
 measured on the pinned image). This route is behind the Engine's own key and reveals only REVEALED.
@@ -91,7 +91,6 @@ ALLOWED = re.compile(
     rf"|tools/toolsets/(?:image_gen|video_gen|web)/config(?:\?{_PROFILE})?"
     rf"|providers/oauth(?:\?{_PROFILE})?"
     rf"|credentials/pool(?:\?{_PROFILE})?"
-    rf"|mcp/catalog(?:\?{_PROFILE})?"
     rf"|skills(?:\?{_PROFILE})?"
     rf"|skills/content\?{_PROFILE}&name=[a-z0-9][a-z0-9_.-]{{0,63}}"
     rf"|learning/graph(?:\?{_PROFILE})?"

@@ -1,9 +1,10 @@
 """What is said in a recording a person attached to their message (#4782): a voice note, a call, the speech of a video.
 
 The Agent's own tools run in the Work sandbox, which holds the file and no key of a speech provider, and Hermes offers no
-tool that hears one. Hermes hears here, inside the Engine: ``tools/voice_mode.py`` ``transcribe_recording``, the call the
+tool that hears one. Hermes hears here, inside the Engine: ``speech/voice/mode.py`` ``transcribe_recording``, the call the
 microphone's dictation makes through ``/api/audio/transcribe``, with the profile's saved speech-to-text choice (Settings ›
-Voice), so a key stays where it is.
+Voice), so a key stays where it is. A profile that saved none is heard by the service it holds a key for, as dictation is
+(lib/engine/speech.mjs ``heardBy``): since v1 Hermes itself would hear it with a small English model on the server.
 
 Which file is heard is the person's choice, never the Agent's. It is one a person attached in this chat: named by an
 ``@file:`` line that opens one of the chat's messages, which gtmworks alone writes, for a file it staged. A reference inside a
@@ -36,7 +37,7 @@ SCHEMA = {
         "required": ["attachment"],
     },
 }
-# What Hermes hears (tools/transcription_common.py SUPPORTED_FORMATS), and an iPhone's video, which is an .mp4 by another name.
+# What Hermes hears (speech/transcription/common.py SUPPORTED_FORMATS), and an iPhone's video, which is an .mp4 by another name.
 HEARD = (".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".wav", ".webm", ".ogg", ".oga", ".opus", ".aac", ".flac", ".caf")
 SAME_AS = {".mov": ".mp4"}
 CHATS = ("tui", "cli")
@@ -56,9 +57,25 @@ FAILED = "The recording could not be heard this time. Tell the person so, and as
 NOT_HERE = "Nobody attached a file here: a recording is heard only in a chat a person sent it in."
 NOT_SOUND = "That file is not a recording this tool hears. It hears: " + ", ".join(one[1:] for one in (*HEARD, *SAME_AS)) + "."
 UNKNOWN = "That is not a file a person attached in this chat; only those can be heard. Name it as their message gives it."
-# What Hermes says when a profile has no speech-to-text it can use (transcription_tools.py, as lib/engine/speech.mjs `noStt`).
+# What Hermes says when a profile has no speech-to-text it can use (speech/transcription/transcriber.py, as lib/engine/speech.mjs `noStt`).
 NONE_SET = re.compile(r"No STT provider available|\bdisabled\b|not installed|\b[A-Z][A-Z0-9_]+ (?:is )?not set\b|is not registered|not configured",
                       re.IGNORECASE)
+
+
+HEARD_BY = json.loads(Path(__file__).with_name("voice.json").read_text(encoding="utf-8"))["heard_by"]
+
+
+def _transcriber():
+    """Hermes's own hearing, with the profile's choice or the one its key makes; None when it has neither."""
+    from hermes_cli.config import get_env_value, load_config
+    from speech.transcription.transcriber import transcribe_audio
+    from speech.voice.mode import transcribe_recording
+
+    stt = load_config().get("stt") or {}
+    if stt.get("provider"):
+        return transcribe_recording
+    named = next((provider for provider, key in HEARD_BY if get_env_value(key)), None)
+    return named and (lambda path: transcribe_audio(path, source="voice_mode", route=(named, {**stt, "provider": named})))
 
 
 def attached(state_db: Path, session_id: str) -> list[str]:
@@ -97,7 +114,9 @@ def listen(args, *, session_id: str, platform: str, home: Path, profile: str, tr
                                            args.get("attachment") if isinstance(args, dict) else None,
                                            what="recording", ends=(*HEARD, *SAME_AS), other=NOT_SOUND, unknown=UNKNOWN)
         if transcribe is None:
-            from tools.voice_mode import transcribe_recording as transcribe
+            transcribe = _transcriber()
+            if transcribe is None:
+                return refused(NOT_SET_UP)
         heard = _hear(reference, body, transcribe)
     except zips.Refused as why:
         return refused(str(why))

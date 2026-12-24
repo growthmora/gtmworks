@@ -1,9 +1,9 @@
 """No Agent writes over a file it has not seen as it is now.
 
 Hermes tells an Agent that ``write_file`` refuses, the file untouched, when the chat has not read the whole of a file that is
-there, or when the file changed since (tools/file_tools.py). It is what keeps two chats of one Agent, an Agent and its
+there, or when the file changed since (tools/builtin/files/guards.py). It is what keeps two chats of one Agent, an Agent and its
 person, or an Agent and its own sub-agents from losing each other's work. But Hermes looks at the file on its own machine
-(tools/file_tools_read_tracking.py ``_file_version``), where a file of the work sandbox never is, so in an install it refused
+(tools/builtin/files/tracking.py ``_file_version``), where a file of the work sandbox never is, so in an install it refused
 nothing: a chat that wrote ``report.md`` took the place of the report another chat had made, and said it was done.
 
 The same rule is kept here for the file where it lies, with Hermes's own words. What a chat has seen of a file is its bytes'
@@ -58,13 +58,13 @@ def _known(profile: str, chat: str, path: str) -> tuple[str, int | None] | None:
 
 
 def _where(path: str, chat: str) -> str:
-    from tools.file_tools_paths import _resolve_path_for_task
+    from terminal_backends.workspace_paths import _resolve_path_for_task
     return str(_resolve_path_for_task(path, chat))
 
 
 def _now(path: str, chat: str) -> str | None:
     """The file's bytes now, by their SHA-256: NONE when it is not there or empty, None when nobody could say."""
-    from tools.terminal_tool_lifecycle import ensure_task_env
+    from terminal_backends.lifecycle import ensure_task_env
     env = ensure_task_env(chat)
     if env is None:
         return None
@@ -93,7 +93,7 @@ def refused(tool: str, args, chat: str, profile: str) -> str | None:
         return None
     if now == NONE:
         return None
-    from tools.file_tools_write_guards import _stale_write_refusal
+    from tools.builtin.files.guards import _stale_write_refusal
     return _stale_write_refusal(path, CHANGED if known is not None and known[0] != now else UNSEEN, at)["error"]
 
 

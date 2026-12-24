@@ -4,10 +4,10 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 
 // #160: voice dictation. One recording becomes text on the Engine's management listener, for the Agent's own profile
-// (v0.23.0 hermes_cli/web_routers/audio.py 89-149). The recording goes in the request body only; the driver returns its
+// (hermes_cli/web_routers/audio.py transcribe_audio_upload). The recording goes in the request body only; the driver returns its
 // words, and nothing of the recording is stored or logged.
 const profile='ag-10000000000000000000000000000001';
-const settings=fake=>{ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:'test-only-key',config:{stt:{language:'ar-EG'}},credentials:{}}); };
+const settings=fake=>{ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:'test-only-key',config:{stt:{language:'ar-EG',provider:'deepgram'}},credentials:{}}); };
 const connection=(fake,key='test-only-key')=>({address:fake.address,managementAddress:fake.managementAddress,profile,key});
 const dataUrl=`data:audio/webm;base64,${Buffer.from('the recording').toString('base64')}`;
 const audio={dataUrl,mimeType:'audio/webm'};
@@ -105,4 +105,27 @@ test('the dictation_done line names the Company, the Agent, the recording\'s siz
  // Anything not of its shape is left out as null, and an unknown state is a failure.
  const odd=JSON.parse(dictationDoneLine({company:'nope',agent:'omar@example.com',bytes:-1,mimeType:'text/html',state:'words',ms:{}}));
  assert.deepEqual({company:odd.company,agent:odd.agent,bytes:odd.bytes,mimeType:odd.mimeType,state:odd.state,ms:odd.ms},{company:null,agent:null,bytes:null,mimeType:null,state:'failed',ms:{read:null,engine:null}});
+});
+
+// #4864: since Hermes v1 a key chooses no transcriber by itself: a profile that names none is heard by a small English Whisper
+// on the Company's own server. The one Hermes chose before is named the first time someone dictates, and never over a choice.
+test('a profile that names no transcriber keeps the one its key chose before, and one with no key has none until it holds one',async()=>{
+ const keyless=await fakeHermes(); settings(keyless);
+ try {
+  const held=keyless.settings.profiles.get(profile), engine=engineFor(connection(keyless)); held.config={}; held.env={ANTHROPIC_API_KEY:'a'};
+  assert.deepEqual([await engine.transcribe(audio),held.config,keyless.settings.transcriptions],[{state:'unavailable'},{},[]],'nothing is heard and nothing written');
+  held.env.GROQ_API_KEY='g'; await engine.transcribe(audio);
+  assert.equal(held.config.stt.provider,'groq');
+ } finally { await keyless.close(); }
+ for(const [env,stt,named] of /** @type {[Record<string,string>,any,string][]} */([[{GROQ_API_KEY:'g',OPENAI_API_KEY:'o'},{language:'ar-EG'},'groq'],[{OPENAI_API_KEY:'o'},{},'openai'],[{GROQ_API_KEY:'g'},{provider:'deepgram'},'deepgram']])) {
+  const fake=await fakeHermes(); settings(fake);
+  try {
+   Object.assign(fake.settings.profiles.get(profile),{env,config:{stt}});
+   const engine=engineFor(connection(fake));
+   await engine.transcribe(audio);
+   assert.deepEqual(fake.settings.profiles.get(profile).config.stt,{...stt,provider:named});
+   await engine.transcribe(audio);
+   assert.equal(fake.settings.managementRequests.filter(request=>request.method==='PUT').length,stt.provider?0:1,'named once, never over a choice');
+  } finally { await fake.close(); }
+ }
 });

@@ -27,6 +27,8 @@ test.beforeAll(async({},testInfo)=>{
  // profile, as the Administrator's first visit makes it: the profile whose speech-to-text a board's recording goes to.
  const profile=`co-${company.replaceAll('-','')}`;
  if(!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile,{soul:'',provider:'openrouter',model:'test/model',key:null,config:{},credentials:{}});
+ // It names who hears it: since Hermes v1 one that names nobody, and holds no key, has no speech-to-text (#4864).
+ fake.settings.profiles.get(profile)!.config={stt:{provider:'groq'}};
  await query(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${profile}',true,true)
   on conflict (company_id) do update set profile=excluded.profile;
   insert into public.hermes_agents(id,company_id,name,is_default,profile) select '${mainAgent}','${company}','Main',true,'${profile}'
@@ -400,7 +402,7 @@ test('a Member dictates a comment with Ctrl+Shift+Space and a description with t
  try {
   const {board,card}=await boardWith(one.request,'Spoken');
   // The box listens in the main Agent's language, the longest recording its profile's.
-  fake.settings.profiles.get(`co-${company.replaceAll('-','')}`)!.config={voice:{max_recording_seconds:45}};
+  fake.settings.profiles.get(`co-${company.replaceAll('-','')}`)!.config={stt:{provider:'groq'},voice:{max_recording_seconds:45}};
   expect((await call(one.request,'GET',`boards/${board}/dictation?box=comment`)).body).toEqual({language:'en',limit:45});
   await one.page.goto(`${frame}/c/${card}`);
   const inside=one.page.frameLocator('iframe');

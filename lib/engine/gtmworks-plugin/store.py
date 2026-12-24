@@ -2,7 +2,7 @@
 (#4962). Each module that keeps something there makes its own tables on what `opened` answers.
 
 Hermes switches a new store to WAL as it is first opened, and tries that once: a first opener can make the switch ignore the
-busy timeout, so another opener of the same moment is told `database is locked` at once (hermes_cli/sqlite_util.py `open_db`,
+busy timeout, so another opener of the same moment is told `database is locked` at once (sqlite_support.py `open_db`,
 whose `wal_lock_retries` `plugin_db` does not pass on). So an opening that answers it is made again for as long as Hermes has a
 locked store waited for. A store that is in WAL already never answers it here."""
 from __future__ import annotations

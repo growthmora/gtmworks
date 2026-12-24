@@ -39,7 +39,7 @@ CALL_TIME = 15
 
 def chat_in(db, internal=()):
     """The id of the Bot Chat in a profile's own store, or None when the Engine's roster is to say."""
-    row = db.get_session_by_title(TITLE) or {}
+    row = db.titled(TITLE) or {}
     if row.get("archived") or str(row.get("source") or "").strip().lower() in internal:
         return None
     return str(row.get("id") or "") or None

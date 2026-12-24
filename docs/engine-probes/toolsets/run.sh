@@ -22,8 +22,7 @@ if [ -z "${ENGINE_CONTAINER:-}" ]; then
   node "$REPO/docs/engine-probes/profile-setup/managed.mjs" "$PROBE_DIR/managed.yml" install
   chmod 644 "$PROBE_DIR/managed.yml"
   export STACK_MOUNTS="$PROBE_DIR/managed.yml:/etc/hermes/config.yaml:ro
-$REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro"
+$REPO/scripts/engine-managed.env:/etc/hermes/.env:ro"
   # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
   # AUX_DELAY_MS holds the aux model's answer so the probe sees the copy `video_analyze` writes before it deletes it;
   # HTTPS_PROXY is the fake model, which records the CONNECT x_search makes and refuses the tunnel, so the probe never
