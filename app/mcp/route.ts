@@ -268,6 +268,7 @@ function refused(sent: EngineSend) {
  if (sent.error === 'conversationTooLong') return failure(tooLong);
  if (sent.error === 'conversationUnread') return failure(`${i18n().t(sent.error)} Nothing was sent. Try again.`);
  if (sent.error === 'conversationEngineBusy') return failure('The message was not sent: the agent engine is already working on as many replies as it takes. Try again in a moment.');
+ if (sent.error === 'conversationOthersTurn') return failure('The message was not sent: the Agent is still answering someone else\'s message in this Conversation. Try again when that reply has ended.');
  if (sent.error === 'conversationImageStray') return failure('The message was not sent: an image from an earlier message may still be waiting with the Agent. Try again.');
  if (sent.error && toldAsIs.has(sent.error)) return failure(`${i18n().t(sent.error)} Nothing was sent.`);
  return failure('The message could not be sent. The agent engine may be unreachable; try again.');
