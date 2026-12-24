@@ -157,11 +157,13 @@ export async function accessOf(db,by,id,{lock=false}={}) {
 }
 /**
  * Whether the person may comment on the board's Plan cards, as its commenting setting says (#1381): nobody; its Members
- * and Admins; its Observers too; every Member of the Company who reads it; or anyone signed in who reads it. Nobody
- * comments on a closed board. The comments of a later ticket of #1365 ask this. @param {Access} access @param {Asker} by
+ * and Admins; its Observers too; every Member of the Company who reads it; or anyone signed in who reads it, and never a
+ * Company Viewer. Nobody comments on a closed board. The comments of a later ticket of #1365 ask this. @param {Access} access @param {Asker} by
  */
 export function mayComment(access,by) {
  if(access.closed||!access.reads) return false;
+ // A Company Viewer reads: they write nothing, whichever way they ask (the page's routes refuse one before this, app.mjs).
+ if(by.role==='viewer') return false;
  // A member Agent comments as a Member of its board alone (#3421): an Observer Agent writes nothing.
  if(by.role===agentRole) return access.role==='admin'||access.role==='member';
  const signedIn=Boolean(by.person)&&by.role!=='visitor';
