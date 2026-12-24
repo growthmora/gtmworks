@@ -51,8 +51,8 @@ export async function runTriage(company:string,card:string,action:'specify'|'dec
  return {body,changed:false,gone,say:{ok:false,text:body?.error==='cardNotTriage'?c('cwTriageNotTriage'):c('cwActionFailed')}};
 }
 
-/** Which of the Task window's status acts Hermes leaves enabled for a Task in `column`: the window's buttons and the board's right-click menu read the one rule. */
-export const statusActs=(column:string)=>({
+/** Which of the Task window's status acts Hermes leaves enabled for a Task in `column`: Unblock by hand is Ready. */
+const statusActs=(column:string)=>({
  triage:column!=='triage',ready:column!=='ready',block:['running','ready'].includes(column),unblock:column==='blocked',complete:['running','ready','blocked'].includes(column),
 });
 

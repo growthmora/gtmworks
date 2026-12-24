@@ -61,6 +61,23 @@
 .gw .board-view .col { grid-template-rows: 36px minmax(0, 1fr); max-height: 100%; background: var(--gw-bg-list); border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-sm); }
 .gw .board-view .col__head { height: 36px; gap: 6px; padding-inline: 12px 4px; }
 .gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); line-height: 18px; }
+/* The column's name opens what the column means and its Collapse (#4908): the arrow shows on hover, on focus and on a touch
+   screen, and a collapsed column is a strip with its count and its name down it. */
+.gw .board-view .col__about { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 24px; margin-inline-start: -4px; padding: 0 4px; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.gw .board-view .col__about > span { overflow: hidden; text-overflow: ellipsis; }
+.gw .board-view .col__about .gw-icon { flex: none; width: 12px; height: 12px; color: var(--gw-text-3); opacity: 0; }
+.gw .board-view .col__about:focus-visible .gw-icon, .gw .board-view .col__name:has(+ :popover-open) .gw-icon { opacity: 1; }
+@media (hover: hover) { .gw .board-view .col__about:hover { background: var(--gw-bg-hover); } .gw .board-view .col__about:hover .gw-icon { opacity: 1; } }
+@media (hover: none) { .gw .board-view .col__about .gw-icon { opacity: 1; } }
+.gw .board-view .col__pop { position: fixed; inset: auto; width: 240px; margin: 0; color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.4; white-space: normal; }
+.gw .board-view .col__pop p { margin: 0; padding: 6px 10px 8px; color: var(--gw-text-2); }
+.gw .board-view .col.is-collapsed { flex: 0 0 36px; display: block; padding: 0; }
+.gw .board-view .col.is-collapsed .col__name { height: 100%; overflow: visible; }
+.gw .board-view .col__strip { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; min-height: 160px; height: 100%; padding: 10px 0; border: 0; border-radius: inherit; background: transparent; color: var(--gw-text-1); font: inherit; cursor: pointer; }
+.gw .board-view .col__strip .gw-icon { width: 14px; height: 14px; color: var(--gw-text-3); }
+.gw .board-view .col__strip .col__count { margin: 0; }
+.gw .board-view .col__side { writing-mode: vertical-rl; }
+@media (hover: hover) { .gw .board-view .col__strip:hover { background: var(--gw-bg-hover); } }
 .gw .board-view .col__count { margin-inline: 0 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .board-view .col__head .col__act { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: var(--gw-r-xs); color: var(--gw-text-3); --b-icon: 14px; }
 .gw .board-view .col__head .col__sel { width: 14px; height: 14px; margin: 0; accent-color: var(--gw-primary); }
@@ -124,6 +141,7 @@
 .gw .kt-who { flex: 0 1 auto; min-width: 0; color: var(--gw-text-2); overflow-wrap: anywhere; }
 .gw .kt-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); white-space: nowrap; }
 .gw .kt-tag--wait { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
+.gw .kt-tag--quiet { background: color-mix(in srgb, var(--gw-danger-text) 12%, transparent); color: var(--gw-danger-text); }
 .gw .kt-tag--stale { background: color-mix(in srgb, var(--gw-danger-text) 12%, transparent); color: var(--gw-danger-text); }
 .gw .kt-tag--stale.is-amber { background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
 .gw .kt-needs { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); white-space: nowrap; }
@@ -145,6 +163,9 @@
   .gw .board-view .col__head .col__sel { display: none; }
   .gw .board-view .board-cols { scroll-snap-type: x mandatory; }
   .gw .board-view .col { scroll-snap-align: start; }
+  .gw .board-view .col__about { height: 44px; }
+  .gw .board-view .col.is-collapsed { flex-basis: 44px; }
+  .gw .board-view .col__pop .menu__item { min-height: 44px; }
   .gw .kcard .kt-pick-hit { opacity: 1; width: 44px; height: 44px; inset-inline-end: 0; bottom: 0; }
   .gw .board-view .col__head .col__act { width: 44px; height: 44px; }
   .gw .board-view .kcard > :is(.kcard__foot, .kt-progress):has(+ .kt-pick-hit) { padding-inline-end: 36px; }

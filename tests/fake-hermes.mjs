@@ -300,7 +300,7 @@ function kanbanState(slug='default') {
    const parents=links.filter(link=>link.child_id===id).map(link=>link.parent_id).sort();
    const children=links.filter(link=>link.parent_id===id).map(link=>link.child_id).sort();
    const linked=[...new Set([...parents,...children])].map(other=>tasks.find(found=>found.id===other)).filter(Boolean);
-   return {task:{...task,latest_summary:summaryOf(id),current_run_started_at:null},
+   return {task:{...task,latest_summary:summaryOf(id),current_run_started_at:runs.find(run=>run.id===task.current_run_id)?.started_at??null},
     comments:comments.filter(comment=>comment.task_id===id),events:events.filter(event=>event.task_id===id),attachments:attachments.filter(row=>row.task_id===id).map(({body:_,...row})=>row),
     links:{parents,children},link_tasks:linked.map(other=>({id:other.id,title:other.title,status:other.status})),
     child_results:children.map(child=>tasks.find(found=>found.id===child)).filter(Boolean).map(child=>({id:child.id,title:child.title,status:child.status,latest_summary:summaryOf(child.id),result:child.result})),
@@ -586,7 +586,7 @@ function kanbanState(slug='default') {
    const shape=this.workflow??workflow;
    const columns=[...shape.columns.map(column=>column.key),...archived?[shape.archived]:[]].map(name=>{
     const listed=tasks.filter(task=>task.status===name).map(task=>({...task,age:{created_age_seconds:now-task.created_at,started_age_seconds:task.started_at==null?null:now-task.started_at,
-     time_to_complete_seconds:task.completed_at==null?null:task.completed_at-(task.started_at??task.created_at)},latest_summary:summaryOf(task.id)?.slice(0,200)??null,current_run_started_at:null,
+     time_to_complete_seconds:task.completed_at==null?null:task.completed_at-(task.started_at??task.created_at)},latest_summary:summaryOf(task.id)?.slice(0,200)??null,current_run_started_at:runs.find(run=>run.id===task.current_run_id)?.started_at??null,
      link_counts:counts(task.id),comment_count:comments.filter(comment=>comment.task_id===task.id).length,progress:progress(task.id),warnings:task.warnings??null}));
     if(name==='done') listed.sort((a,b)=>(b.completed_at??0)-(a.completed_at??0)||(b.id<a.id?-1:1));
     else listed.sort((a,b)=>b.priority-a.priority||a.created_at-b.created_at);

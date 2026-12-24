@@ -1,0 +1,104 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
+import TaskMenu from '@/app/board-menu';
+import { BulkBar } from '@/app/board-bulk';
+import { useEscapeClears } from '@/app/escape-clears';
+import { NewTaskKey } from '@/app/new-chat-key';
+import { onNewTask } from '@/lib/new-task-key';
+import { KanbanBoard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
+import { handMoves } from '@/lib/board-columns.mjs';
+import type { BoardCard } from '@/app/board-read';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/board.css';
+import '@/app/kanban-look.css';
+
+// #4908: what the board offers by hand is the Engine's own workflow; a column says what it means, and collapses; Escape lets the
+// chosen Tasks go; "T" opens New task.
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => '/c/nile/chat', useSearchParams: () => new URLSearchParams() }));
+afterEach(() => { push.mockReset(); vi.unstubAllGlobals(); });
+
+const columns = [['triage', 'Triage'], ['ready', 'Ready'], ['blocked', 'Blocked'], ['review', 'Review'], ['done', 'Done']].map(([key, label]) => ({ key, label, icon: '', dragTarget: true }));
+const workflow = { columns, manual: { ready: ['triage', 'blocked', 'review', 'done'], blocked: ['ready'], done: ['ready'] } as Record<string, string[]>, archived: 'archived' };
+const task = (id: string, column: string): BoardCard => ({ id, title: id, column, symbol: null, agent: null, comments: 0 });
+const cards = [task('t_00000001', 'ready'), task('t_00000002', 'blocked'), task('t_00000003', 'done')];
+const names = (key: string) => columns.find(column => column.key === key)?.label ?? key;
+const none = () => undefined;
+const items = () => [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map(item => item.textContent?.trim());
+
+test('a right-click offers Open, Select and every move the Engine takes by hand from the Task\'s column, and no other', async () => {
+ const open = vi.fn(), select = vi.fn(), wrote = vi.fn(async () => undefined);
+ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: wrote } });
+ const draw = (selected: string[]) => <div className="gw"><div className="board-view"><div id="board-cols">{cards.map(card => <article key={card.id} className="kcard" data-card={card.id}><a href="#t">{card.title}</a></article>)}</div>
+  <TaskMenu company="c1" writer cards={cards} selected={new Set(selected)} columnName={names} workflow={workflow} onBoard={none} reread={none}
+   one={{ open, select, archive: none }} bar={{ busy: false, move: none, complete: async () => true, archive: none }}/></div></div>;
+ const screen = await render(draw([]));
+ const pressed = async (id: string) => { await userEvent.click(document.querySelector(`[data-card="${id}"] a`)!, { button: 'right' }); await expect.poll(items).not.toEqual([]); return items(); };
+ expect(await pressed('t_00000001')).toEqual(['Open', 'Select', '→ Triage', 'Block', '→ Review', 'Complete', 'Archive', 'Copy the id']);
+ await screen.getByRole('menuitem', { name: 'Open' }).click(); expect(open).toHaveBeenCalledWith('t_00000001');
+ expect(await pressed('t_00000002')).toEqual(['Open', 'Select', 'Unblock', 'Archive', 'Copy the id']);
+ await screen.getByRole('menuitem', { name: 'Select' }).click(); expect(select).toHaveBeenCalledWith('t_00000002');
+ expect(await pressed('t_00000003')).toEqual(['Open', 'Select', '→ Ready', 'Archive', 'Copy the id']);
+ await screen.getByRole('menuitem', { name: 'Copy the id' }).click(); expect(wrote).toHaveBeenCalledWith('t_00000003');
+ // On a chosen Task the menu is the selection's: the moves at least one of them may make.
+ await screen.rerender(draw(['t_00000002', 't_00000003']));
+ expect(await pressed('t_00000002')).toEqual(['→ Ready', 'Archive', 'Set priority…', 'Give to an Agent…']);
+});
+
+test('the selection bar offers the same moves', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ agents: [] }))));
+ const move = vi.fn();
+ const bar = (chosen: string[]) => <BulkBar company="c1" count={chosen.length} moves={handMoves(workflow, chosen)} columnName={names} busy={false} onMove={move} onComplete={none} onArchive={none} onPriority={none} onAssign={none} onAll={none} onClear={none}/>;
+ const screen = await render(bar(['ready', 'done']));
+ const offered = () => [...document.querySelectorAll('.bbar__row > .btn')].map(button => button.textContent);
+ expect(offered()).toEqual(['→ Triage', '→ Ready', 'Block', '→ Review', 'Complete', 'Archive']);
+ await screen.getByRole('button', { name: '→ Review' }).click(); expect(move).toHaveBeenCalledWith('review');
+ await screen.rerender(bar(['blocked'])); expect(offered()).toEqual(['Unblock', 'Archive']);
+});
+
+test('a column\'s name says what it means and collapses it to a strip with its name and count, which opens again', async () => {
+ const flip = vi.fn();
+ const draw = (collapsed: boolean) => <div className="gw"><div className="board-view"><KanbanBoard label="Board" busy={false} cards={[]} columnName={names} onMove={() => false} renderOverlay={() => null}>
+  <KanbanColumn column="ready" name="Ready" count={4} about="Agents start these next." collapsed={collapsed} onCollapse={flip}><p>Tiles</p></KanbanColumn></KanbanBoard></div></div>;
+ const screen = await render(draw(false));
+ const name = screen.getByRole('heading', { name: 'Ready' }).getByRole('button');
+ expect(name.element().getAttribute('title')).toBe('Agents start these next.');
+ await expect.element(screen.getByText('Agents start these next.')).not.toBeVisible();
+ // The keyboard opens it as a press does, and Escape closes it with the focus back on the name.
+ (name.element() as HTMLElement).focus(); await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByText('Agents start these next.')).toBeVisible();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByText('Agents start these next.')).not.toBeVisible(); await expect.element(name).toHaveFocus();
+ await name.click(); await screen.getByRole('button', { name: 'Collapse' }).click();
+ expect(flip).toHaveBeenCalledOnce();
+ await screen.rerender(draw(true));
+ const strip = screen.getByRole('button', { name: 'Open Ready (4)' });
+ await expect.element(strip).toHaveTextContent('4Ready'); await expect.element(screen.getByText('Tiles')).not.toBeInTheDocument();
+ // It keeps the column's place for a carried Task to be dropped on.
+ expect(document.querySelector('#board-cols .col[data-column="ready"]')).not.toBeNull();
+ await strip.click(); expect(flip).toHaveBeenCalledTimes(2);
+});
+
+test('Escape lets the chosen Tasks go, once no field, menu or window is there to take it', async () => {
+ const clear = vi.fn();
+ function Chosen({ on, children }: { on: boolean, children?: React.ReactNode }) { useEscapeClears(on, clear); return <div>{children}</div>; }
+ const screen = await render(<Chosen on={false}/>);
+ await userEvent.keyboard('{Escape}'); expect(clear).not.toHaveBeenCalled();
+ await screen.rerender(<Chosen on><div role="menu"/></Chosen>); await userEvent.keyboard('{Escape}'); expect(clear).not.toHaveBeenCalled();
+ await screen.rerender(<Chosen on><input aria-label="Priority"/></Chosen>);
+ await screen.getByRole('textbox').click(); await userEvent.keyboard('{Escape}');
+ expect(clear, 'the field is left first').not.toHaveBeenCalled(); await expect.element(screen.getByRole('textbox')).not.toHaveFocus();
+ await userEvent.keyboard('{Escape}'); expect(clear).toHaveBeenCalledOnce();
+});
+
+test('"T" opens New task on the board, or goes to it from another page, and not while a person types', async () => {
+ const screen = await render(<><NewTaskKey slug="nile"/><input aria-label="Words"/></>);
+ const press = (target: Element = document.body, held: KeyboardEventInit = {}) => target.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT', key: 'ف', bubbles: true, cancelable: true, ...held }));
+ press(screen.getByRole('textbox').element()); press(document.body, { ctrlKey: true }); press(document.body, { shiftKey: true });
+ expect(push).not.toHaveBeenCalled();
+ press(); expect(push.mock.calls).toEqual([['/c/nile/work/new']]);
+ const opened = vi.fn(); const off = onNewTask(opened);
+ press(); expect(opened).toHaveBeenCalledOnce(); expect(push).toHaveBeenCalledOnce(); off();
+});

@@ -49,7 +49,8 @@ test('a person reads the board they chose, and every Kanban call carries its slu
   assert.deepEqual(read.cards.map(card=>card.id),[task]);
   const paths=kanbanPaths(fake);
   assert.ok(paths.length>=2);
-  for(const path of paths) assert.match(path,/[?&]board=launch(?:&|$)/,path);
+  // The orchestration settings are the whole Engine's, on every board (#4908): that call names none.
+  for(const path of paths.filter(path=>path!=='/api/plugins/kanban/orchestration')) assert.match(path,/[?&]board=launch(?:&|$)/,path);
   assert.ok(!paths.some(path=>path.includes('/switch')),'the Engine\'s current board is never switched');
  } finally { await fake.close(); }
 });
