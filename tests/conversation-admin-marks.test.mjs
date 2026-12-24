@@ -33,9 +33,9 @@ const reader=(fake,session,admin)=>({
  },
 });
 const service={rpc:async()=>({error:null})};
-async function send(fake,who,session,message,key) {
+async function send(fake,who,session,message,key,pressed) {
  const conversation=`c-${session}`;
- const started=await startConversationTurn(reader(fake,session,who===owner),service,{company,person:who,conversation,agent:lead,message,sendKey:key});
+ const started=await startConversationTurn(reader(fake,session,who===owner),service,{company,person:who,conversation,agent:lead,message,sendKey:key,...(pressed?{pressed}:{})});
  assert.equal(started.state,'started',JSON.stringify(started));
  const turn=started.state==='started'?started.run:'';
  const of=()=>turnEvents(conversation,0).filter(event=>event.turn===turn);
@@ -78,6 +78,31 @@ test('an Administrator\'s mark is cleared before the Contributor\'s next Turn, s
   assert.equal(fake.settings.agentsMade.length,1,'no Agent was made for a Contributor');
   assert.equal(fake.settings.settingActs.length,1,'and the Contributor\'s refused call kept no act');
   assert.ok(first.conversation,'the Conversation is shared by both Turns');
+ } finally { await fake.close(); }
+});
+
+// #4565: the words of a press are the Agent's own, so an Administrator's press takes the mark their last message left off.
+test('a press on an Agent\'s page carries no Administrator\'s right, also when an Administrator pressed', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const given=async count=>until(()=>fake.settings.ownerModels.length>=count,'the mark was given no models');
+  await send(fake,owner,session,'REPLY Hello.','p1'); await given(1);
+  const marks=fake.settings.ownerSessions.get(main);
+  assert.equal(marks?.get(session)?.person,owner);
+  await send(fake,owner,session,`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`,'p2','plan.html');
+  assert.equal(marks?.get(session),undefined,'the press left no mark');
+  const messages=fake.settings.sessions.get(session)?.messages??[];
+  assert.match(String(messages.filter(message=>message.role==='tool').at(-1)?.content),/Only an Administrator of this Company can make an Agent/);
+  assert.equal(fake.settings.agentsMade.length,0);
+  assert.match(String(messages.filter(message=>message.role==='user').at(-1)?.content),/^\[pressed on plan\.html\]\nCALL /,'the Agent is told it was pressed');
+  // Their own next message has the right again.
+  await send(fake,owner,session,`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`,'p3');
+  assert.equal(fake.settings.agentsMade.length,1);
+  await given(2);
  } finally { await fake.close(); }
 });
 

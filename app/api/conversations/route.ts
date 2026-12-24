@@ -22,6 +22,7 @@ import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
 import { linkable } from '@/lib/conversation-links.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
+import { pressedPage, pressRefusal } from '@/lib/page-press.mjs';
 import { readableConversation } from '@/lib/conversation-access';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -85,6 +86,13 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  // The person's own Conversations the message links (#1505), by their ids: lib/conversation-links.mjs checks each is theirs.
  const chats=body.chats===undefined?[]:Array.isArray(body.chats)&&body.chats.length<=maxLinkedChats&&body.chats.every(linkable)?body.chats as string[]:null;
  if(!chats) return refuse('conversationFailed',400);
+ // A press on a button of a page the Agent made (#4565) is words alone, no longer than a button may send, and names its page.
+ if(body.pressed!==undefined) {
+  if(typeof body.pressed!=='string'||rerun||chosen.length||links.length||chats.length) return refuse('conversationFailed',400);
+  const why=pressRefusal(body.message);
+  if(why) return refuse(why,400);
+ }
+ const pressed=typeof body.pressed==='string'?pressedPage(body.pressed):undefined;
  const company=body.company as string;
  // A file the Agent cannot read, more of them than a message carries, or a message whose words and files pass the
  // request it goes in: refused here, with one line saying why, and nothing is stored or sent.
@@ -110,7 +118,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(commandRefusal) return refuse(commandRefusal.error,commandRefusal.status);
  // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
  if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!body.message.trim()) return refuse('conversationFailed',400);
- const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,rerun,messageId,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(again?{again:true}:{})});
+ const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,rerun,messageId,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(again?{again:true}:{}),...(pressed?{pressed}:{})});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.
  if(engine.state==='nothing') return reply({state:'nothing'});

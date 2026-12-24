@@ -13,6 +13,7 @@ import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
 import { ChatSay } from '@/app/conversation/app-box';
+import { PageTalkPlace, type PageTalk } from '@/app/agent-made-page';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
@@ -311,7 +312,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   <AskingCard company={company} conversation={agent.id} agent={{id:agent.id,name:agentName}} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
   {asking.settled?.by&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',asking.settled.by)}</p>}
  </Fragment>)}</>:undefined;
- const send=async(message:string,sendKey:string,files:File[]=[]):Promise<string|null>=>{
+ // `pressed` (#4565): the page whose button the Member pressed, whose words these are.
+ const send=async(message:string,sendKey:string,files:File[]=[],pressed?:string):Promise<string|null>=>{
   // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
  // team chat turn is drawn live by the chat's own read (#2081).
   const id=Math.min(nextId.current,...sent.map(one=>one.message.id-1)); nextId.current=id-1;
@@ -320,7 +322,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // An image is drawn from this browser's own copy from now on (#4534).
   keepSentImages(sendKey,files);
   const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name),own:sentImageName(sendKey,n)}));
-  const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...(named.length?{files:named}:{})};
+  const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...(pressed?{pressed}:{}),...(named.length?{files:named}:{})};
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.
   const replaced=sent.filter(one=>one.end&&sentAs(one.message)===sentAs(mine));
@@ -333,7 +335,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
   const form=new FormData();
   if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey})) form.set(name,value); for(const file of files) form.append('files',file); }
-  const post=()=>fetch('/api/team-chat',files.length?{method:'POST',body:form}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey})}).catch(()=>null);
+  const post=()=>fetch('/api/team-chat',files.length?{method:'POST',body:form}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey,...(pressed?{pressed}:{})})}).catch(()=>null);
   // No answer at all, or one that could not say: the message may have gone. The same key asked again starts no second Run.
   // A browser off its network sent nothing (#4240).
   const offline=navigator.onLine===false;
@@ -349,13 +351,17 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(!sentRef.current.some(one=>!one.end)) setOpen(wasOpen);
    setFailedTurn(now=>now??wasFailed);
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
-   const key=typeof body?.error==='string'&&(/^(teamChat[A-Za-z]+|signedOut)$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:response||offline?'teamChatFailed':'teamChatMaybeSent';
+   const key=typeof body?.error==='string'&&(/^(teamChat[A-Za-z]+|pagePress[A-Za-z]+|signedOut)$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:response||offline?'teamChatFailed':'teamChatMaybeSent';
    return key;
   }
   return null;
  };
 
  const box=useRef<MessageBoxHandle>(null); const say=useCallback((text:string)=>box.current?.say(text),[]);
+ // A page in a reply (#4565): a press on its button is the message of the Member who pressed, and a spot marked on it is quoted
+ // in their box. A Viewer's press says why nothing went. One object, so no turn is drawn again for a send.
+ const sendNow=useRef(send); useEffect(()=>{ sendNow.current=send; });
+ const pageTalk=useMemo<PageTalk>(()=>({press:(words,page)=>writer?sendNow.current(words,crypto.randomUUID(),[],page):'pagePressNotYours',...(writer?{quote:(text:string)=>box.current?.insert(text)}:{})}),[writer]);
  const writing=open&&!unread;
  if(lost) return <div className="convo team-chat"><AgentNoAccess name={agentName}/></div>;
  return <div className="convo team-chat">
@@ -366,7 +372,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
-      <ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/></ChatSay>
+      <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/></ChatSay></PageTalkPlace>
      </div>
     </div>
     <div className="composer-area">
