@@ -738,16 +738,18 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
           echo "image=$ref@$digest" >> "$GITHUB_OUTPUT"
 
-  # The revisions of gtmworks's plugin this release's app works with (#4491): its own, and the one of the main build before
-  # it, which an install's Engines run until their Agents are updated. That build is the one published now, which may be
-  # older than the build CI's required check proved this commit against, so the same proof runs here
-  # (scripts/plugin-before.mjs). A plugin it does not work with, or that the change says it cannot (lib/engine/plugin-breaks),
-  # is not named, and never holds the release back: an install on it updates its pages with its Agents.
+  # The revisions of gtmworks's plugin this release's app works with (#4491): its own, and the ones main held before it, which
+  # an install's Engines run until their Agents are updated. The newest of those is the published build's, and an install that
+  # skipped a build still runs an older one (#4544), so a few are proven (`earlier`, scripts/plugin-before.mjs), each on its
+  # own with the proof of CI's required check, one after another: how many, and what it takes, is in docs/testing.md. A plugin it
+  # does not work with, or that a change says it cannot (lib/engine/plugin-breaks), is not named, and never holds the release
+  # back: an install on it updates its pages with its Agents.
   plugin-proven:
     needs: [provenance]
     if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.provenance.outputs.tag != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Past three proofs, each tried twice and ended after five minutes: one that hangs is left out as one that fails.
+    timeout-minutes: 40
     permissions:
       contents: read
     outputs:
@@ -768,19 +770,21 @@ jobs:
           set -o pipefail
           fail() { echo "::error::$1" >&2; exit 1; }
           before=${BEFORE:-HEAD^1}
-          named=$(node scripts/plugin-before.mjs revisions "$before") || fail "the plugin's revisions cannot be read"
-          own=$(head -1 <<< "$named")
-          if [[ $named != "$own" ]]; then
-            npm ci
-            ./ci.sh plugin-before "$before" || ./ci.sh plugin-before "$before" || {
-              echo "::warning::This app does not work with the plugin of $before: its revision is not named."
-              named=$own
-            }
-          fi
-          while read -r revision; do
+          builds=$(node scripts/plugin-before.mjs builds "$before") || fail "the plugins of the builds before cannot be read"
+          while read -r revision _; do
             [[ "$revision" =~ ^[0-9a-f]{12}$ ]] || fail "not a plugin revision: $revision"
-          done <<< "$named"
-          echo "revisions=$(paste -sd' ' <<< "$named")" | tee -a "$GITHUB_OUTPUT"
+          done <<< "$builds"
+          named=$(head -1 <<< "$builds" | cut -d' ' -f1)
+          earlier=$(tail -n +2 <<< "$builds")
+          if [[ -n "$earlier" ]]; then
+            npm ci
+            while read -r revision commit; do
+              proof() { timeout 300 ./ci.sh plugin-before "$commit" < /dev/null; }
+              if proof || proof; then named+=" $revision"
+              else echo "::warning::This app does not work with the plugin of $commit: its revision, $revision, is not named."; fi
+            done <<< "$earlier"
+          fi
+          echo "revisions=$named" | tee -a "$GITHUB_OUTPUT"
 
   app-build:
     needs: [provenance, sandbox-index, plan-board-pin, plugin-proven]

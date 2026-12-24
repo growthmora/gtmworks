@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { example, judge, pluginRoutes, withoutRoute } from '../scripts/plugin-before.mjs';
+import { earlier, example, judge, pluginRoutes, withoutRoute } from '../scripts/plugin-before.mjs';
 import { partPaths, saysOlder, steps } from '../scripts/plugin-walk.mjs';
 import { readPath } from '../lib/engine/read-paths.mjs';
 
@@ -78,8 +78,8 @@ test('the images the stack needs are read through the mirror before the walk, as
  assert.ok(asked.includes(`docker tag mirror.gcr.io/library/${node} ${node}`),'under the name the stack looks for');
 });
 
-// What a release names, from the real script over a throwaway repository of two builds.
-test('a release names its own plugin and the one before it, and its own alone when the change says it cannot work with it',t=>{
+// What a release names, from the real script over a throwaway repository of a few builds.
+test('a release names its own plugin and the ones before it, and none from before a change that says it cannot work with them',t=>{
  const dir=mkdtempSync(join(tmpdir(),'plugin-revisions-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const git=(/** @type {string[]} */ ...args)=>execFileSync('git',['-c','user.name=ci','-c','user.email=ci@example.invalid',...args],{cwd:dir,encoding:'utf8'}).trim();
  const commit=()=>{ git('add','.'); git('commit','-q','-m','build'); };
@@ -88,16 +88,26 @@ test('a release names its own plugin and the one before it, and its own alone wh
  symlinkSync(resolve('node_modules'),join(dir,'node_modules')); writeFileSync(join(dir,'.gitignore'),'node_modules\n');
  const plugin=join(dir,'lib/engine/gtmworks-plugin'); mkdirSync(plugin,{recursive:true});
  writeFileSync(join(plugin,'plugin.yaml'),'description: "The plugin."\n'); writeFileSync(join(plugin,'lines.py'),'one\n'); commit();
- const named=()=>execFileSync(process.execPath,['scripts/plugin-before.mjs','revisions','HEAD^1'],{cwd:dir,encoding:'utf8'}).trim().split('\n');
+ const builds=(base='HEAD^1')=>execFileSync(process.execPath,['scripts/plugin-before.mjs','builds',base],{cwd:dir,encoding:'utf8'}).trim().split('\n').map(line=>line.split(' '));
+ const named=()=>builds().map(([revision])=>revision);
  writeFileSync(join(dir,'app.txt'),'a change of the pages alone'); commit();
  const [first,...none]=named(); assert.match(first,/^[0-9a-f]{12}$/); assert.deepEqual(none,[],'one plugin, named once');
  writeFileSync(join(plugin,'lines.py'),'two\n'); commit();
  const both=named(); assert.equal(both.length,2); assert.equal(both[1],first,'its own first, then the one before');
+ // Three builds in a row, each with another plugin (#4544): an install that skipped the second still runs the first's.
+ writeFileSync(join(plugin,'lines.py'),'two and a half\n'); commit();
+ const three=builds(); assert.deepEqual(three.slice(1).map(([revision])=>revision),both,'the newest first');
+ assert.deepEqual(three.map(([,held])=>held),['HEAD','HEAD~1','HEAD~2'].map(at=>git('rev-parse',at)),'each with the newest commit that holds it, for its proof');
+ // A build of the pages alone names what an install may still run, and one plugin put back is named once.
+ writeFileSync(join(dir,'app.txt'),'another'); commit(); assert.deepEqual(named(),three.map(([revision])=>revision));
+ writeFileSync(join(plugin,'lines.py'),'two\n'); commit(); assert.deepEqual(named(),[both[0],three[0][0],first]);
+ for(const text of ['a','b','c']) { writeFileSync(join(plugin,'lines.py'),text); commit(); }
+ assert.equal(named().length,earlier+1,'a fixed number of them');
  // A statement already there says nothing of a later change; one the change adds does.
  mkdirSync(join(dir,'lib/engine/plugin-breaks')); writeFileSync(join(dir,'lib/engine/plugin-breaks/1.json'),'{"issue":1,"why":"It cannot."}'); writeFileSync(join(plugin,'lines.py'),'three\n'); commit();
- assert.equal(named().length,1,'the change says it cannot work with the plugin before it');
+ assert.equal(named().length,1,'the change says it cannot work with the plugins before it');
  writeFileSync(join(plugin,'lines.py'),'four\n'); commit();
- assert.equal(named().length,2,'an earlier change\'s statement is not this one\'s');
+ assert.equal(named().length,2,'an earlier change\'s statement is not this one\'s, and ends what is named at that change');
 });
 
 test('each statement in plugin-breaks says its issue and why',()=>{
@@ -106,7 +116,7 @@ test('each statement in plugin-breaks says its issue and why',()=>{
 });
 
 // The release proves it against the main build an install runs until then, and writes what it proved into its image.
-test('a release proves its app with the published build\'s plugin and carries the revisions it names',()=>{
+test('a release proves its app with each plugin before its own, leaves out one it does not work with, and carries the revisions it names',()=>{
  const workflow=/** @type {any} */(load(readFileSync('.github/workflows/release.yml','utf8')));
  const job=workflow.jobs['plugin-proven']; const step=job.steps.find((/** @type {any} */ one)=>one.id==='revisions');
  assert.equal(step.env.BEFORE,'${{ needs.provenance.outputs.before }}');
@@ -114,15 +124,24 @@ test('a release proves its app with the published build\'s plugin and carries th
  // Run with stand-ins: what is named when the proof passes, when it fails, and when there is one plugin.
  const dir=mkdtempSync(join(tmpdir(),'plugin-proven-'));
  try {
-  mkdirSync(join(dir,'bin')); writeFileSync(join(dir,'ci.sh'),'#!/bin/sh\necho "$*" >> asked\n[ "$PROOF" = passes ]\n',{mode:0o755});
+  mkdirSync(join(dir,'bin')); writeFileSync(join(dir,'ci.sh'),'#!/bin/sh\necho "$*" >> asked\necho "the proof with $2"\ncase " $WORKS " in *" $2 "*) exit 0;; esac; exit 1\n',{mode:0o755});
   for(const [name,text] of [['node','#!/bin/sh\necho "$*" >> asked\nprintf "%b\\n" "$NAMED"\n'],['npm','#!/bin/sh\n']]) writeFileSync(join(dir,'bin',name),text,{mode:0o755});
   const ran=(/** @type {Record<string,string>} */ env)=>{ rmSync(join(dir,'asked'),{force:true}); rmSync(join(dir,'out'),{force:true});
-   execFileSync('bash',['-e','-c',step.run],{cwd:dir,encoding:'utf8',stdio:'pipe',env:{PATH:`${join(dir,'bin')}:${process.env.PATH}`,GITHUB_OUTPUT:join(dir,'out'),...env}});
-   return [readFileSync(join(dir,'out'),'utf8').trim(),readFileSync(join(dir,'asked'),'utf8').trim().split('\n')]; };
-  const [a,b]=['a'.repeat(12),'b'.repeat(12)];
-  assert.deepEqual(ran({BEFORE:'c0ffee',NAMED:`${a}\\n${b}`,PROOF:'passes'}),[`revisions=${a} ${b}`,['scripts/plugin-before.mjs revisions c0ffee','plugin-before c0ffee']]);
-  assert.deepEqual(ran({BEFORE:'',NAMED:a,PROOF:'fails'}),[`revisions=${a}`,['scripts/plugin-before.mjs revisions HEAD^1']],'one plugin: nothing to prove');
-  assert.equal(ran({BEFORE:'c0ffee',NAMED:`${a}\\n${b}`,PROOF:'fails'})[0],`revisions=${a}`,'a plugin it does not work with is not named');
+   const said=execFileSync('bash',['-e','-c',step.run],{cwd:dir,encoding:'utf8',stdio:'pipe',env:{PATH:`${join(dir,'bin')}:${process.env.PATH}`,GITHUB_OUTPUT:join(dir,'out'),...env}});
+   return {named:readFileSync(join(dir,'out'),'utf8').trim(),asked:readFileSync(join(dir,'asked'),'utf8').trim().split('\n').sort(),said}; };
+  const [a,b,c]=['a','b','c'].map(one=>one.repeat(12)); const NAMED=`${a} third\\n${b} second\\n${c} first`;
+  const all=ran({BEFORE:'second',NAMED,WORKS:'first second'});
+  assert.deepEqual([all.named,all.asked],[`revisions=${a} ${b} ${c}`,['plugin-before first','plugin-before second','scripts/plugin-before.mjs builds second']],'each is proven on its own');
+  assert.match(all.said,/the proof with second\n[^]*the proof with first\n/);
+  // #4544: the first build's plugin does not work with the third. It is left out alone, tried twice, and the release goes on.
+  const some=ran({BEFORE:'second',NAMED,WORKS:'second'});
+  assert.equal(some.named,`revisions=${a} ${b}`); assert.equal(some.asked.filter(line=>line==='plugin-before first').length,2);
+  assert.match(some.said,new RegExp(`::warning::This app does not work with the plugin of first: its revision, ${c}, is not named`));
+  assert.equal(ran({BEFORE:'second',NAMED,WORKS:'first'}).named,`revisions=${a} ${c}`,'nor does one that fails take an older one with it');
+  assert.equal(ran({BEFORE:'second',NAMED,WORKS:''}).named,`revisions=${a}`);
+  const one=ran({BEFORE:'',NAMED:`${a} third`,WORKS:''});
+  assert.deepEqual([one.named,one.asked],[`revisions=${a}`,['scripts/plugin-before.mjs builds HEAD^1']],'one plugin: nothing to prove');
+  assert.throws(()=>ran({BEFORE:'second',NAMED:'none',WORKS:''}),/not a plugin revision/);
  } finally { rmSync(dir,{recursive:true,force:true}); }
  assert.match(readFileSync('Dockerfile','utf8'),/ARG GTMWORKS_PLUGIN_REVISIONS=\nRUN if \[ -n "\$GTMWORKS_PLUGIN_REVISIONS" \]; then printf '%s\\n' \$GTMWORKS_PLUGIN_REVISIONS > \.\/release-source\/plugin-revisions; fi/);
 });
