@@ -64,6 +64,8 @@ the work sandbox, at the same path, just before a tool call that names it runs (
 An Arabic PDF an Agent reads with ``read_file`` is read again in the work sandbox, as Hermes's own reader turns its numbers or
 its letters round (arabic_pdfs.py).
 
+A patch of several files names each in full before it runs, as Hermes does for a chat on its own machine (patch_paths.py).
+
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
 takes the words alone and ``gtmworks_react`` one of six emojis, each through Hermes's own function, whose tools stay off
 (ADR 0042, voice_note.py, reactions.py).
@@ -110,7 +112,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, plan, plugin_box, presses, prompts, reactions, recordings, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, recordings, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1298,8 +1300,9 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
     (surface.words). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
-    system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the call
-    names is brought into the sandbox first, where the call looks for it (told_files.brought)."""
+    system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the
+    call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
+    names are named in full (patch_paths.whole)."""
     try:
         told_files.brought(args, _home(), _profile())
     except Exception:  # noqa: BLE001 - the call goes on as it would have, and says itself what it did not find
@@ -1310,6 +1313,12 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         outside = None
     if outside:
         return {"action": "block", "message": outside}
+    if tool_name == patch_paths.PATCH:
+        try:
+            named = patch_paths.whole(str(tool_name), args, str(kwargs.get("task_id") or "default"))
+        except Exception:  # noqa: BLE001 - the patch goes on as it was written, and Hermes says what it could not change
+            named = None
+        return {"action": "modify", "args": named} if named else None
     if tool_name == routine_looks.SCHEDULER:
         try:
             refused = routine_looks.refusal(args)
