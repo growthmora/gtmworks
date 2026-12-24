@@ -5,7 +5,7 @@ import { load } from 'js-yaml';
 import { generateInstallEnv } from '../lib/install-env.mjs';
 import { proof, proofName, writeProof, writeName, stepClock } from '../lib/install-proof.mjs';
 import { installJob } from './install-job.mjs';
-import { kanbanPlan, reviewRequested, passedAfterReview, handedIn } from '../lib/install-kanban.mjs';
+import { kanbanPlan, reviewRequested, passedAfterReview, handedIn, backToReady } from '../lib/install-kanban.mjs';
 
 // The agents area's proof (#126) runs on the pinned Engine, against a real install: four Agents in two Companies, the
 // shared space of each, and a key set for one Company. The capacity of twenty more Agent profiles is the measurement
@@ -273,4 +273,53 @@ test('the person passes Card A with the summary of the Run that asked for its se
  const branch=script.slice(start,script.indexOf('} else if(',start));
  assert.match(branch,/const summary=handedIn\(again\.runs,`SUMMARY-2-\$\{marker\}`\);\s*assert\.ok\(summary,[^\n]*\n\s*await move\(card\.id,\{status:'done',summary:`\$\{summary\}/,'the pass sends the summary the second review Run handed in, and only once there is one');
  assert.doesNotMatch(branch,/again\.task\.latest_summary/,'the pass never reads the Card\'s latest summary, which Hermes reads apart from its Runs');
+});
+
+// #4841: the Engine's own tick (every 60 s) started a reviewer between the step's look at Card A and its move on run
+// 51575910749. A move to ready of a Card a reviewer runs ends that Run and leaves the Card in review, so the answer said
+// `review` and the step failed. The stand-in board answers as the Engine does; each entry of `ticks` says whether a tick
+// starts a reviewer just before that move, and just after it.
+const reviewBoard=(status,ticks=[])=>{
+ const calls=[];
+ const task=()=>({status,assignee:'ag-2'});
+ return {calls,
+  read:async()=>{ calls.push(`read ${status}`); return task(); },
+  stop:async()=>{ assert.equal(status,'running','only a running reviewer is stopped'); status='review'; calls.push('stop'); return task(); },
+  move:async()=>{
+   const tick=ticks.shift()??{};
+   status=tick.before||status==='running'?'review':'ready';
+   calls.push(`move ${status}`);
+   const answer=task();
+   if(tick.after) status='running';
+   return answer;
+  }};
+};
+const looks=times=>async look=>{ for(let left=times;left>0;left--) { const found=await look(); if(found) return found; } throw new Error(`Card A back to ready within ${times} looks`); };
+
+test('a return is asked again when the Engine\'s own tick starts a reviewer between the look at the Card and its move', async () => {
+ const raced=reviewBoard('review',[{before:true}]);
+ assert.deepEqual(await backToReady({...raced,until:looks(3)}),{task:{status:'ready',assignee:'ag-2'},stopped:false});
+ assert.deepEqual(raced.calls,['read review','move review','read review','move ready']);
+ // A reviewer running at the second look is stopped as one found at the first is.
+ const again=reviewBoard('review',[{before:true,after:true}]);
+ assert.deepEqual(await backToReady({...again,until:looks(3)}),{task:{status:'ready',assignee:'ag-2'},stopped:'review'});
+ assert.deepEqual(again.calls,['read review','move review','read running','stop','move ready']);
+ await assert.rejects(backToReady({...reviewBoard('review',[{before:true}]),until:looks(1)}),/within 1 looks/,'one look and one move is not enough');
+});
+
+test('a reviewer already running is stopped before the return, and a Card its stop left ready is not moved', async () => {
+ const running=reviewBoard('running');
+ assert.deepEqual(await backToReady({...running,until:looks(1)}),{task:{status:'ready',assignee:'ag-2'},stopped:'review'});
+ assert.deepEqual(running.calls,['read running','stop','move ready']);
+ const left=await backToReady({until:looks(1),read:async()=>({status:'running'}),stop:async()=>({status:'ready'}),move:()=>assert.fail('already ready')});
+ assert.deepEqual(left,{task:{status:'ready'},stopped:'ready'});
+});
+
+test('the Kanban step returns Card A through that loop, inside its clock, and still asserts where the Card ended', () => {
+ const start=script.indexOf("step==='kanban') {");
+ const branch=script.slice(start,script.indexOf('} else if(',start));
+ assert.match(branch,/await backToReady\(\{/);
+ assert.match(branch,/until\('Card A back to ready',look,clock\.within\(30\)\)/);
+ assert.match(branch,/assert\.equal\(returned\.status,'ready'/);
+ assert.match(branch,/assert\.equal\(returned\.assignee,worker/);
 });
