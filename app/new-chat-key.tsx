@@ -20,12 +20,12 @@ export default function NewChatKey({href}:{href:string}) {
  return null;
 }
 
-/** "T" for New task (#4908, lib/new-task-key), beside it: the board on the page opens its form, any other page goes to it. */
+/** "T" for New task (#4908, lib/new-task-key), beside it: the board on the page opens its form, any other page but a chat goes to it. */
 export function NewTaskKey({slug}:{slug:string}) {
  const router=useRouter();
  useEffect(()=>{
   const press=(event:KeyboardEvent)=>{
-   if(!startsNewTask(event)||location.pathname.startsWith(`/c/${slug}/plan`)) return;
+   if(!startsNewTask(event)) return;
    event.preventDefault();
    if(!askNewTask()) router.push(`/c/${slug}/work/new`);
   };

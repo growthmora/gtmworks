@@ -6,6 +6,8 @@
 // holds for every page the frame opens. The rule is written into the head before the page paints, from this script,
 // written inline at the top of every page; React leaves a style it did not draw in the head alone.
 export const dockFrameName='gw-dock';
+/** Whether this page is drawn inside the dock, where what is said once for the whole page is left to the page itself. */
+export const inDockFrame=()=>window.name===dockFrameName&&window.top!==window.self;
 export const earlyFrameScript=`(function(){try{if(window.name!=='${dockFrameName}'||window.top===window.self)return;
 var style=document.createElement('style');style.setAttribute('data-dock-frame','');
 style.textContent='.shell-rail,.shell-top,.m-top,#sidebar,.scrim,.shell-tabbar,.frame-head,.chat__top,.lead-dock,.priv-line{display:none!important}.gw .chat{--gw-head-h:0px}.gw.app-layout{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;grid-template-areas:"main"!important}';

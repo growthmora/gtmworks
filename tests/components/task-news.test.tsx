@@ -42,6 +42,14 @@ test('a Task the person made is told once when it is done, and its toast opens i
  const last = await tab(3, after); await quiet(); await last.unmount();
 });
 
+test('Lead\'s dock, a frame in the page, leaves the news to the page itself', async () => {
+ const first = await tab(0, [card('t_1', 'Launch email', 'running')]); await quiet(); await first.unmount();
+ const after = [card('t_1', 'Launch email', 'done')]; const name = window.name;
+ window.name = 'gw-dock';
+ try { const dock = await tab(1, after); await quiet(); await dock.unmount(); } finally { window.name = name; }
+ const own = await tab(2, after); await expect.poll(toasted).toBe('“Launch email” is done'); await own.unmount();
+});
+
 test('blocked and stopped after failing are said as they are, and a Run the Engine starts again is not told', async () => {
  const first = await tab(0, [card('t_1', 'Price page', 'running')]); await first.unmount();
  const retried = await tab(1, [card('t_1', 'Price page', 'ready')]); await quiet(); await retried.unmount();

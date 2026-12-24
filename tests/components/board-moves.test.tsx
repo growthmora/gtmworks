@@ -110,6 +110,20 @@ test('Escape lets the chosen Tasks go, once no field, menu or window is there to
  await userEvent.keyboard('{Escape}'); expect(clear).toHaveBeenCalledOnce();
 });
 
+// Found by the role check: a message box that loses the focus for a moment while it is drawn again left the next "t" of the
+// message to the shortcut, which took the chat, the dock's own frame included, to New task.
+test('"T" is a letter of the message on every page that holds a chat, wherever the focus is', async () => {
+ const home = location.pathname + location.search;
+ try {
+  await render(<NewTaskKey slug="nile"/>);
+  const press = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT', key: 't', bubbles: true, cancelable: true }));
+  for (const chat of ['chat', 'chat/ag-1', 'conversations/6f1f3c1e-0000-4000-8000-000000000001', 'team/ag-1']) { history.replaceState(null, '', `/c/nile/${chat}`); press(); }
+  expect(push).not.toHaveBeenCalled();
+  history.replaceState(null, '', '/c/nile/numbers'); press();
+  expect(push.mock.calls).toEqual([['/c/nile/work/new']]);
+ } finally { history.replaceState(null, '', home); }
+});
+
 test('"T" opens New task on the board, or goes to it from another page, and not while a person types', async () => {
  const screen = await render(<><NewTaskKey slug="nile"/><input aria-label="Words"/></>);
  const press = (target: Element = document.body, held: KeyboardEventInit = {}) => target.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT', key: 'ف', bubbles: true, cancelable: true, ...held }));

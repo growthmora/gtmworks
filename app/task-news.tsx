@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { cardAddress } from '@/lib/card-address';
+import { inDockFrame } from '@/lib/early-frame';
 import { takeNews, type News } from '@/lib/task-news';
 import { pushState } from '@/addons/plan-board/public/page/push-client.js';
 import { useEveryBoardCards } from './board-read';
@@ -11,7 +12,8 @@ import { dismissToast, toast } from './toast';
 
 // Tells a person of the Tasks they made (#4908, lib/task-news.ts): a toast on the page they are on, or, while no page of
 // gtmworks is the one before them, a notification on a device they turned notifications on in, shown by the service worker
-// that shows the others (addons/plan-board/public/sw.js), which opens the Task. The Shell draws it once for each Company.
+// that shows the others (addons/plan-board/public/sw.js), which opens the Task. The Shell draws it once for each Company;
+// the page in Lead's dock says nothing, as the page round it does.
 const said:Record<News['what'],string>={done:'taskNewsDone',blocked:'taskNewsBlocked',failed:'taskNewsFailed'};
 const inFront=()=>document.visibilityState==='visible'&&document.hasFocus();
 // A page the person is on tells it first, so the others wait this long before they do.
@@ -22,7 +24,7 @@ const eachUpTo=3;
 export default function TaskNews({slug,company,person}:{slug:string,company:string,person:string}) {
  const {t}=useI18n(); const router=useRouter(); const {cards,at}=useEveryBoardCards(company);
  useEffect(()=>{
-  if(!cards||at===undefined) return;
+  if(!cards||at===undefined||inDockFrame()) return;
   const root=`/c/${slug}/plan/addon/`;
   const how=async()=>{
    if(inFront()) return 'page';
