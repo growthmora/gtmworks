@@ -67,7 +67,7 @@ The day was done on the local app with its demo team, in a real browser as a pho
 | **On an iPhone before iOS 26.2 the message box stayed one line high,** however long the message. | Fixed, #4989 |
 | **An iPhone zoomed the page in on every field touched,** the message box too, and left it wider than the screen. Known from how Safari works: it can't be seen on an emulated phone, so it is step 1 of the script. | Repaired, #4895 |
 | **An Agent's Settings, Log and Learning were past the screen's edge,** with no sign that there was more. | Fixed, #4914 |
-| On an iPhone on its side, before iOS 26, a Kanban Task's window covered the board's first columns and left a gap at the other end. | #5002 |
+| On an iPhone on its side, before iOS 26, a Kanban Task's window covered the board's first columns and left a gap at the other end. | Fixed, #5002 |
 
 ### Arabic that says something else, or is not found
 
@@ -100,7 +100,7 @@ The day was done on the local app with its demo team, in a real browser as a pho
 | A notification about a comment opened its card at the top, two screens above the comment. | Fixed, #4957 |
 | Skip, in a question of several parts, was 20 px high. | Fixed, #4990 |
 | Four small buttons gave a finger 16 to 30 px. | Fixed, #4914 |
-| The menu of a Plan board's list: 18 acts of 32 px, "Archive this list" right above "Archive all cards". | #5003 |
+| The menu of a Plan board's list: 18 acts of 32 px, "Archive this list" right above "Archive all cards". | Fixed, #5003 |
 | Six menus and windows with acts of 20 to 39 px, the notifications' own filters among them. | #5004, open |
 
 Four mistakes were my own and were caught before a person met them:
