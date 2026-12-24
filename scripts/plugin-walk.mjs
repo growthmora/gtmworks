@@ -156,7 +156,7 @@ export const steps={
   works:said=>said.abouts?.[agent]==='Writes the posts.'&&!!said.told&&JSON.stringify(said.told.projects)===JSON.stringify(said.own?.projects)},
  'the sidebar asks which Agents wrote nothing':{routes:['GET /session-marks'],
   does:async({on,kept})=>{ await kept.session; const {sessions}=on(); const {mark}=await sessions.newest({limit:50}); if(await kept.lacks(`/api/plugins/gtmworks/session-marks?seen=${agent}~${mark}`)) return {state:'older'};
-   return Promise.all([sessions.since(mark),sessions.since('1.1')]); },works:said=>Array.isArray(said)&&said[0]==='unchanged'&&said[1]==='written'},
+   return Promise.all([sessions.since(mark),on(main).sessions.since('1.1')]); },works:said=>Array.isArray(said)&&said[0]==='unchanged'&&said[1]==='written'},
  'a board says what its waiting Tasks wait for':{routes:['GET /cards'],
   does:async({engine,kept})=>{ const board=engine.board; const first=await board.make({title:'First',body:'',assignee:null,key:hex(),triage:true}); const then=await board.make({title:'Then',body:'',assignee:null,key:hex()});
    const [parent,child]=[first.card?.id,then.card?.id]; await board.link({parent,child}); if(await kept.lacks(`/api/plugins/gtmworks/cards?task=${parent}`)) return {state:'older'};
