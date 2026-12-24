@@ -1021,7 +1021,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     this.owner.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'wake.detected',session_id:'',payload:{phrase:this.phrase,profile:null,start_new_session:true}}}));
     return true;
    }},
-  screenCalls:/** @type {{method:string,params:any,token:string|null}[]} */([]),chatRefused:false,watchFailure:/** @type {any} */(undefined),screenStartDelay:0,screenPictureUrl:/** @type {string|null} */(null),screenGrabs:0,
+  screenCalls:/** @type {{method:string,params:any,token:string|null}[]} */([]),screenSockets:0,chatRefused:false,watchFailure:/** @type {any} */(undefined),screenStartDelay:0,screenPictureUrl:/** @type {string|null} */(null),screenGrabs:0,
   // #713: the live stream (/api/display/ws, hermes_cli/web_routers/display.py): every ticket display.observe minted, and
   // every keyboard and pointer message that reached a Screen, which the Engine lets through only from the viewer holding
   // its lease (tools/bot_desktop/rfb_filter.py). `screenStreams` counts the streams open now.
@@ -4731,6 +4731,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // A test stops the chat socket's side of the listener (#1473: a Conversation opens with no socket to hold).
    if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
    sockets.handleUpgrade(request,socket,head,ws=>{
+    settings.screenSockets+=1;
    disorderly?.socket(ws);
    chat.opened(ws);
    // The Engine lets the wake listener go when the connection that armed it goes.
