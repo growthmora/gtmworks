@@ -13,7 +13,7 @@ import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
-import { everyAgentTools } from '../lib/engine/plan-board-tools.mjs';
+import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 import { walkTip } from './fake-hermes-socket/sessions.mjs';
 import { originOf, readLaneClock } from './lane.mjs';
@@ -2129,7 +2129,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
-   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginLoaded(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:[...everyAgentTools,...(pluginToolOffered(settings,name)?['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_add_routine','gtmworks_remove_agent']:[])]}]:[])]}); }
+   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginLoaded(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:[...everyAgentTools,...(pluginToolOffered(settings,name)?mainAgentTools:[])]}]:[])]}); }
    // A session's sidebar flag (#674; api_server.py _handle_patch_session): archived on the profile's own sessions, a
    // session the profile does not keep is 404 session_not_found, and a field it does not take is refused.
    const sessionPatch=request.method==='PATCH'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions\/([^/?]+)$/);
@@ -2625,9 +2625,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
    if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
    if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
-   const looks=url.searchParams.get('looks')!=='false';
+   const looks=url.searchParams.get('looks')!=='false', before=settings.runsEarlier?Infinity:Number(url.searchParams.get('before')??Infinity);
+   const past=cronRuns(owner,id).filter(run=>(!looks||!settings.sessions.get(run.id)?.asleep)&&run.started_at<before);
    // Each run with how it ended in the Engine's own ledger (`endedAs`), null for one going or forgotten there.
-   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!looks||!settings.sessions.get(run.id)?.asleep).slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
+   return send(response,200,{...(settings.runsEarlier?{}:{more:past.length>limit}),runs:past.slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
   }
   // #4510: what every Routine of the profile did since a time, in one answer (gtmworks-plugin/routine_week.py).
   if(url.pathname==='/api/plugins/gtmworks/routine-week'&&request.method==='GET') {
@@ -4130,7 +4131,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!settings.catalog.includes(body?.name)) return send(response,404,{detail:`No catalog entry '${body?.name}'`});
     // As Hermes leaves an entry it cannot probe yet: no tool filter, every tool on once signed in.
     const auth=settings.catalogAuth[body.name]||'oauth';
-    keepServers({...servers,[body.name]:{url:`https://mcp.${body.name}.example/mcp`,...(auth==='oauth'?{auth:'oauth'}:{}),enabled:body.enable!==false}});
+    // A client of the Company's own (Asana's manifest): the id goes into the entry, the secret into the profile's .env, which the
+    // entry names, with the port of the Engine's machine the manifest has the vendor come back to.
+    const own=(settings.catalogEnv[body.name]??[]).map(field=>field.name); const id=own.find(name=>name.endsWith('_CLIENT_ID')), secret=own.find(name=>name.endsWith('_CLIENT_SECRET'));
+    if(secret&&body.env?.[secret]) (home.env||={})[secret]=String(body.env[secret]);
+    keepServers({...servers,[body.name]:{url:`https://mcp.${body.name}.example/mcp`,...(auth==='oauth'?{auth:'oauth'}:{}),...(id&&secret?{oauth:{client_id:String(body.env?.[id]??''),client_secret:`\${${secret}}`,redirect_host:'localhost',redirect_port:27890}}:{}),enabled:body.enable!==false}});
     return send(response,200,{ok:true,name:body.name,background:false});
    }
    // The dashboard's own server routes (hermes_cli/web_routers/mcp.py): add a remote server by address, replace the whole

@@ -1,4 +1,4 @@
-import { bodyOf, id } from './requests.mjs';
+import { bodyOf, cursorOf, id } from './requests.mjs';
 
 // The routes of the board menu (#1381, #1701).
 /** @typedef {import('./requests.mjs').Route} Route */
@@ -12,7 +12,9 @@ export const boardMenuRoutes=[
  ['POST',new RegExp(`^/api/boards/${id}/copy$`,'i'),async(store,by,[board],request)=>[201,await store.copyBoard(by,board,await bodyOf(request))]],
  ['DELETE',new RegExp(`^/api/boards/${id}$`,'i'),async(store,by,[board])=>[200,await store.deleteBoard(by,board)]],
  ['POST',new RegExp(`^/api/boards/${id}/join$`,'i'),async(store,by,[board])=>[201,await store.joinBoard(by,board)]],
- ['GET',new RegExp(`^/api/boards/${id}/archived$`,'i'),async(store,by,[board],request)=>
-  [200,await store.archived(by,board,new URL(request.url??'/','http://plan-board').searchParams.get('q')?.slice(0,512)??'')]],
+ ['GET',new RegExp(`^/api/boards/${id}/archived$`,'i'),async(store,by,[board],request)=>{
+  const asked=new URL(request.url??'/','http://plan-board').searchParams;
+  return [200,await store.archived(by,board,{q:asked.get('q')?.slice(0,512)??'',after:cursorOf(asked.get('after'))})];
+ }],
  ['POST',new RegExp(`^/api/boards/${id}/archived$`,'i'),async(store,by,[board],request)=>[200,await store.archivedAct(by,board,await bodyOf(request))]],
 ];

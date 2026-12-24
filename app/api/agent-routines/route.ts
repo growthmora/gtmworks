@@ -63,10 +63,12 @@ export async function GET(request:NextRequest) {
   }
   const routine=request.nextUrl.searchParams.get('routine');
   if(routine!==null) {
-   // A Routine's earlier runs (#3996), asked with `runs=1`.
+   // A Routine's earlier runs (#3996), asked with `runs=1`, and with `before` those that started before it.
    if(request.nextUrl.searchParams.get('runs')==='1') {
-    const runs=await readRoutineRuns(db,{company,agent,routine});
-    return runs.state==='found'?reply({runs:runs.runs}):refused(runs.state);
+    const asked=request.nextUrl.searchParams.get('before'), before=asked===null?null:Number(asked);
+    if(before!==null&&!(Number.isFinite(before)&&before>0)) return reply({error:'routineInvalid'},400);
+    const runs=await readRoutineRuns(db,{company,agent,routine,before});
+    return runs.state==='found'?reply({runs:runs.runs,next:runs.next}):refused(runs.state);
    }
    const last=await readRoutineLastResult(db,{company,agent,routine});
    return last.state==='found'?reply({result:last.result}):refused(last.state);

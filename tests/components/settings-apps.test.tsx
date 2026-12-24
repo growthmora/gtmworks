@@ -361,6 +361,14 @@ test('turning an Agent on signs in for that Agent alone, and off turns it off fo
     { company: 'c-1', agent: lead, app: 'klaviyo', action: 'disconnect' }]);
 });
 
+test('an App whose client the Company makes at the vendor says which address to name there', async () => {
+  const wayBack = 'https://gtm.example/api/apps/callback/asana';
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={{ ...item('canva'), name: 'Asana', fields: [{ name: 'ASANA_CLIENT_ID', prompt: 'Client ID', required: true }], wayBack }} text={text} failed={false}/>);
+  expect(document.querySelector('#app-way-back')?.textContent).toBe(`In Asana, set this as the app’s redirect URL: ${wayBack}`);
+  await screen.rerender(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  expect(document.querySelector('#app-way-back')).toBeNull();
+});
+
 test('an Agent whose sign-in needs attention gets its own Reconnect', async () => {
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));

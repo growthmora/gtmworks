@@ -117,6 +117,14 @@ test('a catalogue entry’s declared fields come from the Engine and their value
   fake.settings.managementRequests.length=0;
   assert.equal((await startAppSignIn(target,'asana',back('asana'))).state,'started');
   assert.equal(fake.settings.managementRequests.some(request=>request.path?.startsWith('/api/mcp/catalog/install')||request.method==='DELETE'),false);
+  // Removed, its secret goes with it, after the sign-in; the other keys of the profile stay.
+  const env=()=>fake.settings.profiles.get(target.profile).env; env().OTHER_SECRET='kept';
+  assert.equal(env().ASANA_CLIENT_SECRET,'rotated');
+  fake.settings.managementRequests.length=0;
+  assert.equal((await disconnectApp(target,'asana')).state,'disconnected');
+  assert.deepEqual(env(),{OTHER_SECRET:'kept'});
+  const steps=fake.settings.managementRequests.filter(request=>request.method==='DELETE'||request.path.endsWith('/leave')).map(request=>request.path.split('?')[0]);
+  assert.deepEqual(steps,['/api/plugins/gtmworks/app-sign-ins/leave','/api/env','/api/mcp/servers/asana']);
  } finally { await fake.close(); }
 });
 
