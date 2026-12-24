@@ -58,7 +58,7 @@ export function undoAct(path, body = {}) {
 
 // ---------- the notice that offers to undo ----------
 const flag = el('div', { class: 'undo-flag', role: 'status', hidden: true },
-  el('span', { text: t('pressZToUndo') }), el('button', { type: 'button', text: t('undo'), onclick: () => undoAct('undo') }));
+  el('span', { class: 'needs-keys', text: t('pressZToUndo') }), el('button', { type: 'button', text: t('undo'), onclick: () => undoAct('undo') }));
 let flagTimer = 0;
 /** The act the notice is for: its time (an act's entries share it), its first entry, and whether Z undoes it. */
 let offered = null;

@@ -8,6 +8,7 @@ import { assetsPath, pageScript, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
+import { initials } from './public/initials.mjs';
 import { createBoardForm, visibilityChoiceOf } from './create-board.mjs';
 import { createWorkspace, popularTemplates, upNextSection, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
@@ -407,7 +408,6 @@ export function cardEmbedPage(at,card) {
   const said=/** @type {Record<string,string>} */({start:text,done:t('dueDone',text),overdue:t('dueOverdue',text),soon:t('dueSoon',text),due:t('dueOn',text)})[state];
   return `<span class="badge dates-badge ${state}" data-state="${state}" role="img" aria-label="${escape(said)}" title="${escape(said)}"><span class="clock" aria-hidden="true"></span><span aria-hidden="true">${escape(text)}</span></span>`;
  };
- const initials=(/** @type {string} */ person)=>[...person.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]??'')].join('').toUpperCase()||'?';
  const labelsAt=labels.length?`<ul class="front-labels named" aria-label="${escape(t('labels'))}">${labels.map(label=>{
   const colour=colours.find(one=>one.name===label.colour)??colours[0];
   return `<li><span class="chip label pattern-${escape(colour.hue)}" style="--label: ${escape(colour.value)}; --ink: ${escape(colour.ink)}">${label.name?`<bdi dir="auto">${escape(label.name)}</bdi>`:''}</span></li>`;
