@@ -210,18 +210,11 @@ print(json.dumps(out))
 
 test('a press as gtmworks makes it, whose files are links to a sign-in not there yet, is seen to have begun and connects the App in the same Turn (#4927)', () => {
  const out=python(String.raw`
-import os
 held = read(config)
 held['mcp_servers']['canva'] = {'url': 'https://mcp.canva.com/mcp', 'auth': 'oauth', 'enabled': True}
 write(config, held)
 out = []
 shared = home.parent / 'shared'
-def link():
-    # As app_sign_ins.py _link gives an Agent the shared sign-in: every link, whether or not its file is there.
-    for ending in ('.json.refresh.lock', '.json', '.client.json', '.meta.json', '.cimd-off'):
-        made = home / 'mcp-tokens' / f'.canva{ending}.new'
-        os.symlink(shared / f'canva{ending}', made)
-        os.replace(made, home / 'mcp-tokens' / f'canva{ending}')
 shared.mkdir()
 # The second card is for an App whose links an earlier press left, with nobody signed in.
 for call in ('c1', 'c2'):
@@ -230,7 +223,8 @@ for call in ('c1', 'c2'):
     ask({'action': 'enable', 'connectors': [{'name': 'canva', 'mcp': True}]}, call=call)
     card = cards['key-s'] = Card(call, ['canva'])
     until(lambda: card.deadline_at < time.time() + 100)
-    link()
+    # As the press's join gives an Agent the shared sign-in, whether or not its files are there.
+    module.app_sign_ins._link(home, 'canva', shared / 'canva')
     until(lambda: card.deadline_at > time.time() + 500)
     (shared / 'canva.json').write_text(json.dumps({'access_token': 'x'}))
     until(lambda: card.settled)
