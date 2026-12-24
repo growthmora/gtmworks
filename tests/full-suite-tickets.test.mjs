@@ -569,7 +569,7 @@ test('a job\'s ticket is never held back by a closed one: a new fault of the sam
 const HOLD = 'The page is held back from leaving';
 const LATE = 'A late answer is lost';
 const findingLine = (title, { box = ' ', source = 'PR #7' } = {}) => `- [${box}] ${title} — from ${source} <!-- finding: ${encodeURIComponent(title.toLowerCase())} -->`;
-const brief = (title, where, again = '') => ({ body: `**${title}**${again}\n\nFrom PR #7. Category: \`bug\`.\n\n## What is wrong\nA listener stays, so \`${where}\` fails.\n\n## The fix\nIn \`app/layer.ts\`.` });
+const brief = (title, where, again = '') => ({ author_association: 'MEMBER', body: `**${title}**${again}\n\nFrom PR #7. Category: \`bug\`.\n\n## What is wrong\nA listener stays, so \`${where}\` fails.\n\n## The fix\nIn \`app/layer.ts\`.` });
 const findingsTicket = (number, lines, extra = {}) => ({
   number, title: 'screen-notes: findings of 2026-12-23', state: 'open', labels: ['bug', 'ready-for-agent', 'building', 'area:screen-notes'].map(name => ({ name })),
   body: `<!-- findings-ticket: scripts/finding.mjs -->\nThe findings.\n\n## Acceptance\n\n${lines.join('\n')}\n\n${charter}`, ...extra,

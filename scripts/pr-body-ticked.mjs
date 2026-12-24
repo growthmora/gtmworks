@@ -13,7 +13,7 @@
 // that fails fails the step with its reason. A body with every box ticked reads nothing. The answer's text is the
 // reviewer's to read; `docs/agents/issue-tracker.md` says which lines may be answered so.
 import { closedBy, isRepository } from './closing-keywords.mjs';
-import { FROM, TICKET, findingTexts, listed } from './finding.mjs';
+import { FROM, TICKET, counts, findingTexts, listed } from './finding.mjs';
 import { firstLineOf, realGh } from './gh-rest.mjs';
 
 const quote = /^(?: {0,3}>\s?)*/;
@@ -42,6 +42,7 @@ function refusal(text, title, name, number, id) {
   try { comment = JSON.parse(realGh(['api', `repos/${name}/issues/comments/${id}`])); } catch (error) { return `could not read comment ${id} on #${number}: ${firstLineOf(error)}`; }
   const on = String(comment.issue_url ?? '').match(/\/issues\/(\d+)$/)?.[1];
   if (on !== number) return `comment ${id} is on #${on ?? '?'}, not #${number}`;
+  if (!counts(comment)) return `comment ${id} is by an account with no place in this repository`;
   return undefined;
 }
 /** Whether a line is a findings line answered by a real comment on a findings ticket the body closes that lists it. */
