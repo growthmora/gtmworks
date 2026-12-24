@@ -3,6 +3,8 @@ import { saveMemberNote } from '@/app/member-note-actions';
 import { render } from 'vitest-browser-react';
 import MemberNote from '@/app/member-note';
 
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/app/member-note-actions', () => ({ saveMemberNote: vi.fn(async () => '') }));
 
 // #1927: the member note draws the same counter as "How it works" and the Company knowledge pages, counting what the
