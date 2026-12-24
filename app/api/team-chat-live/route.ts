@@ -33,8 +33,8 @@ const line=(value:object)=>encoder.encode(`${JSON.stringify(value)}\n`);
 
 // What the main Agent's team tools did in a Turn an Administrator's message started (#4607), kept as a private Conversation's is
 // (lib/agent-acts.mjs): written into the Activity log under the person each act names, and an Agent made or removed told to the
-// page at once (`{made}`). Read only once a call of one of those tools is done, at the end of a Turn that made one, and once as
-// the read opens: a Turn that ended before the watch was attached is in no line of it.
+// page at once (`{made}`). Read only once a call of one of those tools is done, at the end of a Turn that made one, and each
+// time the watch attaches: a Turn that ended before then is in no line of it.
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 function teamActs(engine:Engine,company:string) {
  const read=async():Promise<LiveMade|null>=>{
@@ -74,8 +74,9 @@ export async function GET(request:NextRequest) {
   // A read that failed is a reader not made, so the page asks again, never cards drawn with no choice to press.
   const {data:may,error:mayFailed}=await db.rpc('permission_choices',{c:company});
   if(mayFailed) return new Response(line({end:'unreachable'}),{headers});
-  const watch=target.engine.teamChat.watch({agent,company});
   const acts=target.agent.main===true?teamActs(target.engine,company):null;
+  let tell=(_:LiveMade)=>{};
+  const watch=target.engine.teamChat.watch({agent,company},acts?()=>void acts.read().then(made=>{ if(made) tell(made); }):undefined);
   const ended=new AbortController();
   const finish=()=>{ ended.abort(); watch.leave(); };
   // The reader is let go if the stream cannot be made, so a failure here never leaves a reader on the watch.
@@ -99,9 +100,7 @@ export async function GET(request:NextRequest) {
    lines=untilMoved(whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)),params.get('following')==='1')),allowed,{refused:finish}));
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
-   start(controller) {
-    if(acts) void watch.attached().then(()=>acts.read()).then(made=>{ if(made) controller.enqueue(line(made)); }).catch(()=>{ /* the page left meanwhile */ });
-   },
+   start(controller) { tell=made=>{ if(!ended.signal.aborted) controller.enqueue(line(made)); }; },
    async pull(controller) {
     try {
      const next=await lines.next();
