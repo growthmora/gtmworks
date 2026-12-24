@@ -21,7 +21,7 @@ import { useVisitState } from './visit-state';
 import { RowChevron } from './row-opener';
 
 export type Named={agent:string|null,name:string|null};
-export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:Named[]|null,unknown:Named[]|null};
+export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:(Named&{providers:string[]})[]|null,unknown:Named[]|null};
 // Each Provider's models, by the Provider's id (lib/provider-models.mjs); null when unread.
 // served: the provider itself said it serves this model to the key (#643).
 export type ProviderModelsData=Record<string,{model:string,served?:true}[]>;
@@ -106,8 +106,10 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  // The account the Engine reaches a provider through first: the first in order that is switched on and not out, or, with
  // none, the first (its Agents wait on it).
  const servingOf=(entry:Entry)=>{ const of=entries.filter(found=>found.provider===entry.provider); return (of.find(found=>found.on&&found.out!==true)??of[0])?.id===entry.id; };
- const notes=owner?[...(keys?.waiting??[]).map(item=>['settingsModelsKeyWaiting',item.name||t('settingsModelsAnAgent')]),
-  ...(keys?.leftover??[]).map(item=>['settingsModelsKeyLeftover',item.name||t('settingsModelsAnAgent')])]:[];
+ const waiting=owner?(keys?.waiting??[]).map(item=>item.name||t('settingsModelsAnAgent')):[];
+ // The removed keys Agents still hold, one line each with who holds it.
+ const left=owner?[...new Set((keys?.leftover??[]).flatMap(item=>item.providers))].map(provider=>({provider,label:keys?.keys?.find(row=>row.provider===provider)?.label??provider,
+  names:(keys?.leftover??[]).filter(item=>item.providers.includes(provider)).map(item=>item.name||t('settingsModelsAnAgent')).join(', ')})):[];
  if(subs.noEngine) return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span></h4>
   <p className="ro-note sov-warn" role="note" id="sub-no-engine"><SettingsIcon name="shield"/><span>{t('noEngine')}</span></p></section>;
  // One state every account shares is said once, beside the heading (#4465), and one the status part above already says
@@ -141,7 +143,8 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
   {/* A read that failed is said under the list for every Role, so no Provider reads as absent when it is only unread. */}
   {!subs.signIns&&<p className="set-hint" id="pv-no-profile">{t(subs.available?'signInUnknown':'signInNoProfile')}</p>}
   {!keys?.keys&&<p className="set-hint" id="pv-keys-unread">{t(keys?'settingsModelsKeyUnread':'settingsModelsKeyNoEngine')}</p>}
-  {notes.length>0&&<ul className="set-hint md-waiting">{notes.map(([label,name],at)=><li key={`${label}-${at}`}>{t(label)} <bdi>{name}</bdi></li>)}</ul>}
+  {waiting.length>0&&<ul className="set-hint md-waiting">{waiting.map((name,at)=><li key={at}>{t('settingsModelsKeyWaiting')} <bdi>{name}</bdi></li>)}</ul>}
+  {left.map(one=><LeftKey key={one.provider} company={company} {...one}/>)}
   {!owner&&<p className="set-hint">{t('providersOwnerOnly')}</p>}
  </section>;
 }
@@ -194,6 +197,23 @@ function Usage({id,windows,readAt,refreshing,onRefresh}:{id:string,windows:Usage
    <button type="button" className="link-btn pv-usage__refresh" id={`${id}-usage-refresh`} disabled={refreshing} aria-busy={refreshing||undefined} onClick={()=>onRefresh?.()}>{t(refreshing?'providersUsageRefreshing':'providersUsageRefresh')}</button>
   </span>
  </>;
+}
+
+// A key the Company removed that Agents still hold, as the Engine did not take it from them then: they go on spending it, and
+// the account it was of is gone from the list, so this line is where it is removed again.
+function LeftKey({company,provider,label,names}:{company:string,provider:string,label:string,names:string}) {
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
+ const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ const remove=async()=>{
+  setBusy(true); setError('');
+  const answer=await send({company,provider,intent:'remove'});
+  setBusy(false);
+  if(!answer.ok) setError(answer.error||'keyFailed');
+  redraw.inPlace();
+ };
+ return <div className="set-hint" id={`pv-left-${provider}`}><span>{t('settingsModelsKeyLeftover',label)} <bdi>{names}</bdi></span>{' '}
+  <button type="button" className="btn btn--secondary btn--sm" disabled={busy} aria-label={t('settingsModelsKeyRemoveLabel',label)} onClick={remove}>{t('settingsModelsKeyRemove')}</button>
+  {error&&<p className="set-err" role="alert">{t(keyReason(error))}</p>}</div>;
 }
 
 // Remove the account (#2705): it asks first, naming each Agent that will stop answering with its face, then takes the

@@ -29,7 +29,7 @@ test('the providers that take a key are the Engine\'s primary password rows, wit
   madeCompany(fake,one);
   fake.settings.profiles.get(one.space).env={OPENROUTER_API_KEY:known,FIRECRAWL_API_KEY:'fc-tool-key-0123456789'};
   const read=await readProviderKeys(install(fake),{space:one.space,profiles:[]});
-  assert.deepEqual(read,{state:'found',keys:[{provider:'openrouter',label:'OpenRouter',set:true},{provider:'anthropic',label:'Anthropic',set:false},{provider:'deepseek',label:'DeepSeek',set:false}],lacking:[],leftover:[],unread:[]});
+  assert.deepEqual(read,{state:'found',keys:[{provider:'openrouter',label:'OpenRouter',set:true},{provider:'anthropic',label:'Anthropic',set:false},{provider:'deepseek',label:'DeepSeek',set:false}],lacking:[],leftover:[],left:{},unread:[]});
   const answer=JSON.stringify(read);
   for(const secret of [known,`${known.slice(0,4)}...${known.slice(-4)}`,known.slice(-4),'OPENROUTER_API_KEY','redacted']) assert.ok(!answer.includes(secret),secret);
   assert.ok(fake.settings.managementRequests.every(request=>!request.path.includes('/reveal')),'the reveal route is never asked');
@@ -233,7 +233,7 @@ test('a set reaches the Company\'s space and its Agent profiles only, key before
   assert.deepEqual(partial.body.agents.filter(agent=>!agent.removed).map(agent=>agent.agent),[agentId(one.agents[0])]);
   const after=await read(owner,fake);
   assert.equal(after.keys.find(key=>key.provider==='openrouter').set,false);
-  assert.deepEqual(after.leftover,[{agent:agentId(one.agents[0]),name:companies[first].names[one.agents[0]]}],'an Agent still holding a removed key stays named');
+  assert.deepEqual(after.leftover,[{agent:agentId(one.agents[0]),name:companies[first].names[one.agents[0]],providers:['openrouter']}],'an Agent still holding a removed key stays named, with the key it holds');
   fake.settings.envFail.clear();
   await change(owner,fake,{intent:'remove'});
   assert.equal(envOf(fake,one.agents[0]).OPENROUTER_API_KEY,undefined,'the removal is retried');
