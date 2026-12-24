@@ -2,7 +2,7 @@
 # One patch to the pinned Engine (#618): a ChatGPT sign-in from Settings adds its account beside the ones the Company
 # already holds, and never overwrites one.
 #
-# The pinned Hermes v0.23.0 saves every dashboard ChatGPT sign-in (POST /api/providers/oauth/openai-codex/start, the
+# The pinned Hermes v1.1.0 saves every dashboard ChatGPT sign-in (POST /api/providers/oauth/openai-codex/start, the
 # device-code worker in hermes_cli/web_routers/oauth.py, _codex_full_login_worker) through the one singleton
 # `_save_codex_tokens`, so a second account replaces the first. Its own command line already keeps each account apart:
 # `hermes auth add openai-codex` adds an independent `manual:device_code` pool entry per account
@@ -45,7 +45,7 @@ helper = '''def _gtmworks_save_codex_login(tokens: dict[str, str]) -> None:
         # pool was suppressed, and would otherwise never be listed again.
         from hermes_cli.auth import unsuppress_credential_source
         unsuppress_credential_source("openai-codex", "device_code")
-        _save_codex_tokens(tokens)
+        _save_codex_tokens(tokens, set_active=False)
         return
     if same:
         held = same[0]
@@ -90,8 +90,8 @@ patches = [
      helper),
     # The worker's save, still inside the profile scope and the session lock it ran under.
     (root / "hermes_cli/web_routers/oauth.py",
-     '            _save_codex_tokens(tokens)\n            sess["status"] = "approved"',
-     '            _gtmworks_save_codex_login(tokens)\n            sess["status"] = "approved"'),
+     '            _save_codex_tokens(tokens, set_active=False)\n            mark_provider_active_if_unset("openai-codex")\n',
+     '            _gtmworks_save_codex_login(tokens)\n            mark_provider_active_if_unset("openai-codex")\n'),
 ]
 for path, old, new in patches:
     text = path.read_text(encoding="utf-8")
