@@ -1,6 +1,6 @@
 # The parts no fault hunt had driven: what breaks, and what was done
 
-2026-12-24. The work goes on; this page is kept current. Everything was tried on the local app with demo data, the fake Engine and a real browser; what the real Engine does was checked in the pinned image. A fault is marked fixed only when a test fails without its fix. "Written" means fixed and proved, and waiting for one of the three pull requests open at once to merge.
+2026-12-24. The work goes on; this page is kept current. Most of it was tried on the local app with demo data, the fake Engine and a real browser. Some flows were not driven: they were read in the code, or are held by tests the repository already had, and "Tried and found sound" says which. What the real Engine does was checked in the pinned image where a line says so. A fault is marked fixed only when a test fails without its fix. "Written" means fixed and proved, and waiting for one of the three pull requests open at once to merge.
 
 ## Faults, the costliest first
 
@@ -13,11 +13,12 @@
 | **In the Plan board, dictated words landed in another card's box**, and the microphone stayed on after its box closed. | Fixed, #4579 |
 | **A Screen note lost what was written in it** on Back, Send, Close and a slow save; two presses saved it twice. | Fixed, #4556. This fix brought a fault of its own (#4580: a page held back with nothing unsaved), fixed in #4583 |
 | **Forgetting one memory note threw away the words typed over another.** | Fixed, #4618 |
-| **A Project's idea was saved over newer words** from another window, and lost when a failed save was closed. | #4619, being merged |
-| **An Agent that had worked for months could not be exported at all**: its chats and attachments were counted though they never travel. Some files Export wrote, Import refused. | #4628, being merged |
+| **A Project's idea was saved over newer words** from another window, and lost when a failed save was closed. | Fixed, #4619 |
+| **An Agent that had worked for months could not be exported at all**: its chats and attachments were counted though they never travel. Some files Export wrote, Import refused. | Fixed, #4628 |
 | **A copied Agent changed its model without a word** when the key came later, and its switched-off Skills came on. | Fixed, #4603 |
-| **A saved view of the sidebar stored what the person's other device had chosen**, not what was on this screen. | Written |
+| **A saved view of the sidebar stored what the person's other device had chosen**, not what was on this screen. | #4636, being merged |
 | **Vocabulary whose save failed was gone from its box** (Settings › Voice). | Written |
+| **Refine and Learn threw away a message half written** in the chat they open. | Written; waits for #4604, which holds the same file |
 
 ### Seen or changed by someone it is not for
 
@@ -33,12 +34,13 @@
 |---|---|
 | **An Outside assistant was told "Company not found", "you are a Viewer" or "sign in again"** when gtmworks could not read its own database for a moment. | Fixed, #4558 |
 | **Search said there was nothing before it had looked**, or when a source could not be read; Arabic typed another way found nothing, and the wrong letters were marked. | Fixed, #4609 |
-| **The Plan board's finders and an Agent's memory did not find an Arabic name typed another way** (أحمد and احمد, حملة and حمله). | #4629, being merged |
-| **Two people taking control of a Screen at once: one was told "You have control" and had none**, and what they typed went nowhere. | Written |
+| **The Plan board's finders and an Agent's memory did not find an Arabic name typed another way** (أحمد and احمد, حملة and حمله). | Fixed, #4629 |
+| **Two people taking control of a Screen at once: one was told "You have control" and had none**, and what they typed went nowhere. | #4637, being merged |
 | **A file or folder an Agent named with a colon was not listed**, so it could not be seen, downloaded or deleted. | Fixed, #4620 |
-| **Downloading a file over 25 MB said it had started**, and nothing came. | Written |
+| **Downloading a file over 25 MB said it had started**, and nothing came. | #4635, being merged |
 | **Business lines that could not be read were drawn as "none"**, and open chats kept the old Company knowledge after a save whose log was refused. | Written |
 | **A label deleted on a person's phone stayed on their laptop** and answered "Try again" for ever; a new one never appeared. | Written |
+| **A Skill switched off showed as on again** when the person came back to the Skills page within five minutes, and one just installed from the hub was missing from the list. | Written |
 | **The Plan board was "Page not found"** when the database was slow for a moment. | Written |
 
 ### Stuck
@@ -73,18 +75,28 @@
 
 ## Tried and found sound
 
-- **Outside assistants**, with a real MCP client: all 29 tools with normal and hostile input. The same call twice with one key makes one Card. Another Company's Agent or Card, a wrong id, half a call, a message over the limit and a 30 MB body are refused in plain words, and nothing of another Company was let through. A person made a Viewer or removed between two calls is refused at the next one; two assistants of one person keep apart.
-- **Skills**: wrong formats, empty and over-long text refused with the reason and the text kept; switches saved with no connection go back and say so; two switches pressed at once are both kept (the pinned Engine locks its settings file).
+Driven in the running app:
+
+- **Outside assistants**, with a real MCP client: the tools with normal and hostile input. The same call twice with one key makes one Card. Another Company's Agent or Card, a wrong id, half a call, a message over the limit and a 30 MB body are refused in plain words. A person made a Viewer or removed between two calls is refused at the next one; two assistants of one person keep apart.
+- **Skills**: wrong formats, empty and over-long text refused with the reason and the text kept; switches saved with no connection go back and say so; two switches pressed at once are both kept.
 - **Business lines and Company knowledge**: the same name, another case or a blank refused; two people editing one line, the second is told and keeps their words; a save with no connection keeps them too.
-- **Memory**: a note changed meanwhile is never overwritten; forgetting twice is harmless.
-- **An Agent's file**: only an Administrator exports or imports; a crafted archive (links, `..`, repeated names, cut short) is refused; no key, sign-in, chat or memory travels.
-- **Files**: zero-byte, a picture that is not one, HTML, SVG, PDF, CSV and Arabic Markdown; no script of a file runs; over 25 MB and duplicates refused; folder names with `/`, `..`, a dot, another case or a blank answered truly; an upload cut by a lost connection leaves nothing behind.
-- **Projects and labels**: another person's labels are never read or changed; deleting a Project keeps its chats.
-- **Voice**: leaving a page before the microphone is allowed leaves it off; one reply is read aloud at a time.
-- **The Agent's Screen**: access is asked again while it is watched; a tab that dies gives control back; signing out closes it.
-- **Screen notes on a phone**: made, edited, saved with no connection, sent, answered. Only an Administrator approves.
-- **Add-ons**: install, remove and delete data are an Administrator's, checked by the server.
-- **On a phone**: every settings page of these areas, search, Files, Skills and Projects were used at 390 px with nothing out of reach.
+- **Files**: zero-byte, a picture that is not one, HTML, SVG, PDF, CSV and Arabic Markdown; over 25 MB and duplicates refused; an upload cut by a lost connection leaves nothing behind.
+- **Screen notes on a phone**: made, edited, saved with no connection, sent, answered.
+- **Add-ons**: installed and removed from two tabs at once; the Plan board's data is there after it is installed again; words typed in a Card while the Add-on is removed stay.
+- **Pages left and come back to**: a Card made on the Kanban board, and an Agent's description, instructions, personality and compression.
+- **On a phone**: the pages of these areas opened at 390 px, with nothing wider than the screen or out of reach.
+
+Read in the code, or held by tests that were already there, and **not driven by hand**:
+
+- **The Agent's Screen**: two people wanting it, a page that loses its connection or dies while in control, and who may watch or take it (`tests/agent-screen.spec.ts`, `tests/screen-stream.test.mjs`).
+- **An Agent's file**: only an Administrator exports or imports; a crafted archive is refused; no key, sign-in, chat or memory travels (`tests/agent-copy.test.mjs`).
+- **Read aloud**: one reply at a time, and stopping (`tests/components/read-aloud.test.tsx`).
+- **Voice**: leaving a page before the microphone is allowed leaves it off.
+- **Memory**: a note changed meanwhile is not overwritten; forgetting twice is harmless.
+- **Labels and Projects**: another person's labels are not read or changed; deleting a Project keeps its chats.
+- **Add-ons and Screen notes**: the server lets only an Administrator install, remove, delete data or approve.
+- **Kept pages**: an Agent's Files and the Numbers dialogs read their own data each time they are drawn.
+- **The pinned Engine** locks its settings file while a Skill is switched.
 
 ## For Hermes to try on the live install
 
