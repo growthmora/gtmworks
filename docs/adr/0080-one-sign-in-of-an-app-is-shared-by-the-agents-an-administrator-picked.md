@@ -46,5 +46,7 @@ profile", and leaves the rest of it: the Engine profile is still the Agent.
   ([shared-app-sign-in](../engine-probes/shared-app-sign-in.md)) is run when the pinned version changes.
 - A sign-in that fails or is cancelled is put back by Hermes as files of that profile's own. The plugin makes them links
   again, at once when gtmworks asks and at the Agent's next turn otherwise.
-- A Run that is going on while its Agent's App is turned off may hold the token in its process until the gateway drops the
-  server, as before.
+- The Engine holds an App in memory for some minutes after it is turned off. An empty sign-in is left in the links' place until
+  the Engine starts again, so what holds the App loads it and has nothing to renew. With no file there it renewed what it
+  held: the token came back in the profile after Remove, and the Agents that kept the App were left with a refresh token
+  already used ([app-life](../engine-probes/app-life.md), L).
