@@ -20,8 +20,9 @@ export function useFitBox(field:RefObject<HTMLTextAreaElement|null>,words:string
  // The same words take other lines when the box is another width: a phone turned, the panel opened, a recording over.
  useEffect(()=>{
   const box=field.current; if(!box) return;
-  let width=box.offsetWidth;
-  const watch=new ResizeObserver(()=>{ if(box.offsetWidth===width) return; width=box.offsetWidth; fitBox(box); }); watch.observe(box);
-  return ()=>watch.disconnect();
+  let width=box.offsetWidth; let frame=0;
+  // In the next frame: a height set while the browser tells of a size is a size it has yet to tell, which it calls an error.
+  const watch=new ResizeObserver(()=>{ if(box.offsetWidth===width) return; width=box.offsetWidth; cancelAnimationFrame(frame); frame=requestAnimationFrame(()=>fitBox(box)); }); watch.observe(box);
+  return ()=>{ watch.disconnect(); cancelAnimationFrame(frame); };
  },[field]);
 }
