@@ -206,6 +206,18 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   expect(await order()).toEqual(before);
   await toStart();
 
+  // A list's menu gives a finger 44 px at every act, and in the panel an act opens.
+  const small=()=>inner.locator('.list-menu').evaluate(menu=>[...menu.querySelectorAll('button,input,select')].map(one=>({says:one.textContent||one.getAttribute('aria-label'),height:Math.round(one.getBoundingClientRect().height)})).filter(one=>one.height>0&&one.height<44));
+  await lists.nth(0).locator('.list-menu-button').tap();
+  await expect(inner.locator('.list-menu')).toBeVisible();
+  expect(await small()).toEqual([]);
+  await fitsThePhone(inner);
+  await inner.getByRole('menuitem',{name:t.sortBy}).tap();
+  await expect(inner.locator('.list-menu.panel')).toBeVisible();
+  expect(await small()).toEqual([]);
+  await inner.locator('.list-menu .close').tap();
+  await expect(inner.locator('.list-menu')).toHaveCount(0);
+
   // A card held still is picked up and carried to Doing, off the screen: the board scrolls to it at its side.
   const endSide='right';
   const three=lists.nth(1).locator('.card',{hasText:'Three'});
