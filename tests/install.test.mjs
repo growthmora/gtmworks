@@ -2114,7 +2114,7 @@ prune_old_images
 // once the tag moves (the containerd image store), so the repository clean-up above never finds it again. The installer
 // removes such downloads by the exact IDs gtmworks.sh recorded at the pull, and keeps every image a recovery needs.
 test('the installer removes the downloads a newer one replaced by the IDs it recorded, keeping the running, previous, pending and used images, and anything shared or untracked (#3064)', t => {
- const directory=mkdtempSync(join(tmpdir(),'gtmworks-pulled-images-'));
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks a path with spaces-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const installer=readFileSync('scripts/install.sh','utf8');
  const start=installer.indexOf('image_id_of() {');
@@ -2274,6 +2274,61 @@ ${body}
  // An update's exit keeps that record before either clean-up runs, and the updater's own step runs this one alone.
  assert.match(installer,/record_install_images \|\| true; fi\n  if \[ "\$status" -eq 0 \] && \[ "\$\{operation:-\}" = update \]; then prune_old_images \|\| true; prune_pulled_images \|\| true; fi/);
  assert.match(installer,/elif \[ "\$operation" = images \]; then\n(  #.*\n)+  prune_pulled_images\n  return/);
+});
+
+// An update that pins another Engine, database or Plan board image left the one before on the disk for good, and an Engine
+// image alone is over 4 GB. What this release and the one before pinned stays; an older one goes, unless something else
+// here still needs it.
+test('an image only an older release pinned goes, and none a container uses or a person tagged', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-pins-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['bin','scripts','.engines/.releases/waits/scripts']) mkdirSync(join(directory,folder),{recursive:true});
+ const installer=readFileSync('scripts/install.sh','utf8'),start=installer.indexOf('pinned_images() {\n'),last=installer.indexOf('\n}\n',installer.indexOf('prune_pinned_images() {\n'));
+ // The images Docker holds, a line each: the reference, how many tags name it, and whether a container uses it.
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> commands
+for ref; do :; done
+line=$(grep "^$ref " held) || exit 1
+case "$*" in
+ 'image inspect --format {{len .RepoTags}} '*) echo "$line" | cut -d' ' -f2;;
+ 'image rm '*) [ "$(echo "$line" | cut -d' ' -f3)" != used ] || exit 1; grep -v "^$ref " held > held.new; mv held.new held;;
+ *) exit 9;;
+esac
+`,{mode:0o755});
+ const digest=(/** @type {string} */ c)=>`sha256:${c.repeat(64)}`,app=`ghcr.io/${repository}:main@${digest('0')}`;
+ const pins=(/** @type {string} */ c)=>[`nousresearch/hermes-agent@${digest(c)}`,`supabase/postgres@${digest(c)}`,`ghcr.io/${repository}-plan-board@${digest(c)}`];
+ const held=(/** @type {string[]} */ lines)=>writeFileSync(join(directory,'held'),lines.map(line=>`${line}\n`).join(''));
+ const left=()=>readFileSync(join(directory,'held'),'utf8').split('\n').filter(Boolean).map(line=>line.split(' ')[0]);
+ const release=(/** @type {string} */ c)=>{
+  writeFileSync(join(directory,'scripts/engine-template.yml'),`services:\n  engine:\n    image: nousresearch/hermes-agent:v1@${digest(c)}\n  sandbox:\n    image: \${SANDBOX_IMAGE:-local}\n`);
+  writeFileSync(join(directory,'docker-compose.install.yml'),`services:\n  db:\n    image: supabase/postgres:17@${digest(c)}\n  web:\n    image: ${app}\n  plan-board:\n    image: ghcr.io/${repository}-plan-board:main@${digest(c)}\n`);
+  writeFileSync(join(directory,'commands'),'');
+  const run=spawnSync('sh',['-c',`set -eu\nrelease_image=${app} engine_template=scripts/engine-template.yml agents_releases=.engines/.releases node_image=node:22@${digest('e')} alpine_image=alpine:3@${digest('f')}\n${installer.slice(start,last+3)}prune_pinned_images`],
+   {cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`}});
+  assert.equal(run.status,0,run.stderr);
+  return run.stdout;
+ };
+ held(['1','2','3','4'].flatMap(pins).map(ref=>`${ref} 0 free`));
+ assert.equal(release('1'),''); assert.equal(release('1'),''); assert.equal(release('2'),'','the first update keeps what the release before it ran');
+ assert.deepEqual(left(),['1','2','3','4'].flatMap(pins));
+ const gone=release('3');
+ for(const ref of pins('1')) assert.ok(gone.includes(`Removed an image no release this install keeps runs: ${ref}\n`),gone);
+ assert.deepEqual(left(),['2','3','4'].flatMap(pins));
+ assert.doesNotMatch(readFileSync(join(directory,'commands'),'utf8'),/--force|rm -f|prune|gtmworks@/,'never by force, and never the app\'s own');
+ // Going back pins the release before again: nothing of either goes.
+ assert.equal(release('2'),''); assert.equal(release('3'),'');
+ assert.deepEqual(left(),['2','3','4'].flatMap(pins));
+ // One a container uses, one the owner tagged and the Engine of a Company whose Agents still wait stay, and the first is
+ // asked about again once nothing uses it.
+ const [engine,database,board]=pins('2');
+ writeFileSync(join(directory,'.engines/.releases/waits/scripts/engine-template-1.yml'),`    image: nousresearch/hermes-agent:v1@${digest('2')}\n`);
+ held([`${engine} 0 free`,`${database} 1 free`,`${board} 0 used`,...['3','4'].flatMap(pins).map(ref=>`${ref} 0 free`)]);
+ release('4');
+ assert.deepEqual(left(),[...pins('2'),...['3','4'].flatMap(pins)]);
+ rmSync(join(directory,'.engines/.releases/waits'),{recursive:true});
+ held(readFileSync(join(directory,'held'),'utf8').replace(' 0 used',' 0 free').split('\n').filter(Boolean));
+ release('5');
+ assert.ok(!left().includes(board)&&left().includes(database),left().join());
 });
 
 // #3186: the helper images the installer and the gtmworks command run, which read and write the install's secrets

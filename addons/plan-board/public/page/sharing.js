@@ -161,6 +161,9 @@ function drawShare() {
       one.agent ? agentFace(one) : null, el('bdi', { text: one.name }), one.companyRole === 'viewer' ? el('span', { class: 'note', text: t('viewerObserverOnly') }) : one.companyRole === 'guest' ? el('span', { class: 'note', text: ` · ${t('guest')}` })
         : one.agent ? el('span', { class: 'note', text: ` · ${t('memberAgent')}` }) : null))));
       if (typed.trim() && foundFor === typed && !found.length) shown.replaceChildren(el('li', { class: 'empty', text: t('noOneFound') }));
+      // The store offers at most 100 people and 100 Agents (`mostInvited`, store/members.mjs).
+      const agents = found.filter(one => one.agent).length;
+      if (Math.max(agents, found.length - agents) >= 100) shown.append(el('li', { class: 'empty', text: t('foundFirst') }));
     };
     drawFound(list);
     const invite = el('form', { class: 'invite', onsubmit: async event => {

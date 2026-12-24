@@ -10,6 +10,7 @@
   "token": "Access token",
   "private": "{0} never sees it.",
   "tokenPage": "Make a token",
+  "wayBack": "In {0}, set this as the app’s redirect URL:",
   "needed": "Fill in every field.",
   "setup": "{0} needs a one-time setup on this install first.",
   "guide": "How",

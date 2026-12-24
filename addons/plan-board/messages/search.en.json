@@ -16,6 +16,7 @@
   "searchUpdated": "Updated {0}",
   "searchShowMore": "Show more",
   "searchMost": "The first {0} cards. Add words or filters to find the others.",
+  "searchMostBoards": "The first {0} boards. Add words to find the others.",
   "searchStarred": "Starred",
   "searchByUpdated": "Last updated",
   "searchUpdatedAny": "Any time",
