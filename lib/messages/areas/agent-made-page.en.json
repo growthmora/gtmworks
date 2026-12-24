@@ -1,0 +1,10 @@
+{
+  "pagePressArchived": "This conversation is archived, so nothing was sent. Restore it, then press again.",
+  "pagePressNotYours": "Only someone who can write in this chat can use this button. Nothing was sent.",
+  "pagePressNotHere": "This button works in the chat its page is in. Nothing was sent.",
+  "pagePressAgentGone": "This page’s agent is gone, so nothing was sent.",
+  "pagePressChatGone": "This chat is no longer there, so nothing was sent.",
+  "pagePressTooLong": "This button’s message is too long, so nothing was sent. Ask the agent to shorten it.",
+  "pagePressEmpty": "This button has no message, so nothing was sent.",
+  "pagePressed": "Pressed on {0}"
+}

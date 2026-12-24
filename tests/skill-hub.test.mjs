@@ -4,7 +4,7 @@ import { engineServing, withNoEngine } from './engine-records.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { sharedSpace } from '../lib/shared-skills.mjs';
 import { installHubSkill, readHubInstalled, removeHubSkill, searchHub, readHubSkill, updateHubSkill } from '../lib/engine/skill-hub.mjs';
-import { installCompanySkillHub, readCompanySkillHub, readCompanySkillHubSkill, removeCompanySkillHub, searchCompanySkillHub, updateCompanySkillHub } from '../lib/company-skill-hub.mjs';
+import { companySkillHeld, installCompanySkillHub, readCompanySkillHub, readCompanySkillHubSkill, removeCompanySkillHub, searchCompanySkillHub, updateCompanySkillHub } from '../lib/company-skill-hub.mjs';
 
 // The Skills screen's hub (#1259, docs/engine-probes/skills-hub.md): an Administrator searches the Engine's skills hub,
 // reads a Skill and its scan before any install, installs it for one Agent or for the Company, takes its update and
@@ -258,4 +258,19 @@ test('the plugin checks a profile\'s hub Skills inside its scope and spawns the 
  assert.deepEqual(out.calls,[['scope',space],['check'],['scope',space],['scope',space],
   ['spawn',space,['skills','update','one-three-one-rule'],'skills-update-one-three-one-rule'],['scope',space],
   ['spawn',space,['skills','update','one-three-one-rule','--force'],'skills-update-one-three-one-rule'],['scope',space]]);
+});
+
+test('a chat\'s box asks whether one Agent has a hub Skill now, its own or the Company\'s, for a Member who is no Administrator too (#4563)', async () => {
+ const fake=await engineServing(company);
+ try {
+  hub(fake);
+  const {db}=session(fake,{owner:false}); const ask=(agent,identifier=ID)=>companySkillHeld(db,{company,agent,identifier});
+  assert.deepEqual(await ask(writer),{state:'found',installed:false});
+  await installHubSkill(connection(fake,agentProfile(writer)),{identifier:ID});
+  assert.deepEqual([await ask(writer),await ask(lead)],[{state:'found',installed:true},{state:'found',installed:false}],'one Agent\'s own Skill is not another\'s');
+  await installHubSkill(connection(fake,space),{identifier:ID});
+  assert.deepEqual(await ask(lead),{state:'found',installed:true});
+  assert.equal((await ask(later)).state,'notOwn','an Agent this person does not see is not told of');
+  assert.equal((await ask(writer,'no such id')).state,'invalid'); assert.equal((await ask('company')).state,'invalid');
+ } finally { await fake.close(); }
 });

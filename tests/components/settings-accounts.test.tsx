@@ -12,17 +12,31 @@ const dayMonthHour = { day: 'numeric', month: 'short', hour: 'numeric', minute: 
 test('clockOf says the hour today, the weekday within six days, and the day and month further away or yesterday', () => {
   const now = at(2026, 12, 23, 0, 28).getTime();
   const today = at(2026, 12, 23);
-  expect(clockOf(today.getTime(), now)).toBe(said(today, hour));
+  expect(clockOf(today.getTime(), undefined, now)).toBe(said(today, hour));
   const inThreeDays = at(2026, 12, 26);
-  expect(clockOf(inThreeDays.getTime(), now)).toBe(said(inThreeDays, weekdayHour));
+  expect(clockOf(inThreeDays.getTime(), undefined, now)).toBe(said(inThreeDays, weekdayHour));
   const inSixDays = at(2026, 12, 29);
-  expect(clockOf(inSixDays.getTime(), now)).toBe(said(inSixDays, weekdayHour));
+  expect(clockOf(inSixDays.getTime(), undefined, now)).toBe(said(inSixDays, weekdayHour));
   const inSevenDays = at(2026, 12, 30);
-  expect(clockOf(inSevenDays.getTime(), now)).toBe(said(inSevenDays, dayMonthHour));
+  expect(clockOf(inSevenDays.getTime(), undefined, now)).toBe(said(inSevenDays, dayMonthHour));
   const inTwentySevenDays = at(2027, 1, 19);
-  expect(clockOf(inTwentySevenDays.getTime(), now)).toBe(said(inTwentySevenDays, dayMonthHour));
+  expect(clockOf(inTwentySevenDays.getTime(), undefined, now)).toBe(said(inTwentySevenDays, dayMonthHour));
   const yesterday = at(2026, 12, 22);
-  expect(clockOf(yesterday.getTime(), now)).toBe(said(yesterday, dayMonthHour));
+  expect(clockOf(yesterday.getTime(), undefined, now)).toBe(said(yesterday, dayMonthHour));
+});
+
+// #4660: the day is the reader's, not the machine's: one time is today in one zone and tomorrow in another.
+test('clockOf judges today, the next six days and other days in the zone it is given', () => {
+  const now = Date.parse('2026-12-23T20:30:00Z'); const at = '2026-12-23T22:30:00Z';
+  const inZone = (time: string, zone: string, format: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en', { ...format, timeZone: zone }).format(new Date(time));
+  expect(clockOf(at, 'UTC', now)).toBe(inZone(at, 'UTC', hour));
+  expect(clockOf(at, 'Africa/Cairo', now)).toBe(inZone(at, 'Africa/Cairo', weekdayHour));
+  expect(clockOf(at, 'America/New_York', now)).toBe(inZone(at, 'America/New_York', hour));
+  // The sixth day after today in Cairo is the seventh in UTC's calendar.
+  const later = Date.parse('2026-12-23T22:30:00Z'); const sixth = '2026-12-30T08:00:00Z';
+  expect(clockOf(sixth, 'Africa/Cairo', later)).toBe(inZone(sixth, 'Africa/Cairo', weekdayHour));
+  expect(clockOf(sixth, 'UTC', later)).toBe(inZone(sixth, 'UTC', dayMonthHour));
+  expect(clockOf('no time', 'UTC', now)).toBe('');
 });
 
 // #4163: an account's email reaches its Entry only when the answer carried it (an Administrator's), null when unknown.

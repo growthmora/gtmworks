@@ -161,12 +161,14 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/names.py',
   'lib/engine/gtmworks-plugin/odoo_records.py',
   'lib/engine/gtmworks-plugin/plan.py',
+  'lib/engine/gtmworks-plugin/presses.py',
   'lib/engine/gtmworks-plugin/profile_reads.py',
   'lib/engine/gtmworks-plugin/prompts.py',
   'lib/engine/gtmworks-plugin/quick_commands.py',
   'lib/engine/gtmworks-plugin/removals.py',
   'lib/engine/gtmworks-plugin/reserved.py',
   'lib/engine/gtmworks-plugin/reports.py',
+  'lib/engine/gtmworks-plugin/results.py',
   'lib/engine/gtmworks-plugin/routine_looks.py',
   'lib/engine/gtmworks-plugin/routine_week.py',
   'lib/engine/gtmworks-plugin/routines.py',
@@ -176,6 +178,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/session_reads.py',
   'lib/engine/gtmworks-plugin/settings_files.py',
   'lib/engine/gtmworks-plugin/warm.py',
+  'lib/engine/gtmworks-plugin/skill_box.py',
   'lib/engine/gtmworks-plugin/skill_locks.py',
   'lib/engine/gtmworks-plugin/stops.py',
   'lib/engine/gtmworks-plugin/subscription_accounts.py',
@@ -390,6 +393,8 @@ const SPEC_NAMES = {
   'lib/engine/sessions.mjs': 'conversation',
   // A sent image on the sender's screen and on another Member's (#4534).
   'lib/sent-images.ts': 'team-chat',
+  // A compaction's summary folded into a message, drawn by a Team chat and a private Conversation (#4624).
+  'lib/compaction-carrier.mjs': 'team-chat',
   // The door every send and live read passes (#4494); the takeover itself is measured alone (tests/takeover.spec.ts).
   'lib/holding': 'conversation',
   'lib/takeover.mjs': 'conversation',

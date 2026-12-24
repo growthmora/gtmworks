@@ -20,6 +20,7 @@ import { companyPageReads } from './company-page-reads';
 import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
+import { pressMark, pressOf } from './page-press.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
@@ -30,6 +31,7 @@ import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { delegationRow } from './turn-cards.mjs';
 import { engineNote } from './engine-notes.mjs';
+import { agentRowSummary, carriedId, carriedSummary, liveRows } from './compaction-carrier.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import type { StepDetail } from './step-detail.mjs';
 import { refusalCause, type NotAnswered } from './model-causes';
@@ -197,12 +199,21 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
 // `waits` is filled with the wait of each card, by its message id, which who answered is joined to.
 /** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}} read */
 export function drawn({messages,context,from,newest,names,agentName,agents,waits,files:handed}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}):PageMessage[] {
+ // A row the Engine folded its compaction summary into (#4624) is read as the message it carries, on the whole context: a
+ // request restated after the compaction is not drawn while its original is there.
+ context=liveRows(context); messages=context.slice(from,from+messages.length);
  return messages.flatMap((message,at):PageMessage[]=>{
+  const summary=carriedSummary(message);
+  const said=drawnRow(message,at);
+  // The summary is the folded line a private Conversation draws (#2142), above the words it was written before.
+  return summary===null?said:[{id:carriedId(idOf(message)),author:'engine',author_name:'',body:summary,created_at:atOf(message),kind:'summary'},...said];
+ });
+ function drawnRow(message:SessionMessage,at:number):PageMessage[] {
   const exchanged=agentLines(message,context,{agents,agentName,files:handed});
   if(exchanged) return exchanged;
   if(message?.role==='user') {
-   // What the Engine hides is its own bookkeeping (a compaction summary), never a turn: the Conversation's reader hides it
-   // the same way. The wake gtmworks started is its own words, never a turn of a person's. The row a background delegation's
+   // What the Engine hides is its own bookkeeping (a compaction summary alone, a request it restated), never a turn: the
+   // Conversation's reader hides it the same way. The wake gtmworks started is its own words, never a turn of a person's. The row a background delegation's
    // result comes back in is the Engine's instructions and the sub-agents' raw results, never a turn either (#3332, #1488);
    // nor is a note the Engine wrote for the Agent of a model or a personality switched (#4477).
    if(message.display_kind==='hidden'||engineNote(message)||isWakeTurn(message)||delegationRow(message)) return [];
@@ -222,13 +233,17 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     const delivery=deliveryOf(message);
     // A message an Outside assistant sent carries its name in the head after the Member's (#2137): drawn as the mark under it.
     const {assistant}=teamChatHeadOf(head[1]);
-    const words=clean(rest.slice(head[0].length));
+    // A press on a button of an Agent's page (#4565) carries its marker line after the head, said under it the same way.
+    const said=rest.slice(head[0].length); const press=assistant?null:pressOf(said);
+    const words=clean(press?.text??said);
     const id=idOf(message); const files=attachedFiles(named,id,handed);
-    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{})}];
+    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{})}];
    }
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
   }
+  // The summary alone in a row of the Agent's (#4624) is no reply, and draws nothing here, as in a `user` row.
+  if(agentRowSummary(message)!==null) return [];
   // The line the Engine closes a Turn a Member stopped with (#2082) stays the Agent's message; `stoppedBy` is set once the row
   // gtmworks keeps for the stop is read (a row with no name leaves the line as it was, and an empty one is not drawn). It keeps
   // the Steps the Turn made before the stop, as a reply keeps its Turn's (#4530).
@@ -249,7 +264,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...replySteps(context,from+at)}]:[];
   }
   return [];
- });
+ }
 }
 // A Run whose last stored turn has no reply is open. The age bound keeps a failed or stopped turn from reading as
 // "writing" for ever: a turn older than ten minutes is taken as ended.
@@ -479,8 +494,9 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  * whose key the Engine refuses for other words, is `unresolved`: the message may be in the chat already (lib/team-chat-sends.mjs).
  * `refs`: the `@file:` lines the stored message names its files by, told by the try that put them on the Engine.
  * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}} send
+ * `pressed` (#4565): the page whose button the Member pressed, whose words these are; the marker line says so to the Agent.
  * @returns {Promise<{state:'started',run:string,refs?:string[],engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}>} */
-export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}> {
+export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,pressed,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,pressed?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
@@ -495,7 +511,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  let kept:string[]|undefined;
  const sent=await sendOnce({key:`${agent}:${person}:${sendKey}`,files,
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
-  start:({refs,paths})=>{ if(refs.length) kept=refs; return target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${message}`,paths)}`,idempotencyKey:`team-chat:${sendKey}`}); }});
+  start:({refs,paths})=>{ if(refs.length) kept=refs; return target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${message}`,paths)}`,idempotencyKey:`team-chat:${sendKey}`}); }});
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();
@@ -581,8 +597,8 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   const card=ask?liveAskingOf('',ask,[]):null;
   // A question already answered here is told taken, with who answered; one this process never held, or no longer waits, gone.
   if(!ask) { const answered=target.engine.teamChat.answered(agent,prompt); return answered?{state:'taken',name:answered.name}:{state:'gone'}; }
-  // "Not now" on the box that connects an App (#4561): whoever may write in the chat may let the Turn go on without it.
-  if(ask.kind==='apps') {
+  // "Not now" on a box for a person's press (#4561, #4563): whoever may write in the chat may let the Turn go on without it.
+  if(ask.kind==='box') {
    if(!('skip' in given)) return {state:'invalid'};
    const left=await target.engine.teamChat.answer(agent,{prompt,leave:true,by:async()=>null});
    return left.state==='answered'?{state:'answered',name:null}:left;

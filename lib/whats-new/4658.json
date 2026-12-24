@@ -1,0 +1,8 @@
+{
+ "issue": 4658,
+ "date": "2026-12-24",
+ "en": {
+  "title": "What you ask for every Monday comes back to the Team chat",
+  "body": "Ask an Agent in its Team chat to do something again and again, and each result now arrives in that chat. Ask in a private chat, and the Agent tells you where the results are kept and offers to send them to the Team chat."
+ }
+}

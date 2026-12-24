@@ -185,7 +185,7 @@ spec.loader.exec_module(reads)
 conn = sqlite3.connect(':memory:')
 conn.row_factory = sqlite3.Row
 conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, model_config TEXT, started_at REAL, end_reason TEXT)")
-conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, message_uid TEXT)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT, message_uid TEXT)")
 # The indexes of the pinned release a planner could choose from (hermes_state_common.py).
 conn.execute("CREATE INDEX idx_sessions_parent ON sessions(parent_session_id)")
 conn.execute("CREATE INDEX idx_messages_session ON messages(session_id, timestamp)")
@@ -226,6 +226,16 @@ session('answered', ask, ('assistant', 'Which one first?'), ('user', 'The second
 session('skill', ask, ('assistant', 'Which one first?'), ('user', '/plan', 'skill_invocation'))
 session('noted', ask, ('assistant', 'Which one first?'), ('user', 'model changed', 'model_switch'), ('user', 'a nudge', 'hidden'))
 session('squeezed', ask, ('assistant', 'Which one first?'), ('user', '[CONTEXT COMPACTION] what was said'))
+end = '--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
+session('carrying', ask, ('assistant', 'Which one first?'), ('user', f'[CONTEXT COMPACTION] what was said\n\n{end}\n\nThe second'))
+session('ended', ask, ('assistant', 'Which one first?'), ('user', f'[CONTEXT COMPACTION] what was said\n\n{end}\n\n'))
+again = '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]'
+session('restated', ask, ('assistant', 'Which one first?'), ('user', f'[CONTEXT COMPACTION] what was said\n\n{end}\n\n{again}\nPlan it'))
+session('restated-alone', ask, ('assistant', 'Which one first?'), ('user', f'[CONTEXT COMPACTION] what was said\n\n{end}', 'hidden'), ('user', f'{again}\nPlan it'))
+conn.execute("UPDATE messages SET display_metadata = ? WHERE session_id = 'restated-alone' AND content LIKE '[STILL%'", (json.dumps({'compaction_inflight_task_restatement': True}),))
+session('quoted', ask, ('assistant', 'Which one first?'), ('user', f'{again} what is this?'))
+session('quoting', ask, ('assistant', f'{again} Did you mean this?'))
+session('folded', ask, ('assistant', f'[PRIOR CONTEXT — for reference only; not a new message]\nWhich one first?\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT COMPACTION] what was said\n\n{end}'))
 session('worked', ask, ('assistant', 'Shall I look?'), ('tool', '{}'), ('assistant', ''), ('tool', 'done?'), ('assistant', 'Looked. All is well.'))
 session('rewound', ask, ('assistant', 'All is well.'), ('assistant', 'Which one first?', None, 0))
 session('failed', ask, ('assistant', 'Your request was not processed. Try again?', 'failed_turn'))
@@ -238,17 +248,20 @@ session('silent', ask)
 session('long', *[('user' if n % 2 == 0 else 'assistant', f'Line {n}.') for n in range(1500)], ('assistant', 'Shall I go on?' + ' ' * 2))
 session('wordy', ask, ('assistant', 'word ' * 2000 + 'ready?'))
 names = [r[0] for r in conn.execute("SELECT id FROM sessions WHERE id NOT IN ('carried-on', 'helped-sub')")]
-out = {'read': reads.last_words(db, names + ['nobody'], sql=(chain, child, 1000))}
+# The Engine's own display read of a row it folded a summary into: the words the row holds in display_content.
+def project(rows, **how):
+    return [{**row, 'display_content': row['content'].split(']\n', 1)[1].split('\n\n[END', 1)[0]} if str(row['content']).startswith('[PRIOR CONTEXT') else row for row in rows]
+out = {'read': reads.last_words(db, names + ['nobody'], project, sql=(chain, child, 1000))}
 conn.set_trace_callback(ran.append)
-reads.last_words(db, ['long'], sql=(chain, child, 1000))
+reads.last_words(db, ['long'], project, sql=(chain, child, 1000))
 conn.set_trace_callback(None)
 steps = [0]
 def tick():
     steps[0] += 1
 conn.set_progress_handler(tick, 1)
-reads.last_words(db, ['long'], sql=(chain, child, 1000))
+reads.last_words(db, ['long'], project, sql=(chain, child, 1000))
 long_steps, steps[0] = steps[0], 0
-reads.last_words(db, ['english'], sql=(chain, child, 1000))
+reads.last_words(db, ['english'], project, sql=(chain, child, 1000))
 out['steps'] = [long_steps, steps[0]]
 conn.set_progress_handler(None, 0)
 out['plan'] = [row['detail'] for sql in ran if 'messages' in sql for row in conn.execute('EXPLAIN QUERY PLAN ' + sql)]
@@ -275,9 +288,12 @@ for name, sid, asked in (('rows_none', 'rewritten', []), ('rows_flag', 'rewritte
         out[name] = 'ValueError'
 for name, asked in (('named', ['a b']), ('many', ['english'] * 201), ('text', 'english')):
     try:
-        reads.last_words(db, asked, sql=(chain, child, 1000)); out[name] = 'accepted'
+        reads.last_words(db, asked, project, sql=(chain, child, 1000)); out[name] = 'accepted'
     except ValueError:
         out[name] = 'ValueError'
+# #4624: the Engine's display read takes the kind off a row it folded a summary into; the plugin keeps the row's own.
+told = lambda rows, **how: [{**{k: v for k, v in row.items() if k != 'display_kind'}, 'display_content': 'live', 'how': how} if row.get('carrier') else row for row in rows]
+out['shown'] = reads.shown(told, [{'carrier': 1, 'display_kind': 'process_complete'}, {'carrier': 1, 'display_kind': 'hidden'}, {'carrier': 1}, {'display_kind': 'hidden'}, {'role': 'user'}], home='h')
 print(json.dumps(out))
 `;
 
@@ -290,11 +306,20 @@ test('the plugin says which sessions ended with a question nobody answered, and 
   english:true,arabic:true,bold:true,bracket:true,handed:true,said:false,answered:false,skill:false,
   // A note the Engine writes as the person's (a model changed, a nudge, a compaction's summary) is no answer.
   noted:true,squeezed:true,
+  // The person's own message carried after the summary (#4624) is one.
+  carrying:false,ended:true,
+  // A request the Engine wrote again after the summary is the old one, never an answer; a question it folded is still asked.
+  restated:true,'restated-alone':true,folded:true,
+  // The same words from a person, or from the Agent, are their own.
+  quoted:false,quoting:true,
   worked:false,rewound:false,failed:false,parts:true,
   // Read where the next Turn is written: past a compression, never in a sub-agent's session.
   carried:true,helped:false,
   silent:false,long:true,wordy:true});
+ assert.deepEqual(out.shown.map(row=>({...row,how:undefined})),[{carrier:1,display_content:'live',display_kind:'process_complete'},{carrier:1,display_content:'live'},{carrier:1,display_content:'live'},{display_kind:'hidden'},{role:'user'}].map(row=>({...row,how:undefined})));
+ assert.deepEqual(out.shown[0].how,{home:'h'});
  assert.equal('nobody' in out.read,false,'a session the store does not hold is left out');
+ assert.equal(out.read.folded.words,'Which one first?','without the summary folded behind it');
  assert.equal(out.read.said.words,'Which one? The second is my pick.');
  assert.equal(out.read.answered.words,'Which one first?','the last words stay once answered');
  assert.equal(out.read.parts.words,'Here is the picture. Is it right?');
