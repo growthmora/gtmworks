@@ -16,9 +16,10 @@
 | **A Project's idea was saved over newer words** from another window, and lost when a failed save was closed. | Fixed, #4619 |
 | **An Agent that had worked for months could not be exported at all**: its chats and attachments were counted though they never travel. Some files Export wrote, Import refused. | Fixed, #4628 |
 | **A copied Agent changed its model without a word** when the key came later, and its switched-off Skills came on. | Fixed, #4603 |
-| **A saved view of the sidebar stored what the person's other device had chosen**, not what was on this screen. | #4636, being merged |
+| **A saved view of the sidebar stored what the person's other device had chosen**, not what was on this screen. | Fixed, #4636 |
 | **Vocabulary whose save failed was gone from its box** (Settings › Voice). | Written |
-| **Refine and Learn threw away a message half written** in the chat they open. | Written; waits for #4604, which holds the same file |
+| **Refine and Learn threw away a message half written** in the chat they open. | #4653, being merged |
+| **Words dictated into a Plan board card's description were lost** when Save was pressed before they were written. | #4652, being merged |
 
 ### Seen or changed by someone it is not for
 
@@ -26,7 +27,7 @@
 |---|---|
 | **An exported Agent's file carried a key** written inside a Skill's script. | Fixed, #4571 |
 | **A Screen note kept a secret of the screen it was left on** in its name and markup, though its picture hid it. | Fixed, #4550 |
-| **The wake word went on listening for up to an hour after its person signed out** elsewhere. | Written |
+| **The wake word went on listening for up to an hour after its person signed out** elsewhere. | Fixed, #4640 |
 
 ### Said, and not true
 
@@ -35,12 +36,12 @@
 | **An Outside assistant was told "Company not found", "you are a Viewer" or "sign in again"** when gtmworks could not read its own database for a moment. | Fixed, #4558 |
 | **Search said there was nothing before it had looked**, or when a source could not be read; Arabic typed another way found nothing, and the wrong letters were marked. | Fixed, #4609 |
 | **The Plan board's finders and an Agent's memory did not find an Arabic name typed another way** (أحمد and احمد, حملة and حمله). | Fixed, #4629 |
-| **Two people taking control of a Screen at once: one was told "You have control" and had none**, and what they typed went nowhere. | #4637, being merged |
+| **Two people taking control of a Screen at once: one was told "You have control" and had none**, and what they typed went nowhere. | Fixed, #4637 |
 | **A file or folder an Agent named with a colon was not listed**, so it could not be seen, downloaded or deleted. | Fixed, #4620 |
-| **Downloading a file over 25 MB said it had started**, and nothing came. | #4635, being merged |
-| **Business lines that could not be read were drawn as "none"**, and open chats kept the old Company knowledge after a save whose log was refused. | Written |
+| **Downloading a file over 25 MB said it had started**, and nothing came. | Fixed, #4635 |
+| **Business lines that could not be read were drawn as "none"**, and open chats kept the old Company knowledge after a save whose log was refused. | Fixed, #4643 |
 | **A label deleted on a person's phone stayed on their laptop** and answered "Try again" for ever; a new one never appeared. | Written |
-| **A Skill switched off showed as on again** when the person came back to the Skills page within five minutes, and one just installed from the hub was missing from the list. | Written |
+| **A Skill switched off showed as on again** when the person came back to the Skills page within five minutes, and one just installed from the hub was missing from the list. | Fixed, #4642 |
 | **The Plan board was "Page not found"** when the database was slow for a moment. | Written |
 
 ### Stuck
@@ -49,8 +50,10 @@
 |---|---|
 | **A page opened with no connection was the browser's error page**, with no way on in the installed app. | Fixed, #4602 |
 | **A long Project or label name pushed the row's buttons off the screen.** | Fixed, #4612 |
-| **A long Screen note could not be sent back as "Still not fixed".** | Written (#4594) |
+| **A long Screen note could not be sent back as "Still not fixed".** | #4654, being merged |
 | An Agent's voice sample played after its page was left, with nothing to stop it. | Written |
+| A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | Written |
+| Parts of Settings said "Try again" with nothing to press (Add-ons, Outside assistants, the Company's details). | Written |
 
 ## Left, and why
 
@@ -93,6 +96,7 @@ Read in the code, or held by tests that were already there, and **not driven by 
 - **Read aloud**: one reply at a time, and stopping (`tests/components/read-aloud.test.tsx`).
 - **Voice**: leaving a page before the microphone is allowed leaves it off.
 - **Memory**: a note changed meanwhile is not overwritten; forgetting twice is harmless.
+- **Learning**: pausing, resuming and running the curator ask the Engine first and confirm after; its own browser spec passes (`tests/agent-learning.spec.ts`).
 - **Labels and Projects**: another person's labels are not read or changed; deleting a Project keeps its chats.
 - **Add-ons and Screen notes**: the server lets only an Administrator install, remove, delete data or approve.
 - **Kept pages**: an Agent's Files and the Numbers dialogs read their own data each time they are drawn.
