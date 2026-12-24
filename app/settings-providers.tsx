@@ -42,7 +42,7 @@ type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns']
 const stateText:Record<SubscriptionState,string>={connected:'signInConnected',mainAgentOnly:'signInMainAgentOnly',someAgentsOnly:'signInSomeAgentsOnly',notConnected:'signInNotConnected'};
 
 // An account's state in words (#2705), with its dot: switched off, partly connected (an older sign-in), out of usage
-// (back at the time the Engine gives), signed out (its provider ended the sign-in, and only a new one brings it back), not known (its pool could not be read), still being read (#4660), nearly out (a window that stops the whole
+// (back at the time the Engine gives), signed out (its provider ended the sign-in, and only a new one brings it back), not known (its pool could not be read), still being checked (#4660: no words, as the status part above says it), nearly out (a window that stops the whole
 // account is `nearlyOut` spent, #3707), or working.
 // `answeredAt` is when the Engine last answered the read of the accounts; `usage` is the account's windows (usageOf).
 type AccountState=Said&{dot:''|'part'|'off'|'out'};
@@ -52,7 +52,7 @@ export function accountState(t:(key:string,...values:string[])=>string,entry:Ent
  if(partial(entry.state)) return said('providersPartly','part');
  if(entry.dead) return said('providersSignedOut','out');
  if(entry.out) { const back=limits?.[entry.provider]; return back?{at:back,words:time=>t('providersLimitUntil',time),dot:'out'}:said('providersLimit','out'); }
- if(entry.reading) return said('settingsPartReading','off');
+ if(entry.reading) return {at:null,words:()=>'',dot:'off'};
  if(entry.out===null) return answeredAt?{at:answeredAt,words:time=>t('providersUnsureSince',time),dot:'part'}:said('providersUnsure','part');
  const most=Math.max(-1,...(Array.isArray(usage)?usage:[]).filter(window=>window.account).map(window=>window.used));
  if(most>=nearlyOut) return said('providersNearlyOut','part',String(most));
@@ -116,7 +116,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  const shared=rows.length>0&&rows.every(row=>!row.older&&textOf(row.state,zone)===textOf(rows[0].state,zone));
  const said=shared&&unsureSaid&&rows.every(({entry})=>entry.on&&entry.out===null&&!entry.reading&&!entry.dead&&!partial(entry.state));
  const once=shared&&rows.length>1&&!said;
- return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}{once&&<> · <span className={`pv-dot${rows[0].state.dot?` pv-dot--${rows[0].state.dot}`:''}`} aria-hidden="true"/><span id="pv-shared"><ReaderLine {...rows[0].state} format={clockOf}/></span></>}</span></h4>
+ return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}{once&&!rows[0].entry.reading&&<> · <span className={`pv-dot${rows[0].state.dot?` pv-dot--${rows[0].state.dot}`:''}`} aria-hidden="true"/><span id="pv-shared"><ReaderLine {...rows[0].state} format={clockOf}/></span></>}</span></h4>
   <ul className="panel-card pv-list" aria-labelledby="md-h-pv">
    {rows.map(({entry,windows,older,state})=><li key={entry.id} className="pv-item">
      <div className="panel-row pv-row" id={`pv-row-${entry.id}`}>

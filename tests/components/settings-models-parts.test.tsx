@@ -65,7 +65,8 @@ const held = () => { let answer: (body: object | null) => void = () => {}; const
 const heading = () => document.querySelector('#md-status-h')?.textContent;
 const keyState = () => document.querySelector('#pv-row-key-anthropic-state')?.textContent;
 const checking = async () => {
-  await expect.poll(keyState).toBe(en.settingsPartReading);
+  // The heading alone says it: a page drawn with kept reads says «Reading…» nowhere (tests/settings-part-kept.spec.ts).
+  await expect.poll(keyState).toBe('');
   await expect.poll(heading).toBe(en.settingsStatusReading);
   expect(document.querySelector('#md-status [data-state="reading"]')).not.toBeNull();
   expect(document.querySelector('#md-status-retry')).toBeNull();
