@@ -17,7 +17,7 @@
 | **An Agent that had worked for months could not be exported at all**: its chats and attachments were counted though they never travel. Some files Export wrote, Import refused. | Fixed, #4628 |
 | **A copied Agent changed its model without a word** when the key came later, and its switched-off Skills came on. | Fixed, #4603 |
 | **A saved view of the sidebar stored what the person's other device had chosen**, not what was on this screen. | Fixed, #4636 |
-| **Vocabulary whose save failed was gone from its box** (Settings › Voice). | #4671, being merged |
+| **Vocabulary whose save failed was gone from its box** (Settings › Voice). | Fixed, #4671 |
 | **A person's own note for the Agents was replaced** when one read of it had failed: Your account drew an empty box over it, and saving one new line said "Note saved." | Fixed, #4661 |
 | **The older note came back over the newer one** after leaving Settings and pressing Back. Reduce motion showed off while it was on, the same way. | #4672, being merged |
 | **Refine and Learn threw away a message half written** in the chat they open. | Fixed, #4653 |
@@ -53,7 +53,7 @@
 | **A page opened with no connection was the browser's error page**, with no way on in the installed app. | Fixed, #4602 |
 | **A long Project or label name pushed the row's buttons off the screen.** | Fixed, #4612 |
 | **A long Screen note could not be sent back as "Still not fixed".** | Fixed, #4654 |
-| An Agent's voice sample played after its page was left, with nothing to stop it. | #4671, being merged |
+| An Agent's voice sample played after its page was left, with nothing to stop it. | Fixed, #4671 |
 | A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | Fixed, #4670 |
 | Settings › Members took a failed read of which Agents each Member sees as none; its lists of Members and Agents did the same (read, not driven). | Fixed, #4661 |
 | Parts of Settings said "Try again" with nothing to press (Add-ons, Outside assistants, the Company's details). | Fixed, #4661 |
