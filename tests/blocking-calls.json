@@ -11,7 +11,6 @@
  "tests/kanban-conversation.spec.ts",
  "tests/member-load/workload.ts",
  "tests/message-sending.spec.ts",
- "tests/no-model.spec.ts",
  "tests/offline.spec.ts",
  "tests/one-hermes.spec.ts",
  "tests/settings-models-once.spec.ts",

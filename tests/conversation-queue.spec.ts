@@ -156,7 +156,7 @@ test('Stop pauses the queue: nothing queued runs until Resume, and "Send next" s
  await send(page,'REPLY after stop two');
  await send(page,'REPLY after stop three');
  await page.getByRole('button',{name:'Stop Ads'}).click();
- await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Ads was stopped before replying')).toBeVisible({timeout:20000});
  await expect(panel(page)).toContainText('Paused');
  await expect.poll(()=>liveOf(stored).running).toBe(false);
  // The Turn has ended and the page has read the session again: nothing queued was handed on.
@@ -538,7 +538,7 @@ test('with no Turn running a queued message\'s right-click menu shows Steer with
  const stored=await holding(page,conversation);
  await send(page,'REPLY only queued');
  await page.getByRole('button',{name:'Stop Ads'}).click();
- await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Ads was stopped before replying')).toBeVisible({timeout:20000});
  await expect.poll(()=>liveOf(stored).running).toBe(false);
  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
  await expect(panel(page)).toContainText('Paused');

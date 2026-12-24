@@ -312,7 +312,7 @@ test('Stop pressed before the Agent has started stops the Turn at once, nothing 
  let start=()=>{}; fake.settings.chat.startLater=()=>new Promise<void>(resolve=>{ start=resolve; });
  await send(page,'CALL skills_list {}\nREPLY never wanted');
  await page.getByRole('button',{name:'Stop Ads'}).click();
- await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Ads was stopped before replying')).toBeVisible({timeout:20000});
  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
  start();
  await page.reload();
