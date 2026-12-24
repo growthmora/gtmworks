@@ -111,7 +111,7 @@ const offered=async()=>{
   // none of the main Agent's own.
   if(name!==profile) {
    const set=await toolsetOf(name,'gtmworks');
-   assert.ok(set,`${name} is offered the Plan card tools`);
+   assert.ok(set,`${name} is offered the tools every Agent gets`);
    if(Array.isArray(set.tools)) assert.deepEqual(set.tools.filter(tool=>!everyAgentTools.includes(tool)),[],`${name} is offered no tool of the main Agent's own`);
   }
  }
