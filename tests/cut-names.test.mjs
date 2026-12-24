@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import postcss from 'postcss';
 
 // A name cut short with "…" was hidden from top to bottom as well as at its side, in a line only as tall as Latin letters
 // need: the dots under ي and ب were cut off, so علي read على ("on"), and the feet of ج and م with them. A name in one line
@@ -11,12 +10,11 @@ import postcss from 'postcss';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'app/**.css', 'components/**.css', 'addons/**.css'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
 const rules = files.flatMap(file => {
-  const found = [];
-  postcss.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).walkRules(rule => {
-    const says = Object.fromEntries(rule.nodes.filter(node => node.type === 'decl').map(node => [node.prop, node.value]));
-    found.push({ name: `${file}: ${rule.selector.replace(/\s+/g, ' ')}`, says });
-  });
-  return found;
+  const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...text.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
+    name: `${file}: ${selector.trim().replace(/\s+/g, ' ')}`,
+    says: Object.fromEntries(body.split(';').map(line => line.split(/:(.*)/s).slice(0, 2).map(part => part?.trim())).filter(([prop, value]) => prop && value)),
+  }));
 });
 
 test('a name cut short in one line keeps the letters\' feet: it is cut at its side alone', () => {
