@@ -14,7 +14,7 @@ sys.modules['gtmworks_plugin'] = importlib.util.module_from_spec(package)
 reactions = importlib.import_module('gtmworks_plugin.reactions')
 class Store:
     def __init__(self, sessions): self.sessions, self.held, self.writes = sessions, {}, []
-    def get_messages(self, session, limit=None, latest=False): return self.sessions.get(session, [])[-limit:]
+    def get_messages(self, session, limit=None, latest=False, include_compacted=False): return self.sessions.get(session, [])[-limit:]
     def get_message_reactions(self, session, row): return [{'emoji': self.held[row], 'author': 'agent'}] if row in self.held else []
 def engine(db, fails=False):
     def react(emoji, message_row_id=None):
@@ -30,8 +30,12 @@ def agent(row, content): return {'id': row, 'role': 'assistant', 'content': cont
 own = [user(1, 'Write the plan'), agent(2, 'Done'), user(3, [{'type': 'text', 'text': 'Thanks'}]), user(4, 'The active model changed', 'model_switch'), user(5, '[kanban] Task t_1 done'), user(6, '[CONTEXT COMPACTION] x')]
 team = [user(11, 'Message from Mona: hi', 'internal_notification'), user(12, '@file:x.pdf\n\nMessage from Nour: read this', 'internal_notification'),
         user(13, 'Message from 🤖 Reach (@ag-1): leads', 'internal_notification'), user(14, '[Cronjob "Weekly" output — x] y', 'internal_notification'), user(15, 'Message from Mona: hidden', 'hidden')]
+end = reactions.SUMMARY_END
+folded = {'folded': [user(31, 'Older'), user(32, '[CONTEXT COMPACTION] so far\n' + end + '\n\nThanks')],
+          'folded team': [user(41, 'Message from Mona: older'), user(42, '[CONTEXT COMPACTION] so far\n' + end + '\n\nMessage from Mona: thanks')],
+          'restated': [user(51, 'The request'), user(52, '[CONTEXT COMPACTION] so far\n' + end + '\n\n' + reactions.RESTATED + '\nThe request'), user(53, reactions.RESTATED + '\nThe request')]}
 def play(platform, asks, session='s', fails=False):
-    db = Store({'s': own if platform != 'cli' else team, 'routine': [user(21, '[Cronjob "Weekly" output — x] y')]})
+    db = Store({'s': own if platform != 'cli' else team, 'routine': [user(21, '[Cronjob "Weekly" output — x] y')], **folded})
     answers = [json.loads(reactions.react(one, session_id=session, platform=platform, engine=engine(db, fails))) for one in asks]
     return {'answers': answers, 'held': db.held, 'writes': db.writes}
 print(json.dumps({
@@ -41,6 +45,7 @@ print(json.dumps({
  'team': play('cli', [{'emoji': '✅'}, {'emoji': '👀', 'messages_back': 1}, {'emoji': '👀', 'messages_back': 2}]),
  'refused': play('tui', [{'emoji': '😂'}, {}, {'emoji': '👍', 'messages_back': 2}, {'emoji': '👍', 'messages_back': -1}, {'emoji': '👍', 'messages_back': True}, None]),
  'elsewhere': [play(one, [{'emoji': '👍'}]) for one in ('cron', 'api_server', 'kanban', 'subagent', '')] + [play('tui', [{'emoji': '👍'}], session='another'), play('cli', [{'emoji': '👍'}], session='routine')],
+ 'compacted': [play(platform, [{'emoji': '👍'}], session=name) for platform, name in (('tui', 'folded'), ('cli', 'folded team'), ('tui', 'restated'))],
  'fails': play('tui', [{'emoji': '👍'}], fails=True),
 }))
 `],{encoding:'utf8'});
@@ -64,5 +69,8 @@ test('in a Team chat only a Member\'s message takes one: never another Agent\'s,
 });
 test('any other emoji, a message that is not there, another chat or a session with no person in it is refused, and nothing is written',()=>{
  for(const each of [out.refused,...out.elsewhere]) { assert.ok(each.answers.every(answer=>answer.success===false)); assert.deepEqual(each.writes,[]); }
+});
+test('after a compaction it is on the person\'s own message: the one the summary was folded into, never the request the Engine wrote again',()=>{
+ assert.deepEqual(out.compacted.map(each=>each.held),[{32:'👍'},{42:'👍'},{51:'👍'}]);
 });
 test('a reaction the Engine did not keep is told in plain words',()=>{ const [{success,error}]=out.fails.answers; assert.equal(success,false); assert.doesNotMatch(error,/opt/); });

@@ -16,6 +16,7 @@ import logging
 import re
 
 from . import surface
+from .session_reads import RESTATED, SUMMARY_END
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +54,7 @@ HEAD = re.compile(r"\A(?:(?:@file:[^\n]+\n)+\n)?Message from (?!🤖)[^:\n]+: ?"
 # In a private Conversation, the marks a person's own message may carry (session_reads.py LAST), and what the Engine writes
 # with no mark in the person's place. A Team chat's rows all carry the Engine's mark of a delivered message: the head tells.
 PERSON = ("", "steer", "skill_invocation")
-ENGINE = ("[CONTEXT COMPACTION", "[kanban] ")
+ENGINE = ("[CONTEXT COMPACTION", "[kanban] ", RESTATED)
 
 
 def _refused(error: str) -> str:
@@ -71,6 +72,9 @@ def _of_person(row, platform: str) -> bool:
     if isinstance(said, list):
         said = "\n".join(str(part.get("text") or "") for part in said if isinstance(part, dict))
     said = str(said or "")
+    # A compaction may fold its summary in front of the person's own words (#4624): the words after its end are theirs.
+    if said.startswith("[CONTEXT COMPACTION") and SUMMARY_END in said:
+        said = said.split(SUMMARY_END, 1)[1].lstrip()
     if platform == "cli":
         return row.get("display_kind") != "hidden" and bool(HEAD.match(said))
     return (row.get("display_kind") or "") in PERSON and bool(said.strip()) and not said.startswith(ENGINE)
@@ -99,7 +103,8 @@ def react(args, *, session_id: str, platform: str, engine=None) -> str:
         engine = engine or _engine()
         db = engine.acquire()
         try:
-            rows = db.get_messages(session_id, limit=MOST, latest=True)
+            # With what a compaction archived, as the chat draws it: a request still being answered may be there alone.
+            rows = db.get_messages(session_id, limit=MOST, latest=True, include_compacted=True)
             persons = [row["id"] for row in rows if _of_person(row, platform)]
             if back >= len(persons):
                 return _refused(NO_MESSAGE)

@@ -687,6 +687,43 @@ test('a message from a profile that is no Agent is a line naming it, and a turn 
  await expect(page.locator('.note[data-kind=plain]').last()).toContainText('The Engine restarted overnight.');
 });
 
+test('a chat its Engine compacted shows one closed line for the summary, and the Member\'s message carried with it under their name',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ // #4624: the Engine folded its summary into the messages it carried forward, stored as the pinned release stores them: a
+ // Member's own message behind the summary, then a request it wrote again after the compaction as it was not finished.
+ const at=Date.now()/1000; const delivery=randomUUID().replaceAll('-','');
+ const summary=`[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted into the summary below.\n\n${'They compared three suppliers. '.repeat(400)}\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\n\n`;
+ const chat=fake.settings.sessions.get(chatOf().id)!.messages;
+ chat.push({role:'user',content:`${summary}Message from Omar: Which supplier is the cheapest?`,timestamp:at,platform_message_id:`bot:${delivery}`},
+  {role:'assistant',content:'The second one.',finish_reason:'stop',timestamp:at+1},
+  {role:'user',content:'Message from Omar: Order from them, then tell me the date.',timestamp:at+2},
+  {role:'user',content:`${summary}[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]\nMessage from Omar: Order from them, then tell me the date.`,timestamp:at+3},
+  {role:'assistant',content:'[PRIOR CONTEXT — for reference only; not a new message]\nOrdered. It comes on Sunday.\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n'+summary,finish_reason:'stop',timestamp:at+4});
+ await laneRunAsync(`insert into public.team_chat_writers(company_id,agent_id,delivery_id,person_id) values ('${company}','${lead}','${delivery}','${omar}')`);
+ await page.reload();
+ const folded=page.locator('.turns [data-kind=summary]');
+ await expect(folded).toHaveCount(2);
+ await expect(folded.first()).toContainText('The Engine’s summary of earlier messages');
+ const asked=page.locator('.msg[data-author=person]').filter({hasText:'Which supplier is the cheapest?'});
+ await expect(asked).toHaveCount(1);
+ await expect(asked.locator('.bubble')).toHaveText('Which supplier is the cheapest?');
+ await expect(asked.locator('.sender--user')).toHaveText('Omar');
+ // The line stands right above the message it came with, and the page holds none of the summary until it is pressed.
+ expect(await asked.evaluate(row=>row.previousElementSibling?.getAttribute('data-kind'))).toBe('summary');
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Order from them'})).toHaveCount(1);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toHaveText('Ordered. It comes on Sunday.');
+ for(const words of ['three suppliers','CONTEXT COMPACTION','CONTEXT SUMMARY','STILL IN PROGRESS','PRIOR CONTEXT']) await expect(page.locator('main .turns')).not.toContainText(words);
+ await test.info().attach('compacted-team-chat',{body:await page.screenshot(),contentType:'image/png'});
+ await folded.first().getByRole('button').click();
+ await expect(folded.first()).toContainText('They compared three suppliers.');
+ await expect(folded.nth(1)).not.toContainText('three suppliers');
+ // Closed again on every load.
+ await page.reload();
+ await expect(folded).toHaveCount(2);
+ await expect(page.locator('main .turns')).not.toContainText('three suppliers');
+});
+
 test('a chat longer than one page opens on its newest and reads earlier messages when asked',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
