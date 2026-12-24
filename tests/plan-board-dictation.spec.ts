@@ -296,6 +296,78 @@ for(const size of [desktop,phone]) {
  });
 }
 
+/** Each microphone the page is given, kept so a test sees whether it is still on or takes it away. */
+const heard=()=>{ const media=navigator.mediaDevices, given=(window as unknown as {given:MediaStream[]}).given=[]; const ask=media.getUserMedia.bind(media);
+ media.getUserMedia=async wanted=>{ const stream=await ask(wanted); (given as MediaStream[]).push(stream); return stream; }; };
+const micsOn=(inside:FrameLocator)=>inside.locator('body').evaluate(()=>(window as unknown as {given:MediaStream[]}).given.filter(stream=>stream.getTracks().some(track=>track.readyState==='live')).length);
+
+for(const size of [desktop,phone]) {
+ test(`${size.name}: a card closed while its box records turns the microphone off, and the words wait in the description's draft`,async({browser})=>{
+  test.setTimeout(120000);
+  const one=await signedIn(browser,'omar@example.com',size);
+  try {
+   await one.context.addInitScript(heard);
+   const {card}=await boardWith(one.request,`Closed ${size.name}`);
+   await one.page.goto(`${frame}/c/${card}`);
+   const inside=one.page.frameLocator('iframe');
+   await inside.locator('[data-focus="description-edit"]').first().click();
+   const area=inside.locator('textarea.description-input');
+   await area.fill('Plan:');
+   await inside.locator('.description-editor .dictation-mic').click();
+   await expect(inside.locator('.description-editor .dictation-rec')).toContainText('0:01');
+   expect(await micsOn(inside)).toBe(1);
+   await inside.getByRole('button',{name:en.closeCard}).click();
+   await expect(area).toHaveCount(0);
+   await expect.poll(()=>micsOn(inside),{message:'no microphone stays on behind a closed card'}).toBe(0);
+   // The card opened again shows its draft at once, with the words in it.
+   await inside.locator(`li[data-card="${card}"]`).click();
+   await expect(area).toHaveValue('Plan: Ship the launch post');
+  } finally { await one.context.close(); }
+ });
+}
+
+test('words that come while the person types in another box go into their own, and the keyboard stays where it is',async({browser})=>{
+ test.setTimeout(120000);
+ const holds:Array<()=>void>=[];
+ fake.settings.transcriptionHold=()=>new Promise<void>(resolve=>{ holds.push(resolve); });
+ const one=await signedIn(browser,'omar@example.com');
+ try {
+  const {card}=await boardWith(one.request,'Two boxes');
+  await one.page.goto(`${frame}/c/${card}`);
+  const inside=one.page.frameLocator('iframe');
+  const {editor,area,mic}=await commentBox(inside);
+  await startRecording(editor,area,mic,'mic');
+  await mic.click();
+  await expect.poll(()=>holds.length).toBe(1);
+  await inside.locator('[data-focus="description-edit"]').first().click();
+  const description=inside.locator('textarea.description-input');
+  await description.pressSequentially('The brief');
+  holds.shift()?.();
+  await expect(area).toHaveValue('Ship the launch post');
+  await one.page.keyboard.type(' goes on');
+  await expect(description).toHaveValue('The brief goes on');
+  await expect(area).toHaveValue('Ship the launch post');
+ } finally { for(const release of holds.splice(0)) release(); fake.settings.transcriptionHold=null; await one.context.close(); }
+});
+
+test('a microphone taken away ends the recording by itself, what it heard is written, and the box can be sent',async({browser})=>{
+ test.setTimeout(120000);
+ const one=await signedIn(browser,'omar@example.com');
+ try {
+  await one.context.addInitScript(heard);
+  const {card}=await boardWith(one.request,'Unplugged');
+  await one.page.goto(`${frame}/c/${card}`);
+  const inside=one.page.frameLocator('iframe');
+  const {editor,area,save,mic}=await commentBox(inside);
+  await startRecording(editor,area,mic);
+  await inside.locator('body').evaluate(()=>(window as unknown as {given:MediaStream[]}).given.forEach(stream=>stream.getTracks().forEach(track=>track.stop())));
+  await expect(mic).toHaveAttribute('aria-pressed','false');
+  await expect(area).toHaveValue('Ship the launch post');
+  await save.click();
+  await expect.poll(()=>commentsOn(card)).toEqual([{body:'Ship the launch post',edited:false}]);
+ } finally { await one.context.close(); }
+});
+
 test('a Member dictates a comment with Ctrl+Shift+Space and a description with the microphone, through the gate to the Engine',async({browser})=>{
  test.setTimeout(120000);
  const one=await signedIn(browser,'omar@example.com');
