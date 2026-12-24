@@ -13,6 +13,7 @@ route's own answer names it.
 This module needs no web framework: `find` is given the Engine's store, so it is tested alone."""
 from __future__ import annotations
 
+import itertools
 import re
 
 # How many sessions one ask names (one person's on one Agent, all of them), how many it is answered, and the hits of one session told: the caller leaves out a hit
@@ -25,6 +26,60 @@ PAGE = 1000
 MOST_WALKED = 20000
 SAID = ["user", "assistant"]
 FIELDS = ("session_id", "role", "snippet")
+
+
+# The Engine's index keeps an Arabic word as it was written, joined to its article and to what stands before it, and a
+# person writes it another way: «القهوه» was not found in «القهوة», nor «اعلانات» in «الإعلانات». So each is asked for in the
+# ways it is usually written, as the interface's own searches read it (lib/arabic-search.mjs). The Engine's query takes no
+# brackets, so several words are asked for as every pairing of their ways, fewer of each the more words there are.
+ARABIC = re.compile("[\u0621-\u064a]")
+MARKS = re.compile("[\u064b-\u065f\u0670\u0640]")
+ALEFS = "\u0627\u0623\u0625\u0622"
+ARTICLE = "\u0627\u0644"
+JOINED = ("", ARTICLE, "\u0628" + ARTICLE, "\u0644\u0644", "\u0648" + ARTICLE, "\u0628", "\u0644", "\u0648")
+# The letters a word ends in that are written for one another, left to the prefix: teh marbuta and ha, ya and alef maqsura.
+ENDINGS = "\u0629\u0647\u064a\u0649"
+DIGITS = "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"
+WESTERN = str.maketrans(DIGITS, "0123456789")
+# How many ways one word of so many is asked for.
+WAYS = {1: 32, 2: 8, 3: 4}
+# The Engine reads no more of a query than its first 2,048 characters (`MAX_FTS5_QUERY_CHARS`).
+LONGEST = 2000
+
+
+def ways(word: str) -> list:
+    """The ways a typed word is written, the one typed first."""
+    word = MARKS.sub("", word)
+    if not ARABIC.search(word):
+        western = word.translate(WESTERN)
+        return list(dict.fromkeys([word, western, western.translate(str.maketrans("0123456789", DIGITS))])) if western.isdigit() else [word]
+    stem = word[2:] if word.startswith(ARTICLE) and len(word) > 4 else word
+    if len(stem) > 3 and stem[-1] in ENDINGS:
+        stem = stem[:-1]
+    stems = [alef + stem[1:] for alef in ALEFS] if stem[0] in ALEFS else [stem]
+    return list(dict.fromkeys([word, *(joined + one for joined in JOINED for one in stems)]))
+
+
+def joined(asked: list) -> str:
+    """The queries as one that any of them answers, as many as the Engine reads."""
+    query = asked[0]
+    for one in asked[1:]:
+        if len(query) + len(one) + 4 > LONGEST:
+            break
+        query += " OR " + one
+    return query
+
+
+def spellings(text: str) -> list:
+    """What the Engine is asked for, in turn until one is answered: the words as prefixes, an Arabic word or a number in each
+    way it is written; then any one of the words, as the Engine itself asks when no message holds them all."""
+    words = text.split()
+    if '"' in text or "*" in text or {"AND", "OR", "NOT"} & set(words) or all(ways(word) == [word] for word in words):
+        return [prefixes(text)]
+    most = WAYS.get(len(words), 2 if len(words) < 6 else 1)
+    written = [ways(word)[:most] for word in words]
+    asked = [joined([" ".join(word + "*" for word in one) for one in itertools.product(*written)])]
+    return asked + [joined([word + "*" for one in written for word in one])] if len(words) > 1 else asked
 
 
 def prefixes(text: str) -> str:
@@ -44,23 +99,32 @@ def find(db, text: str, sessions: list, *, limit: int, page: int = PAGE, walked:
 
     asked = set(sessions)
     by_tip = None
-    told, hits, offset = {}, [], 0
-    while offset < walked:
-        read = db.search_messages(query=prefixes(text), role_filter=SAID, limit=page, offset=offset, fields=FIELDS)
-        for row in read:
-            held = row["session_id"]
-            if held not in asked:
-                # Another's session, or an earlier or later segment of one asked for.
-                if by_tip is None:
-                    by_tip = {tip(one): one for one in sessions}
-                held = by_tip.get(tip(held))
-                if held is None:
+
+    def walk(query: str) -> list:
+        nonlocal by_tip
+        told, hits, offset = {}, [], 0
+        while offset < walked:
+            read = db.search_messages(query=query, role_filter=SAID, limit=page, offset=offset, fields=FIELDS)
+            for row in read:
+                held = row["session_id"]
+                if held not in asked:
+                    # Another's session, or an earlier or later segment of one asked for.
+                    if by_tip is None:
+                        by_tip = {tip(one): one for one in sessions}
+                    held = by_tip.get(tip(held))
+                    if held is None:
+                        continue
+                if told.get(held, 0) >= HITS_OF_ONE or held not in told and len(told) >= limit:
                     continue
-            if told.get(held, 0) >= HITS_OF_ONE or held not in told and len(told) >= limit:
-                continue
-            told[held] = told.get(held, 0) + 1
-            hits.append({"session": held, "snippet": row.get("snippet") or "", "role": row.get("role")})
-        offset += len(read)
-        if len(read) < page or len(told) >= limit:
+                told[held] = told.get(held, 0) + 1
+                hits.append({"session": held, "snippet": row.get("snippet") or "", "role": row.get("role")})
+            offset += len(read)
+            if len(read) < page or len(told) >= limit:
+                break
+        return hits
+
+    for query in spellings(text):
+        hits = walk(query)
+        if hits:
             break
     return hits
