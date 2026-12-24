@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
+import { ShellBell } from '@/app/shell-bell';
 import { ShellTop } from '@/app/shell-top';
 import { ToastHost } from '@/app/toast';
 import '@/app/tokens.css';
@@ -281,4 +282,30 @@ test('an Administrator with no device turned on is told so in the alerts\' place
   await expect.element(panel.getByText(/None of your devices gets alerts while gtmworks is closed/)).not.toBeInTheDocument();
  }
  device = true;
+});
+
+// #4151 took the Plan board's own bell, with its email and browser choices, for Settings › Your account, which a Guest does
+// not have: they were emailed hourly with no way to change it.
+test('the bell over a Guest\'s board holds their notification choices itself', async () => {
+ await page.viewport(1440, 900); addon();
+ let email: { sending: boolean, frequency: string, events: string[] } = { sending: true, frequency: 'periodically', events: ['mentions'] };
+ const plain = globalThis.fetch;
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+  if (!String(url).endsWith('/plan/addon/api/email')) return plain(url, init);
+  if (init.method === 'PUT') email = { ...email, ...JSON.parse(String(init.body)) };
+  return json(email);
+ }));
+ const screen = await render(<><ToastHost/><div className="gw"><ShellBell slug="acme" plan="plan" preferences="here"/></div></>);
+ const bell = screen.getByRole('button', { name: /^Notifications/ });
+ await expect.element(bell, { timeout: 5000 }).toBeVisible();
+ await bell.click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ expect(panel.getByRole('link', { name: 'Preferences' }).elements(), 'no way to a Settings they do not have').toHaveLength(0);
+ await panel.getByRole('button', { name: 'Preferences' }).click();
+ await expect.element(panel.getByRole('switch', { name: /Desktop notifications/ })).toBeVisible();
+ await panel.getByLabelText('Email notifications').selectOptions('never');
+ await expect.poll(() => email.frequency).toBe('never');
+ await panel.getByRole('button', { name: 'Preferences' }).click();
+ await expect.element(panel.getByRole('button', { name: 'Mark all as read' })).toBeVisible();
+ expect(panel.getByLabelText('Email notifications').elements()).toHaveLength(0);
 });
