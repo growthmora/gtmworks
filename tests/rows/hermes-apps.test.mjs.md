@@ -9,6 +9,7 @@ promise: A key given as a file is saved by reference like any key, marked in the
 promise: A replaced key is written under a new name its entry reads while the keys not typed again keep theirs, the old value leaves the profile and a refused replacement keeps every old value; a keyed server turned off for one Agent keeps its card and names and loses that profile's keys only, and a rotation after the turn-off never turns it back on (#1023).
 promise: (#2908) A removal or a turn-off answers what the profile held, on or off, so the Activity log never says On for a copy already off; a Token App's removal takes its token off the Engine; a new token and an Off of the same server wait for each other, so neither undoes the other.
 promise: Removing an App whose client is the Company's own takes that client's secret too, after the sign-in, and no other key of the profile.
+promise: An App whose server hangs is asked for one Agent, and the list's other tests of it get no answer at once, so the Company's other Apps wait for one bound and not for one for each Agent.
 runtime: 13 s
 also guarded by: company-apps.test.mjs
 decision: new

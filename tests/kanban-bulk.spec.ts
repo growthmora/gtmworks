@@ -5,9 +5,10 @@ import { signIn } from './sign-in';
 
 // Spec #2118 (#2160): a Member who may write chooses several Tasks on the Engine's own Kanban page (a Task's box, Shift with a
 // press for a range, a column's select-all box) and acts on them at once from the bulk bar, or drags them together into a
-// column; each act is one call of the Engine's bulk route. The Activity log (a comment on each Task changed) names the person; a
-// Viewer has no box and the server refuses a bulk write. The board is the Company's fake Engine's, shaped as the pinned one
-// answers (tests/fake-hermes.mjs). The tests share the file's data in order; each puts back what it changed.
+// column; each act is one call of the Engine's bulk route for every 200 Tasks. The Activity log (a comment on each Task
+// changed) names the person; a Viewer has no box and the server refuses a bulk write. The board is the Company's
+// fake Engine's, shaped as the pinned one answers (tests/fake-hermes.mjs). The tests share the file's data in order; each puts
+// back what it changed.
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -239,22 +240,45 @@ test('dragging one chosen Task carries every chosen Task into the column, with t
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();
 });
 
-test('more Tasks than the route takes at once: the bar says so and offers no act until fewer are chosen',async({page})=>{
+test('more Tasks than one call takes are moved and archived to the last, 200 a call, and Undo puts them all back',async({page})=>{
  const kanban=fake.settings.kanban;
  const many=Array.from({length:201},(_,n)=>kanban.task({title:`Idea ${n}`,status:'triage'}).id);
  await query(`insert into public.kanban_cards(company_id,task_id) select '${rs}',unnest(array[${many.map(id=>`'${id}'`).join(',')}]) on conflict do nothing`);
  try {
   await open(page);
-  await bar(page).waitFor({state:'detached'});
-  const asked=kanban.bulks.length;
-  await page.locator('#board-cols .kt-pick').first().check();
-  await bar(page).getByRole('button',{name:'Select all visible'}).click();
-  await expect(bar(page)).toContainText('Choose at most 200 tasks at a time');
-  await expect(bar(page).getByRole('button',{name:'→ Todo'})).toBeDisabled();
-  await expect(bar(page).getByRole('button',{name:'Archive'})).toBeDisabled();
-  expect(kanban.bulks.length).toBe(asked);
-  await bar(page).getByRole('button',{name:'Clear'}).click();
+  const triage=page.locator('#board-cols [data-column="triage"]');
+  const all=[...many,cards.idea].sort();
+  await expect(triage.locator('.kcard')).toHaveCount(all.length);
+  // Every chosen Task is asked for once, in calls of the route's 200 and the rest, and lands on the status.
+  let asked=kanban.bulks.length;
+  const reached=(now:string)=>{
+   const calls=kanban.bulks.slice(asked); asked=kanban.bulks.length;
+   expect(calls.map(call=>call.ids.length)).toEqual([200,all.length-200]);
+   expect(calls.flatMap(call=>call.ids).sort()).toEqual(all);
+   expect(all.filter(id=>status(id)!==now)).toEqual([]);
+  };
+  // Some hundreds of calls to the Engine stand behind each of these lines.
+  const says=(words:string)=>expect(toast(page)).toContainText(words,{timeout:30000});
+  await triage.locator('.col__sel').check();
+  await expect(bar(page)).toContainText(`${all.length} selected`);
+  await bar(page).getByRole('button',{name:'→ Todo'}).click();
+  await says(`${all.length} tasks moved to “Todo”`);
+  reached('todo');
+  const comment=`Status changed to todo by ${await person()}`;
+  expect(all.filter(id=>!commentsOn(id).includes(comment))).toEqual([]);
+  await toast(page).getByRole('button',{name:'Undo'}).click();
+  await says('Moved back');
+  reached('triage');
+  await expect(triage.locator('.kcard')).toHaveCount(all.length);
   await expect(bar(page)).toHaveCount(0);
+  // Archive goes through its own route, held to the same number.
+  await triage.locator('.col__sel').check();
+  await bar(page).getByRole('button',{name:'Archive'}).click();
+  await says(`${all.length} archived`);
+  reached('archived');
+  await toast(page).getByRole('button',{name:'Undo'}).click();
+  await says(`${all.length} restored`);
+  expect(all.filter(id=>status(id)!=='triage')).toEqual([]);
  } finally { for(const id of many) kanban.status(id,'archived'); }
 });
 
