@@ -512,8 +512,9 @@ one user only: a run by another user (or with another `XDG_STATE_HOME`) is held
 back only while install.sh itself runs, by its lock on `.install.lock`, so run
 updates of one install as one user. An install
 on the `main` channel updates to the newest main build; the update keeps the two
-files of the build it ran (`.gtmworks-main/`), so its go-back command names that
-exact build, `--version main@sha256:<digest>`. The `gtmworks` command itself is
+files of the build it ran (`.gtmworks-main/`, each for two weeks), so its go-back command names that
+exact build, `--version main@sha256:<digest>`. The images the last two releases run stay on
+the disk; an older one goes, unless a container uses it or you tagged it. The `gtmworks` command itself is
 the `get.sh` of the build the folder runs, which each image carries: an install,
 an update or a `restore --version` leaves the command of the release or channel it
 installed, checked to be the gtmworks installer before anything changes. A release's
