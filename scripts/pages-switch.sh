@@ -274,7 +274,8 @@ sw_undo() {
   sw_files_back || { sw_say "The files of the version before could not be put back: run gtmworks install." >&2; return 1; }
   sw_worker || return 1
   sw_phase undone
-  sw_gone
+  # Pages opened on the new version keep it until they are closed: a later run removes it then.
+  sw_gone || true
 }
 # The version that is not served any more goes once nobody is connected to it: 0 when it went.
 sw_gone() {

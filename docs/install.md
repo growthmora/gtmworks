@@ -409,6 +409,35 @@ there is no full backup from the last 26 hours (the [nightly one](#every-night) 
 the Agents' own files). One that has waited 24 hours is also tried once a night at 04:00 with new work
 held back for up to five minutes; an Agent that still works then holds it as before.
 
+#### Pages that move while people and Agents work
+
+This is off, and it is meant for the one install its owner has chosen for it. On the main channel, with automatic updates on:
+
+```sh
+gtmworks pages-switch on      # the pages of each newer version go live at any time
+gtmworks pages-switch off     # back to waiting for a quiet hour
+gtmworks pages-switch back    # the version before serves again, while it is kept beside the new one
+```
+
+With it on, the pages do not wait for anybody. The new version starts beside the one that serves, with no
+visitor, and is checked. Then it takes over the replies being written, the requests that wait for an answer and the
+background work, and only then do people reach it. A page that was already open goes on as it is and never loads again
+by itself. Each Company's Agents follow as above, once they have finished.
+
+The version before stays beside the new one, ready to take back, for ten minutes and then until every page opened on it
+is closed or loaded again. Only one is kept, so a tab left open for a day holds the next version for a day; the Updates window
+says so. Going back moves the people and leaves the data: whatever was written since stays.
+
+- **The pages wait for a quiet hour, as described above, when** the release changes the database in a way the version
+  before cannot run on, or for longer than people may wait; when it pins another Engine or changes a service around the app; when
+  its pages are not proven with the version the Agents run; when the server has less than 1.5 GB of free memory or 4 GB of free disk; or
+  when any of this cannot be told. The Updates window and `gtmworks status` say which.
+- **A version that fails its checks, or stops answering, is taken back by itself.** Automatic updates do not try that build
+  again for a day. A newer one is tried after an hour.
+- **A switch that was cut off** (the server restarted) is undone within a minute of the next start.
+
+`gtmworks status` says how long after its publication the last version was live; `.gtmworks-switches` in the install folder has a line for each.
+
 Every other update takes the full backup and moves everything together, once no Agent works: one
 that applies a cutover, pins another Engine, changes a service around the app or a file it reads, or
 whose pages are not proven with the version some Company's Agents run, and one the updater cannot tell.

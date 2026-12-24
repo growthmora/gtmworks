@@ -1,6 +1,6 @@
 // The steps of the pages' switch that need more than a shell (#4495, ADR 0084), run by scripts/pages-switch.sh in a
 // container of the install's own image:
-//   route < {"base":...,"serving":...}   the gateway's file (lib/pages-route.mjs)
+//   route <json> < <the release's file>  the gateway's file (lib/pages-route.mjs)
 //   ask <json>                           what this container's web process answers another of the install (lib/takeover.mjs)
 //   build                                this image's build (lib/build-identity.mjs)
 //   open                                 how many connections this container's web server holds, or nothing when unread
@@ -11,8 +11,7 @@ import { pagesRoute } from '../lib/pages-route.mjs';
 
 const [step, asked] = process.argv.slice(2);
 if (step === 'route') {
-  const { base, ...route } = JSON.parse(readFileSync(0, 'utf8'));
-  process.stdout.write(pagesRoute(base, route));
+  process.stdout.write(pagesRoute(readFileSync(0, 'utf8'), JSON.parse(asked)));
 } else if (step === 'ask') {
   const answer = await fetch('http://127.0.0.1:3000/api/holding', { method: 'POST', headers: { 'content-type': 'application/json', [ownerKeyHeader]: await ownerKey() ?? '' }, body: asked, signal: AbortSignal.timeout(180000) });
   process.stdout.write(`${await answer.text()}\n`);
@@ -27,6 +26,6 @@ if (step === 'route') {
     .map(line => line.trim().split(/\s+/)).filter(([, own, other, state]) => state === '01' && own.endsWith(':0BB8') && own.split(':')[0] !== other.split(':')[0]);
   console.log(held.length);
 } else {
-  console.error('usage: pages-switch.mjs route|ask <json>|build|open');
+  console.error('usage: pages-switch.mjs route <json>|ask <json>|build|open');
   process.exit(2);
 }
