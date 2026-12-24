@@ -294,6 +294,10 @@ Instructions in SKILL.md, kept only in the Engine (ADR 0017): in an Agent's own 
 The Engine's catalogue of Skills other people wrote: its own official ones and the online sources it searches. An Administrator alone searches it on the Skills screen, reads a Skill and the Engine's install check of it before installing, installs it for one Agent or for the Company (into the Company's shared Skills, so every Agent has it), takes its updates and removes it; each change is in the Activity log. An Agent searches it too and offers a Skill it is missing by a box in the chat, which every reader sees with what the Skill does and what the install check found, and only an Administrator's press installs (#4563, ADR 0083). A hub Skill, or the hub's update of one, that takes a shared Skill's name is refused before the Engine installs it, for one Agent and for the Company (#1301). An installed hub Skill is the Engine's: gtmworks keeps no list of them (#1259, docs/engine-probes/skills-hub.md).
 _Avoid_: marketplace, store
 
+**Plugin / إضافة Hermes**:
+Other people's code that gives one Agent a tool, from Hermes's own catalogue, which pins each to a commit a person reviewed. It is kept only in the Engine, in that Agent's own profile. An Agent offers one it needs by a box in the chat; an Administrator alone installs it, switches it off or on and removes it, each a row of the Activity log. Its code runs in a process of its own beside the Company's sign-ins, and one that does not run is switched off again by itself. One for Hermes's Desktop screen, a messaging platform, another terminal or paying for things is never offered (#4564, ADR 0087). gtmworks's own plugin of every Agent is not one of these.
+_Avoid_: extension; Add-on (a gtmworks part of its own, as the Plan board is)
+
 **Company's shared Skills / مهارات الشركة المشتركة**:
 One folder of Skills per Company, kept in the Company's shared space (`cs-<company id>`), which every Agent of that Company reads. The Company knowledge is kept there: what the whole team shares. No Run ever starts on the shared space.
 _Avoid_: team skills, global skills

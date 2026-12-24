@@ -83,7 +83,7 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  // page), and a pool that does not answer still holds back no subscription row (#2997).
  keysOut:{read:({db,company})=>readCompanyKeysOut(db,{company})},
  models:{read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
- // What the Agents make images with, one row of that screen: asked behind its controls, as the quota is (#4510).
+ // What the Agents make images with, one row of that screen: a part of its own, so no model waits for it (#4510).
  images:{read:({db,company})=>readCompanyImages(db,{company})},
  keys:{read:({db,company})=>readCompanyKeys(db,service(),{company})},
  providers:{read:({db,company})=>readProviderModels(db,{company})},

@@ -78,9 +78,12 @@ esac
  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands};
  const installer=spawn('sh',['scripts/install.sh','backup'],{cwd:directory,env,stdio:'ignore'});
  const exited=new Promise(resolve=>installer.on('exit',resolve));
- for(let tries=0;!existsSync(commands+'.held');tries++) { assert.ok(tries<200,'the backup reaches its held copy'); await new Promise(resolve=>setTimeout(resolve,50)); }
+ // The shell makes the file before it writes its process id there: read empty, that was 0, and the kill below ended the whole
+ // test run (process group 0).
+ const heldBy=()=>existsSync(commands+'.held')?Number(readFileSync(commands+'.held','utf8')):0;
+ for(let tries=0;!heldBy();tries++) { assert.ok(tries<200,'the backup reaches its held copy'); await new Promise(resolve=>setTimeout(resolve,50)); }
  process.kill(installer.pid,'SIGKILL');
- process.kill(Number(readFileSync(commands+'.held','utf8')),'SIGKILL');
+ process.kill(heldBy(),'SIGKILL');
  await exited;
  assert.equal(readFileSync(join(directory,'.install-paused'),'utf8'),'db-id\nstorage-id\n','the held containers are named');
  assert.equal(readFileSync(commands+'.paused','utf8'),'db-id\nstorage-id\n','and still paused');
@@ -91,6 +94,43 @@ esac
  assert.equal(readFileSync(commands+'.paused','utf8'),'','every held container runs again');
  assert.match(readFileSync(commands,'utf8'),/^unpause db-id\n[\s\S]*^unpause storage-id\n/m);
  assert.equal(existsSync(join(directory,'.install-paused')),false);
+});
+
+// Docker starts again after a power cut what ran, and never what it was told to stop: an update cut off while its Engines
+// started left the worker stopped for good.
+test('what a run stopped by name before it was cut off runs again at the next run, and the note goes once it does', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-stopped-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ writeFileSync(join(directory,'.env.install'),'KEYS=kept\n');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ *'{{.State.Running}}'*' runs-id') echo true;;
+ *'{{.State.Running}}'*' stopped-id') [ -f "$COMMANDS.started" ] && echo true || echo false;;
+ *'{{.State.Running}}'*) exit 1;;
+ 'start stopped-id') [ -f "$COMMANDS.starts" ] || exit 1; : > "$COMMANDS.started";;
+ *'psql -X -q -U supabase_admin -d template1') cat >> "$COMMANDS";;
+esac
+`,{mode:0o755});
+ const commands=join(directory,'commands'),file=join(directory,'.install-stopped');
+ const run=(extra={})=>{ writeFileSync(commands,''); return spawnSync('sh',['scripts/install.sh','disks'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,...extra}}); };
+ writeFileSync(file,'connections\nruns-id\nstopped-id restarting\ngone-id\n');
+ // The run that puts a copy of the database in place starts them itself, at its end.
+ const later=run({GTMWORKS_LEAVE_STOPPED:'yes'});
+ assert.doesNotMatch(later.stderr,/A run that stopped in the middle/);
+ const failed=run();
+ assert.match(failed.stderr,/^A run that stopped in the middle left containers stopped, and they do not all run yet: the next run tries again\.$/m);
+ assert.equal(existsSync(file),true,'Docker did not start one: the note stays');
+ writeFileSync(commands+'.starts','');
+ const started=run();
+ assert.equal(started.status,0,started.stderr);
+ assert.match(started.stderr,/^A run that stopped in the middle left containers stopped: they run again\.$/m);
+ assert.equal(existsSync(file),false);
+ const ran=readFileSync(commands,'utf8');
+ assert.match(ran,/alter database postgres allow_connections true;/); assert.match(ran,/^start stopped-id$/m); assert.doesNotMatch(ran,/^start (runs|gone)-id$/m);
+ assert.doesNotMatch(run().stderr,/stopped in the middle/);
 });
 
 // #3079: .install-paused goes only once every container it names runs again or is gone. A container whose state Docker

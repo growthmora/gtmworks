@@ -1,0 +1,5 @@
+{
+ "issue": 4564,
+ "date": "2026-12-24",
+ "en": { "title": "An Agent offers the plugin it is missing, in the chat", "body": "When a request needs a tool an Agent does not have, it finds one in the plugin catalogue and puts it in its reply, with what it adds, who keeps it and what the security check found. An Administrator installs it with one press. One that doesn’t run is switched off by itself, and the other agents carry on. Each Agent’s Tools list its plugins, with a switch and Remove." }
+}
