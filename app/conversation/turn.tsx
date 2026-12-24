@@ -13,7 +13,7 @@ import { ownDirection } from '@/lib/bidi';
 import { AgentBubble } from '@/app/agent-reply';
 import { referenceIcons } from '@/app/conversation-composer';
 import { leadingReferences } from '@/lib/reference-text.mjs';
-import { LinkedChatChip } from '@/app/conversation/linked-chat';
+import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { StepsList } from '@/app/run-steps';
@@ -26,7 +26,6 @@ import { MessageActions } from '@/app/message-actions';
 import { ReactionRow } from '@/app/message-reactions';
 import { ReplyCard } from '@/app/reply-card';
 import { CompactedLine, FilesChanged, SubagentCard, withRelay } from '@/app/turn-cards';
-import { linkLabel, pastedContent } from '@/lib/attachments.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Arrival } from '@/lib/arrivals';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -138,23 +137,7 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
    {editing&&rerun?<EditBox c={c} message={message} time={clock} agent={agentName} later={later} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
    :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}><Words text={words}/></Bubble>}
   </>; })()}
-  {/* A message being sent has no stored files to open yet: their names alone (#756). */}
-  {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
-   ?<span key={file.id} className="file-chip file-chip--ref"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.name)}</bdi></span>
-   :<span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{pastedContent.test(file.name)?t('attachPasted'):file.name}</bdi></span>)}</div>}
-  {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
-      itself; it has no name of its own there. */}
-  {!!message.files?.length&&message.kind!=='sending'&&<div className="msg-files">{message.files.map(file=>file.key
-   ?<a key={file.key} className="file-thumb" href={fileHref(file)} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name||c('conversationImage',file.id+1))} data-file={file.key}>
-     {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
-     <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
-   // A Turn's link (#1494) is a filled chip that opens the person's own address; a file it carried stays the Engine's,
-   // in the session's attachments, and is named only, a large paste as "Pasted content".
-   // A Conversation it linked (#1505) is a filled chip that opens it, when it is one of the reader's own.
-   :file.linked?<LinkedChatChip key={file.id} chat={file.chat} team={file.team} slug={slug}/>
-   :file.link?<a key={file.id} className="file-chip file-chip--ref" href={file.link} target="_blank" rel="noopener noreferrer"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.link)}</bdi></a>
-   :file.ref?<span key={file.id} className="file-chip" data-ref="file"><ShellIcon name="clip"/><bdi dir="auto">{file.pasted?t('attachPasted'):file.name}</bdi></span>
-   :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
+  <SentFiles message={message} slug={slug} href={fileHref}/>
   {/* An Outside assistant's mark under the message it sent (#2135): the marker line the reader took off the Turn's text. */}
   {message.via&&<span className="msg-via" data-via={message.via}>{t('conversationViaAssistant',message.via)}</span>}
   {/* The Agent's own reaction to the person's message (#1492), with its face. */}
