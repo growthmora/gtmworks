@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { kanbanWake } from './fake-hermes.mjs';
+import { kanbanTold, kanbanWake } from './fake-hermes.mjs';
 
 // #2882: the Engine's Kanban notifier writes its own message into the Conversation a Task was made from and wakes the Agent
 // to answer it. The session's read draws that message as the Engine's line naming the Task and what happened to it, never
@@ -55,4 +55,16 @@ test('a message the socket forwarded behind the Engine\'s own Turn is the person
  assert.equal(forwarded.run,undefined);
  assert.equal(forwarded.row,sent.id);
  assert.equal(ran.run,'run_92766fb2dab34d868231e0176826bfdf');
+});
+
+test('a private Conversation\'s news of its Tasks is a line for each, with the title the Agent made it with, never the person\'s words (#4787)', () => {
+ const call=(id,title)=>({role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:`c_${id}`,type:'function',function:{name:'kanban_create',arguments:JSON.stringify({title,assignee:'Designer'})}}],...at()});
+ const made=id=>({role:'tool',tool_call_id:`c_${id}`,content:`{"ok": true, "task_id": "${id}", "status": "ready"}`,...at()});
+ const both=[kanbanTold({id:'t_1',title:'لوجو الكورس',assignee:'ag-1'},'completed','The logo is blue'),kanbanTold({id:'t_2',title:'Post',assignee:'ag-2'},'blocked','Which day?'),kanbanTold({id:'t_9',title:'',assignee:'ag-2'},'crashed')].join('\n');
+ const shown=read([person('Ask both'),call('t_1','لوجو الكورس'),made('t_1'),call('t_2','Post'),made('t_2'),reply('Asked.'),{role:'user',content:both,...at()},reply('The logo is blue.')]);
+ const lines=shown.filter(message=>message.kind==='notice');
+ assert.deepEqual(lines.map(line=>line.notice),[{task:'t_1',title:'لوجو الكورس',state:'completed'},{task:'t_2',title:'Post',state:'blocked'},{task:'t_9',title:'',state:'crashed'}]);
+ assert.equal(new Set(shown.map(message=>message.id)).size,shown.length,'each line is drawn under an id of its own');
+ assert.equal(shown.filter(message=>message.author==='person').length,1);
+ assert.equal(shown.at(-1).body,'The logo is blue.');
 });

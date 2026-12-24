@@ -6,6 +6,7 @@ promise; a header of 75,000 repeated continuation parameters is read in bounded 
 promise; a message reaches the Add-on only through the gate's key, at a board's or a person's card address of the receiving domain with the install key's mark, and one from a sender it does not take is dropped (202)
 promise; a message's files are stored in the Company it would be written in and handed over by their places at the one address the ask accepted, deleted at once on a refusal, one of 9 MiB passes and one over the largest message is 413 (#1834)
 promise; each person's due notifications are one email grouped by board with links, and one the service refuses for good is not sent again.
+promise: A long Arabic subject is written in words of the length a mail server takes, and a sentence that starts with an Arabic name is laid out as English.
 runtime: 1 s
 also guarded by: plan-board-email.spec.ts (the same through the gate and in the browser)
 decision: new (#1396)

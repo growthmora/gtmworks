@@ -27,7 +27,7 @@ def engine(db, fails=False):
     return types.SimpleNamespace(acquire=lambda: db, release=lambda db: None, react=react)
 def user(row, content, kind=None): return {'id': row, 'role': 'user', 'content': content, 'display_kind': kind}
 def agent(row, content): return {'id': row, 'role': 'assistant', 'content': content, 'display_kind': None}
-own = [user(1, 'Write the plan'), agent(2, 'Done'), user(3, [{'type': 'text', 'text': 'Thanks'}]), user(4, 'The active model changed', 'model_switch'), user(5, '[kanban] Task t_1 done'), user(6, '[CONTEXT COMPACTION] x')]
+own = [user(1, 'Write the plan'), agent(2, 'Done'), user(3, [{'type': 'text', 'text': 'Thanks'}]), user(4, 'The active model changed', 'model_switch'), user(5, '[kanban] Task t_1 done'), user(7, '✔ [default] @ag-1 Kanban t_1 done — Logo'), user(6, '[CONTEXT COMPACTION] x')]
 team = [user(11, 'Message from Mona: hi', 'internal_notification'), user(12, '@file:x.pdf\n\nMessage from Nour: read this', 'internal_notification'),
         user(13, 'Message from 🤖 Reach (@ag-1): leads', 'internal_notification'), user(14, '[Cronjob "Weekly" output — x] y', 'internal_notification'), user(15, 'Message from Mona: hidden', 'hidden')]
 end = reactions.SUMMARY_END
