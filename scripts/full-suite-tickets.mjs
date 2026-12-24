@@ -70,9 +70,10 @@ export function faultOf(message, next) {
   return { failure: compared ? `${first}: ${compared}` : first, shared: false };
 }
 
-/** An id a run makes anew (a UUID, or eight or more hexadecimal digits with a number among them), which is no part of the
- * fault: #4581 and #4610 were one fault on the profiles `co-744e7cac…` and `co-d54ff604…`. */
-const RUN_ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?<![0-9a-z])(?=[a-f]*\d)[0-9a-f]{8,}(?![0-9a-z])/gi;
+/** An id or a time a run makes anew (a UUID, or eight or more hexadecimal digits with a number among them, with the fraction
+ * after them), which is no part of the fault: #4581 and #4610 were one fault on the profiles `co-744e7cac…` and
+ * `co-d54ff604…`, and #4927 and #4943 one that settled at `1798126264.586672` and at `1798126360.7430584`. */
+const RUN_ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?<![0-9a-z])(?=[a-f]*\d)[0-9a-f]{8,}(?:\.\d+)?(?![0-9a-z])/gi;
 /** The line `fail` of scripts/ci-install-lib.sh prints, by the areas' own prefixes (`fail_prefix`); a new prefix is added
  * here, and tests/full-suite-tickets.test.mjs fails until it is. */
 const FAILED_CHECK = /^(?:[a-z-]+ )*(?:install|pages switch) check failed: (.+)$/;
@@ -101,7 +102,13 @@ export function logFault(log) {
 /** Reads the fault a job's log names (`logFault`) through `gh api`; a log that cannot be read names none. */
 export const logFaults = ({ repository, gh, log = console.log }) => job => {
   if (!job.id) return undefined;
-  try { return logFault(gh(['api', `repos/${repository}/actions/jobs/${job.id}/logs`])); }
+  const read = ['api', `repos/${repository}/actions/jobs/${job.id}/logs`];
+  try {
+    try { return logFault(gh(read)); }
+    // A newer gh holds back a log with colours in it, as every job's has, until it is told to print them (#4943); an older
+    // one does not know the flag. `logFault` takes the colours off.
+    catch (error) { if (!String(error?.stderr).includes('--allow-escape-sequences')) throw error; return logFault(gh([...read, '--allow-escape-sequences'])); }
+  }
   catch (error) { log(`::warning::could not read the log of ${job.name} (${firstLineOf(error)}); its fault is not named`); return undefined; }
 };
 
