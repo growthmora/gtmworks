@@ -135,8 +135,10 @@ function drawShare() {
   // An Admin, or a Member when the board lets its Members add members (#1381), who adds no Admin.
   const adds = isAdmin || Boolean(people?.you.mayAdd);
   if (adds) {
-    // Inviting a person of the Company, by their name or email, with a role.
-    const who = el('input', { type: 'text', id: 'invite-who', dir: 'auto', autocomplete: 'off', value: typed, placeholder: t('nameOrEmail'), 'aria-label': t('nameOrEmail'), 'aria-controls': 'invite-found' });
+    // Inviting a person of the Company, by their name or email, with a role. A Guest is shown nobody of the Company and adds by
+    // an email alone (#4452), so theirs asks for one, searches for nobody and never says that nobody matches.
+    const byEmail = document.body.dataset.role === 'guest', asks = t(byEmail ? 'emailAlone' : 'nameOrEmail');
+    const who = el('input', { type: 'text', id: 'invite-who', dir: 'auto', autocomplete: 'off', value: typed, placeholder: asks, 'aria-label': asks, ...byEmail ? {} : { 'aria-controls': 'invite-found' } });
     let chosen = found.length === 1 && found[0].picked ? found[0] : null;
     // The role chosen for the invitation stays chosen as the dialog is drawn again; a Viewer of the Company is offered Observer alone.
     const picker = rolePicker({ id: 'invite-role', 'aria-label': t('role') }, isAdmin || inviteRole !== 'admin' ? inviteRole : 'member', chosen?.companyRole, isAdmin ? undefined : ['member', 'observer']);
@@ -147,6 +149,7 @@ function drawShare() {
       typed = who.value;
       // A person picked from the list is no longer the one meant once the text changes.
       if (chosen) { chosen = null; found = []; drawFound(); }
+      if (byEmail) return;
       const mine = ++asking, said = typed;
       const read = said.trim() ? await api('GET', `boards/${boardId}/people?q=${encodeURIComponent(said)}`).catch(() => []) : [];
       if (mine !== asking) return;
@@ -171,7 +174,7 @@ function drawShare() {
       // An Agent picked is added as itself (#3421).
       const one = chosen ?? (foundFor === typed && found.length === 1 ? found[0] : null);
       const target = one && !(typed.includes('@') && !chosen) ? one.agent ? { agent: one.id } : { person: one.id } : typed.includes('@') ? { email: typed.trim() } : null;
-      if (!target) { shareSaid = t('noSuchPerson'); drawShare(); return; }
+      if (!target) { shareSaid = t(byEmail ? 'emailInvalid' : 'noSuchPerson'); drawShare(); return; }
       guestOffer = null; guestLink = null;
       shareSaid = '';
       try {
