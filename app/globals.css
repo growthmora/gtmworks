@@ -22,6 +22,9 @@ textarea.field { min-height:96px; resize:vertical; }
 /* The caption keeps its line breaks, shows at least four lines and grows with its text. */
 textarea.caption-field { min-height:calc(4lh + 14px); field-sizing:content; white-space:pre-wrap; line-height:20px; }
 h1,h2,h3,p { margin:0; }
+/* Safari works a list item's side out once, from the page's direction, and hands it to everything inside: an Arabic reply,
+   message or point in any list stood at the left. Handed on as it came, each text starts on its own words' side, as in Chrome. */
+:where(li) { text-align:inherit; }
 h1 { font-size:24px; line-height:32px; font-weight:var(--gw-fw-semibold); letter-spacing:-.025em; }
 h2 { font-size:16px; line-height:24px; font-weight:var(--gw-fw-semibold); }
 h3 { font-size:var(--gw-fs-base); font-weight:var(--gw-fw-medium); }
