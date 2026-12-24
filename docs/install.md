@@ -598,7 +598,7 @@ before then, by hand or by an update, ends the notice.
 | --- | --- | --- |
 | Taken | every night, by `gtmworks backup`, and before every update but the ones beside | before an automatic update on the main channel that moves the pages alone, and before a copy is restored |
 | Holds | the database, the stored files, every Company's Agents with their memory, skills, history and work folders, the keys and settings | the database alone: people, Companies, each Conversation's record, boards, Settings |
-| Does not hold | the tool caches and links named above | the stored files, anything of the Agents, the keys and settings |
+| Does not hold | the tool caches and links named above, and the Screen's browser with its sign-ins | the stored files, anything of the Agents, the keys and settings |
 | What a restore loses | everything written since it was taken, by people and Agents | what went into the database since it was taken; files and the Agents' own work stay as they are |
 | Restore it with | `gtmworks restore <archive>`, or with `--version` on a running install | `gtmworks restore <copy>` |
 

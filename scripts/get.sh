@@ -1527,6 +1527,9 @@ op_status() {
     count=0 size=0
   fi
   say "Backups: $count archives, $size in $backups."
+  # Whether the install is backed up is a matter of when, not of how many.
+  backed_up=$(last_full_backup)
+  [ -z "$backed_up" ] || say "The newest full backup was made $(moment "$backed_up"), $(minutes $(( $(date +%s) - backed_up ))) ago."
   copies=$(database_copies "$backups")
   [ -z "$copies" ] || say "Copies of the database alone: $(printf '%s\n' "$copies" | wc -l | tr -d ' '), the newest $(printf '%s\n' "$copies" | head -n 1)."
   [ ! -f .gtmworks-backup-failed ] || say "The last nightly backup failed: see $dir/.gtmworks-backup.log. The last good full backup: $(backup_archives "$backups" | head -n 1 | grep . || echo none)."
@@ -1560,7 +1563,14 @@ ROW
   if [ -s "$agents_file" ]; then
     while read -r engine _ _ _ why; do say "The Agents of gtmworks-engine-$engine still run the version before: $(agents_why "$why")."; done < "$agents_file"
   fi
-  say "Updater: $(updater_kind | grep . || echo 'not installed (run gtmworks install)')"
+  say "Updater: $(updater_kind | grep . || echo 'not installed, so there is no nightly backup either (run gtmworks install)')"
+  # What it left last says whether it runs at all: a timer stops while its user is signed out, and nothing else tells.
+  updater_ran=$(stat -c %Y .gtmworks-disks.log 2> /dev/null || true)
+  if [ -n "$(updater_kind)" ] && { [ -z "$updater_ran" ] || [ $(( $(date +%s) - updater_ran )) -gt 600 ]; }; then
+    since_ran='has not run yet'
+    [ -z "$updater_ran" ] || since_ran="last ran $(minutes $(( $(date +%s) - updater_ran ))) ago"
+    say "The updater $since_ran, though it is due every minute: until it runs there are no updates and no nightly backup. If it stops when $(id -un) signs out, run: sudo loginctl enable-linger $(id -un)"
+  fi
   # The Plan board Add-on's service is in a profile of its own, so compose lists it only when asked: it counts once the
   # install has it, or a board that is down would stand beside "All services are healthy".
   addon_profile=

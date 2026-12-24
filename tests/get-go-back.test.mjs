@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, copyFileSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, copyFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { installJob } from './install-job.mjs';
@@ -609,6 +609,15 @@ test('gtmworks status reports every service and fails when one is not healthy', 
  ok(withBackups);
  assert.match(withBackups.stdout,/^Backups: 1 archives, [0-9.]+[KMG] in .*\/backups\.$/m);
  assert.doesNotMatch(withBackups.stdout,/^Backups: 1 archives, 0 /m);
+ // When the newest one was made says whether the install is backed up; how many there are does not.
+ utimesSync(join(disk,`gtmworks-${today}T000000Z-1.tgz`),new Date(Date.now()-3*86400000),new Date(Date.now()-3*86400000));
+ assert.match(m.gtmworks(['status']).stdout,/^The newest full backup was made [0-9-]+ [0-9:]+ [A-Z+0-9]+, 72 hours 0 minutes ago\.$/m);
+ // An updater that is installed and does not run is told: nothing else shows that the nights go without a backup.
+ assert.match(m.gtmworks(['status']).stdout,/^The updater has not run yet, though it is due every minute: until it runs there are no updates and no nightly backup\. If it stops when .* signs out, run: sudo loginctl enable-linger /m);
+ writeFileSync(join(m.dir,'.gtmworks-disks.log'),'');
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/The updater (last ran|has not run)/);
+ utimesSync(join(m.dir,'.gtmworks-disks.log'),new Date(Date.now()-2*86400000),new Date(Date.now()-2*86400000));
+ assert.match(m.gtmworks(['status']).stdout,/^The updater last ran 48 hours 0 minutes ago, though it is due every minute/m);
  // The Plan board counts once the install has it: one that is down is not "All services are healthy".
  const board=m.gtmworks(['status'],{extra:{ADDON_INSTALLED:'1',UNHEALTHY:'plan-board'}});
  assert.equal(board.status,1);
