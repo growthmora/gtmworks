@@ -36,7 +36,7 @@ function Frame({icon,title,meta,end,label,kind,className='',children}:{icon:Shel
 // An SVG drawn as a picture, where no script runs; code as code with Copy; the count of lines written so far.
 // eslint-disable-next-line @next/next/no-img-element -- an SVG drawn as a picture, never an optimised image
 export const SvgPicture=({svg,alt}:{svg:string,alt:string})=><img className="tcard__pic" src={svgAddress(svg)} alt={alt}/>;
-export const CodeView=({text,c}:{text:string,c:Text})=><MdBlock what="code" copy={text} c={c}><pre className="mdcode"><code>{text}</code></pre></MdBlock>;
+const CodeView=({text,c}:{text:string,c:Text})=><MdBlock what="code" copy={text} c={c}><pre className="mdcode"><code>{text}</code></pre></MdBlock>;
 const Generating=({lines,c}:{lines:number,c:Text})=><span className="gen">{c(...counted('artifactGenerating',lines))}</span>;
 const Placeholder=()=><div className="tcard__body"><span className="art__sk" aria-hidden="true"><i className="sk"/><i className="sk"/><i className="sk"/></span></div>;
 
