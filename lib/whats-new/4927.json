@@ -1,0 +1,5 @@
+{
+ "issue": 4927,
+ "date": "2026-12-24",
+ "en": { "title": "An app connected from the chat works in the same reply again", "body": "When you sign in to an app from its box in the chat, the Agent sees it at once and carries on with what you asked." }
+}

@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { noChange, readStore } from '@/lib/hydrated';
@@ -46,18 +47,18 @@ export function AgentAboutsProvider({company,person='',children}:{company:string
  useLayoutEffect(()=>{ store.set(abouts); },[store,abouts]);
  // The last read asked, which a page opened while it is on its way waits for: whose, after which save, and when it was
  // answered well (0 while it is on its way, null once it failed: the next page asks again).
- const last=useRef<{of:string,at:number|null,stop:AbortController}|null>(null);
+ const last=useRef<{of:string,at:number|null}|null>(null); const [reads]=useState(readOrder);
  useEffect(()=>{
   const of=`${reader}\n${asked}`;
   if(last.current?.of===of&&last.current.at!==null&&(last.current.at===0||Date.now()-last.current.at<freshFor)) return;
-  last.current?.stop.abort();
-  const mine={of,at:0 as number|null,stop:new AbortController()}; last.current=mine;
-  const land=(abouts:Record<string,string>|null)=>{ if(last.current!==mine) return; mine.at=abouts?Date.now():null; setHeld({reader,abouts:abouts??none}); };
-  void settingsReads(()=>readRoute(partUrl(company,'abouts'),{signal:mine.stop.signal})
-   .then(async response=>response.ok?await response.json() as {data?:Answer}:null),mine.stop.signal)
-   .then(body=>land(body?.data?.state==='found'?body.data.abouts:null)).catch(()=>land(null));
- },[company,reader,pathname,search,asked]);
- useEffect(()=>()=>{ last.current?.stop.abort(); last.current=null; },[]);
+  reads.fence();
+  const mine={of,at:0 as number|null}; last.current=mine;
+  const land=(abouts:Record<string,string>|null)=>{ mine.at=abouts?Date.now():null; setHeld({reader,abouts:abouts??none}); };
+  reads.ask(signal=>settingsReads(()=>readRoute(partUrl(company,'abouts'),{signal})
+   .then(async response=>response.ok?await response.json() as {data?:Answer}:null),signal),
+   body=>land(body.data?.state==='found'?body.data.abouts:null),{failed:()=>land(null)});
+ },[company,reader,pathname,search,asked,reads]);
+ useEffect(()=>()=>{ reads.fence(); last.current=null; },[reads]);
  return <Abouts.Provider value={store}>{children}</Abouts.Provider>;
 }
 
