@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, failedWith, notice, t } from './shared.js';
 import { boardId } from './board.js';
 import { held } from './state.js';
@@ -42,6 +43,7 @@ export async function toggleStar() {
  * The switcher opened, or closed when it is open. Its search has the focus at once, so what is typed while the boards are
  * read is a search and no shortcut of the board's. @param {HTMLElement|null} [from] what the focus goes back to
  */
+const boardReads = readOrder();
 export async function toggleSwitcher(from = nameButton()) {
   if (!switcher.hidden) { closeSwitcher({ focus: true }); return; }
   switcherOpener = from;
@@ -53,7 +55,9 @@ export async function toggleSwitcher(from = nameButton()) {
   search.focus();
   try {
     await starSave;
-    const [boards, recent] = await Promise.all([api('GET', 'boards'), api('GET', 'me/recent-boards').catch(() => ({ company: '', boards: [] }))]);
+    const taken = await boardReads.take(() => Promise.all([api('GET', 'boards'), api('GET', 'me/recent-boards').catch(() => ({ company: '', boards: [] }))]));
+    if (!taken) return;
+    const [boards, recent] = taken.answer;
     // An answer cut on its way holds no list: said as one that could not be read.
     if (!Array.isArray(boards)) throw new Error('no boards');
     switcherBoards = boards;
@@ -157,7 +161,9 @@ async function toggleSwitcherStar(board) {
     notice(failedWith(error));
     return;
   }
-  try { switcherBoards = await api('GET', 'boards'); } catch { /* the boards shown stay */ }
+  // A list asked before the star was saved, by the switcher as it opened, never takes the star back.
+  boardReads.fence();
+  try { const taken = await boardReads.take(() => api('GET', 'boards')); if (taken) switcherBoards = taken.answer; } catch { /* the boards shown stay */ }
   drawBoards();
   switcher.querySelector(`.switch-star[data-board="${board.id}"]`)?.focus();
 }

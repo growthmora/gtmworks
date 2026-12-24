@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, notice, say, t } from './shared.js';
 import { reading, region } from './settled.js';
 
@@ -71,9 +72,12 @@ for (const button of document.querySelectorAll('[data-format]')) {
   });
 }
 /** The past exports, the newest first, drawn again after one is made. */
+const exportReads = readOrder();
 const drawExports = () => reading('exports', async () => {
   if (!exportsList) return;
-  const exports = await api('GET', 'workspace/exports');
+  const taken = await exportReads.take(() => api('GET', 'workspace/exports'));
+  if (!taken) return;
+  const exports = taken.answer;
   exportsList.replaceChildren(...exports.map((/** @type {any} */ one) => {
     const time = el('time', { datetime: one.madeAt, 'data-local': 'datetime', text: one.madeAt });
     localTime(time);

@@ -40,6 +40,10 @@ export const apart = {
   'app/conversation/composer.tsx#slashSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
   'app/conversation/composer.tsx#referenceSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
   'app/conversation/turn.tsx#stepLoader': 'one finished Step\'s detail, which never changes, kept by the Step it is of',
+  'addons/plan-board/public/page/board.js#mayStillBeTheirs': 'asks only whether a board that answered 404 may still be the person\'s',
+  'addons/plan-board/public/page/live.js#dropped': 'asks only whether the person and the board are still there, before the socket opens again',
+  'addons/plan-board/public/page/notes-live.js#connect': 'asks only whether the person is still who they were, before the socket opens again',
+  'addons/plan-board/public/page/mention-links.js#askSoon': 'one batch of names at a time, each kept by the id it is of',
   'lib/plan-board-open.ts#workAddress': 'where a press goes, asked once for each press, which `wanted` lets go of when the person went elsewhere',
   'lib/session-reaches-server.mjs#sessionReachesServer': 'asks only whether the sign-in just made reached the server',
 };

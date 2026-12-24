@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, failedWith, notice, say, t, visitor } from './shared.js';
 import { afterBoardRead, boardId } from './board.js';
 import { redraw as redrawCard } from './card.js';
@@ -42,22 +43,22 @@ const imageOf = (act, which) => new URL(`api/acts/${act.id}/${which}`, document.
 const providers = () => new URL('../../settings?section=models', document.baseURI).href;
 
 /** The person's acts read again, and the board drawn again when they changed; read again while one still works. */
+const actReads = readOrder();
 export async function readActs() {
   clearTimeout(mine.timer);
   if (mine.reading) return;
   mine.reading = true;
   // A read that began before the person asked or decided an act may not hold that change: it is dropped, and read again.
-  const since = mine.changed;
   let stale = false, failed = false;
   // The board's read says the person has acts: the first read of them draws the board again, so it is not settled until
   // then (#2890, #4483). With none it is settled as it is, however long this read takes (#3081).
   const done = !mine.known && held.board?.you?.acts ? hold('board') : null;
   try {
-    const read = await api('GET', `boards/${boardId}/acts`);
-    const said = JSON.stringify([read.acts, read.administrator]);
-    if (since !== mine.changed) stale = true;
+    const taken = await actReads.take(() => api('GET', `boards/${boardId}/acts`)), read = taken?.answer;
+    const said = read && JSON.stringify([read.acts, read.administrator]);
+    if (!read) stale = true;
     else mine.known = true;
-    if (!stale && said !== mine.read) {
+    if (read && said !== mine.read) {
       mine.read = said;
       mine.acts = read.acts;
       mine.administrator = read.administrator;
@@ -90,7 +91,7 @@ async function ask(path, body, headers) {
   try {
     const made = await api('POST', path, body, false, headers);
     if (!mine.acts.some(act => act.id === made.id)) mine.acts = [...mine.acts, made];
-    mine.changed++;
+    actReads.fence();
     mine.read = '';
     redraw();
     say(t(workingWords[made.act]));
@@ -102,7 +103,7 @@ async function decide(act, how) {
   try {
     await api('POST', `acts/${act.id}/${how}`);
     mine.acts = mine.acts.filter(one => one.id !== act.id);
-    mine.changed++;
+    actReads.fence();
     mine.read = '';
     redraw();
     say(t(how === 'add' ? 'actAdded' : 'actDismissed'));

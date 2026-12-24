@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, failedWith, notice, say, t, writeLimit } from './shared.js';
 import { boardId } from './board.js';
 import { role, visiting } from './who.js';
@@ -47,12 +48,14 @@ const sendsToAll = () => role === 'admin' || role === 'member';
 // back no longer than the board's own queue waits on a write (`writeLimit`, shared.js), and is not cut itself.
 let saving = Promise.resolve();
 const waitedOn = (sent) => new Promise(done => { const timer = setTimeout(done, writeLimit); void sent.finally(() => { clearTimeout(timer); done(); }); });
+const emailReads = readOrder();
 function drawEmails() {
   const rows = el('ul', { class: 'report-emails' });
   const title = el('h4', { id: 'rules-report-emails', text: t('reportEmails') });
   const part = el('section', { class: 'report-emails-part', 'aria-labelledby': 'rules-report-emails' },
     title, rows);
-  void saving.then(() => api('GET', `boards/${boardId}/report-emails`)).then(read => {
+  // Each drawing of the view reads the choices into rows of its own; one drawn over is not filled.
+  emailReads.ask(() => saving.then(() => api('GET', `boards/${boardId}/report-emails`)), read => {
     const chosen = new Map(read.reports.map(one => [one.what, one]));
     if (!read.sends) title.after(el('p', { class: 'note', id: 'report-emails-off', text: t('reportEmailsOff') }));
     rows.replaceChildren(...Object.entries(kinds).map(([what, word]) => {

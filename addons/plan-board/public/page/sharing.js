@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, boardPage, cutShort, el, notice, t } from './shared.js';
 import { afterBoardRead, boardId, refresh } from './board.js';
 import { agentFace, initials, withPhoto } from './faces.js';
@@ -32,7 +33,6 @@ const linkIcon = () => {
   drawn.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" focusable="false"><path d="M8.2 11.8a3.5 3.5 0 0 0 5 0l2-2a3.5 3.5 0 1 0-5-5l-1 1M11.8 8.2a3.5 3.5 0 0 0-5 0l-2 2a3.5 3.5 0 1 0 5 5l1-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   return drawn;
 };
-let asking = 0;
 
 const visibilityButton = el('button', { type: 'button', class: 'visibility-button', id: 'visibility-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'visibility-menu',
   onclick: () => { visibilityOpen = !visibilityOpen; drawVisibility(); if (visibilityOpen) document.querySelector('#visibility-menu button')?.focus(); } });
@@ -71,7 +71,9 @@ const blanket = el('div', { class: 'share-blanket', hidden: true }, share);
 const head = boardPage.querySelector('.board-head');
 export const askButton = el('button', { type: 'button', class: 'ask-button', id: 'ask-button', text: t('askToJoin'), onclick: () => askToJoin() });
 
-export const readPeople = (turn = held.visibilityTurn) => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!held.savingVisibility && turn === held.visibilityTurn) held.visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); if (held.menuPanel === 'about') drawBoardMenu(); }, () => notice(t('loadFailed')));
+/** The people, read after each change of them, for each redraw that shows them, and as the socket says: the newest read asked stands. */
+const peopleReads = readOrder(), foundReads = readOrder();
+export const readPeople = (turn = held.visibilityTurn) => peopleReads.take(() => api('GET', `boards/${boardId}/members`)).then(taken => { if (!taken) return; const read = people = taken.answer; if (!held.savingVisibility && turn === held.visibilityTurn) held.visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); if (held.menuPanel === 'about') drawBoardMenu(); }, () => notice(t('loadFailed')));
 function drawAsk() {
   if (me.member || !people) return;
   askButton.disabled = people.you.asked;
@@ -150,10 +152,10 @@ function drawShare() {
       // A person picked from the list is no longer the one meant once the text changes.
       if (chosen) { chosen = null; found = []; drawFound(); }
       if (byEmail) return;
-      const mine = ++asking, said = typed;
-      const read = said.trim() ? await api('GET', `boards/${boardId}/people?q=${encodeURIComponent(said)}`).catch(() => []) : [];
-      if (mine !== asking) return;
-      found = read;
+      const said = typed;
+      const taken = await foundReads.take(async () => said.trim() ? await api('GET', `boards/${boardId}/people?q=${encodeURIComponent(said)}`).catch(() => []) : [], { anew: true });
+      if (!taken) return;
+      found = taken.answer;
       foundFor = said;
       drawFound();
     });

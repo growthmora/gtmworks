@@ -122,3 +122,37 @@ test('the Dashboard: a change sent before the view was left leaves the next open
   held.view = null;
   lists.draw();
 });
+
+test('the board\'s people: an older read that lands after a newer one never brings back who was taken off (#4455)', async () => {
+  const sharing = await page.module('sharing');
+  for (const one of page.open('GET', 'boards/b1/members')) one.answer({ people: [], you: {}, visibility: 'company' });
+  await drawn();
+  const before = sharing.readPeople(), older = only('GET', 'boards/b1/members');
+  const after = sharing.readPeople(), newer = page.open('GET', 'boards/b1/members').find(one => one !== older);
+  newer.answer({ people: [], you: {}, visibility: 'private' });
+  await after;
+  older.answer({ people: [], you: {}, visibility: 'company' });
+  await before;
+  assert.equal(held.visibility, 'private', 'the newest answer stands');
+});
+
+test('the board switcher: a list asked as it opened before never takes back what a newer one holds (#4455)', async () => {
+  const switching = await page.module('board-switcher');
+  const boards = starred => [{ id: 'b2', name: 'Launch', role: 'admin', starred, closed: false, visibility: 'company' }];
+  const first = switching.toggleSwitcher();
+  await drawn();
+  const older = only('GET', 'boards');
+  only('GET', 'me/recent-boards').answer({ company: 'RS', boards: [] });
+  switching.closeSwitcher();
+  const second = switching.toggleSwitcher();
+  await drawn();
+  page.open('GET', 'me/recent-boards').at(-1).answer({ company: 'RS', boards: [] });
+  page.open('GET', 'boards').find(one => one !== older).answer(boards(true));
+  await second;
+  const star = () => switching.switcher.querySelector('.switch-star[data-board="b2"]').getAttribute('aria-pressed');
+  assert.equal(star(), 'true');
+  older.answer(boards(false));
+  await first;
+  assert.equal(star(), 'true', 'the older list, landing after it, is not drawn');
+  switching.closeSwitcher();
+});

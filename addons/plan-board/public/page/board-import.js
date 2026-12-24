@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, cutShort, el, locale, madeOf, say, t } from './shared.js';
 import { roleWord } from './activity-words.js';
 import './workspace.js';
@@ -129,16 +130,19 @@ async function bringFiles(board, files, credential, progress) {
   return last;
 }
 
+const reportReads = readOrder();
+/** The report as it is now, the newest asked. */
+const readReport = async board => { const taken = await reportReads.take(() => api('GET', `imports/${board}`)); if (!taken) throw new Error('read again meanwhile'); return taken.answer; };
 /** The last step: the board's files brought in when a key was given, then its report, read again as it is now. */
 async function report(board, guests = [], credential = null) {
   const progress = el('p', { class: 'note', id: 'import-progress', role: 'status' });
   root.replaceChildren(progress);
   let read;
   try {
-    read = await api('GET', `imports/${board}`);
+    read = await readReport(board);
     if (credential?.key && read.files.length) {
       await bringFiles(board, read.files, credential, progress);
-      read = await api('GET', `imports/${board}`);
+      read = await readReport(board);
     }
   } catch {
     // The board is in: its Guests' links, shown once, stay on the page with a way to read its report again.
