@@ -9,7 +9,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 export const settleWebhooks=(settings,profile)=>{
  for(const [key,route] of settings.webhookCopies) if(route.profile===profile) settings.webhookCopies.delete(key);
  const mine=[...settings.webhooks.values()].filter(route=>route.profile===profile);
- for(const route of mine) settings.webhookCopies.set(route.name,{...route});
+ for(const route of mine) { if(route.signature==='generic') delete route.signature; settings.webhookCopies.set(route.name,{...route}); }
  return mine.map(({secret,name,profile:of,...route})=>({...route,name:name.slice(of.length+1),secret_set:!!secret}));
 };
 /** One webhook put in a profile's file and on the listener, as made on the Agent's page. @param {any} settings @param {string} profile @param {string} name @param {Record<string,any>} [route] */
@@ -35,7 +35,7 @@ export function answerWebhooks(settings,{url,method,body,loaded,send}) {
   if(!settings.webhooksOn) send(400,{detail:'Webhook platform is not enabled. Enable it from the Webhooks page first.'});
   else if(!/^[a-z0-9][a-z0-9_-]*$/.test(name)) send(400,{detail:'Invalid name. Use lowercase alphanumeric with hyphens/underscores.'});
   else {
-   const route={name,profile,description:body?.description??'',events:body?.events??[],prompt:body?.prompt??'',deliver:body?.deliver??'log',enabled:true,secret:randomBytes(24).toString('base64url')};
+   const route={name,profile,description:body?.description??'',events:body?.events??[],prompt:body?.prompt??'',deliver:body?.deliver??'log',enabled:true,signature:'generic',secret:randomBytes(24).toString('base64url')};
    settings.webhooks.set(name,route);
    send(200,{...shown(route),secret:route.secret});
   }
@@ -78,7 +78,7 @@ export const webhookListener=settings=>async(request,response)=>{
  if(request.method!=='POST'||!settings.profiles.has(profile)||settings.parkedProfiles?.has(profile)) return send(404,{error:'Unknown or unconfigured profile'});
  if(route?.profile!==profile) return send(404,{error:`Unknown route: ${name}`});
  if(!route.enabled) return send(403,{error:`Route disabled: ${name}`});
- if(!signed(headers,body,route.secret)) return send(401,{error:'Invalid signature'});
+ if(!signed(headers,body,route.secret)||(route.signature==='generic'&&headers['x-hub-signature-256'])) return send(401,{error:'Invalid signature'});
  const id=eventIdentity(headers,body);
  let said; try { said=JSON.parse(body.toString()); } catch { return send(400,{error:'Cannot parse body'}); }
  const event=headers['x-github-event']||headers['x-gitlab-event']||said.event_type||said.type||'unknown';

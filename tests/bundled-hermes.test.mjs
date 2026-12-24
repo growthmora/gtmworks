@@ -403,7 +403,7 @@ ${archiveReadArm({entries:"printf '%s\\n' .env.install var/lib/postgresql/data/ 
  *'ps -q web'*) echo web-id;;
  *'ps -q worker'*|*'ps -q --status running worker') echo worker-id;;
  # The worker's first pass without an error, which the install waits for (#3079).
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  *install-env.mjs*)
   file=; previous=; all="$*"
   for argument do [ "$previous" = --env-file ] && file=$argument; previous=$argument; done

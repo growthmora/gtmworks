@@ -3,34 +3,17 @@
 // /api/plugins/gtmworks/session-marks). The resume follows the same walk as the Engine's read (tui_gateway/methods_session.py
 // `_resume_follow_tip` calls hermes_state_messages.py `resolve_resume_session_id`), so it lands in the unmarked sub-agent's
 // session, which gtmworks refuses to open (lib/engine/turns/open.mjs). Each case's sessions are written with the Engine's
-// own store (SessionDB on the profile's state.db), as session-read/probe.mjs writes them; each is resumed on the
+// own store (engine-stack/store.mjs), as session-read/probe.mjs writes them; each is resumed on the
 // management listener's socket (/api/ws) as gtmworks resumes one, then the plugin's route is asked, then the session is
 // resumed on a new socket. The answers are printed without ids or times, so two runs print the same lines.
-import {engine,main,fail,must,manage,makeProfile,docker} from '../engine-stack/engine.mjs';
+import {engine,main,fail,must,manage,makeProfile} from '../engine-stack/engine.mjs';
+import {storeOf} from '../engine-stack/store.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
 
 const PROFILE='chat';
 const connection={address:engine.run,key:engine.key,managementAddress:engine.manage};
 const answer=(id,label,value)=>console.log(`${id} ${label}: ${value}`);
-const store=(script,...args)=>JSON.parse(docker('exec','-u','10000',engine.container,'/opt/hermes/.venv/bin/python','-c',`
-import json, sys
-import sqlite3
-from pathlib import Path
-from hermes_state import SessionDB
-STORE = '/opt/data/profiles/${PROFILE}/state.db'
-db = SessionDB(Path(STORE))
-def at(session):
-    # SessionDB is v1's stand-in, with no way to a row of its own.
-    with sqlite3.connect(STORE, timeout=30) as conn:
-        conn.execute('UPDATE sessions SET started_at = (SELECT MAX(started_at) + 1 FROM sessions) WHERE id = ?', (session,))
-def session(sid, source='tui', parent=None, mark=False, rows=0, label=None):
-    db.create_session(sid, source, parent_session_id=parent, model_config={'_delegate_from': parent} if mark else None)
-    at(sid)
-    for n in range(rows):
-        db.append_message(sid, 'user' if n % 2 == 0 else 'assistant', f'{label or sid}-{n:03d}')
-    return sid
-${script}
-`,...args));
+const store=storeOf(PROFILE);
 
 // One socket, as message-reactions/probe.mjs opens it: calls answered by id.
 function openSocket() {
@@ -63,7 +46,7 @@ const named=(id,asked)=>id===asked?'the asked session':id.replace(/^[a-z]+-/,'')
 
 await main(async()=>{
  await makeProfile(PROFILE);
- const ids=store(`
+ const ids=await store(`
 cases = {}
 session('unmarked-p', rows=6); cases['unmarked'] = 'unmarked-p'; session('unmarked-c', 'subagent', parent='unmarked-p', rows=4, label='CHILD')
 session('nested-p', rows=6); cases['nested'] = 'nested-p'; session('nested-k', 'api_server', parent='nested-p', rows=6); session('nested-c', 'subagent', parent='nested-k', rows=4, label='CHILD')
@@ -76,8 +59,8 @@ print(json.dumps(cases))
   const before=await resumed(session);
   const marks=await must(`the plugin's marks for ${name}`,manage('/api/plugins/gtmworks/session-marks',{method:'POST',body:{profile:PROFILE,session}}));
   const after=await resumed(session);
-  const configs=store(`
-rows = db._conn.execute("SELECT id, model_config FROM sessions WHERE source = 'subagent' AND id LIKE ?", (sys.argv[1] + '-%',)).fetchall()
+  const configs=await store(`
+rows = db.rows("SELECT id, model_config FROM sessions WHERE source = 'subagent' AND id LIKE ?", (sys.argv[1] + '-%',))
 print(json.dumps({row[0]: json.loads(row[1] or 'null') for row in rows}))
 `,name);
   answer(`${++line}`,`${name}: the Engine's session.resume before lands on`,named(before,session));

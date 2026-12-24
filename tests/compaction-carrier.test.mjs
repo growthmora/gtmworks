@@ -21,7 +21,6 @@ const {drawn,openTurn,unansweredMessageId}=await import('../lib/team-chat.ts');
 const {teamFiles}=await import('../lib/team-chat-files.ts');
 const {pageMessages}=await import('../lib/conversation-messages.ts');
 const {liveRows,wantsOriginal}=await import('../lib/compaction-carrier.mjs');
-const {replyWaiting}=await import('../lib/engine/bot-chat.mjs');
 const {runSteps}=await import('../lib/plan-board-run.mjs');
 
 const start=Date.UTC(2026,11,24,10,0,0)/1000;
@@ -187,7 +186,6 @@ test('a person who quotes the Engine\'s words is drawn as they wrote it',()=>{
 
 test('the readers that ask what a chat\'s newest message is read a carrier as its live words',()=>{
  const rows=liveRows([person('Message from Omar: hi'),reply('Hello.'),leading('Message from Omar: and now?')]);
- assert.equal(replyWaiting(rows),null);
  assert.deepEqual(runSteps(liveRows([leading('Look at this card'),trailing('assistant','Looked.')])),[{kind:'asked',text:'Look at this card'},{kind:'said',text:'Looked.'}]);
  assert.deepEqual(liveRows(rows),rows,'rows read twice are the same');
 });

@@ -11,13 +11,7 @@ REPO=$(cd "$HERE/../../.." && pwd)
 NAME=skill-box
 STACK="$REPO/docs/engine-probes/engine-stack/stack.sh"
 STATE=${STACK_STATE:-${TMPDIR:-/tmp}/gtmworks-engine-stack}
-mkdir -p "$STATE"
-# The install's managed configuration, but with Hermes's own `catalog` toolset on, so question K1 asks what its tool answers
-# in gtmworks's chats and not only that it is off.
-sed -e 's/delegation, connections, gtmworks\]/delegation, connections, catalog, gtmworks]/' -e 's/desktop_ui, catalog, onboarding\]/desktop_ui, onboarding]/' \
-  "$REPO/scripts/engine-managed.yml" > "$STATE/$NAME-managed.yml"
-[ "$(grep -c 'connections, catalog, gtmworks' "$STATE/$NAME-managed.yml")" = 3 ] || { echo "scripts/engine-managed.yml is not the file this probe was written for" >&2; exit 1; }
-export STACK_MOUNTS="$STATE/$NAME-managed.yml:/etc/hermes/config.yaml:ro
+export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
 $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro"
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2

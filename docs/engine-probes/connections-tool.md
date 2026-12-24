@@ -2,6 +2,7 @@
 
 **What gtmworks built on it changed on 2026-12-23 (#4561, ADR 0083):** the tool now opens a box in the chat that an
 Administrator presses ([app-box.md](app-box.md)), so the relay and the link of section 4 are gone. The measurements below stand.
+They are of `v0.23.0` and of the plugin before that change, which now answers the call itself, so this part runs only by its name.
 
 **Yes for an App gtmworks already added to the Agent's profile, with one relay inside the Engine; no for anything else.**
 Turned on as spec #1124 would turn it on, the tool is offered in a Run and in a Team chat turn. Asked to authorize an App
@@ -20,7 +21,7 @@ Measured on 2026-12-01 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de
 the image `scripts/engine-template.yml` pins, unmodified, on a throwaway Engine whose network has no route out. Nothing of
 production was touched.
 
-Run it again with `sh docs/engine-probes/team-tools/run.sh connections` (about three minutes; all four probes of #1129
+Run it again with `sh docs/engine-probes/team-tools/run.sh connections` (about three minutes; the other three probes of #1129
 are `sh docs/engine-probes/team-tools/run.sh`, about twelve, most of it waiting on the gateway's housekeeping). It stands up the throwaway Engine of
 `docs/engine-probes/engine-stack/` with the install's managed configuration changed in the one way the spec would change
 it (`connections` leaves `agent.disabled_toolsets` and joins both `platform_toolsets` lists), gtmworks's plugin mounted

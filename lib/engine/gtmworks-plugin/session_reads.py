@@ -238,19 +238,19 @@ def with_files(db, sessions) -> list:
     is told with them: it is read by itself, and fails by itself, not all that were asked with it."""
     asked = _named(sessions)
     told = []
-    for session_id in asked:
-        try:
-            if db.session(session_id) is None:
-                continue
-            lineage = db.lineage(db.landing(session_id))
-            # The words as they are stored: one made of parts is their JSON, which holds the same marks.
-            with db.reading() as conn:
+    with db.reading() as conn:
+        for session_id in asked:
+            try:
+                if db.session(session_id) is None:
+                    continue
+                lineage = db.lineage(db.landing(session_id))
+                # The words as they are stored: one made of parts is their JSON, which holds the same marks.
                 rows = conn.execute(f"SELECT content FROM messages WHERE session_id IN ({','.join('?' * len(lineage))}) "
                                     "AND role = 'assistant' AND (active = 1 OR compacted = 1)", lineage)
                 if any(isinstance(row[0], str) and names_file(row[0]) for row in rows):
                     told.append(session_id)
-        except Exception:  # noqa: BLE001 - Hermes's own errors of a store, or SQLite's: that session is read by itself
-            told.append(session_id)
+            except Exception:  # noqa: BLE001 - Hermes's own errors of a store, or SQLite's: that session is read by itself
+                told.append(session_id)
     return told
 
 

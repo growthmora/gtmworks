@@ -122,6 +122,16 @@ def nobody(args) -> str | None:
     return None
 
 
+def new_exchange(session_id: str) -> None:
+    """A person wrote in this Team chat: the count of messages Agents sent each other on the last one starts again. Hermes
+    allows an exchange four (agent/bot_chain.py, since v1.1.0) and says a person's message ends it, but takes gtmworks's own,
+    which comes through its Run API, for the gateway's: an Agent then asked nobody anything until its chat had been still for
+    ten minutes."""
+    from agent import bot_chain
+    with bot_chain._LOCK:
+        bot_chain._CHAINS.pop(session_id, None)
+
+
 # The Engine reads an ``@file:``, ``@folder:``, ``@git:``, ``@diff`` or ``@staged`` of a message from its own disk by itself
 # (agent/context_references.py). What one Agent writes to another is words, as what a person types in a Team chat is
 # (lib/reference-text.mjs ``asWords``): an invisible joiner after the "@" keeps it so, and the Agent that reads it opens the

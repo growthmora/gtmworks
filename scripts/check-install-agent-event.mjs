@@ -8,9 +8,9 @@
 //   prove <marker> <secret>: on the main Agent and on the Company's second one, each given an App, a webhook is made
 //     through the driver as the Agent's page makes one, and an event signed as an outside system signs it starts one Run,
 //     read back from the Engine's own session. That Run is offered four tools and neither the App nor the plugin, while an
-//     ordinary Run of the same Agent finds the App. The same signed request again starts nothing. A wrong signature, an old
-//     timestamp, an unknown webhook, one switched off and the other Company's Agent are one refusal, and no other path of
-//     the Engine answers. An event for the job's own webhook reaches the Routine, with the Routine's tools.
+//     ordinary Run of the same Agent finds the App. The same signed request again starts nothing, and
+//     GitHub's own signature is taken. A wrong signature, an old timestamp, an unknown webhook, one switched off and the
+//     other Company's Agent are one refusal, and no other path of the Engine answers. An event for the job's own webhook reaches the Routine, with the Routine's tools.
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -124,6 +124,16 @@ try {
     assert.doesNotMatch(await post(agent,'',made.secret,{path}),/^2/,path);
    assert.match(await post(agent,'install-check',made.secret,{method:'GET'}),/^405 /);
   }
+  // GitHub signs in its own way, which Hermes's default for a new webhook refuses (gtmworks-plugin/webhooks.py). A webhook of
+  // pushes alone says its signature was taken, with no Run made.
+  const github=await (await hooks(profile)).create({name:'install-check-github',events:['push'],prompt:'Look at this push.'});
+  const ping=async secret=>{ const body='{"zen":"install check"}';
+   const answer=await fetch(`http://gateway:8080/api/agent-events/${agent}/install-check-github`,{method:'POST',body,headers:{'x-github-event':'ping','x-github-delivery':randomUUID(),
+    'x-hub-signature-256':`sha256=${createHmac('sha256',secret).update(body).digest('hex')}`}});
+   return `${answer.status} ${await answer.text()}`; };
+  assert.equal(await ping(github.secret),'200 {"status":"ignored"}',`${who}: an event signed by GitHub is taken`);
+  assert.equal(await ping('other'),refused,`${who}: GitHub's signature made with another secret`);
+  assert.equal((await (await hooks(profile)).remove('install-check-github')).state,'saved');
   assert.equal((await (await hooks(profile)).toggle({name:'install-check',enabled:false})).state,'saved');
   assert.equal(await post(agent,'install-check',made.secret),refused,'a webhook switched off');
   assert.equal((await (await hooks(profile)).remove('install-check')).state,'saved');

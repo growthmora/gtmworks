@@ -3972,13 +3972,13 @@ for name in $(engine_names); do engine_healths="$engine_healths,'http://$(engine
 compose exec -T web node -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in'$engine_healths]) { let tries=60; for(;;) { let answer; try { answer=(await fetch(url,{signal:AbortSignal.timeout(5000)})).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
 report_stage check 1 3 checks
 # The worker too (#3079): running is not working, so the install waits up to 90 seconds, since this worker started, for
-# the line it logs after its Agent replies loop's first pass without an error (worker/index.mjs, #2807), which the
+# the line it logs after its Plan board mentions loop's first pass without an error (worker/index.mjs, #2807), which the
 # image's boot proof waits for as well (scripts/ci-image.sh). Its errors meanwhile are tries: an Engine that just started
 # may refuse one pass.
 worker_ready() {
   worker=$(compose ps -q --status running worker) && [ -n "$worker" ] || return 1
   worker_started=$(docker inspect -f '{{.State.StartedAt}}' "$worker") || return 1
-  docker logs --since "$worker_started" "$worker" 2>&1 | grep -qx 'worker: first pass finished (Agent replies)'
+  docker logs --since "$worker_started" "$worker" 2>&1 | grep -qx 'worker: first pass finished (Plan board mentions)'
 }
 worker_wait=${GTMWORKS_WORKER_WAIT:-90}
 worker_tries=$worker_wait

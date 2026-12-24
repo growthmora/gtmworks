@@ -2,36 +2,18 @@
 // written, never in a sub-agent's session, on the pinned Engine. The Engine's own read (GET /api/sessions/<id>/messages)
 // resolves a session forward to its newest child holding messages and passes over a sub-agent's child only by its
 // `_delegate_from` mark (hermes_state_messages.py resolve_resume_session_id); a live sub-agent row was seen without it
-// (#3400). Each case's sessions are written with the Engine's own store (SessionDB, on the profile's state.db, as the
+// (#3400). Each case's sessions are written with the Engine's own store (engine-stack/store.mjs, on the profile's state.db, as the
 // rotation path and the delegate tool write them); its two pages are read with the Engine's route first, before any
 // sub-agent child exists, as the truth; then the sub-agent children are added, the plugin's first page is read, one more
 // empty sub-agent child is added newer than every other, and the plugin's second page is read. The answers are printed
 // without ids or times, so two runs print the same lines.
 import {createHash} from 'node:crypto';
-import {engine,main,must,manage,makeProfile,docker,sleep} from '../engine-stack/engine.mjs';
+import {engine,main,must,manage,makeProfile} from '../engine-stack/engine.mjs';
+import {storeOf} from '../engine-stack/store.mjs';
 
 const PROFILE='chat';
 const answer=(id,label,value)=>console.log(`${id} ${label}: ${value}`);
-const store=(script,...args)=>JSON.parse(docker('exec','-u','10000',engine.container,'/opt/hermes/.venv/bin/python','-c',`
-import json, sys, time
-import sqlite3
-from pathlib import Path
-from hermes_state import SessionDB
-STORE = '/opt/data/profiles/${PROFILE}/state.db'
-db = SessionDB(Path(STORE))
-def at(session):
-    # Each session made starts after every one before it, across the probe's phases.
-    # SessionDB is v1's stand-in, with no way to a row of its own.
-    with sqlite3.connect(STORE, timeout=30) as conn:
-        conn.execute('UPDATE sessions SET started_at = (SELECT MAX(started_at) + 1 FROM sessions) WHERE id = ?', (session,))
-def session(sid, source='tui', parent=None, mark=False, rows=0, label=None):
-    db.create_session(sid, source, parent_session_id=parent, model_config={'_delegate_from': parent} if mark else None)
-    at(sid)
-    for n in range(rows):
-        db.append_message(sid, 'user' if n % 2 == 0 else 'assistant', f'{label or sid}-{n:03d}')
-    return sid
-${script}
-`,...args));
+const store=storeOf(PROFILE);
 const pagePath=(route,session,offset)=>route==='engine'
  ?`/api/sessions/${encodeURIComponent(session)}/messages?profile=${PROFILE}&order=latest&limit=50&offset=${offset}&include_compacted=true&inline_images=false`
  :`/api/plugins/gtmworks/session-messages?profile=${PROFILE}&session=${encodeURIComponent(session)}&limit=50&offset=${offset}&include_compacted=true&inline_images=false`;
@@ -43,7 +25,7 @@ await main(async()=>{
  await makeProfile(PROFILE);
  // Phase 1: each case's own sessions, no sub-agent child yet. Every session holds 98 rows (two pages of 50) with its own
  // words, so a row of another session is seen at once.
- const ids=store(`
+ const ids=await store(`
 cases = {}
 cases['alone'] = session('alone-p', rows=98)
 cases['unmarked'] = session('unmarked-p', rows=98)
@@ -52,9 +34,7 @@ session('nested-p', rows=98); cases['nested'] = 'nested-p'; session('nested-k', 
 session('sibling-p', rows=98); cases['sibling'] = 'sibling-p'; session('sibling-k', 'api_server', parent='sibling-p', rows=98)
 session('hop-r', rows=98); cases['hop'] = 'hop-r'; session('hop-m', 'api_server', parent='hop-r', rows=98); session('hop-t', 'api_server', parent='hop-m', rows=98)
 session('squeezed-r', rows=60); cases['squeezed'] = 'squeezed-r'
-db.publish_compression_child(parent_session_id='squeezed-r', child_session_id='squeezed-t', source='tui',
-    messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the probe\\'s handoff'}] + [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'squeezed-t-{n:03d}'} for n in range(60)],
-    require_compression_lease=False)
+db.compress('squeezed-r', 'squeezed-t', [{'role': 'user', 'content': '[CONTEXT COMPACTION] the probe\\'s handoff'}] + [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'squeezed-t-{n:03d}'} for n in range(60)])
 print(json.dumps(cases))
 `);
  const truth={};
@@ -62,7 +42,7 @@ print(json.dumps(cases))
  const landedTruth={};
  for(const [name,session] of Object.entries(ids)) landedTruth[name]=(await read('engine',session,0)).session_id;
  // Phase 2: the sub-agent children, as the delegate tool makes them but for `unmarked` ones, whose row lost the mark.
- store(`
+ await store(`
 session('unmarked-c', 'subagent', parent='unmarked-p', rows=7, label='CHILD')
 session('marked-c', 'subagent', parent='marked-p', mark=True, rows=7, label='CHILD')
 session('nested-c', 'subagent', parent='nested-k', rows=7, label='CHILD')
@@ -78,7 +58,7 @@ print('{}')
  const [engineFirst,pluginFirst]=[await read('engine',ids.alone,0),await read('plugin',ids.alone,0)];
  const aloneEqual=JSON.stringify(engineFirst.messages)===JSON.stringify(pluginFirst.messages);
  // Between the two pages: a newer empty sub-agent child under the session each read landed on.
- store(`
+ await store(`
 for name, landed in json.loads(sys.argv[1]).items():
     if name != 'alone':
         session(f'late-{name}', 'subagent', parent=landed, rows=0)
@@ -100,7 +80,7 @@ print('{}')
 
  // Phase 3 (#4434): which sessions ended with a question to the person, for the side panel (session_reads.py last_words).
  // Twenty sessions of the profile, one of 1,501 messages, on the Engine's own store and through the plugin's route.
- const asked=store(`
+ const asked=await store(`
 def say(sid, *rows, **kw):
     session(sid, **kw)
     for role, content, *kind in rows:
@@ -116,8 +96,7 @@ names = [
 db.create_session('ask-long', 'tui'); at('ask-long')
 db.append_messages_batch('ask-long', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 40} for n in range(1500)] + [{'role': 'assistant', 'content': 'Shall I go on?'}])
 say('ask-carried', hi, ('assistant', 'Working on it.'))
-db.publish_compression_child(parent_session_id='ask-carried', child_session_id='ask-carried-t', source='tui',
-    messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}, {'role': 'assistant', 'content': 'Which one first?'}], require_compression_lease=False)
+db.compress('ask-carried', 'ask-carried-t', [{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}, {'role': 'assistant', 'content': 'Which one first?'}])
 say('ask-helped', hi, ('assistant', 'It is done.')); say('ask-helped-c', ('assistant', 'Which file?'), source='subagent', parent='ask-helped')
 names += ['ask-long', 'ask-carried', 'ask-helped'] + [say(f'ask-more-{n}', hi, ('assistant', 'Done.')) for n in range(8)]
 print(json.dumps(names))
@@ -129,12 +108,11 @@ print(json.dumps(names))
  const before=(await must('the list',manage(`/api/plugins/gtmworks/session-list?profile=${PROFILE}`))).mark;
  await must('again',last({sessions:asked}));
  answer(`${line+3}`,'the store is as it was before the read, by the mark the session list gives it',(await must('the list again',manage(`/api/plugins/gtmworks/session-list?profile=${PROFILE}&mark=${before}`))).unchanged===true);
- const plans=store(`
+ const plans=await store(`
 import importlib.util
 spec = importlib.util.spec_from_file_location('session_reads', '/opt/hermes/plugins/gtmworks/session_reads.py')
 reads = importlib.util.module_from_spec(spec); spec.loader.exec_module(reads)
-with db._read_ctx() as conn:
-    print(json.dumps([row[3] for row in conn.execute('EXPLAIN QUERY PLAN ' + reads.LAST, ('ask-long',))]))
+print(json.dumps([row[3] for row in db.rows('EXPLAIN QUERY PLAN ' + reads.LAST, ('ask-long',))]))
 `);
  answer(`${line+4}`,'how SQLite reads the last words',plans.join('; '));
  // The one line two runs do not share.
@@ -145,14 +123,13 @@ with db._read_ctx() as conn:
  // Phase 4 (#4414): one message by the number gtmworks draws it under, or by its row (session_reads.py find), against the pages
  // the same plugin serves: a session of 10,000 messages, one compressed after 3,000 whose tail its child holds too, and the
  // cases of phase 1 whose newest child is a sub-agent's.
- store(`
+ await store(`
 db.create_session('find-long', 'tui'); at('find-long')
 db.append_messages_batch('find-long', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 40} for n in range(10000)])
 db.create_session('find-carried', 'tui'); at('find-carried')
 db.append_messages_batch('find-carried', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Old {n}. ' * 40} for n in range(3000)])
-tail = [{key: each[key] for key in ('role', 'content', 'timestamp', 'message_uid')} for each in db.get_messages('find-carried', limit=4, latest=True)]
-db.publish_compression_child(parent_session_id='find-carried', child_session_id='find-carried-t', source='tui',
-    messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}] + tail + [{'role': 'user', 'content': 'After it'}, {'role': 'assistant', 'content': 'Done.'}], require_compression_lease=False)
+tail = db.newest('find-carried', 4)
+db.compress('find-carried', 'find-carried-t', [{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}] + tail + [{'role': 'user', 'content': 'After it'}, {'role': 'assistant', 'content': 'Done.'}])
 print('{}')
 `);
  const numberOf=message=>Number.parseInt(createHash('sha1').update(String(message.message_uid??message.id)).digest('hex').slice(0,10),16);
@@ -184,7 +161,7 @@ print('{}')
 
  // Phase 5 (#4482): the rows a session's files are listed from (session_reads.py files), against the pages the same plugin
  // serves: a session of 10,000 messages, one compressed after 3,000, and one of long messages.
- store(`
+ await store(`
 def made(sid, count, words=40):
     db.create_session(sid, 'tui'); at(sid)
     rows = []
@@ -199,14 +176,10 @@ def made(sid, count, words=40):
 made('files-long', 10000)
 made('files-heavy', 2000, 12000 // 25)
 made('files-carried', 3000)
-tail = [{key: each[key] for key in ('role', 'content', 'timestamp', 'message_uid')} for each in db.get_messages('files-carried', limit=1, latest=True)]
-db.publish_compression_child(parent_session_id='files-carried', child_session_id='files-carried-t', source='tui',
-    messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}] + tail + [{'role': 'user', 'content': 'After it'}, {'role': 'assistant', 'content': 'MEDIA:/work/${PROFILE}/after.pdf'}], require_compression_lease=False)
+tail = db.newest('files-carried', 1)
+db.compress('files-carried', 'files-carried-t', [{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}] + tail + [{'role': 'user', 'content': 'After it'}, {'role': 'assistant', 'content': 'MEDIA:/work/${PROFILE}/after.pdf'}])
 print('{}')
 `);
- // A store that takes seconds holds Node: a moment for it to see the sockets the Engine closed meanwhile, or the next read
- // goes out on one and fails.
- await sleep(50);
  const filesOf=async session=>{
   let rows=[]; let answers=0; let most=0;
   for(;;) {
@@ -238,13 +211,12 @@ print('{}')
 
  // Phase 6 (#4814): which of many sessions name a file (session_reads.py with_files): 200 of 40 messages, every fiftieth of
  // which names one, and the ones above, a compressed session's own among them.
- store(`
+ await store(`
 for each in range(200):
     db.create_session(f'year-{each}', 'tui'); at(f'year-{each}')
     db.append_messages_batch(f'year-{each}', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 60 + (f'MEDIA:/work/${PROFILE}/year-{each}.pdf' if each % 50 == 7 and n == 21 else '')} for n in range(40)])
 print('{}')
 `);
- await sleep(50);
  const withFiles=async sessions=>(await must('which name a file',manage('/api/plugins/gtmworks/sessions-with-files',{method:'POST',body:{profile:PROFILE,sessions}}))).sessions;
  const year=Array.from({length:200},(_,n)=>`year-${n}`);
  answer(`${line+9}`,'of 200 sessions, those that name a file',(await withFiles(year)).join(', '));

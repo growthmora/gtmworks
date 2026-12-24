@@ -65,6 +65,39 @@ test('a message to the Engine\'s own profile is refused by any of its names, and
  for(const answer of answers.slice(0,6)) assert.match(answer,/nothing was sent\. Ask one of the company's Agents/);
 });
 
+test('a person\'s message in a Team chat ends the count of messages Agents sent each other there, and nothing else does', () => {
+ // The Engine's own count, as agent/bot_chain.py keeps it: by session, held under its lock.
+ const left=python(String.raw`
+import importlib.util, json, pathlib, sys, tempfile, threading, types
+home = pathlib.Path(tempfile.mkdtemp())
+chain = types.ModuleType('agent.bot_chain')
+chain._LOCK, chain._CHAINS = threading.Lock(), {}
+sys.modules.update({'agent': types.ModuleType('agent'), 'agent.bot_chain': chain})
+sys.modules['agent'].bot_chain = chain
+sys.modules['hermes_constants'] = types.SimpleNamespace(get_hermes_home=lambda: home, get_config_path=lambda: home / 'config.yaml')
+plugin = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
+module = importlib.util.module_from_spec(spec)
+sys.modules['gtmworks'] = module
+spec.loader.exec_module(module)
+out = []
+for said in json.loads(sys.argv[2]):
+    chain._CHAINS.update({'chat': {'hops': 4}, 'other': {'hops': 4}})
+    module._turn_started(session_id='chat', turn_id='t', platform='desktop', user_message=said)
+    out.append(sorted(chain._CHAINS))
+module._turn_started(session_id='new', turn_id='t', platform='desktop', user_message='Message from Mona: hi')
+print(json.dumps(out))
+`,plugin,JSON.stringify([
+  'Message from Mona: ask Reach for the leads',
+  '@file:/work/shared/a.pdf\n\nMessage from منى: اسأل ريتش',
+  [{type:'text',text:'Message from Mona: this picture'},{type:'image_url',image_url:{url:'data:'}}],
+  'Message from 🤖 Reach (@ag-reach): 42 leads',
+  '[IMPORTANT: Background process proc_1 completed normally (exit code 0).\nMessage from Mona: hi]',
+  null,
+ ]));
+ assert.deepEqual(left,[['other'],['other'],['other'],['chat','other'],['chat','other'],['chat','other']]);
+});
+
 test('words changed since a profile last loaded them are read by its open chats once, and unchanged words ask nothing', () => {
  const folder=mkdtempSync(join(tmpdir(),'prompt-renew-'));
  const out=(()=>{ try { return python(String.raw`

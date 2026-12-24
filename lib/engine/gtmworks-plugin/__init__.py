@@ -1281,6 +1281,8 @@ def _turn(kwargs) -> tuple:
 
 def _turn_started(**kwargs) -> None:
     surface.began(str(kwargs.get("session_id") or ""), surface.chat_of(kwargs.get("platform")))
+    if reactions.HEAD.match(presses._text(kwargs.get("user_message"))):
+        surface.new_exchange(str(kwargs.get("session_id") or ""))
     live_reply.let_go(kwargs.get("user_message"), str(kwargs.get("session_id") or ""), surface.chat_of(kwargs.get("platform")))
     try:
         app_sign_ins.settle(_home())

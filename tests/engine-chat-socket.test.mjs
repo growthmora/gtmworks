@@ -70,9 +70,9 @@ function openSocket({token=KEY,capabilities=true,onRequest=null}={}) {
   });
  });
  // A call the fake never answers fails the test within the deadline instead of holding the run.
- const call=(method,params={})=>new Promise((resolve,reject)=>{
+ const call=(method,params={},within=5000)=>new Promise((resolve,reject)=>{
   const at=++id;
-  const late=setTimeout(()=>{ waiting.delete(at); reject(new Error(`${method}: no answer`)); },5000);
+  const late=setTimeout(()=>{ waiting.delete(at); reject(new Error(`${method}: no answer`)); },within);
   waiting.set(at,frame=>{ clearTimeout(late); resolve(frame); });
   ws.send(JSON.stringify({jsonrpc:'2.0',id:at,method,params}));
  });
@@ -619,7 +619,8 @@ test('18. attachments answer as the pinned Engine did', async()=>{
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,'Shop,Cans\n')});
   line(id,`file.attach {session_id, name, data_url} of ${label} answers`,`${keys(staged)}; attached ${staged.attached}, uploaded ${staged.uploaded}, name ${staged.name}, ref_text ${staged.ref_text.startsWith('@file:')?'"@file:<the path>"':JSON.stringify(staged.ref_text)}, the path ${staged.ref_path.includes('attachments/')?'in the session\'s attachments/':short(staged.ref_path)}`);
  }
- const big=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png,Buffer.alloc(26*1024*1024,1)]).toString('base64'),filename:'big.png'});
+ // 35 MB of text there and read: seconds of work, not a wait, on a machine whose every core is busy.
+ const big=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png,Buffer.alloc(26*1024*1024,1)]).toString('base64'),filename:'big.png'},30000);
  line('18.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
  const imageRow=(await storedMessages(made.stored_session_id)).find(message=>message.role==='user'&&String(message.content).includes(imageMarker));
  line('18.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
