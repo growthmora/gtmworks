@@ -79,7 +79,8 @@ test('a page with an Agent\'s large face and no italic word never asks for the i
  await signIn(page,'omar@example.com',`/c/rs-learning/agents/${reach}`);
  await expect(page.locator(`.face--big[data-agent="${reach}"]`).first()).toBeVisible();
  const italic=()=>page.evaluate(async()=>{ await document.fonts.ready; return [...document.fonts].filter(face=>face.style==='italic').map(face=>face.status); });
- expect(await italic()).toEqual(['unloaded']);
+ expect(await italic()).toEqual(['unloaded','unloaded']);
  await page.evaluate(()=>{ const word=document.createElement('i'); word.textContent='word'; document.body.append(word); });
- await expect.poll(italic).toEqual(['loaded']);
+ // Inter is cut in two (#4510): an English word asks for the first part alone.
+ await expect.poll(italic).toEqual(['loaded','unloaded']);
 });
