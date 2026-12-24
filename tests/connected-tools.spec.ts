@@ -141,6 +141,8 @@ test('an Engine that does not answer keeps the last good list, with no can\'t-be
 // #3892: opening a Conversation of an Agent with connected Apps asks no App's test; the Conversation's details draw the
 // Agent's Apps from the untested list, so a message sent right away never waits behind a test.
 test('opening a Conversation asks no App\'s test',async({page})=>{
+ // An App no test has answered for this Agent (#4835): the cases above leave the state of the others kept for two minutes.
+ fake.settings.profiles.get(own)!.config.mcp_servers!.klaviyo=installed('klaviyo');
  const tests:string[]=[];
  page.on('request',request=>{ const url=request.url(); if(url.includes('/api/company-apps')&&url.includes('test=')) tests.push(url); });
  const agentList=page.waitForResponse(response=>readsIn(response.url()).some(read=>read.pathname==='/api/company-apps'&&read.searchParams.has('agent')&&!read.searchParams.has('test')));
@@ -152,4 +154,9 @@ test('opening a Conversation asks no App\'s test',async({page})=>{
  // Let the effects of the lists' answers run, as they do before any test request would be sent.
  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))));
  expect(tests,'opening a Conversation asks no App\'s test').toEqual([]);
+ // #4835: with no test asked, an App nobody tested draws no state line, never a "Checking…" that nothing would end.
+ const untested=page.locator('.dp-tools .panel-row').filter({hasText:'Klaviyo'});
+ await expect(untested.locator('.panel-row__d')).toHaveText(use('klaviyo'));
+ await expect(untested.locator('.panel-row__meta')).toHaveCount(0);
+ await expect(page.locator('.dp-tools'),'no App says Checking… with no test running').not.toContainText('Checking…');
 });
