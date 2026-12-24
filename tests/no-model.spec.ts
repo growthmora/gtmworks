@@ -61,6 +61,21 @@ test('the Owner sees the notice before writing, and the failed reply links to Su
  await expect(page.getByText('Send the message again.')).toHaveCount(0);
 });
 
+// First run opens the Administrator's own empty Conversation with the main Agent, not a new chat: it says the same before
+// anyone writes there, never "All set", and once a message has failed the chat alone says it.
+test('the empty Conversation first run opens says so too, and is not called all set',async({page})=>{
+ const first='e4220000-0000-0000-0000-0000000000f1';
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${first}','${company}','20000000-0000-0000-0000-000000000001','e4220000-0000-0000-0000-000000000001','Lead')`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}?first=alone`);
+ await expect(notice(page)).toContainText(line);
+ await expect(notice(page).getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
+ await expect(page.getByText(/All set\./)).toHaveCount(0);
+ await page.getByLabel('Message',{exact:true}).fill('Plan the first week');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
+ await expect(notice(page)).toHaveCount(0);
+});
+
 test('a Member sees the same notice and line, telling them to ask the Owner, with no link',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/chat');
  await expect(notice(page)).toContainText(`${line} ${askOwner}`);
