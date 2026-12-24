@@ -1,5 +1,5 @@
 import { wordsOf } from './pages.mjs';
-import { noteQuote, noteSaid } from './public/page/note-words.js';
+import { isolated, noteQuote, noteSaid } from './public/page/note-words.js';
 import { Refusal, composeMail, sendMail } from './smtp.mjs';
 
 // Each person's notifications sent by email (#1396, spec #1365 story 90), through the install's sending service
@@ -24,7 +24,7 @@ export function notesMail({slug,guest=false,notes},origin) {
  const boards=new Map();
  for(const note of notes) {
   const {text,path}=noteSaid(note,t);
-  const lines=boards.get(note.board.id)??[t('noteBoardGroup',note.board.name)];
+  const lines=boards.get(note.board.id)??[t('noteBoardGroup',isolated(note.board.name))];
   // A comment's own words, as gtmworks's bell quotes them.
   const quoted=typeof note.about?.text==='string'&&note.about.text.trim()?noteQuote(note.about.text).trim().split('\n').map(line=>`  > ${line}`):[];
   lines.push(`- ${text}`,...quoted,...at(path)?[`  ${at(path)}`]:[]);
