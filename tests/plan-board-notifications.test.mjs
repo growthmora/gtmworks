@@ -44,7 +44,7 @@ test('every kind of notification is the database\'s list, has its sentence in th
  assert.deepEqual(noteSaid(noteOf('mentioned'),fill(en)),{text:'Sara mentioned you on Brief',path:`c/${card.id}`});
  // One about a comment opens its card at that comment; one that names none, at the card.
  const comment='a0000000-0000-4000-8000-00000000000c';
- assert.equal(noteSaid(noteOf('commented',{comment,text:'تمام'}),fill(en)).path,`c/${card.id}#comment-${comment}`);
+ assert.equal(noteSaid(noteOf('commented',{comment,text:'تمام'}),fill(en)).path,`c/${card.id}?comment=${comment}`);
  assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(en)),{text:'Sara moved Brief to Done',path:`c/${card.id}`});
  assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
  assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
@@ -237,10 +237,12 @@ test('the service worker shows a pushed notification to the person it is for, si
  assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',undefined,true]);
  assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'en',dir:'auto',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
  assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
- // A comment's own address keeps its place in the card.
- const at=`c/${card.id}#comment-a0000000-0000-4000-8000-00000000000c`;
- await worker.push({...pushed,path:at});
- assert.equal(worker.shown[2].options.data.url,`https://gtm.example/c/rs-learning/plan/${at}`);
+ // A comment's own address keeps its place in the card, as it is given now and as a push on its way was given it (#5006).
+ for(const place of ['?comment=','#comment-']) {
+  const at=`c/${card.id}${place}a0000000-0000-4000-8000-00000000000c`;
+  await worker.push({...pushed,path:at});
+  assert.equal(worker.shown.at(-1).options.data.url,`https://gtm.example/c/rs-learning/plan/${at}`);
+ }
  assert.deepEqual(worker.dropped,[]);
  let closed=false;
  const waits=[];

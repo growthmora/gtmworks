@@ -15,6 +15,7 @@ import { agentsOffered, commentEditor } from './comment-editor.js';
 import { cardOpening, writeTimer } from './timings.js';
 import { drawIn } from './draw-in.js';
 import { writtenIn } from './writing.js';
+import { commentPath } from './note-path.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -462,7 +463,7 @@ function reply(comment) {
 }
 /** A comment's address, as gtmworks shows it (the frame's, not the Add-on's own), copied. */
 async function copyCommentLink(id) {
-  const link = new URL(commentAddress(id), document.baseURI).href.replace('/plan/addon/', '/plan/');
+  const link = new URL(commentPath(held.opened, id), document.baseURI).href.replace('/plan/addon/', '/plan/');
   try { await navigator.clipboard.writeText(link); notice(t('commentLinkCopied')); } catch { notice(link); }
 }
 /** The open card watched, or no longer: the person's own. */
