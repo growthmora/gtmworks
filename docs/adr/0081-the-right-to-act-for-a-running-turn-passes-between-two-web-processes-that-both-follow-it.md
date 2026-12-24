@@ -5,7 +5,7 @@ date: 2026-12-23
 
 # The right to act for a running Turn passes between two web processes that both follow it
 
-Issue #4494 (spec #4489). The pages of an install are to be replaced while Agents work, so a new web process has to take over what the old one holds: the Turns on the Engines' sockets, the requests they wait on, and people's live connections. This record says how. The Updater does not use it yet (#4495).
+Issue #4494 (spec #4489). The pages of an install are to be replaced while Agents work, so a new web process has to take over what the old one holds: the Turns on the Engines' sockets, the requests they wait on, and people's live connections. This record says how. The Updater uses it since #4495 ([ADR 0085](0085-the-pages-move-to-a-new-release-beside-the-ones-that-serve.md)).
 
 ## Context
 
@@ -35,4 +35,4 @@ Issue #4494 (spec #4489). The pages of an install are to be replaced while Agent
 - A write waits while who holds is settled: at most 1.7 seconds, and 44 to 608 ms in the proofs (`tests/takeover.test.mjs`, `tests/takeover.spec.ts`). When a write takes longer than 800 ms, the takeover steps back and tries again.
 - After a new process died, a retry it had scheduled is not sent: it may have been cancelled there. The page shows the limit with Try again, as after a restart.
 - A holder that dies after the Engine took a message and before the page was answered is what it was with one process: the send's key went with it, and the page says the message was not sent. The person sees it in the Conversation before sending again.
-- **Left for #4495:** a process that gave and is then started again by Docker starts as the holder, as its setting says, beside the one that took. The Updater must start it as a page process, or not at all.
+- **Settled by #4495** (`lib/web-place.mjs`, `startsAs`: each process keeps what it is in a file of its container): a process that gave and is then started again by Docker starts as the holder, as its setting says, beside the one that took. The Updater must start it as a page process, or not at all.

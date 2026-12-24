@@ -2586,11 +2586,11 @@ apply_migrations() {
   stage=${1:-}
   migration_attempts=5
   migration_attempt=1
-  moment=
+  limits=
   : > .install-lock/migrated
   if [ -n "${GTMWORKS_PAGES_SWITCH:-}" ]; then
     compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c 'select name from gtmworks_install.schema_migrations;' < /dev/null > .install-lock/migrated || return 1
-    moment="set local lock_timeout='800ms'; set local transaction_timeout='1800ms';"
+    limits="set local lock_timeout='800ms'; set local transaction_timeout='1800ms';"
     ls supabase/migrations/*.sql | sed 's#.*/##' | grep -v '\.verify\.sql$' | grep -Fvxq -f .install-lock/migrated || return 0
   fi
   while :; do
@@ -2600,7 +2600,7 @@ apply_migrations() {
         'create table if not exists gtmworks_install.schema_migrations(name text primary key);' \
         'select not exists(select 1 from gtmworks_install.schema_migrations) as bootstrap \gset' \
         '\if :bootstrap' '\ir /bootstrap-grants.sql' '\endif' \
-        "$moment" "select to_regclass('public.companies') is not null and to_regclass('public.conversations') is not null as both_tables \\gset" \
+        "$limits" "select to_regclass('public.companies') is not null and to_regclass('public.conversations') is not null as both_tables \\gset" \
         '\if :both_tables' 'lock table public.companies, public.conversations in access exclusive mode;' '\endif'
       for file in supabase/migrations/*.sql; do
         case "$file" in *.verify.sql) continue;; esac
@@ -2626,13 +2626,13 @@ apply_migrations() {
     # the other order deadlocks with it (#981). Postgres rolls the whole transaction back and names the deadlock, so the
     # same migrations run again, five attempts at most, as the first-run reset does for its own deadlocks (#326); any
     # other failure stops at once.
-    if [ -n "$moment" ] && grep -Eq 'due to (lock|transaction) timeout' .install-lock/migrations.log; then
+    if [ -n "$limits" ] && grep -Eq 'due to (lock|transaction) timeout' .install-lock/migrations.log; then
       [ "$migration_attempt" -lt "$migration_attempts" ] || { echo 'The migrations of this release need longer than people may wait while they work.' >&2; return 85; }
     elif [ "$migration_attempt" -ge "$migration_attempts" ] || ! grep -q 'ERROR:  deadlock detected' .install-lock/migrations.log; then
       return "$migration_status"
     fi
     migration_attempt=$((migration_attempt + 1))
-    echo "The database rolled the migrations back$([ -n "$moment" ] || echo ' on a deadlock'): running them again (attempt $migration_attempt of $migration_attempts)." >&2
+    echo "The database rolled the migrations back$([ -n "$limits" ] || echo ' on a deadlock'): running them again (attempt $migration_attempt of $migration_attempts)." >&2
     sleep 1
   done
 }

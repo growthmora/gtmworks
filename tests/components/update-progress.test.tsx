@@ -250,7 +250,7 @@ test('why the newest version waits is said in one line, whatever holds it, with 
  expect(await said('memory', 1)).toBe('The newest version waits for a quiet time: the server has too little free memory to run two versions side by side.');
  expect(await said('alaterword', 2)).toBe('The newest version waits for a quiet time: what it changes could not be read.');
  expect(await said('open', 3)).toBe('The newest version waits until tabs opened before the last update are closed or loaded again.');
- expect(await said('failed', 4)).toBe('The newest version did not pass its checks, so this version stays. A newer one is tried as soon as it is out.');
+ expect(await said('failed', 4)).toBe('The newest version did not pass its checks, so this version stays. A newer one is tried after an hour.');
 });
 
 test('a nightly backup that failed is said in the updates window with the date of the last good one, until a full backup is made (#4493)', async () => {

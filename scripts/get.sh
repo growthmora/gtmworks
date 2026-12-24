@@ -1008,7 +1008,7 @@ update_to() {
     say "The copy was taken at $(moment "$copy_at"), and was read back whole."
   elif [ -n "${GTMWORKS_PAGES_SWITCH:-}" ]; then
     # Never for this build again: it is the quiet hour's.
-    switch_held_for "$(pages_code "$follow_status")" 9999999999
+    switch_held_for "$(pages_code "$follow_status")" "$switch_never"
     waiting="this release cannot go in while people and Agents work: ${why_full%.}"
     automatic_waits
   elif [ -n "$pages_alone" ]; then
@@ -1528,7 +1528,14 @@ ROW
     say 'The pages move to each newer version while people and Agents work (gtmworks pages-switch off turns it off).'
     [ -z "$(switch_held)" ] || say "The newest version's pages did not: $(pages_why "$(switch_held)")."
   fi
-  if [ -f "$switch_state" ]; then say "The version before is kept beside the one that runs: $(switch_now open | sed 's/^unread$/an unread number of/;s/^$/some/') connections to it when last looked at."; fi
+  if [ -f "$switch_state" ]; then
+    kept_open=$(switch_now open)
+    case "$(switch_now phase)" in
+      kept|retiring) say "The version before is kept beside the one that runs${kept_open:+, for the pages still open of it ($kept_open connections when last looked at)}.";;
+      undone) say "The version that was taken back is kept for the pages still open of it.";;
+      *) say 'A switch of the pages is under way, or was cut off: the next run of the updater undoes one that was.';;
+    esac
+  fi
   if [ -s .gtmworks-switches ]; then tail -n 1 .gtmworks-switches | switch_said; fi
   # The Companies whose Agents wait for the version that runs (#4492), as the updater last looked.
   if [ -s "$agents_file" ]; then
@@ -2743,6 +2750,8 @@ switch_state=$switch_dir/state
 switch_script=$switch_dir/pages-switch.sh
 # The build the pages did not move to: its digest, until when it is not tried again, and the code of why.
 switch_held_file=.gtmworks-switch-held
+# A build that is the quiet hour's is never tried so again: until a moment that does not come.
+switch_never=9999999999
 # The migrations a switch that went back left applied, after the release they were left to (refuse_older).
 ahead_file=.gtmworks-ahead
 switch_marker() { printf '%s/gtmworks/pages-switch' "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}"; }
@@ -2768,11 +2777,12 @@ pages_why() {
     disk) echo 'this machine has too little free disk space to run two versions beside each other';;
     open) echo 'pages opened before the last update are still open in a browser, and only two versions run at once: it goes on once they are closed or loaded again';;
     busy) echo 'a long write kept the running version from handing over';;
-    failed) echo 'the newest version did not pass its checks or stopped answering, so the version before serves; a newer version is tried as soon as it is out';;
+    failed) echo 'the newest version did not pass its checks or stopped answering, so the version before serves; a newer version is tried after an hour';;
     *) echo 'what the release changes could not be read';;
   esac
 }
 pages_waiting() { updates pages-waiting "$1" > /dev/null 2>&1 || true; }
+switch_failed_build() { switch_held_for failed $(( $(date +%s) + 86400 )); }
 switch_held_for() { printf '%s %s %s\n' "${release_ref##*@}" "$2" "$1" > "$dir/$switch_held_file"; }
 # The code the newest build is held by now, or nothing.
 switch_held() {
@@ -2850,9 +2860,9 @@ switch_failed() {
   case "$1" in
     75) rm -f -- "$copy"; exit 75;;
     76) switch_held_for busy $(( $(date +%s) + 300 )); waiting=$(pages_why busy); automatic_waits;;
-    85) switch_held_for slow 9999999999; waiting=$(pages_why slow); automatic_waits;;
+    85) switch_held_for slow "$switch_never"; waiting=$(pages_why slow); automatic_waits;;
   esac
-  switch_held_for failed $(( $(date +%s) + 86400 ))
+  switch_failed_build
   say "The switch of the pages to $target failed (exit $1): the new version was never served, or gave its place back." >&2
   say_copies >&2
   exit 1
@@ -2885,20 +2895,19 @@ switch_may_go_back() { [ -f "$dir/$switch_state" ] && { [ "$(switch_now phase)" 
 # another failure is tried again on the next run.
 switch_tick() {
   [ -f "$dir/$switch_state" ] || return 0
-  st_status=0
+  # Read first: an undoing that leaves nothing behind takes the state with it.
+  st_build=$(switch_now new_release) st_status=0
   switch_run tick || st_status=$?
   # Another install step holds the lock: the next run looks again.
   [ "$st_status" -ne 75 ] || return 0
-  [ "$st_status" -ne 3 ] || switch_went_back
+  if [ "$st_status" -eq 3 ]; then
+    switch_leaves_ahead
+    release_ref=$st_build
+    switch_failed_build
+  fi
   # Cut off between the installer's end and this command's own record of it.
   if [ "$(switch_now phase)" = kept ] && [ -n "$(pending)" ]; then record_target main; fi
   return "$st_status"
-}
-switch_went_back() {
-  switch_leaves_ahead
-  release_ref=$(switch_now new_release)
-  [ -n "$release_ref" ] || release_ref=$(tail -n 1 .gtmworks-switches 2> /dev/null | cut -d' ' -f1)
-  [ -z "$release_ref" ] || switch_held_for failed $(( $(date +%s) + 86400 ))
 }
 # Before anything else changes the install, a switch is over: one that was cut off is undone, and the version kept beside goes.
 switch_settle() {
@@ -2928,7 +2937,7 @@ op_pages_switch() {
   release_ref=$(switch_now new_release)
   switch_run undo || fail 'Going back did not finish: the updater does it on its next run.'
   switch_leaves_ahead
-  switch_held_for failed $(( $(date +%s) + 86400 ))
+  switch_failed_build
   say "gtmworks $(running_version) serves again, with everything written since. The version you went back from is not installed again."
 }
 

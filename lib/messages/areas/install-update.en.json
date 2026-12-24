@@ -84,5 +84,5 @@
   "pagesWaitUnread": "what it changes could not be read",
   "pagesWaitBusy": "a long write is still running",
   "pagesHeldOpen": "The newest version waits until tabs opened before the last update are closed or loaded again.",
-  "pagesHeldFailed": "The newest version did not pass its checks, so this version stays. A newer one is tried as soon as it is out."
+  "pagesHeldFailed": "The newest version did not pass its checks, so this version stays. A newer one is tried after an hour."
 }

@@ -17,7 +17,7 @@ now() { sed -n "s/^$1=//p" "$state" 2> /dev/null | tail -n 1; }
 case "$1" in
  begin) [ -z "\${BEGIN_FAILS:-}" ] || exit 1; mkdir -p .gtmworks-switch/previous
   for one in install.sh docker-compose.install.yml gtmworks.sh .install-release .gtmworks-version; do cp "$one" ".gtmworks-switch/previous/$one"; done
-  printf 'old_release=%s\\nnew_release=%s\\nseen=%s\\nphase=placed\\n' "$(cat .install-release)" "$2" "$3" > "$state";;
+  printf 'new_release=%s\\nseen=%s\\nphase=placed\\n' "$2" "$3" > "$state";;
  commit) printf 'phase=kept\\nlive=%s\\nold_web=web-1\\nnew_web=web-2\\nopen=2\\n' "$(date +%s)" >> "$state"
   echo "$(now new_release) built=$2 seen=$(now seen) began=1 live=$(date +%s)" >> .gtmworks-switches;;
  undo) [ -z "\${UNDO_FAILS:-}" ] || exit 1; [ -f "$state" ] || exit 0
@@ -151,6 +151,8 @@ test('a version that stops answering just after the switch, or before the update
  assert.equal(run({WATCH_ENDS:'3'}).status,1);
  assert.equal(m.file('.install-release'),`${mainRef}\n`); assert.deepEqual(m.outcomes(),['install restored ']); assert.equal(why().at(-1),'pages-waiting failed');
  const later=working(t); ok(later.run()); later.m.clearUpdates();
+ // One cut off before its end is in no record of finished switches, and is held all the same.
+ rmSync(join(later.m.dir,'.gtmworks-switches'));
  later.m.tick(60); ok(later.run({TICK_ENDS:'3'}));
  assert.equal(later.m.file('.install-release'),`${mainRef}\n`); assert.deepEqual(later.m.outcomes(),['install restored interrupted']);
  later.busy(); later.m.tick(3700); ok(later.run()); assert.deepEqual(later.asked(),[],'the build that failed is not tried again');

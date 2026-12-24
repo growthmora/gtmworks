@@ -59,6 +59,8 @@ sw_remove() { ! sw_exists "$1" || { docker stop -t 30 "$1" > /dev/null 2>&1 || t
 # What a web process answers: its phase, or the outcome of a takeover.
 sw_ask() { docker exec "$1" node "$sw_helper" ask "$2" 2> /dev/null; }
 sw_word() { sed -n "s/.*\"$1\":\"\([a-z]*\)\".*/\1/p" | head -n 1; }
+# <new holder> asks <the one that holds> for what it holds: took, holds (it had it already), busy, or what stopped it.
+sw_take() { sw_ask "$1" "{\"ask\":\"take\",\"from\":\"http://$2:3000\",\"me\":\"http://$1:3000\"}" | sw_word outcome; }
 sw_holding() { sw_ask "$1" '{"ask":"state"}' | sw_word phase; }
 # How many connections a container's web server holds; unread is never none.
 sw_open() {
@@ -121,7 +123,7 @@ sw_begin() {
 '*) sw_say 'The running app could not be told: there is not one container of it.' >&2; return 1;; esac
   sw_keep_files || { sw_say 'The files of the version that runs could not be kept.' >&2; return 1; }
   sb_build=$(docker exec "$sb_web" node "$sw_helper" build 2> /dev/null) || { sw_say 'The build that runs could not be read.' >&2; return 1; }
-  ( umask 077; printf '%s\n' "old_release=$(cat .install-release)" "new_release=$1" "seen=$2" "began=$(date +%s)" "agents=$(sw_agents)" \
+  ( umask 077; printf '%s\n' "new_release=$1" "seen=$2" "began=$(date +%s)" "agents=$(sw_agents)" \
     "old_web=$sb_web" "old_build=$sb_build" 'phase=placed' > "$sw_state.next" ) && mv -f "$sw_state.next" "$sw_state"
 }
 
@@ -232,7 +234,7 @@ ${sn_board:+plan-board=http://$sn_board:8080
   sw_probe http://127.0.0.1:3000 "$sn_build" || return 1
   sw_say 'The new version answered its private checks.'
   sw_phase taking
-  st_outcome=$(sw_ask "$sn_web" "{\"ask\":\"take\",\"from\":\"http://$so_web:3000\",\"me\":\"http://$sn_web:3000\"}" | sw_word outcome)
+  st_outcome=$(sw_take "$sn_web" "$so_web")
   case "$st_outcome" in
     took|holds) ;;
     busy) sw_say 'The automatic update waits: a long write kept the running app from handing over. Nothing was switched.'; return 76;;
@@ -262,7 +264,7 @@ sw_hold_again() {
   sw_runs "$sr_old" || { docker start "$sr_old" > /dev/null && sw_healthy "$sr_old" 120; } || return 1
   [ "$(sw_holding "$sr_old")" != holder ] || return 0
   if sw_runs "$sr_new"; then
-    case "$(sw_ask "$sr_old" "{\"ask\":\"take\",\"from\":\"http://$sr_new:3000\",\"me\":\"http://$sr_old:3000\"}" | sw_word outcome)" in took|holds) return 0;; esac
+    case "$(sw_take "$sr_old" "$sr_new")" in took|holds) return 0;; esac
     docker kill "$sr_new" > /dev/null 2>&1 || true
   fi
   for sr_try in 1 2 3 4 5 6; do [ "$(sw_holding "$sr_old")" != holder ] || return 0; sleep 1; done
@@ -342,7 +344,7 @@ sw_back_on_fault() {
   if ! sw_can_go_back; then
     # A Company's Agents have moved on, so the version before may only stand in: it held again when the new app stopped, and
     # the new one takes over once more now that Docker started it.
-    case "$(sw_ask "$(sw_get new_web)" "{\"ask\":\"take\",\"from\":\"http://$(sw_get old_web):3000\",\"me\":\"http://$(sw_get new_web):3000\"}" | sw_word outcome)" in took|holds) return 0;; esac
+    case "$(sw_take "$(sw_get new_web)" "$(sw_get old_web)")" in took|holds) return 0;; esac
     sw_say 'The new version does not answer as it should, and the version before cannot take back any more: see gtmworks status.' >&2
     return 0
   fi
