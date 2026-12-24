@@ -117,6 +117,21 @@ test('an App gtmworks does not have is refused by its name with the ones it has,
  assert.match(none.message,/^Name the App to connect/);
 });
 
+test('an App the company added itself, called by a near name, is named first in the refusal, and no box opens for it; a profile with no Apps reads the catalogue alone (#4860)', () => {
+ const {near,held,empty}=python(String.raw`
+def having(own):
+    write(config, {'model': 'x', 'mcp_servers': own})
+    return ask({'action': 'enable', 'connectors': [{'name': 'acme', 'mcp': True}]})
+near = having({'acme-mcp': {'url': 'https://acme.example/mcp', 'auth': 'oauth', 'enabled': True}, 'left-behind': dict(module.app_box.PLACE)})
+print(json.dumps({'near': near, 'held': list(servers()), 'empty': having({})}))
+`);
+ assert.equal(near.action,'block');
+ assert.match(near.message,/^This Agent already has: acme-mcp; use one of these names if it is the one meant\. .*no App called acme\..*GitHub/);
+ assert.deepEqual(held,['acme-mcp','left-behind'],'nothing is written for a near name');
+ assert.equal(empty.action,'block');
+ assert.match(empty.message,/^gtmworks has no App called acme\. The Apps it can connect: /);
+});
+
 test('where nobody reads the reply as it goes, no box is opened and nothing is written', () => {
  const {said,held}=python(String.raw`
 surface['is'] = 'plain'

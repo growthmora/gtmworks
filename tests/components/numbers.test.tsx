@@ -490,3 +490,16 @@ test('what the server could not read is said, and is neither "nothing waiting" n
  await screen.rerender(panels(false));
  await expect.element(screen.getByText(/Nothing waiting/).first()).toBeVisible();
 });
+
+test('a week with more log lines than are read counts them all in "more this week", and says where the rest are', async () => {
+ const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
+ vi.stubGlobal('WebSocket', Socket);
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/every?') ? { cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] } : { agents: [], partial: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+ const logged = Array.from({ length: 8 }, (_, id) => ({ id, at: new Date(Date.now() - id * 60000).toISOString(), node: <span>Line {id}</span> }));
+ const screen = await render(<AgentsWeek company={company} slug="rs-learning" role="owner" logged={logged} unlisted={240}/>);
+ // Six are shown: the two others read, and the 240 not read.
+ await expect.element(screen.getByText('242 more this week')).toBeVisible();
+ await screen.getByRole('button', { name: 'Show the rest' }).click();
+ await expect.element(screen.getByText('Line 7')).toBeVisible();
+ await expect.element(screen.getByRole('link', { name: '240 more are in the Activity log' })).toHaveAttribute('href', '/c/rs-learning/log?period=7');
+});

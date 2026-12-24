@@ -53,7 +53,9 @@ test('Copy whose answer is cut with no board named says the board was made, and 
   await drawn();
   document.getElementById('copy-board-name').value = 'Plan for June';
   document.getElementById('copy-board-button').click();
+  document.getElementById('copy-board-button').click();
   await drawn();
+  // Two presses, one copy on its way; and the copy made before does not keep this one's button off.
   only('POST', 'boards/b1/copy').answerCut(201);
   await drawn();
   assert.ok(went().endsWith('/b/b1'), 'the page stays where it is');

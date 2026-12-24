@@ -1,0 +1,5 @@
+{
+ "issue": 4833,
+ "date": "2026-12-24",
+ "en": { "title": "Google Analytics and Odoo connect with their key alone", "body": "In Connect apps, both cards now start by themselves in a new company’s work sandbox, so nothing is set up on the server first, and the link on each card leads to where its key comes from." }
+}

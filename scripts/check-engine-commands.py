@@ -7,6 +7,9 @@ so does anyone, by hand:
 Each question is asked of Hermes's own terminals, made as a chat's first command makes one. It prints one line for each and
 ends with status 1 when an answer is not the one an Agent needs. What it writes in the sandbox it removes.
 """
+import os
+import json
+import subprocess
 import sys
 import tempfile
 import threading
@@ -75,10 +78,88 @@ def code_in_the_chats_folder() -> None:
                                                 sandbox_tools=frozenset({"terminal"}), max_tool_calls=5)
     env.execute('mkdir -p "/work/تقارير يناير" && cd "/work/تقارير يناير"')
     answer = run(f"import os; open('{name}', 'w').write('whole'); print(os.getcwd())")
+    at = env.cwd
     seen = env.execute(f"cat '/work/تقارير يناير/{name}'; rm -r '/work/تقارير يناير'", cwd="/")["output"].strip()
     told("a file an Agent's code makes by name is in the chat's folder", seen == "whole", answer["stdout"].strip())
+    told("and the chat's other tools still look there", at == "/work/تقارير يناير", at)
     told("and the code goes on where it was", run("print(os.path.basename('a/b'))")["stdout"].strip() == "b", "")
     shutdown_all_remote_kernels()
+
+
+def a_skills_script() -> None:
+    """An Agent runs a Skill's script at the path Hermes gave it, on the Engine's disk (gtmworks-plugin/told_files.py). Asked
+    of the first Agent there is, through Hermes's own dispatch of a tool call, with a Skill made for it and removed: from the
+    Engine, and from the sandbox the plugin copied it to, where the install job later counts that no file of the Engine's is
+    (check-install-profiles.mjs, sandbox-sync)."""
+    import shutil
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a Skill's script runs", False, "this Engine has no Agent")
+    skill = agent / "skills" / "check-engine-commands"
+    (skill / "scripts").mkdir(parents=True, exist_ok=True)
+    try:
+        (skill / "SKILL.md").write_text("---\nname: check-engine-commands\ndescription: A check.\n---\nRun it.\n")
+        (skill / "scripts" / "run.py").write_text("print('ran', 6 * 7)\n")
+        call = ("import sys; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools; "
+                "print(model_tools.handle_function_call('terminal', {'command': 'python3 ' + sys.argv[1]}, task_id='check'))")
+        ran = subprocess.run([sys.executable, "-c", call, str(skill / "scripts" / "run.py")], capture_output=True, text=True,
+                             timeout=120, env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+        told("a Skill's script runs at the path the Agent was given", "ran 42" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
+    finally:
+        shutil.rmtree(skill, ignore_errors=True)
+        # The copy, and the mark the plugin keeps of it.
+        copies = "find ~/.hermes -name check-engine-commands"
+        left = terminal("skill").execute(f"{copies} -prune -exec rm -r {{}} +; {copies}")
+        told("and nothing of it stays in the sandbox", left["returncode"] == 0 and not left["output"].strip(), left)
+
+
+def an_arabic_invoice() -> None:
+    """The first Agent there is reads an Arabic PDF with ``read_file``, through Hermes's own dispatch of a tool call: its numbers
+    are the ones in the file (gtmworks-plugin/arabic_pdfs.py)."""
+    import os
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("an Arabic PDF reads as it is written", False, "this Engine has no Agent")
+    env, page = terminal("invoice"), "<html dir=rtl lang=ar><meta charset=utf-8><p style='font-family:Noto Sans Arabic'>الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026</p></html>"
+    env.execute(f"mkdir -p /tmp/check-invoice && cd /tmp/check-invoice && cat > invoice.html && chromium --headless --disable-gpu "
+                "--no-pdf-header-footer --print-to-pdf=invoice.pdf invoice.html", stdin_data=page)
+    call = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools; "
+            "print(model_tools.handle_function_call('read_file', {'path': '/tmp/check-invoice/invoice.pdf'}, task_id='check'))")
+    ran = subprocess.run([sys.executable, "-c", call], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    env.execute("rm -r /tmp/check-invoice", cwd="/")
+    told("an Arabic PDF reads as it is written", "الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
+
+
+def a_background_command_stopped() -> None:
+    """A command left in the background ends when it is stopped, and one that is not ends by itself with its own status."""
+    from tools.process_registry import process_registry
+    env = terminal("background")
+    left = process_registry.spawn_via_env(env=env, command="sleep 1234", cwd="/work", task_id="background")
+    ends = process_registry.spawn_via_env(env=env, command="sleep 2; echo made; exit 3", cwd="/work", task_id="background")
+    stopped = process_registry.kill_process(left.id)
+    ended = process_registry.wait(ends.id, timeout=30)
+    time.sleep(2)
+    running = env.execute("pgrep -xc -f 'sleep 1234'")["output"].strip()
+    told("a background command that is stopped ends", stopped["status"] == "killed" and running == "0", running)
+    told("and one that is not ends by itself", ended.get("exit_code") == 3 and "made" in ended["output"], ended)
+
+
+def a_patch_of_files_by_name() -> None:
+    """A patch of several files, the form Hermes offers an OpenAI model, finds a file by its name alone
+    (gtmworks-plugin/patch_paths.py), through Hermes's own dispatch of a tool call for the first Agent there is."""
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a patch finds a file by its name", False, "this Engine has no Agent")
+    code = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
+            "for op in ('Add File: check-patch.md\\n+made', 'Update File: check-patch.md\\n@@\\n-made\\n+changed', 'Delete File: check-patch.md'):\n"
+            "    print('SAID', model_tools.handle_function_call('patch', {'mode': 'patch', 'patch': f'*** Begin Patch\\n*** {op}\\n*** End Patch'}, task_id='patch'))")
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    said = [json.loads(line[5:]) for line in ran.stdout.splitlines() if line.startswith("SAID ")]
+    told("a patch finds a file by its name", len(said) == 3 and all(answer.get("success") for answer in said), said or ran.stderr[-300:])
 
 
 # A profile with no settings of its own: the managed ones are what every Agent has.
@@ -86,4 +167,8 @@ set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
 a_command_out_of_time()
 code_in_the_chats_folder()
+a_skills_script()
+an_arabic_invoice()
+a_background_command_stopped()
+a_patch_of_files_by_name()
 sys.exit(1 if failed else 0)
