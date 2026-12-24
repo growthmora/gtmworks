@@ -100,7 +100,7 @@ const pluginPackage=mkdtempSync(join(tmpdir(),'gtmworks-plugin-'));
 await writePackage(join(repo,'lib/engine/gtmworks-plugin'),pluginPackage);
 const stackEnv={...process.env,STACK_INTERNAL:'1',
  STACK_MOUNTS:[`${repo}/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro`,`${repo}/scripts/engine-managed.env:/etc/hermes/.env:ro`,
-  `${repo}/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro`,`${pluginPackage}:/opt/hermes/plugins/gtmworks:ro`].join('\n'),
+  `${pluginPackage}:/opt/hermes/plugins/gtmworks:ro`].join('\n'),
  // As scripts/engine-template.yml: a failing cont-init hook stops the Engine, the workers' scratch is the root's, and the
  // address the app reaches the dashboard by is declared as its public host (its DNS-rebinding guard refuses any other).
  STACK_ENV:`S6_BEHAVIOUR_IF_STAGE2_FAILS=2\nTMPDIR=/opt/data/cache/scratch\nHERMES_DASHBOARD_PUBLIC_URL=http://${laneHost}:9119`};

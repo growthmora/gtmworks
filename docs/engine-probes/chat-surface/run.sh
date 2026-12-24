@@ -14,7 +14,6 @@ chmod -R a+rX "$COPY"
 export PLUGIN_COPY="$COPY/gtmworks"
 export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
 $PLUGIN_COPY:/opt/hermes/plugins/gtmworks:ro"
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 TMPDIR=/opt/data/cache/scratch"

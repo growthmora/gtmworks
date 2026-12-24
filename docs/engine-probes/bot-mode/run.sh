@@ -17,8 +17,7 @@ if [ -z "${ENGINE_CONTAINER:-}" ]; then
   docker image inspect "$SANDBOX_IMAGE" >/dev/null 2>&1 || bash "$REPO/scripts/docker-build.sh" -q -t "$SANDBOX_IMAGE" "$REPO/sandbox" >/dev/null
   export SANDBOX_IMAGE
   export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
-$REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro"
+$REPO/scripts/engine-managed.env:/etc/hermes/.env:ro"
   # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
   export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 TMPDIR=/opt/data/cache/scratch"

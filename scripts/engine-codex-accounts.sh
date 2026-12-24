@@ -18,7 +18,7 @@
 # _remove_codex_device_code, which otherwise clears the singleton for any `*:device_code` row).
 #
 # The image stays the pinned official one; the container's own copy is patched before s6 starts any service, the same
-# way scripts/engine-ssh-sync-files.sh runs. Each replacement is exact text and a text the pinned release does not hold
+# way scripts/engine-listener-address.sh runs. Each replacement is exact text and a text the pinned release does not hold
 # fails this hook, which fails the container's start and the install, so a pin bump cannot silently drop it. Removed when
 # the pin moves to an upstream release whose dashboard sign-in adds an account.
 set -eu
