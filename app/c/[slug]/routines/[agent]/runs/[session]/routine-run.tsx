@@ -6,7 +6,7 @@ import { StepsList } from '@/app/run-steps';
 import { useConversationText } from '@/app/conversation/text';
 import type { MessageFile, RunSteps } from '@/lib/conversations';
 import type { RoutineRunSummary } from '@/lib/engine.mjs';
-import { RunHistoryList } from '@/app/routine-runs';
+import { RunHistory } from '@/app/routine-runs';
 import { AgentBubble } from '@/app/agent-reply';
 import { MadeArea } from '@/app/artifact-area';
 import { ReplyFiles } from '@/app/reply-files';
@@ -17,7 +17,7 @@ import { ReplyFiles } from '@/app/reply-files';
 export type RoutineRunData={agent:string,agentName:string,routine:string,routineName:string,routineTimezone?:string|null,
  outcome:'text'|'silent'|'empty'|'failed'|'running',prompt:string|null,steps:RunSteps|null,text:string|null,files?:MessageFile[],missed?:string[]};
 
-export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:RoutineRunSummary[]|null,now?:string}) {
+export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:{runs:RoutineRunSummary[],next:number|null}|null,now?:string}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const {slug}=useParams<{slug:string}>();
  const [run,setRun]=useState(initial);
@@ -55,8 +55,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">
    <h2 className="plan-run-who" id="run-earlier-h">{t('routineEarlierRuns')}</h2>
    {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>
-    :earlier.length?<RunHistoryList runs={earlier} agent={agent} routine={routine} timezone={run.routineTimezone??null} now={at}/>:
-    <p className="plan-run-note">{t('routineEarlierRunsNone')}</p>}
+    :<div className="rt-runs"><RunHistory first={earlier.runs} next={earlier.next} company={company} agent={agent} routine={routine} timezone={run.routineTimezone??null} now={at} shown={session}/></div>}
   </section>}
  </>;
 }

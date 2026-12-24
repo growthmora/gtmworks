@@ -1,5 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import { onThisClock } from '@/app/conversation/engine-run';
 import type { EngineLive } from '@/app/conversation/turns';
 import type { Asking } from '@/app/conversation/engine-run';
@@ -47,6 +49,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
  const [asking,setAsking]=useState<readonly Asking[]>([]);
  const settle=useCallback((settled:LiveSettled)=>setAsking(now=>now.map(each=>settledOver(each,settled))),[]);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
+ const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
  const beganRef=useRef(began); useEffect(()=>{ beganRef.current=began; });
 
  useEffect(()=>{
@@ -76,6 +79,8 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        got=true;
        if('beat' in line) continue;
        if('moved' in line) { moved=true; continue; }
+       // The main Agent made or removed an Agent (#4607): the lists that show the team are read again.
+       if('made' in line) { invalidateAgentAbouts(); routerRef.current.refresh(); continue; }
        if(!open) { open=true; beganRef.current?.(); }
        if('end' in line) {
         open=false;

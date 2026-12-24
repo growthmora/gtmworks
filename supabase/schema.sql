@@ -4791,6 +4791,22 @@ $$;
 ALTER FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint, message_uid text) OWNER TO postgres;
 
 --
+-- Name: conversations_of_sessions(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.conversations_of_sessions(c uuid, sessions text[]) RETURNS TABLE(conversation uuid, agent uuid, session text, profile text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select v.id,v.agent_id,v.hermes_session_id,a.profile from public.conversations v
+  join public.hermes_agents a on a.id=v.agent_id and a.company_id=v.company_id
+  where v.company_id=c and v.hermes_session_id=any(sessions) and a.profile is not null
+  order by v.id;
+$$;
+
+ALTER FUNCTION public.conversations_of_sessions(c uuid, sessions text[]) OWNER TO postgres;
+
+--
 -- Name: create_channel(uuid, uuid, text, uuid[], uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -23620,6 +23636,13 @@ GRANT ALL ON FUNCTION public.conversation_working_for(conversation uuid) TO auth
 
 REVOKE ALL ON FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint, message_uid text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint, message_uid text) TO service_role;
+
+--
+-- Name: FUNCTION conversations_of_sessions(c uuid, sessions text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.conversations_of_sessions(c uuid, sessions text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.conversations_of_sessions(c uuid, sessions text[]) TO service_role;
 
 --
 -- Name: FUNCTION create_channel(c uuid, request_key uuid, channel_name text, people uuid[], agents uuid[]); Type: ACL; Schema: public; Owner: postgres
