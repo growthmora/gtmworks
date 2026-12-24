@@ -7,8 +7,8 @@ so does anyone, by hand:
 Each question is asked of Hermes's own terminals, made as a chat's first command makes one. It prints one line for each and
 ends with status 1 when an answer is not the one an Agent needs. What it writes in the sandbox it removes.
 """
-import json
 import os
+import json
 import subprocess
 import sys
 import tempfile
