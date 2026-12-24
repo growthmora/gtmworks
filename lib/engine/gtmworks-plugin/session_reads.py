@@ -138,6 +138,16 @@ def page(db, session_id: str, *, offset: int, limit: int, include_compacted: boo
                                    include_compacted=include_compacted, include_ancestors=True)
 
 
+def shown(project, rows, **how) -> list:
+    """The rows as the Engine's own display read shows them (`project`, its `_project_for_display`), but for the kind of a row
+    it folded a compaction's summary into (#4624): the Engine takes the row's `display_kind` off with the summary, and a row it
+    wrote itself (another Agent's reply coming back, a sub-agent's result) would then read as a person's words. `hidden` stays
+    off: it is the summary's own mark, not the message's."""
+    return [{**each, "display_kind": row["display_kind"]}
+            if each.get("display_content") is not None and not each.get("display_kind") and row.get("display_kind") not in (None, "", "hidden")
+            else each for row, each in zip(rows, project(rows, **how), strict=True)]
+
+
 # How far under the number asked a message's own may be: a message to several Agents is drawn as one line for each, numbered
 # from its own number up (lib/team-chat.ts agentLines).
 MOST_BELOW = 49
@@ -194,7 +204,7 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=Non
 FILE_MARKS = {"user": ("@image:", "[Image attached at: ", "[screenshot"), "assistant": ("MEDIA:", "/work/")}
 # What is told of a row, and how much of the words of one that names no file: what says whose turn it is of, and how it ended.
 FILE_FIELDS = ("id", "message_uid", "role", "content", "timestamp", "finish_reason", "tool_call_id", "display_kind",
-               "display_metadata", "compacted")
+               "display_metadata", "compacted", "display_content", "absorbed_message_uids")
 FILE_WORDS = 400
 # How much one answer carries, far under the most gtmworks reads of one (lib/engine/transport.mjs bodyLimit); past it, the
 # older rows are asked for next.
@@ -216,7 +226,9 @@ def _told(row, whole: bool) -> dict:
     was asked."""
     told = {name: row[name] for name in FILE_FIELDS if row.get(name) is not None}
     if not whole:
-        told["content"] = _text(row.get("content"))[:FILE_WORDS]
+        for words in ("content", "display_content"):
+            if words in told:
+                told[words] = _text(told[words])[:FILE_WORDS]
     called = []
     for each in _calls(row):
         function = each.get("function") if isinstance(each.get("function"), dict) else {}
@@ -285,13 +297,21 @@ EXCERPT = 400
 # What may stand after a question mark that ends a message: space, a closing quote or bracket, bold or italics.
 AFTER_QUESTION = "\"'”’»)*_"
 # The newest message of the Agent's in a session, and whether the person wrote after it. What the Engine writes as the
-# person's (a changed model, a finished process, a nudge, a compaction's summary) is no answer. The `+` keeps SQLite on the
+# person's (a changed model, a finished process, a nudge, a compaction's summary, a request it wrote again after one) is no
+# answer; a summary the Engine wrote in front of the person's own message is one, by the words after its end (#4624). The two
+# openings are the Engine's (lib/compaction-carrier.mjs reads the same). The `+` keeps SQLite on the
 # index of (session_id, id), whose order this is: by the one of (session_id, active, timestamp) it would read and sort the
 # whole session.
-LAST = """SELECT m.content, m.display_kind, EXISTS(
+SUMMARY_END = "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---"
+RESTATED = "[STILL IN PROGRESS — this is the active request"
+BLANK = "' ' || CHAR(9, 10, 13)"
+LAST = f"""SELECT m.content, m.display_kind, EXISTS(
   SELECT 1 FROM messages AS later WHERE later.session_id = m.session_id AND later.id > m.id AND +later.active = 1
     AND later.role = 'user' AND COALESCE(later.display_kind, '') IN ('', 'steer', 'skill_invocation')
-    AND COALESCE(later.content, '') NOT LIKE '[CONTEXT COMPACTION%'
+    AND COALESCE(later.content, '') NOT LIKE '{RESTATED}%'
+    AND (COALESCE(later.content, '') NOT LIKE '[CONTEXT COMPACTION%' OR INSTR(later.content, '{SUMMARY_END}') > 0
+      AND TRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) != ''
+      AND LTRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) NOT LIKE '{RESTATED}%')
 ) FROM messages AS m WHERE m.session_id = ? AND +m.active = 1 AND m.role = 'assistant' AND COALESCE(m.content, '') != ''
   AND COALESCE(m.display_kind, '') != 'hidden' ORDER BY m.id DESC LIMIT 1"""
 
@@ -315,10 +335,18 @@ def _asks(text: str) -> bool:
     return end > 0 and text[end - 1] in "?؟"
 
 
-def last_words(db, sessions, *, sql=None) -> dict:
+def _own(project, content) -> str:
+    """The Agent's own words in a message of its, without a summary folded into it."""
+    said = shown(project, [{"role": "assistant", "content": content}], inline_images=False)[0]
+    text = _text(content if said.get("display_content") is None else said["display_content"])
+    return "" if text.startswith(RESTATED) else text
+
+
+def last_words(db, sessions, project, *, sql=None) -> dict:
     """Of each session named, whether its Agent's newest message ends with a question its person has not answered (`asks`),
     and the opening of that message (`words`), read where the session's next Turn would be written. A session the store does
-    not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own."""
+    not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own. `project` is the Engine's
+    display read, for a message it folded a compaction's summary into (#4624)."""
     if not isinstance(sessions, list) or len(sessions) > MOST_ASKED:
         raise ValueError(f"at most {MOST_ASKED} sessions are named")
     if not all(isinstance(one, str) and SESSION.match(one) for one in sessions):
@@ -330,7 +358,7 @@ def last_words(db, sessions, *, sql=None) -> dict:
             if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
                 continue
             row = conn.execute(LAST, (tip(conn, session_id, chain_step, child_step, chain_cap),)).fetchone()
-            text = "" if row is None or row[1] == "failed_turn" else _text(db._decode_content(row[0]))
+            text = "" if row is None or row[1] == "failed_turn" else _own(project, db._decode_content(row[0]))
             told[session_id] = {"asks": _asks(text) and not row[2], "words": text.strip()[:EXCERPT]}
     return told
 

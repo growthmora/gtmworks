@@ -95,6 +95,10 @@ const turns={
  'a rate limit after some work':{rows:()=>[says('Again'),...works(`Kept ${tag('limited.md')}`),at('assistant','Your request was not processed.',{display_kind:'failed_turn',display_metadata:{error:'x',error_surface:{code:'rate_limit',resets_at:1800000000}}})],names:['limited.md']},
  'a person\'s images':{rows:()=>[says(`Look at these\n@image:${image('aaaaaaaa')}\n@image:${image('bbbbbbbb')}`),replies('Lovely.')],names:['image','image']},
  'a compaction':{rows:()=>[says('',{compacted:1}),at('assistant','',{compacted:1}),says(`[CONTEXT COMPACTION] ${tag('in-the-summary.md')} ${'x'.repeat(5000)}`),replies(tag('after-compaction.md'))],names:['after-compaction.md']},
+ // The Engine folded its summary into a message it carried (#4624): the message's own files are listed, the summary's are not.
+ 'a message carried with a compaction\'s summary':{rows:()=>[
+  says(`[CONTEXT COMPACTION — REFERENCE ONLY] ${tag('summed-up.md')}\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\n\nAnd this\n@image:${image('cccccccc')}`,{display_content:`And this\n@image:${image('cccccccc')}`}),
+  replies(`[PRIOR CONTEXT — for reference only; not a new message]\n${tag('carried.md')}\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT COMPACTION — REFERENCE ONLY] ${tag('summed-up.md')}`,{display_content:tag('carried.md')})],names:['carried.md','image']},
  'another Agent\'s folder':{rows:()=>[says('Whose is it?'),replies('It is in /work/ag-other/its.pdf, not mine.')],names:[]},
 };
 // The Conversation's Files list, drawn from the rows `read` answers; the Agent's folders hold every file but three.csv.

@@ -546,7 +546,7 @@ async def session_messages(profile: str = Query(min_length=1, max_length=64), se
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
     landed, messages = read
-    shown = await asyncio.to_thread(engine_sessions._project_for_display, messages,
+    shown = await asyncio.to_thread(session_reads.shown, engine_sessions._project_for_display, messages,
                                     home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
     return {"session_id": landed, "profile": engine_sessions._serving_profile(profile), "messages": shown,
             "pagination": {"limit": limit, "offset": offset, "order": "latest", "returned": len(shown)}}
@@ -566,7 +566,7 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
     landed, found = read
-    shown = await asyncio.to_thread(engine_sessions._project_for_display, [each for _, each in found],
+    shown = await asyncio.to_thread(session_reads.shown, engine_sessions._project_for_display, [each for _, each in found],
                                     home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
     return {"session_id": landed, "profile": engine_sessions._serving_profile(profile),
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
@@ -582,7 +582,7 @@ async def session_files(profile: str = Query(min_length=1, max_length=64), sessi
     from hermes_cli.web_routers import sessions as engine_sessions
     home = engine_sessions._history_profile_home(profile)
     read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.files(
-        db, session, skip=skip, show=lambda rows: engine_sessions._project_for_display(rows, home=home, inline_images=False)), read_only=True)
+        db, session, skip=skip, show=lambda rows: session_reads.shown(engine_sessions._project_for_display, rows, home=home, inline_images=False)), read_only=True)
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
     landed, messages, more = read
@@ -623,7 +623,7 @@ async def session_words(asked: LastWords):
     from hermes_cli.web_routers import sessions as engine_sessions
     try:
         return {"sessions": await asyncio.to_thread(engine_sessions._with_db, asked.profile,
-                                                    lambda db: session_reads.last_words(db, asked.sessions), read_only=True)}
+                                                    lambda db: session_reads.last_words(db, asked.sessions, engine_sessions._project_for_display), read_only=True)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
 

@@ -104,6 +104,33 @@ test('a page in the middle of a turn longer than two pages reads back to the tur
 // #3301: the session gains a row between the page's read and the reads before and after it (a resumed socket writes its
 // session_meta), so those pages, asked for by how many rows are newer, now hold rows the page already has: each row is
 // kept once, by the Engine's own id, and a turn longer than two pages keeps each step once.
+// #4624: a request restated after a compaction is drawn once, by its original, so the original is read though another message
+// of the person's (a steer) starts the Turn in between.
+const carrierOf=(/** @type {string} */ live)=>`[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted into the summary below.\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\n\n${live}`;
+const restatement='[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]';
+test('a page that holds a restated request reads back to the original, past a message sent in between',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const work=(/** @type {number} */ from,/** @type {number} */ count)=>Array.from({length:count},(_,index)=>result(from+index,`call_${from+index}`,'terminal','ok'));
+  const carrier=user(200,carrierOf(`${restatement}\nThe big job`),{_compressed_summary:true});
+  fake.settings.sessions.set('session-restated',{profile,messages:[user(1,'The big job'),...work(2,30),user(100,'And be quick',{display_kind:'steer'}),...work(101,48),carrier]});
+  const read=await readSessionMessages(connection(fake),'session-restated',{offset:0,limit:50});
+  assert.equal(read.state==='found'&&read.messages[0].content,'And be quick');
+  assert.ok(read.state==='found'&&read.prefix.some(message=>message.content==='The big job'));
+  assert.deepEqual(read.state==='found'&&[read.messages.at(-1).content,read.messages.at(-1).display_kind],['','hidden']);
+ } finally { await fake.close(); }
+});
+test('a message is matched by its live words, never by the summary folded into its row',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-carried',{profile,messages:[replied(1,'Hello.'),user(2,carrierOf('And the budget?'),{id:2,_compressed_summary:true})]});
+  for(const named of [undefined,{row:2}]) {
+   const read=await findSessionMessage(connection(fake),'session-carried',message=>message?.content==='And the budget?',named);
+   assert.equal(read.state==='found'&&read.message.content,'And the budget?');
+  }
+ } finally { await fake.close(); }
+});
+
 test('a session that grows while its page is read keeps each row once in the pages read before and after it',async()=>{
  const fake=await fakeHermes();
  try {
