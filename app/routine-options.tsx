@@ -7,6 +7,7 @@
 // it open the form from the row, which sends the parts that changed as one change (`options`), checked and logged by the
 // database, and "Only when something is new" as another (`look`, #4204, routine-look.tsx). What may be chosen is read from
 // the Engine when the form opens (/api/agent-routines/choices).
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState, useTransition } from 'react';
 import type { Routine, RoutineOptions } from '@/lib/engine.mjs';
 import type { RoutineChoices } from '@/lib/agent-routines.mjs';
@@ -54,6 +55,7 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
  const held=routine.options;
  const [pending,startTransition]=useTransition();
  const [choices,setChoices]=useState<Choices>({state:'loading'});
+ const [reads]=useState(readOrder);
  const [times,setTimes]=useState(held.repeat.times===null?'':String(held.repeat.times));
  const [limited,setLimited]=useState(held.repeat.times!==null);
  const [grace,setGrace]=useState(held.graceMinutes===null?'':String(held.graceMinutes));
@@ -70,14 +72,12 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
  // Whether it runs only when something is new (#4204), a change of its own beside the job's fields.
  const [look,setLook]=useState(()=>draftOf(routine.look??null));
  useEffect(()=>{
-  let live=true;
-  void fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
+  const leave=reads.ask<Choices>(()=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&body&&Array.isArray(body.models)?{state:'found' as const,...body}:{state:'unread' as const}; })
-   .catch(()=>({state:'unread' as const}))
-   .then(read=>{ if(live) setChoices(read); });
+   .catch(()=>({state:'unread' as const})),setChoices);
   document.getElementById(`${idPrefix}-runs`)?.focus();
-  return ()=>{ live=false; };
- },[company,agent,idPrefix]);
+  return leave;
+ },[company,agent,idPrefix,reads]);
  const found=choices.state==='found'?choices:null;
  const once=routine.schedule.kind==='once';
  const cron=routine.schedule.kind==='cron';

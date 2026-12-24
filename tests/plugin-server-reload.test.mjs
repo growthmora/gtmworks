@@ -53,9 +53,8 @@ def live_sessions(home):
 if management:
     module('tui_gateway.server', _refresh_live_sessions=live_sessions)
 
-spec = importlib.util.spec_from_file_location('servers', plugin / 'servers.py')
-servers = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(servers)
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [str(plugin)]; sys.modules['gtmworks_plugin'] = package
+servers = importlib.import_module('gtmworks_plugin.servers')
 servers._live = lambda names: set(live)
 
 home = '/' + 'ag-' + 'a' * 32

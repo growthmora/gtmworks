@@ -411,9 +411,9 @@ test(`a Member reads their notifications in the app's one bell, grouped by card,
   await expect(unreadCount(reader.page,3)).toBeVisible();
   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where card_id='${launch}' and read_at is null`))).toEqual([{n:0}]);
 
-  // A notification opens its card at its own address, and is read.
+  // A notification opens its card at its own address, at the comment it is about, and is read.
   await panel.locator('.bell-note[data-kind="mentioned"] .bell-note__t').click();
-  await expect(reader.page).toHaveURL(new RegExp(`${frame}/c/${brief}$`));
+  await expect(reader.page).toHaveURL(new RegExp(`${frame}/c/${brief}#comment-[0-9a-f-]{36}$`));
   await expect(inside(reader.page).getByRole('dialog',{name:'Brief'})).toBeVisible();
   await expect(unreadCount(reader.page,2)).toBeVisible();
   // The card closed, mark all as read: nothing unread is left, and the bell says only its name.

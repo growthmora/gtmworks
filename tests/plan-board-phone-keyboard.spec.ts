@@ -30,6 +30,10 @@ test('a word written with a phone\'s keyboard is whole in every search box of a 
   const popover=inner.locator('.popover input[type="search"]');
   await inner.getByRole('button',{name:t.members,exact:true}).first().tap(); await whole(popover); await popover.press('Escape');
   await inner.getByRole('button',{name:t.addLabels,exact:true}).first().tap(); await whole(popover); await popover.press('Escape');
+  // A finger is told of nothing it lacks: no key Z beside Undo, no file to drag.
+  await inner.getByRole('button',{name:t.attachmentAction,exact:true}).first().tap();
+  await expect(inner.locator('.popover')).toBeVisible();
+  await expect(inner.getByText(t.dropHint)).toBeHidden(); await page.keyboard.press('Escape');
   // A comment half written stays as it is while another comes in (the person's own, from elsewhere), which is shown once the word ends.
   await inner.getByRole('button',{name:t.writeComment,exact:true}).tap();
   const comment=inner.locator('.comment-input');

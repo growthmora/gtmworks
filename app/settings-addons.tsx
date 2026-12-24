@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { addonCatalogue, addonNext, addonStanding } from '@/lib/addons.mjs';
@@ -38,6 +39,9 @@ export function AddonsSection({company,companyName,initial,available,installOwne
  // When the rows were last read: how recently the updater ended a request is judged against it.
  const [readAt,setReadAt]=useState(()=>Date.now());
  const take=(next:AddonRow[])=>{ setRows(next); setReadAt(Date.now()); };
+ // The rows are read again on a timer while a change is under way, and each change answers with them: one read before a change
+ // was answered never puts the row back as it was (lib/read-order.ts).
+ const [reads]=useState(readOrder); const [checking]=useState(readOrder);
  // The sidebar's entries follow each read at once, wherever the page is (app/sidebar-addons.tsx, #3141).
  useEffect(()=>{ if(rows) addonsShown(company,rows); },[company,rows]);
  const busy=(list:AddonRow[])=>list.some(row=>addonStanding(row).working||row.erasing);
@@ -47,29 +51,25 @@ export function AddonsSection({company,companyName,initial,available,installOwne
  const checks=available&&!bySource&&!!rows?.some(row=>row.on);
  useEffect(()=>{
   if(!checks) return;
-  let live=true;
-  fetch(`/api/addon-update?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(response=>response.ok?response.json():null)
-   .then((body:{addon?:CarriedAddon|null}|null)=>{ if(live) setCarried(body?.addon??null); }).catch(()=>{});
-  return ()=>{ live=false; };
- },[checks,company]);
+  return checking.ask(()=>fetch(`/api/addon-update?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async response=>response.ok?await response.json() as {addon?:CarriedAddon|null}:null),
+   body=>setCarried(body.addon??null),{failed:()=>setCarried(null)});
+ },[checks,company,checking]);
  // While the updater has a request or the Add-on has data to delete, the page reads it again; once it ends, the
  // page under Settings is drawn again too, and the sidebar's entries follow the rows read (#3035, #3141).
  useEffect(()=>{
   if(!working) return;
-  let live=true;
-  const timer=setInterval(()=>void fetch(`/api/addons?company=${company}`,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{rows:AddonRow[]}>:null).then(answer=>{
-   if(!live||!answer) return;
+  const timer=setInterval(()=>void reads.ask(()=>fetch(`/api/addons?company=${company}`,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{rows:AddonRow[]}>:null),answer=>{
    take(answer.rows);
    if(!busy(answer.rows)) redraw.inPlace();
-  }).catch(()=>{}),poll);
-  return ()=>{ live=false; clearInterval(timer); };
- },[working,company,redraw]);
+  }),poll);
+  return ()=>{ reads.fence(); clearInterval(timer); };
+ },[working,company,redraw,reads]);
  if(!rows) return <div className="panel-card"><p className="panel-empty" id="addons-unread" role="alert">{t('addonsUnread')} <SettingsReadAgain/></p></div>;
  return <section className="dp-sec" aria-label={t('settingsAddons')}>
   {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
   <ul className="panel-card addons" id="addons-list">
    {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available} installOwner={installOwner} bySource={bySource} carried={carried}
-    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); redraw.inPlace(); }} onDone={()=>redraw.inPlace()}/>)}
+    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ reads.fence(); take(next); redraw.inPlace(); }} onDone={()=>redraw.inPlace()}/>)}
   </ul>
  </section>;
 }
