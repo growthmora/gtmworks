@@ -63,3 +63,20 @@ test('a message of another Member moves no one who reads back, follows one at th
  await userEvent.type(chat.screen.getByRole('textbox'), 'On it{Enter}');
  await expect.poll(chat.fromEnd, { message: 'a message sent takes its sender to the end' }).toBeLessThan(2);
 }, 40000);
+
+// A phone's keyboard opens, or a note comes in over the box, and the chat has less room: its newest message slid out of
+// sight and stayed there, and a chat whose note came in as it opened never stood at its end.
+test('a reader at the end stays there as the chat grows shorter and taller, and one who reads back is left where they are', async () => {
+ const chat = await open();
+ const tall = async (height: number) => { chat.view.style.height = `${height}px`; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); };
+ // Shorter before the event of the page's own scroll to the end has come.
+ chat.view.scrollTop = chat.view.scrollHeight; await tall(330);
+ await expect.poll(chat.fromEnd, { message: 'the note comes in' }).toBeLessThan(2);
+ await tall(120);
+ await expect.poll(chat.fromEnd, { message: 'the keyboard opens' }).toBeLessThan(2);
+ await tall(400);
+ await expect.poll(chat.fromEnd, { message: 'the keyboard closes' }).toBeLessThan(2);
+ await chat.scroll(300);
+ await tall(120);
+ expect(chat.view.scrollTop, 'a reader who left the end').toBe(300);
+});
