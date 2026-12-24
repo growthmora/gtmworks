@@ -8,9 +8,15 @@ import { seedDemo } from '../../scripts/demo-seed.mjs';
 import { agents, boards, chats, people, sizes } from './plan.mjs';
 import { answer, dice, hex, now, span, topics, uuid, words } from './words.mjs';
 
+const sql = new pg.Client({ connectionString: process.env.GTMWORKS_DATABASE_URL ?? 'postgresql://supabase_admin:postgres@127.0.0.1:24322/postgres' }); await sql.connect();
+// A restarted fake Engine forgot the profiles the database still names: it is told them, but for the forty it is
+// given whole below, before anything is asked of it.
+const fake = body => fetch('http://127.0.0.110:8999/fill', { method: 'POST', body: JSON.stringify(body) }).then(async answer => answer.ok ? answer.json() : Promise.reject(new Error(await answer.text())));
+await fake({ profiles: (await sql.query('select profile from public.company_profiles union select profile from public.hermes_agents where profile is not null and profile<>all($1)', [agents.map(agent => agent.profile)])).rows.map(row => row.profile) });
+// The shared space is made again with its Skills, which the Agents' locks need.
+await sql.query("delete from public.company_shared_spaces where company_id=(select id from public.companies where slug='copperleaf-coffee')");
 const demo = await seedDemo(); const company = demo.company.id;
 const { companyEngine } = await import('../../lib/engine/handle.mjs');
-const sql = new pg.Client({ connectionString: process.env.GTMWORKS_DATABASE_URL ?? 'postgresql://supabase_admin:postgres@127.0.0.1:24322/postgres' }); await sql.connect();
 const at = seconds => new Date(seconds * 1000).toISOString();
 /** Many rows in one insert: `rows` as JSON, `columns` as `name type`. */
 const insert = async (table, columns, rows, end = 'on conflict do nothing') => { for (let from = 0; from < rows.length; from += 5000) await sql.query(`insert into ${table}(${columns.map(one => one.split(' ')[0]).join(',')}) select ${columns.map(one => one.split(' ')[0]).join(',')} from jsonb_to_recordset($1::jsonb) as x(${columns.join(',')}) ${end}`, [JSON.stringify(rows.slice(from, from + 5000))]); };
@@ -35,6 +41,14 @@ await insert('public.hermes_agents', ['id uuid', 'company_id uuid', 'name text',
 await sql.query(`insert into public.agent_looks(agent_id,company_id,auto_shape,auto_colour,auto_temperament) select a.id,a.company_id,l.auto_shape,l.auto_colour,l.auto_temperament
  from public.hermes_agents a, (select * from public.agent_looks limit 1) l where a.company_id=$1 on conflict do nothing`, [company]);
 await sql.query(`insert into public.member_agent_access(company_id,person_id,agent_id) select $1,m.person_id,a.id from public.members m join public.hermes_agents a on a.company_id=m.company_id and not a.is_default where m.company_id=$1 and m.removed_at is null and m.role<>'owner' on conflict do nothing`, [company]);
+
+// The first-run question was answered long ago.
+await sql.query("update public.companies set work_mode='team' where id=$1 and work_mode is null", [company]);
+
+// A year of changes to who may use which Agent, for the log on Settings › Members.
+await sql.query(`insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,action,agent_id,created_at)
+ select a.company_id,o.id,o.name,a.person_id,p.name,'SHOW_AGENT',a.agent_id,now()-(row_number() over (order by a.person_id,a.agent_id))*interval '4 hours' from public.member_agent_access a join public.people p on p.id=a.person_id join public.people o on o.id=$2
+ where a.company_id=$1 and not exists(select 1 from public.member_audit m where m.company_id=$1 and m.action='SHOW_AGENT' offset 100)`, [company, people[0].id]);
 
 // Chats: gtmworks's row of each, the words being the Engine's.
 await insert('public.conversations', ['id uuid', 'company_id uuid', 'person_id uuid', 'agent_id uuid', 'agent_name text', 'hermes_session_id text', 'created_at timestamptz', 'last_message_at timestamptz', 'session_archived boolean', 'pinned_at timestamptz', 'read_at timestamptz'], chats.map(chat => { const last = chat.started + (chat.count - 1) * (chat.n === 0 ? 3000 : 90);
@@ -75,7 +89,7 @@ const mine = cards.filter(card => card.board_id === boards[0].id); const talk = 
 await insert('plan_board.comments', ['id uuid', 'company_id uuid', 'board_id uuid', 'card_id uuid', 'person_id uuid', 'body text', 'made_at timestamptz'], Array.from({ length: 1500 }, (_, n) => { const card = n < 300 ? mine[1] : talk.of(cards); return { id: uuid(`comment:${n}`), company_id: company, board_id: card.board_id, card_id: card.id, person_id: people[talk.int(45)].id, body: words(talk).trim(), made_at: at(Math.round(now - 300 * 86400 * (1 - n / 1500))) }; }));
 await insert('plan_board.notifications', ['company_id uuid', 'person_id uuid', 'board_id uuid', 'card_id uuid', 'actor_id uuid', 'kind text', 'about jsonb', 'made_at timestamptz'], Array.from({ length: sizes.notes }, (_, n) => { const card = talk.of(mine); return { company_id: company, person_id: me, board_id: card.board_id, card_id: card.id, actor_id: people[1 + talk.int(40)].id, kind: talk.of(['addedToCard', 'cardCompleted', 'dueChanged', 'cardMoved']), about: {}, made_at: at(Math.round(now - span * (1 - n / sizes.notes))) }; }));
 await sql.query("select set_config('session_replication_role','origin',false)"); await sql.query('analyze');
-const filled = await fetch('http://127.0.0.110:8999/fill', { method: 'POST', body: JSON.stringify({ lead: demo.leadProfile }) }).then(async answer => answer.ok ? answer.json() : Promise.reject(new Error(await answer.text())));
+const filled = await fake({ lead: demo.leadProfile });
 const count = async (table, where = 'company_id=$1') => Number((await sql.query(`select count(*) from ${table} where ${where}`, [company])).rows[0].count);
 console.log(JSON.stringify({ company, slug: demo.company.slug, signIn: people[0].email, members: await count('public.members', 'company_id=$1 and removed_at is null'), left: await count('public.members', 'company_id=$1 and removed_at is not null'), agents: await count('public.hermes_agents'), access: await count('public.member_agent_access'), chats: await count('public.conversations'), log: await count('public.company_log'),
  boards: await count('plan_board.boards'), cards: await count('plan_board.cards'), activity: await count('plan_board.activity'), notes: await count('plan_board.notifications'), engine: filled }, null, 1));

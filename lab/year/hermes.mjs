@@ -3,9 +3,10 @@
 import { createServer } from 'node:http';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fill } from './fill.mjs';
-const root = new URL('../../', import.meta.url);
+// GTM_ROOT: another checkout whose fake Engine and plugin to run (a branch being tried).
+const root = process.env.GTM_ROOT ? new URL(`file://${process.env.GTM_ROOT}/`) : new URL('../../', import.meta.url);
 const copy = new URL('scripts/.year-hermes.mjs', root);
 writeFileSync(copy, readFileSync(new URL('scripts/cloud-hermes.mjs', root), 'utf8').replace('const fake=await', 'export const fake=await'));
 const { fake } = await import(copy.href); rmSync(copy);
 createServer(async (request, response) => { let body = ''; for await (const part of request) body += part;
- try { const made = fill(fake.settings, JSON.parse(body)); response.end(JSON.stringify(made)); } catch (error) { response.statusCode = 500; response.end(String(error?.stack)); } }).listen(8999, '127.0.0.110');
+ try { const asked = JSON.parse(body); if (asked.profiles) { for (const name of asked.profiles) if (!fake.settings.profiles.has(name)) fake.settings.profiles.set(name, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} }); return response.end('{}'); } const made = fill(fake.settings, asked); response.end(JSON.stringify(made)); } catch (error) { response.statusCode = 500; response.end(String(error?.stack)); } }).listen(8999, '127.0.0.110');
