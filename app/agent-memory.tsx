@@ -5,6 +5,7 @@ import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { afterDrawn, toast, toastTime } from '@/app/toast';
 import { InfoTip } from '@/app/settings-info';
+import { searchFold } from '@/lib/arabic-search.mjs';
 import type { MemoryNote } from '@/lib/engine.mjs';
 import { useSettingsRedraw } from './settings-redraw';
 
@@ -113,7 +114,7 @@ export function AgentMemory({company,agent,notes:read,canReset,canEdit,canForget
     // where the person can widen the query, takes the focus instead.
     const at=notes.findIndex(each=>each.id===note.id);
     setEditing(null); setSaving(false);
-    focusAfter.current=found&&!text.toLowerCase().includes(found.toLowerCase())?{search:true}:at<0?null:{editAt:{at,text}};
+    focusAfter.current=found&&!searchFold(text).includes(searchFold(found))?{search:true}:at<0?null:{editAt:{at,text}};
     toast(t('memoryUpdated')); again(); return;
    }
    const body=await response.json().catch(()=>null) as {error?:string}|null;
@@ -162,7 +163,7 @@ export function AgentMemory({company,agent,notes:read,canReset,canEdit,canForget
  const visible=notes.filter(note=>!hidden.includes(keyOf(note.id)));
  // The search is the person's text, compared without case to each note's own; a query of spaces filters nothing.
  const found=query.trim();
- const matched=found?visible.filter(note=>note.text.toLowerCase().includes(found.toLowerCase())):visible;
+ const matched=found?visible.filter(note=>searchFold(note.text).includes(searchFold(found))):visible;
  const clearSearch=()=>{ setQuery(''); search.current?.focus(); };
  const errorLine=editError==='empty'?t('memoryNoteEmpty'):editError==='tooLong'?t('memoryTooLong'):editError==='stale'?t('memoryStale'):editError==='failed'?t('memoryEditFailed'):null;
  const intro=t('memoryIntro');

@@ -1,5 +1,6 @@
 import { api, notice, t } from './shared.js';
 import './workspace.js';
+import { holds } from '../folded.mjs';
 
 // The boards home's own page script (#2360): Trello's Create new board popover, opened beside its tile, and the star on a
 // board's tile, the person's own (store/board-menu.mjs). The page itself is drawn by the server (pages.mjs homePage).
@@ -94,8 +95,8 @@ function arrange() {
     const when = (b.active ?? '').localeCompare(a.active ?? '');
     return order === 'inactive' ? -when : when;
   });
-  const wanted = (search?.value ?? '').trim().toLocaleLowerCase();
-  for (const cell of cells) cell.hidden = Boolean(wanted) && !(cell.dataset.name ?? '').toLocaleLowerCase().includes(wanted);
+  const wanted = (search?.value ?? '').trim();
+  for (const cell of cells) cell.hidden = !holds(cell.dataset.name, wanted);
   boardList.prepend(...cells);
   if (none) none.hidden = !wanted || cells.some(cell => !cell.hidden);
 }
