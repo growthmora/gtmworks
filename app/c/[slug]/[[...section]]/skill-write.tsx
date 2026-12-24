@@ -31,8 +31,7 @@ export default function SkillWrite({company,slug,agents,file,words}:{company:str
    <input type="hidden" name="company" value={company}/><input type="hidden" name="slug" value={slug}/>
    <label>{s('skillAgent')}{' '}<select className="field" name="agent" required value={agent} onChange={event=>setAgent(event.target.value)}>{agents.map(one=><option key={one.id} value={one.id}>{one.name}</option>)}</select></label>
    {file?<label>{s('skillFile')}{' '}<input key={round} name="file" type="file" accept=".md,text/markdown" required/></label>
-    :<label>{s('skillText')}{' '}<textarea className="field" name="content" dir="ltr" rows={8} required readOnly={!hydrated||pending} aria-describedby={`skill-header-${slug}`} value={text} onChange={event=>setText(event.target.value)}/></label>}
-   {!file&&<p className="skill-header-hint" id={`skill-header-${slug}`}>{s('skillHeaderHint')}</p>}
+    :<label>{s('skillText')}{' '}<textarea className="field" name="content" dir="ltr" rows={8} required readOnly={!hydrated||pending} value={text} onChange={event=>setText(event.target.value)}/></label>}
    <button className="button" disabled={!hydrated||pending}>{s(file?'installSkill':'saveSkill')}</button>
   </form>
   {notice}

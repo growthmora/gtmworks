@@ -1,7 +1,7 @@
 {
   "hermesNotAllowed": "Only an Administrator of this company can manage the agent engine.",
-  "hermesHttpsRequired": "Use https for a public agent engine address to protect your profile API key.",
-  "hermesMainAgent": "The main agent is the company’s own agent. It can’t be removed.",
+  "hermesHttpsRequired": "Use https for a public agent engine address, to protect your key.",
+  "hermesMainAgent": "The main agent can’t be removed.",
   "hermesAgentNotFound": "Agent or connection not found.",
   "hermesAgentFailed": "Could not save the agent. Check the connection, name, speciality and permissions."
 }

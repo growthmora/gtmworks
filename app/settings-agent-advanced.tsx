@@ -112,7 +112,7 @@ export function AdvancedSettingsPart({company,agent,asked}:{company:string,agent
  return <div className="dp-sections adv">
   <p className="ro-note" id="adv-left-out"><SettingsIcon name="shield"/><span>{t('advancedLeftOut')}</span></p>
   <div className="adv-search"><label className="sr-only" htmlFor="adv-q">{t('advancedSearch')}</label>
-   <input type="search" id="adv-q" className="set-input" autoComplete="off" placeholder={t('advancedSearchPh')} value={query} onChange={event=>setQuery(event.target.value)}/></div>
+   <input type="search" id="adv-q" className="set-input" autoComplete="off" placeholder={t('advancedSearch')} value={query} onChange={event=>setQuery(event.target.value)}/></div>
   {firstReading(read)?<PartReading/>
    :!categories?<div className="panel-card"><p className="panel-empty" id="adv-unread">{t('advancedUnread')}</p></div>
    :!matching.length?<div className="panel-card"><p className="panel-empty" id="adv-none">{t('advancedNone')}</p></div>

@@ -88,8 +88,7 @@ body:has(#company-views) > .shortcuts { inset-block-start: calc(var(--pb-topbar-
 .cal-labels { display: flex; gap: 2px; margin-bottom: 2px; }
 .cal-label { width: 24px; height: 4px; border-radius: 2px; background: var(--label); }
 .calendar-empty { padding: 40px 8px; color: var(--pb-page-text-subtle); }
-.calendar-empty-title { margin: 0 0 4px; color: var(--pb-page-text); }
-.calendar-empty .note { margin: 0; }
+.calendar-empty-title { margin: 0; color: var(--pb-page-text); }
 
 @media (max-width: 900px) {
   .wv { padding: 24px 16px 48px; padding-inline: 16px; }

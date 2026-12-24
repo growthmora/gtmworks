@@ -74,22 +74,20 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=ready$/);
  const search=gallery(page).getByRole('searchbox',{name:'Search ready-made agents'});
  await expect(search).toBeFocused();
- await expect(gallery(page).locator('.modal__sub')).toHaveText('Pick a role and add it to the team in a minute. This list is private to the RS Learning workspace. Nobody outside the team can see it.');
  await expect(roles(page)).toHaveText(['Meta ads manager','Ad critic','SEO content writer','Numbers analyst','Website coding agent']);
  const chips=gallery(page).getByRole('group',{name:'Categories'}).getByRole('button');
  await expect(chips).toHaveText(['All5','Ads2','Content1','Numbers1','Code1']);
  const card=(role:string)=>gallery(page).locator('.tpl').filter({has:page.getByRole('heading',{name:role})});
- await expect(card('SEO content writer').locator('.tpl__cat')).toHaveText('Content · Works with the whole team');
+ await expect(card('SEO content writer').locator('.tpl__cat')).toHaveText('Content');
  // #2983: a card names only Apps on Connect apps, as Connect apps names them, and the writer leaves its drafts for the
  // person to publish, never in WordPress.
  await expect(card('SEO content writer').locator('.tpl__line')).toHaveText('Writes long-form articles on keywords people search for, and leaves each one as a draft for you to publish.');
- await expect(card('SEO content writer').locator('.tpl__hand')).toHaveText('It leaves each article as a draft, and you publish it.');
- await expect(card('SEO content writer').locator('.tpl__none')).toHaveText('No tools');
+ await expect(card('SEO content writer').locator('.tpl__app')).toHaveCount(0);
  const names=(role:string)=>card(role).locator('.tpl__app').evaluateAll(tiles=>tiles.map(tile=>tile.getAttribute('aria-label')?.split(/[.:]| is| isn/)[0]));
  await expect.poll(()=>names('Meta ads manager')).toEqual(['Meta Ads','Google Analytics']);
  await expect.poll(()=>names('Numbers analyst')).toEqual(['Meta Ads']);
- await expect(card('Website coding agent').locator('.tpl__none')).toHaveText('No tools');
- await expect(card('Ad critic').locator('.tpl__none')).toHaveText('No tools');
+ await expect(card('Website coding agent').locator('.tpl__app')).toHaveCount(0);
+ await expect(card('Ad critic').locator('.tpl__app')).toHaveCount(0);
  await expect(gallery(page).locator('.tpl').filter({hasText:'WordPress'})).toHaveCount(0);
  await expect(gallery(page).locator('.tpl .tool-tile')).toHaveCount(3);
  await expect(search).toHaveAttribute('placeholder','Search by role or tool, e.g. Meta Ads');
@@ -211,9 +209,8 @@ test('a Company worked alone hears the alone wording: no team, and the coder han
  try {
   await open(page,'omar@example.com','/c/rs-consultations/chat?new=ready');
   const alone=page.getByRole('dialog',{name:'Ready-made agents for R&S Consultations'});
-  await expect(alone.locator('.modal__sub')).toHaveText('Pick a role and Lead makes it right away, in the chat. This list is private to your workspace. Nobody outside it can see it.');
   await expect(alone.locator('.tpl__cat').first()).toHaveText('Ads');
-  await expect(alone.locator('.tpl').filter({hasText:'Website coding agent'}).locator('.tpl__hand')).toHaveText('It opens the pull request and stops; you review and merge.');
+  await expect(alone.locator('.tpl').filter({hasText:'Website coding agent'}).locator('.tpl__hand')).toHaveText('You review and merge.');
   // "Start from scratch" goes back to Lead's chat, ready to type.
   await alone.locator('.modal__foot').getByRole('button',{name:'Start from scratch'}).click();
   await expect(page).toHaveURL(/\/c\/rs-consultations\/chat\?new=agent$/);

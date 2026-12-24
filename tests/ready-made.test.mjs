@@ -34,5 +34,4 @@ test('every ready-made role\'s tool tile is an App on Connect apps, and no card 
  for (const key of Object.keys(text).filter(key => /^(line|hand|handAlone)\./.test(key))) assert.doesNotMatch(text[key], /WordPress|GitHub|Search Console|Google (Ads|Sheets)/, key);
  assert.doesNotMatch(text.searchHint, /WordPress/, 'the search hint names a tool a card shows');
  assert.equal(text['line.writer'], 'Writes long-form articles on keywords people search for, and leaves each one as a draft for you to publish.');
- assert.equal(text['hand.writer'], 'It leaves each article as a draft, and you publish it.');
 });

@@ -37,6 +37,10 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
  const placeName=(id:string)=>id==='company'?s('hubForCompany'):places?.find(one=>one.id===id)?.name??'';
  const agents=(places??[]).filter(one=>one.id!=='company');
 
+ // The hub says of no Skill whether it has an update: said once over them all, not on each.
+ const installed=(places??[]).flatMap(one=>one.skills??[]);
+ const uncheckable=installed.length>1&&installed.every(held=>!held.update&&held.status!=='unchecked'&&held.status!=='up_to_date');
+
  useEffect(()=>{
   let live=true;
   // Each place's own record first, drawn at once; then the hub's sources are asked which Skill has an update.
@@ -91,9 +95,10 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   {searchFailed&&<p role="status" id="skill-hub-unread">{s('hubNotRead')}</p>}
   {results&&results.length===0&&<p className="empty" role="status" id="skill-hub-none">{s('hubNoResults')}</p>}
   {results&&results.length>0&&<ul className="detail-rows" id="skill-hub-results">{results.map(one=><li key={one.identifier} className="detail-row">
-   <div className="agent-row-main"><p><strong dir="ltr">{one.name}</strong>{' · '}{s(`hubTrust${one.trust}`)}</p>
+   <div className="agent-row-main"><p><strong dir="ltr">{one.name}</strong>{s(`hubTrust${one.trust}`)}</p>
     {one.description&&<p dir="auto" lang="en">{one.description}</p>}
-    <p dir="ltr"><code>{one.identifier}</code></p></div>
+    {/* Its address in the hub is on the Skill once read; here only to tell two of one name apart (#4459). */}
+    {results.some(other=>other!==one&&other.name===one.name)&&<p dir="ltr"><code>{one.identifier}</code></p>}</div>
    <button type="button" className="button" aria-label={s('hubReadLabel',one.name)} disabled={!!opening} onClick={()=>show(one.identifier)}>{opening===one.identifier?s('hubReading'):s('hubRead')}</button>
   </li>)}</ul>}
   {openFailed&&<p role="status">{s('hubNotRead')}</p>}
@@ -123,6 +128,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   {error&&error!==agentsOlder&&<p role="alert" id="skill-hub-error">{error}</p>}
   <h3>{s('hubInstalledTitle')}</h3>
   {(error===agentsOlder||places?.some(one=>one.older))&&<p id="skill-hub-older"><AgentsOlder company={company} onUpdated={()=>{ setError(''); setAgain(value=>value+1); }}/></p>}
+  {uncheckable&&<p role="status">{s('hubUpdateUnknown')}</p>}
   {placesFailed&&!places&&<p role="status">{s('hubNotRead')}</p>}
   {places&&(places.every(one=>one.skills?.length===0)?<p className="empty" id="skill-hub-installed-none">{s('hubNone')}</p>
    :<div className="detail-rows" id="skill-hub-installed">{places.filter(one=>one.skills===null?!one.older:one.skills.length>0).map(one=>
@@ -130,7 +136,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
      <strong dir="auto">{placeName(one.id)}</strong>
      {one.skills===null?<p>{s('hubPlaceNotRead')}</p>:<ul>{one.skills.map(held=>{
       const key=`${one.id}:${held.name}`;
-      return <li key={held.name}><span dir="ltr">{held.name}</span>{held.status!=='unchecked'&&<>{' · '}{held.update?s('hubUpdateAvailable'):held.status==='up_to_date'?s('hubUpToDate'):s('hubUpdateUnknown')}</>}
+      return <li key={held.name}><span dir="ltr">{held.name}</span>{held.status!=='unchecked'&&(held.update||held.status!=='up_to_date'&&!uncheckable)&&<>{' · '}{s(held.update?'hubUpdateAvailable':'hubUpdateUnknown')}</>}
        {held.update&&held.edited&&<>{' '}{s('hubEdited')}</>}
        {held.update&&<>{' '}<button type="button" className="button" disabled={!!busy} aria-label={s('hubUpdateLabel',held.name,placeName(one.id))}
         onClick={()=>change(`update:${key}`,{action:'update',agent:one.id,name:held.name,force:held.edited},(name,kept)=>s(kept?'hubUpdatedOpenKept':'hubUpdated',name||held.name))}>{busy===`update:${key}`?s('hubWorking'):held.edited?s('hubUpdateAnyway'):s('hubUpdate')}</button></>}

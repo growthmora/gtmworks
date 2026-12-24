@@ -41,8 +41,6 @@
 .pu-name-btn { min-width: 0; padding: 0; border: 0; background: none; text-align: start; color: inherit; display: grid; gap: 2px; cursor: pointer; }
 .pu-name-btn:hover strong { text-decoration: underline; }
 .pu-name-btn strong { font-size: 16px; line-height: 20px; font-weight: 600; }
-.pu-name-btn span { font-size: 12px; line-height: 16px; color: var(--pb-list-fg-subtle); }
-.pu-card > p { margin: 0; color: var(--pb-list-fg-subtle); font-size: 14px; line-height: 20px; }
 .pu-card .ft { display: flex; align-items: center; gap: 8px; }
 .pu-card .ft .grow { flex: 1; }
 .pu-card .stat { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--pb-list-fg-subtle); }

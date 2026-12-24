@@ -9,8 +9,8 @@ import { agentPageTabLabels } from '@/lib/agent-page.mjs';
 import en from '@/lib/messages/engine-capabilities.en.json';
 
 // Settings › Everything the Engine can do (#3707; design-reference-layout/app/r7-hermes.js): every capability of the
-// pinned Engine under its heading, each saying where it lives in gtmworks and opening it for a reader whose Role may, a
-// held one naming the decision that holds it, and one shown only in part naming what finishes it. The list is
+// pinned Engine under its heading, each saying where it lives in gtmworks and opening it for a reader whose Role may. Only
+// a row that is not simply there carries a state: one held off, with why, and one not shown (#4459). The list is
 // gtmworks's own (lib/engine-capabilities.mjs); nothing here is read from the Engine. It loads only when its section is
 // open (settings-lazy.tsx), and its strings live in engine-capabilities.en.json, in this component's own chunk, not in the
 // catalogue every route loads; a section's or a tab's name is still the shared catalogue's.
@@ -18,7 +18,6 @@ const own:Record<string,string>=en;
 const pages: Record<string, string> = {
  chat: 'capHomeChat', conversations: 'capHomeConversations', skills: 'capHomeSkills', 'work/kanban': 'capHomeKanban', team: 'capHomeTeam', agents: 'capHomeAgents',
 };
-const stateKeys = { shown: 'capShown', partly: 'capPartly', held: 'capHeld', off: 'capOff' } as const;
 
 export default function EngineCapabilities({slug,role,installOwner,main}:{slug:string,role:string,installOwner:boolean,main:{id:string,name:string}|null}) {
  const shared=useI18n().t;
@@ -37,10 +36,8 @@ export default function EngineCapabilities({slug,role,installOwner,main}:{slug:s
   return <li key={item.id} className="panel-row cap-row" id={`cap-${item.id}`}>
    <span className="panel-row__text">
     <span className="panel-row__t">{name}</span>
-    <span className="panel-row__d"><span className={`badge cap-state is-${item.state}`}>{item.state==='held'&&<SettingsIcon name="shield"/>}{t(stateKeys[item.state])}</span>{item.home&&<> {t('capWhere',where(item.home))}</>}</span>
-    {item.state==='held'&&<span className="panel-row__d">{t('capHeldWhy',item.adr!,t(`capAdr.${item.adr}`))}</span>}
-    {item.state==='off'&&item.note&&<span className="panel-row__d">{t(item.note)}</span>}
-    {item.state==='partly'&&<span className="panel-row__d">{t('capPartlyRest',t(`capSlice.${item.slice}`))}</span>}
+    <span className="panel-row__d">{item.state==='shown'?where(item.home)
+     :<><span className="badge cap-state">{item.state==='held'&&<SettingsIcon name="shield"/>}{t(item.state==='held'?'capHeld':'capOff')}</span>{item.why&&<> {t(`capWhy.${item.why}`)}</>}</>}</span>
    </span>
    {href&&<Link className="btn btn--secondary btn--sm cap-open" href={href} aria-label={t(item.state==='held'?'capOpenHeldNamed':'capOpenNamed',name)}>{t(item.state==='held'?'capOpenHeld':'capOpen')}</Link>}
   </li>;

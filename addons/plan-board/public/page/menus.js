@@ -115,8 +115,8 @@ async function logOut() {
 const createPanel = () => ({
   kind: 'create', title: t('createBtn'), label: t('createBtn'),
   render: () => el('div', {},
-    mayAskBoard() ? el('button', { type: 'button', class: 'menu-item', id: 'menu-create-ai', onclick: () => push(aiPanel()) }, icon('sparkle'), stackOf(t('createBoardAI'), t('createBoardAISub'))) : null,
-    link('./#board-name', 'board', t('createBoard'), t('createBoardSub')), link('./templates', 'template', t('startTemplate'), t('startTemplateSub'))),
+    mayAskBoard() ? el('button', { type: 'button', class: 'menu-item', id: 'menu-create-ai', onclick: () => push(aiPanel()) }, icon('sparkle'), stackOf(t('createBoardAI'))) : null,
+    link('./#board-name', 'board', t('createBoard')), link('./templates', 'template', t('startTemplate'))),
 });
 const aiPanel = () => {
   const made = createAiPanel({

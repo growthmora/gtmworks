@@ -38,8 +38,8 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   await expect(page).toHaveURL('/c/rs-learning/agents');
   await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
   const list=page.getByRole('main').getByRole('list',{name:'Agents'});
-  // Each tile names its Agent and its state; only the main Agent is marked Main.
-  await expect(list.getByRole('link',{name:/^Scout/})).toContainText('Idle');
+  // Each tile names its Agent, and its state only when it is not Idle (#4459); only the main Agent is marked Main.
+  await expect(list.getByRole('link',{name:/^Scout/})).not.toContainText('Idle');
   await expect(list.getByRole('link',{name:/^Scout/})).not.toContainText('Main');
   await list.getByRole('link',{name:/^Scout/}).click();
   await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}`);
@@ -58,11 +58,11 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   await expect(page.getByRole('tabpanel',{name:'Settings'})).toContainText('Identity');
   await page.keyboard.press('Home');
   await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}`);
-  // Tools names what is held for every Agent, with the decision that holds it.
+  // Tools names what is held for every Agent, and why.
   await tablist.getByRole('tab',{name:'Tools'}).click();
   const tools=page.getByRole('tabpanel',{name:'Tools'});
-  await expect(tools.getByText('Browser toolset: off; the Agent’s screen stands in for it (ADR 0042).')).toBeVisible();
-  await expect(tools.getByText('Per-app tool filters: none; every App gives all its tools (ADR 0021).')).toBeVisible();
+  await expect(tools.getByText('Browser toolset: off. Agents use their screen instead.')).toBeVisible();
+  await expect(tools.getByText('Per-app tool filters: off. Every App gives all its tools.')).toBeVisible();
   // Log opens the activity log filtered to the Agent.
   await tablist.getByRole('tab',{name:'Log'}).click();
   await expect(page.getByRole('tabpanel',{name:'Log'}).getByRole('link',{name:'Open the activity log'})).toHaveAttribute('href',`/c/rs-learning/log?who=t:${scout.id}`);

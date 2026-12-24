@@ -80,8 +80,8 @@ test('Writer\'s page lists its Apps with their states, the Engine\'s tools On th
  await expect(appRows(page).getByRole('link',{name:'Notion'})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps&app=notion$/);
  // The Engine's own tools, On first and then Off.
  await expect(toolRows(page)).toHaveCount(on.length+off.length);
- expect(await toolRows(page).evaluateAll(rows=>rows.map(row=>[row.getAttribute('data-toolset'),row.getAttribute('data-on'),row.querySelector('.panel-row__meta')!.textContent]))).toEqual([
-  ...on.map(name=>[name,'true','On']),...off.map(name=>[name,'false','Off'])]);
+ expect(await toolRows(page).evaluateAll(rows=>rows.map(row=>[row.getAttribute('data-toolset'),row.getAttribute('data-on'),row.querySelector('.panel-row__meta')?.textContent??null]))).toEqual([
+  ...on.map(name=>[name,'true',null]),...off.map(name=>[name,'false','Off'])]);
  // Its Skills are on its Learning tab, where they belong.
  await page.goto(agentPage(writer,'learning'));
  await expect(page.locator('#agp').locator('#set-h-skills')).toBeVisible();
@@ -109,7 +109,7 @@ test('a toolsets read the Engine fails says so in its own group, and the Apps an
  await expect(view.locator('section[aria-labelledby="set-h-settingsTools"] .panel-empty')).toHaveText('The Engine’s tools can’t be read right now. Try again in a minute.');
  await expect(toolRows(page)).toHaveCount(0);
  await expect.poll(()=>appRows(page).locator('.panel-row__t').allTextContents()).toEqual([]);
- await expect(view.locator('.dp-tools .panel-empty')).toHaveText('Editor only works on what you send it and doesn’t need outside tools.');
+ await expect(view.locator('.dp-tools .panel-empty')).toHaveText('No connected tools.');
  await page.goto(agentPage(editor,'learning'));
  await expect(page.locator('#agp').locator('#set-h-skills')).toBeVisible();
  fake.settings.toolsetsFail.clear();

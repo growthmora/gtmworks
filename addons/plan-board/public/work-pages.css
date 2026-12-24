@@ -45,7 +45,7 @@
 /* A view's title takes the focus when it is opened, as a place to start from, not as a control: it draws no ring. */
 #automation-title:focus, .pu-body h2:focus { outline: none; }
 .au-head h1, .pu-body h2, .au-explain h2 { margin: 0; font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
-.au-main .st-lede, .au-main .note, .pu-body .lede { margin: 0 0 12px; color: var(--pb-text-2); font-size: var(--pb-fs-sm); line-height: 1.5; max-width: 80ch; }
+.au-main .note, .pu-body .lede { margin: 0 0 12px; color: var(--pb-text-2); font-size: var(--pb-fs-sm); line-height: 1.5; max-width: 80ch; }
 .au-main .btn, .pu-body .btn, .pu-page .btn { height: var(--pb-row); padding: 0 10px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1);
   font: var(--pb-fw-medium) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); }
 .au-main .btn:hover, .pu-body .btn:hover { background: var(--pb-btn2-hover); }
@@ -54,7 +54,6 @@
 /* The empty view: what the kind does, its examples and the video, in a dashed box. */
 .au-explain { grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 12px; border: 1px dashed var(--pb-line-2); border-radius: var(--pb-r-6); }
 .au-explain h2 { margin-block-end: 8px; max-width: none; font-size: var(--pb-fs-sm); line-height: 1.5; }
-.au-explain h3 { margin: 0 0 6px; font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); letter-spacing: .02em; color: var(--pb-text-3); }
 .au-explain ol { gap: 4px; max-width: none; }
 .au-explain li { font-size: var(--pb-fs-sm); line-height: 1.5; color: var(--pb-text-2); }
 
@@ -65,8 +64,6 @@
 .rule p, .rule-says { font-size: var(--pb-fs-sm); line-height: 1.45; }
 .rule .note { font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
 .rule-head strong { font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); }
-.rule-head [role="switch"] { background: var(--pb-btn2); }
-.rule-head [role="switch"][aria-checked="true"] { background: var(--pb-primary); }
 .rule .row button, .rule button.danger { height: 24px; padding: 0 8px; border-radius: var(--pb-r-6); font-size: var(--pb-fs-xs); }
 .rule button.danger { background: none; color: var(--pb-danger); }
 
@@ -84,8 +81,6 @@
 .pu-card { padding: 12px; gap: 8px; border-color: var(--pb-line-1); background: var(--pb-bg-raise); }
 .pu-card:hover { box-shadow: none; border-color: var(--pb-line-2); }
 .pu-name-btn strong { font-size: var(--pb-fs-sm); }
-.pu-name-btn span { font-size: var(--pb-fs-2xs); color: var(--pb-text-3); }
-.pu-card > p { font-size: var(--pb-fs-xs); color: var(--pb-text-2); }
 .pu-ico { width: var(--pb-row); height: var(--pb-row); border-radius: var(--pb-r-6); font-size: var(--pb-fs-xs); }
 .pu-ico.s64 { width: 36px; height: 36px; border-radius: var(--pb-r-8); font-size: var(--pb-fs-base); }
 .pu-detail-h strong { font-size: var(--pb-fs-lg); line-height: 24px; }
@@ -107,6 +102,7 @@
   .au-main .btn, .pu-body .btn, .pu-page .btn, .rule .row button, .rule button.danger { height: var(--pb-row-touch); line-height: var(--pb-row-touch); }
   .au-explain { grid-template-columns: minmax(0, 1fr); }
   .au-main button, .pu-body .pu-name-btn { min-height: var(--pb-row-touch); }
+  .pu-body .pu-name-btn { min-width: var(--pb-row-touch); }
 }
 
 /* the question asked before a Power-Up the board uses is turned off (#3704) */

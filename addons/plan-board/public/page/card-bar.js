@@ -122,12 +122,11 @@ export function drawCardAutomation(card, list, shell) {
   const rules = (all ?? []).filter(rule => actsOn(rule, card, list));
   const toPages = () => { closeCard(); openAutomation('cardBtns'); };
   return shell(t('automation'),
-    el('p', { class: 'hint', text: t('cardAutomationSaid') }),
     el('h4', { text: t('cardAutomationButtons') }),
-    buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => { const shown = buttonOf(button, () => press(button, card)); shown.removeAttribute('id'); return shown; })) : el('p', { class: 'empty', text: t('cardAutomationNoButtons') }),
+    buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => { const shown = buttonOf(button, () => press(button, card)); shown.removeAttribute('id'); return shown; })) : el('p', { class: 'empty', text: t('buttonsCardNone') }),
     mayChange() ? el('button', { type: 'button', class: 'wide', 'data-focus': 'auto-add-button', onclick: addButton }, icon('plus'), el('span', { text: t('buttonAdd') })) : null,
     el('h4', { text: t('cardAutomationRules') }),
-    all === null ? el('p', { class: 'empty', role: 'status', text: t('cardAutomationReading') })
+    all === null ? el('p', { class: 'empty', role: 'status', text: t('rulesLoading') })
       : rules.length ? el('ul', { class: 'picks card-rules' }, rules.map(rule => el('li', {}, mayChange()
         ? el('button', { type: 'button', class: 'card-rule', 'data-rule': rule.id, onclick: () => { closeCard(); editRule(structuredClone(rule)); } }, el('bdi', { class: 'card-rule-name', text: rule.name }), el('span', { class: 'card-rule-said', text: triggerSaid(rule.trigger) }))
         : el('div', { class: 'card-rule', 'data-rule': rule.id }, el('bdi', { class: 'card-rule-name', text: rule.name }), el('span', { class: 'card-rule-said', text: triggerSaid(rule.trigger) })))))

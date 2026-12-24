@@ -79,7 +79,7 @@ export function planBoardTokens() {
   ['page-text-subtlest',colour('pb-page-text-subtlest')],['page-icon-subtle',colour('pb-page-icon-subtle')],['page-link',colour('pb-page-link')],
   ['page-hover',colour('pb-page-hover')],['page-sunken',colour('pb-page-sunken')],['input-hover',colour('pb-input-hover')],
   ['border-selected',colour('pb-border-selected')],
-  ['tile-create-bg',colour('pb-hover')],['tile-star-fg',colour('pb-tile-star-fg')],['tile-star-hover',colour('pb-tile-star-hover')],['tile-tag-bg',colour('pb-tile-tag-bg')],['tile-tag-fg',colour('pb-tile-tag-fg')],
+  ['tile-create-bg',colour('pb-hover')],['tile-star-fg',colour('pb-tile-star-fg')],['tile-star-hover',colour('pb-tile-star-hover')],['tile-tag-bg',colour('pb-tile-tag-bg')],
   ['tile-fg',colour('pb-tile-fg')],['tile-fg-soft',colour('pb-tile-fg-soft')],['tile-shade-top',colour('pb-tile-shade-top')],['tile-shade-foot',colour('pb-tile-shade-foot')],['tile-text-shadow',colour('pb-tile-text-shadow')],
   ['list-bg',colour('pb-list-bg')],['list-fg',colour('pb-list-fg')],['list-fg-subtle',colour('pb-list-fg-subtle')],['text-subtlest',colour('pb-text-subtlest')],
   ['addlist-bg',colour('pb-addlist-bg')],['addlist-hover',colour('pb-addlist-hover')],['addlist-fg',colour('pb-addlist-fg')],

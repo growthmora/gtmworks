@@ -154,8 +154,6 @@ if (searchPage) {
   for (const name of ['updated', 'sort']) form.elements[name].value = asked.get(name) ?? '';
   for (const name of ['closed', 'starred']) form.elements[name].checked = asked.get(name) === '1';
   descriptions.checked = !asked.getAll('descriptions').includes('0');
-  const closedSaid = () => { const box = document.getElementById('search-closed'); box.title = box.checked ? t('searchClosed') : t('searchClosedOff'); };
-  closedSaid();
   // Descriptions turned off are sent as 0; turned on, as nothing (the default).
   const descriptionsSent = () => { descriptionsOff.disabled = descriptions.checked; };
   descriptionsSent();
@@ -166,11 +164,11 @@ if (searchPage) {
     for (const choice of form.querySelectorAll('select')) choice.disabled = !choice.value;
   });
   // A filter changed searches again.
-  for (const control of form.querySelectorAll('select, input[type="checkbox"]')) control.addEventListener('change', () => { descriptionsSent(); closedSaid(); if (input.value.trim()) form.requestSubmit(); });
+  for (const control of form.querySelectorAll('select, input[type="checkbox"]')) control.addEventListener('change', () => { descriptionsSent(); if (input.value.trim()) form.requestSubmit(); });
   document.getElementById('search-clear').addEventListener('click', () => {
     form.elements.updated.value = ''; form.elements.board.value = ''; form.elements.sort.value = '';
     form.elements.closed.checked = false; form.elements.starred.checked = false; descriptions.checked = true;
-    descriptionsSent(); closedSaid();
+    descriptionsSent();
     if (input.value.trim()) form.requestSubmit();
   });
   // The board filter offers the person's boards by name: the ones they opened lately first, then all of them, then the
