@@ -348,7 +348,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   matrix entry and one more case of the script. Every area is independent: each makes the install, its first run, the
   Companies, the archives, its local registry and its release files itself, so no area needs another to have run (#406,
   #407, #408, #409); the profile-size measurement is the `install-measure` job below, and the isolated pair handoff
-  proof (`./ci.sh install pair-handoff`, #3502) is a case of the script with no matrix entry, run by hand alone. Every
+  proof (`./ci.sh install pair-handoff`, #3502) is a case of the script with no matrix entry, run by hand alone, as is the pages'
+  switch proof (`./ci.sh install pages-switch`, #4495, ADR 0088). Every
   entry loads the one image
   the `image` job built, tagged as the source install's own compose file names (read from `docker-compose.install.yml`,
   #411), and the installer skips its build for it and says so in one line (`GTMWORKS_IMAGE_PREBUILT`, tests only); the
@@ -595,8 +596,14 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   the fix and `main` is `ahead` of it or `identical`. A job of an incident that names failing tests is held back
   the same way when the newest closed incident whose body holds each of those tests was fixed after the run's commit, a test
   matched by its name, whatever job listed it and wherever a fix moved its line: it comments there and is left out of the
-  incident (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that names no test is never held back so (its title names the
-  job, not the fault), and a comment on the closed ticket that fails opens the ticket instead (#2927). A test whose file an open findings ticket
+  incident (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that names no
+  test is held back the same way by the fault its log names: the sentence of the line an install area's `fail` ends it
+  with (`install check failed: …`), with the checks it missed (`MISSED: …`) and the message of the assertion above it, the ids a run makes anew masked. The
+  incident lists it under the job's line, and only a closed incident that held the same fault of the same job holds
+  the job back (#4902: #4898 opened for the fault #4866 held). Another fault of the job, a log that cannot be read, or
+  one that names no such line opens the incident; so does the next run, which has the fix, when a second fault was
+  behind the first. A comment on the closed ticket that fails opens the ticket instead (#2927).
+  A test whose file an open findings ticket
   names (`scripts/finding.mjs`), by its whole path or name, in a line not ticked yet or in that line's brief, opens no
   ticket either: the run's evidence is a comment there, so one fault is not built twice (#4592: #4580 was opened for the
   test #4574 already named). Tests of several files that failed the same way go there only when one line names every

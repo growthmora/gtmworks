@@ -1,7 +1,7 @@
 import { readOrder } from './read-order.js';
 import { api, el, t } from './shared.js';
 import { cardOf, initials, myself, personOf } from './card.js';
-import { agentFace } from './faces.js';
+import { agentFace, calledApart } from './faces.js';
 import { visiting } from './who.js';
 import { held, personNamed } from './state.js';
 import { icon } from '../card-icons.js';
@@ -76,7 +76,7 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     people.replaceChildren(...offered.map((one, index) => el('li', { role: 'option', id: `${listId}-${index}`, 'aria-selected': String(index === active),
       [one.share ? 'data-share' : one.group ? 'data-group' : one.kind ? `data-${one.kind}` : one.agent ? 'data-agent' : 'data-person']: one.id, class: one.share ? 'mention-share' : one.group ? 'mention-group' : null,
       onpointerdown: event => { event.preventDefault(); pick(one); } },
-    one.share ? [icon('share'), el('span', { text: one.name })] : one.group ? [icon('people'), el('bdi', { text: one.name }), el('span', { class: 'muted', text: ` ${one.said}` })] : one.kind ? linkOption(one) : [one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: one.name }),
+    one.share ? [icon('share'), el('span', { text: one.name })] : one.group ? [icon('people'), el('bdi', { text: one.name }), el('span', { class: 'muted', text: ` ${one.said}` })] : one.kind ? linkOption(one) : [one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: calledApart(one) }),
       one.agent ? el('span', { class: 'muted', text: ` ${t('agentLabel')}` }) : null])));
     if (offered.length) area.setAttribute('aria-activedescendant', `${listId}-${active}`); else area.removeAttribute('aria-activedescendant');
   };

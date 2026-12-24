@@ -102,14 +102,24 @@ function drawSwitcher() {
 /**
  * The switcher's boards: the starred ones, the recent ones, then the Company's, each a row with its background, its name and
  * its visibility (or that it is the board open), and its star. The word typed keeps the list to the boards it names.
+ * Drawn again under a person who is on one of its rows, it leaves them on that board's row and part, counted from the end,
+ * where a new star moves nothing. It never takes the focus from anywhere else: a star's save lands while its person types.
  */
 function drawBoards() {
+  const part = ['.switch-star', '.switch-board'].find(one => list.contains(document.activeElement) && document.activeElement.matches(one));
+  const board = part && document.activeElement.closest('.switch-row').dataset.row;
+  const rows = () => [...list.querySelectorAll(`.switch-row[data-row="${board}"]`)].reverse();
+  const place = part ? rows().indexOf(document.activeElement.closest('.switch-row')) : -1;
+  drawRows();
+  if (part) (rows()[place] ?? rows()[0])?.querySelector(part).focus({ preventScroll: true });
+}
+function drawRows() {
   if (!switcherBoards) { list.replaceChildren(el('p', { class: 'empty', text: switcherBoards === false ? t('loadFailed') : '…' })); return; }
   const found = switcherBoards.filter(one => holds(one.name, search.value));
   const starred = found.filter(one => one.starred);
   // Recent boards in the order they were viewed, each of them a board the list read now holds (so its star is current).
   const recent = switcherRecent.map(id => found.find(one => one.id === id)).filter(Boolean);
-  const row = one => el('div', { class: 'switch-row' },
+  const row = one => el('div', { class: 'switch-row', 'data-row': one.id },
     el('a', { href: `b/${one.id}`, class: 'switch-board', 'aria-current': one.id === boardId ? 'page' : undefined,
       'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) },
     thumbOf(one), el('span', { class: 'switch-stack' },
@@ -165,7 +175,6 @@ async function toggleSwitcherStar(board) {
   boardReads.fence();
   try { const taken = await boardReads.take(() => api('GET', 'boards')); if (taken) switcherBoards = taken.answer; } catch { /* the boards shown stay */ }
   drawBoards();
-  switcher.querySelector(`.switch-star[data-board="${board.id}"]`)?.focus();
 }
 /** The switcher under the board's name, with room for its own height there. */
 function positionSwitcher() {

@@ -8,6 +8,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 
 const { toast, signInToApp } = vi.hoisted(() => ({ toast: vi.fn(), signInToApp: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/app/toast', () => ({ toast }));
 vi.mock('@/app/app-sign-in', () => ({ signInToApp }));
 
@@ -395,6 +396,18 @@ for (const width of [280, 340, 390]) for (const [state, name] of [['waiting', 'S
  expect(first.right, 'the description runs under the button').toBeGreaterThan(button.left);
  expect(first.top, 'the description starts below the button').toBeGreaterThanOrEqual(button.bottom);
  expect(button.top, 'the button starts below the row\'s top line').toBeGreaterThan(row.getBoundingClientRect().top + parseFloat(getComputedStyle(row).borderTopWidth));
+});
+
+// #4883: on the Agent's Tools tab an App's name is a link, whose side padding is not to move the name off its description's edge.
+for (const width of [280, 340, 390]) test(`at ${width}px an App's name that opens the App starts where its description starts`, async () => {
+ const screen = await render(<>
+  <style>{'*, ::before, ::after { box-sizing: border-box; }'}</style>
+  <div className="gw"><div className="details is-open" style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" owner={false} slug="acme" canOpen tools={tools}/></div></div></div>
+ </>);
+ await expect.element(screen.getByRole('link', { name: 'Canva' })).toBeVisible();
+ const left = (node: Element) => { const range = document.createRange(); range.selectNodeContents(node); return range.getClientRects()[0].left; };
+ for (const row of screen.container.querySelectorAll('.panel-card > .panel-row'))
+  expect(left(row.querySelector('.panel-row__t a bdi')!), 'the name starts off its description\'s edge').toBeCloseTo(left(row.querySelector('.panel-row__d')!), 1);
 });
 
 // #770: the list shows at once; each connected app reads "Checking…", in the row's waiting style, until its own test

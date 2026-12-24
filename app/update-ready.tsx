@@ -69,6 +69,16 @@ function AgentsWaiting({agents}:{agents:NonNullable<InstallUpdateState['agents']
  return <p className="upd-out">{t('agentsWaiting')} {agents.map(({company,why},index)=><span key={index}>{index>0&&', '}<bdi>{company}</bdi> ({t(why in waitWords?waitWords[why as keyof typeof waitWords]:'agentsWaitUnread')})</span>)}.</p>;
 }
 
+// Why the newest version's pages did not go in while people and Agents work (#4495), in one line; nothing is asked of anyone,
+// but for old tabs, which only their person can close.
+const pagesWords={cutover:'pagesWaitCutover',engine:'pagesWaitEngine',services:'pagesWaitServices',plugin:'pagesWaitPlugin',slow:'pagesWaitSlow',unproven:'pagesWaitUnproven',
+ memory:'pagesWaitMemory',disk:'pagesWaitDisk',busy:'pagesWaitBusy',unread:'pagesWaitUnread'} as const;
+function PagesWaiting({why}:{why:string}) {
+ const {t}=useI18n();
+ return <p className="upd-out">{why==='open'?t('pagesHeldOpen'):why==='failed'?t('pagesHeldFailed')
+  :<>{t('pagesWaiting')} {t(why in pagesWords?pagesWords[why as keyof typeof pagesWords]:'pagesWaitUnread')}.</>}</p>;
+}
+
 // What the window shows, fixed when it opens: the entries not seen until then, and the update's result not closed until
 // then, so opening it (which records both as seen) does not take them away while it is open.
 // `asked`: opened from Settings › Add-ons, where a hidden update shows too (#4535).
@@ -168,16 +178,18 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const backup=state?.backup??null, backupNew=!!backup&&backup.failedAt!==backupSeen;
  // Agents that wait keep the item, with no dot: they need nobody (#4492).
  const agents=state?.agents?.length?state.agents:null;
+ // So does why the newest version's pages wait (#4495).
+ const pages=state?.pages??null;
  const offered=hidden?null:found, update=opened?.asked?found:offered;
  const something=!!offered||runs||failed||backupNew||fresh.length>0;
  const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed||unfinished?t('updateFailedTitle')
-  :backupNew?t('backupFailedTitle'):offered?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):agents&&!fresh.length?t('updatesTitle'):t('whatsNew');
+  :backupNew?t('backupFailedTitle'):offered?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):(agents||pages)&&!fresh.length?t('updatesTitle'):t('whatsNew');
  const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setHidden(true); };
  const shownEnded=ended||unfinished;
  const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
   {/* In the rail its words are its name and title, its icon and dot what shows (the rail's items are a word or none). */}
-  {(something||unfinished||backup||agents)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={()=>openWindow()}>
+  {(something||unfinished||backup||agents||pages)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={()=>openWindow()}>
    <span className="rail-well"><ShellIcon name="download"/>{something&&<span className="sb-update__dot rail-update__dot"/>}</span>
    <span className="sr-only">{label}{something&&<> {t('updateDotNew')}</>}</span></button>
   :<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={()=>openWindow()}>
@@ -201,6 +213,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
      {progress&&<UpdateProgress update={state} lost={lost} ended={shownEnded}/>}
      {backup&&<BackupFailed backup={backup}/>}
      {agents&&<AgentsWaiting agents={agents}/>}
+     {pages&&<PagesWaiting why={pages}/>}
      {/* Update now finishes an update that did not finish, with no newer version offered too (#3411). */}
      {!update&&unfinished&&<InstallUpdate initial={state}/>}
      {/* A newer version: what it brings, the one command, and Update now while the install owner leaves it on (#443). */}
@@ -212,7 +225,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
       <div className="upd-actions"><code className="upd-cmd" dir="ltr" translate="no">{updateCommand}</code><CopyCommand command={updateCommand}/></div>
       <InstallUpdate initial={state}/>
      </section>}
-     {!update&&!progress&&!backup&&!agents&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
+     {!update&&!progress&&!backup&&!agents&&!pages&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
     </div>
     {(offered||ended&&outcome?.kind==='updated')&&<footer className="modal__foot upd-foot">
      {offered&&<button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button>}

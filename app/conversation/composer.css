@@ -13,6 +13,8 @@
   background: var(--gw-bg-tertiary); color: var(--gw-text-1);
 }
 .gw .composer__btn .gw-icon { width: 16px; height: 16px; }
+/* Drawn small, pressed by a finger: the place is a finger's, up to the next button's. */
+@media (pointer: coarse) { .gw .composer__btn { position: relative; } .gw .composer__btn::before { content: ""; position: absolute; inset: -8px -4px; } }
 .gw .composer__mic { background: transparent; color: var(--gw-text-2); }
 /* A hold and a drag on the mic is the mic's own, never a scroll, a callout or a selection that cancels it (#3985). */
 .gw .composer__mic { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

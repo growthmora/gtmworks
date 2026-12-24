@@ -9,8 +9,10 @@ const migrationsAt=join(here,'..','migrations');
 
 /** @param {StoreFrame} frame */
 export const migrationsStore=({pool})=>({
-  /** Applies every migration the database does not hold yet, one Add-on at a time. */
-  async migrate() {
+  /** Applies every migration the database does not hold yet, one Add-on at a time. `beside`: while another version serves
+   * beside this one (../timers.mjs, #4495), so nobody may wait on it for longer than a moment: the database ends one that
+   * waits for a lock, or holds its own, for too long, and the container does not start. @param {{beside?:boolean}} [when] */
+  async migrate({beside=false}={}) {
    const client=await pool.connect();
    try {
     await client.query('begin');
@@ -18,6 +20,7 @@ export const migrationsStore=({pool})=>({
     await client.query('create table if not exists plan_board.migrations (name text primary key, applied_at timestamptz not null default now())');
     const {rows}=await client.query('select name from plan_board.migrations');
     const held=new Set(rows.map(row=>row.name));
+    if(beside) await client.query("set local lock_timeout='800ms'; set local transaction_timeout='1800ms'");
     for(const name of readdirSync(migrationsAt).filter(file=>file.endsWith('.sql')).sort()) {
      if(held.has(name)) continue;
      await client.query(readFileSync(join(migrationsAt,name),'utf8'));

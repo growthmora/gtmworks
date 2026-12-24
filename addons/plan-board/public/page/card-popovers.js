@@ -18,6 +18,7 @@ import { popoverHead } from './popover-parts.js';
 import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
 import { drawCardAutomation, drawCardPowerUps } from './card-bar.js';
+import { calledApart } from './faces.js';
 
 const fieldKinds = { text: 'fieldText', number: 'fieldNumber', date: 'fieldDate', checkbox: 'fieldCheckbox', dropdown: 'fieldDropdown' };
 // The open card's popovers (#1372, #1379, #1701): its members, labels, dates and custom fields, moving, copying, mirroring and making a
@@ -56,11 +57,11 @@ export function drawPopover(card, list) {
 
   if (held.popover === 'members') {
     // Someone on the card whom a Guest may not choose (#4452) is listed too, to be taken off it.
-    const people = [...held.board.people, ...(held.board.named ?? []).filter(person => card.members.includes(person.id))].filter(person => matches(person.name));
+    const people = [...held.board.people, ...(held.board.named ?? []).filter(person => card.members.includes(person.id))].filter(person => matches(calledApart(person)));
     return shell(t('members'), searchBox(t('searchMembers')),
       el('h4', { text: t('boardMembers') }),
       people.length ? el('ul', { class: 'picks' }, people.map(person => el('li', {}, el('button', { type: 'button', 'data-focus': `person-${person.id}`, 'aria-pressed': String(card.members.includes(person.id)),
-        onclick: () => toggleMember(card, person.id) }, el('span', { class: 'face', 'aria-hidden': 'true' }, initials(person.name)), el('bdi', { text: person.name }),
+        onclick: () => toggleMember(card, person.id) }, el('span', { class: 'face', 'aria-hidden': 'true' }, initials(person.name)), el('bdi', { text: calledApart(person) }),
         card.members.includes(person.id) ? el('span', { class: 'tick', 'aria-hidden': 'true', text: '✓' }) : null)))) : el('p', { class: 'empty', text: t('noMatches') }));
   }
   if (held.popover === 'labels' && !held.editing) {
