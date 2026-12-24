@@ -8,6 +8,7 @@ import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { holds } from '../folded.mjs';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../card-filter.mjs';
+import { calledApart } from './faces.js';
 
 /** When this area starts: its button goes first among the board's tools and its banner under the board's head, above the closed board's (../../areas.mjs pageAreas). */
 export const starts = { when: 'after-menu' };
@@ -165,7 +166,7 @@ function closeSelect(redraw = true, focus = false) {
   if (focus && was) panel.querySelector(`#filter-select-${was}`)?.focus();
 }
 const group = (title, ...options) => el('fieldset', { class: 'filter-group' }, el('legend', { text: title }), el('ul', {}, options.flat(Infinity)));
-const memberOption = person => [el('span', { class: 'face', 'aria-hidden': 'true', text: initials(person.name) }), el('bdi', { text: person.name })];
+const memberOption = person => [el('span', { class: 'face', 'aria-hidden': 'true', text: initials(person.name) }), el('bdi', { text: calledApart(person) })];
 /** Trello's round mark before a due-date choice: a calendar for none, a clock for the rest, coloured by its state. */
 const dueIcon = value => {
   const drawn = document.createElement('span');
@@ -205,7 +206,7 @@ function drawPanel() {
       group(t('members'), option('members', 'none', el('span', { class: 'face none', 'aria-hidden': 'true', text: '∅' }), el('span', { text: t('filterNoMembers') })),
         visitor || !board ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
         memberFirst.map(person => option('members', person.id, memberOption(person))),
-        memberRest.length ? selectOf('members', memberRest.map(person => ({ value: person.id, name: person.name, words: memberOption(person) }))) : null),
+        memberRest.length ? selectOf('members', memberRest.map(person => ({ value: person.id, name: calledApart(person), words: memberOption(person) }))) : null),
       group(t('filterStatus'), option('complete', 'yes', el('span', { text: t('statusComplete') })), option('complete', 'no', el('span', { text: t('statusOpen') }))),
       group(t('filterDue'), filterChoices.due.map(value => option('due', value, dueIcon(value),
         el('span', { text: t({ none: 'datesNone', overdue: 'overdue', day: 'dueNextDay', week: 'filterDueWeek', month: 'dueNextMonth' }[value]) })))),
