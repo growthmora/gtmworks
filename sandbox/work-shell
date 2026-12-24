@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 # The work sandbox's login shell (§7 of docs/engine-probes/work-sandbox-ssh.md, #393): every ssh session the Engine opens
-# starts here. It makes an Agent's own start folder, tells the Agent's Python code where that is, and ends a command that
-# nobody is waiting for any more.
+# starts here. It makes an Agent's own start folder, tells the Agent's Python code where that is, opens a program with a
+# window on the Agent's own Screen, and ends a command that nobody is waiting for any more.
 #
 # Perl, as it starts in 2 ms where Python takes 70 (an Agent's file tools run several commands for one file), and every
 # Debian has it.
@@ -39,6 +39,21 @@ if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
     # searched the whole sandbox, other Agents' folders with it. So they say where the chat works.
     if (-e $place && $text =~ m{builtin cd -- / } && $text =~ m{/tmp/hermes_(?:rkernel|exec)_|command -v python3 >/dev/null 2>&1 && echo OK|echo ALIVE|pkill -TERM -P }) {
         s{(__HERMES_CWD_$terminal\__\S* )"\$\(pwd -P\)"}{$1"\$(cat $place)"} for @ARGV;
+    }
+}
+# While an Agent's Screen is up, Hermes tells it that a program with a window it starts from its terminal opens there. It
+# sees to that only for a terminal on its own machine (tools/environments/local.py); here a command had no display, and a
+# browser an Agent started for its person to sign in to ended at once, unseen. A terminal's first command begins in its
+# Agent's own folder, which says whose terminal it is: another Agent's opens nothing on this Screen. The Screen's own bus is
+# not given, as the terminal would keep it after the Screen was started anew: `chromium` reads it when it starts.
+if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
+    my $owner = "/tmp/hermes-agent-$terminal";
+    put($owner, $1) if !-e $owner && $text =~ m{builtin cd -- /work/([^\s'"\\/]+)};
+    if (open my $kept, '<', $owner) {
+        my $screen = '/tmp/hermes-bot-desktop/' . <$kept>;
+        if (-S "$screen/rfb.sock" && open my $says, '<', "$screen/env") {
+            while (<$says>) { $ENV{$1} = $2 if m{^(DISPLAY|XAUTHORITY)=(\S+)$} }
+        }
     }
 }
 sub put { my ($file, $words) = @_; if (open my $kept, '>', $file) { print $kept $words; close $kept } }
