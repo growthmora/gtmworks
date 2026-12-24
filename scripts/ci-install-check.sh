@@ -4642,12 +4642,9 @@ docker run -d --name switch-model --network gtmworks-engine-first --network-alia
   -v "$workspace/scripts/check-install-pages-switch.mjs:/check.mjs:ro" "$node_image" node /check.mjs model > /dev/null || fail 'start the model'
 docker run --rm -i --network gtmworks-engine-first -e ENGINE=gtmworks-engine-first -e ENGINE_KEY="$(first_engine_key)" "$node_image" node --input-type=module - point < "$workspace/scripts/check-install-company-agents.mjs" || fail 'the Engine asks the model'
 profile=$(db -c "select profile from public.hermes_agents where is_default limit 1")
-docker exec -u hermes gtmworks-engine-first /opt/hermes/.venv/bin/python -c "
-import sys, yaml
-path='/opt/data/profiles/%s/config.yaml' % sys.argv[1]
-config=yaml.safe_load(open(path)) or {}
-config['model']={'provider':'custom','default':'fake-model','base_url':'http://fake-model:8080/v1','api_key':'fake-model-key','context_length':128000}
-open(path,'w').write(yaml.safe_dump(config,allow_unicode=True))" "$profile" || fail "the main Agent's profile asks the model"
+docker run --rm --network gtmworks-engine-first -e ENGINE_KEY="$(first_engine_key)" "$node_image" node -e "
+fetch('http://gtmworks-engine-first:9119/api/config?profile='+process.argv[1],{method:'PUT',headers:{Authorization:'Bearer '+process.env.ENGINE_KEY,'Content-Type':'application/json'},
+ body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://fake-model:8080/v1',api_key:'fake-model-key',context_length:128000}}})}).then(answer=>process.exit(answer.ok?0:1))" "$profile" || fail "the main Agent's profile asks the model"
 old_web=$(serving web) old_board=$(serving plan-board) old_worker=$(docker inspect -f '{{.Id}}' "$(serving worker)")
 old_build=$(build_of "$old_web") new_build=$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)
 catcher switch-mail-old "$old_board" || fail 'the mail catcher'
