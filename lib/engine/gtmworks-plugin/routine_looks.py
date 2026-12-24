@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from . import look_store, odoo_records
-from .app_read import Refused, Unread
+from .app_read import Refused, Unread, app_call
 
 # What a Routine may look at, in the order the person's list shows. Each is a module with the functions of odoo_records.py.
 SOURCES = {odoo_records.APP: odoo_records}
@@ -254,25 +254,25 @@ class _Engine:
 
     def refuses(self, text: str) -> bool:
         """Whether Hermes would stop a Run told this (cron/scheduler_prompt.py ``_scan_assembled_cron_prompt``)."""
-        from tools.cronjob_prompt_scan import _scan_cron_skill_assembled
+        from cron.prompt_scan import _scan_cron_skill_assembled
         return bool(_scan_cron_skill_assembled(text)[1])
 
     def sweep(self, job: str) -> None:
         """The empty sessions Hermes made for this Routine's looks that woke nobody, taken off with Hermes's own delete of
         an empty session: it makes one for every fire, before the script is asked."""
-        import hermes_state_registry
+        from . import session_store
         from cron.executions import get_execution
-        db = hermes_state_registry.acquire(self.home / "state.db")
+        db = session_store.acquire(self.home)
         try:
-            for row in db.list_cron_job_runs(job, limit=50):
+            for row in db.job_runs(job, 50):
                 if row.get("message_count"):
                     continue
                 with self._store():
                     run = get_execution(str(row.get("cron_execution_id") or ""))
                 if run and run.get("status") == "completed":
-                    db.delete_session_if_empty(row["id"])
+                    db.drop_empty(row["id"])
         finally:
-            hermes_state_registry.release(db)
+            session_store.release(db)
 
 
 def began(ctx) -> None:
@@ -326,7 +326,7 @@ def register(ctx) -> None:
         if not home.is_dir():
             raise ValueError("profile")
         with _profile_runtime_scope(home):
-            yield Look(home, ctx.call_mcp, lambda: apps.held(home), _Engine(home), seconds)
+            yield Look(home, app_call(ctx), lambda: apps.held(home), _Engine(home), seconds)
 
     def swept(profile: str, job: str) -> None:
         try:

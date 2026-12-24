@@ -14,12 +14,12 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 | off | 45 |
 | Switched-off columns | 30 |
 
-| Loops | 14 |
+| Loops | 13 |
 |---|---|
 | pushes to the Engine | 2 |
 | checks and corrects | 6 |
 | serves the Activity log | 1 |
-| drives Runs | 3 |
+| drives Runs | 2 |
 | copies from the Engine | 2 |
 
 ## Removing an Agent reaches switched-off tables only through foreign keys (13)
@@ -175,11 +175,10 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 
 An Add-on's tables are made by its own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`, and are not listed here: each one's reason is its comment, `comment on table`, in the Add-on's migrations (`addons/<add-on>/migrations/`, #1821), so a feature that makes a table edits no shared list. `tests/register.test.mjs` fails a table an Add-on's migrations make with no reason. In the database, `\dt+ <schema>.*` shows them with their reasons.
 
-## Worker loops (14)
+## Worker loops (13)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
-| Agent replies | drives Runs | Starts one Run in an Agent's team chat when another profile's reply to its message is the chat's newest message, keyed by that reply, so the Agent carries on by itself (#1031). | A written exception of ADR 0036 item 3: the pinned Engine wakes no Run API sender when the reply lands, and gives gtmworks's plugin no hook at that moment; it goes when the Engine wakes the Agent by itself, which the Bot Mode probe's 6-woken check shows at a bump of the pin. |
 | Hermes | pushes to the Engine | Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). It then gives that profile the time zone of the browser that made the Company, held on the Company's row until then (#4341). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058). |  |
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |

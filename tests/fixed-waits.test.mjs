@@ -103,6 +103,13 @@ test('a component test may move a fake clock, so its timer sleeps are no fixed w
   assert.deepEqual(fixedWaits(text), ['setTimeout(resolve, 50)', 'page.waitForTimeout(500)']);
 });
 
+test('a lock the database holds for a time is refused, and a pause between two looks inside it is not (#4772)', () => {
+  assert.deepEqual(fixedWaits("spawn('docker', [`begin; select 1 from t where id='${id}' for update; select pg_sleep(3); commit;`]);"), ['pg_sleep(3)']);
+  assert.deepEqual(fixedWaits('const holding = (sql, seconds) => run(`begin; ${sql}; select pg_sleep(${seconds}); commit;`);'), ['pg_sleep(']);
+  assert.deepEqual(fixedWaits(`run("select pg_sleep_for('2 seconds')");`), ["pg_sleep_for('2 seconds')"]);
+  assert.deepEqual(fixedWaits('run(`do $$ begin loop exit when ${seen}; perform pg_sleep(0.05); end loop; end $$`); // pg_sleep(8)'), []);
+});
+
 test('the browser tests are every .ts file under tests/ but the component tests, which run on fake timers', () => {
   const files = browserTestFiles();
   for (const file of ['tests/sign-in.ts', 'tests/board-live.spec.ts', 'tests/proxy/production-shape.spec.ts']) assert.ok(files.includes(file), file);
@@ -117,6 +124,6 @@ test('no browser test or component test waits a fixed time or a fixed count of s
   // The list of exceptions emptied with #2753 (spec #2749) and is gone: a test waits for what it needs, a region's
   // `settled`, a locator, `expect.poll`, a response, the page's own clock (`page.clock`), the lane's server clock or a pass
   // of its worker (tests/server-time.ts).
-  const found = [...treeWaits()].flatMap(([file, waits]) => waits.map(wait => `${file}: ${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time or count`));
+  const found = [...treeWaits()].flatMap(([file, waits]) => waits.map(wait => `${file}: ${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time or count, and laneHeld or laneWaits (tests/lane-db.mjs) for a lock held while the test acts`));
   assert.deepEqual(found, []);
 });

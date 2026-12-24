@@ -6,8 +6,8 @@
 #   sh docs/engine-probes/image-provider/run.sh
 #   PROBE_KEEP=1 sh docs/engine-probes/image-provider/run.sh   leave the stack up (stack.sh down image-provider)
 #
-# The Engine runs with the install's managed configuration (scripts/engine-managed.yml), which enables gtmworks's plugin
-# and nothing else, with the plugin mounted where scripts/engine-template.yml mounts it. The probe writes a test
+# The Engine runs with the install's managed configuration (scripts/engine-managed.yml),
+# with the plugin mounted where scripts/engine-template.yml mounts it. The probe writes a test
 # credential into the root profile's auth.json (never a real one), as a ChatGPT sign-in would be there. On a rootless
 # Docker run it as STACK_PUBLISH=1 STACK_INTERNAL=0, and give free ports if another probe runs:
 # STACK_RUN_PORT=28643 STACK_MANAGE_PORT=29120 STACK_MODEL_PORT=28081.
@@ -26,7 +26,6 @@ export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 TMPDIR=/opt/data/cache/scratch"
 KEEP=1 sh "$REPO/docs/engine-probes/engine-stack/stack.sh" up "$NAME"
 STATE=${STACK_STATE:-${TMPDIR:-/tmp}/gtmworks-engine-stack}
-grep -q '^  enabled: \[gtmworks\]$' "$REPO/scripts/engine-managed.yml" || { echo 'scripts/engine-managed.yml no longer enables only gtmworks: the probe cannot say so' >&2; exit 1; }
 if [ "${PROBE_KEEP:-0}" = 1 ]; then trap 'echo "the plugin it mounted is in $PROBE_DIR"' EXIT INT TERM
 else trap 'sh "$REPO/docs/engine-probes/engine-stack/stack.sh" down "$NAME"; rm -rf "$PROBE_DIR"' EXIT INT TERM; fi
 set -a; . "$STATE/$NAME.env"; set +a

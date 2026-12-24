@@ -21,7 +21,7 @@ answer. The install's own backup and restore with the plugin in place run apart,
 | Step | Answer |
 | --- | --- |
 | The Engine's network | `internal: true`, holding the Engine and the fake model only. A stand-in install on a network of its own, reached from inside the Engine: `OSError` (no route). Every row below ran this way. |
-| The plugin mounted at `/opt/hermes/plugins/gtmworks`, `plugins.enabled: [gtmworks]` and `plugins.disabled: []` in the managed file, no restart | The Engine's start loads it for every profile. The main Agent's profile (`co-…`) is offered toolset `gtmworks` with the tool; another Agent's (`ag-…`) is offered neither. No profile holds a file of the plugin or a `plugins` line of its own. |
+| The plugin mounted at `/opt/hermes/plugins/gtmworks`, `plugins.enabled: [gtmworks]` and `plugins.disabled: []` in the managed file, no restart | The Engine's start loads it for every profile. The main Agent's profile (`co-…`) is offered toolset `gtmworks` with the tool. Another Agent's (`ag-…`) was offered neither when this was first measured; it now has the toolset, for its App and Skill boxes (#4561, #4563), and `gtmworks_make_agent` refuses it (asked on v1.1.0, #4864). No profile holds a file of the plugin or a `plugins` line of its own. |
 | The publishing-and-spending rule in a Run's prompt on `co-…` and `ag-…` | Both sessions' system prompts hold `## Publishing and spending`, on every profile. |
 | The rule after `ag-…`'s own `plugins.disabled [gtmworks]` is written through the dashboard's route and its instructions are replaced | The managed `plugins.disabled: []` wins and the rule stays; the write saves nothing. |
 | The plugin's route with no key / a wrong key | 401 `unauthenticated` / 401 `invalid_or_expired` |

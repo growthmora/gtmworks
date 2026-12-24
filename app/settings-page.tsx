@@ -9,7 +9,8 @@ import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
-import { pickSection, refusedSection, pageReadAt, agentsMainFirst, type SettingsSection } from '@/lib/settings-sections.mjs';
+import { pickSection, refusedSection, pageReadAt, type SettingsSection } from '@/lib/settings-sections.mjs';
+import { orderAgents } from '@/lib/sidebar.mjs';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { SettingsChrome } from './settings-page-chrome';
 import Page from './page-frame';
@@ -173,7 +174,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   // The Engine's API address for Settings › Apps' Editors and the API, read only for that section (#3707).
   section==='apps'?engineOf(company.id).catch(()=>null):null,
  ]);
- const agents:Agent[]=agentsMainFirst(agentRows);
+ const agents:Agent[]=orderAgents(agentRows);
  const members:Member[]=orderMembers(memberRows as unknown as Member[]).map(member=>({...member,last_active_at:lastActive.get(member.person_id)??null,boards:boardCounts?boardCounts.get(member.person_id)??0:null}));
  const allowed=new Set(accessRows.map(row=>`${row.person_id}:${row.agent_id}`));
  if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');

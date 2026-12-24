@@ -7,7 +7,7 @@ import { hex } from './words.mjs';
 // The logs of another app the Engine finds on its own disk (hermes_cli/foreign_sessions.py _SOURCES), under the
 // dashboard's home, and the largest it reads (foreign_sessions_browser.py MAX_LOG_BYTES).
 const foreignLabels={claude:'Claude Code',codex:'Codex CLI'};
-const foreignPlaces={claude:/^\/opt\/data\/\.claude\/projects\/[^/]+\/[^/]+\.jsonl$/,codex:/^\/opt\/data\/\.codex\/sessions\/.+\/rollout-[^/]*\.jsonl$/};
+const foreignPlaces={claude:/^\/opt\/data\/\.claude\/projects\/[^/]+\/[^/]+\.jsonl$/,codex:/^\/opt\/data\/imported\/codex\/sessions\/.+\/rollout-[^/]*\.jsonl$/};
 const foreignLimit=32*1024*1024;
 // A log's turns as the Engine reads them (foreign_sessions.py parse_claude_session, parse_codex_session): the person's
 // words and the assistant's, a tool call as "[ran tool: <name>]", the rest left out, turns of one role in a row joined.

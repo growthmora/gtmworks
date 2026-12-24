@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
-import { giveWebhook } from './fake-hermes-webhooks.mjs';
+import { eventIdentity, giveWebhook } from './fake-hermes-webhooks.mjs';
 import { agentEventIn, eventLimits, largestEvent } from '../lib/agent-events.mjs';
 import { surfaceCapabilities } from '../lib/engine/handle/surfaces.mjs';
 
@@ -53,9 +53,14 @@ test('Svix, Standard Webhooks and GitHub signatures go on, each with its own hea
   github: { 'x-hub-signature-256': `sha256=${mac(secret, body, 'hex')}`, 'x-github-delivery': 'g1', 'x-github-event': 'push' },
  };
  for (const [name, headers] of Object.entries(sets)) assert.equal((await door(one.agent, { body, headers })).status, 202, name);
- assert.deepEqual(one.fake.settings.events.map(event => [event.id, event.event]), [['s1', 'lead.new'], ['w1', 'Push Hook'], ['g1', 'push']]);
+ assert.deepEqual(one.fake.settings.events.map(event => [event.id, event.event]), [['s1', 'lead.new'], ['w1', 'Push Hook'], [eventIdentity(sets.github, body), 'push']]);
  // A caught Svix event sent again under another scheme's id is still the same event.
  assert.equal((await door(one.agent, { body, headers: { ...sets.svix, 'x-github-delivery': 'new', 'x-request-id': 'new', 'webhook-id': 'new' } })).status, 200);
+ // Nor is a caught V2 or GitHub one under another id of its own scheme: neither signs that id, so Hermes goes by what they sign.
+ const signed = v2(secret, said('Omar'), { at });
+ assert.equal((await door(one.agent, { body: said('Omar'), headers: signed })).status, 202);
+ assert.equal((await door(one.agent, { body: said('Omar'), headers: { ...signed, 'x-request-id': 'new' } })).status, 200);
+ assert.equal((await door(one.agent, { body, headers: { ...sets.github, 'x-github-delivery': 'new' } })).status, 200);
 }));
 
 test('a webhook that hands its events to a Routine takes one as any other, and the log says it was passed on', () => install(async ({ one, door, logged }) => {
@@ -107,7 +112,7 @@ test('a body over the limit, too many from one sender and too many for one webho
  assert.equal((await door(one.agent, { body, headers: v2(secret, body) })).status, 413);
  assert.deepEqual(one.fake.settings.webhookRequests, []);
  const allowed = eventLimits({ perSender: 2, perWebhook: 3, clock: () => 0 });
- const from = async (sender, name = 'lead') => (await door(one.agent, { name, sender, allowed, headers: v2(secret, said(), { id: randomUUID() }) })).status;
+ const from = async (sender, name = 'lead', words = said(randomUUID())) => (await door(one.agent, { name, sender, allowed, body: words, headers: v2(secret, words) })).status;
  assert.deepEqual([await from('a'), await from('a'), await from('a')], [202, 202, 429], 'one sender');
  assert.deepEqual([await from('b'), await from('b', 'other'), await from('c')], [202, 401, 429], 'one webhook, whoever sends');
  assert.equal((await door(one.agent, { sender: 'a', allowed })).headers.get('retry-after'), '60');
@@ -128,7 +133,7 @@ test('an Engine that did not take the event is answered 503, and the event sent 
  // Taken, with its answer lost: the sender's next try is a repeat to the Engine, and the Run it started still gets its line.
  const lost = v2(one.hook.secret, said(), { id: 'lost' });
  settings.webhookAnswer = [500, {}]; assert.equal((await door(one.agent, { headers: lost })).status, 503); settings.webhookAnswer = null;
- settings.events.push({ profile: one.profile, route: one.hook.name, id: 'lost' });
+ settings.events.push({ profile: one.profile, route: one.hook.name, id: eventIdentity(lost, said()) });
  assert.equal((await door(one.agent, { headers: lost })).status, 202);
  assert.equal((await door(one.agent, { headers: lost })).status, 200);
  assert.equal(logged.length, 2);

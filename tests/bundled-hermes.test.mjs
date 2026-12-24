@@ -130,7 +130,7 @@ test('an Engine publishes no host port, joins its install network and its work n
  // is lib/agent-toolsets.mjs's, its test holds the two together. The tools ADR 0018 keeps out of the Engine's own
  // container (#871) are pinned too, so a write from the Owner's Hermes dashboard turns none of them on. The board (kanban)
  // and Hermes's connections tool are not among them: every Agent gets them (spec #831, #1133).
- assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false},
+ assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false,ssh_passthrough_env:false},
   platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets],webhook:[...eventToolsets]},
   known_plugin_toolsets:{webhook:['gtmworks']},
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
@@ -139,25 +139,27 @@ test('an Engine publishes no host port, joins its install network and its work n
   skills:{auto_load:['company-knowledge','business-lines','task-drafts'],inline_shell:false,write_approval:false},
   memory:{write_approval:false},
   // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
-  display:{message_reactions:true},
+  display:{message_reactions:true,prompt_suggestions:false},
+  // What Hermes v1 would do unasked: propose Routines, download plugins, move a plugin on.
+  // ADR 0046: the management process runs the private Conversations.
+  dashboard:{sessions:'legacy'},
+  cron:{proactive:false},security:{allow_lazy_installs:false},
+  // What v1.1.0 raised or turned on at the Company's cost stays as it was.
+  goals:{max_turns:20},delegation:{max_iterations:250},compression:{codex_responses_native:false,prepare_ahead:false},
   // ADR 0082: no chat is told it is a terminal; the words are the plugin's (tests/plugin-surface.test.mjs).
   platform_hints:managed.platform_hints,
   platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},
-  agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
+  agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding'],clarify_timeout:3600},
   // #4198, #4199, #4204: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales and a Routine's look.
   // #4564: no `enabled` here, as it would replace the profile's own list, which says the catalogue plugins an Administrator put on
   // that Agent; gtmworks's own loads by its kind. A catalogue plugin's code never runs in the gateway's process.
-  plugins:{disabled:[],isolation:'host',entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
+  plugins:{disabled:[],isolation:'host',auto_apply:false,entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
- // cont-init hook that adds that key to the pinned Engine runs before anything starts and fails the start if the pinned
- // text moved. The Engine's launch home (/opt/data) names no shared Skills folder, so nothing of a profile's Skills is
+ // install job proves on the pinned image that the ssh sandbox is built with sync off. The Engine's launch home (/opt/data) names no shared Skills folder, so nothing of a profile's Skills is
  // reachable from there either.
  assert.equal(managed.terminal.ssh_sync_files,false,'the ssh backend copies nothing in and nothing back');
- assert.ok(engine.volumes.includes('./engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro'),'the file-sync switch patch runs at start');
- // The install job runs the hook against the pinned image and proves the ssh sandbox is built with sync off.
- assert.ok(statSync('scripts/engine-ssh-sync-files.sh').mode&0o111,'the hook is executable as s6 runs it');
- // A ChatGPT sign-in adds its account beside the Company's others (#618): the same kind of hook, after the file-sync one;
+ // A ChatGPT sign-in adds its account beside the Company's others (#618): a hook before s6 starts any service;
  // the install job runs it against the pinned image and proves two accounts stay apart.
  assert.ok(engine.volumes.includes('./engine-codex-accounts.sh:/etc/cont-init.d/07-engine-codex-accounts:ro'),'the ChatGPT accounts patch runs at start');
  assert.ok(statSync('scripts/engine-codex-accounts.sh').mode&0o111,'the accounts hook is executable as s6 runs it');
@@ -401,7 +403,7 @@ ${archiveReadArm({entries:"printf '%s\\n' .env.install var/lib/postgresql/data/ 
  *'ps -q web'*) echo web-id;;
  *'ps -q worker'*|*'ps -q --status running worker') echo worker-id;;
  # The worker's first pass without an error, which the install waits for (#3079).
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  *install-env.mjs*)
   file=; previous=; all="$*"
   for argument do [ "$previous" = --env-file ] && file=$argument; previous=$argument; done

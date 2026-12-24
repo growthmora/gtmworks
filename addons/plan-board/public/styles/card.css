@@ -105,7 +105,7 @@ button.wide { width: 100%; background: var(--pb-btn2); }
 .description-editor .toolbar button:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 .suggest-at { position: relative; }
 .description-input { display: block; width: 100%; min-height: 160px; resize: vertical; font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: var(--pb-space-sm); }
-.suggestions { position: absolute; inset-inline-start: 0; inset-block-start: 100%; z-index: 2; width: min(300px, 100%); max-height: 280px; overflow-y: auto; list-style: none; margin: 4px 0 0; padding: 4px; border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
+.suggestions { position: absolute; inset-inline-start: 0; inset-block-start: 100%; z-index: 2; width: min(300px, 100%); max-height: min(280px, 50dvh); overflow-y: auto; list-style: none; margin: 4px 0 0; padding: 4px; border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
 .suggestions[hidden] { display: none; }
 .suggestions li { display: flex; align-items: center; gap: var(--pb-space-sm); padding: 6px var(--pb-space-sm); border-radius: var(--pb-radius-sm); cursor: pointer; }
 .suggestions li:hover, .suggestions li[aria-selected="true"] { background: var(--pb-active); }
@@ -383,6 +383,12 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 /* ── between 750 and 1080 px: the main column gives the comments pane room instead of holding its 620 px ── */
 @media (min-width: 750px) and (max-width: 1079px) {
   .card-back .card-body { grid-template-columns: minmax(0, 1fr) minmax(300px, 38%); }
+}
+
+/* On a phone, upright or on its side, an attachment's tools take the line under its name: beside it they left the name some 45px. */
+@media (max-width: 1079px) {
+  .card-back .attachment { grid-template-columns: 64px minmax(0, 1fr); row-gap: 4px; }
+  .card-back .attachment-acts { grid-column: 1 / -1; flex-wrap: wrap; }
 }
 
 /* ── under 750 px: the card is the screen, its comments below its parts ── */

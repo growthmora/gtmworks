@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 spec = importlib.util.spec_from_file_location("kanban_plugin", "/opt/hermes/plugins/kanban/dashboard/plugin_api.py")
 plugin = importlib.util.module_from_spec(spec); sys.modules["kanban_plugin"] = plugin; spec.loader.exec_module(plugin)
 app = FastAPI(); app.include_router(plugin.router); client = TestClient(app)
-from hermes_cli import kanban_db as kb, kanban_db_dispatch as kbd, kanban_db_connect as kbc
+from hermes_cli import kanban_db as kb, kanban_db_dispatch as kbd, kanban_db_connect as kbc, kanban_db_respawn_guard as guard
 conn = kbc.connect()
 
 def running():
@@ -60,16 +60,16 @@ expect("park: that Run is stopped again", (reclaim(task), where(task)), (200, ("
 conn.execute("UPDATE tasks SET consecutive_failures = 1 WHERE id = ?", (task,)); conn.commit()
 expect("park: parked with its Agent, by no Run, not started", (patch(task, {"assignee": "alpha", "status": "scheduled"}), where(task), parked_by(task), startable(task)),
        (200, ("scheduled", "alpha", False), None, False))
-# Naming the Agent the Card already has is no handoff (kanban_db_dispatch._is_handoff_event: `from` equals the assignee),
+# Naming the Agent the Card already has is no handoff (kanban_db_respawn_guard._is_handoff_event: `from` equals the assignee),
 # so the respawn guard for an Agent's open pull request (`active_pr`) still holds, and the Engine's failure count is kept.
 assigned = conn.execute("SELECT kind, payload FROM task_events WHERE task_id = ? AND kind = 'assigned' ORDER BY id DESC LIMIT 1", (task,)).fetchone()
-expect("park: the Agent named is no handoff, the failure count kept", (kbd._is_handoff_event(assigned["kind"], assigned["payload"]), kb.get_task(conn, task).consecutive_failures),
+expect("park: the Agent named is no handoff, the failure count kept", (guard._is_handoff_event(assigned["kind"], assigned["payload"]), kb.get_task(conn, task).consecutive_failures),
        (False, 1))
 expect("park: Continue lets it go on", (patch(task, {"status": "ready"}), where(task)[0], startable(task)), (200, "ready", True))
 # Taking the Agent off and giving it back would be a handoff (`from` none), which lifts that guard.
 task = running(); reclaim(task); patch(task, {"assignee": ""}); patch(task, {"assignee": "alpha"})
 assigned = conn.execute("SELECT kind, payload FROM task_events WHERE task_id = ? AND kind = 'assigned' ORDER BY id DESC LIMIT 1", (task,)).fetchone()
-expect("an Agent given back is a handoff", kbd._is_handoff_event(assigned["kind"], assigned["payload"]), True)
+expect("an Agent given back is a handoff", guard._is_handoff_event(assigned["kind"], assigned["payload"]), True)
 
 # A reviewer's Run goes back to review on its reclaim, and the park is refused there with nothing changed; the reclaim
 # asked again finds no Run, so the Card stays in review with its Agent.

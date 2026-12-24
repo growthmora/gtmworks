@@ -285,7 +285,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.goto(`/c/${slug}/settings?section=hermes`);
    await expect(page.getByRole('heading',{name:'Engine logs and system (advanced)'})).toBeVisible({timeout:20000});
    await expect(page.getByRole('list',{name:'Logs'}).getByRole('listitem')).toHaveCount(2,{timeout:20000});
-   await expect(page.getByText('v0.23.0')).toBeVisible();
+   await expect(page.getByText('1.1.0')).toBeVisible();
    await page.getByRole('button',{name:'Run the doctor'}).click();
    await expect(page.getByRole('status').filter({hasText:'doctor: all checks passed'})).toBeVisible();
    await walkPart('the Engine logs and system','.sov-page');

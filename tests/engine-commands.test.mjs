@@ -85,19 +85,19 @@ test('a refused-for-everyone command is refused for an Administrator too, and a 
 });
 
 test('an alias is checked as its command, and a command the file has no Role for is neither listed nor run', () => {
- assert.deepEqual(typedCommand('owner','/snap create',catalogue),{kind:'refused',name:'/snapshot',who:'nobody'});
+ assert.deepEqual(typedCommand('owner','/reset now',catalogue),{kind:'refused',name:'/new',who:'nobody'});
  assert.deepEqual(typedCommand('contributor','/S go left',catalogue),{kind:'command',name:'/steer',arg:'go left'});
  const later={...catalogue,commands:[...catalogue.commands,{name:'/newthing',category:'Session',description:'A later Engine\'s command'}]};
  assert.ok(!names(commandsFor('owner',later).commands).includes('/newthing'));
  assert.deepEqual(typedCommand('owner','/newthing',later),{kind:'refused',name:'/newthing',who:'hidden'});
- // A Role the file names for a command the socket does not offer (the gateway's /pause) is not run either.
+ // Nor is one whose own group is still locked (/pause, which v1.1.0 offers on the socket too).
  assert.deepEqual(typedCommand('owner','/pause',catalogue),{kind:'refused',name:'/pause',who:'hidden'});
  // One refused for everyone that the socket does not offer (the gateway's /restart) still says nobody runs it here.
  assert.deepEqual(typedCommand('owner','/restart',catalogue),{kind:'refused',name:'/restart',who:'nobody'});
 });
 
 test('a Skill or a plugin named like a command the file names, or like an alias, is not listed: typed, it is that command', () => {
- const named={...catalogue,skills:[...catalogue.skills,{name:'/restart',description:'',usage:0},{name:'/snap',description:'',usage:0}],plugins:[...catalogue.plugins,{name:'/pause',description:''},{name:'/snap',description:''}]};
+ const named={...catalogue,skills:[...catalogue.skills,{name:'/restart',description:'',usage:0},{name:'/reset',description:'',usage:0}],plugins:[...catalogue.plugins,{name:'/pause',description:''},{name:'/reset',description:''}]};
  for(const role of ['contributor','owner']) {
   const listed=commandsFor(role,named);
   assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
@@ -138,14 +138,20 @@ test('the built-ins that write a message are the ones the pinned Engine answers 
 // hermes_cli/commands.py; Desktop's floating pet draws `pet.info`'s sprite itself), hatches one with image calls, and
 // reads the battery of the Engine's own machine (agent/battery.py), which a browser cannot give: each is hidden for
 // everyone with its reason, an alias too.
-test('/pet, /hatch and /battery are hidden for everyone, each with its reason', () => {
- const why={'/pet':'terminal','/hatch':'money','/battery':'engine'};
- for(const name of ['/pet','/hatch','/battery']) {
+// Hermes v1 put /hatch under /pet and /battery under /statusbar, and runs nothing for a name it retired; one name for the
+// backup, the billing and the servers took the place of several (#4864). Each new one is hidden until it is decided.
+test('what makes pictures, reads the machine, spends or takes an Agent out is hidden for everyone, under its new name too', () => {
+ const why={'/pet':'terminal','/statusbar':'terminal','/backup':'outside','/billing':'money','/discard':'session'};
+ for(const name of Object.keys(why)) {
   assert.deepEqual(commandRoles[name],{role:'nobody',why:why[name]},name);
   for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).includes(name),`${role} lists ${name}`);
   assert.deepEqual(typedCommand('owner',`${name} on`,catalogue),{kind:'refused',name,who:'nobody'},name);
  }
- assert.deepEqual(typedCommand('owner','/generate-pet a cat',catalogue),{kind:'refused',name:'/hatch',who:'nobody'});
+ for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).some(name=>['/mcp','/pause'].includes(name)),role);
+ // /reload took in /reload-mcp and /reload-skills, each with the Role its own name had.
+ assert.deepEqual(typedCommand('contributor','/reload skills',catalogue),{kind:'command',name:'/reload',arg:'skills'});
+ assert.deepEqual(typedCommand('owner','/reload mcp',catalogue),{kind:'refused',name:'/reload',who:'hidden'});
+ assert.equal(typedCommand('contributor','/reload',catalogue).kind,'refused');
 });
 
 // #1509 (A38): arguments after a command, as the Engine completes them, only for a command the Role runs, and only each

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // #4477: the notes the Engine writes for the Agent as `user` rows of its own (a model switched, a personality set) are no
@@ -20,7 +20,6 @@ const {drawn,delegationOpen}=await import('../lib/team-chat.ts');
 const {questionsAt}=await import('../lib/conversation-questions.ts');
 const {ownMessageHits}=await import('../lib/conversation-search.mjs');
 const {runMessages,runSteps}=await import('../lib/plan-board-run.mjs');
-const {replyWaiting}=await import('../lib/engine/bot-chat.mjs');
 
 let row=0;
 const at=()=>({id:++row,message_uid:`uid-${row}`,timestamp:1700000000+row});
@@ -63,10 +62,6 @@ test('a Team chat draws no note, and one does not end a wait',()=>{
  const now=()=>({id:++row,timestamp:Date.now()/1000});
  const back={role:'user',display_kind:'async_delegation_complete',content:'result',...now()};
  assert.equal(delegationOpen([back,{...model(),...now()}]),delegationOpen([back]));
- // Another Agent's reply that came back still waits for its answer after a note, so the Agent is woken for it.
- const notice=JSON.parse(readFileSync(new URL('./fixtures/agent-reply-notice.json',import.meta.url),'utf8')).messages[4];
- assert.ok(replyWaiting([notice]));
- assert.equal(replyWaiting([notice,model()]),replyWaiting([notice]));
 });
 
 test('a Plan card\'s Run shows no note as what it was asked',async()=>{

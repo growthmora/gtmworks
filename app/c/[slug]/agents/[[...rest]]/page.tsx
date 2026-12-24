@@ -14,7 +14,8 @@ import { agentFaceStates, faceStateWords } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { agentPageAddress, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
 import { capabilities, heldAnchor } from '@/lib/engine-capabilities.mjs';
-import { agentsMainFirst, settingsHref, pageReadAt, agentToolsAnchor } from '@/lib/settings-sections.mjs';
+import { orderAgents } from '@/lib/sidebar.mjs';
+import { settingsHref, pageReadAt, agentToolsAnchor } from '@/lib/settings-sections.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import Page from '@/app/page-frame';
@@ -67,7 +68,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(read=>mustRead(read,'the Agents')),
   headers().then(given=>agentFaceStates(db,company.id,undefined,renderOf(given))),
  ]);
- const agents=agentsMainFirst((rows||[]) as Agent[]);
+ const agents=orderAgents((rows||[]) as Agent[]);
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const main=agents.find(agent=>agent.is_default);
  if(!address.agent) {

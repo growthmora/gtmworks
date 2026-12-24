@@ -22,8 +22,7 @@ profile_reads.py), with the key and address of a provider that lists its own mod
 chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks live (#2081, team_watch.py); and a Turn its
 person stopped marked as theirs on the bare boundary the Engine closed it with (#3194, stops.py); and a page of a
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
-session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
-mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558), and which of a
+session_reads.py), and the session the Engine's resume of it lands on (#3558), and which of a
 profile's sessions ended with a question to the person, with the Agent's last words (#4434), which the Engine's list never
 says, and which of them name a file, as the Tasks of a board that hold one (#4814, cards.py), so the Library reads those
 alone; and, for one profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
@@ -74,6 +73,7 @@ acts = _beside("acts")
 lines = _beside("lines")
 edits = _beside("edits")
 hub = _beside("hub")
+session_store = _beside("session_store")
 skill_locks = _beside("skill_locks")
 reserved = _beside("reserved")
 library = _beside("library")
@@ -552,9 +552,8 @@ async def session_messages(profile: str = Query(min_length=1, max_length=64), se
                            include_compacted: bool = False, inline_images: bool = True):
     if not session_reads.PROFILE.match(profile) or not session_reads.SESSION.match(session):
         raise HTTPException(status_code=422, detail="a profile and a stored session are named")
-    from hermes_cli.web_routers import sessions as engine_sessions
-    read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.page(
-        db, session, offset=offset, limit=limit, include_compacted=include_compacted), read_only=True)
+    read = await asyncio.to_thread(session_store.read, profile, lambda db: session_reads.page(
+        db, session, offset=offset, limit=limit, include_compacted=include_compacted))
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
     return await _page_shown(profile, read, limit, offset, inline_images)
@@ -577,12 +576,12 @@ async def bot_chat(profile: str = Query(min_length=1, max_length=64), limit: int
     if not session_reads.PROFILE.match(profile):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
-    from hermes_state_sessions import INTERNAL_LISTING_SOURCES
+    from persistence.conversation.sessions import INTERNAL_LISTING_SOURCES
 
     def found(db):
         session = teamchat.chat_in(db, INTERNAL_LISTING_SOURCES)
         return session, session_reads.page(db, session, offset=0, limit=limit, include_compacted=True) if session and limit else None
-    session, read = await asyncio.to_thread(engine_sessions._with_db, profile, found, read_only=True)
+    session, read = await asyncio.to_thread(session_store.read, profile, found)
     name = await asyncio.to_thread(teamchat.name_in, engine_sessions._history_profile_home(profile))
     return {"name": name, "session": session, "page": await _page_shown(profile, read, limit, 0, True) if read else None}
 
@@ -596,8 +595,8 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
     if not session_reads.PROFILE.match(profile) or not session_reads.SESSION.match(session) or (message is None) == (row is None):
         raise HTTPException(status_code=422, detail="a profile, a stored session and one message are named")
     from hermes_cli.web_routers import sessions as engine_sessions
-    read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.find(
-        db, session, message=message, below=below, row=row), read_only=True)
+    read = await asyncio.to_thread(session_store.read, profile, lambda db: session_reads.find(
+        db, session, message=message, below=below, row=row))
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
     landed, found = read
@@ -654,8 +653,8 @@ async def session_files(profile: str = Query(min_length=1, max_length=64), sessi
         raise HTTPException(status_code=422, detail="a profile and a stored session are named")
     from hermes_cli.web_routers import sessions as engine_sessions
     home = engine_sessions._history_profile_home(profile)
-    read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.files(
-        db, session, skip=skip, show=lambda rows: session_reads.shown(engine_sessions._project_for_display, rows, home=home, inline_images=False)), read_only=True)
+    read = await asyncio.to_thread(session_store.read, profile, lambda db: session_reads.files(
+        db, session, skip=skip, show=lambda rows: session_reads.shown(engine_sessions._project_for_display, rows, home=home, inline_images=False)))
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
     landed, messages, more = read
@@ -667,19 +666,17 @@ class SessionMarks(BaseModel):
     session: str = Field(min_length=1, max_length=200)
 
 
-# A Conversation's session made ready for the Engine's resume (#3558, session_reads.py restore_marks): each sub-agent's row
-# on its walk that lost the Engine's `_delegate_from` mark is given it back with the Engine's own write, so the resume lands
-# on the Conversation's own session. Answers that session and the rows marked; 404 for a session the store does not hold.
+# Where the Engine's resume of a Conversation's session lands (#3558, session_reads.py made_ready), which gtmworks holds the
+# resume to; 404 for a session the store does not hold. `marked` named the sub-agents' rows that were given a lost mark back:
+# Hermes's walk needs none since v1.1.0, so it is empty, and stays for the pages of the release before.
 @router.post("/session-marks")
 async def session_marks(asked: SessionMarks):
     if not session_reads.PROFILE.match(asked.profile) or not session_reads.SESSION.match(asked.session):
         raise HTTPException(status_code=422, detail="a profile and a stored session are named")
-    # The profile's state.db is written off the event loop, on the store the gateway shares (stops.py writes the same way).
-    done = await run_in_threadpool(session_reads.restore_profile_marks, asked.profile, asked.session)
-    if done is None:
+    landed = await run_in_threadpool(session_store.read, asked.profile, lambda db: session_reads.made_ready(db, asked.session))
+    if landed is None:
         raise HTTPException(status_code=404, detail="Session not found")
-    landed, marked = done
-    return {"ok": True, "session_id": landed, "marked": marked}
+    return {"ok": True, "session_id": landed, "marked": []}
 
 
 class SessionsAsked(BaseModel):
@@ -692,8 +689,8 @@ async def _of_sessions(asked: SessionsAsked, read):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
     try:
-        return {"sessions": await asyncio.to_thread(engine_sessions._with_db, asked.profile,
-                                                    lambda db: read(db, asked.sessions, engine_sessions), read_only=True)}
+        return {"sessions": await asyncio.to_thread(session_store.read, asked.profile,
+                                                    lambda db: read(db, asked.sessions, engine_sessions))}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
 
@@ -719,10 +716,9 @@ async def session_rows(profile: str = Query(min_length=1, max_length=64), sessio
                        row: list[int] = Query(min_length=1, max_length=session_reads.MOST_ROWS)):
     if not session_reads.PROFILE.match(profile):
         raise HTTPException(status_code=422, detail="a profile is named")
-    from hermes_cli.web_routers import sessions as engine_sessions
     try:
-        told = await asyncio.to_thread(engine_sessions._with_db, profile,
-                                       lambda db: session_reads.rows_now(db, session, row), read_only=True)
+        told = await asyncio.to_thread(session_store.read, profile,
+                                       lambda db: session_reads.rows_now(db, session, row))
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     if told is None:
@@ -736,8 +732,7 @@ async def session_rows(profile: str = Query(min_length=1, max_length=64), sessio
 async def get_usage_outcomes(profile: str = Query(min_length=1, max_length=64)):
     if not usage_outcomes.PROFILE.match(profile):
         raise HTTPException(status_code=422, detail="a profile is named")
-    from hermes_cli.web_routers import sessions as engine_sessions
-    return await asyncio.to_thread(engine_sessions._with_db, profile, usage_outcomes.read, read_only=True)
+    return await asyncio.to_thread(session_store.read, profile, usage_outcomes.read)
 
 
 # The profile's Routines that run only when something is new (#4204), as its rows show them: what each looks at, when it
@@ -766,12 +761,12 @@ def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), li
     if not look_store.JOB.match(job):
         raise HTTPException(status_code=422, detail="a Routine is named")
     from cron.executions import list_executions
-    from hermes_cli.web_routers import cron, sessions as engine_sessions
+    from hermes_cli.web_routers import cron
     from hermes_cli.web_server_profiles import _config_profile_scope
     asked = routine_history.FULL if looks or before else min(limit + 1, routine_history.FULL)
     newest = cron._list_cron_job_runs_sync(job, profile, asked)["runs"]
-    rows, more = engine_sessions._with_db(profile, lambda db: routine_history.page(
-        newest, asked, lambda most, place: db.list_cron_job_runs(job, limit=most, offset=place), limit, before, look_store.ran if looks else lambda row: True), read_only=True)
+    rows, more = session_store.read(profile, lambda db: routine_history.page(
+        newest, asked, lambda most, place: db.job_runs(job, most, place), limit, before, look_store.ran if looks else lambda row: True))
     with _config_profile_scope(profile):
         ended = {run["id"]: run["status"] for run in list_executions(job_id=job, limit=500)}
         for run in {row.get("cron_execution_id") for row in rows} - ended.keys() - {None}:
@@ -798,8 +793,7 @@ def routine_week_of(profile: str = Query(min_length=1, max_length=64), since: in
 async def get_usage_sessions(profile: str = Query(min_length=1, max_length=64), days: int = Query(ge=1, le=365)):
     if not usage_outcomes.PROFILE.match(profile):
         raise HTTPException(status_code=422, detail="a profile is named")
-    from hermes_cli.web_routers import sessions as engine_sessions
-    return await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: usage_outcomes.sessions(db, days), read_only=True)
+    return await asyncio.to_thread(session_store.read, profile, lambda db: usage_outcomes.sessions(db, days))
 
 
 class Reads(BaseModel):
@@ -877,25 +871,22 @@ def session_marks(seen: list[str] = Query(min_length=1, max_length=100)):
 @router.get("/session-list")
 def session_list(profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=100, ge=1, le=1000),
                  mark: str = Query(default="", max_length=200)):
-    from hermes_cli.web_routers import sessions as engine_sessions
     # Taken before the read, so a write during it is never missed.
     now = _list_mark(profile)
     if now and now == mark:
         return {"unchanged": True, "mark": now}
-    read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)
-    listed = [_listed(row) for row in read["sessions"]]
-    chat = next((row for row in listed if row.get("title") == teamchat.TITLE), None)
-    if chat is None and read["total"] > len(listed):
-        def find(db):
-            row = db.get_session_by_title(teamchat.TITLE)
-            return row and db._get_session_rich_rows_batch([row["id"]], compact_rows=True).get(row["id"])
-        found = engine_sessions._with_db(profile, find, read_only=True)
-        chat = _listed(found) if found else None
-    return {"mark": now, "total": read["total"], "chat": chat, "sessions": listed}
+    def found(db):
+        listed, total = db.recent(limit)
+        chat = next((row for row in listed if row.get("title") == teamchat.TITLE), None)
+        if chat is None and total > len(listed) and (held := db.titled(teamchat.TITLE)):
+            chat = next(iter(db.listed([held["id"]])), None)
+        return {"mark": now, "total": total, "chat": _listed(chat) if chat else None, "sessions": [_listed(row) for row in listed]}
+    return session_store.read(profile, found)
 
 
 def _listed(row) -> dict:
-    return {name: row[name] for name in LISTED if name in row}
+    # The store keeps its flags as 0 and 1; the Engine's own list says them as JSON does.
+    return {name: bool(row[name]) if name == "archived" else row[name] for name in LISTED if name in row}
 
 
 class NamedSessions(BaseModel):
@@ -903,17 +894,16 @@ class NamedSessions(BaseModel):
     sessions: list[str] = Field(min_length=1, max_length=1000)
 
 
-# The same row of each session named, by the Engine's own batch read of rows by id (hermes_state_portability.py
-# `_get_session_rich_rows_batch`): a person's Conversations are found by their ids however many newer sessions the profile
+# The same row of each session named, by the Engine's own read of a listed row by its id (session_store.py
+# `listed`): a person's Conversations are found by their ids however many newer sessions the profile
 # holds. A year of Routines makes thousands, and a Conversation past the newest thousand had no title and no archived mark.
 # A session the store does not hold is left out. A POST only for the length of the list.
 @router.post("/sessions-named")
 def sessions_named(asked: NamedSessions):
     if not session_reads.PROFILE.match(asked.profile) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
         raise HTTPException(status_code=422, detail="a profile and stored sessions are named")
-    from hermes_cli.web_routers import sessions as engine_sessions
-    rows = engine_sessions._with_db(asked.profile, lambda db: db._get_session_rich_rows_batch(list(dict.fromkeys(asked.sessions)), compact_rows=True), read_only=True)
-    return {"sessions": [_listed(row) for row in rows.values()]}
+    rows = session_store.read(asked.profile, lambda db: db.listed(asked.sessions))
+    return {"sessions": [_listed(row) for row in rows]}
 
 
 class SessionSearch(BaseModel):
@@ -930,8 +920,7 @@ class SessionSearch(BaseModel):
 def sessions_searched(asked: SessionSearch):
     if not session_reads.PROFILE.match(asked.profile) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
         raise HTTPException(status_code=422, detail="a profile and stored sessions are named")
-    from hermes_cli.web_routers import sessions as engine_sessions
-    return {"hits": engine_sessions._with_db(asked.profile, lambda db: session_search.find(db, asked.q, asked.sessions, limit=asked.limit), read_only=True)}
+    return {"hits": session_store.read(asked.profile, lambda db: session_search.find(db, asked.q, asked.sessions, limit=asked.limit))}
 
 
 @router.post("/reads")
@@ -948,7 +937,7 @@ async def reads(request: Request, body: Reads):
 
     async def env_of(profile: str) -> dict:
         # The profile's .env as the Engine's reveal route reads it: its own load_env under its own profile scope, on a
-        # worker thread (v0.23.0 hermes_cli/web_routers/config_env.py reveal_env_var). Not the route itself, which admits
+        # worker thread (hermes_cli/web_routers/config_env.py reveal_env_var). Not the route itself, which admits
         # five reveals per 30 s for the whole process (profile_reads.py); an unknown profile is the scope's own 404.
         from hermes_cli.config import load_env
         from hermes_cli.web_routers._common import scoped_to_thread
@@ -1092,7 +1081,7 @@ class NewSignIn(BaseModel):
 async def app_sign_in_start(body: NewSignIn):
     from hermes_cli.mcp_config import _get_mcp_servers, _resolve_mcp_server_config
     from hermes_cli.web_routers.mcp import _profile_secret_scope
-    from tools.mcp_dashboard_oauth import exception_message
+    from tools.mcp.auth.flows import exception_message
 
     def begun():
         app_sign_ins.home_of(body.profile)

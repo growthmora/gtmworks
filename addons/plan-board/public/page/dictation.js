@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, boardPage, el, t } from './shared.js';
 import { icon } from './plan-icons.js';
 import { boardId } from './board.js';
@@ -86,6 +87,7 @@ function drawMic(area) {
   mic.clock.textContent = clock(on ? recording.seconds : 0);
 }
 
+const limitReads = readOrder();
 /** Start recording into a box. @param {HTMLTextAreaElement|HTMLInputElement} area */
 export async function startDictation(area) {
   if (recording) return;
@@ -94,7 +96,7 @@ export async function startDictation(area) {
   const held = recording = { area, box, card: page.opened, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, stopped: null, timer: 0 };
   drawMic(area);
   redraw(area);
-  api('GET', `boards/${boardId}/dictation?box=${box}`).then(read => { if (Number.isFinite(read?.limit)) limit = read.limit; if (read?.state === 'unavailable') unavailable(area, read); }, () => {});
+  limitReads.ask(() => api('GET', `boards/${boardId}/dictation?box=${box}`), read => { if (Number.isFinite(read?.limit)) limit = read.limit; if (read?.state === 'unavailable') unavailable(area, read); });
   /** @type {MediaStream|null} */
   let stream = null;
   try {
