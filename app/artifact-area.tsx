@@ -9,7 +9,7 @@ import type { PreviewKind } from '@/app/reply-cards';
 // (app/artifact-pane.tsx). Nothing opens by itself, and the pane's code and content are fetched when it is opened, never as the
 // chat is.
 
-export type MadeCard=Extract<Card,{kind:'artifact'|'diagram'}>;
+type MadeCard=Extract<Card,{kind:'artifact'|'diagram'}>;
 /** What is open: a card of a reply, with its version in the chat (0 for one that has none), or a file. */
 export type Made={card:MadeCard,version:number}|{file:MessageFile,kind:PreviewKind,href:string};
 type Open=(what:Made,from:HTMLElement)=>void;
