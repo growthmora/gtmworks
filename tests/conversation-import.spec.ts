@@ -54,7 +54,7 @@ const personRowsOf=async(conversation:string)=>{
 
 const openImport=async(page:Page)=>{
  await page.getByRole('button',{name:'Continue from Claude Code or Codex'}).click();
- const dialog=page.getByRole('dialog',{name:'Continue a session from another app'});
+ const dialog=page.getByRole('dialog',{name:'Continue from Claude Code or Codex'});
  await expect(dialog).toBeVisible();
  return dialog;
 };
@@ -65,8 +65,8 @@ test('a Claude Code session becomes the person\'s own Conversation with the Agen
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
  const dialog=await openImport(page);
- await expect(dialog.getByText('Bring a Claude Code or Codex session into a new conversation with Ads.',{exact:false})).toBeVisible();
  await expect(dialog.getByRole('radio',{name:'Claude Code'})).toHaveAttribute('aria-checked','true');
+ await expect(dialog.getByText('A .jsonl file in ~/.claude/projects',{exact:true})).toBeVisible();
  await choose(dialog,'4f1c.jsonl',claudeLog(`claude-${randomUUID()}`));
  await dialog.getByRole('button',{name:'Import'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
@@ -154,12 +154,12 @@ test('a file that is not a session is refused with the reason, and nothing is ma
  await expect(dialog.getByRole('alert')).toHaveText('Choose the session file.');
  await choose(dialog,'notes.jsonl','Some notes, not a session.\n');
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(dialog.getByRole('alert')).toHaveText('This file isn’t a Claude Code or Codex session: the agent engine found no conversation in it. Check the file, and that you chose the app it came from.',{timeout:20000});
+ await expect(dialog.getByRole('alert')).toHaveText('Nothing was imported: no conversation in this file. Check the file and the app you chose.',{timeout:20000});
  // A Codex log said to be Claude Code's is no session the Engine can read either.
  await choose(dialog,'codex.jsonl',codexLog);
  await dialog.getByRole('radio',{name:'Claude Code'}).click();
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(dialog.getByRole('alert')).toContainText('isn’t a Claude Code or Codex session',{timeout:20000});
+ await expect(dialog.getByRole('alert')).toContainText('Nothing was imported: no conversation in this file',{timeout:20000});
  await expect(dialog).toBeVisible();
  expect((await conversationsOf(omar)).length).toBe(before);
  expect(leftOnDisk()).toEqual([]);
@@ -175,7 +175,7 @@ test('an answer lost on its way back says the outcome is unknown, and the same f
  // The server imports it, and its answer never reaches the page.
  await page.route('**/api/conversation-import',async route=>{ await route.fetch(); await route.abort(); });
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(dialog.getByRole('alert')).toHaveText('The agent engine didn’t answer in time, so it isn’t clear whether the session was imported. Try again: bringing the same file again is safe.',{timeout:20000});
+ await expect(dialog.getByRole('alert')).toHaveText('No answer came, so it may be imported. Try again: the same file is safe to bring twice.',{timeout:20000});
  const made=await conversationsOf(omar);
  await page.unroute('**/api/conversation-import');
  await dialog.getByRole('button',{name:'Import'}).click();
@@ -206,7 +206,7 @@ test('a session another person already brought to the Agent is refused to the ne
  dialog=await openImport(other);
  await choose(dialog,'shared.jsonl',log);
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(dialog.getByRole('alert')).toHaveText('Someone else already brought this session to this Agent, so it’s their conversation. Bring it to another Agent instead.',{timeout:20000});
+ await expect(dialog.getByRole('alert')).toHaveText('Someone else already brought this session to this Agent. Bring it to another Agent.',{timeout:20000});
  expect((await conversationsOf(contributor)).length).toBe(before);
 });
 

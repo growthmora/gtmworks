@@ -120,7 +120,7 @@ test('an Agent hidden while its chat is open tells the person they no longer hav
    insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,agent_id,action,before_data)
     values ('${company}','${omar}','عمر','${viewer}','مشاهد','${made.id}','HIDE_AGENT','{"agent_name":"Hidden While Open","role":"viewer"}');
   end $$;`);
-  await expect(page.getByRole('alert').filter({ hasText: 'You no longer have access to Hidden While Open. An Administrator hid it from you.' })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole('alert').filter({ hasText: 'An Administrator hid Hidden While Open from you.' })).toBeVisible({ timeout: 20000 });
   await expect(page.getByText('Ask an Administrator if you still need it.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0);
   const gone = await page.goto(`/c/rs-learning/chat/${made.id}`);

@@ -23,7 +23,7 @@ export function QuickHelp({id,commands,pick,close}:{id:string,commands:HelpComma
    <div className="qhelp__sec">
     <div className="menu__label">{t('quickHelpType')}</div>
     {row(['/'],t('quickHelpSlash'))}{row(['@'],t('quickHelpAt'))}{row(['?'],t('quickHelpMark'))}
-    <div className="menu__label">{t('quickHelpCommands')}</div>
+    {commands&&<div className="menu__label">{t('quickHelpCommands')}</div>}
     {commands===null?null:commands.length?commands.map(command=><button key={command.name} type="button" className="hrow" data-command={command.name}
      onMouseDown={event=>event.preventDefault()} onClick={()=>pick(command.name)}>
      <span className="menu__code" dir="ltr">{command.name}</span><span dir="auto">{command.description||command.name}</span></button>)

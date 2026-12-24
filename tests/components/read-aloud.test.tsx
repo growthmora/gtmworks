@@ -114,7 +114,7 @@ test('with the switch on, the next reply is read when it lands and none already 
  await screen.getByRole('button', { name: 'More: attach, add a link' }).click();
  const toggle = screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ });
  await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
- await expect.element(toggle).toHaveTextContent('Read replies aloudEach new reply from Mira, as it lands');
+ await expect.element(toggle).toHaveTextContent('Read replies aloud');
  await toggle.click();
  await expect.element(screen.getByText('Replies are read aloud as they land')).toBeVisible();
  expect(asks, 'the reply already there is not read').toHaveLength(0);
@@ -255,7 +255,7 @@ test('with no voice engine, Read aloud says an Administrator sets it up and wher
  const screen = await page();
  await screen.getByRole('button', { name: 'Read aloud' }).click();
  const note = () => screen.container.querySelector('[data-read-aloud-note]')?.textContent;
- await expect.poll(note).toBe('Reading aloud isn’t set up yet. An Administrator sets up Mira’s voice in Settings, under Agents, Mira, Advanced, and its key in Providers.');
+ await expect.poll(note).toBe('Reading aloud isn’t set up yet. An Administrator sets up Mira’s voice in its Advanced settings, and the key in Providers.');
  expect(screen.container.querySelector('.vbar')).toBeNull();
  expect(Sound.made).toHaveLength(0);
  await screen.unmount();

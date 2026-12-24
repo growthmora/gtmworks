@@ -144,29 +144,46 @@ const about = (version?: string) => render(<>
 
 test('About shows the installed version, What\'s new from the release notes and the licenses', async () => {
  await page.viewport(1440, 900);
+ const read = vi.fn(async () => Response.json({ entries: whatsNew })); vi.stubGlobal('fetch', read); onTestFinished(() => { vi.unstubAllGlobals(); });
  const screen = await about('0.4.2');
  await expect.element(screen.getByRole('heading', { name: 'About', exact: true, level: 3 })).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'About' })).toHaveAttribute('aria-current', 'page');
  await expect.element(screen.getByRole('region', { name: 'Version' })).toHaveTextContent('Versiongtmworksv0.4.2');
  const notes = screen.getByRole('region', { name: 'What’s new' });
- // Every shipped entry is in the page, the earlier ones closed until asked for.
- const items = [...notes.element().querySelectorAll('li')];
- expect(items).toHaveLength(whatsNew.length);
- expect(notes.getByRole('listitem').elements()).toHaveLength(5);
- expect(items[0].textContent).toContain(whatsNew[0].en.title);
- expect(items[0].textContent).toContain(whatsNew[0].en.body);
- expect(items.at(-1)!.textContent).toContain(whatsNew.at(-1)!.en.title);
- // The newest few are shown; the earlier ones open from one control and close again.
+ // The newest few are in the page, and no other is drawn or read until the row that opens them is pointed at (#4510).
+ const items = () => [...notes.element().querySelectorAll('li')];
+ expect(items()).toHaveLength(5);
+ expect(items()[0].textContent).toContain(whatsNew[0].en.title);
+ expect(items()[0].textContent).toContain(whatsNew[0].en.body);
+ expect(read).not.toHaveBeenCalled();
+ // The earlier ones open from one control, every shipped entry once and in order, and close again.
  const older = notes.getByText(`${whatsNew.length - 5} earlier changes`);
- await expect.element(notes.getByText(whatsNew[5].en.title)).not.toBeVisible();
+ await expect.element(notes.getByText(whatsNew[5].en.title)).not.toBeInTheDocument();
  await older.click();
  await expect.element(notes.getByText(whatsNew[5].en.title)).toBeVisible();
+ expect(items().map(item => item.querySelector('.panel-row__t')!.textContent)).toEqual(whatsNew.map(item => item.en.title));
+ expect(read.mock.calls).toEqual([['/api/whats-new', { cache: 'no-store' }]]);
  await older.click();
  await expect.element(notes.getByText(whatsNew[5].en.title)).not.toBeVisible();
  const licenses = screen.getByRole('region', { name: 'Licenses' });
  await expect.element(licenses.getByRole('link', { name: /^gtmworks MIT License/ })).toHaveAttribute('href', '/licenses/gtmworks');
  await expect.element(licenses.getByRole('link', { name: /^Third-party notices/ })).toHaveAttribute('href', '/licenses/third-party');
  for (const link of licenses.getByRole('link').elements()) expect(link.getAttribute('target')).toBe('_blank');
+});
+
+// #4510: the earlier changes are read as their row is opened: a read that fails says so and is made again on the next
+// opening, and a page from before an update, whose newest entry is no longer the list's, repeats none it shows.
+test('the earlier changes that could not be read say so, and opening the row again reads them', async () => {
+ const newer = { ...whatsNew[0], issue: 999999, en: { title: 'Shipped after this page', body: 'Later' } };
+ let up = false; const read = vi.fn(async () => !up ? new Response('{}', { status: 502 }) : Response.json({ entries: [newer, ...whatsNew] }));
+ vi.stubGlobal('fetch', read); onTestFinished(() => { vi.unstubAllGlobals(); });
+ const screen = await about();
+ const notes = screen.getByRole('region', { name: 'What’s new' }); const older = notes.getByText(`${whatsNew.length - 5} earlier changes`);
+ await older.click();
+ await expect.element(notes.getByRole('alert')).toHaveTextContent('Something went wrong. Check your connection and try again.');
+ await older.click(); up = true; await older.click();
+ await expect.element(notes.getByText(whatsNew[5].en.title)).toBeVisible();
+ expect(notes.element().querySelectorAll('li')).toHaveLength(whatsNew.length);
 });
 
 // #4185: Help in the rail opened GitHub, which asks for an account a team member may not have. It opens here, and GitHub

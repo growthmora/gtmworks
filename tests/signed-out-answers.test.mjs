@@ -25,6 +25,7 @@ function load(file,{user=true,permission='allowed',unread=false}) {
   '@supabase/supabase-js':{createClient:()=>db},
   '@/lib/route-permissions.mjs':{routePermission:async()=>permission},
   '@/lib/uuid.mjs':require('../lib/uuid.mjs'),
+  '@/lib/one-request.mjs':require('../lib/one-request.mjs'),
   '@/lib/message-length.mjs':require('../lib/message-length.mjs'),
   '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
   '@/lib/diagnostics.mjs':{logActionFailure:()=>{}},

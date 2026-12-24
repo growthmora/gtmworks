@@ -154,15 +154,14 @@ test('in a Company worked as a team the Owner\'s "+" menu has no New channel: Ch
  await expect(page.getByRole('menuitem',{name:/New channel/})).toHaveCount(0);
 });
 
-// #1603: a long name sits on one line in its row, as tall as a short name's; the name has the room, its @handle gives way
-// first, and what does not fit ends with an ellipsis.
-test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tall as Faye\'s, its name and @handle each on one line, the name wider, and what is cut ends with an ellipsis',async({page})=>{
+// #1603: a long name sits on one line in its row, as tall as a short name's, and what does not fit ends with an ellipsis.
+test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tall as Faye\'s, its name on one line, and a name that is cut ends with an ellipsis',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
  for(const width of [390,1440]) {
   await page.setViewportSize({width,height:900});
   const plus=page.getByRole('button',{name:/^More: attach/});
   await plus.click();
-  const row=(name:string)=>page.getByRole('menuitem',{name:`${name} @${name}`});
+  const row=(name:string)=>page.getByRole('menuitem',{name,exact:true});
   await expect(row(longName)).toBeVisible();
   const measure=(name:string)=>row(name).evaluate(item=>{
    // The text's own laid-out width, which a cut box does not change: a cut of a fraction of a pixel still draws an ellipsis.
@@ -170,18 +169,14 @@ test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tal
    const box=(selector:string)=>{ const part=item.querySelector<HTMLElement>(selector)!; const style=getComputedStyle(part);
     return {width:part.getBoundingClientRect().width,lines:Math.round(part.getBoundingClientRect().height/parseFloat(style.lineHeight)),
      cut:text(part)>part.getBoundingClientRect().width+0.5,ellipsis:style.textOverflow}; };
-   return {height:item.getBoundingClientRect().height,name:box('.menu__t'),hint:box('.menu__hint')};
+   return {height:item.getBoundingClientRect().height,name:box('.menu__t')};
   });
   const [fayeRow,nudgeRow,wrenRow]=[await measure('Faye'),await measure(longName),await measure(middleName)];
   for(const [who,measured] of [['Nudge',nudgeRow],['Wren',wrenRow]] as const) {
    expect(measured.height,`${who} at ${width}`).toBeCloseTo(fayeRow.height,0);
-   expect([measured.name.lines,measured.hint.lines],`${who} at ${width}`).toEqual([1,1]);
-   expect(measured.name.width,`${who} at ${width}`).toBeGreaterThan(measured.hint.width);
-   for(const part of [measured.name,measured.hint]) if(part.cut) expect(part.ellipsis,`${who} at ${width}`).toBe('ellipsis');
+   expect(measured.name.lines,`${who} at ${width}`).toBe(1);
+   if(measured.name.cut) expect(measured.name.ellipsis,`${who} at ${width}`).toBe('ellipsis');
   }
-  // Nudge's handle is cut at both widths, and its name too at 390; Wren's name fits whole once its handle has given way.
-  expect(nudgeRow.hint.cut,`at ${width}`).toBe(true);
-  if(width===390) expect(nudgeRow.name.cut).toBe(true);
   expect(wrenRow.name.cut,`at ${width}`).toBe(false);
   await plus.click();
  }

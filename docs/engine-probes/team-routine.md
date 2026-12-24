@@ -72,3 +72,8 @@ the Run API, and its own call to that API is answered: the Run completed in abou
 A team chat that cannot be opened (a listener that does not answer, a refusal) leaves the job made with `local`, and the
 answer says the result stays with the task (`tests/plugin-agent-routine.test.mjs`). At each Engine pin bump, run this probe
 again with the one above it.
+
+The read of one profile's chat a page opens with (`GET /bot-chat`, #4510) leans on `SessionDB.get_session_by_title` (a chat is
+its exact title), `hermes_state_sessions.INTERNAL_LISTING_SOURCES`, and `profile.yaml`'s `ui_meta['hermes-bots'].title`,
+read through `hermes_yaml`, as `profiles.list` and `profiles.configure` use them (tui_gateway/methods_profiles.py). `./ci.sh
+plugin-before` runs it on the pinned Engine.

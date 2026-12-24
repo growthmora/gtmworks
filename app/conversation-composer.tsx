@@ -203,7 +203,7 @@ function marked(code:string,q:string) {
 // design-reference: updatePop's listbox. A label starts each section; the marked entry carries aria-selected, since the
 // field keeps the keyboard and points at it with aria-activedescendant.
 // The "/" list of a private Conversation (`slash`, #1490) is the wider one, with the line when nothing starts with the
-// typed letters and the keys at its foot (design-reference-conversation: .menu.sugg, .menu__empty, .menu__foot).
+// typed letters (design-reference-conversation: .menu.sugg, .menu__empty).
 // After a command (#1509; design-reference-conversation: .menu__syn): the command over what can follow it, and a foot
 // that says one can be picked or other words written.
 // `none` (#3238): the word after "@" in a new chat that names no Agent, said in the list's empty line as "/" says its own.
@@ -219,31 +219,30 @@ function MentionPop({listId,label,items,index,pick,slash,none,references,after}:
   section=item.kind;
   const status=item.agent&&(stateOf(item.agent.id)??item.agent.status);
   const about=item.agent?abouts[item.agent.id]:undefined;
+  // Idle is what most of them are, so it is not said: only a state that sets an Agent apart is.
+  const busy=status&&status!=='idle'?status:undefined;
   rows.push(<button key={`${item.kind}-${at}`} type="button" className="menu__item" role="option" id={`${listId}-${at}`} aria-selected={at===index} tabIndex={-1}
    onMouseDown={event=>event.preventDefault()} onClick={()=>pick(at)}>
    {item.agent&&<><PerkingFace agent={item.agent.id} state={status} named={!!item.named}/>
-    <span className="menu__t"><bdi>{item.agent.name}</bdi>{(status||about)&&<span className="menu__d">{status&&t(faceStateWords[status])}{status&&about&&' · '}{about&&<bdi>{about}</bdi>}</span>}</span></>}
-   {item.command&&<><ShellIcon name="slash"/><span className="menu__t menu__two"><span className="menu__sub">{t(item.command.label,item.command.agent)}</span><span className="menu__code" dir="ltr">{item.command.command}</span></span></>}
-   {item.entry&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={item.entry.skill?'spark':'slash'}/></span>
+    <span className="menu__t"><bdi>{item.agent.name}</bdi>{(busy||about)&&<span className="menu__d">{busy&&t(faceStateWords[busy])}{busy&&about&&' · '}{about&&<bdi>{about}</bdi>}</span>}</span></>}
+   {item.command&&<span className="menu__t menu__two"><span className="menu__sub">{t(item.command.label,item.command.agent)}</span><span className="menu__code" dir="ltr">{item.command.command}</span></span>}
+   {item.entry&&<>{item.entry.skill&&<span className="menu__ic" aria-hidden="true"><ShellIcon name="spark"/></span>}
     <span className="menu__t menu__two">{item.entry.description&&<span className="menu__sub" dir="auto">{item.entry.description}</span>}<span className="menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></span></>}
-   {item.argument&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name="slash"/></span>
-    <span className="menu__t"><span dir="ltr">{item.argument.text}</span>{item.argument.description&&<span className="menu__d" dir="auto">{item.argument.description}</span>}</span></>}
+   {item.argument&&<span className="menu__t"><span dir="ltr">{item.argument.text}</span>{item.argument.description&&<span className="menu__d" dir="auto">{item.argument.description}</span>}</span>}
    {item.reference&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={referenceIcons[item.reference.kind]}/></span>
     <span className="menu__t"><bdi dir="auto">{referenceName(item.reference)}</bdi><span className="menu__d">{item.reference.kind==='url'?t('referenceLinkFetch')
      :item.reference.kind==='tool'?<bdi dir="auto">{item.reference.description||item.reference.value}</bdi>:<bdi dir="ltr">{item.reference.value}{item.reference.kind==='folder'?'/':''}</bdi>}</span></span></>}
    {item.ready&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name="userPlus"/></span><span className="menu__t"><bdi>{item.ready.name}</bdi></span></>}
   </button>);
  });
- // The tip at the foot of "@" (#1501): what "@" adds, and that typing narrows it.
  if(after) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('slashArguments',after)} data-arguments={after}>
   <div className="menu__syn" aria-hidden="true"><span className="menu__code" dir="ltr">{after}</span></div>{rows}
   <div className="menu__foot" aria-hidden="true"><span>{t('slashArgumentsFoot')}</span></div></div>;
- if(references) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('referenceLabel')}>{rows}<div className="menu__foot"><span>{t('referenceTip')}</span></div></div>;
+ if(references) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('referenceLabel')}>{rows}</div>;
  if(!slash) return <div className="menu" role="listbox" id={listId} aria-label={label}>
   {none&&<div className="menu__empty" role="status"><strong>{t('mentionNone',none)}</strong></div>}{rows}</div>;
  return <div className="menu sugg" role="listbox" id={listId} aria-label={t('slashLabel')}>
-  {rows.length?rows:<div className="menu__empty" role="status"><strong>{t('slashNone',`/${slash.q}`)}</strong><span>{t('slashNoneHint')}</span></div>}
-  <div className="menu__foot" aria-hidden="true"><span>{t('slashKeys')}</span></div>
+  {rows.length?rows:<div className="menu__empty" role="status"><strong>{t('slashNone',`/${slash.q}`)}</strong></div>}
  </div>;
 }
 // design-reference-orb: perk. The Agent in the @ list perks up each time its name comes to be written after the @.
@@ -264,8 +263,8 @@ const notWalking:Walk={at:-1,held:'',list:[]};
 // `after`: the list is what can follow that command (#1509).
 type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number,after?:string,none?:string};
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once,
-// or holding an image it could not let go (#1761). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
-const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationImageStray']);
+// or holding an image it could not let go (#1761), and the main Agent still answering another person here (#3903). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
+const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationImageStray','conversationOthersTurn']);
 const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // `slash` (#1490): the box of a private Conversation, whose "/" also lists the Engine's commands and the Agent's Skills the
 // person may run (SlashSource). A Skill picked from it is a chip at the box's top (design-reference-conversation:
@@ -1236,7 +1235,7 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
    {(attach||place)&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
    {agents.map(agent=><button key={agent.id} type="button" className="menu__item menu__item--agent" role="menuitem" title={agent.name} onClick={()=>pick(`@${agent.name} `)}>
-    <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
+    <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi></button>)}
    {commands.length>0&&<>{agents.length>0&&<div className="menu__sep" role="separator"/>}<div className="menu__label">{t('plusCommands')}</div></>}
    {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>
     <ShellIcon name="slash"/><span className="menu__t">{t(command.label,command.agent)}</span><span className="menu__hint menu__code">{command.command}</span></button>)}

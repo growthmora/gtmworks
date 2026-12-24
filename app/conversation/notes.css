@@ -16,6 +16,7 @@
 .gw .note--icon { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 6px; }
 /* The quiet line at the top of a direct chat in a team (#25; design-reference: .priv-line) */
 .gw .priv-line { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 auto; padding: 0 12px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); text-align: center; }
+@media (min-width: 768px) { .gw .priv-line--narrow { display: none; } }
 .gw .priv-line .gw-icon { width: 13px; height: 13px; flex: none; }
 [dir="ltr"] .gw .priv-line span { unicode-bidi: plaintext; }
 /* While the Agent works, the live line names it and the step it is on now (#646; design-reference: .activity,

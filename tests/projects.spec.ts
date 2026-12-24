@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { readsAlone } from './reads-in';
 
 // #1497: a folder of an Agent's work folder opened as one of the Engine's own projects, from the sidebar, with a
 // Conversation started in it working in that folder; the project's rename, colour, hide and delete (with Undo) acting on
@@ -99,6 +100,7 @@ test('a folder of the Agent\'s work folder becomes a project, and a Conversation
  const project=projectsOf()[0].id as string;
  let release=()=>{};
  const held=new Promise<void>(done=>{ release=done; });
+ await readsAlone(page);
  await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
  await page.goto(`/c/rs-learning/chat/${agent}?project=${project}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -236,6 +238,7 @@ test('the Projects section holds its place while its read is on its way, so the 
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
  let release=()=>{};
  const held=new Promise<void>(resolve=>{ release=resolve; });
+ await readsAlone(page);
  await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
@@ -273,6 +276,7 @@ test('a person with projects keeps the Conversations under the section in place 
   await expect(sidebar(page).getByRole('button',{name:/^launch, \d+ Conversations?$/})).toBeVisible({timeout:20000});
   await expect(flat('Plan the launch')).toHaveCount(0);
   const held=new Promise<void>(resolve=>{ release=resolve; });
+  await readsAlone(page);
   await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
   await page.reload();
   const chat=flat('Keep the place');
@@ -301,6 +305,7 @@ test('a project\'s Conversation is back in the list when the projects cannot be 
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await expect(sidebar(page).getByRole('button',{name:/^launch, \d+ Conversations?$/})).toBeVisible({timeout:20000});
   await expect(flat).toHaveCount(0);
+  await readsAlone(page);
   await page.route(/\/api\/projects\?company=/,route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"projectUnavailable"}'}));
   await page.reload();
   await expect(flat,'the Conversation is listed while no read can place it').toBeVisible({timeout:20000});
@@ -321,6 +326,7 @@ test('the Projects section folded while it is read again holds only its head',as
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await expect(row(page,'summer-plan')).toBeVisible({timeout:20000});
   const held=new Promise<void>(resolve=>{ release=resolve; });
+  await readsAlone(page);
   await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
   await page.reload();
   await expect(sidebar(page)).toHaveAttribute('aria-busy','true');

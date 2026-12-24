@@ -46,6 +46,14 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   and the reader's Role), `reads` (the section's own database reads), `firstByte` (the page is drawn and its first bytes
   leave) and `done`. No step reads the Engine: each part it backs is its own request from the browser afterwards, at
   most four at once (ADR 0030). The target is `firstByte` under 500 ms at p95 on the production install.
+- `"event":"reads_together"`: one line per request that carried several of a page's reads (`GET /api/reads`, #4510), written
+  once its answer has gone. The reads the parts of a page ask within 10 ms of each other go as this one request
+  (`lib/together.mjs` lists which); a read asked alone keeps its own route and writes no such line. Fields: `ms` (the whole
+  request), `authMs` (who is signed in, before the first read was asked) and `reads`: each one's `route` (`projects`,
+  `board/every`), `of` (the part or the intent it names, when it names one), `status` and its own `ms`. Each answer is sent as
+  it lands, so a slow one holds up no other: the longest is what the page waited for. `conversation-options` reads run one after
+  another, each timed from its own turn. A `settings_part_read` line is written for a part read here as for one read alone.
+  Never an id, a body or a key.
 - `"event":"settings_part_read"`: one line per read of a Settings part (`GET /api/settings-parts`, #2477), written once
   the answer has gone. Fields: `company`, `part` (the part's name: `models`, `keys`, `abouts` and so on), `ms` (from the
   request's start to its answer, whole milliseconds), `profiles` (how many Engine profiles the read opened; 0 for a part

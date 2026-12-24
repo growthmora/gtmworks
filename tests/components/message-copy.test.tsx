@@ -84,7 +84,7 @@ test('a refused clipboard says "Not copied" and never claims success', async () 
  const row = screen.getByRole('toolbar', { name: /Mona’s/ });
  await row.getByRole('button', { name: 'Copy' }).click();
  await expect.element(row.getByRole('button', { name: 'Not copied' })).toHaveClass(/is-fail/);
- await expect.element(screen.getByText('Not copied. The browser did not allow it. Select the words and copy them instead.', { exact: true })).toBeInTheDocument();
+ await expect.element(screen.getByText('Not copied: the browser did not allow it. Select the words and copy them.', { exact: true })).toBeInTheDocument();
  expect(copied).toEqual([]);
 });
 

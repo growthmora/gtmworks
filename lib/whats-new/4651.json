@@ -1,0 +1,8 @@
+{
+ "issue": 4651,
+ "date": "2026-12-24",
+ "en": {
+  "title": "A Team chat shows what the Agent made",
+  "body": "When an Agent makes a Routine, a Task or a new Agent in its Team chat, a line or a card under its reply now shows it, with the way to open it. Everyone sees only what they may see."
+ }
+}

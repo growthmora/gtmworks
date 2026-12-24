@@ -4,6 +4,7 @@ import { supabaseConfig } from './lib/supabase-config';
 import { personAction } from './lib/person-use.mjs';
 import { tokenClaims } from './lib/session-token.mjs';
 import { drawnForHeader, drawnForAnother } from './lib/drawn-for.mjs';
+import { chatsHome, chatsHomeOf } from './lib/chats-home.mjs';
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // An Outside assistant's client reads the protected resource metadata at RFC 9728's well-known path (#2134, ADR 0051).
@@ -40,6 +41,17 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // (app/session-lost.ts): a write says whom its page was drawn for, whichever route or server action it is for.
   if (drawnForAnother({ method: request.method, drawnFor: request.headers.get(drawnForHeader), signedIn: tokenClaims(session?.access_token)?.sub }))
     return NextResponse.json({ error: 'sessionOther' }, { status: 409, headers: { 'Cache-Control': 'no-store' } });
+  // A Company's address opens Chats: sent on from here, with one read of its Agents, before any page is drawn to say so
+  // (lib/chats-home.mjs, #4510). A session refreshed above goes with the answer.
+  const home = session && (request.method === 'GET' || request.method === 'HEAD') ? chatsHomeOf(request.nextUrl.pathname) : null;
+  const chat = home && await chatsHome(client, home);
+  if (chat) {
+    const url = request.nextUrl.clone();
+    url.pathname = chat; url.search = '';
+    const sent = NextResponse.redirect(url);
+    response.cookies.getAll().forEach(cookie => sent.cookies.set(cookie));
+    return sent;
+  }
   // A signed-in person's own action marks the install used, so an automatic update waits for a quiet hour (#2889, ADR
   // 0020); the database moves the time at most once a minute. A tab left open that only polls is not use. A mark that
   // fails is not the person's problem, and no request waits for it (#4510).

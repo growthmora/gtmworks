@@ -242,7 +242,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
   .top-bar { gap: 4px; }
   .board-head { padding-inline: 8px; }
   .board-head #board-tools { flex-wrap: wrap; }
-  .board-head .facepile, .board-head .live { display: none; }
+  .board-head .facepile { display: none; }
   .board-head .role { max-width: 18ch; }
   .board .list { max-width: 85vw; }
 }

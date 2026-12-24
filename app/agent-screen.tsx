@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { useI18n } from '@/lib/i18n-client';
@@ -57,7 +58,7 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
  const readState=useCallback(()=>setReads(count=>count+1),[]);
  useEffect(()=>{
   let live=true;
-  void fetch(`/api/agent-screen?${query}`,{cache:'no-store'}).then(response=>response.json().catch(()=>null)).catch(()=>null).then(body=>{
+  void readRoute(`/api/agent-screen?${query}`).then(response=>response.json().catch(()=>null)).catch(()=>null).then(body=>{
    if(!live) return;
    const screen=body?.screen as Screen|undefined;
    // A read that fails after the Screen was read keeps what it said (#907): an Engine that answers one read late must

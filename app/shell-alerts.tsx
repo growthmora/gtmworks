@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { named } from '@/lib/bidi';
@@ -26,7 +27,7 @@ export function useCompanyAlerts(slug:string,company:string|undefined) {
  const asks=useRef(0);
  const ask=useCallback(async(init?:RequestInit)=>{
   const mine=++asks.current;
-  const response=await fetch(init?'/api/company-alerts':`/api/company-alerts?company=${company}`,{cache:'no-store',...init});
+  const response=await (init?fetch('/api/company-alerts',{cache:'no-store',...init}):readRoute(`/api/company-alerts?company=${company}`));
   if(!response.ok) throw new Error('alerts');
   const answered=await response.json() as {alerts:CompanyAlert[],device:boolean|null};
   // An answer asked before a later one never takes its place: a slow read does not undo a mark.

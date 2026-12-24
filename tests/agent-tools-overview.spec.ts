@@ -6,6 +6,7 @@ import { signIn } from './sign-in';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 import { appOrigin } from './lane.mjs';
 import appsEn from '../lib/messages/apps.en.json';
+import { readsAlone } from './reads-in';
 
 // #2514, #4130: one place on an Agent's own page says everything it can use. Its Tools tab holds its Apps with their
 // states (the ones Connect apps computes), the Engine's own toolsets for its profile On then Off, and its standing
@@ -114,6 +115,7 @@ test('a toolsets read the Engine fails says so in its own group, and the Apps an
  await expect(page.locator('#agp').locator('#set-h-skills')).toBeVisible();
  fake.settings.toolsetsFail.clear();
  // The Apps' own read fails alone: the tools and the Skills draw.
+ await readsAlone(page);
  await page.route('**/api/company-apps?*agent=*',route=>route.request().url().includes('&test=')?route.continue():route.fulfill({status:500,json:{error:'appsFailed'}}));
  await page.goto(agentPage(writer));
  await expect(panel(page).locator('.dp-tools .panel-empty')).toHaveText('The apps can’t be read right now. Try again in a minute.');

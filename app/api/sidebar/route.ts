@@ -11,6 +11,7 @@ import { recentChats } from '@/lib/sidebar-chats';
 import { approvalQueue } from '@/lib/approval-queue';
 import { teamChatMarks } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
+import { asOneRequest } from '@/lib/one-request.mjs';
 
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 
@@ -19,7 +20,8 @@ const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'
 // the reader's recent chats (null when that read failed), how many things wait on them, and their team chats with
 // something new (#1028; null when that read failed); and a mark of each such Agent's projects, read behind it (#1692).
 // The reader's Role goes with it, so a page drawn for another is drawn again.
-export async function GET(request:NextRequest) {
+export const GET=(request:NextRequest)=>asOneRequest(()=>read(request));
+async function read(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'sidebarRefused'},401);

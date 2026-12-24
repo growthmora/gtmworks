@@ -41,3 +41,31 @@ test('a queued message the server refused because a Turn still ran is handed ove
  expect(hands[1]).toMatchObject({ message: 'Finish the list', sendKey: 'k-1', idle: true });
  await untilDrawn(() => readQueue(person, conversation).entries.length === 0, 'the message taken');
 });
+
+// #3903: an Administrator and the Conversation's own person may write to the main Agent at one time. A page that has not yet
+// heard that the other's reply runs sends its message; the server does not take it, and it waits in the queue above the
+// box as one sent a moment later would, with nothing for its person to press.
+test('a message the server does not take because another person\'s reply runs waits in the queue and goes after it', async () => {
+ const sends: Record<string, unknown>[] = [];
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (String(url) === '/api/conversations' && init?.method === 'POST') {
+   sends.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+   return sends.length === 1 ? Response.json({ error: 'conversationOthersTurn' }, { status: 409 }) : sends.length === 2 ? Response.json({ error: 'queueBusy' }, { status: 409 }) : Response.json({ run: 'run-3' });
+  }
+  return Response.json({});
+ });
+ fakeClock();
+ const record = { conversation: { id: conversation, agent_id: 'a-1', agent_name: 'Lead', face: 'c-1' }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
+ const page = await render(<><ConversationComposer company="co-1" conversation={record.conversation} record={record} writer asked={() => {}} sending={() => () => false} usage={false}
+  turn={{ busy: false, held: false, person }}/></>);
+ await page.getByRole('textbox').fill('Add the May numbers');
+ await page.getByRole('button', { name: 'Send', exact: true }).click();
+ await untilDrawn(() => sends.length === 2, 'the hand-off');
+ await untilDrawn(() => readQueue(person, conversation).entries[0]?.handing !== true, 'the refusal');
+ expect(readQueue(person, conversation).entries.map(entry => entry.text)).toEqual(['Add the May numbers']);
+ expect(document.querySelector('.composer-error'), 'nothing is refused on the page').toBeNull();
+ expect(page.getByRole('textbox').element()).toHaveValue('');
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => readQueue(person, conversation).entries.length === 0, 'the message taken');
+ expect(sends.map(send => [send.sendKey === sends[0].sendKey, send.idle ?? false])).toEqual([[true, false], [true, true], [true, true]]);
+});

@@ -31,7 +31,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replac
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const actions = vi.hoisted(() => ({ revokeOutsideAssistant: vi.fn(), revokeCompanyOutsideAssistant: vi.fn(), installAddon: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn() }));
 vi.mock('@/app/outside-assistant-actions', () => ({ revokeOutsideAssistant: actions.revokeOutsideAssistant, revokeCompanyOutsideAssistant: actions.revokeCompanyOutsideAssistant }));
-vi.mock('@/app/addons-actions', () => ({ installAddon: actions.installAddon, readAddons: () => new Promise(() => {}), updateAddon: vi.fn(), removeAddon: vi.fn(), deleteAddonData: vi.fn() }));
+vi.mock('@/app/addons-actions', () => ({ installAddon: actions.installAddon, updateAddon: vi.fn(), removeAddon: vi.fn(), deleteAddonData: vi.fn() }));
 vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine: actions.editBusinessLine, makeBusinessLine: actions.makeBusinessLine, countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
 vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.values(actions).forEach(action => action.mockReset()); });

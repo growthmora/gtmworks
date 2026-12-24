@@ -55,7 +55,7 @@ const fresh=async()=>{
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 // A press before React hydrated the server-drawn box starts no Turn (#1946 cause B).
 const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
-const steerButton=(page:Page)=>page.getByRole('button',{name:/^Steer Ads: /});
+const steerButton=(page:Page)=>page.getByRole('button',{name:/^Steer Ads now/});
 // The thread's messages in order: who wrote each, a steer marked, and its first words.
 const thread=(page:Page)=>page.locator('.msg').evaluateAll(items=>items.map(item=>{
  const author=item.getAttribute('data-author');
@@ -136,7 +136,7 @@ test('a steer whose answers are lost on the network is given to the Agent once, 
  });
  await box(page).fill('Make it shorter.\nREPLY Shorter copy, as asked.');
  await steerButton(page).click();
- await expect(page.getByText(/^The answer was lost, so the agent may have these words\./)).toBeVisible({timeout:20000});
+ await expect(page.getByText(/^Maybe steered: the answer was lost\./)).toBeVisible({timeout:20000});
  await steerButton(page).click();
  await expect(box(page)).toHaveValue('',{timeout:20000});
  expect(keys.length).toBe(4); expect(new Set(keys).size).toBe(1);

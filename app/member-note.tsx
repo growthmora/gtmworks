@@ -4,6 +4,8 @@ import { useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { Label } from './settings-page-parts';
 import { SetCount } from './settings-count';
+import { SettingsReadAgain } from './settings-read-again';
+import { useSettingsRedraw } from './settings-redraw';
 import { saveMemberNote } from './member-note-actions';
 import { noteLimit, secretLike } from '@/lib/secret-text.mjs';
 import en from '@/lib/messages/member-note.en.json';
@@ -13,10 +15,25 @@ import en from '@/lib/messages/member-note.en.json';
 // that looks like a secret before it is sent; the server action and the database check both again. It loads only when
 // the account section is open (settings-page.tsx), so no other page carries it, nor its strings: they live in
 // member-note.en.json, in this component's own chunk, not in the catalogue every route loads.
-export default function MemberNote({company,note}:{company:string,note:string}) {
- const {locale}=useI18n(); const text:Record<string,string>=en;
- const t=(key:string,...values:unknown[])=>text[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
- const [value,setValue]=useState(note); const [message,save,pending]=useActionState(async(before:Awaited<ReturnType<typeof saveMemberNote>>,form:FormData)=>await saveMemberNote(before,form).catch(()=>'memberNoteFailed' as const),'');
+const text:Record<string,string>=en;
+const t=(key:string,...values:unknown[])=>text[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
+export default function MemberNote({company,note}:{company:string,note:string|null}) {
+ // The note as it was first read: until then there is no box, since a save from an empty one would replace the note kept.
+ const [read,setRead]=useState(note);
+ if(read===null&&note!==null) setRead(note);
+ return read===null?<section className="dp-sec" aria-labelledby="ac-h-note"><Label id="ac-h-note">{t('memberNote')}</Label>
+  <div className="panel-card"><p className="panel-empty" role="alert">{t('memberNoteUnread')} <SettingsReadAgain/></p></div></section>
+  :<NoteForm company={company} note={read}/>;
+}
+function NoteForm({company,note}:{company:string,note:string}) {
+ const {locale}=useI18n(); const redraw=useSettingsRedraw();
+ const [value,setValue]=useState(note); const [message,save,pending]=useActionState(async(before:Awaited<ReturnType<typeof saveMemberNote>>,form:FormData)=>{
+  const answer=await saveMemberNote(before,form).catch(()=>'memberNoteFailed' as const);
+  // The browser keeps the pages it has shown: without this the note saved before comes back with the page, and a save
+  // from there puts it over this one.
+  if(answer==='memberNoteSaved') redraw.inPlace();
+  return answer;
+ },'');
  const [edited,setEdited]=useState(false); const [kept,setKept]=useState(note);
  // Read-only until hydrated: text typed into the server-drawn form before this chunk arrives would be lost.
  const hydrated=useHydrated();
