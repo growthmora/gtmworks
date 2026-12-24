@@ -6,7 +6,7 @@
 
 -- What lib/provider-models.mjs reads of the database to say what the Company's switched-on Providers offer, in one answer:
 -- the profiles as company_engine_target answers a Member (supabase/tests/company_model_access.sql keeps the two the same),
--- the shared space's profile (null before the worker makes it) and each Provider's place and switch. No credential is in
+-- the shared space's profile as company_key_profiles does (null before the worker makes it and the Company's own profile) and each Provider's place and switch. No credential is in
 -- it. The server's alone.
 create function public.company_model_access(c uuid) returns jsonb
  language sql stable security definer set search_path='' as $$
@@ -17,7 +17,8 @@ create function public.company_model_access(c uuid) returns jsonb
     union all
     select o.profile, false from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
      where a.company_id=c and o.profile is not null) x),'[]'::jsonb),
-  'space',(select s.profile from public.company_shared_spaces s where s.company_id=c),
+  'space',(select s.profile from public.company_shared_spaces s where s.company_id=c
+   and exists(select 1 from public.company_profiles p where p.company_id=c)),
   'order',coalesce((select jsonb_agg(jsonb_build_object('provider',o.provider,'account',o.account,'place',o.place,'enabled',o.enabled) order by o.provider,o.account)
    from public.provider_order o where o.company_id=c),'[]'::jsonb));
 $$;

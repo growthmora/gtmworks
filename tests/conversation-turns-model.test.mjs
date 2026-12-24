@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { engineServing, modelAccess } from './engine-records.mjs';
+import { retryOffer } from '../lib/engine/turns/retry.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { openTurns, rerunTurn, scheduledRetry, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { noProviderError } from './fake-hermes.mjs';
@@ -220,7 +221,10 @@ test('a send while no switched-on provider serves the Agent\'s different model i
 // The Company holds an OpenRouter key, a Claude subscription and an Anthropic key; its Agent is on OpenRouter as the limit comes.
 const company='10000000-0000-0000-0000-000000004988';
 const paid={provider:'openrouter',model:'openai/gpt-5.5'}, other={provider:'anthropic',model:'claude-opus-4-6'};
+const asked={...retryOffer};
 async function limitedOnPaid(answer,moved=other) {
+ // As the server asks it, of a database that answers company_model_access (tests/engine-records.mjs).
+ Object.assign(retryOffer,asked);
  const engine=await engineServing(company); const space=`cs-${company.replaceAll('-','')}`, main=companyProfile(company);
  for(const name of [space,main]) engine.settings.profiles.set(name,{soul:'',...paid,key:KEY,config:{},credentials:{},
   env:{ANTHROPIC_API_KEY:'sk-ant-test-0123456789abcdef',OPENROUTER_API_KEY:'sk-or-v1-test-0123456789abcdef'}});
@@ -249,6 +253,22 @@ test('a Provider switched off while a limit\'s retry waits is not paid for it: t
   assert.deepEqual(at.engine.settings.chat.modelSets.map(set=>set.model),[other.model],'moved before the message went');
   assert.deepEqual([at.live().model,at.answered()],[other.model,true]);
  } finally { await at.engine.close(); }
+});
+
+test('a Provider switched off with the Agent left on it is not paid for a retry; with the Agent\'s own still on, the Engine is asked for no list',async()=>{
+ const off=await limitedOnPaid('never, its own is off',paid);
+ try {
+  off.change();
+  const end=await endOf(off.conversation,off.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,off.answered()],['failed','model',false]);
+ } finally { await off.engine.close(); }
+ const on=await limitedOnPaid('its own is on');
+ try {
+  modelAccess.get(company).order=[{provider:'anthropic',account:'key',place:null,enabled:false}];
+  const lists=()=>on.engine.settings.managed.filter(call=>String(call.path).startsWith('/api/model/options')).length; const before=lists();
+  assert.equal((await endOf(on.conversation,on.retry.turn)).outcome,'done');
+  assert.deepEqual([on.answered(),lists()-before],[true,0]);
+ } finally { await on.engine.close(); }
 });
 
 test('another Provider\'s model of the same name does not stand in for the one switched off: the session is moved to that Provider',async()=>{
@@ -281,7 +301,7 @@ test('with neither Provider switched on the retry ends with its cause; when what
  } finally { await none.engine.close(); }
  const unread=await limitedOnPaid('never, not read');
  try {
-  unread.change(); modelAccess.delete(company);
+  unread.change(); modelAccess.set(company,null);
   const before=unread.engine.settings.chat.submitted.length;
   const end=await endOf(unread.conversation,unread.retry.turn);
   assert.deepEqual([end.outcome,end.cause,end.resetsAt,end.row,unread.engine.settings.chat.submitted.length],['failed','rateLimit',unread.resetsAt,unread.row,before]);

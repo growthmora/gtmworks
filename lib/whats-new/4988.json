@@ -1,5 +1,5 @@
 {
  "issue": 4988,
  "date": "2026-12-24",
- "en": { "title": "A provider you switch off is not used by a message waiting on a limit", "body": "A message that hit a usage limit is sent again by itself when the limit resets. If you switched its provider off while it waited, it now goes on the agent’s current model, or waits for you to press Try again, and never on the provider that is off." }
+ "en": { "title": "A provider you switch off is not used by a message waiting on a limit", "body": "A message that hit a usage limit is sent again by itself when the limit resets. If you switched its provider off while it waited, it now goes on the Agent’s current model, or waits for you to press Try again, and never on the provider that is off." }
 }

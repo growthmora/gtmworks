@@ -15,8 +15,9 @@ import { withEngineCapabilities } from '../lib/engine/handle.mjs';
 const encryption=Buffer.alloc(32,11).toString('base64');
 /** @type {Map<string,{address:string,key:string}>} */
 const records=new Map();
-/** What company_model_access answers of a Company (#4988): the profiles, the shared space and the Providers' switches. A
- * Company not in it is not answered. @type {Map<string,{profile:string|null,profiles:string[],space:string|null,order:object[]}>} */
+/** What company_model_access answers of a Company (#4988): the profiles, the shared space and the Providers' switches; null
+ * when it does not answer. One not in it has nothing made and nothing switched off.
+ * @type {Map<string,{profile:string|null,profiles:string[],space:string|null,order:object[]}|null>} */
 export const modelAccess=new Map();
 let reads=0;
 /** The database functions called since the file started, in order. @type {{name:string,args:any}[]} */
@@ -36,7 +37,7 @@ const server=createServer((request,response)=>{
   request.on('end',()=>{ rpcsAsked.push({name:url.pathname.slice('/rest/v1/rpc/'.length),args:JSON.parse(raw||'{}')});
    // Whoever wrote a message may still send (#4324).
    if(url.pathname.endsWith('/conversation_writer_may_send')) { response.writeHead(200,{'Content-Type':'application/json'}); response.end('true'); }
-   else if(url.pathname.endsWith('/company_model_access')) { response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify(modelAccess.get(JSON.parse(raw).c)??null)); }
+   else if(url.pathname.endsWith('/company_model_access')) { response.writeHead(200,{'Content-Type':'application/json'}); const {c}=JSON.parse(raw); response.end(JSON.stringify(modelAccess.has(c)?modelAccess.get(c):{profile:null,profiles:[],space:null,order:[]})); }
    else send([]);
   });
   return;

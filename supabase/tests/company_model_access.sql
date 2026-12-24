@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(6);
+select plan(7);
 -- #4988: at a rate limit's reset the server reads what the Company's switched-on Providers offer with no Member's session: the
 -- same profiles, shared space and switches a Member's own reads answer, and nobody signed in may ask it.
 insert into public.companies(id,slug,name) values
@@ -30,6 +30,8 @@ select is(pg_temp.access()->'profiles','["co-10000000000000000000000000004988","
 select is(pg_temp.access()->'order','[{"provider":"openai-codex","account":"61b59d","place":null,"enabled":true}]'::jsonb,'its own Providers'' switches and no other Company''s');
 update public.provider_order set enabled=false where company_id='10000000-0000-0000-0000-000000004988';
 select is(pg_temp.access()#>>'{order,0,enabled}','false','a Provider switched off since reads as off');
+delete from public.company_profiles where company_id='10000000-0000-0000-0000-000000004988';
+select is(pg_temp.access()->>'space',null,'and with no profile of its own yet, a Company has no shared space to read, as for a Member');
 set local role service_role;
 select isnt(public.company_model_access('10000000-0000-0000-0000-000000004988'),null,'the server''s own client may ask it');
 reset role;
