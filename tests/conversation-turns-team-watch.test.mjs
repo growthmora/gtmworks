@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE, MOVED, movedChat, startOn } from './conversation-turns-helpers.mjs';
 import { watchTeamChat, watchingTeamChat, followTeamChat, stopTeamChatTurn, teamChatKey, forgetWatches, turnEvents, openTurnsOf } from '../lib/engine/turns.mjs';
+import { askedRowWait } from '../lib/engine/turns/asked-row.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
+import { requestTime } from '../lib/engine/wire.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 
 // #2081, ADR 0041 items 4 and 8: the watch of a Team chat held in this process, over the fake Engine's plugin route. A
@@ -409,6 +411,52 @@ test('a Stop whose Turn ends while its row is read is told as over: the Engine i
  assert.ok(!fake.settings.turnStops.some(call=>call.session===chat),'nothing is marked');
  assert.deepEqual(reading().filter(event=>event.kind==='end').map(event=>event.outcome),['done']);
  reader.leave();
+});
+
+// #4595: the Engine is slow to answer that read. The Stop is not held for it and its row is not lost: the mark waits for it.
+async function stoppedWithRowHeld() {
+ fake.settings.liveHold=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: a slow one.\nREPLY this reply never comes');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the Turn to begin');
+ const asked=stored().findLast(message=>message.role==='user').id;
+ let answer; let reads=0; const held=new Promise(resolve=>{ answer=resolve; });
+ fake.settings.managedDelay=(method,url)=>method==='GET'&&url.includes(chat)&&/messages/.test(url)?(reads++,held):0;
+ askedRowWait.ms=50;
+ assert.equal((await stopTeamChatTurn(agent)).state,'stopped','the Stop is sent without the row');
+ assert.equal(reads,1,'the row is read once, its answer held');
+ await until(ended,'the Turn to end');
+ return {reader,asked,answer};
+}
+const rowReadAsBefore=()=>{ fake.settings.managedDelay=undefined; askedRowWait.ms=2000; };
+
+test('a Stop whose row the Engine is slow to read is sent at once, and its Turn is marked once the row lands, its last reader gone',async()=>{
+ try {
+  const {reader,asked,answer}=await stoppedWithRowHeld();
+  reader.leave();
+  // Longer than any other read of the Engine may take, and than the watch outlives its last reader.
+  await new Promise(resolve=>setTimeout(resolve,requestTime+300));
+  answer();
+  await until(()=>stored().at(-1)?.display_metadata?.interrupted===true,'the stopped Turn\'s boundary to carry the stop\'s mark');
+  assert.deepEqual(fake.settings.turnStops.filter(call=>call.session===chat),[{profile:PROFILE,session:chat,after:asked}]);
+  await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the watch to be let go once the row landed');
+ } finally { rowReadAsBefore(); }
+});
+
+test('a row that lands once a later Member\'s Turn began marks nothing: that Turn\'s own boundary stays bare',async()=>{
+ try {
+  const {reader,answer}=await stoppedWithRowHeld();
+  await start('Message from Nour: a later one.\nREPLY held');
+  await until(()=>reading().filter(event=>event.kind==='turn').length===2,'the later Turn to begin');
+  // The row the Engine closes a Turn it could not finish with: a mark on it would say a Member stopped it.
+  stored().push({role:'assistant',content:'Your request was not processed.',display_kind:'failed_turn',display_metadata:null});
+  answer();
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.ok(!fake.settings.turnStops.some(call=>call.session===chat),'nothing is marked');
+  assert.equal(stored().at(-1).display_metadata,null);
+  reader.leave();
+ } finally { rowReadAsBefore(); }
 });
 
 test('a Stop with no Turn open or after the Turn ended asks the Engine nothing, and with no watch attached it is told unreachable',async()=>{

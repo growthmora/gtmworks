@@ -208,6 +208,28 @@ test('a download is the reference\'s toast and its own file, and an empty folder
  expect(toast).toHaveBeenCalledWith('Downloading “brief.md”', { icon: 'download' });
 });
 
+test('a file too large to download says so when Download is pressed, in its row and in its preview, and is not asked for', async () => {
+ const size = 26 * 1024 * 1024;
+ folders({ '': [{ name: 'launch.mp4', isFolder: false, size, time: at, files: null, latest: null }] });
+ const listed = fetch;
+ vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => String(input).startsWith('/api/agent-files/preview')
+  ? Response.json({ name: 'launch.mp4', kind: 'none', type: 'video/mp4', byteSize: size, truncated: false, text: null }) : listed(input, init)));
+ const screen = await drawn();
+ // Whether the browser goes on to ask for the file, once the page's own handler has run; the test's page never does.
+ const asked: boolean[] = [];
+ const pressed = (event: Event) => { asked.push(!event.defaultPrevented); event.preventDefault(); };
+ window.addEventListener('click', pressed);
+ try {
+  await screen.getByRole('link', { name: 'Download launch.mp4' }).click();
+  await screen.getByRole('button', { name: /^launch\.mp4/ }).click();
+  asked.length = 1;
+  await expect.element(screen.getByRole('dialog').getByText('launch.mp4').first()).toBeVisible();
+  await screen.getByRole('dialog').getByRole('link', { name: 'Download' }).click();
+ } finally { window.removeEventListener('click', pressed); }
+ expect(asked).toEqual([false, false]);
+ expect(toast.mock.calls.map(call => call[0])).toEqual(Array(2).fill('“launch.mp4” is over 25 MB, too large to download here.'));
+});
+
 test('an empty Library and a Library that cannot be read each say so', async () => {
  folders({ '': [] });
  await expect.element((await drawn()).getByText('Nothing here yet. Files Lead makes will show here.')).toBeVisible();
