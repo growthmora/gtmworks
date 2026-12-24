@@ -250,3 +250,22 @@ test('a viewer\'s `always` keeps the command in the profile\'s allowlist, so the
  fake.settings.profiles.get(PROFILE).config={};
  watching.close();
 });
+
+// The fake answers a Bot Chat's read with a call to itself (#4666): closed with that read on its way, as a spec's end closes
+// it, it lets the read go, and no error is left outside every test to fail the run (#4567).
+test('the fake closed while a Bot Chat is being read leaves no error behind',async()=>{
+ const left=[]; const heard=error=>left.push(error); process.on('unhandledRejection',heard);
+ try {
+  for(let round=0;round<40;round++) {
+   const fake=await fakeHermes(); const profile='co-x';
+   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+   fake.settings.botChats.set(profile,{id:'bot-1',title:'Bot Chat'}); fake.settings.sessions.set('bot-1',{profile,messages:[]});
+   const read=fetch(`${fake.managementAddress}/api/plugins/gtmworks/bot-chat?profile=${profile}&limit=50`,{headers:{authorization:`Bearer ${fake.settings.key}`}}).catch(()=>null);
+   while(!fake.settings.botChatReads.length) await new Promise(setImmediate);
+   for(let turn=0;turn<round%8;turn++) await new Promise(setImmediate);
+   await fake.close(); await read;
+  }
+  await new Promise(setImmediate);
+ } finally { process.off('unhandledRejection',heard); }
+ assert.deepEqual(left.map(String),[]);
+});

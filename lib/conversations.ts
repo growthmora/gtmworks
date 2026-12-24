@@ -2,6 +2,7 @@ import type { PermissionChoice } from './engine.mjs';
 import type { Reaction } from './message-reactions.mjs';
 import type { KanbanNotice } from './kanban-notice.mjs';
 import type { ModelCause } from './model-causes';
+import type { PluginOffered } from './engine/agent-plugin-offers.mjs';
 import type { SkillOffered } from './engine/skill-offers.mjs';
 export type { PermissionChoice };
 // The conversation record as the page shows it: run ids stay on the server. A note is a person's message addressed to
@@ -35,11 +36,11 @@ export type RunStepCard={id:string,title:string,agent:{id:string,name:string,fac
 export type RunStepRoutine={name:string,schedule:string,agent?:{id:string,name:string}};
 // An App the main Agent gave an Agent that waits for the Administrator's sign-in for that Agent (#1135).
 export type RunStepSignIn={app:string,agent:{id:string,name:string}};
-// The Apps a box asked to connect (#4561), and whether each was connected by the time the Turn went on.
-export type RunStepApp={app:string,connected:boolean};
-// `skills`: the Skills a box offered (#4563), as its card closed.
+// The Apps a box asked to connect (#4561), the Engine's id of its card, and whether each was connected by the time the Turn went on.
+type RunStepApp={app:string,card:string,connected:boolean};
+// `skills` and `plugins`: the Skills (#4563) and the plugins (#4564) a box offered, as its card closed.
 // `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
-export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[]};
+export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[],plugins?:PluginOffered[]};
 export type RunSteps={list:RunStep[],seconds:number|null};
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):
 // its name, the id its own route serves it by, and whether it is a raster image the page draws as a thumbnail.
@@ -51,8 +52,8 @@ export type RunSteps={list:RunStep[],seconds:number|null};
 // `linked`: a Conversation the message links (#1505), by its Engine session; `chat` the reader's own Conversation that
 // session is, when it is one they see (lib/conversation-links.mjs linkedChatsOf), which the chip opens. The page is given
 // `linked` as true alone; the line Try again sends again is `ref`, as a file's and a link's are, and `copy` is where the Agent's
-// tools open that file (#4633).
-export type MessageFile={id:number,name:string,image?:true,media?:'video'|'audio',key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string,copy?:string,linked?:string|true,chat?:string,team?:string,own?:string};
+// tools open that file (#4633). `said`: the words of a voice note (#4567, lib/reply-voice-notes.mjs), under its sound.
+export type MessageFile={id:number,name:string,said?:string,image?:true,media?:'video'|'audio',key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string,copy?:string,linked?:string|true,chat?:string,team?:string,own?:string};
 // The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs): a sub-agent it handed work to, as the session says
 // it is and, while this process follows it, as it works (lib/engine/turns.mjs: its Steps, `lines`, the newest of `count`,
 // and its result in a line, `summary`); and a file it changed, named inside its Agent's folder, with its lines added and

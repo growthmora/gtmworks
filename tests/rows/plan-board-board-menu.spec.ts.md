@@ -22,6 +22,7 @@ promise, reopens it from the banner, closes it and deletes it after its confirma
 promise: A Company Member joins a board whose Company editing is on with one press, and as a Member of a board that lets its Members add members invites someone, offered Member and Observer alone.
 promise: A new board's settings name who may vote and whether votes are hidden until one votes (#2449).
 promise: The board's Activity is checked once its list has said it settled (`tests/settled.ts`, #2890).
+promise: Archived items go past the first thousand cards, each once, saying how many are shown, and an act on more than a thousand reaches them all.
 runtime: 60 s
 also guarded by: plan-board-roles.spec.ts (board roles)
 also guarded by, plan-board-addon.test.mjs (who may comment and add members for every role)
@@ -39,3 +40,4 @@ decision, extended (#2890)
 | `plan-board-board-menu.spec.ts` "the archive shows, chooses and confirms only the current search's results (#1690)" | stays | The archived cards are the real board's through the gate, and the search's answer is held and delivered late by the browser's own routing. |
 | `plan-board-board-menu.spec.ts` "a Member of the Company joins a board whose Company editing is on with one press, and its Members add members when it lets them" | stays | The Company Member's standing reaches the page through gtmworks's gate. |
 | `plan-board-board-menu.spec.ts` "through the gate, a copied board keeps its labels, and each card copied with it keeps its dates, members and labels (#1683)" | stays | The copy is an Add-on write through gtmworks's gate, and what it keeps is read back through the gate as its people see it (#1683). |
+| `plan-board-board-menu.spec.ts` "the archive goes past its first thousand cards, each once, and an act on more than that reaches them all" | stays | The cursor is the real database's, a thousand cards archived at one time told apart by their id, and the panel reads on, chooses and restores them as a person presses. |

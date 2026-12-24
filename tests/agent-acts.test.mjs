@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { adoptAgentActs, agentRemovalTool, agentRoutineTool, agentSettingTool, giveAppsTool } from '../lib/agent-acts.mjs';
+import { actsDue, adoptAgentActs, agentRemovalTool, agentRoutineTool, agentSettingTool, giveAppsTool } from '../lib/agent-acts.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 
@@ -275,4 +275,14 @@ test('the slow check writes the saves of the main Agent and of every Agent of th
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0});
   assert.equal(db.calls.filter(call=>call.name==='record_agent_save').length,2);
  } finally { await fake.close(); }
+});
+
+test('a Team chat\'s live read asks for the acts once a team tool\'s call is done, as its Turn ends, and at the end of a Turn whose Steps were never told (#4607)', () => {
+  const due = actsDue();
+  const view = (...steps) => ({ run: 't-1', steps: steps.map(([tool, state]) => ({ tool, state })), now: null });
+  const made = agentSettingTool;
+  assert.deepEqual([view(), view(['web_search', 'done']), { delta: 'Done.' }, { end: 'ended', run: 't-1' }].map(due), [false, false, false, false], 'a Turn that called none of them reads nothing');
+  assert.deepEqual([view(), view([made, 'started']), view([made, 'done']), view([made, 'done']), { end: 'ended', run: 't-2' }].map(due), [false, false, true, false, true]);
+  assert.deepEqual([{ end: 'ended', run: 't-3' }, view(), { end: 'ended', run: 't-4' }].map(due), [true, false, false], 'what a Turn called is not known when only its end is told');
+  assert.equal(due({ end: 'unreachable' }), false);
 });

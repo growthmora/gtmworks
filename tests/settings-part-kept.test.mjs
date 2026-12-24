@@ -115,6 +115,14 @@ test('a message, a Task, a file or a spoken reply drops nothing kept; a write of
   }
 });
 
+test('a Routine told what to look at, or to look no more, drops what is kept; reading what an App offers does not (#4279)', () => {
+  for (const [act, left] of [['kinds', true], ['fields', true], ['on', false], ['off', false]]) {
+    forgetKept(); keepRead(keptKey(base), { data: { a: 1 }, readAt: Date.now() + 1000, engine, profiles: 1, good: true });
+    engineCalled({ address: engine }, { listener: 'api', method: 'POST', path: `/gtmworks/routine-looks/${act}`, status: 200 });
+    assert.equal(keptRead(keptKey(base)) !== null, left, act);
+  }
+});
+
 // The page draws with what was kept (#2477): the server asks for a reader's reads of one section, by what each is of.
 test('a page is given the reads kept for its reader and its section, by what each is of, and for nobody else', () => {
   const view = { company, engine, person: 'person-a', role: 'owner', seen: base.seen };

@@ -29,7 +29,7 @@ test('the providers that take a key are the Engine\'s primary password rows, wit
   madeCompany(fake,one);
   fake.settings.profiles.get(one.space).env={OPENROUTER_API_KEY:known,FIRECRAWL_API_KEY:'fc-tool-key-0123456789'};
   const read=await readProviderKeys(install(fake),{space:one.space,profiles:[]});
-  assert.deepEqual(read,{state:'found',keys:[{provider:'openrouter',label:'OpenRouter',set:true},{provider:'anthropic',label:'Anthropic',set:false},{provider:'deepseek',label:'DeepSeek',set:false}],lacking:[],leftover:[],unread:[]});
+  assert.deepEqual(read,{state:'found',keys:[{provider:'openrouter',label:'OpenRouter',set:true},{provider:'anthropic',label:'Anthropic',set:false},{provider:'deepseek',label:'DeepSeek',set:false}],lacking:[],leftover:[],left:{},unread:[]});
   const answer=JSON.stringify(read);
   for(const secret of [known,`${known.slice(0,4)}...${known.slice(-4)}`,known.slice(-4),'OPENROUTER_API_KEY','redacted']) assert.ok(!answer.includes(secret),secret);
   assert.ok(fake.settings.managementRequests.every(request=>!request.path.includes('/reveal')),'the reveal route is never asked');
@@ -98,12 +98,43 @@ test('a set writes the key to the space, then each profile its key before its mo
   assert.deepEqual(again.profiles,{[one.main]:'written',[one.agents[0]]:'written',[one.agents[1]]:'written'});
   assert.deepEqual((await readProviderKeys(install(fake),{space:one.space,profiles})).lacking,[]);
   const deepseek=await setProviderKey(install(fake),{space:one.space,profiles:[one.main],provider:'deepseek',value:known});
-  assert.deepEqual(deepseek,{state:'written',model:null,profiles:{[one.main]:'noModel'}});
+  assert.deepEqual(deepseek,{state:'written',model:null,profiles:{[one.main]:'written'}},'its own model answers, so it needs none of this provider\'s');
+  const fresh=one.agents[0]; Object.assign(fake.settings.profiles.get(fresh),{provider:'auto',model:''});
+  assert.deepEqual((await setProviderKey(install(fake),{space:one.space,profiles:[fresh],provider:'deepseek',value:known})).profiles,{[fresh]:'noModel'});
   assert.equal(fake.settings.profiles.get(one.main).provider,'openrouter');
   fake.settings.modelOptionsFail=true;
   const unread=await setProviderKey(install(fake),{space:one.space,profiles:[one.main],provider:'anthropic',value:known});
   assert.deepEqual(unread,{state:'written',model:null,profiles:{[one.main]:'modelUnread'}},'a model list the Engine did not give leaves the profile unsettled, not without a model');
   assert.equal(fake.settings.profiles.get(one.main).provider,'openrouter');
+ } finally { await fake.close(); }
+});
+
+// GLOSSARY, Default model: each Agent holds its own, and only an Administrator's pick changes it.
+test('a key given again, or one of another provider, leaves each Agent on the model it answers with', async () => {
+ const fake=await fakeHermes();
+ try {
+  madeCompany(fake,one);
+  const profiles=[one.main,...one.agents];
+  const set=(provider,value)=>setProviderKey(install(fake),{space:one.space,profiles,provider,value});
+  const models=()=>profiles.map(name=>{ const {provider,model}=fake.settings.profiles.get(name); return `${provider}/${model}`; });
+  const pick=(name,provider,model)=>Object.assign(fake.settings.profiles.get(name),{provider,model});
+  await set('openrouter',known);
+  assert.deepEqual(models(),profiles.map(()=>'openrouter/anthropic/claude-opus-4.6'),'a first key gives a model to Agents with none');
+  // One on a subscription, one on another model of the same key, one on an address of its own.
+  fake.settings.defaultCredentials['openai-codex']=true;
+  pick(one.main,'openai-codex','gpt-5.5'); pick(one.agents[0],'openrouter','google/gemini-flash'); pick(one.agents[1],'custom','own-model');
+  const chosen=models();
+  assert.deepEqual((await set('openrouter',`${known}-new`)).profiles,Object.fromEntries(profiles.map(name=>[name,'written'])));
+  assert.deepEqual(models(),chosen,'the key is changed, and nothing else');
+  assert.ok(profiles.every(name=>envOf(fake,name).OPENROUTER_API_KEY===`${known}-new`));
+  // The subscription ended: that Agent alone cannot answer, so it takes the new key's model.
+  delete fake.settings.defaultCredentials['openai-codex'];
+  await set('openrouter',known);
+  assert.deepEqual(models(),['openrouter/anthropic/claude-opus-4.6',...chosen.slice(1)]);
+  // One whose model could not be asked after is left as it is, and named as not done.
+  pick(one.main,'openai-codex','gpt-5.5'); fake.settings.modelOptionsFail=true;
+  assert.equal((await set('openrouter',known)).profiles[one.main],'modelUnread');
+  assert.equal(models()[0],'openai-codex/gpt-5.5');
  } finally { await fake.close(); }
 });
 
@@ -170,7 +201,8 @@ test('a set reaches the Company\'s space and its Agent profiles only, key before
   assert.deepEqual(set,{status:200,body:{provider:'openrouter',model:'anthropic/claude-opus-4.6',agents:[
    {agent:agentId(one.main),name:'Lead',written:true},{agent:agentId(one.agents[0]),name:'Writer',written:true},{agent:agentId(one.agents[1]),name:'Designer',written:false}]}});
   const own=new Set([one.space,one.main,...one.agents]);
-  const asked=fake.settings.managementRequests.map(request=>({request:`${request.method} ${request.path}`,profile:profileOf(request.path)}));
+  // The Engine's one list of its profiles is read for the model each Agent has now.
+  const asked=fake.settings.managementRequests.filter(request=>request.path!=='/api/profiles').map(request=>({request:`${request.method} ${request.path}`,profile:profileOf(request.path)}));
   // Every request names one of the Company's own profiles: no other profile is ever written (decision 0079: no design profile).
   for(const {request,profile} of asked) assert.ok(own.has(profile),`${request} names one of the Company's own profiles`);
   for(const name of [two.space,two.main,...two.agents]) assert.deepEqual(envOf(fake,name),{},`${name} holds no key`);
@@ -201,7 +233,7 @@ test('a set reaches the Company\'s space and its Agent profiles only, key before
   assert.deepEqual(partial.body.agents.filter(agent=>!agent.removed).map(agent=>agent.agent),[agentId(one.agents[0])]);
   const after=await read(owner,fake);
   assert.equal(after.keys.find(key=>key.provider==='openrouter').set,false);
-  assert.deepEqual(after.leftover,[{agent:agentId(one.agents[0]),name:companies[first].names[one.agents[0]]}],'an Agent still holding a removed key stays named');
+  assert.deepEqual(after.leftover,[{agent:agentId(one.agents[0]),name:companies[first].names[one.agents[0]],providers:['openrouter']}],'an Agent still holding a removed key stays named, with the key it holds');
   fake.settings.envFail.clear();
   await change(owner,fake,{intent:'remove'});
   assert.equal(envOf(fake,one.agents[0]).OPENROUTER_API_KEY,undefined,'the removal is retried');
@@ -223,6 +255,7 @@ test('a set reaches the Company\'s space and its Agent profiles only, key before
   assert.equal((await change(forgetful,fake,{intent:'set',value:`${known}-rotated`})).body.unfinishedKept,false,'a change whose misses were not kept says so');
   fake.settings.modelOptionsFail=true;
   const unsettled=sessions(fake,{owner:true});
+  for(const name of [one.main,...one.agents]) Object.assign(fake.settings.profiles.get(name),{provider:'auto',model:''});
   assert.ok((await change(unsettled,fake,{intent:'set',value:`${known}-model`})).body.agents.every(found=>found.written===false),'no Agent reads as written when its model was not set');
   assert.deepEqual((await read(unsettled,fake)).waiting.map(found=>found.name),['Lead','Writer','Designer'],'the Agents wait on the Owner until a set picks their model');
   fake.settings.modelOptionsFail=false;

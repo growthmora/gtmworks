@@ -21,14 +21,16 @@ const read = {
   keys: { keys: [{ provider: 'anthropic', label: 'Anthropic', set: true }], waiting: null, leftover: null, unknown: null },
   providers: { anthropic: [{ model: 'claude-opus-4-6', enabled: true }] },
   speech: { provider: null, missing: [] },
+  images: { options: [], agents: { a1: { name: null } } },
 } as Record<string, unknown>;
 // Each part answers as `answer` says: a body, a failure, or never. `asks` counts each part's requests, so a test can wait
 // for a read to be asked and answered before it checks what that read did.
 const asks: Record<string, number> = {};
 const settled = (part: string, count: number) => expect.poll(() => asks[part] ?? 0, { timeout: 8000 }).toBeGreaterThanOrEqual(count);
 const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'never') => vi.stubGlobal('fetch', (url: string) => {
-  const asked = new URL(url, 'http://x').searchParams;
-  const part = asked.get('part')!;
+  const { searchParams: asked, pathname } = new URL(url, 'http://x');
+  // A route that names no part (Mixture of Agents' own) is counted by its path.
+  const part = asked.get('part') ?? pathname;
   // The browser's ask for what the web process kept of a part (`kept=1`, #2477) is not counted: only the part's reads are.
   if (asked.get('kept') !== '1') asks[part] = (asks[part] ?? 0) + 1;
   const given = answer(part);
@@ -41,6 +43,25 @@ const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'nev
 const draw = (company: string, asked = 1) => render(<>
   <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={asked}/>
 </>);
+
+// #4510: what the Agents make images with takes the Engine a second or more for a Company of 18 Agents. It fills one row, so
+// the models draw without it. #4749: that row waits for no other part of the screen either: speech, and Mixture of Agents,
+// which is asked once the models have drawn, are still being read here when it is answered.
+test('the models draw while what makes images is still being read, and that row waits for no other part', async () => {
+  let answerImages = (_: object) => {}; const images = new Promise<object>(done => { answerImages = done; });
+  let answerOthers = (_: object) => {}; const others = new Promise<object>(done => { answerOthers = done; });
+  stub(part => part === '/api/moa' || part === 'speech' ? others : part === 'images' ? images : read[part] as object);
+  await draw('10000000-0000-0000-0000-000000004510');
+  const value = () => document.querySelector('#md-images-value')?.textContent;
+  await expect.poll(value).toBe(en.settingsPartReading);
+  await settled('/api/moa', 1);
+  await settled('images', 1);
+  answerImages(read.images as object);
+  await expect.poll(value).toBe(en.settingsImagesNone);
+  expect(asks.images).toBe(1);
+  // The browser's queue of reads is the file's own: what is still held is let go before the next test.
+  answerOthers({});
+});
 
 // #3884: the quota is read apart from the sign-ins and asked behind the screen's controls, never as a reason to wait
 // before the accounts and the status draw; it fills the key states in when it answers. #4660: until it does, the page says
@@ -138,7 +159,7 @@ test('a failed read with no good read shows its own line and the other parts sta
 });
 
 // #2610: an Engine that is up but slow answers no sign-in. Providers says it cannot check the sign-in now and is reading it
-// again, never that the Engine is not running or to ask the install owner; once the Engine answers, the list fills in.
+// again, never that the Engine is not running or that the install owner can start it; once the Engine answers, the list fills in.
 test('a slow Engine\'s unknown sign-ins are read again, never told as an Engine that is not running', async () => {
   let slow = true;
   stub(part => part === 'signIns' && slow ? { profile: 'default', profiles: ['default'], signIns: null } : read[part] as object);

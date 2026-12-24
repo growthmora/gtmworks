@@ -311,6 +311,8 @@ case "$*" in
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL";;
+ 'version --format {{.Server.APIVersion}}') echo "\${DOCKER_API:-1.51}";;
+ 'version --format {{.Server.Version}}') echo "\${DOCKER_ENGINE:-29.0.0}";;
  *install-env.mjs*) :;;
 esac
 `;
@@ -399,8 +401,18 @@ esac
   assert.match(movedMain.stderr,/This install has a Company with no Agent on its own profile: RS Learning\. The main Agent is the Company's own, so this release cannot put its mark back\. No migration ran: the release you run still serves\./,mode);
   assert.equal(movedMain.migrated(),false,mode);
   assert.equal(movedMain.file(),existing,mode);
+  // #4071: a health check with a start interval needs Docker Engine 25 (API 1.44), and Compose makes no container with it
+  // on an older one: the update says so before any container or the database is touched.
+  for(const [api,engine] of [['1.43','24.0.9'],['1.24','1.12.6']]) {
+   const old=install.run({COMPANIES:'1',DOCKER_API:api,DOCKER_ENGINE:engine});
+   assert.equal(old.status,1,`${mode}: ${old.stderr}`);
+   assert.match(old.stderr,new RegExp(`gtmworks needs Docker Engine 25 or newer; this machine has ${engine}\\. .*No migration ran: a release that serves here still serves\\.`),mode);
+   assert.doesNotMatch(old.commands,/^pull |--single-transaction|compose .* (?:up|run|stop) /m,mode);
+   assert.equal(old.migrated(),false,mode);
+   assert.equal(old.file(),existing,mode);
+  }
   // One Company, or none, goes on with the update.
-  const one=install.run({COMPANIES:'1'});
+  const one=install.run({COMPANIES:'1',DOCKER_API:'1.44'});
   assert.equal(one.status,0,`${mode}: ${one.stderr}`);
   assert.match(one.commands,/count\(\*\) from public\.companies[\s\S]*--single-transaction/,mode);
   // That update wrote the first Engine's folder, so the install is now one this release made: every Company has its own
@@ -1582,6 +1594,41 @@ engines_up || true`;
  assert.deepEqual(order,[...order].sort((a,b)=>a-b),'each check reported after its work, in order');
 });
 
+test('the installer run as another user than the one who installed stops before it writes a file', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-other-user-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ mkdirSync(join(directory,'scripts')); mkdirSync(join(directory,'bin'));
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh'));
+ writeFileSync(join(directory,'.install.lock'),'');
+ writeFileSync(join(directory,'bin/id'),'#!/bin/sh\ncase "$*" in -u) echo 4242;; -nu) echo root;; *) echo keeper;; esac\n',{mode:0o755});
+ for(const args of [[],['update'],['backup'],['disks']]) {
+  const refused=spawnSync('sh',['scripts/install.sh',...args],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`}});
+  assert.equal(refused.status,1);
+  assert.match(refused.stderr,/belongs to keeper, and this was run as root: it would leave files that keeper cannot read\. Nothing was changed\. Run it as keeper\.\n$/);
+  assert.deepEqual(readdirSync(directory).sort(),['.install.lock','bin','scripts']);
+ }
+});
+
+// A run that is whole is no failure for want of a clean-up: a folder of an earlier release that could not be removed once
+// sent a healthy update back, at every try.
+test('a folder of an earlier release that cannot be removed fails no run', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-old-release-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['.engines/first','.engines/.releases/old','.engines/.releases/now','bin']) mkdirSync(join(directory,folder),{recursive:true});
+ writeFileSync(join(directory,'.engines/first/.env'),'ENGINE_TEMPLATE=.engines/.releases/now/scripts/t.yml\n');
+ writeFileSync(join(directory,'.engines/.release'),'ENGINE_TEMPLATE=.engines/.releases/now/scripts/t.yml\n');
+ writeFileSync(join(directory,'bin/rm'),'#!/bin/sh\necho "rm: cannot remove: Permission denied" >&2; exit 1\n',{mode:0o755});
+ const install=readFileSync('scripts/install.sh','utf8'),start=install.indexOf('\ndrop_old_agents_releases() {\n')+1;
+ const script=`set -eu\nagents_releases=.engines/.releases agents_release_file=.engines/.release\n${install.slice(start,install.indexOf('\n}\n',start)+3)}drop_old_agents_releases\necho whole`;
+ const kept=spawnSync('sh',['-c',script],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`}});
+ assert.equal(kept.status,0,kept.stderr);
+ assert.equal(kept.stdout,'whole\n');
+ assert.match(kept.stderr,/earlier release in \.engines\/\.releases\/old\/ could not be removed/);
+ assert.doesNotMatch(kept.stderr,/releases\/now/);
+ assert.equal(spawnSync('sh',['-c',script],{cwd:directory,encoding:'utf8'}).stderr,'');
+ assert.deepEqual(readdirSync(join(directory,'.engines/.releases')),['now']);
+});
+
 // #3079: running is not working. The install waits for the worker's first pass without an error since the running
 // worker started (the line the image's boot proof waits for, #2807), and fails before the cutover when none comes.
 test('the installer waits for the worker\'s first pass since it started, and fails when none comes', t => {
@@ -2067,7 +2114,7 @@ prune_old_images
 // once the tag moves (the containerd image store), so the repository clean-up above never finds it again. The installer
 // removes such downloads by the exact IDs gtmworks.sh recorded at the pull, and keeps every image a recovery needs.
 test('the installer removes the downloads a newer one replaced by the IDs it recorded, keeping the running, previous, pending and used images, and anything shared or untracked (#3064)', t => {
- const directory=mkdtempSync(join(tmpdir(),'gtmworks-pulled-images-'));
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks a path with spaces-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const installer=readFileSync('scripts/install.sh','utf8');
  const start=installer.indexOf('image_id_of() {');
@@ -2227,6 +2274,61 @@ ${body}
  // An update's exit keeps that record before either clean-up runs, and the updater's own step runs this one alone.
  assert.match(installer,/record_install_images \|\| true; fi\n  if \[ "\$status" -eq 0 \] && \[ "\$\{operation:-\}" = update \]; then prune_old_images \|\| true; prune_pulled_images \|\| true; fi/);
  assert.match(installer,/elif \[ "\$operation" = images \]; then\n(  #.*\n)+  prune_pulled_images\n  return/);
+});
+
+// An update that pins another Engine, database or Plan board image left the one before on the disk for good, and an Engine
+// image alone is over 4 GB. What this release and the one before pinned stays; an older one goes, unless something else
+// here still needs it.
+test('an image only an older release pinned goes, and none a container uses or a person tagged', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-pins-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['bin','scripts','.engines/.releases/waits/scripts']) mkdirSync(join(directory,folder),{recursive:true});
+ const installer=readFileSync('scripts/install.sh','utf8'),start=installer.indexOf('pinned_images() {\n'),last=installer.indexOf('\n}\n',installer.indexOf('prune_pinned_images() {\n'));
+ // The images Docker holds, a line each: the reference, how many tags name it, and whether a container uses it.
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> commands
+for ref; do :; done
+line=$(grep "^$ref " held) || exit 1
+case "$*" in
+ 'image inspect --format {{len .RepoTags}} '*) echo "$line" | cut -d' ' -f2;;
+ 'image rm '*) [ "$(echo "$line" | cut -d' ' -f3)" != used ] || exit 1; grep -v "^$ref " held > held.new; mv held.new held;;
+ *) exit 9;;
+esac
+`,{mode:0o755});
+ const digest=(/** @type {string} */ c)=>`sha256:${c.repeat(64)}`,app=`ghcr.io/${repository}:main@${digest('0')}`;
+ const pins=(/** @type {string} */ c)=>[`nousresearch/hermes-agent@${digest(c)}`,`supabase/postgres@${digest(c)}`,`ghcr.io/${repository}-plan-board@${digest(c)}`];
+ const held=(/** @type {string[]} */ lines)=>writeFileSync(join(directory,'held'),lines.map(line=>`${line}\n`).join(''));
+ const left=()=>readFileSync(join(directory,'held'),'utf8').split('\n').filter(Boolean).map(line=>line.split(' ')[0]);
+ const release=(/** @type {string} */ c)=>{
+  writeFileSync(join(directory,'scripts/engine-template.yml'),`services:\n  engine:\n    image: nousresearch/hermes-agent:v1@${digest(c)}\n  sandbox:\n    image: \${SANDBOX_IMAGE:-local}\n`);
+  writeFileSync(join(directory,'docker-compose.install.yml'),`services:\n  db:\n    image: supabase/postgres:17@${digest(c)}\n  web:\n    image: ${app}\n  plan-board:\n    image: ghcr.io/${repository}-plan-board:main@${digest(c)}\n`);
+  writeFileSync(join(directory,'commands'),'');
+  const run=spawnSync('sh',['-c',`set -eu\nrelease_image=${app} engine_template=scripts/engine-template.yml agents_releases=.engines/.releases node_image=node:22@${digest('e')} alpine_image=alpine:3@${digest('f')}\n${installer.slice(start,last+3)}prune_pinned_images`],
+   {cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`}});
+  assert.equal(run.status,0,run.stderr);
+  return run.stdout;
+ };
+ held(['1','2','3','4'].flatMap(pins).map(ref=>`${ref} 0 free`));
+ assert.equal(release('1'),''); assert.equal(release('1'),''); assert.equal(release('2'),'','the first update keeps what the release before it ran');
+ assert.deepEqual(left(),['1','2','3','4'].flatMap(pins));
+ const gone=release('3');
+ for(const ref of pins('1')) assert.ok(gone.includes(`Removed an image no release this install keeps runs: ${ref}\n`),gone);
+ assert.deepEqual(left(),['2','3','4'].flatMap(pins));
+ assert.doesNotMatch(readFileSync(join(directory,'commands'),'utf8'),/--force|rm -f|prune|gtmworks@/,'never by force, and never the app\'s own');
+ // Going back pins the release before again: nothing of either goes.
+ assert.equal(release('2'),''); assert.equal(release('3'),'');
+ assert.deepEqual(left(),['2','3','4'].flatMap(pins));
+ // One a container uses, one the owner tagged and the Engine of a Company whose Agents still wait stay, and the first is
+ // asked about again once nothing uses it.
+ const [engine,database,board]=pins('2');
+ writeFileSync(join(directory,'.engines/.releases/waits/scripts/engine-template-1.yml'),`    image: nousresearch/hermes-agent:v1@${digest('2')}\n`);
+ held([`${engine} 0 free`,`${database} 1 free`,`${board} 0 used`,...['3','4'].flatMap(pins).map(ref=>`${ref} 0 free`)]);
+ release('4');
+ assert.deepEqual(left(),[...pins('2'),...['3','4'].flatMap(pins)]);
+ rmSync(join(directory,'.engines/.releases/waits'),{recursive:true});
+ held(readFileSync(join(directory,'held'),'utf8').replace(' 0 used',' 0 free').split('\n').filter(Boolean));
+ release('5');
+ assert.ok(!left().includes(board)&&left().includes(database),left().join());
 });
 
 // #3186: the helper images the installer and the gtmworks command run, which read and write the install's secrets

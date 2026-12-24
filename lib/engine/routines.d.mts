@@ -5,7 +5,7 @@ export function changeRoutine(connection:import('../engine.mjs').EngineConnectio
 export function pauseRoutine(connection:import('../engine.mjs').EngineConnection,routine:{id:string}):Promise<import('../engine.mjs').RoutineChange>;
 export function resumeRoutine(connection:import('../engine.mjs').EngineConnection,routine:{id:string}):Promise<import('../engine.mjs').RoutineChange>;
 export function triggerRoutine(connection:import('../engine.mjs').EngineConnection,routine:{id:string}):Promise<import('../engine.mjs').RoutineChange>;
-export function readRoutineRuns(connection:import('../engine.mjs').EngineConnection,routine:{id:string,limit?:number}):Promise<import('../engine.mjs').RoutineRunsRead>;
+export function readRoutineRuns(connection:import('../engine.mjs').EngineConnection,routine:{id:string,limit?:number,before?:number|null}):Promise<import('../engine.mjs').RoutineRunsRead>;
 export function deleteRoutine(connection:import('../engine.mjs').EngineConnection,routine:{id:string}):Promise<{state:'deleted'|'missing'|'refused'|'unreachable'|'failed'|'busy'}>;
 export function readRoutineReplies(connection:import('../engine.mjs').EngineConnection,routine:{id:string,limit?:number}):Promise<{state:'found',runs:{at:string|null,reply:string|null}[]}|{state:'missing'|'refused'|'unreachable'|'failed',runs:null}>;
 export function readRoutineWeek(connection:import('../engine.mjs').EngineConnection,window:{since:number}):Promise<{state:'found',routines:{id:string,name:string,runs:{at:number,running:boolean}[],failed:boolean,capped:boolean}[],unread:number}|{state:'refused'|'unreachable'|'failed',routines:null}>;

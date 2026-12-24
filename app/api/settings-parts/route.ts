@@ -13,6 +13,7 @@ import { sectionOfPart } from '@/lib/settings-part-sections.mjs';
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '@/lib/company-sign-in.mjs';
 import { readCompanyModels } from '@/lib/engine-settings.mjs';
+import { readCompanyImages } from '@/lib/image-provider.mjs';
 import { readCompanyKeys } from '@/lib/provider-keys.mjs';
 import { readProviderModels } from '@/lib/provider-models.mjs';
 import { readCompanySpeech } from '@/lib/company-speech.mjs';
@@ -82,6 +83,8 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  // page), and a pool that does not answer still holds back no subscription row (#2997).
  keysOut:{read:({db,company})=>readCompanyKeysOut(db,{company})},
  models:{read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
+ // What the Agents make images with, one row of that screen: a part of its own, so no model waits for it (#4510).
+ images:{read:({db,company})=>readCompanyImages(db,{company})},
  keys:{read:({db,company})=>readCompanyKeys(db,service(),{company})},
  providers:{read:({db,company})=>readProviderModels(db,{company})},
  speech:{read:({db,company})=>readCompanySpeech(db,{company})},

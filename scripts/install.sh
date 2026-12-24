@@ -10,6 +10,14 @@ release_image=
 sandbox_image=
 if [ -n "$release_image" ]; then cd "$(dirname "$0")"; else cd "$(dirname "$0")/.."; fi
 umask 077
+# The install is one user's: whoever ran the first install, which made .install.lock. Run as anyone else, root with sudo
+# above all, this would leave files that user cannot read, and every later run of theirs would fail (scripts/get.sh
+# own_files, which also gives back what an earlier run took).
+if installed_by=$(stat -c %u .install.lock 2> /dev/null) && [ -n "$installed_by" ] && [ "$installed_by" != "$(id -u)" ]; then
+  installed_by=$(id -nu "$installed_by" 2> /dev/null || printf '%s' "$installed_by")
+  echo "The gtmworks install in $PWD belongs to $installed_by, and this was run as $(id -nu 2> /dev/null || id -u): it would leave files that $installed_by cannot read. Nothing was changed. Run it as $installed_by." >&2
+  exit 1
+fi
 # One install at a time, held on a file descriptor of .install.lock: the kernel releases it when this process ends,
 # however it ends, so a lock file left by an install that was killed is held by no one and never blocks the next run,
 # and an install that is still running keeps it, so it is never taken over. `.install-lock/` is this run's scratch
@@ -61,6 +69,7 @@ resume=no
 # Whether the backup before a drop stopped what serves (backup_before_drop): it starts again however the run ends.
 backup_stopped=no
 worker_stopped=no
+leave_stopped=
 # The Engines that started in this run; a failed run rejoins only their networks after it starts the worker again (#1056).
 started_engines=
 # Whether this run puts the previous release's Engine files back if it fails (#554): `kept` from when an update kept
@@ -74,6 +83,9 @@ previous_sandbox_image=
 # The staging volume a backup copies the install into before it compresses it (#3079, backup_archive), and the two acts
 # the exit handler needs from it, defined before it so an exit from any point can run them.
 backup_staging=gtmworks-install-backup
+# The megabytes a backup leaves free on each disk it writes, for the database and the Engines that go on writing. Tests
+# only: GTMWORKS_BACKUP_SPARE names another number.
+backup_spare=${GTMWORKS_BACKUP_SPARE:-1024}
 backup_staged=
 # Every container .install-paused names runs again; the file goes once each one does.
 backup_release() {
@@ -91,6 +103,30 @@ backup_release() {
   done < .install-paused
   [ "$released" -eq 0 ] || return 1
   rm -f .install-paused
+}
+# A container this run stops by name stays stopped when the machine loses its power: Docker starts again after it what
+# ran, and never what was told to stop. So each is named in .install-stopped before it stops, and the next run of the
+# installer (the updater's minute tick runs one) starts whatever is still named there. Lost were the worker, in an update
+# cut off while the Engines started, and the whole install, in a backup that could not pause it.
+note_stopped() { for ns_container in "$@"; do printf '%s\n' "$ns_container" >> .install-stopped || return 1; done; }
+start_stopped() {
+  [ -f .install-stopped ] || return 0
+  ss_left=0
+  while read -r ss_container _; do
+    [ -n "$ss_container" ] || continue
+    # `connections` is no container: the database that serves was closed to others for the moment a copy took its place
+    # (scripts/get.sh restore_database).
+    if [ "$ss_container" = connections ]; then
+      echo 'alter database postgres allow_connections true;' | compose exec -T db psql -X -q -U supabase_admin -d template1 > /dev/null 2>&1 || ss_left=1
+    elif ss_running=$(docker inspect -f '{{.State.Running}}' "$ss_container" 2> /dev/null); then
+      [ "$ss_running" = true ] || docker start "$ss_container" > /dev/null 2>&1 || ss_left=1
+    else
+      # One made again since is gone, and what took its place was started; one Docker cannot tell of is asked again.
+      ss_gone=$(docker ps -aq --filter "id=$ss_container") && [ -z "$ss_gone" ] || ss_left=1
+    fi
+  done < .install-stopped
+  [ "$ss_left" -eq 0 ] || return 1
+  rm -f .install-stopped
 }
 # The staging volume goes once the archive is written, and whenever a run that made it ends.
 backup_unstage() {
@@ -111,6 +147,8 @@ cleanup() {
   if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; addons_resume || status=1; fi
   # A run that stopped the worker for a gateway change and failed before the app started leaves it running again.
   if [ "$worker_stopped" = yes ]; then compose start worker || status=1; fi
+  # Nothing this run stopped stays so, save what the restore that follows wants stopped (save-since).
+  [ -n "$leave_stopped" ] || start_stopped || status=1
   # It joins the network of every Engine that started, now that it runs (a restore or a failed update may have left it
   # stopped during the Engines' start, #1056).
   join_started_engine_networks || status=1
@@ -137,6 +175,7 @@ cleanup() {
   # that fails here can still send the update back, and that must remove nothing.
   if [ "$status" -eq 0 ] && { [ "${operation:-}" = update ] || [ "${operation:-}" = install ]; }; then record_install_images || true; fi
   if [ "$status" -eq 0 ] && [ "${operation:-}" = update ]; then prune_old_images || true; prune_pulled_images || true; fi
+  if [ "$status" -eq 0 ]; then case "${operation:-}" in update|install) prune_pinned_images || true;; esac; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -356,6 +395,38 @@ record_install_images() {
   { echo "release $release_image"; echo "installed $ri_installed"; [ -z "$ri_previous" ] || echo "previous $ri_previous"; } \
     > .install-images.tmp && mv .install-images.tmp .install-images
 }
+# The images a release pins beside its own two: the Engine, the database and the services around it, the Plan board Add-on
+# and the installer's helpers, by the digest each is pinned by. A newer release that pins another left the one before on
+# the disk for good, and an Engine image alone is over 4 GB. .install-pins holds what this release pins and
+# .install-pins-before what the last one that pinned otherwise did: those two stay, so a go-back needs no pull, and an
+# image only an earlier one pinned goes. An image a container uses stays, and so does one a tag names, as gtmworks pulls
+# these by digest and a tag is the owner's own pull (Docker may remove both names with one). One that stays is asked about
+# again the next time. A Company whose Agents wait for the release (#4492) keeps the Engine image its own template names.
+pinned_images() {
+  { sed -n 's/^ *image: *\([^$ ][^ ]*@sha256:[a-f0-9]*\) *$/\1/p' docker-compose.install.yml "$engine_template" "$agents_releases"/*/scripts/engine-template*.yml 2> /dev/null
+    printf '%s\n' "$node_image" "$alpine_image"; } | while IFS= read -r pi_ref; do
+    [ "$pi_ref" != "$release_image" ] || continue
+    pi_base=${pi_ref%%@*}
+    case "${pi_base##*/}" in *:*) pi_base=${pi_base%:*};; esac
+    printf '%s@%s\n' "$pi_base" "${pi_ref##*@}"
+  done | sort -u
+}
+prune_pinned_images() {
+  [ -n "$release_image" ] || return 0
+  pinned_images > .install-pins.tmp && [ -s .install-pins.tmp ] || return 1
+  if [ -s .install-pins ] && ! cmp -s .install-pins.tmp .install-pins; then
+    { [ ! -s .install-pins-before ] || grep -Fvx -f .install-pins -f .install-pins.tmp .install-pins-before || true; } > .install-pins-gone
+    cp .install-pins .install-pins-before.tmp || return 1
+    while IFS= read -r pi_gone; do
+      pi_tags=$(docker image inspect --format '{{len .RepoTags}}' "$pi_gone" 2> /dev/null) || continue
+      if [ "$pi_tags" = 0 ] && docker image rm "$pi_gone" > /dev/null 2>&1; then echo "Removed an image no release this install keeps runs: $pi_gone"
+      else printf '%s\n' "$pi_gone" >> .install-pins-before.tmp; fi
+    done < .install-pins-gone
+    rm -f .install-pins-gone
+    mv .install-pins-before.tmp .install-pins-before || return 1
+  fi
+  mv .install-pins.tmp .install-pins
+}
 # The app images this install downloaded through a tag that moves (#3064): gtmworks.sh writes into .gtmworks-pulled the
 # exact ID each pull of main or stable brought, read right after the pull and only when Docker held no image of that ID
 # before it. Once the tag moves on, Docker can drop both the tag and the digest of such an image (the containerd image
@@ -380,10 +451,9 @@ prune_pulled_images() {
     --format '{{.Label "com.docker.compose.project.working_dir"}}') \
     || { echo 'The downloads a newer one replaced were not removed: Docker did not list its containers.' >&2; return 1; }
   pp_here=$(pwd -L) pp_physical=$(pwd -P)
-  for pp_owner in $pp_owners; do
-    [ "$pp_owner" = "$pp_here" ] || [ "$pp_owner" = "$pp_physical" ] \
-      || { echo "The downloads a newer one replaced were not removed: the install Docker runs is in $pp_owner." >&2; return 1; }
-  done
+  # A folder a line: its path may hold spaces.
+  pp_other=$(printf '%s\n' "$pp_owners" | grep -Fvx -e "$pp_here" -e "$pp_physical" -e '' | head -n 1 || true)
+  [ -z "$pp_other" ] || { echo "The downloads a newer one replaced were not removed: the install Docker runs is in $pp_other." >&2; return 1; }
   ( flock -w 30 8 || exit 0; prune_pulled_held ) 8>> .gtmworks-pulled.lock
 }
 prune_pulled_held() {
@@ -936,7 +1006,9 @@ set_engine_release() {
 drop_old_agents_releases() {
   for old_folder in "$agents_releases"/*/; do
     [ -d "$old_folder" ] || continue
-    grep -qsF "ENGINE_TEMPLATE=$old_folder" .engines/*/.env .engines/*/.env.before "$agents_release_file" || rm -rf "$old_folder"
+    # A folder that cannot go is said and tried again by the next run: it fails no install that is whole.
+    grep -qsF "ENGINE_TEMPLATE=$old_folder" .engines/*/.env .engines/*/.env.before "$agents_release_file" || rm -rf "$old_folder" \
+      || echo "The files of an earlier release in $old_folder could not be removed: nothing runs from them, and the next update tries again." >&2
   done
 }
 # One line of an Engine's own file replaced, or added: <Engine> <name> <value>.
@@ -1600,6 +1672,8 @@ engines_up() {
   # (#1056): it is stopped for the Engines' start, and the app start below brings this release's worker back. A failed run
   # starts it again in the exit handler. An update that replaces no Engine leaves it running until then (#4490).
   if ! no_engine_changes && [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
+    # shellcheck disable=SC2046 # one container ID per word
+    note_stopped $(compose ps -q worker) || return 1
     worker_stopped=yes
     compose stop worker || return 1
   fi
@@ -2682,6 +2756,7 @@ backup_archive() {
     stop_listed > .install-lock/backup-stopped \
       || { echo 'Could not list what runs, so nothing was archived.' >&2; return 1; }
     backup_stopped=yes
+    cp .install-lock/backup-stopped .install-stopped || return 1
     engine_stop
     engines_stopped || return 1
     compose stop || { echo 'The services did not all stop for the backup; what was stopped starts again.' >&2; return 1; }
@@ -2762,7 +2837,7 @@ backup_left_out='
 backup_copy() {
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" -v "$backup_staging:/staging" -e "BACKUP_PASS=$1" \
-    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" "$alpine_image" sh -ec '
+    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" -e "BACKUP_SPARE=$backup_spare" "$alpine_image" sh -ec '
       cd /'"$backup_left_out"'
       # tar is given every entry by its own path, one a line: tar reads a pattern to leave out (`-X`) against the end of
       # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
@@ -2797,6 +2872,14 @@ backup_copy() {
         rm -f /staging/record
         # A file removed between the walk and its record or its copy is not recorded: the held copy finds it gone.
         tr "\n" "\0" < /tmp/entries | xargs -0 stat -c "$record" > /tmp/record 2> /dev/null || true
+        # The copy is as large as the data. One that filled the disk would stop the database and every Engine from
+        # writing while it stands, so a copy that would leave them less than $BACKUP_SPARE is not begun.
+        need=$(awk "{ bytes += \$2 + 4096 } END { printf \"%.0f\", bytes / 1048576 + 1 }" /tmp/record)
+        free=$(df -Pm /staging | awk "NR == 2 { print \$4 }")
+        case "$free" in ""|*[!0-9]*) ;; *) if [ "$free" -lt $((need + BACKUP_SPARE)) ]; then
+          echo "Not enough free space in the folder Docker keeps its data in for the backup: its copy takes about $need MB, and $free MB are free there, of which $BACKUP_SPARE MB stay for gtmworks itself. Free space, then run this again." >&2
+          exit 1
+        fi;; esac
         [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
         # Copied a thousand entries at a time, whatever each copy says: tar stops at a file that shrinks while it reads,
         # and only that part is lost. The record below keeps only what arrived whole.
@@ -2867,12 +2950,38 @@ backup_ready() {
 }
 # The archive, compressed from the staging volume with the held copy's list, while everything serves. Tests only
 # (#3079): GTMWORKS_BACKUP_SLOW_COMPRESS, a number of seconds, holds the compression that long before it starts.
+#
+# How large it becomes is known only as it is written, so it is written up to what the disk of the install's folder can
+# give, and never into the last $backup_spare MB: gtmworks serves meanwhile, often from that same disk. The helper keeps no
+# log: Docker would write all it prints there too, as text, over four times the archive's size on the disk of its volumes.
+backup_helper=gtmworks-install-backup-archive
 backup_compress() {
-  docker run --rm -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" "$alpine_image" sh -ec '
+  bc_free=$(df -Pm .install-lock 2> /dev/null | awk 'NR == 2 { print $4 }')
+  case "$bc_free" in ''|*[!0-9]*) bc_room=9000000;; *) bc_room=$((bc_free - backup_spare)); [ "$bc_room" -gt 0 ] || bc_room=1;; esac
+  rm -f .install-lock/uncompressed
+  docker rm -f "$backup_helper" > /dev/null 2>&1 || true
+  { docker run --rm --name "$backup_helper" --log-driver none -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" "$alpine_image" sh -ec '
     [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
     cd /staging/data
     tar -czf - --no-recursion -T /staging/entries
-  ' > .install-lock/backup.tgz || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; return 1; }
+  ' || : > .install-lock/uncompressed; } | head -c "$((bc_room * 1048576))" > .install-lock/backup.tgz || : > .install-lock/uncompressed
+  if [ "$(wc -c < .install-lock/backup.tgz)" -ge "$((bc_room * 1048576))" ]; then
+    # It goes on reading the staging volume otherwise, which then could not be removed.
+    docker rm -f "$backup_helper" > /dev/null 2>&1 || true
+    echo "Not enough free space in $PWD for the backup: its archive needs more than the $bc_room MB it may take there, as $backup_spare MB stay for gtmworks itself. Free space, then run this again. Nothing was archived." >&2
+    return 1
+  fi
+  [ ! -e .install-lock/uncompressed ] || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; return 1; }
+}
+# An archive that failed its check, under a name no restore and no pruning of backups/ takes for a backup
+# (gtmworks-*.tgz). The newest alone is kept, for whoever looks at why: each is as large as a backup, and a nightly one
+# that fails for the same reason every night would fill the disk. Only a name gtmworks itself gave is ever removed.
+set_aside_failed() {
+  for failed_before in "${1%/*}"/gtmworks-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z-[0-9]*.tgz.failed-check; do
+    case "${failed_before##*Z-}" in *[!0-9]*.tgz.failed-check) continue;; esac
+    [ ! -f "$failed_before" ] || rm -f -- "$failed_before" || true
+  done
+  mv "$1" "$1.failed-check" || true
 }
 # The files written since the second $1, archived into $2 (#4451): in Storage, every Engine's volume and every work folder,
 # without what a backup leaves out. The updater runs it before it puts back a backup an earlier try took, whose restore
@@ -2880,7 +2989,7 @@ backup_compress() {
 # database's files changed, all of them are taken. A file counts as written by its last change (ctime, which no program
 # can set back). No file written since leaves no archive.
 save_since() {
-  volumes ro -e "SINCE=$1" "$alpine_image" sh -ec '
+  volumes ro --log-driver none -e "SINCE=$1" "$alpine_image" sh -ec '
     cd /'"$backup_left_out"'
     roots="var/lib/storage engines work"
     find $roots \( "$@" \) -prune -o -name "*
@@ -2937,7 +3046,7 @@ backup_before_drop() {
   backup_archive "$PWD/backups" || { echo 'The backup could not be written, so nothing was migrated: the release you run keeps serving.' >&2; return 1; }
   # An archive that failed its check keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
   if ! check_backup "$archive"; then
-    mv "$archive" "$archive.failed-check" || true
+    set_aside_failed "$archive"
     echo "The backup $archive.failed-check did not pass its check (above), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving. That archive cannot be restored; remove it, then run the update again." >&2
     return 1
   fi
@@ -3031,12 +3140,17 @@ check_backup() {
   # volumes it replaces, so `listing` holds each entry's mode too, and any link member is refused (#378, C15).
   # BusyBox (Alpine 3.21) lists a symbolic link as `l... name -> target` and a hard link as a regular `-...` member with
   # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused, and the first is named, so a
-  # refusal reads without opening the archive (#1803).
-  if refused=$(grep -Em1 '^(l|h)| -> | link to ' "$checked/listing"); then
-    echo "Unsafe backup path. The first refused entry: $refused" >&2; return 1
-  fi
+  # refusal reads without opening the archive (#1803). What follows a member's time in `listing` is its name in `entries`
+  # and nothing more, unless it is a link: a file is judged by that and never by the words of its own name, as an Agent's
+  # "How to link to your shop.md" and "Lead -> Sale.png" are files like any other.
+  refused=$(LC_ALL=C awk '
+    FILENAME == ARGV[1] { name[FNR] = $0; names = FNR; next }
+    { listed = FNR }
+    /^[lh]/ || !match($0, / [0-9]+-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9](:[0-9][0-9])? /) || substr($0, RSTART + RLENGTH) != name[FNR] { print; found = 1; exit }
+    END { if (!found && listed != names) print "its two lists of entries differ" }' "$checked/entries" "$checked/listing") || return 1
+  [ -z "$refused" ] || { echo "Unsafe backup path. The first refused entry: $refused" >&2; return 1; }
   while IFS= read -r entry; do
-    case "$entry" in /*|*../*|../*|*/..) echo "Unsafe backup path. The first refused entry: $entry" >&2; return 1;; esac
+    case "$entry" in /*|*/../*|../*|*/..) echo "Unsafe backup path. The first refused entry: $entry" >&2; return 1;; esac
     case "$entry" in .env.install|engines.list|var/lib/postgresql/data/*|etc/postgresql-custom/*|var/lib/storage/*|opt/data|opt/data/*|engines|engines/*|.engines|.engines/*|work|work/*) ;; *) echo 'Unrecognised backup.' >&2; return 1;; esac
   done < "$checked/entries"
   for entry in var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install; do
@@ -3164,6 +3278,25 @@ if [ -f .install-paused ]; then
   if backup_release; then echo 'A backup that stopped while it held the install left containers paused: they run again.' >&2
   else echo 'A backup that stopped while it held the install left containers paused, and they could not all run again: run the install command again.' >&2; fi
 fi
+# Compose replaces a container by making the new one under the old one's ID and its name (36ecfe30c967_gtmworks-engine-first),
+# then removing the old one and giving the new one the name alone. A run cut off in between left the half made one, and every
+# start after it failed: Compose took it for the service, which nothing else finds under that name. This run holds the lock,
+# so none is being made now: one whose place is taken goes, and one whose old container is gone already gets its name.
+settle_half_made() {
+  sh_made=$(docker ps -a --filter label=com.docker.compose.project --format '{{.ID}} {{.Label "com.docker.compose.project"}} {{.Names}}' 2> /dev/null \
+    | grep -E '^[0-9a-f]+ gtmworks-(install|engine-[a-z0-9-]+) [0-9a-f]{12}_gtmworks-[a-z0-9-]+$') || return 0
+  printf '%s\n' "$sh_made" | while read -r sh_id _ sh_name; do
+    sh_name=${sh_name#*_}
+    if docker inspect "$sh_name" > /dev/null 2>&1; then docker rm -f "$sh_id" > /dev/null
+    else docker rename "$sh_id" "$sh_name" && docker start "$sh_id" > /dev/null; fi || echo "A half made container of $sh_name could not be put right: the next run tries again." >&2
+  done
+}
+# And one that was cut off after it had stopped containers by name: they start again. Not in the run a copy of the database
+# is put back with, whose own start of them comes at its end (GTMWORKS_LEAVE_STOPPED, scripts/get.sh restore_database).
+if [ -f .install-stopped ] && [ -z "${GTMWORKS_LEAVE_STOPPED:-}" ]; then
+  if start_stopped; then echo 'A run that stopped in the middle left containers stopped: they run again.' >&2
+  else echo 'A run that stopped in the middle left containers stopped, and they do not all run yet: the next run tries again.' >&2; fi
+fi
 agents_undo_all
 if [ -n "$release_image" ]; then
   # Release mode replaces the install files below; a checkout's own copies of them are source code.
@@ -3182,6 +3315,14 @@ if [ -n "$release_image" ]; then
       echo "This install does not run $release_image yet: run sh install.sh update first, or use the files of the release it runs." >&2; exit 1; };;
   esac
 fi
+# A restore that was cut off once it had begun to replace the data left .install-restoring: the archive it was putting back,
+# or `restored` once all of it was back and only the start was left. Data that is half back is never started, migrated or
+# copied: the restore runs again (the updater does so by itself, scripts/get.sh restore_again).
+restoring=$(sed -n 1p .install-restoring 2> /dev/null || true)
+case "$restoring" in ''|restored) ;; *) case "$operation" in
+  install|update|backup) echo "A restore of $restoring stopped in the middle, and only a part of its data is back. Run it again: gtmworks restore '$restoring'" >&2; exit 1;;
+  disks) return 0;;
+esac;; esac
 if [ "$operation" = backup ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
@@ -3199,7 +3340,7 @@ if [ "$operation" = backup ]; then
   # Checked as a restore checks it (#378, T4), so a backup an update or a person takes is one that restores. One that
   # fails keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
   if ! check_backup "$archive"; then
-    mv "$archive" "$archive.failed-check" || true
+    set_aside_failed "$archive"
     echo "The backup $archive.failed-check did not pass its check (above): it cannot be restored. Nothing was changed, and gtmworks keeps serving; remove that archive, then back up again." >&2
     exit 1
   fi
@@ -3209,6 +3350,7 @@ if [ "$operation" = backup ]; then
 elif [ "$operation" = restore ]; then
   test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
+  [ "$restoring" != restored ] || { echo 'The data of a restore is back, and starting it did not finish: run gtmworks install.' >&2; exit 1; }
   # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
   # the archive meanwhile.
   cp "$2" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; exit 1; }
@@ -3216,13 +3358,22 @@ elif [ "$operation" = restore ]; then
   cat "$checked/env.install" > .env.install.tmp
   complete_env "$PWD/.env.install.tmp"
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
+  settle_half_made
   resume=yes
+  # Cut off before anything is replaced, what stops here runs again at the next run (start_stopped).
+  [ -n "$restoring" ] || { stop_listed > .install-stopped || { rm -f .install-stopped; echo 'Could not list what runs, so nothing was restored.' >&2; exit 1; }; }
   engine_stop
   engines_stopped 'Nothing was restored, and what was stopped starts again.' || exit 1
   compose stop web worker gateway auth rest storage
-  empty=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-    'select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);')
-  test "$empty" = t || { echo 'Restore requires an empty install.' >&2; exit 1; }
+  # A restore run again over the half of itself that a cut left has no install to ask, and no data but its own.
+  if [ -z "$restoring" ]; then
+    empty=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+      'select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);')
+    test "$empty" = t || { echo 'Restore requires an empty install.' >&2; exit 1; }
+  fi
+  case "$2" in /*) restored_from=$2;; *) restored_from=$PWD/$2;; esac
+  printf '%s\n' "$restored_from" > .install-restoring || { echo 'Could not write down which archive is put back, so nothing was restored.' >&2; exit 1; }
+  rm -f .install-stopped
   compose stop db
   # A failed extraction must stay offline, rather than start a partially restored database.
   resume=no
@@ -3279,6 +3430,8 @@ elif [ "$operation" = restore ]; then
     ' sh "$hermes_data"
   fi
   mv .env.install.tmp .env.install
+  # All of the data is back: from here gtmworks install finishes what is left, and never the archive over it again.
+  echo restored > .install-restoring
   # The archive's database may be an earlier release's (a go-back, or an archive made before the Engines): this
   # release's migrations are applied while only the database is up, before web and the worker read it, exactly as an
   # update applies them to a previous release's database (#378, C3).
@@ -3328,6 +3481,7 @@ elif [ "$operation" = restore ]; then
   drop_moved_work_volumes
   # The cutover (ADR 0023), once this release's app answers on the restored database and its worker runs.
   apply_migrations cutover || { echo 'The restore finished, but its cutover migrations did not apply: run the install command again.' >&2; return 1; }
+  rm -f .install-restoring
   return
 elif [ "$operation" = check-restore ]; then
   # get.sh runs this with the target release's own installer before it changes anything (#378, T4): the same check a
@@ -3355,11 +3509,12 @@ elif [ "$operation" = save-since ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   stop_listed > .install-lock/backup-stopped || { echo 'Could not list what runs, so nothing was saved.' >&2; exit 1; }
   backup_stopped=yes
+  cp .install-lock/backup-stopped .install-stopped || exit 1
   engine_stop
   engines_stopped 'Nothing was saved, and what was stopped starts again.' || exit 1
   compose stop || { echo 'The services did not all stop, so nothing was saved; what was stopped starts again.' >&2; exit 1; }
   save_since "$2" "$3" || { echo 'Could not save the files written since the backup (the lines above say why; most often the disk is full); what was stopped starts again.' >&2; exit 1; }
-  backup_stopped=no
+  backup_stopped=no leave_stopped=yes
   return
 elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   keep_previous_engine || exit 1
@@ -3456,6 +3611,7 @@ elif [ "$operation" = disks ]; then
   # start (their work volumes bind a folder that only a mounted disk has). The updater runs this every minute (the
   # gtmworks command's `updater`): each Company whose sandbox is stopped gets its disk mounted, then its Engine and its
   # sandbox started. A Company that runs is left as it is, and this lock keeps it from running during any other step.
+  settle_half_made
   [ -n "$(work_sandbox_ref)" ] && disk_layout || return 0
   status=0
   for name in $(engine_names); do
@@ -3485,6 +3641,15 @@ elif [ "$operation" = engines ]; then
 elif [ "$operation" != install ]; then
   echo 'Usage: sh scripts/install.sh [update [ref] | backup [directory] | restore <archive> | company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>] | company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | company link <Company> | company password-link <Company> --email <email> | company list | install-owner --email <email> | engines]' >&2; exit 1
 fi
+# The services' and the Engines' health checks ask often only while a container starts (`start_interval`, #4071), which
+# Docker has from Engine 25 (its API 1.44); Compose makes no container with it on an older one. Said here, before anything
+# is pulled or replaced, so an update leaves the release that serves running. One Docker does not answer goes on.
+docker_api=$(docker version --format '{{.Server.APIVersion}}' 2> /dev/null) || docker_api=
+case "$docker_api" in
+  1.[0-9]|1.[0-3][0-9]|1.4[0-3])
+    echo "gtmworks needs Docker Engine 25 or newer; this machine has $(docker version --format '{{.Server.Version}}' 2> /dev/null || echo 'an older one'). Update Docker (https://docs.docker.com/engine/install/), then run this again. No migration ran: a release that serves here still serves." >&2
+    exit 1;;
+esac
 # A plain install run on an install the previous release made (its `hermes` container, previous_release_engine) would
 # move it to this release as an update does, so it is refused the same way, before anything is pulled, migrated or
 # replaced.
@@ -3513,6 +3678,7 @@ chmod 600 .env.install
 complete_env "$PWD/.env.install"
 echo 'Validating install configuration...'
 docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
+settle_half_made
 # A broken gateway config stops here, before migrations or any container changes, while the old version still serves.
 echo 'Checking gateway configuration...'
 compose run --rm --no-deps gateway nginx -t
@@ -3557,7 +3723,7 @@ if [ -z "$release_image" ]; then
   serving=
   if [ -n "$gateway" ]; then serving=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$gateway"); fi
   if [ -z "$serving" ] || [ "$serving" != "$gateway_hash" ] || ! cmp -s .install-lock/gateway .install-gateway; then
-    if [ -n "$worker" ]; then worker_stopped=yes; compose stop worker; fi
+    if [ -n "$worker" ]; then worker_stopped=yes; note_stopped "$worker"; compose stop worker; fi
     compose up -d --no-deps --force-recreate --wait --wait-timeout 300 gateway
     mv .install-lock/gateway .install-gateway
   fi
@@ -3685,11 +3851,15 @@ if [ -n "$release_image" ]; then printf '%s\n' "$release_image" > .install-relea
 mv .install-lock/work-sandbox-image .work-sandbox-image
 # So are the lines every Engine of this release has in its file (#4492): one whose file has others waits for it.
 mv .install-lock/agents-release "$agents_release_file"
+# And a restore whose start was cut off is finished by this run.
+rm -f .install-restoring
 drop_old_agents_releases
 # Each Company's previous work folder, moved onto its work disk by this run, goes now that the run is whole (#507).
 drop_moved_work_volumes
-# Whether first run is still open, asked through the app's service role; it answers open or closed and nothing else.
-setup=$(compose exec -T web node -e "const key=process.env.SUPABASE_SERVICE_ROLE_KEY; const response=await fetch('http://gateway:8080/rest/v1/rpc/setup_is_open',{method:'POST',headers:{apikey:key,authorization:'Bearer '+key}}); if(!response.ok) throw new Error('setup_is_open returned '+response.status); console.log(await response.json()===true?'open':'closed');" --input-type=module)
+# Whether first run is still open, asked through the app's service role; it answers open or closed and nothing else. An
+# update that is whole does not fail for want of the answer: only its last line needs it.
+setup=$(compose exec -T web node -e "const key=process.env.SUPABASE_SERVICE_ROLE_KEY; const response=await fetch('http://gateway:8080/rest/v1/rpc/setup_is_open',{method:'POST',headers:{apikey:key,authorization:'Bearer '+key}}); if(!response.ok) throw new Error('setup_is_open returned '+response.status); console.log(await response.json()===true?'open':'closed');" --input-type=module) \
+  || { [ "$operation" = update ] || exit 1; setup=closed; }
 echo 'Each agent gets its own agent engine profile, with its own memory, once it moves there; until then it shares the company profile with the other agents on it. The agent that was the main agent of a company when the moves began keeps what its agents remembered before, even if another agent is made main later, and an agent moved to its own profile starts with an empty memory.'
 # The last line: the one-time setup link while first run is open (issue #50), the sign-in address after.
 docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs ready "$setup"

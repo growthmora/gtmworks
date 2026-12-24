@@ -1044,6 +1044,10 @@ test('an app with a declared field asks the browser for the app page instead of 
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'asana',action:'connect'}),{status:200,body:{needs:'details'}});
   assert.equal(serversOf(fake,companyProfile(company)).asana,undefined,'nothing was installed without its field');
+  // Its client is one the Company makes at the vendor, which sends people back only to an address named there.
+  const read=await readCompanyApps(omar.db,{company,test:false});
+  assert.equal(read.find(app=>app.key==='asana').wayBack,callbackOf('asana'));
+  assert.ok(read.filter(app=>app.key!=='asana').every(app=>app.wayBack===undefined));
  } finally { await fake.close(); }
 });
 
@@ -1709,7 +1713,7 @@ for(const [what,add] of /** @type {[string,boolean][]} */([['a catalogue App',fa
   assert.doesNotMatch(JSON.stringify([omar.calls,omar.logged,wrote,[...fake.settings.profiles]]),/one-time-code-7391/,'in no log and no database call');
   // Reconnect begins with the way back the vendor takes: no refusal is asked for first.
   fake.settings.appErrors[app]='401 Unauthorized'; forgetKept();
-  const asked=()=>fake.settings.managed.filter(one=>one.method==='POST'&&String(one.path).includes(`/${app}/auth`)).length;
+  const asked=()=>fake.settings.managementRequests.filter(one=>one.method==='POST'&&one.path==='/api/plugins/gtmworks/app-sign-ins/start'&&one.body?.app===app).length;
   const before=asked();
   const again=await change('connect',{agents:[lead,writer]});
   assert.deepEqual([again.body.paste,asked()-before],[true,1]);
@@ -1743,6 +1747,24 @@ test('an address that is not this sign-in\'s last page is refused and the sign-i
   assert.deepEqual(await change('finish',{agent:lead,address:ends(started)}),{status:200,body:{status:'connected'}});
   assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
  } finally { await fake.close(); }
+});
+test('a sign-in that could not start says who did not answer: the vendor, or the Engine', async () => {
+ const {fake,change,states}=await threeAgents();
+ const lines=[]; const error=console.error; console.error=line=>{ lines.push(JSON.parse(line)); };
+ try {
+  for(const [words,said] of [['Timed out waiting for MCP authorization URL','appsVendorSilent'],['CancelledError','appsFailed'],
+   ["'klaviyo' does not support automatic client registration — the registration request returned 404",'appsRegistrationUnsupported']]) {
+   fake.settings.appAuthError.klaviyo=words;
+   assert.deepEqual(await change('connect',{agent:lead}),{status:502,body:{error:said}},words);
+  }
+  assert.deepEqual(lines.map(line=>line.reason),['silent','engine','registration']);
+  delete fake.settings.appAuthError.klaviyo;
+  // Cancelled, then pressed again with no wait: the new sign-in is the one that is followed.
+  await change('connect',{agent:lead}); assert.deepEqual(await change('cancel',{agent:lead}),{status:200,body:{status:'cancelled'}});
+  const again=await change('connect',{agent:lead});
+  assert.ok(again.body.url); assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'waiting'}});
+  assert.deepEqual(await states(),{Lead:'waiting',Writer:'off',Analyst:'off'});
+ } finally { console.error=error; await fake.close(); }
 });
 test('a vendor that takes neither way back is said to accept only Apps it approved, wherever the sign-in was asked for', async () => {
  const {fake,change,states,omar}=await threeAgents();

@@ -158,7 +158,7 @@ test('every updater run asks the installer to mount the work disks first, with n
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.disks(),[`${hex('a')} disks`]);
  assert.deepEqual(m.installer(),[]);
- assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n(  #.*\n)+  if \[ -f "\$dir\/\.gtmworks-pulled-new" \]; then\n    \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0\n      run_installer images > "\$dir\/\.gtmworks-images\.log" 2>&1 \|\| true \) 9>> "\$update_lock"\n  fi\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; publish_generation_pending \) 9>> "\$update_lock"\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; warm_recover_route \) 9>> "\$update_lock"\n  # No database/);
+ assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n  if restore_again; then return 0; fi\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n(  #.*\n)+  if \[ -f "\$dir\/\.gtmworks-pulled-new" \]; then\n    \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0\n      run_installer images > "\$dir\/\.gtmworks-images\.log" 2>&1 \|\| true \) 9>> "\$update_lock"\n  fi\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; publish_generation_pending \) 9>> "\$update_lock"\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; warm_recover_route \) 9>> "\$update_lock"\n  # No database/);
 });
 
 test('the updater carries out an Add-on an Administrator asked for, and writes how it ended (#1367)', t => {
@@ -674,6 +674,23 @@ test('a failed update, automatic or Update now, holds the automatic update for a
  ok(asked.gtmworks(['updater']));
  assert.deepEqual(asked.updates(),['read ']);
  assert.deepEqual(asked.installer(),[]);
+});
+
+// The clock was ahead when these were written, as a machine's may be before it has asked the time: the pause of an hour and
+// the quiet hour once lasted until that day.
+test('a moment written while the clock was ahead holds no automatic update', t => {
+ const m=machine(t),year=365*86400;
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=');
+ m.freeze();
+ for(const name of ['.gtmworks-busy-at','.gtmworks-auto-failed','.gtmworks-auto-due']) writeFileSync(join(m.dir,name),`${m.now()+year}\n`);
+ ok(m.gtmworks(['updater']));
+ assert.equal(Number(m.file('.gtmworks-busy-at')),m.now(),'the quiet hour begins now');
+ assert.equal(Number(m.file('.gtmworks-auto-due')),m.now());
+ m.tick(3600);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates().at(-1),'updated v1.10.0');
 });
 
 // #1596: an update a held install lock stops deploys nothing, so it stays due with the time it has waited.

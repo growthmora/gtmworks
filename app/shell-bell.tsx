@@ -92,9 +92,13 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  useEffect(()=>{ if(open) queueMicrotask(readAlerts); },[open,readAlerts]);
  // A read elsewhere (the Inbox) counts again; the bell's own marks tell the Inbox the same way.
  useEffect(()=>onNotesRead(count),[count]);
- // A notification made while a Plan board page is open reaches the count, and the open panel, at once (#4131).
+ // A notification made while a Plan board page is open reaches the count, and the open panel, at once (#4131). That page
+ // reads its notifications as it opens and says how many are unread: the bell takes its number and asks nothing again.
  useEffect(()=>{
-  const heard=()=>{ void count(); if(open) void read(); };
+  const heard=(event:Event)=>{
+   const told=(event as CustomEvent<{unread?:unknown}|null>).detail?.unread;
+   if(open) void read(); else if(typeof told==='number') setUnread(told); else count();
+  };
   window.addEventListener('planboard:notes',heard);
   return ()=>window.removeEventListener('planboard:notes',heard);
  },[count,read,open]);
@@ -129,28 +133,24 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  const markAlert=(alert:CompanyAlert|null,to:boolean)=>markAlerts(alert?.id??null,to).catch(()=>{ toast(t('bellFailed'),{icon:'x'}); readAlerts(); });
  /** A request from outside marked handled leaves with its button, so the focus goes to the panel's first control. */
  const endAlert=(alert:CompanyAlert)=>handleAlert(alert.id).then(()=>box.current?.querySelector<HTMLElement>('button,a[href]')?.focus(),()=>{ toast(t('bellFailed'),{icon:'x'}); readAlerts(); });
- /** Every notification marked read, or one card's. The Add-on answers the ids it marked, those the panel never read
-  * included, and Undo marks exactly those back in one write (#3732). */
- const markAll=async(group?:Group)=>{
+ /** Every notification marked read, or a group's: one card's, or a board's own of none of its cards. The Add-on answers the
+  * ids it marked, those the panel never read included, and Undo marks exactly those back in one write (#3732). `quiet`: a
+  * group opened, which says nothing of what it marked. */
+ const markAll=async(group?:Group,quiet=false)=>{
   try {
-   const answer=await addon<{unread:number,marked:number[]}>(slug,'POST','notifications/read',group?.card?{card:group.card.id}:{});
+   const answer=await addon<{unread:number,marked:number[]}>(slug,'POST',group&&!group.card?`boards/${group.board.id}/notifications/read`:'notifications/read',group?.card?{card:group.card.id}:{});
    setUnread(answer.unread); notesRead();
    const marked=new Set(answer.marked);
    setNotes(list=>list&&(onlyUnread?list.filter(note=>!marked.has(note.id)):list.map(note=>marked.has(note.id)?{...note,read:true}:note)));
+   if(quiet) return;
    // The Add-on marks back at most 10000 ids in one write (mostUnmarked, addons/plan-board/store/notifications.mjs): more
    // than that is no Undo it could keep, so none is offered.
    // It settles later, under whichever filter is chosen then: the count, the Inbox and that filter are read again.
    const settled=()=>{ notesRead(); void latestRead.current(); };
    const undo=marked.size&&marked.size<=10000?{label:t('bellUndo'),run:()=>{ void addon(slug,'POST','notifications/unread',{ids:answer.marked}).then(settled,()=>{ toast(t('bellFailed'),{icon:'x'}); settled(); }); }}:undefined;
-   toast(group?.card?t('bellCardMarked',group.card.name||t('bellCard')):t('bellAllMarked'),{action:undo});
+   toast(group?t('bellCardMarked',group.card?group.card.name||t('bellCard'):group.board.name):t('bellAllMarked'),{action:undo});
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
- /** A group's unread notifications marked one by one: a board's own have no card for the Add-on's card route. */
- const markNotes=async(group:Group)=>{
-  for(const note of group.notes) if(!note.read) await mark(note,true);
- };
- /** A card's group marks every notification of the card; a board's own one by one, as the Plan board's bell did. */
- const markGroup=(group:Group)=>group.card?markAll(group):markNotes(group);
 
  /** "Mark all as read": the alerts and, with the Plan board, its notifications. */
  const markEverything=()=>{ if(alerts?.some(alert=>!alert.read)) void markAlert(null,true); if(board&&unread) void markAll(); };
@@ -186,10 +186,10 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
       const markName=group.card?cardName:group.board.name;
       return <li key={group.key} className="bell-group" data-group={group.card?.id??group.board.id}>
        <div className="bell-group__head">
-        <Link className="bell-group__t" href={opens(group.notes[0])} onClick={()=>{ setOpen(false); void markNotes(group); }}>
+        <Link className="bell-group__t" href={opens(group.notes[0])} onClick={()=>{ setOpen(false); if(unread) void markAll(group,true); }}>
          <bdi dir="auto">{name}</bdi>{group.card&&<span className="bell-group__b"> · <bdi dir="auto">{group.board.name}</bdi></span>}
         </Link>
-        {left>0&&<button type="button" className="bell-icon-btn" aria-label={t(group.card?'bellMarkCard':'bellMarkBoard',markName)} title={t(group.card?'bellMarkCard':'bellMarkBoard',markName)} onClick={()=>void markGroup(group)}><ShellIcon name="readAll"/></button>}
+        {left>0&&<button type="button" className="bell-icon-btn" aria-label={t(group.card?'bellMarkCard':'bellMarkBoard',markName)} title={t(group.card?'bellMarkCard':'bellMarkBoard',markName)} onClick={()=>void markAll(group)}><ShellIcon name="readAll"/></button>}
        </div>
        <ul className="bell-notes">{group.notes.map(note=>{
         const quote=words!.quote(note);

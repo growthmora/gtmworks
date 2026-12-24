@@ -32,6 +32,7 @@ import { AgentLearning } from '@/app/agent-learning';
 import { lastChatWith } from '@/lib/last-chat';
 import { AgentSettingsGroups } from '@/app/agent-settings-groups';
 import { AdvancedSettingsPart } from '@/app/settings-agent-advanced';
+import { AgentPlugins } from '@/app/agent-plugins';
 import { AgentToolsetsPart } from '@/app/settings-agent-tools';
 import { AgentSafety } from '@/app/agent-safety';
 import { AgentWebhooks } from '@/app/agent-webhooks';
@@ -79,7 +80,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
   const heading=<div className="heading m-0 min-w-0 flex items-center gap-1"><h1 className="page-title">{t('teamAgents')}</h1><span className="ag-head__count num">{agents.length}</span></div>;
   return <Page title={t('teamAgents')} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
-   <AgentsList id="ag-list" empty={<Empty text={t('agentsPlaceNone')}/>} grid={t('teamAgents')}
+   <AgentsList id="ag-list" empty={<Empty text={t('conversationNoAgent')}/>} grid={t('teamAgents')}
     agents={agents.map(agent=>{const state=faces.of(agent.id).state; return {id:agent.id,name:agent.name,main:!!agent.is_default,state,stateWords:t(faceStateWords[state]),row:<li>
     <Link className="ag-tile" href={agentPageHref(slug,agent.id)}>
      <AgentFace agent={agent.id} size={40} state={state} dot/>
@@ -154,12 +155,13 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
  const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role,tests:tab==='tools',asked:readAt,memoryAsHelp:tab==='memory',appLinks:tab==='tools'});
  if(tab==='activity') return <>{parts.screen}{parts.needs}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section>{parts.conversations}{parts.usage}</>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
- if(tab==='files') return <>{parts.library}<p className="ag-note"><Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;
+ if(tab==='files') return <>{parts.library??<Empty text={t('agentsPlaceFilesNot',agent.name)}/>}<p className="ag-note"><Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;
  if(tab==='memory') return <>{parts.memory}<AgentMemoryWorks company={company} agent={agent.id} name={agent.name} owner={owner} toolKeysHref={owner?`${settingsHref(slug,'tools')}#tk-group-memory`:undefined}/></>;
  if(tab==='routines') return parts.routines;
- if(tab==='tools') return <div id={agentToolsAnchor} tabIndex={-1}>
+ if(tab==='tools') return <div id={agentToolsAnchor} className="ag-tools" tabIndex={-1}>
   {parts.tools}
-  <div className="dp-sections"><AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/></div>
+  <div className="dp-sections"><AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/>
+   <AgentPlugins key={`plugins-${agent.id}`} company={company} agent={agent.id} name={agent.name} owner={owner}/></div>
   <PermissionsPart key={`permissions-${agent.id}`} company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
   <AgentSafety company={company} agent={agent.id} name={agent.name} owner={owner}/>
   <AgentWebhooks company={company} agent={agent.id} owner={owner}/>

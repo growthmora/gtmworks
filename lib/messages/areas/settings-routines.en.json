@@ -118,6 +118,7 @@
   "agentRoutineEmpty": "Write the routine first, even a short sentence.",
   "agentRoutineSave": "Add",
   "agentRoutineIsOn": "“{0}” is on",
+  "agentRoutinesNoneRead": "No routines yet.",
   "agentRoutinesNone": "No routines yet. Write what you want repeated in the chat, and {0} sets it up on its own.",
   "agentRoutineTry": "Try writing",
   "routineExample": "Send me a summary of what you did every Thursday at 4 in the afternoon",
@@ -265,5 +266,7 @@
   "routineLookUnread": "The app didn't answer, so “Only when something is new” wasn't changed. Try again in a moment.",
   "routineLookCounts": "With a set number of runs, each look counts as one.",
   "routineLookWatchesPage": "A routine can watch a web page or run only when something is new in an app, not both. Clear the page first.",
-  "routineLookBadValue": "The app can't compare that field with this value, so nothing was changed."
+  "routineLookBadValue": "The app can't compare that field with this value, so nothing was changed.",
+  "routineEarlierRunsMore": "Show older runs",
+  "routineEarlierRunsEnd": "No older runs. These are all the runs that are kept."
 }

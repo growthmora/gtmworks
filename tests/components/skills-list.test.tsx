@@ -59,6 +59,19 @@ test('the page shows the Agent chips, the search and the four groups with counts
  await expect.element(page.getByText('Hand coding to a helper')).toBeVisible();
 });
 
+// The Engine down: a count of zero would say that the Agents have no Skills.
+test('Agents whose Skills could not be read are named, and with none read no group counts zero', async () => {
+ const draw = (given: AgentSkills[]) => <div className="gw"><LooksProvider looks={{ agents: {}, removed: {} }} change={null}><SkillsList company="co-1" model={skillsModel(given)} manage words={listWords(en)}/></LooksProvider></div>;
+ const unread = (agent: AgentSkills): AgentSkills => ({ ...agent, skills: null });
+ const screen = await render(draw([agents[0], unread(agents[1])]));
+ await expect.element(page.getByText('The skills of Ads cannot be read right now.')).toBeVisible();
+ await expect.element(page.getByRole('heading', { name: 'Company knowledge 1' })).toBeVisible();
+ await screen.rerender(draw(agents.map(unread)));
+ await expect.element(page.getByText('These skills cannot be read right now.')).toBeVisible();
+ await expect.element(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+ expect(page.getByRole('heading').elements()).toEqual([]);
+});
+
 test('one Agent picked: its switch saves at once through the Engine, with Saved, a toast and Undo', async () => {
  const posts = saves();
  await render(<Shown/>);

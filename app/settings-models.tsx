@@ -23,17 +23,19 @@ import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 export type ModelOption={provider:string,providerName:string,model:string};
 // One way the Company can make images (#1131), as the Engine's image backend route names it; `chatgpt` is the Engine's
 // own `openai_codex` marker for the backend that runs on a ChatGPT sign-in, and the only row gtmworks names in words.
-export type ImageOption={name:string,chatgpt:boolean};
+type ImageOption={name:string,chatgpt:boolean};
+// What each Agent's profile makes images with, by its id, null when unread; `options` null when the Engine did not say.
+export type CompanyImages={options:ImageOption[]|null,agents:Record<string,{name:string|null}|null>|null};
 type ModelSetting={key:string,type:'string'|'number'|'boolean'|'select',choices:string[]|null,default:unknown,value:unknown,limits:{min?:number,max?:number,integer?:boolean}|null,label:string};
 // `options`: the choices its own profile lists, read on its own page or by its picker (#2997); null when they could not be read.
-export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options?:ModelOption[]|null,effort:string|null,settings:ModelSetting[],fallback?:{model:string|null}|null,image?:{name:string|null}|null,sideJobs?:Record<string,string|null>|null};
+export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options?:ModelOption[]|null,effort:string|null,settings:ModelSetting[],fallback?:{model:string|null}|null,sideJobs?:Record<string,string|null>|null};
 // One of Hermes's side jobs (#1262), as the Engine's description names it: its key and its name in the Engine's words.
 export type SideJob={job:string,name:string};
 // The Default's choices are null when they could not be read (#3020): the pickers that offer them say so, and every fact
 // each profile holds is drawn as read.
 // `limits`: when each provider whose every account is out is back (#2705), by the Engine's provider id; null when unread.
 // `usage`: how much of each subscription is spent (#3707, app/settings-accounts.ts usageOf); null when unread.
-export type ModelsData={default:{options:ModelOption[]|null},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null,limits?:Record<string,string>|null,usage?:ProvidersUsage|null};
+export type ModelsData={default:{options:ModelOption[]|null},agents:AgentModels[],sideJobs?:{jobs:SideJob[]}|null,limits?:Record<string,string>|null,usage?:ProvidersUsage|null};
 import type { Named } from './settings-providers';
 import type { ProvidersUsage } from './settings-accounts';
 
@@ -204,15 +206,17 @@ export function FallbackModel({company,owner,agents,options:listed,readAt,groupO
 // every Agent at once and never stored. The Engine's own image backend route says which rows the Company can use now, and
 // the picker names the ChatGPT sign-in one in words; a Company with none says so and what would add one. A value the
 // Engine does not offer any more stays named in the row, saying Agents cannot make images with it. The row's value is
-// what the Agents hold, never the choice the picker starts on.
+// what the Agents hold, never the choice the picker starts on. `reading`: nothing of it is read yet, as the screen's other
+// rows do not wait for it (#4510).
 type HeldImage={name:string|null};
 const imageKey=(company:string,agent:string)=>`image:${company}:${agent}`;
-export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ImageOption[]|null,readAt:number}) {
+export function ImagesMadeWith({company,owner,agents,images,reading,readAt}:{company:string,owner:boolean,agents:AgentModels[],images:CompanyImages|null,reading:boolean,readAt:number}) {
  const {t}=useI18n();
+ const options=images?.options??null;
  const rows=options??[];
  const initial=rows.find(option=>option.chatgpt)?.name??rows[0]?.name??null;
  const apply=useCompanyApply<HeldImage>({agents,readAt,applied:t('settingsImagesApplied'),initial,writable:value=>value!==null,
-  entries:agents.map(agent=>({key:imageKey(company,agent.id),server:agent.image??null})),valueOf:held=>held.name,heldFor:name=>({name}),
+  entries:agents.map(agent=>({key:imageKey(company,agent.id),server:images?.agents?.[agent.id]??null})),valueOf:held=>held.name,heldFor:name=>({name}),
   request:(value,undo)=>send('/api/image-provider',{company,value,...(undo?{undo}:{})})});
  const optionsOf=(value:string|null)=>rows.find(option=>option.name===value)??null;
  const label=(value:string|null)=>value===null?t('settingsImagesNone'):optionsOf(value)?.chatgpt?t('settingsImagesChatgpt'):<bdi>{value}</bdi>;
@@ -226,6 +230,7 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
   apply.pick(rows[next].name);
   document.getElementById(`mdl-img-${next}`)?.focus();
  };
+ if(reading) return <SettingRow id="md-images" title={t('settingsImages')} value={t('settingsPartReading')}><div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div></SettingRow>;
  return <SettingRow id="md-images" title={t('settingsImages')} value={options===null?t('settingsImagesUnreadNow'):typeof apply.common==='string'?label(apply.common):!rows.length?t('settingsImagesNone'):label(apply.common===undefined?apply.value:apply.common)} saved={apply.saved}>
   {heldUnavailable&&<p className="set-hint">{t('settingsImagesUnavailableNow',heldUnavailable)}</p>}
   {options===null?<div className="panel-card"><p className="panel-empty">{t('settingsImagesUnreadNow')}</p></div>

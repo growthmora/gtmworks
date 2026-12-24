@@ -20,7 +20,7 @@ const slugOf=(name:string)=>name.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-')
 
 // `plan`: the Plan board's address where the Company has the Add-on on; the list ends with where work for a Member goes
 // (#2984, wish #3075; in the new layout the switcher's last line, #3705).
-export default function BoardSwitcher({company,manage,onChanged,plan=null}:{company:string,manage:boolean,onChanged?:()=>void,plan?:string|null}) {
+export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=null}:{company:string,manage:boolean,onChanged?:()=>void,plan?:string|null,onSwitch?:()=>void}) {
  const {t}=useI18n();
  const choice=useBoardChoice(company);
  const [open,setOpen]=useState(false); const [boards,setBoards]=useState<Board[]|null>(null); const [failed,setFailed]=useState(false);
@@ -54,6 +54,8 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
   if(boards.some(board=>board.slug===choice)) return;
   chooseBoard(company,boards.find(board=>board.slug==='default')?.slug??boards[0].slug);
  },[boards,choice,company]);
+ // The person went to another board: a Task open beside the board they left closes, as it is not on this one (#3821).
+ const choose=(slug:string)=>{ if(slug!==choice) onSwitch?.(); chooseBoard(company,slug); };
  useLayoutEffect(()=>{ if(open&&mode!=='list') first.current?.focus(); },[open,mode]);
  const close=()=>{ setOpen(false); setMode('list'); setSaid(''); setName(''); setSlug(''); setTarget(null); setFile(null); setTouchedSlug(false); opener.current?.focus(); };
  const again=async()=>{ const found=await readList(); onChanged?.(); return found; };
@@ -74,7 +76,7 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
   const listed=await again();
   // A list read that failed still keeps the board just made, so the fallback below does not put the old board back.
   if(!listed) setBoards(now=>[...(now??[]).filter(board=>board.slug!==made.board!.slug),made.board!]);
-  reset(); chooseBoard(company,made.board.slug);
+  reset(); choose(made.board.slug);
   toast(t('boardMade',made.board.name),{icon:'board'});
  }
  async function rename(event:FormEvent) {
@@ -90,7 +92,7 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
   const gone=await call('DELETE','',{board:target.slug,name:target.name});
   if(!gone) return;
   await again(); reset();
-  if(target.slug===choice) chooseBoard(company,'default');
+  if(target.slug===choice) choose('default');
   toast(t('boardDeleted',target.name),{icon:'trash'});
  }
  async function exportBoard(board:Board) {
@@ -117,12 +119,12 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
   if(!answer?.ok||!result?.board) { setSaid(t(result?.error==='boardFileTooLarge'?'boardFileTooLarge':'boardActFailed')); return; }
   const listed=await again();
   if(!listed) setBoards(now=>[...(now??[]).filter(board=>board.slug!==result.board!.slug),result.board!]);
-  reset(); chooseBoard(company,result.board.slug);
+  reset(); choose(result.board.slug);
   toast(t('boardImported',result.board.name),{icon:'send'});
  }
  const tasks=(board:Board)=>t(...counted('boardTasks',board.total));
  const row=(board:Board)=><li key={board.slug} className={`bsw__row${board.slug===choice?' is-current':''}`}>
-  <button type="button" className="bsw__pick" aria-current={board.slug===choice?'true':undefined} onClick={()=>{ chooseBoard(company,board.slug); close(); }}>
+  <button type="button" className="bsw__pick" aria-current={board.slug===choice?'true':undefined} onClick={()=>{ choose(board.slug); close(); }}>
    <span className="bsw__mark">{board.slug===choice?<ShellIcon name="check"/>:<ShellIcon name="board"/>}</span>
    <span className="bsw__name">{board.name}</span><span className="bsw__n num" title={tasks(board)}><span aria-hidden="true">{board.total}</span><span className="sr-only">{tasks(board)}</span></span>
   </button>

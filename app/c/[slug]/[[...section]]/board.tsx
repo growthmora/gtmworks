@@ -265,7 +265,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   <HeadTools>
   <div className="board-tools">
    <span className="bt-lead">
-    <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)}/>
+    <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)} onSwitch={()=>{ if(open) closeCard(); }}/>
     <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={t('boardDocs')}><ShellIcon name="help"/></a>
    </span>
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/><span className="bt-summary__t">{t('boardReadOnly')}</span></span>}
@@ -298,7 +298,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {!showArchived&&read.state==='reading'&&!cards&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
   {showArchived&&<ArchivedList key={`${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
-  {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{writer?t('boardEmpty',main.name):t('boardEmptyReader')}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
+  {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{admin?t('boardEmpty',main.name):writer?t('boardEmptyMember',main.name):t('boardEmptyReader')}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
   {!showArchived&&cards&&<WaitsStrip cards={cards} onOpen={showCard}/>}
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('boardDragHint')}</p>}
@@ -311,7 +311,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
     return <KanbanColumn key={column.key} column={column.key} name={columnName(column.key)} count={cards?list.length:''}
      lead={writer&&list.length>0?<input type="checkbox" className="col__sel" checked={list.every(card=>selected.has(card.id))} aria-label={b('bulkColumnAll',columnName(column.key))} onChange={()=>toggleColumn(column.key)}/>:undefined}
      head={<>
-      {column.key==='done'&&writer&&list.length>0&&<button type="button" className="ib ib--sm col__act" aria-label={t('boardArchiveDone',columnName(column.key))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}
+      {column.key==='done'&&writer&&list.length>0&&<button type="button" className="ib ib--sm col__act" disabled={archiving.busy} aria-busy={archiving.busy||undefined} aria-label={t('boardArchiveDone',columnName(column.key))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}
       {writer&&<button type="button" className="ib ib--sm col__act col__add" aria-haspopup="dialog" aria-label={t('ncNewIn',columnName(column.key))} title={t('ncNewIn',columnName(column.key))}
        disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({column:column.key}); }}><ShellIcon name="plus"/></button>}
      </>}>

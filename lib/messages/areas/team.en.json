@@ -10,6 +10,7 @@
   "changeLog": "Change log",
   "addedAMember": "Added a member",
   "removedAMember": "Removed a member",
+  "leftTheCompany": "Left the Company",
   "changedMemberPermissions": "Changed member permissions",
   "memberAuditChange": "{0}: {1} to {2}",
   "changeLogNotRead": "Couldn’t read the change log. Reload the page.",
@@ -58,5 +59,7 @@
   "leaveCompanyLast": "You are the last Administrator. Make someone else an Administrator first.",
   "leaveCompanyFailed": "Could not leave the Company. Try again.",
   "leaveCompanyHint": "An Administrator of {0} can add you back.",
-  "membersAgents": "Agents: {0} of {1}"
+  "membersAgents": "Agents: {0} of {1}",
+  "changeLogNewest": "Showing the newest {0} of {1} changes.",
+  "changeLogAll": "See every change in the Activity log"
 }

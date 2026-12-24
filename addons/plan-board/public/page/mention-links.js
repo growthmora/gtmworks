@@ -67,8 +67,12 @@ export async function linksFound(typed) {
   const query = typed.trim();
   if (query.length < 1) return [];
   const asked = ++searched;
-  const found = await api('GET', `search?q=${encodeURIComponent(query)}&limit=20`).catch(() => null);
-  if (!found || asked !== searched) return null;
+  // Each asked for by its name: a word many newer cards hold in their text would leave out the card named by it.
+  const quoted = `"${query.replaceAll('"', ' ')}"`;
+  const by = (op, limit) => api('GET', `search?q=${encodeURIComponent(op + quoted)}&limit=${limit}`);
+  const both = await Promise.all([by('name:', 20), by('board:', 1)]).catch(() => null);
+  if (!both || asked !== searched) return null;
+  const found = { cards: both[0].cards, boards: both[1].boards };
   const cards = found.cards.filter(card => !card.archived && !card.board.closed && holds(card.name, query)).slice(0, 4)
     .map(card => ({ kind: 'card', id: card.id, name: card.name ?? '', sub: t('mentionCardOn', card.board.name) }));
   const boards = found.boards.filter(board => !board.closed && holds(board.name, query)).slice(0, 3)

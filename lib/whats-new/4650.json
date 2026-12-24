@@ -1,0 +1,8 @@
+{
+ "issue": 4650,
+ "date": "2026-12-24",
+ "en": {
+  "title": "Chats keep up with the Agent after an update, and never speak for you by mistake",
+  "body": "A reply still being written when gtmworks updates is followed again by itself, a reply you stopped reads as stopped in a long chat too, and connecting an App never changes a message you are editing or sends one you did not ask for."
+ }
+}

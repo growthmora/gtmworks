@@ -47,3 +47,5 @@ could pass: the live install stayed on one release from 2026-12-04, with a `*.fa
   installed again the next time it is asked for (`hermes pm install`, `pm.ensure_environment`), from the network. An
   update replaces the image those environments were built against anyway.
 - A link an Agent kept in its Engine's volume outside those folders is not in the archive; the file it pointed to is.
+  Whatever gtmworks or the Engine keeps as a link must be made again from what is in the archive as the Engine starts: an
+  App's shared sign-in is ([ADR 0080](0080-one-sign-in-of-an-app-is-shared-by-the-agents-an-administrator-picked.md)).

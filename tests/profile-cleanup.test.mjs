@@ -91,7 +91,7 @@ test('a section from before #929 keeps the team\'s rules as ordinary instruction
 test('the main Agent\'s own copy of the plugin and its line in the profile\'s settings are removed, and another Agent holds neither', async () => {
  const fake=await engineServing(company);
  try {
-  fake.settings.profiles.set(main,{...profile(),config:{terminal:{cwd:`/work/${main}`},plugins:{enabled:['gtmworks']}}});
+  fake.settings.profiles.set(main,{...profile(),config:{terminal:{cwd:`/work/${main}`},plugins:{enabled:['gtmworks','stamps']}}});
   fake.settings.profiles.set(agent,{...profile(),config:{terminal:{cwd:`/work/${agent}`}}});
   pluginFiles(fake,main);
   const removed=await cleanUpProfiles(database([agent],[main]));
@@ -99,9 +99,12 @@ test('the main Agent\'s own copy of the plugin and its line in the profile\'s se
   assert.equal(removed.lines,1);
   assert.equal(fake.settings.files.has(`/opt/data/profiles/${main}/plugins/gtmworks`),false,'the profile\'s copy is gone');
   assert.equal([...fake.settings.fileBytes.keys()].some(path=>path.startsWith(`/opt/data/profiles/${main}/plugins/gtmworks`)),false);
-  assert.equal(fake.settings.profiles.get(main).config.plugins,undefined,'no line enables the plugin in the profile');
+  assert.deepEqual(fake.settings.profiles.get(main).config.plugins,{enabled:['stamps']},'its name is gone, and a plugin an Administrator put on the Agent stays (#4564)');
   assert.deepEqual(fake.settings.profiles.get(main).config.terminal,{cwd:`/work/${main}`},'the rest of the profile\'s settings stays');
   assert.equal(writes(fake,'DELETE','/api/files'),1);
+  const written=writes(fake,'PUT','/api/config');
+  assert.equal((await cleanUpProfiles(database([agent],[main]))).lines,0);
+  assert.equal(writes(fake,'PUT','/api/config'),written,'a list without gtmworks\'s name is never written: the next start leaves the Agent its plugins');
  } finally { await fake.close(); }
 });
 

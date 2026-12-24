@@ -83,7 +83,7 @@ function Drawn({figure:{label,app,span,charted,why,unread,late,again,busy},part,
  </div>;
 }
 
-const written=(value:number,unit:string|null,locale:string)=>formatNumber(value,unit?moneyDigits(value):0,locale);
+const written=(value:number,unit:string|null,locale:string)=>formatNumber(value,unit?moneyDigits(value,unit):0,locale);
 const dayName=(since:string,after:number,locale:string)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',timeZone:'UTC'}).format(Date.parse(since)+after*86400000);
 
 // One bar a day. The day under the pointer, or a finger, is written beside the name; the table under the charts holds them all.

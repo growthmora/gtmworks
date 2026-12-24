@@ -70,6 +70,15 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
    limit, added only after a real problem (ADR 0020).
 6. **A tool that is on may still lack its key.** Turning on a toolset does not configure a provider, a command or an
    account; giving a tool its key is another ticket of #1126.
+7. **An Agent speaks and reacts through gtmworks's plugin, and `tts` and `desktop_ui` stay off (2026-12-24, #4567).** Omar's
+   spec #4560 asks for a voice note in the Agent's own voice and a reaction to a person's message. Hermes has both, each in a
+   tool gtmworks cannot offer as it is: `text_to_speech` takes a path, and `react_to_message` comes with the Desktop's panes,
+   only in a Desktop session. So the plugin registers `gtmworks_voice_note`, which takes words and nothing else, and
+   `gtmworks_react`, which takes one of the six emojis gtmworks draws, and each calls Hermes's own function
+   (`docs/engine-probes/voice-and-reactions.md`). The rule of the Context stands: no Agent names a path on the Engine's disk.
+   Turning `tts` on and refusing the path in a `pre_tool_call` hook was rejected: the tool would still ask the Agent for a
+   path, a speed and a voice, a profile whose provider has no key would lose the tool with no word to the person, and a
+   plugin that did not load would leave the path open.
 
 ## The 36 toolsets of the pinned Engine
 
@@ -95,10 +104,10 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 | `delegation` | on | — | — |
 | `connections` | on | Since #4561 it puts a box in the chat that an Administrator presses (ADR 0083). Before: starts an App's sign-in, which only an Administrator's Conversation may ask for; the link comes back to gtmworks and the person finishes it there, and Hermes writes only the App's entry and its sign-in in that profile (probe #1129, C11). Its own callback answers `expired` for such a flow, so gtmworks's plugin hands the answer to the flow waiting in the gateway (C6, C7). | — |
 | `browser` | off | `browser_exec` runs Python an Agent supplies inside the Engine's own container; an Agent's browser is the one on its Screen. | A browser that drives the Screen's own browser inside the work sandbox and runs none of the Agent's code in the Engine. |
-| `tts` | off | `text_to_speech` writes an audio file at the path an Agent names, on the Engine's disk. | A voice tool whose audio lands in the Agent's work folder and leaves by a media line, as an image does. |
+| `tts` | off | An Agent speaks with gtmworks's `gtmworks_voice_note` (#4567): `text_to_speech` writes an audio file at the path an Agent names, on the Engine's disk, and takes a speed and a voice from the Agent. The plugin's tool calls the same Hermes function with the words alone, so the sound lands in the profile's own audio folder, in the saved voice (item 7). | Hermes's tool offered with no path to name. |
 | `project` | off | Hermes's Desktop program's named workspaces, which make folders on the Engine's disk; gtmworks has no Desktop session. | Hermes's Desktop program as a surface, or projects kept in the work sandbox. |
-| `desktop_ui` | off | The Desktop program's panes, reactions and appearance; gtmworks has no Desktop session. A page's buttons and a spot marked on it need no tool: gtmworks draws them itself (ADR 0086). | The same affordances for the Agent's Screen, inside the sandbox. |
-| `catalog` | off | Hermes gives its one tool, `manage_catalog`, to a session of its Desktop alone: with the toolset on, a chat of gtmworks is not given it, and it opens no card (`docs/engine-probes/skill-box.md`, K1). For a Skill, gtmworks's plugin has the tool instead, `gtmworks_offer_skill`: it opens the same card, and an Administrator's press installs it through the Skills hub's own route (#4563, ADR 0083). A plugin cannot be offered yet (#4564). | Hermes drawing the card for a client that is not its Desktop; the plugin's tool then goes. |
+| `desktop_ui` | off | An Agent reacts with gtmworks's `gtmworks_react` (#4567): the Desktop program's panes, reactions and appearance; gtmworks has no Desktop session. The plugin's tool calls Hermes's own `react_to_message` function for a person's message of the chat it is in (item 7). A page's buttons and a spot marked on it need no tool: gtmworks draws them itself (ADR 0086). | The same affordances for the Agent's Screen, inside the sandbox. |
+| `catalog` | off | Hermes gives its one tool, `manage_catalog`, to a session of its Desktop alone: with the toolset on, a chat of gtmworks is not given it, and it opens no card (`docs/engine-probes/skill-box.md`, K1). For a Skill, gtmworks's plugin has the tool instead, `gtmworks_offer_skill`: it opens the same card, and an Administrator's press installs it through the Skills hub's own route (#4563, ADR 0083). For a plugin it has `gtmworks_offer_plugin`, the same card, and the press is the Agent's own route (#4564, ADR 0087). | Hermes drawing the card for a client that is not its Desktop; the plugin's tool then goes. |
 | `onboarding` | off | First-run cards for the Desktop program's onboarding chat; gtmworks has its own setup. | Nothing planned: gtmworks does its own first run. |
 | `search` | not offered | Web search alone, already inside `web`; naming it too adds no tool. | A case where web extraction must be withheld and search kept; the lists can name `search` instead of `web`. |
 | `context_engine` | not offered | The runtime tools of a context engine; gtmworks configures none. | A context engine gtmworks turns on, with its own record. |

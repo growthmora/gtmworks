@@ -322,7 +322,7 @@ test('with to_team_chat, the job sends its result to the Agent\'s team chat, mad
   ['gtmworks_add_routine','s','owner-1',profile,'Writer','Reels ideas','bot-chat','local']]);
  assert.match(to_chat.note,/arrives in Writer's team chat/);
  assert.match(to_chat.note,/"Team chat with Writer"/);
- assert.match(to_chat.note,/never arrives in this private conversation/);
+ assert.match(to_chat.note,/never arrives in this chat/);
 });
 
 test('a team chat the Agent has already is used as it is, and no second one is made', () => {

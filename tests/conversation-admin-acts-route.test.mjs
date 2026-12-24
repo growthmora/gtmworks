@@ -214,7 +214,7 @@ function fresh(actor) {
   models:{read:async()=>({state:'found',models:[]}),own:async()=>({state:'found',held:true,current:null,at:performance.now()})},
   plugin:{markOwner:async()=>({state:'marked'}),forgetOwnerSession:async()=>({state:'forgotten'})},
   sessions:{
-   all:async()=>({state:'found',messages:[{id:1,role:'user',content:'Hello',timestamp:1},{id:2,role:'assistant',content:'Hi',timestamp:2}]}),
+   files:async()=>act.session??{state:'found',whole:true,messages:[{id:1,role:'user',content:'Hello',timestamp:1},{id:2,role:'assistant',content:'Hi',timestamp:2}]},
    mark:async()=> 'marked',
    title:async()=> 'marked',
    delete:async()=> 'deleted',
@@ -229,7 +229,7 @@ function fresh(actor) {
    steer:async()=>({state:'steered',steer:'steer-1'}),
    attach:async({name})=>({state:'attached',ref:`@file:${name}`}),
    detach:async()=>null,
-   branch:async()=>({state:'branched',session:'sess-branch'}),
+   branch:async({count})=>{ act.carried=count; return {state:'branched',session:'sess-branch'}; },
    react:async()=>({state:'reacted',reactions:[]}),
    commands:async()=>({state:'read',catalogue:{commands:[{name:'/whoami',description:'Who you are'}],aliases:{},skills:[],plugins:[]}}),
    command:async()=>({state:'output',output:'You are an Administrator'}),
@@ -462,4 +462,17 @@ test('regenerate and edit, branch, commands, rename, archive, restore and delete
    assert.equal(act.calls.some(call=>['conversation_deletable','delete_conversation'].includes(call.name)),false,`${actor.name} deletes nothing`);
   }
  }
+});
+
+// The Engine copies a session from its first message, so a branch says how many: from the whole of it, however long it is.
+test('a Conversation of more than a thousand messages branches, counted from its first; one the Engine gives in part is not guessed at',async()=>{
+ const messages=Array.from({length:1301},(_,at)=>[{id:at*2+1,role:'user',content:`Ask ${at}`,timestamp:at*2+1},{id:at*2+2,role:'assistant',content:`Answer ${at}`,timestamp:at*2+2}]).flat();
+ const ask=()=>postConversations({company,conversation,intent:'branch',reply:2502,branch:randomUUID()});
+ act=fresh(member); act.session={state:'found',whole:true,messages};
+ const branched=await ask();
+ assert.equal(branched.status,200,JSON.stringify(await branched.json()));
+ assert.equal(act.carried,2502);
+ act=fresh(member); act.session={state:'found',whole:false,messages:messages.slice(-1000)};
+ assert.equal((await ask()).status,409);
+ assert.equal(act.carried,undefined);
 });

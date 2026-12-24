@@ -7,12 +7,12 @@ export function readWorkSandbox(connection:{address:string,key:string,management
 export type LibraryEntry={name:string,isFolder:boolean,size:number|null,time:string|null};
 export type LibraryList={state:'found',entries:LibraryEntry[]}|{state:'missing'|'refused'|'unreachable'|'invalid',entries:null};
 export type LibraryFile={state:'found',name:string,type:string,size:number,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'invalid'|'tooLarge'};
-export type LibraryRoot='work'|'images'|'videos';
+export type LibraryRoot='work'|'images'|'videos'|'audio';
 export function workSegments(raw:unknown):string[]|null;
 // Whether a name is a Company's shared space, `cs-<company id>` (#2481).
 export function isSharedSpace(raw:unknown):boolean;
 export function libraryRoot(raw:unknown):LibraryRoot|null;
-// The Engine folder a profile's generated images or videos are saved in, as the path the Engine hands its Agent.
+// The Engine folder a profile's generated images, videos or speech are saved in, as the path the Engine hands its Agent.
 export type GeneratedRoot=Exclude<LibraryRoot,'work'>;
 export function generatedFolder(profile:string,kind:GeneratedRoot):string;
 export function listAgentFiles(connection:import('../engine.mjs').EngineConnection,folder?:unknown,root?:unknown,space?:unknown):Promise<LibraryList>;

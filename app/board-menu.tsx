@@ -6,7 +6,6 @@ import { moveCard } from '@/app/card-move';
 import { runTriage, statusActs, useWindowText } from '@/app/card-window-actions';
 import { useBulkText } from '@/app/board-bulk';
 import { useDeleteText } from '@/app/board-delete';
-import { bulkLimit } from '@/lib/task-id.mjs';
 import { toast } from '@/app/toast';
 import type { BoardCard, BoardColumn } from '@/app/board-read';
 import './archive-confirm.css';
@@ -50,7 +49,7 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
  const toBar=(selector:string)=>()=>document.querySelector<HTMLElement>(selector)?.focus();
  let items:MoreMenuItem[]=[]; let label='';
  if(card&&many) {
-  const stuck=bar.busy||selected.size>bulkLimit;
+  const stuck=bar.busy;
   label=t('taskMenuMany',selected.size);
   items=[
    {key:'todo',icon:'todo',label:b('bulkTo',columnName('todo')),off:stuck,run:()=>bar.move('todo')},
