@@ -69,6 +69,7 @@
   "inListNamed": "in {0}",
   "chooseItem": "Select {0}",
   "restoreCard": "Restore the card {0}",
+  "copyBoardWorking": "Copying the board. A large one takes a moment.",
   "copyBoardSaid": "Archived cards and lists aren't copied. You become its Admin.",
   "closeBoardSaid": "Nobody can change a closed board. Its Admins can reopen or delete it from Closed boards.",
   "closeBoardButton": "Close",
