@@ -47,7 +47,8 @@ NO_CHAT = ("An App is connected in a chat, where a person can press its box, and
 UNKNOWN = ("gtmworks has no App called {name}. The Apps it can connect: {apps}. An Administrator can add any other "
            "service that has an MCP server, by its address, on the Apps screen. If none of them does what was asked, say "
            "so and do it another way.")
-# Said before UNKNOWN: a server the company added by its address is in no catalogue, and its name is the Agent's to pick (#4860).
+# Said before UNKNOWN: a server the Company added by its address is in no catalogue, and the Agent may have its name nearly
+# right. The Agent picks: a near name opens no box by itself (#4860).
 ALREADY_HAS = "This Agent already has: {names}; use one of these names if it is the one meant. "
 NONE_NAMED = ("Name the App to connect: action \"enable\" with connectors [{{\"name\": \"<app>\", \"mcp\": true}}]. This "
               "Agent has {names}.")

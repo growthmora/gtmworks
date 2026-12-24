@@ -1,5 +1,5 @@
 {
  "issue": 4860,
  "date": "2026-12-24",
- "en": { "title": "An Agent finds the server you added by its address", "body": "Asked to connect a server your company added itself, an Agent that gets its name slightly wrong is now shown the names it already has, instead of being told it does not exist and asking you for its address again." }
+ "en": { "title": "An Agent that misnames an App is told the ones it already has", "body": "When an Agent gets the name of a server your Company added by its address slightly wrong, it now reads the names of the Apps it already has first, so it can use the right one without asking you for the address again." }
 }
