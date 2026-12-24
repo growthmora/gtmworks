@@ -50,7 +50,7 @@ stub('tools.connectors.gateway.config', operation_session_key=lambda session: 'k
 class Target:
     def __init__(self, name): self.name, self.state = name, types.SimpleNamespace(value='pending')
 class Card:
-    def __init__(self, call, names): self.tool_call_id, self.settled, self.targets = call, False, {n: Target(n) for n in names}
+    def __init__(self, call, names): self.tool_call_id, self.settled, self.deadline_at, self.targets = call, False, time.time() + 600, {n: Target(n) for n in names}
     def target(self, name): return self.targets.get(name)
 cards = {}
 live = stub('tools.connectors.live', current=lambda key, profile_home=None: cards.get(key))
@@ -189,12 +189,32 @@ print(json.dumps({'held': list(servers()), 'approved': approved, 'kept': len(mod
  assert.deepEqual(out,{held:['meta-ads','switched-off'],approved:[],kept:0});
 });
 
-test('the card\'s answer tells the Agent to carry on, or what still waits; any other tool\'s answer is left alone', () => {
- const settled=(state,note)=>JSON.stringify({status:'settled',settled_by:'x',targets:[{name:'canva',state}],note});
- const [done,open,other,text]=python(String.raw`
+test('a card nobody presses ends after a minute and a half, and one whose sign-in began keeps the Engine\'s ten minutes', () => {
+ const [quiet,begun]=python(String.raw`
+out = []
+for call, began in (('c1', False), ('c2', True)):
+    ask({'action': 'enable', 'connectors': [{'name': 'canva', 'mcp': True}]}, call=call)
+    card = cards['key-s'] = Card(call, ['canva'])
+    until(lambda: card.deadline_at < time.time() + 100)
+    if began:
+        # What a sign-in writes first: the client it registers, long before its token.
+        (home / 'mcp-tokens' / 'canva.client.json').write_text('{}')
+        until(lambda: card.deadline_at > time.time() + 500)
+    time.sleep(0.1)
+    out.append(round(card.deadline_at - time.time(), -1))
+    module._post_tool_call(tool_name='manage_connections', session_id='s', tool_call_id=call)
+print(json.dumps(out))
+`);
+ assert.deepEqual([quiet,begun],[90,600]);
+});
+
+test('the card\'s answer tells the Agent to carry on, that the person chose Not now, or what still waits; any other tool\'s answer is left alone', () => {
+ const settled=(state,note,by='deadline')=>JSON.stringify({status:'settled',settled_by:by,targets:[{name:'canva',state}],note});
+ const [done,open,left,other,text]=python(String.raw`
 print(json.dumps([module._transform_tool_result(tool_name=tool, result=result) for tool, result in json.loads(sys.argv[2])]))
-`,JSON.stringify([['manage_connections',settled('connected','Tools are on.')],['manage_connections',settled('not_connected','x')],['terminal',settled('connected')],['manage_connections','not json']]));
+`,JSON.stringify([['manage_connections',settled('connected','Tools are on.')],['manage_connections',settled('not_connected','x')],['manage_connections',settled('not_connected','x','continue')],['terminal',settled('connected')],['manage_connections','not json']]));
  assert.equal(JSON.parse(done).note,'Tools are on. Now carry on with what the person asked for, in this same reply.');
- assert.match(JSON.parse(open).note,/^Canva is not connected yet, and the box stays in your reply/);
+ assert.match(JSON.parse(open).note,/^Nobody pressed it: Canva is not connected yet, and the box stays in your reply/);
+ assert.match(JSON.parse(left).note,/^The person chose Not now for Canva\. .*Do not say that it waits for anyone/);
  assert.deepEqual([other,text],[null,null]);
 });

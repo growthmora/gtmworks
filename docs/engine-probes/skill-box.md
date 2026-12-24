@@ -6,7 +6,7 @@ gtmworks's plugin gives the Agent the tool.** Measured on 2026-12-24 on
 `scripts/engine-template.yml` pins, with gtmworks's plugin mounted as an install mounts it and the fake model of
 `engine-stack/`.
 
-Run it again with `sh docs/engine-probes/skill-box/run.sh` (about a minute and a half). An answer other than the recorded one
+Run it again with `sh docs/engine-probes/skill-box/run.sh` (about three minutes). An answer other than the recorded one
 exits non-zero. The stack has no route out: Skills written into the Engine's own catalogue stand for the hub's.
 
 ## 1. The answers
@@ -20,11 +20,12 @@ Company in the second.
 | K2 | What does the plugin's tool do? | It opens one card and the turn waits. The card has the Skill's name, what it does, its source and the check's result; nothing is installed. A source, a version or a place written beside the id changes nothing. |
 | K3 | And once the Skill is installed from gtmworks? | The card closes by itself (`all_resolved`), and the same turn's next call reads the Skill. |
 | K4 | A Skill that is installed already? | It answers `connected`, with no card. |
-| K5 | "Not now", and the same Skill offered again? | The turn goes on without it. The second offer opens no card, also after the Engine started again. |
+| K5 | "Not now", and the same Skill offered again? | The turn goes on without it, told that this was the person's answer. The second offer opens no card, also after the Engine started again. |
 | K6 | A Skill in which the check found something? | The card says what, with the file and the line. |
 | K7 | A Skill with a shared Skill's name? | It settles at once as `failed`, with why, and no card. |
 | K8 | A web address in place of an id? | Refused. No card. |
 | K9 | A Skill of a community source that the check blocks? | The Engine's own scan and policy say so, and the tool then answers as K7 does. |
+| K11 | Nobody presses? | The card closes by its time (`deadline`) after a minute and a half, not the Engine's ten minutes, and the turn goes on, told the box stays (#4665). |
 | K10 | A run nobody watches (the Run API)? | No card and no wait. |
 
 ## 2. Why Hermes's own tool is not used

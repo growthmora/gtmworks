@@ -13,13 +13,12 @@ import { CopyPill } from '@/app/reply-markdown';
 import { RunningTime } from '@/app/running-time';
 import type { RunStep, RunSteps } from '@/lib/conversations';
 import type { StepDetail, StepFieldName } from '@/lib/step-detail.mjs';
+import { stepWords } from '@/lib/step-words.mjs';
 
 export type StepsText=(key:string,...values:unknown[])=>string;
 export type StepsBidiText=(key:string,...values:ReactNode[])=>ReactNode[];
-// Hermes's tool search (#1453; v0.23.0 tools/tool_labels.py _bridge_labels): its two tools that find the tools a Run may
-// call and read their details are named in words, live and once the reply is in, never by their names.
-const bridgeWords:Record<string,string>={tool_search:'stepSearchingTools',tool_describe:'stepReadingTools'};
-const stepName=(tool:string,c:StepsText)=>bridgeWords[tool]?c(bridgeWords[tool]):tool;
+// The words of a tool the page names itself (lib/step-words.mjs), live and once the reply is in; Hermes's name for any other.
+const stepName=(tool:string,c:StepsText)=>{ const words=stepWords(tool); return words?c(words):tool; };
 const justFor=700;
 // A call as the Engine names it: the tool, and its preview after it.
 export const rawLine=(step:{tool:string,preview:string|null},c:StepsText,cb:StepsBidiText):ReactNode[]=>

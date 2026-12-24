@@ -29,6 +29,7 @@ import { drawCardMenu } from './card-menu.js';
 import { takeFiles } from './card-drop.js';
 import { cardSize, sizeButton } from './card-size.js';
 import { drawCell, endCell } from './table-cells.js';
+import { drawIn } from './draw-in.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };
 
@@ -281,7 +282,7 @@ export function drawCard() {
     if (box.classList?.contains('card-window')) box.setAttribute('aria-busy', busyOf('card'));
     // The peek slides in when a card is opened anew, not at each redraw of the same card (#3703, work-card.css).
     if (!drawn) box.classList?.add('is-arriving');
-    cardWindow.replaceChildren(box);
+    box = drawIn(cardWindow, box);
     cardWindow.classList.remove('is-cell'); cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
     // The side peek and Open full stand under the board's head row, which stays in view (#3703, work-card.css).
@@ -297,14 +298,14 @@ export function drawCard() {
     const shown = box.querySelector('.popover');
     const trigger = shown && popoverTrigger(box);
     if (!placeCardPopover(box) && shown && trigger && !held.popoverFor && !matchMedia('(max-width: 749px)').matches) sideOf(shown, trigger, cardWindow);
+    if (keptAt && document.activeElement === kept) { box.scrollTop = windowScroll; return; } // it stayed (draw-in.js)
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
       // With an attachment open in the viewer, a redraw keeps the focus in the viewer, not on the card behind it.
       if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || (held.viewing && cardWindow.querySelector('.viewer')) || box).focus();
       if (typing && document.activeElement.matches('textarea, input[type="text"]')) document.activeElement.setSelectionRange(...typing);
     }
-    const searchInput = box.querySelector('.popover input[type="search"]');
-    if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
+    if (keptAt) { const again = box.querySelector('.popover input[type="search"]'); again?.focus(); again?.setSelectionRange(...keptAt); }
     if (writing && held.describing?.area.isConnected) { held.describing.area.focus(); held.describing.area.setSelectionRange(writing[0], writing[1]); held.describing.area.scrollTop = writing[2]; }
     // Focusing a control scrolls the card to it or to its top: it is put back where it was after the focus.
     box.scrollTop = windowScroll;
