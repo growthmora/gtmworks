@@ -264,11 +264,11 @@ test('words in the Answer and "Still not fixed" boxes stay under a note that mov
 
 test('an empty box goes with its note when it moves on, and so do words the note already holds', async () => {
  await answering();
- type(area('still'), '');
- // The answer arrived, and what came back of it was lost.
+ type(area('still'), ''); type(area('answer'), 'The second one\n');
+ // The answer arrived, and what came back of it was lost. The database keeps the line's end.
  lost = true; button('answer').click();
  await expect.poll(() => button('answer').disabled).toBe(false);
- Object.assign(notes[0], { state: 'sent', answer: 'The second one' }); notes[1].state = 'closed';
+ Object.assign(notes[0], { state: 'sent', answer: 'The second one\n' }); notes[1].state = 'closed';
  await comeBack();
  await expect.poll(() => button('unstill')).toBeNull();
  expect([area('answer'), area('still')]).toEqual([null, null]);
@@ -278,6 +278,14 @@ test('an empty box goes with its note when it moves on, and so do words the note
  await comeBack();
  await expect.poll(() => button('still')).not.toBeNull();
  expect(area('still')).toBeNull();
+});
+
+test('an edit that was never sent stays, also when the note already ends with its words', async () => {
+ await editing('and the footer');
+ Object.assign(notes[0], { state: 'sent', words: 'The title is cut\nand the footer' });
+ await comeBack();
+ await expect.poll(() => button('keep')).toBeNull();
+ expect(area('edit').value).toBe('and the footer');
 });
 
 test('a box of the list takes no more words from its Save until the answer, and opens again with them after a lost one', async () => {
