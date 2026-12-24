@@ -3,7 +3,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { MoreMenuItems, useMoreMenu, type MoreMenuItem } from '@/app/more-menu';
 import { moveCard } from '@/app/card-move';
-import { runTriage, statusActs, useWindowText } from '@/app/card-window-actions';
+import { runTriage, useWindowText } from '@/app/card-window-actions';
+import { handMoves } from '@/lib/board-columns.mjs';
+import { writeClipboard } from '@/lib/clipboard';
 import { useBulkText } from '@/app/board-bulk';
 import { useDeleteText } from '@/app/board-delete';
 import { toast } from '@/app/toast';
@@ -13,19 +15,22 @@ import './board-bulk.css';
 
 // The Kanban board's right-click menu (#2535, spec #2531; ADR 0053): a second door to acts the board already has, never
 // one of its own. A right-click, and Shift+F10 or the menu key on a focused Task, open at the pointer, through the one
-// opener (app/more-menu.tsx), the acts of the Task window that the person may do (→ Triage, → Ready, Block, Unblock,
-// Complete, Archive, Specify and Decompose in Triage, and Delete for an Administrator or a Manager, whose board passes
-// `remove`). On a Task that is part of the selection it opens the bulk bar's acts instead. Each act is the window's or the bar's own: a single Task's move is
+// opener (app/more-menu.tsx), Open, Select and the acts of the Task window that the person may do: Specify and Decompose in
+// Triage, every move the Engine's workflow takes by hand from the Task's column and no other (#4908, handMoves), Archive, a
+// copy of the Task's id, and Delete for an Administrator or a Manager, whose board passes `remove`. On a Task that is part of the selection it opens the bulk bar's acts instead. Each act is the window's or the bar's own: a single Task's move is
 // written as the window writes it (the same line on the Task's Activity log), a selection's is the bar's one call, Archive
 // and Delete ask where they ask there, and Complete asks for its summary as they do. A Viewer has no menu, so the browser's
 // stays. A finger's long press on a Task is the drag's, so the menu has no long press (app/more-menu.tsx: longPress).
 type Accept=(answer:{cards?:unknown,main?:{id:string,name:string}|null,lines?:unknown,columns?:unknown,manual?:unknown})=>void;
 type Menu={company:string,writer:boolean,cards:BoardCard[],selected:ReadonlySet<string>,columnName:(column:string)=>string,
- workflow:{columns?:BoardColumn[],manual?:Record<string,string[]>}|null,onBoard:Accept,reread:()=>void,
- /** The acts on one Task, as the Task window has them. */
- one:{archive:(id:string)=>void,remove?:(id:string)=>void},
+ workflow:{columns:BoardColumn[],manual:Record<string,string[]>,archived:string}|null,onBoard:Accept,reread:()=>void,
+ /** The acts on one Task, as the Task window has them, with what a press on it and on its box do. */
+ one:{open:(id:string)=>void,select:(id:string)=>void,archive:(id:string)=>void,remove?:(id:string)=>void},
  /** The acts on the selection, as the bulk bar has them. */
  bar:{busy:boolean,move:(to:string)=>void,/** Completes the Tasks the person was asked about, whatever the selection is by now; answers whether it was taken. */complete:(ids:string[],summary:string)=>Promise<boolean>,archive:()=>void,remove?:()=>void}};
+
+/** The mark of a move by hand. */
+const moveIcon=(to:string,act:'block'|'complete'|'unblock'|'move')=>act==='block'?'stop' as const:act==='complete'?'check' as const:act==='unblock'?'play' as const:to==='ready'?'todoNow' as const:to==='scheduled'?'clock' as const:to==='review'?'needsReview' as const:'todo' as const;
 
 export default function TaskMenu({company,writer,cards,selected,columnName,workflow,onBoard,reread,one,bar}:Menu) {
  const {t}=useI18n(); const b=useBulkText(); const c=useWindowText(); const d=useDeleteText();
@@ -48,35 +53,32 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
  // The bar's own fields are where a priority and an Agent are given: the menu takes the keyboard there.
  const toBar=(selector:string)=>()=>document.querySelector<HTMLElement>(selector)?.focus();
  let items:MoreMenuItem[]=[]; let label='';
+ // The moves the Engine takes by hand, each with its name, its mark and what it does; Complete asks for its summary first.
+ const movesOf=(columns:string[],words:{to:(column:string)=>string,block:string,unblock:string,complete:string},off:boolean,go:(to:string)=>void,complete:()=>void):MoreMenuItem[]=>handMoves(workflow,columns)
+  .map(({to,act},at)=>({key:`to-${to}`,icon:moveIcon(to,act),label:act==='move'?words.to(to):words[act],off,apart:at===0,run:act==='complete'?complete:()=>go(to)}));
  if(card&&many) {
   const stuck=bar.busy;
   label=t('taskMenuMany',selected.size);
   items=[
-   {key:'todo',icon:'todo',label:b('bulkTo',columnName('todo')),off:stuck,run:()=>bar.move('todo')},
-   {key:'ready',icon:'todoNow',label:b('bulkTo',columnName('ready')),off:stuck,run:()=>bar.move('ready')},
-   {key:'block',icon:'stop',label:b('bulkBlock'),off:stuck,run:()=>bar.move('blocked')},
-   {key:'unblock',icon:'play',label:b('bulkUnblock'),off:stuck,run:()=>bar.move('ready')},
-   {key:'complete',icon:'check',label:b('bulkComplete'),off:stuck,run:()=>setCompleting({ids:[...selected],many:true})},
+   ...movesOf(cards.filter(one=>selected.has(one.id)).map(one=>one.column),{to:column=>b('bulkTo',columnName(column)),block:b('bulkBlock'),unblock:b('bulkUnblock'),complete:b('bulkComplete')},stuck,bar.move,()=>setCompleting({ids:[...selected],many:true})),
    {key:'archive',icon:'archive',label:b('bulkArchive'),off:stuck,run:bar.archive},
    {key:'priority',icon:'sort',label:t('taskMenuPriority'),apart:true,off:stuck,run:toBar('.bbar__num')},
    {key:'agent',icon:'user',label:t('taskMenuAgent'),off:stuck,run:toBar('.bbar__select')},
    ...bar.remove?[{key:'delete',icon:'trash' as const,label:d('deleteAction'),apart:true,danger:true,off:stuck,run:bar.remove}]:[],
   ];
  } else if(card) {
-  const on=statusActs(card.column);
   label=t('taskMenu',card.title);
   const wait=triaging.has(card.id);
   items=[
+   {key:'open',icon:'open',label:t('taskMenuOpen'),run:()=>one.open(card.id)},
+   {key:'select',icon:'multiSel',label:t('taskMenuSelect'),run:()=>one.select(card.id)},
    ...card.column==='triage'?[
-    {key:'specify',icon:'spark' as const,label:c('cwSpecify'),off:wait,run:()=>void triage(card,'specify')},
+    {key:'specify',icon:'spark' as const,apart:true,label:c('cwSpecify'),off:wait,run:()=>void triage(card,'specify')},
     {key:'decompose',icon:'branch' as const,label:c('cwDecompose'),off:wait,run:()=>void triage(card,'decompose')},
    ]:[],
-   {key:'triage',icon:'todo',label:`${c('cwArrow')} ${columnName('triage')}`,off:wait||!on.triage,run:()=>void move(card,'triage')},
-   {key:'ready',icon:'todoNow',label:`${c('cwArrow')} ${columnName('ready')}`,off:wait||!on.ready,run:()=>void move(card,'ready')},
-   {key:'block',icon:'stop',label:c('cwBlock'),off:wait||!on.block,run:()=>void move(card,'blocked')},
-   {key:'unblock',icon:'play',label:c('cwUnblock'),off:wait||!on.unblock,run:()=>void move(card,'ready')},
-   {key:'complete',icon:'check',label:c('cwComplete'),off:wait||!on.complete,run:()=>setCompleting({ids:[card.id],many:false})},
-   {key:'archive',icon:'archive',label:c('cwArchive'),off:wait,run:()=>one.archive(card.id)},
+   ...movesOf([card.column],{to:column=>`${c('cwArrow')} ${columnName(column)}`,block:c('cwBlock'),unblock:c('cwUnblock'),complete:c('cwComplete')},wait,to=>void move(card,to),()=>setCompleting({ids:[card.id],many:false})),
+   {key:'archive',icon:'archive',label:c('cwArchive'),off:wait,apart:true,run:()=>one.archive(card.id)},
+   {key:'copy',icon:'copy',label:c('cwCopyId'),run:()=>void writeClipboard(card.id).then(done=>toast(c(done?'cwCopied':'cwNotCopied'),done?undefined:{icon:'x'}))},
    ...one.remove?[{key:'delete',icon:'trash' as const,label:d('deleteTask'),apart:true,danger:true,off:wait,run:()=>one.remove?.(card.id)}]:[],
   ];
  }

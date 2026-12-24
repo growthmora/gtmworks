@@ -32,7 +32,7 @@ body:is([data-ground="colour"], [data-ground="image"]) > .status, body:is([data-
 .photo button { display: block; width: 100%; aspect-ratio: 3 / 2; padding: 0; overflow: hidden; border: 0; border-radius: var(--pb-radius-sm); background: var(--pb-column); }
 .photo button[aria-checked="true"] { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.photo-by { margin: 2px 0 0; font-size: var(--pb-fs-xs); color: var(--pb-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-by { margin: 2px 0 0; font-size: var(--pb-fs-xs); color: var(--pb-text-2); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 /* Print and export (#1382): its panel's look is the board menu's (styles/board-menu.css). */
 .board-background .wide { display: block; width: 100%; font-size: var(--pb-fs-sm); }
 .board-background .photo-search button { font-size: var(--pb-fs-sm); }

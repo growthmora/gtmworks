@@ -45,7 +45,7 @@ test('a comment shows under the writer\'s name for every Member who opens the Ca
  const sheet=windowOf(page);
  const field=sheet.getByRole('textbox',{name:'Write a comment'});
  const post=sheet.getByRole('button',{name:'Post the comment'});
- await expect(field).toHaveAttribute('placeholder','Comment…');
+ await expect(field).toHaveAttribute('placeholder','Comment: the Agent reads it while it works');
  await expect(post).toBeDisabled();
  await field.fill('Keep the price in every ad.');
  await field.press('Enter');
@@ -141,7 +141,7 @@ test('a Card stopped after two failures shows its symbol and a Continue that ask
  await expect(boardCard(page,card).getByRole('img',{name:'Stopped after 2 tries'})).toBeVisible();
  const callout=sheet.getByRole('region',{name:'Stopped after 2 tries'});
  await expect(callout.getByRole('img',{name:'Stopped after 2 tries'})).toBeVisible();
- await expect(callout.locator('.cw-call__q')).toHaveText('It failed twice in a row and stopped.');
+ await expect(callout.locator('.cw-call__q')).toHaveText('It failed twice in a row and stopped. Cause not known. The Worker log may say.');
  const ticks=kanban.ticks;
  await callout.getByRole('button',{name:'Continue'}).click();
  await expect(sheet.locator('.cw-status [data-sym="working"]')).toBeVisible();
@@ -164,7 +164,7 @@ test('a Card stopped by the provider\'s usage limit says so and when it resets; 
  const limited=stoppedOn('Facebook post for the Excel course','pid 26214 exited with code 130 Worker\'s last output: \'HTTP 429: usage limit reached (weekly, resets in 1d 14h). See https://console.example/org_123\'');
  const crashed=stoppedOn('Google Ads numbers for November','pid 26215 exited with code 1');
  const words={call:'Stopped after 2 tries',limit:/^The provider’s usage limit stopped it after two tries\. The limit resets around .+\. Continue before then stops the same way\.$/,
-  other:'It failed twice in a row and stopped.'};
+  other:'It failed twice in a row and stopped. Its worker stopped.'};
  await signIn(page,'omar@example.com',board);
  for(const [card,said] of [[limited,words.limit],[crashed,words.other]] as const) {
   await page.goto(`${board}?card=${card}`);

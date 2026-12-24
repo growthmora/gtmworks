@@ -8,7 +8,7 @@
   color: var(--gw-text-3); font-size: var(--gw-fs-xs); line-height: 20px; text-align: start; cursor: pointer;
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .thread-head .sb-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: var(--gw-fw-semibold); line-height: inherit; color: inherit; }
+.gw .thread-head .sb-label { min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: var(--gw-fw-semibold); line-height: inherit; color: inherit; }
 .gw .thread-head__n { flex: none; font-variant-numeric: tabular-nums; }
 .gw .thread-head .gw-icon { flex: none; width: 14px; height: 14px; margin-inline-start: auto; transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .thread-head__fold[aria-expanded="false"] .gw-icon { transform: rotate(-90deg); }
@@ -34,7 +34,7 @@
 @keyframes gw-row-turn { to { transform: rotate(360deg); } }
 /* A long name gives way before the panel's edge does. */
 .gw .thread-end--other { flex: 0 1 auto; min-width: 0; }
-.gw .thread-end--other > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gw .thread-end--other > bdi { min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
 
 /* ---------- two lines: the title's own, then who it is and how it stands ---------- */
 .gw .thread-item--two, .gw.has-rail .sidebar .thread-item--two { height: 44px; padding-block: 2px; }
@@ -45,7 +45,7 @@
 .gw .thread-item__meta { display: flex; align-items: center; gap: 8px; height: 20px; color: var(--gw-text-3); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 20px; }
 .gw .thread-item__meta > :is(.fw, .thread-owner) { flex: none; margin-inline-end: -2px; }
 .gw .thread-item__meta .thread-owner .me__av { width: 16px; height: 16px; font-size: var(--gw-fs-2xs); }
-.gw .thread-item__meta > :is(.thread-item__who, .thread-item__line) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; line-height: inherit; }
+.gw .thread-item__meta > :is(.thread-item__who, .thread-item__line) { flex: 1 1 0; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; color: inherit; line-height: inherit; }
 .gw .thread-item__meta > .thread-item__line { text-align: left; }
 .gw .thread-group:is([data-group="older"], [data-group="snoozed"]) .thread-item--two .thread-item__txt > .od-truncate { color: var(--gw-text-2); }
 /* Done and ⋯ stand on the second line, where the standing was. */

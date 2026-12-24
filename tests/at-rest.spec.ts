@@ -77,3 +77,21 @@ test.describe('a spec whose subject is the motion', () => {
     expect(x).toBeLessThan(990);
   });
 });
+
+test('a press at a place the test measured goes to what it measured, though the page drew something in its old place meanwhile', async ({ page }) => {
+  await page.setContent(page_('#board{padding:20px}.card{width:200px;height:40px}', '<div id="board"><div class="card" id="second">Second</div></div>'));
+  await page.evaluate(() => { const said: string[] = []; Object.assign(window, { said }); addEventListener('mousedown', event => said.push(`${(event.target as Element).id} ${event.offsetX},${event.offsetY}`)); });
+  const drawnBefore = () => page.evaluate(() => { const first = document.createElement('div'); first.className = 'card'; first.id = `new${document.querySelectorAll('.card').length}`; document.getElementById('board')!.prepend(first); });
+  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+  const [card] = [(await page.locator('#second').boundingBox())!, await page.locator('#board').boundingBox()];
+  await drawnBefore();
+  await page.mouse.move(card.x + 30, card.y + 10); await page.mouse.down(); await page.mouse.up();
+  expect(await said(), 'the card measured, not the one drawn in its place').toEqual(['second 30,10']);
+  const again = (await page.locator('#second').boundingBox())!;
+  await drawnBefore();
+  await page.mouse.click(again.x + 5, again.y + 5);
+  expect((await said()).at(-1)).toBe('second 5,5');
+  // Let go, what was measured before says nothing of the next press.
+  await page.mouse.click(again.x + 5, again.y + 5);
+  expect((await said()).at(-1)).toBe('new1 5,5');
+});

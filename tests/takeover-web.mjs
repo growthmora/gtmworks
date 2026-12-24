@@ -8,7 +8,7 @@ import { turnLines } from '../lib/conversation-live.mjs';
 import { teamChatLines } from '../lib/team-chat-live.mjs';
 import { withBeat } from '../lib/live-beat.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { chooseTurn, openTurn, runSide, steerTurn, stopTurn } from '../lib/engine/turns.mjs';
+import { chooseTurn, openTurn, rerunTurn, runSide, steerTurn, stopTurn } from '../lib/engine/turns.mjs';
 import { held } from '../lib/open-turns.mjs';
 import { guardUpgrades, webUpgrade } from '../scripts/web-requests.mjs';
 import { webUpgrades } from '../lib/web-upgrades.mjs';
@@ -43,13 +43,13 @@ async function send(/** @type {any} */ body) {
  sends.set(`${conversation}:${key}`,{at:Date.now(),answer});
  return answer;
 }
-const acts=/** @type {Record<string,(body:any)=>Promise<unknown>>} */({send,steer:steerTurn,stop:stopTurn,side:runSide,choose:chooseTurn});
+const acts=/** @type {Record<string,(body:any)=>Promise<unknown>>} */({send,rerun:rerunTurn,steer:steerTurn,stop:stopTurn,side:runSide,choose:chooseTurn});
 const server=createServer(holdingDoor(async(request,response)=>{
  const url=new URL(request.url??'/','http://web'); const query=Object.fromEntries(url.searchParams);
  const gone=new AbortController(); response.once('close',()=>gone.abort());
  const answer=(/** @type {unknown} */ body)=>{ response.writeHead(200,{'content-type':'application/json'}); response.end(JSON.stringify(body)); };
  if(url.pathname==='/kill') { process.kill(process.pid,'SIGKILL'); return; }
- if(url.pathname==='/seen') return answer({phase:phase(),turn:query.conversation?openTurn(query.conversation):null,watches:held.watches?.size??0,memory:held.chats.get(query.conversation)?.events.map((/** @type {any} */ event)=>event.kind==='delta'?event.text:event.kind)??null});
+ if(url.pathname==='/seen') return answer({phase:phase(),turn:query.conversation?openTurn(query.conversation):null,watches:held.watches?.size??0,memory:held.chats.get(query.conversation)?.events.map((/** @type {any} */ event)=>event.kind==='delta'?event.text:event.kind)??null,ends:held.chats.get(query.conversation)?.events.filter((/** @type {any} */ event)=>event.kind==='end')??[],fields:Object.keys(held.chats.get(query.conversation)??{})});
  if(url.pathname==='/api/who') return answer({by:phase()});
  if(url.pathname==='/api/conversation-live') {
   await (await engineAt(query))?.turns.recover({conversation:query.conversation,session:query.session,of:{company:query.company,agent:query.agent}});

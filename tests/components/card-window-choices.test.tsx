@@ -19,7 +19,7 @@ const lines = [{ slug: 'excel', name: 'Excel course' }, { slug: 'dubai', name: '
 const lineOf = (n: number) => ({ kind: 'line', ...lines[n] }) as CompanyCard['line'];
 const card = { id: 't_0a4c0001', title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: agents[0], question: null, limit: null, line: lineOf(0), madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
- modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [] } as unknown as CompanyCard;
+ modelOverride: null, providerOverride: null, effort: null, blocks: 0, failures: 0, cause: null, latest: null, steps: [], waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [] } as unknown as CompanyCard;
 
 /** The window over a Task whose writes the test answers, and whose reads say what `now` is when they are asked. */
 async function open() {

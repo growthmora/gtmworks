@@ -12,6 +12,7 @@ A change that cannot adds one file here, `<issue>.json`, in the same pull reques
 ```
 
 The check then passes without running, and the release of that commit names its own plugin revision alone, so an install
-whose Engines run the one before gets the pages together with its Agents. Only a file the change itself adds counts: a
-file already here says nothing of a later change, and none is ever removed. The pull request's title carries `!`
+whose Engines run the one before gets the pages together with its Agents. A later release names no plugin from before that
+commit either (#4544). Only a file the change itself adds counts for its own check: a file already here says nothing of a
+later change, and none is ever removed. The pull request's title carries `!`
 (`AGENTS.md`), as the change breaks the engine contract.

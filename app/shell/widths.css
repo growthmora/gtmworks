@@ -62,8 +62,8 @@
   .gw .composer__send::before { content: ""; position: absolute; inset: -8px; }
   /* The made card's Open button and a card's buttons keep the reference's 36px; an invisible band above and below makes
      them 44px. */
-  .gw :is(.ac-actions, .reply-card .card__actions) .btn { position: relative; }
-  .gw :is(.ac-actions, .reply-card .card__actions) .btn::before { content: ""; position: absolute; inset: -4px 0; }
+  .gw :is(.ac-actions, .reply-card .card__actions, .reply-card .qpart__skip) .btn { position: relative; }
+  .gw :is(.ac-actions, .reply-card .card__actions, .reply-card .qpart__skip) .btn::before { content: ""; position: absolute; inset: -4px 0; }
   .gw .note__link { position: relative; }
   .gw .note__link::before { content: ""; position: absolute; inset: -11px 0; }
   /* The made card's "Choose" and each Member's switch under it (#1548): 44px to the touch, the rows taller to hold them. */

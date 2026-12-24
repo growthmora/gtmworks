@@ -1,10 +1,11 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { movedByHand } from '@/lib/task-news';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
-import { canMove } from '@/lib/board-columns.mjs';
+import { canMove, type handMoves } from '@/lib/board-columns.mjs';
 import { bulkLimit } from '@/lib/task-id.mjs';
 import { inParts } from '@/lib/in-parts.mjs';
 import { LeftLine } from '@/app/board-left';
@@ -16,7 +17,7 @@ import './board-bulk.css';
 
 // The bulk bar (spec #2118, #2160; the Engine's own page: BulkActionBar, selectedIds, moveSelected, applyBulk): a Member who
 // may write chooses several Tasks (a Task's box, Shift or Ctrl with a press, a column's select-all box) and acts on them at
-// once: → Todo, → Ready, Block, Unblock, Complete, Archive, a priority, or an Agent with "Stop running work first". Each act is
+// once: every move the Engine's workflow takes by hand for them (#4908; Block, Unblock and Complete among them), Archive, a priority, or an Agent with "Stop running work first". Each act is
 // asked of the Engine's own bulk route (app/api/board/bulk) for the whole selection, `bulkLimit` Tasks at a time however many are
 // chosen (lib/in-parts.mjs), and so is dragging several chosen Tasks into a column. The Engine decides Task by Task and the answer names those it left as they were, which the board says in
 // a line; a move is told with Undo where the Engine takes the Tasks back. Archive goes through its own route and its one
@@ -34,6 +35,7 @@ type Why='missing'|'engine'|'waits'|'busy'|'unnamed'|'unanswered';
 type Answer=BoardAnswer&{changed?:string[],left?:{id:string,why:Why}[],unnamed?:string[],error?:string};
 type Asked={status:number,answer:Answer|null};
 async function ask(company:string,board:string,cards:string[],act:Act):Promise<Asked> {
+ if('status' in act) movedByHand(cards,act.status);
  try {
   const response=await fetch(`/api/board/bulk?board=${encodeURIComponent(board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards,act})});
   return {status:response.status,answer:await response.json().catch(()=>null) as Answer|null};
@@ -112,14 +114,14 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
 }
 
 type Choices={agents:{id:string,name:string}[]};
-type Bar={company:string,count:number,columnName:(column:string)=>string,busy:boolean,
+type Bar={company:string,count:number,/** The moves the Engine takes by hand for at least one of the Tasks chosen (#4908). */moves:ReturnType<typeof handMoves>,columnName:(column:string)=>string,busy:boolean,
  onMove:(to:string)=>void,onComplete:(summary:string)=>void,onArchive:()=>void,onPriority:(value:number)=>void,
  onAssign:(value:string,agent:string,reclaimFirst:boolean)=>void,onAll:()=>void,onClear:()=>void,
  /** Deleting for good (#2161, app/board-delete.tsx): given to an Administrator or a Manager alone, so for anyone else the bar has no Delete. */
  onDelete?:()=>void,deleteLabel?:string};
 
 /** The bar above the columns while any Task is chosen (the Engine's own page: BulkActionBar). */
-export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear,onDelete,deleteLabel}:Bar) {
+export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear,onDelete,deleteLabel}:Bar) {
  const b=useBulkText();
  const [priority,setPriority]=useState(''); const [agent,setAgent]=useState(''); const [reclaim,setReclaim]=useState(false);
  const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState('');
@@ -136,11 +138,8 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
    <span className="bbar__n" aria-live="polite"><b className="num">{b('bulkSelected',count)}</b></span>
    {/* Beside the count, not at the row's end: on a phone the row is carried sideways, and the way out stays in reach. */}
    <button type="button" className="link-btn bbar__clear" onClick={onClear}>{b('bulkClear')}</button>
-   {button('todo',arrow('todo'),()=>onMove('todo'))}
-   {button('ready',arrow('ready'),()=>onMove('ready'))}
-   {button('block',b('bulkBlock'),()=>onMove('blocked'),<ShellIcon name="stop"/>)}
-   {button('unblock',b('bulkUnblock'),()=>onMove('ready'),<ShellIcon name="play"/>)}
-   {button('complete',b('bulkComplete'),()=>setCompleting(!completing),<ShellIcon name="check"/>)}
+   {moves.map(({to,act})=>act==='block'?button(to,b('bulkBlock'),()=>onMove(to),<ShellIcon name="stop"/>):act==='unblock'?button(to,b('bulkUnblock'),()=>onMove(to),<ShellIcon name="play"/>)
+    :act==='complete'?button(to,b('bulkComplete'),()=>setCompleting(!completing),<ShellIcon name="check"/>):button(to,arrow(to),()=>onMove(to)))}
    {button('archive',b('bulkArchive'),onArchive,<ShellIcon name="archive"/>)}
    {onDelete&&button('delete',deleteLabel,onDelete,<ShellIcon name="trash"/>)}
    <span className="bbar__group">

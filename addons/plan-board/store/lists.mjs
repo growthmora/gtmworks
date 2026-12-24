@@ -1,4 +1,5 @@
 import { uuid } from '../contract.mjs';
+import { foldedSql } from '../public/folded.mjs';
 import { withdrawMovedActs } from './acts.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedList, notFound } from './access.mjs';
@@ -18,11 +19,14 @@ import { cardRow, listColumns, mirrored, nameOf } from './rows.mjs';
 const listColours=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate']);
 /** The most open Plan cards a list's card limit may name. */
 const largestLimit=5000;
+/** Words in the order they are read (public/folded.mjs): «أحمد» after «ابدأ» and not before it. No words stay null, which
+ * sorts last. @param {string} column */
+const asRead=column=>`nullif(${foldedSql(column)},'') collate "und-x-icu"`;
 /** The ways a list's Plan cards are sorted (#1380), each its order in SQL; a tie keeps the order they were in. */
 const sorts=Object.freeze({
  newest:'c.created_at desc',
  oldest:'c.created_at',
- name:'c.name collate "und-x-icu"',
+ name:asRead('c.name'),
  due:'c.due_at nulls last',
 });
 /**
@@ -35,7 +39,7 @@ const sortKey=(by,field)=>{
  switch(by) {
   case 'due': return 'c.due_at';
   case 'start': return 'c.start_at';
-  case 'name': return 'c.name collate "und-x-icu"';
+  case 'name': return asRead('c.name');
   case 'created': return 'c.created_at';
   case 'votes': return '(select count(*) from plan_board.card_votes v where v.card_id=c.id)';
   // The longer in the list, the earlier it came in: "up" is the newest arrival first, as "less time" comes first.
@@ -44,7 +48,7 @@ const sortKey=(by,field)=>{
   case 'label': return `(select min(n.place) from plan_board.card_labels x join (select l.id,row_number() over (order by l.created_at,l.id) as place
    from plan_board.labels l where l.board_id=c.board_id) n on n.id=x.label_id where x.card_id=c.id)`;
   // One column for each kind of value, the field's own kind the only one not empty.
-  case 'field': return ['v.number_value','v.date_value','(select o.position from plan_board.custom_field_options o where o.id=v.option_id)','v.text_value collate "und-x-icu"','v.checked']
+  case 'field': return ['v.number_value','v.date_value','(select o.position from plan_board.custom_field_options o where o.id=v.option_id)',asRead('v.text_value'),'v.checked']
    .map(value=>`(select ${value} from plan_board.card_field_values v where v.card_id=c.id and v.field_id='${field}'::uuid)`);
   // A date in the title, YYYY-MM-DD or DD/MM/YYYY; one its month has not (31/04/2027) is no date, not an error.
   case 'titleDate': {

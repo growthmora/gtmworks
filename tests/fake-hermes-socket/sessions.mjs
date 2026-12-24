@@ -96,6 +96,7 @@ export function sessionsOf(ctx) {
   submitted:/** @type {{live:string,text:string,params:Record<string,unknown>}[]} */([]),
   // Each model switch a session was given (#2103): config.set {session_id, key: model}, as /model takes it, and whether it
   // waits for the next Turn because one ran when it came.
+  /** Whether the Engine refuses to move a session to another model (#4988). */ refuseModelSet:false,
   modelSets:/** @type {{live:string,value:string,model:string,confirmed:boolean,deferred:boolean}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
@@ -414,6 +415,7 @@ export function sessionCalls(ctx) {
    if(params.key==='model') {
     const model=value.split(/\s+/)[0];
     if(!model) return fail(4002,'model value required'),true;
+    if(state.refuseModelSet) return fail(5001,'model switch failed'),true;
     const deferred=chat.running===true;
     state.modelSets.push({live:chat.live,value,model,confirmed:params.confirm_expensive_model===true,deferred});
     if(deferred) chat.pendingModel=model;
