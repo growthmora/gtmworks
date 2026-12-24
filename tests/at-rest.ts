@@ -79,6 +79,33 @@ export async function midway<T>(step: () => Promise<T>): Promise<T> {
   try { return await step(); } finally { inMotion = before; }
 }
 
+// What each page's test measured since the pointer was last let go, for the press that is made there (`whereMeasuredIsNow`).
+type Box = { x: number, y: number, width: number, height: number };
+const measured = new WeakMap<Page, { what: Locator, box: Box }[]>();
+/** The pointer was let go: what was measured before is no place to press any more (tests/wired.ts). */
+export function pressed(page: Page) { measured.delete(page); }
+
+/**
+ * Where a press at a point goes now: the point itself, or, when it lies on something the test measured (`boundingBox()`)
+ * that has moved since, the same place on it where it stands now. A test's pointer goes to a place it measured a moment
+ * before, and a board drawn anew in between puts the card elsewhere: the press then lands on what is under the old
+ * place, and the test says that a drag was lost (#4772). A person's hand follows the card.
+ */
+export async function whereMeasuredIsNow(page: Page, point: { x: number, y: number }): Promise<{ x: number, y: number }> {
+  if (inMotion) return point;
+  // The smallest thing measured there is the one meant: a card, not the board that holds it, which was measured too.
+  const held = (measured.get(page) ?? []).filter(({ box }) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height)
+    .sort((one, other) => one.box.width * one.box.height - other.box.width * other.box.height)[0];
+  const [element, another] = held ? await held.what.elementHandles() : [];
+  if (!element || another) return point;
+  const now = await element.boundingBox();
+  if (!now || (Math.abs(now.x - held.box.x) < 1 && Math.abs(now.y - held.box.y) < 1)) return point;
+  const there = await held.what.boundingBox();
+  if (!there) return point;
+  const inside = (at: number, size: number) => Math.min(Math.max(at, 1), Math.max(size - 1, 1));
+  return { x: there.x + inside(point.x - held.box.x, there.width), y: there.y + inside(point.y - held.box.y, there.height) };
+}
+
 const installed = Symbol('measures wait until at rest');
 const measures = /\b(getBoundingClientRect|getClientRects|offset(Width|Height|Top|Left)|client(Width|Height))\b/;
 const hundredth = (value: number) => Math.round(value * 100) / 100;
@@ -99,7 +126,10 @@ function waitOnLocators(page: Page) {
         const box = await element.boundingBox();
         // None at all is an element not shown; one that left the page as it was read is found again.
         if (!box && !await element.evaluate(node => node.isConnected).catch(() => false)) continue;
-        return box && { x: hundredth(box.x), y: hundredth(box.y), width: hundredth(box.width), height: hundredth(box.height) };
+        if (!box) return null;
+        const found = { x: hundredth(box.x), y: hundredth(box.y), width: hundredth(box.width), height: hundredth(box.height) };
+        measured.set(this.page(), [...measured.get(this.page()) ?? [], { what: this, box: found }]);
+        return found;
       } finally { await element.dispose().catch(() => {}); }
     }
   };
