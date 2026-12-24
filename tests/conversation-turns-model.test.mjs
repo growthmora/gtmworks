@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { engineServing, modelAccess } from './engine-records.mjs';
+import { chatOf } from '../lib/engine/turns/chats.mjs';
 import { retryOffer } from '../lib/engine/turns/retry.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { openTurns, rerunTurn, scheduledRetry, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
@@ -307,6 +308,35 @@ test('with neither Provider switched on the retry ends with its cause; when what
   assert.deepEqual([end.outcome,end.cause,end.resetsAt,end.row,unread.engine.settings.chat.submitted.length],['failed','rateLimit',unread.resetsAt,unread.row,before]);
   assert.deepEqual([unread.engine.settings.chat.modelSets,unread.answered()],[[],false]);
  } finally { await unread.engine.close(); }
+});
+
+test('while the Company\'s keys cannot be read on the Engine, a retry goes on a Provider with nothing switched off, and not on one with a switch off',async()=>{
+ const space=`cs-${company.replaceAll('-','')}`;
+ const on=await limitedOnPaid('its Provider has no switch off');
+ try {
+  on.change({off:false}); on.engine.settings.profiles.delete(space);
+  assert.equal((await endOf(on.conversation,on.retry.turn)).outcome,'done');
+  assert.deepEqual([on.engine.settings.chat.modelSets,on.answered()],[[],true]);
+ } finally { await on.engine.close(); }
+ const off=await limitedOnPaid('never, a switch is off');
+ try {
+  off.change(); off.engine.settings.profiles.delete(space);
+  const end=await endOf(off.conversation,off.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,off.answered()],['failed','rateLimit',false]);
+ } finally { await off.engine.close(); }
+});
+
+test('a session that names its Provider and no model is retried while that Provider is on, and not once it is off',async()=>{
+ const unnamed=async(answer,off)=>{
+  const at=await limitedOnPaid(answer);
+  try {
+   chatOf(at.conversation).model=''; at.change({off});
+   const end=await endOf(at.conversation,at.retry.turn);
+   return [end.outcome,end.cause,at.answered()];
+  } finally { await at.engine.close(); }
+ };
+ assert.deepEqual(await unnamed('it names no model',false),['done',undefined,true]);
+ assert.deepEqual(await unnamed('never, it is off',true),['failed','rateLimit',false]);
 });
 
 test('a move the Engine did not take sends nothing on the Provider that is off: the limit keeps Try again',async()=>{
