@@ -805,6 +805,8 @@ LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_
 # store since the caller's last read, named by the `mark` that read was given. The sidebar reads every Agent's list each 15 s
 # while anyone has a page open and the worker each 5 s, and most Agents did nothing in between: over HTTP each was a list
 # of up to ten pages, about 160 KB each with every column.
+# `chat` is the profile's Bot Chat where the list does not reach it: an Agent whose Routines run every hour has a hundred
+# newer sessions in four days, and the sidebar marks the Team chat from this row.
 @router.get("/session-list")
 def session_list(profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=100, ge=1, le=1000),
                  mark: str = Query(default="", max_length=200)):
@@ -815,8 +817,37 @@ def session_list(profile: str = Query(min_length=1, max_length=64), limit: int =
     if now and now == mark:
         return {"unchanged": True, "mark": now}
     read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)
-    return {"mark": now, "total": read["total"],
-            "sessions": [{name: row[name] for name in LISTED if name in row} for row in read["sessions"]]}
+    listed = [_listed(row) for row in read["sessions"]]
+    chat = next((row for row in listed if row.get("title") == teamchat.TITLE), None)
+    if chat is None and read["total"] > len(listed):
+        def find(db):
+            row = db.get_session_by_title(teamchat.TITLE)
+            return row and db._get_session_rich_rows_batch([row["id"]], compact_rows=True).get(row["id"])
+        found = engine_sessions._with_db(profile, find, read_only=True)
+        chat = _listed(found) if found else None
+    return {"mark": now, "total": read["total"], "chat": chat, "sessions": listed}
+
+
+def _listed(row) -> dict:
+    return {name: row[name] for name in LISTED if name in row}
+
+
+class NamedSessions(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    sessions: list[str] = Field(min_length=1, max_length=1000)
+
+
+# The same row of each session named, by the Engine's own batch read of rows by id (hermes_state_portability.py
+# `_get_session_rich_rows_batch`): a person's Conversations are found by their ids however many newer sessions the profile
+# holds. A year of Routines makes thousands, and a Conversation past the newest thousand had no title and no archived mark.
+# A session the store does not hold is left out. A POST only for the length of the list.
+@router.post("/sessions-named")
+def sessions_named(asked: NamedSessions):
+    if not session_reads.PROFILE.match(asked.profile) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
+        raise HTTPException(status_code=422, detail="a profile and stored sessions are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    rows = engine_sessions._with_db(asked.profile, lambda db: db._get_session_rich_rows_batch(list(dict.fromkeys(asked.sessions)), compact_rows=True), read_only=True)
+    return {"sessions": [_listed(row) for row in rows.values()]}
 
 
 @router.post("/reads")

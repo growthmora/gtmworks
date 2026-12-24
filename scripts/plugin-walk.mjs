@@ -86,6 +86,10 @@ export const steps={
  'a session is listed, read, and its last words told':{routes:['GET /session-list','GET /session-messages','POST /session-words'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return [await sessions.newest({limit:50}),await sessions.messages(session),await sessions.words([session]).then((/** @type {any} */ said)=>({...said,sessions:said.sessions&&Object.fromEntries(said.sessions)})),session]; },
   works:([list,page,words,session])=>list.state==='found'&&!!list.mark&&list.sessions.some((/** @type {any} */ one)=>one.id===session)&&page.messages?.some((/** @type {any} */ one)=>one.content==='the reply')&&/the reply/.test(words.sessions?.[session]?.words??'')},
+ // With a plugin that lacks it the newest sessions are read, and one older than those is drawn from its row, as before.
+ 'sessions are read by their ids, as the list gives them':{routes:['POST /sessions-named'],
+  does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const said=await sessions.named([session,'no-such-session']); const list=await sessions.newest({limit:50}); return said.state==='found'?{...said,listed:list.sessions?.find((/** @type {any} */ one)=>one.id===session)}:said; },
+  works:said=>said.state==='found'&&said.sessions.length===1&&JSON.stringify(said.sessions[0])===JSON.stringify(said.listed)},
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},

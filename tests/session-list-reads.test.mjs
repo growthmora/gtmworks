@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askList, listRead } from '../lib/session-list-reads.ts';
+import { askList, listRead, readList } from '../lib/session-list-reads.ts';
 
 // #2731: when an Agent's list of sessions in the Engine is read again (lib/conversation-list.ts). A list is fresh for 15
 // seconds; a session asked for the first time is read at once; and a session started lately that the last read drew
@@ -93,4 +93,37 @@ test('a session asked for while a read is out, with a time older than or equal t
  const down = kept({ at: t0 - 20_000, tried: t0 - 20_000 });
  assert.deepEqual(askList(down, ['s1'], new Set(), t0, false), { begin: null, wait: true });
  assert.equal(down.tried, t0 - 20_000);
+});
+
+// How an Agent's list is read into what is kept, over a store of sessions, newest first. Its newest page is two here.
+const row = (id, change = {}) => ({ id, title: null, preview: id, at: null, archived: false, messages: 1, tokens: null, ...change });
+const store = (rows, { older = false, named = true, asked = [] } = {}) => ({ asked,
+ newest: async ({ limit }) => { asked.push(`newest ${limit}`); return { state: 'found', sessions: rows.slice(0, limit), total: rows.length, mark: 'm1', ...(older ? {} : { chat: rows.find(one => one.title === 'Bot Chat') ?? null }) }; },
+ named: async ids => { asked.push(`named ${ids.join(' ')}`); return older ? { state: 'older' } : named ? { state: 'found', sessions: rows.filter(one => ids.includes(one.id)) } : { state: 'unreachable' }; } });
+const nothing = (...wanted) => ({ mark: '', chat: null, at: 0, began: 0, tried: 0, count: 1, beganOrder: 0, triedOrder: 1, sessions: new Map(), complete: false, gone: false, missing: new Set(), wanted: new Map(wanted.map(id => [id, 1])), noted: new Map() });
+const chatOf = sessions => sessions.find(one => one.title === 'Bot Chat') ?? null;
+const read = (kept, on) => readList(kept, on, 2, { chatOf, newest: 2 }).then(() => kept);
+const year = [row('run2'), row('new'), row('run1'), row('old', { title: 'Pomegranate season', archived: true }), row('chat', { title: 'Bot Chat', messages: 9 })];
+
+test('a Conversation older than the newest page keeps its title and its archived mark, and the Bot Chat is found behind it too', async () => {
+ const on = store(year);
+ const kept = await read(nothing('new', 'old', 'gone'), on);
+ assert.deepEqual([...kept.sessions].map(([id, one]) => [id, one.title, one.archived]), [['new', null, false], ['old', 'Pomegranate season', true]]);
+ assert.deepEqual([...kept.missing], ['gone'], 'the one the Engine does not hold, asked for by its id');
+ assert.deepEqual([kept.complete, kept.chat?.messages], [true, 9]);
+ assert.deepEqual(on.asked, ['newest 2', 'named old gone'], 'only what the newest page did not show is asked for');
+ assert.deepEqual((await (async () => { const all = store(year); await read(nothing('new'), all); return all.asked; })()), ['newest 2'], 'and nothing when it shows them all');
+});
+
+test('sessions that could not be asked for by id leave what was kept as it was', async () => {
+ const before = { ...nothing('old'), at: 5, sessions: new Map([['old', year[3]]]) };
+ const kept = await read(before, store(year, { named: false }));
+ assert.deepEqual([kept.at, kept.sessions.get('old')?.title], [5, 'Pomegranate season']);
+});
+
+test('a plugin that cannot be asked by id is read its newest thousand, and nothing is called gone', async () => {
+ const on = store(year, { older: true });
+ const kept = await read(nothing('old', 'gone'), on);
+ assert.deepEqual([kept.sessions.get('old')?.archived, kept.missing.size, kept.complete, kept.chat?.id], [true, 0, false, 'chat']);
+ assert.deepEqual(on.asked, ['newest 2', 'named old gone', 'newest 1000']);
 });

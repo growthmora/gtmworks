@@ -3173,11 +3173,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // in one answer, or `unchanged` while it reads as it did when `mark` was given.
    const forLists=url.pathname==='/api/plugins/gtmworks/session-list';
    if(forLists&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
-   if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET') {
+   // And its read of sessions by their ids (session_list's neighbour `sessions_named`): the same rows, whatever their place.
+   const forNamed=url.pathname==='/api/plugins/gtmworks/sessions-named'&&request.method==='POST';
+   if(forNamed&&(settings.pluginRouteGone||!pluginLoaded(settings,String(body?.profile??'')))) return send(response,404,{detail:'Plugin not found'});
+   if(forNamed&&!(Array.isArray(body?.sessions)&&body.sessions.length&&body.sessions.length<=1000)) return send(response,422,{detail:'sessions'});
+   if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET'||forNamed) {
     if(settings.sessionListStatus) return send(response,settings.sessionListStatus,{detail:'Session store is busy (disk I/O or lock). Retry; the list was not cleared.'});
-    const profile=url.searchParams.get('profile')||'default';
+    const profile=(forNamed?body.profile:url.searchParams.get('profile'))||'default';
     if(profile!=='default'&&!settings.profiles.has(profile)&&![...settings.sessions.values()].some(session=>session.profile===profile)&&!settings.runs.some(run=>run.profile===profile&&!settings.unknownProfiles.includes(profile))) return send(response,404,{detail:`Profile '${profile}' not found`});
-    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage||forLists?'include':url.searchParams.get('archived')??'exclude';
+    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage||forLists||forNamed?'include':url.searchParams.get('archived')??'exclude';
     if(!Number.isInteger(limit)||limit<0||limit>(forLists?1000:100)) return send(response,422,{detail:'limit'});
     if(!['exclude','only','include'].includes(archived)) return send(response,400,{detail:'archived must be one of: exclude, only, include'});
     // A Run on a session makes it, as the Engine stores a Run's turns in its session: one this fake holds no messages
@@ -3210,12 +3214,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const since=Date.now()/1000-Number(url.searchParams.get('days'))*86400;
      return send(response,200,{whole:true,sessions:rows.filter(row=>row.started_at>=since).map(row=>Object.fromEntries(['source','created_source','title','model','input_tokens','output_tokens','cache_read_tokens','cache_write_tokens','cost_status','started_at'].map(name=>[name,/** @type {any} */(row)[name]??null])))});
     }
+    if(forNamed) { const named=new Set(body.sessions); return send(response,200,{sessions:rows.filter(row=>named.has(row.id))}); }
     if(forLists||url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
     if(forLists) {
      const mark=createHash('sha256').update(JSON.stringify([...held].map(([id,session])=>[id,session.messages.length]).concat(/** @type {any} */(rows)))).digest('hex').slice(0,32);
      if(url.searchParams.get('mark')===mark) return send(response,200,{unchanged:true,mark});
-     return send(response,200,{mark,total:rows.length,sessions:rows.slice(0,limit)});
+     return send(response,200,{mark,total:rows.length,chat:rows.find(row=>row.title==='Bot Chat')??null,sessions:rows.slice(0,limit)});
     }
     return send(response,200,{sessions:rows.slice(offset,offset+limit),total:rows.length,limit,offset,storage:{}});
    }
