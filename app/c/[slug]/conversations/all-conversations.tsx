@@ -38,7 +38,7 @@ const keepSort=(person:string,sort:ConversationSort)=>{ try { window.localStorag
 // What the person asks the list for: which Conversations (Show), the filters, the order and the search.
 type Asked={show:ConversationTab,filters:ListFilters,sort:ConversationSort,q:string};
 const choicesOf=(asked:Asked)=>({...asked.filters,sort:asked.sort,q:asked.q});
-type People=readonly PersonPhoto[];
+type People=readonly (PersonPhoto&{former?:boolean})[];
 
 // The line is the first message's opening words (lib/conversation-list.ts), and many titles are too: then it only says
 // the title again, whole or cut short.

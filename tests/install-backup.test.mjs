@@ -426,6 +426,21 @@ exit $status
  const failed=spawnSync('sh',['scripts/install.sh','restore',archive],{cwd:directory,env:{...env,FAIL_EXTRACTION:'1'},encoding:'utf8'});
  assert.equal(failed.status,9,failed.stderr);
  assert.doesNotMatch(readFileSync(join(directory,'commands'),'utf8'),/"up"/);
+ // Data that is half back is never started, migrated or backed up, and its own archive goes over it again, where the
+ // install it would ask whether it is empty does not run.
+ assert.equal(readFileSync(join(directory,'.install-restoring'),'utf8'),`${join(directory,archive)}\n`);
+ for(const args of [[],['update'],['backup']]) {
+  const refused=run(...args);
+  assert.equal(refused.status,1,args.join());
+  assert.ok(refused.stderr.includes(`only a part of its data is back. Run it again: gtmworks restore '${join(directory,archive)}'`),refused.stderr);
+ }
+ assert.equal(run('disks').status,0);
+ assert.doesNotMatch(readFileSync(join(directory,'commands'),'utf8'),/"up"|"start"/);
+ writeFileSync(join(directory,'volumes',paths[0],'saved'),'half');
+ const whole=run('restore',archive);
+ assert.equal(whole.status,0,whole.stderr);
+ assert.equal(readFileSync(join(directory,'volumes',paths[0],'saved'),'utf8'),'row written at the boundary');
+ assert.equal(existsSync(join(directory,'.install-restoring')),false);
  // A name with a line break cannot be one line of tar's list: the backup stops and names it, rather than leave it out
  // (#1803), and writes no archive.
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/two\nlines.md'),'kept by its Agent');
