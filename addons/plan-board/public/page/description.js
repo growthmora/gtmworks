@@ -6,6 +6,7 @@ import { cardOf, cardWindow, drawCard, initials, saveCard } from './card.js';
 import { held, personNamed } from './state.js';
 import { micFor } from './dictation.js';
 import { linkMention, linkOption, linksFound } from './mention-links.js';
+import { holds } from '../folded.mjs';
 
 // A Plan card's description (#1373, #1701): its Markdown drawn as elements, and its editor, with the list `/`, `@` and
 // `:` open, and images pasted, dropped or chosen.
@@ -340,9 +341,9 @@ function editorFor(card) {
       editor.suggest = { kind: 'command', from: caret - found[1].length - 1, items: commands.filter(one => one.word.toLocaleLowerCase().includes(query) || one.name.startsWith(query)) };
     } else if ((found = /(?:^|\s)@([^\n@[\]()]{0,40})$/u.exec(before))) {
       // A card's or a board's name has spaces, so the @ reads on past them, as the comment box's does (#2455).
-      const query = found[1].trim().toLocaleLowerCase();
+      const query = found[1];
       const from = caret - found[1].length - 1;
-      editor.suggest = { kind: 'mention', from, items: held.board.people.filter(one => one.name.toLocaleLowerCase().includes(query)).slice(0, 8) };
+      editor.suggest = { kind: 'mention', from, items: held.board.people.filter(one => holds(one.name, query)).slice(0, 8) };
       // The cards and boards whose names hold it (#2455) come after the people, once the search has answered.
       linksFound(found[1]).then(links => {
         if (!links?.length || editor.suggest?.kind !== 'mention' || editor.suggest.from !== from || area.selectionStart !== caret) return;

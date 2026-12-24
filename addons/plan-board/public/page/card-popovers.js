@@ -12,6 +12,7 @@ import { drawDatesPopover } from './card-dates.js';
 import { drawRowListPopover } from './table-cells.js';
 import { fieldsShown } from './custom-fields.js';
 import { held } from './state.js';
+import { holds } from '../folded.mjs';
 import { popoverHead } from './popover-parts.js';
 import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
@@ -45,7 +46,7 @@ export function drawPopover(card, list) {
     input.addEventListener('input', () => { held.search = input.value; drawCard(); });
     return input;
   };
-  const matches = text => text.toLocaleLowerCase().includes(held.search.trim().toLocaleLowerCase());
+  const matches = text => holds(text, held.search);
   // A card's location (#1389), in its own area.
   if (held.popover === 'location') return drawLocationPopover(card, shell);
   // The floating bar's Power-Ups and Automation (#2551), in their own area.

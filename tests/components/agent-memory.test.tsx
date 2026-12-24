@@ -308,6 +308,12 @@ test('typing in Search memory keeps only the notes that hold the text, and the h
  expect(screen.container.querySelectorAll('.mem-note__t')).toHaveLength(3);
 });
 
+test('a note is found however its Arabic was typed', async () => {
+ const screen = await drawn({ notes: [{ id: 'm-1', text: 'حملة أحمد على إنستجرام' }, { id: 'm-2', text: 'Omar works in Cairo.' }] });
+ await userEvent.fill(screen.getByRole('searchbox', { name: 'Search memory' }), 'حمله احمد علي');
+ expect([...screen.container.querySelectorAll('.mem-note__t')].map(node => node.textContent)).toEqual(['حملة أحمد على إنستجرام']);
+});
+
 test('a search with no match says so, and Clear search empties the field, gives it the focus and shows every note', async () => {
  const screen = await drawn({ notes: three });
  const field = screen.getByRole('searchbox', { name: 'Search memory' });
