@@ -428,6 +428,8 @@
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__text { display: contents; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row > .tool-tile { grid-column: 1; grid-row: 1 / span 3; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__t { grid-column: 2; grid-row: 1; }
+/* A name that opens its App starts at its description's edge: the link's side padding hangs outside the column (#4883). */
+.gw :is(.details, .ag-panel) .dp-tools .panel-row__t .link-btn { margin-inline-start: -6px; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__d { grid-column: 2 / -1; grid-row: 2; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__text > .panel-row__meta { grid-column: 2 / -1; grid-row: 3; justify-self: start; margin-top: 2px; line-height: 1.5; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row > :is(.btn, .link-btn) { grid-column: 3; grid-row: 1; }

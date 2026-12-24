@@ -3,6 +3,8 @@ import { el, t } from './shared.js';
 // The faces the board draws for the people and Agents on it: a person's initials, and an Agent's in its own colour, as
 // gtmworks draws it (#1384, #3421).
 export const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
+/** A person as a list to choose from calls them: two of one name each with their username, which the store gives those alone (sharedUsername). */
+export const calledApart = person => person.username ? `${person.name} \u2066@${person.username}\u2069` : person.name;
 /** The classes an Agent's face takes beside `face` (#3421): its own colour; none for a person. */
 export const agentClass = person => person?.agent ? ` agent agent-${person.colour ?? 'slate'}` : '';
 /** An Agent's face (#1384, #3421): its initials in its own colour, as gtmworks draws it. */

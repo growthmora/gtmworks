@@ -286,3 +286,11 @@ export const lockedCard=async(db,by,id,{may='change',archived=false,board,onBoar
  if(card.board!==found.board) throw new Refused(409,'changed');
  return card;
 };
+/**
+ * The username of a person `p` (a row of plan_board.people) whose name another person of the Company has too, in SQL, null
+ * for anyone else: a list people are chosen from shows it beside the name (public/page/faces.js calledApart), so one of
+ * two "Ahmed Hassan" is not taken for the other. Read for the Company's Members alone, never for a Guest or a visitor.
+ */
+export const sharedUsername=`case when exists(select 1 from plan_board.people n where n.company_id=p.company_id and n.person_id<>p.person_id and lower(btrim(n.name))=lower(btrim(p.name))) then p.username end`;
+/** A row as answered: its username only when it has one. @template {{username?:string|null}} R @param {R} row @returns {R} */
+export const withUsername=({username,...row})=>/** @type {any} */(username?{...row,username}:row);
