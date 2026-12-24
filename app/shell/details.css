@@ -369,6 +369,10 @@
 .gw .vw__stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s5); min-height: 0; overflow-y: auto; background: var(--gw-bg-sidebar); }
 .gw .vw__screen, .gw .vw-off, .gw .vw__stage > .scr-err { width: 100%; max-width: min(100%, calc((100dvh - 380px) * 1.6)); }
 .gw .vw__screen { min-width: 280px; }
+/* A phone's keyboard open on the Screen (#4709): its field is out of sight, at a size a phone does not zoom in on, and the
+   view takes the height the keyboard leaves (--vw-room and --vw-top, app/agent-screen.tsx) with its foot in one line. */
+.gw .vw__screen:has(> .vw-type) { position: relative; }
+.gw .vw-type { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; font-size: var(--gw-fs-lg); }
 .gw .vw-off { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .gw .vw-off p { flex: 1 1 260px; margin: 0; font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-2); }
 .gw .vw-off .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 36px; padding: 0 var(--s4); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; background: var(--gw-primary); color: var(--gw-on-primary); cursor: pointer; }
@@ -403,6 +407,11 @@
   .gw .vw__stage { padding: var(--s3); }
   .gw .vw__screen { min-width: 0; }
 }
+.gw dialog.viewer.is-typing { inset-block: var(--vw-top) auto; height: var(--vw-room); max-height: calc(100dvh - var(--vw-top)); margin-block: 0; }
+.gw .viewer.is-typing .vw__screen { max-width: min(100%, calc((var(--vw-room) - 200px) * 1.6)); }
+.gw .viewer.is-typing .vw__foot { flex-wrap: nowrap; }
+.gw .viewer.is-typing .vw-mode { flex: 1 1 0; }
+.gw .viewer.is-typing .vw-mode:not(.is-lost) span { display: none; }
 .gw :is(.details, .ag-panel) .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 @media (hover: hover) {
   .gw .details a.panel-row:hover { background: var(--gw-bg-hover); }

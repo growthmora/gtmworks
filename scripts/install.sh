@@ -69,6 +69,7 @@ resume=no
 # Whether the backup before a drop stopped what serves (backup_before_drop): it starts again however the run ends.
 backup_stopped=no
 worker_stopped=no
+leave_stopped=
 # The Engines that started in this run; a failed run rejoins only their networks after it starts the worker again (#1056).
 started_engines=
 # Whether this run puts the previous release's Engine files back if it fails (#554): `kept` from when an update kept
@@ -103,6 +104,30 @@ backup_release() {
   [ "$released" -eq 0 ] || return 1
   rm -f .install-paused
 }
+# A container this run stops by name stays stopped when the machine loses its power: Docker starts again after it what
+# ran, and never what was told to stop. So each is named in .install-stopped before it stops, and the next run of the
+# installer (the updater's minute tick runs one) starts whatever is still named there. Lost were the worker, in an update
+# cut off while the Engines started, and the whole install, in a backup that could not pause it.
+note_stopped() { for ns_container in "$@"; do printf '%s\n' "$ns_container" >> .install-stopped || return 1; done; }
+start_stopped() {
+  [ -f .install-stopped ] || return 0
+  ss_left=0
+  while read -r ss_container _; do
+    [ -n "$ss_container" ] || continue
+    # `connections` is no container: the database that serves was closed to others for the moment a copy took its place
+    # (scripts/get.sh restore_database).
+    if [ "$ss_container" = connections ]; then
+      echo 'alter database postgres allow_connections true;' | compose exec -T db psql -X -q -U supabase_admin -d template1 > /dev/null 2>&1 || ss_left=1
+    elif ss_running=$(docker inspect -f '{{.State.Running}}' "$ss_container" 2> /dev/null); then
+      [ "$ss_running" = true ] || docker start "$ss_container" > /dev/null 2>&1 || ss_left=1
+    else
+      # One made again since is gone, and what took its place was started; one Docker cannot tell of is asked again.
+      ss_gone=$(docker ps -aq --filter "id=$ss_container") && [ -z "$ss_gone" ] || ss_left=1
+    fi
+  done < .install-stopped
+  [ "$ss_left" -eq 0 ] || return 1
+  rm -f .install-stopped
+}
 # The staging volume goes once the archive is written, and whenever a run that made it ends.
 backup_unstage() {
   [ "${backup_staged:-}" = yes ] || return 0
@@ -122,6 +147,8 @@ cleanup() {
   if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; addons_resume || status=1; fi
   # A run that stopped the worker for a gateway change and failed before the app started leaves it running again.
   if [ "$worker_stopped" = yes ]; then compose start worker || status=1; fi
+  # Nothing this run stopped stays so, save what the restore that follows wants stopped (save-since).
+  [ -n "$leave_stopped" ] || start_stopped || status=1
   # It joins the network of every Engine that started, now that it runs (a restore or a failed update may have left it
   # stopped during the Engines' start, #1056).
   join_started_engine_networks || status=1
@@ -1106,11 +1133,23 @@ join_engine_network() {
         | grep -qx "$alias" && continue
       docker network disconnect "$network" "$id" || return 1
     fi
+    # Docker joins no container between two of its starts, and one that stops as soon as it starts is there most of the time.
+    # That is a fault of the app and not of the Engine being joined, and the release this run installs may be its repair:
+    # the app's own start comes after, on the networks its Compose file names, and is what fails when it still cannot run.
+    crash_looping "$id" && continue
     if [ -n "$alias" ]; then
-      docker network connect --alias "$alias" "$network" "$id" || return 1
+      docker network connect --alias "$alias" "$network" "$id" || crash_looping "$id" 5 || return 1
     else
-      docker network connect "$network" "$id" || return 1
+      docker network connect "$network" "$id" || crash_looping "$id" 5 || return 1
     fi
+  done
+}
+# Whether Docker waits to start this container again, now or within the seconds given.
+crash_looping() {
+  cl_left=${2:-0}
+  until [ "$(docker inspect -f '{{.State.Restarting}}' "$1" 2> /dev/null)" = true ]; do
+    [ "$cl_left" -gt 0 ] || return 1
+    cl_left=$((cl_left-1)); sleep 1
   done
 }
 engine_network_of() { sed -n 's/^ENGINE_NETWORK=//p' "$(engine_folder "$1")/.env"; }
@@ -1645,6 +1684,8 @@ engines_up() {
   # (#1056): it is stopped for the Engines' start, and the app start below brings this release's worker back. A failed run
   # starts it again in the exit handler. An update that replaces no Engine leaves it running until then (#4490).
   if ! no_engine_changes && [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
+    # shellcheck disable=SC2046 # one container ID per word
+    note_stopped $(compose ps -q worker) || return 1
     worker_stopped=yes
     compose stop worker || return 1
   fi
@@ -2727,6 +2768,7 @@ backup_archive() {
     stop_listed > .install-lock/backup-stopped \
       || { echo 'Could not list what runs, so nothing was archived.' >&2; return 1; }
     backup_stopped=yes
+    cp .install-lock/backup-stopped .install-stopped || return 1
     engine_stop
     engines_stopped || return 1
     compose stop || { echo 'The services did not all stop for the backup; what was stopped starts again.' >&2; return 1; }
@@ -3085,6 +3127,13 @@ started_again() {
   # The updater reads this line as proof the backup left something stopped (#3098), so it is said once, word for word.
   [ "$status_again" = 0 ] || { echo 'Not everything the backup stopped started again: run the install command again.' >&2; return 1; }
 }
+# Whether this install holds nothing yet, the only kind a plain restore fills; the words are what a refusal says became of it.
+empty_install() {
+  empty=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    'select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);') \
+    || { echo "Could not ask this install's database whether it is empty, so nothing was restored. $1 Start gtmworks (gtmworks install), then run this again." >&2; return 1; }
+  test "$empty" = t || { echo "Restore requires an empty install, and this one holds data. $1 To put a backup in the place of that data, name the release to run it on: gtmworks restore <archive> --version <release>." >&2; return 1; }
+}
 # The containers the stop path stops, each with the state it is in: the install's services, then every Engine and its work
 # sandbox, one listing per container so none can slip between two (#3084, #3168). It fails when any listing fails, so
 # nothing stops that would not be started again.
@@ -3248,6 +3297,25 @@ if [ -f .install-paused ]; then
   if backup_release; then echo 'A backup that stopped while it held the install left containers paused: they run again.' >&2
   else echo 'A backup that stopped while it held the install left containers paused, and they could not all run again: run the install command again.' >&2; fi
 fi
+# Compose replaces a container by making the new one under the old one's ID and its name (36ecfe30c967_gtmworks-engine-first),
+# then removing the old one and giving the new one the name alone. A run cut off in between left the half made one, and every
+# start after it failed: Compose took it for the service, which nothing else finds under that name. This run holds the lock,
+# so none is being made now: one whose place is taken goes, and one whose old container is gone already gets its name.
+settle_half_made() {
+  sh_made=$(docker ps -a --filter label=com.docker.compose.project --format '{{.ID}} {{.Label "com.docker.compose.project"}} {{.Names}}' 2> /dev/null \
+    | grep -E '^[0-9a-f]+ gtmworks-(install|engine-[a-z0-9-]+) [0-9a-f]{12}_gtmworks-[a-z0-9-]+$') || return 0
+  printf '%s\n' "$sh_made" | while read -r sh_id _ sh_name; do
+    sh_name=${sh_name#*_}
+    if docker inspect "$sh_name" > /dev/null 2>&1; then docker rm -f "$sh_id" > /dev/null
+    else docker rename "$sh_id" "$sh_name" && docker start "$sh_id" > /dev/null; fi || echo "A half made container of $sh_name could not be put right: the next run tries again." >&2
+  done
+}
+# And one that was cut off after it had stopped containers by name: they start again. Not in the run a copy of the database
+# is put back with, whose own start of them comes at its end (GTMWORKS_LEAVE_STOPPED, scripts/get.sh restore_database).
+if [ -f .install-stopped ] && [ -z "${GTMWORKS_LEAVE_STOPPED:-}" ]; then
+  if start_stopped; then echo 'A run that stopped in the middle left containers stopped: they run again.' >&2
+  else echo 'A run that stopped in the middle left containers stopped, and they do not all run yet: the next run tries again.' >&2; fi
+fi
 agents_undo_all
 if [ -n "$release_image" ]; then
   # Release mode replaces the install files below; a checkout's own copies of them are source code.
@@ -3266,6 +3334,14 @@ if [ -n "$release_image" ]; then
       echo "This install does not run $release_image yet: run sh install.sh update first, or use the files of the release it runs." >&2; exit 1; };;
   esac
 fi
+# A restore that was cut off once it had begun to replace the data left .install-restoring: the archive it was putting back,
+# or `restored` once all of it was back and only the start was left. Data that is half back is never started, migrated or
+# copied: the restore runs again (the updater does so by itself, scripts/get.sh restore_again).
+restoring=$(sed -n 1p .install-restoring 2> /dev/null || true)
+case "$restoring" in ''|restored) ;; *) case "$operation" in
+  install|update|backup) echo "A restore of $restoring stopped in the middle, and only a part of its data is back. Run it again: gtmworks restore '$restoring'" >&2; exit 1;;
+  disks) return 0;;
+esac;; esac
 if [ "$operation" = backup ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
@@ -3293,6 +3369,9 @@ if [ "$operation" = backup ]; then
 elif [ "$operation" = restore ]; then
   test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
+  [ "$restoring" != restored ] || { echo 'The data of a restore is back, and starting it did not finish: run gtmworks install.' >&2; exit 1; }
+  # Asked before anything stops, so a restore typed on an install that serves costs its people and their Agents nothing.
+  [ -n "$restoring" ] || empty_install 'Nothing was stopped or changed.' || exit 1
   # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
   # the archive meanwhile.
   cp "$2" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; exit 1; }
@@ -3300,13 +3379,20 @@ elif [ "$operation" = restore ]; then
   cat "$checked/env.install" > .env.install.tmp
   complete_env "$PWD/.env.install.tmp"
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
+  settle_half_made
   resume=yes
+  # Cut off before anything is replaced, what stops here runs again at the next run (start_stopped).
+  [ -n "$restoring" ] || { stop_listed > .install-stopped || { rm -f .install-stopped; echo 'Could not list what runs, so nothing was restored.' >&2; exit 1; }; }
   engine_stop
   engines_stopped 'Nothing was restored, and what was stopped starts again.' || exit 1
   compose stop web worker gateway auth rest storage
-  empty=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-    'select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);')
-  test "$empty" = t || { echo 'Restore requires an empty install.' >&2; exit 1; }
+  # A restore run again over the half of itself that a cut left has no install to ask, and no data but its own.
+  if [ -z "$restoring" ]; then
+    empty_install 'What was stopped starts again.' || exit 1
+  fi
+  case "$2" in /*) restored_from=$2;; *) restored_from=$PWD/$2;; esac
+  printf '%s\n' "$restored_from" > .install-restoring || { echo 'Could not write down which archive is put back, so nothing was restored.' >&2; exit 1; }
+  rm -f .install-stopped
   compose stop db
   # A failed extraction must stay offline, rather than start a partially restored database.
   resume=no
@@ -3363,6 +3449,8 @@ elif [ "$operation" = restore ]; then
     ' sh "$hermes_data"
   fi
   mv .env.install.tmp .env.install
+  # All of the data is back: from here gtmworks install finishes what is left, and never the archive over it again.
+  echo restored > .install-restoring
   # The archive's database may be an earlier release's (a go-back, or an archive made before the Engines): this
   # release's migrations are applied while only the database is up, before web and the worker read it, exactly as an
   # update applies them to a previous release's database (#378, C3).
@@ -3412,6 +3500,7 @@ elif [ "$operation" = restore ]; then
   drop_moved_work_volumes
   # The cutover (ADR 0023), once this release's app answers on the restored database and its worker runs.
   apply_migrations cutover || { echo 'The restore finished, but its cutover migrations did not apply: run the install command again.' >&2; return 1; }
+  rm -f .install-restoring
   return
 elif [ "$operation" = check-restore ]; then
   # get.sh runs this with the target release's own installer before it changes anything (#378, T4): the same check a
@@ -3439,11 +3528,12 @@ elif [ "$operation" = save-since ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   stop_listed > .install-lock/backup-stopped || { echo 'Could not list what runs, so nothing was saved.' >&2; exit 1; }
   backup_stopped=yes
+  cp .install-lock/backup-stopped .install-stopped || exit 1
   engine_stop
   engines_stopped 'Nothing was saved, and what was stopped starts again.' || exit 1
   compose stop || { echo 'The services did not all stop, so nothing was saved; what was stopped starts again.' >&2; exit 1; }
   save_since "$2" "$3" || { echo 'Could not save the files written since the backup (the lines above say why; most often the disk is full); what was stopped starts again.' >&2; exit 1; }
-  backup_stopped=no
+  backup_stopped=no leave_stopped=yes
   return
 elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   keep_previous_engine || exit 1
@@ -3540,6 +3630,7 @@ elif [ "$operation" = disks ]; then
   # start (their work volumes bind a folder that only a mounted disk has). The updater runs this every minute (the
   # gtmworks command's `updater`): each Company whose sandbox is stopped gets its disk mounted, then its Engine and its
   # sandbox started. A Company that runs is left as it is, and this lock keeps it from running during any other step.
+  settle_half_made
   [ -n "$(work_sandbox_ref)" ] && disk_layout || return 0
   status=0
   for name in $(engine_names); do
@@ -3606,6 +3697,7 @@ chmod 600 .env.install
 complete_env "$PWD/.env.install"
 echo 'Validating install configuration...'
 docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
+settle_half_made
 # A broken gateway config stops here, before migrations or any container changes, while the old version still serves.
 echo 'Checking gateway configuration...'
 compose run --rm --no-deps gateway nginx -t
@@ -3650,7 +3742,7 @@ if [ -z "$release_image" ]; then
   serving=
   if [ -n "$gateway" ]; then serving=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$gateway"); fi
   if [ -z "$serving" ] || [ "$serving" != "$gateway_hash" ] || ! cmp -s .install-lock/gateway .install-gateway; then
-    if [ -n "$worker" ]; then worker_stopped=yes; compose stop worker; fi
+    if [ -n "$worker" ]; then worker_stopped=yes; note_stopped "$worker"; compose stop worker; fi
     compose up -d --no-deps --force-recreate --wait --wait-timeout 300 gateway
     mv .install-lock/gateway .install-gateway
   fi
@@ -3778,6 +3870,8 @@ if [ -n "$release_image" ]; then printf '%s\n' "$release_image" > .install-relea
 mv .install-lock/work-sandbox-image .work-sandbox-image
 # So are the lines every Engine of this release has in its file (#4492): one whose file has others waits for it.
 mv .install-lock/agents-release "$agents_release_file"
+# And a restore whose start was cut off is finished by this run.
+rm -f .install-restoring
 drop_old_agents_releases
 # Each Company's previous work folder, moved onto its work disk by this run, goes now that the run is whole (#507).
 drop_moved_work_volumes

@@ -28,7 +28,9 @@ const bothServing=async()=>{ const fake=await engineServing(two); engineRecord(t
 const noEngines=(/** @type {()=>Promise<any>} */ work)=>withNoEngine(two,()=>withNoEngine(three,work));
 const [two,three]=['10000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000003'];
 
-test('the driver makes a company profile with its key and its start folder, and nothing else is written into it', async () => {
+// The voice an Agent that saved none is given (#4758).
+const voiced={tts:{edge:{voice:'en-US-AvaMultilingualNeural'}}};
+test('the driver makes a company profile with its key, its start folder and its voice, and nothing else is written into it', async () => {
  const fake=await bothServing();
  try {
   const name=companyProfile(two);
@@ -36,14 +38,14 @@ test('the driver makes a company profile with its key and its start folder, and 
   assert.equal(made.state,'configured');
   const profile=fake.settings.profiles.get(name);
   assert.equal(profile.key,'test-only-key');
-  // gtmworks writes what is an Agent's own once, its start folder: every Agent's tools, approvals and Screen are the
+  // gtmworks writes what is an Agent's own once, its start folder and a voice that reads Arabic (#4758): every Agent's tools, approvals and Screen are the
   // install's managed configuration's (ADR 0040), so no profile write states them and nothing is read back.
-  assert.deepEqual(profile.config,{terminal:{cwd:`/work/${name}`}});
+  assert.deepEqual(profile.config,{terminal:{cwd:`/work/${name}`},...voiced});
   // A new profile is made, never cloned from another one, so it starts with no memory of its own.
   const created=fake.settings.managementRequests.find(request=>request.method==='POST'&&request.path==='/api/profiles');
   assert.deepEqual(Object.keys(created.body).sort(),['name','soul']);
   assert.deepEqual(fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`),
-   ['POST /api/profiles',`PUT /api/env?profile=${name}`,`PUT /api/config?profile=${name}`]);
+   ['POST /api/profiles',`PUT /api/env?profile=${name}`,`GET /api/config?profile=${name}&include_defaults=false`,`PUT /api/config?profile=${name}`]);
   // Asking again finishes the same profile (the name is reserved for that company).
   assert.equal((await provideProfile(install(fake),{name,soul:'Again.',config:profileConfig(name)})).state,'configured');
   assert.equal((await readToolsets({address:fake.address,profile:name,key:'wrong'})).state,'refused');
@@ -90,7 +92,7 @@ const row=(company,extra={})=>({company_id:company,profile:companyProfile(compan
 const spaceOf=company=>`cs-${company.replaceAll('-','')}`;
 const folderOf=company=>`/opt/data/profiles/${spaceOf(company)}/skills`;
 // What a Company's own profile holds once made: its start folder and the one line that reads its shared Skills folder.
-const madeConfig=company=>({...profileConfig(companyProfile(company)),skills:{external_dirs:[folderOf(company)]}});
+const madeConfig=company=>({...profileConfig(companyProfile(company)),...voiced,skills:{external_dirs:[folderOf(company)]}});
 
 test('two companies get two different profiles, each made after its own shared space and reading it, before either is attached', async () => {
  const fake=await bothServing();

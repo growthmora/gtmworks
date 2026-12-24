@@ -24,6 +24,15 @@ import { authTrouble, typedFragment } from '@/lib/first-run-answer.mjs';
 const refused=()=>linkRefusal(i18n().t('inviteLinkNeedsNew'),'/join');
 const redacted=(error:{name:string,code?:string,status?:number,message:string})=>({name:error.name,code:error.code,status:error.status,message:error.message.replace(/\S+@\S+/g,'[redacted]')});
 
+// Whether the signed-in person is the one this used link brought in: nobody else learns that it was ever a link.
+async function joinedWith(admin:ReturnType<typeof setupAdmin>,hash:string) {
+ const {data:{user}}=await (await supabase()).auth.getUser();
+ if(!user) return false;
+ const {data,error}=await admin.from('company_links').select('used_by').eq('secret_hash',hash).in('kind',['invite','guest']).maybeSingle();
+ if(error) logActionFailure('invite_link_joined',error);
+ return data?.used_by===user.id;
+}
+
 export async function POST(request:NextRequest) {
  // The form is read only up to its limit (#778): a larger body is refused before it is read.
  const form=await cappedForm(request,16000);
@@ -46,6 +55,8 @@ export async function POST(request:NextRequest) {
  }
  const link=(open as {company:string,role:string,inviter:string|null,agents:string[]|null,label:string|null}[]|null)?.[0];
  if(!link) {
+  // The person who joined with it, opening it again from the message it came in, is told so and led in.
+  if(await joinedWith(admin,hash)) return form.get('check')==='1'?NextResponse.json({joined:true}):NextResponse.redirect(appUrl('/'),303);
   logActionFailure('invite_link_refused',new Error('The Invite link is unknown, used, cancelled or ended'));
   return refused();
  }

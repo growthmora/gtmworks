@@ -60,9 +60,10 @@ const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await engineP
 const selfHosted=isSelfHosted();
 // The first start after the update takes out once what gtmworks itself put in a profile and no longer keeps: the old plugin
 // copy and the instructions' section (#1056), the lock on the team's lessons, and a main Agent's old default soul for this
-// release's (#434, #1057); a profile found clean is not written again, so later starts do nothing. The update starts this worker before
-// the app writes the Company's Engine record, and an Engine can be slow or briefly unavailable: cleanup retries those
-// profiles within its first two minutes, and keeps trying every minute beside the loops until every profile is clean.
+// release's (#434, #1057); it gives a voice that reads Arabic to a profile that names none (#4758); a profile found clean is
+// not written again, so later starts do nothing. The update starts this worker before the app writes the Company's Engine
+// record, and an Engine can be slow or briefly unavailable: cleanup retries those profiles within its first two minutes,
+// and keeps trying every minute beside the loops until every profile is clean.
 if(selfHosted) {
  const cleanUp=async()=>{
   const done=await cleanUpProfiles(db,{waitMs:120000}).catch(error=>{ console.error('Profile cleanup:',error.message); return {pending:1}; });

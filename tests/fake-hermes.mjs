@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { answerAppSignIns, beginAppSignIn } from './fake-hermes-app-sign-ins.mjs';
+import { answerPlugins } from './fake-hermes-plugins.mjs';
 import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { servedEnvs } from '../lib/served-models.mjs';
@@ -11,6 +12,7 @@ import { archiveRoot, buildTarGz, parseTarGz } from '../lib/tar-gz.mjs';
 import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
+import { agentVoice } from '../lib/engine/speech.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
 import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
@@ -76,6 +78,9 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 const pluginGates=new WeakMap();
 // The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
 const rowUids=new WeakMap(); let rowUidCount=0;
+/** All a profile's session list is made of, as one text. @param {any} settings @param {string} profile */
+const storeOf=(settings,profile)=>JSON.stringify([[...settings.sessions].filter(([,session])=>session.profile===profile),settings.runs.filter((/** @type {any} */ run)=>(run.profile||'default')===profile).map((/** @type {any} */ run)=>[run.session,run.created]),
+ [...settings.sessionTitles],[...settings.archivedSessions],[...settings.listSkips]]);
 // The pinned Engine's display read of a row that holds its compaction summary (#4624, v0.23.0 hermes_cli/web_routers/sessions.py
 // _project_for_display, agent/context_compressor.py _strip_context_summary_handoff_message): a summary alone is hidden; one
 // folded into a message it carried keeps its stored words in `content`, and answers the message's own in `display_content`
@@ -1109,6 +1114,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // `hubSearchDown` is a hub whose online sources do not answer: only the official catalogue route lists anything.
   hubCatalogue:/** @type {Map<string,{name:string,description:string,source:string,trust_level:string,tags?:string[],text:string,files?:string[],verdict:string,policy:string,findings?:any[],version:number}>} */(new Map()),
   hubInstalled:/** @type {Map<string,Map<string,{identifier:string,source:string,trust_level:string,version:number,edited:boolean}>>} */(new Map()),
+  // An Agent's plugins from Hermes's own catalogue (#4564, tests/fake-hermes-plugins.mjs).
+  pluginCatalogue:/** @type {Map<string,import('./fake-hermes-plugins.mjs').CataloguePlugin>} */(new Map()),agentPlugins:/** @type {Map<string,Map<string,{on:boolean,why?:string,trying?:boolean}>>} */(new Map()),
+  pluginKeys:/** @type {Map<string,Record<string,string>>} */(new Map()),pluginActs:/** @type {{profile:string,act:string,where:string,name?:string}[]} */([]),
   hubActions:/** @type {Map<string,{pid:number,exit_code:number,lines:string[]}>} */(new Map()),hubSearchDown:false,
   // Each profile's memory (#350): the entries of its MEMORY.md and its USER.md, as the memory tool parses them (the
   // learning graph lists one node per entry, its id carrying the entry's position and a digest of its text).
@@ -1164,6 +1172,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   // What the plugin was asked of many profiles at once (#4510), in order.
   rosterReads:/** @type {{what:string,profiles:string[]}[]} */([]),rosterGone:false,
+  // Each profile's list as it was last told, by the mark it was given (#4510); `marksGone`: a plugin that cannot tell of many.
+  listMarks:/** @type {Map<string,{mark:string,store:string}>} */(new Map()),marksGone:false,
   // A plugin from before the read of many Tasks (#4510).
   cardsGone:false,
   // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
@@ -1495,7 +1505,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const mainAgent=main.config?.agent&&typeof main.config.agent==='object'?{...main.config.agent}:{};
    delete mainAgent.reasoning_effort;
    const agent={...mainAgent,...(typeof mark.effort==='string'&&['low','medium','high'].includes(mark.effort)?{reasoning_effort:mark.effort}:{})};
-   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(Object.keys(agent).length?{agent}:{}),terminal:{cwd:`/work/${profile}`},
+   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(Object.keys(agent).length?{agent}:{}),terminal:{cwd:`/work/${profile}`},tts:{edge:{voice:agentVoice}},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
     // Each side job's provider and model (#1262), never its address or key.
     ...(main.config?.auxiliary&&typeof main.config.auxiliary==='object'?{auxiliary:Object.fromEntries(Object.entries(main.config.auxiliary)
@@ -1784,12 +1794,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  // The box that connects an App (#4561) or offers a Skill (#4563), which the Turn waits on until it is there or a viewer
+  // The box that connects an App (#4561) or offers a Skill (#4563) or a plugin (#4564, `plugin:<name>`), which the Turn waits on until it is there or a viewer
   // closes the box.
   const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
   if(boxed.length) {
-   const box=watched.box(boxed); const offers=boxed[0].includes('/'); const tool=offers?'gtmworks_offer_skill':'manage_connections';
-   const args=offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   const box=watched.box(boxed); const plugin=/^plugin:(.+)$/.exec(boxed[0])?.[1]; const offers=boxed[0].includes('/'); const tool=plugin?'gtmworks_offer_plugin':offers?'gtmworks_offer_skill':'manage_connections';
+   const args=plugin?{name:plugin}:offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
    found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:tool,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
    let answer=null; void box.answer.then(said=>{ answer=said; });
    while(!answer&&!run.stopped) await wait(20);
@@ -2086,6 +2096,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // routine_looks.py): the App's kinds and fields a test gives it (`lookKinds`, null for an Agent without the App), and
    // the choice, which puts the plugin's own file on the job. `lookFault` answers in its place.
    if(request.url.startsWith('/gtmworks/')&&lacksRoute(settings,request.method||'GET',request.url.split('?')[0])) { response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'}); return response.end('404: Not Found'); }
+   // An Agent's plugins (#4564): the gateway loads them by itself.
+   if(request.method==='POST'&&request.url==='/gtmworks/agent-plugins'&&answerPlugins(settings,{path:request.url,profile:'',method:'POST',body:JSON.parse(raw||'{}'),send:(status,body)=>send(response,status,body)})) return;
    if(request.method==='POST'&&request.url.startsWith('/gtmworks/routine-looks/')) {
     const act=request.url.split('/').at(-1); const body=JSON.parse(raw||'{}'); settings.lookAsked.push({act,body});
     if(settings.lookFault) return send(response,settings.lookFault.status??200,settings.lookFault.body??settings.lookFault);
@@ -3190,6 +3202,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // in one answer, or `unchanged` while it reads as it did when `mark` was given.
    const forLists=url.pathname==='/api/plugins/gtmworks/session-list';
    if(forLists&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
+   // Which of many profiles' lists read as they did (session_marks, #4510): each is asked of this fake's own list route.
+   if(url.pathname==='/api/plugins/gtmworks/session-marks'&&request.method==='GET') {
+    if(settings.pluginRouteGone||settings.marksGone) return send(response,404,{detail:'Not Found'});
+    const asked=url.searchParams.getAll('seen').map(one=>one.split('~'));
+    if(!asked.length||asked.length>100) return send(response,422,{detail:[{msg:'seen'}]});
+    /** @type {string[]} */ const unchanged=[];
+    for(const [name,mark] of asked) { const told=settings.listMarks.get(name); if(mark&&told?.mark===mark&&told.store===storeOf(settings,name)) unchanged.push(name); }
+    return send(response,200,{unchanged});
+   }
    // And its read of sessions by their ids (session_list's neighbour `sessions_named`): the same rows, whatever their place.
    const forNamed=url.pathname==='/api/plugins/gtmworks/sessions-named'&&request.method==='POST';
    if(forNamed&&(settings.pluginRouteGone||!pluginLoaded(settings,String(body?.profile??'')))) return send(response,404,{detail:'Plugin not found'});
@@ -3236,6 +3257,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
     if(forLists) {
      const mark=createHash('sha256').update(JSON.stringify([...held].map(([id,session])=>[id,session.messages.length]).concat(/** @type {any} */(rows)))).digest('hex').slice(0,32);
+     settings.listMarks.set(profile,{mark,store:storeOf(settings,profile)});
      if(url.searchParams.get('mark')===mark) return send(response,200,{unchanged:true,mark});
      return send(response,200,{mark,total:rows.length,chat:rows.find(row=>row.title==='Bot Chat')??null,sessions:rows.slice(0,limit)});
     }
@@ -3722,6 +3744,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     if(typeof body?.text!=='string'||!body.text.trim()) return send(response,400,{detail:'Text is required'});
     if(settings.speakRefusal) return send(response,400,{detail:settings.speakRefusal});
+    // The free Microsoft voices (#4758): an English-only one gives no sound at all for words with no Latin letter.
+    const tts=effectiveConfig(home.config)?.tts, voice=tts?.edge?.voice??'en-US-AriaNeural';
+    if((tts?.provider??'edge').toLowerCase()==='edge'&&/^en-(?!.*Multilingual)/.test(voice)&&!/\p{Script=Latin}/u.test(body.text)) return send(response,400,{detail:'TTS generation failed (edge): No audio was received. Please verify that your parameters are correct.'});
     if(settings.speakLarge) return send(response,200,{ok:true,data_url:`data:audio/mpeg;base64,${'A'.repeat(4*1024*1024+16)}`,mime_type:'audio/mpeg',provider:'edge'});
     return send(response,200,{ok:true,data_url:settings.speakDataUrl,mime_type:'audio/mpeg',provider:(home.config?.tts?.provider)||'edge'});
    }
@@ -3841,10 +3866,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      // A stale Hermes answers the write and keeps the old config.
      if(!settings.staleConfig&&!settings.staleConfigOf.has(scoped)) {
       home.config=merge(home.config,body.config);
-      // #1056: the managed configuration pins `plugins.enabled` and `plugins.disabled`, so the Engine drops them from every
-      // save (_strip_managed_keys_for_save) and the profile's own line is gone after the next write.
+      // #1056: the managed configuration pins `plugins.disabled`, so the Engine drops it from every save
+      // (_strip_managed_keys_for_save). `plugins.enabled` is the profile's own list (#4564).
       if(settings.bundledPlugin&&home.config?.plugins&&typeof home.config.plugins==='object') {
-       const kept={...home.config.plugins}; delete kept.enabled; delete kept.disabled;
+       const kept={...home.config.plugins}; delete kept.disabled;
        if(Object.keys(kept).length) home.config.plugins=kept; else delete home.config.plugins;
       }
      }
@@ -4210,6 +4235,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     settings.plugins.add(body.identifier);
     return send(response,200,{ok:true,name:body.identifier});
    }
+   // An Agent's plugins (#4564): tests/fake-hermes-plugins.mjs.
+   if(answerPlugins(settings,{path:url.pathname,profile:url.searchParams.get('profile')||'default',method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
    // Webhooks (#3707, #4203): tests/fake-hermes-webhooks.mjs.
    if(answerWebhooks(settings,{url,method:request.method,body,loaded:name=>pluginLoaded(settings,name),send:(status,answer)=>send(response,status,answer)})) return;
    if(url.pathname==='/api/model/set'&&request.method==='POST') {
@@ -4562,6 +4589,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
    }
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
+   // A test's own: an answer with the archive that is no board, as one gtmworks cannot read.
+   if(url.pathname==='/api/plugins/kanban/board'&&settings.kanban.archiveUnread&&url.searchParams.get('include_archived')==='true') return send(response,200,{});
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,state.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A Card made (create_task: an empty title is a 400) and its Agent changed (update_task's assign_task: "" clears it,
    // and a Card running under a claim is refused 409), and one dispatcher tick asked for now (#836).

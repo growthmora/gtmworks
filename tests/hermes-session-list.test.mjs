@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
-import { markSession, readNamedSessions, readNewestSessions, readSessionList, titleSession } from '../lib/engine/sessions.mjs';
+import { markSession, readNamedSessions, readNewestSessions, readSessionList, storeSince, titleSession } from '../lib/engine/sessions.mjs';
 
 // #881 on the fake Engine server, which serves a profile's sessions as the pinned release lists them
 // (hermes_cli/web_routers/sessions.py get_sessions) and takes a session's title and archived mark on the API listener
@@ -147,5 +147,40 @@ test('a session is renamed and archived on the Engine, and a title another sessi
   assert.equal(await markSession(connection(fake),'one',true),'marked');
   const read=await readSessionList(connection(fake));
   assert.deepEqual(read.state==='found'&&read.sessions.map(({id,title,archived})=>({id,title,archived})),[{id:'two',title:null,archived:false},{id:'one',title:'Spring ads',archived:true}]);
+ } finally { await fake.close(); }
+});
+
+// #4510: the sidebar and the worker ask it of every Agent in the same moment, and most did nothing in between.
+test('whether many Agents wrote since is one read, and only one that did is listed again',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const names=['a','b','c'].map(one=>`ag-${one.repeat(32)}`); const on=(/** @type {string} */ name)=>({...connection(fake),profile:name});
+  for(const name of names) { fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}}); fake.settings.sessions.set(`s-${name}`,{profile:name,messages:[user(1000,'Hello')]}); }
+  const paths=()=>fake.settings.managementRequests.splice(0).map(request=>String(request.path).split('?')[0].split('/').at(-1));
+  const marks=await Promise.all(names.map(async name=>{ const read=await readNewestSessions(on(name)); return read.state==='found'?read.mark:''; }));
+  assert.ok(marks.every(Boolean)); assert.deepEqual(paths(),['session-list','session-list','session-list'],'nothing is asked of a store never read');
+  const again=()=>Promise.all(names.map((name,at)=>readNewestSessions(on(name),{mark:marks[at]})));
+  assert.deepEqual((await again()).map(read=>read.state),['unchanged','unchanged','unchanged']);
+  assert.deepEqual(paths(),['session-marks']);
+  fake.settings.sessions.get(`s-${names[1]}`).messages.push(replied(9000,'Written since.'));
+  assert.deepEqual((await again()).map(read=>read.state),['unchanged','found','unchanged']);
+  assert.deepEqual(paths(),['session-marks','session-list']);
+  // Two readers of one Agent from two moments: only the one that saw the newest is told nothing changed.
+  assert.deepEqual(await Promise.all([storeSince(on(names[0]),marks[0]),storeSince(on(names[0]),'1.1')]),['unchanged','written']);
+  assert.deepEqual(await Promise.all([storeSince(on(names[0]),'1.1'),storeSince(on(names[0]),marks[0])]),['written','written']);
+  paths();
+  // An Agent the Engine lost is said so by its own read, as before.
+  fake.settings.profiles.delete(names[2]); fake.settings.sessions.delete(`s-${names[2]}`);
+  assert.deepEqual((await again()).map(read=>read.state),['unchanged','found','missing']);
+  // Another key's Engine is never asked in the same read, and an Engine that is away is not asked once more for each Agent.
+  paths();
+  assert.deepEqual(await Promise.all([storeSince(on(names[0]),marks[0]),storeSince({...on(names[1]),key:'other'},marks[1])]),['written','written']);
+  assert.deepEqual(paths(),[],'one asked alone is answered by its own list');
+  const gone={address:'http://127.0.0.1:9',managementAddress:'http://127.0.0.1:9',key:'k'};
+  assert.deepEqual((await Promise.all(names.map(name=>readNewestSessions({...gone,profile:name},{mark:'1.1'})))).map(read=>read.state),['unreachable','unreachable','unreachable']);
+  // A plugin that cannot tell of many: each list is asked, as before.
+  fake.settings.marksGone=true;
+  assert.deepEqual((await Promise.all(names.slice(0,1).concat(names[0]).map(name=>readNewestSessions(on(name),{mark:marks[0]})))).map(read=>read.state),['unchanged','unchanged']);
+  assert.deepEqual(paths(),['session-marks','session-list','session-list']);
  } finally { await fake.close(); }
 });

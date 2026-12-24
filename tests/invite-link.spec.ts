@@ -66,7 +66,7 @@ async function makeLink(page:Page,dialog:Locator,label:string,role:string,agent:
  await expect(field).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  return field.inputValue();
 }
-const refusedPage='This link no longer works. Ask your Administrator for a new one.';
+const refusedPage='This link no longer works. If you joined with it, sign in. If not, ask your Administrator for a new one.';
 
 test('the Administrator makes an Invite link, a preview leaves it unused, and the new Person joins once, seeing only the chosen Agents',async({page,browser,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);
@@ -128,10 +128,16 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  for(const act of ['made an invite link for','joined with the invite link for'])
   await expect(page.locator('.lg-body').filter({has:page.locator('.lg-act',{hasText:act})}).locator('.lg-change')).toHaveText('Viewer · sees SEO');
 
+ // Opened again by the person it brought in, it says so and leads to their Company.
+ await person.goto(link);
+ await expect(person.getByText('You already joined with this link.')).toBeVisible();
+ await person.getByRole('link',{name:'Home'}).click();
+ await expect(person).toHaveURL(/\/c\/rs-learning\//);
+
  // The same link a second time is refused, opened or sent, and makes nobody.
  const late=await (await browser.newContext()).newPage();
  await late.goto(link);
- await expect(late.getByRole('main').getByRole('alert')).toHaveText('This link no longer works. Ask your Administrator for a new one.');
+ await expect(late.getByRole('main').getByRole('alert')).toHaveText('This link no longer works. If you joined with it, sign in. If not, ask your Administrator for a new one.');
  await expect(late.getByLabel('Your name')).toHaveCount(0);
  await expect(late.getByText(/invited you/)).toHaveCount(0);
  await expect(late.getByText(/Agents you’ll see/)).toHaveCount(0);
