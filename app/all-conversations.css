@@ -88,10 +88,10 @@
 .gw .all-convos .lpop--sort .lpop__t { margin: 0; padding: 6px 10px 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .all-convos .lpop--sort .menu__item[aria-checked="true"] .menu__t > span:first-child { font-weight: var(--gw-fw-semibold); }
 .gw .all-convos .lpop--filter {
-  display: grid; width: 296px; padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2);
+  display: grid; grid-template-columns: minmax(0, 1fr); width: 296px; padding: 4px; scroll-padding-bottom: 44px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2);
   box-shadow: var(--gw-shadow-popover); animation: gw-rise 120ms var(--gw-ease-out);
 }
-.gw .all-convos .fsec { display: grid; padding: 4px 0; }
+.gw .all-convos .fsec { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
 .gw .all-convos .fsec + .fsec { border-top: 0.5px solid var(--gw-border-3); }
 .gw .all-convos .fsec__t { margin: 0; padding: 6px 10px 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .all-convos .fopt {
@@ -105,7 +105,8 @@
 .gw .all-convos .fopt__t { flex: 1 1 0; min-width: 0; }
 .gw .all-convos .fopt__n { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .all-convos .fopt__face { display: inline-flex; flex: none; margin-inline: -2px; }
-.gw .all-convos .lpop__foot { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-block: 6px 2px; padding-inline: 10px 4px; border-top: 0.5px solid var(--gw-border-3); }
+/* A Company of forty Agents scrolls the choices; what they come to stays in sight under them. */
+.gw .all-convos .lpop__foot { position: sticky; z-index: 1; bottom: -4px; background: var(--gw-bg-pane); display: flex; align-items: center; gap: 8px; min-height: 40px; padding-block: 6px 2px; padding-inline: 10px 4px; border-top: 0.5px solid var(--gw-border-3); }
 .gw .all-convos .lpop__n { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); white-space: nowrap; }
 .gw .all-convos .lchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 880px; margin: 0 var(--s8) var(--s4); }
 .gw .all-convos .lchip {
