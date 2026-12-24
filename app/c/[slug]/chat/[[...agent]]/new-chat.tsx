@@ -12,10 +12,10 @@ import AgentChat from './agent-chat';
 export default function NewChat({owner,readAt,first,...chat}:Omit<ComponentProps<typeof AgentChat>,'noModel'|'providerLimit'>&{owner:boolean,readAt:number}) {
  const reads=chat.writer&&!!chat.agent;
  const limit=useSettingsPart<{state:string,limits?:ProviderLimits}>(reads?partUrl(chat.company,'providerLimits'):null,readAt,foundRead,undefined,false,true);
- const {noModel,reading}=useNoModel(reads?chat.company:null,readAt);
+ const {noModel,unknown}=useNoModel(reads?chat.company:null,readAt);
  // Each is said only from this page's own read, never from one kept before: a limit lifted or a model connected since is not
  // denied for as long as a slow or failing Engine takes to say so.
  const limits=limit.state==='read'?limit.data?.limits:undefined;
  // First run is not told that all is set before it is known whether there is a model (app/first-run-toast.tsx).
- return <AgentChat {...chat} first={reading?undefined:first} noModel={noModel?{owner}:null} providerLimit={limits?{limits,owner}:null}/>;
+ return <AgentChat {...chat} first={unknown?undefined:first} noModel={noModel?{owner}:null} providerLimit={limits?{limits,owner}:null}/>;
 }
