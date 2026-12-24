@@ -10,7 +10,6 @@
  "tests/conversation-private.spec.ts",
  "tests/conversation-references.spec.ts",
  "tests/conversation-turn-cards.spec.ts",
- "tests/conversation-wake-word.spec.ts",
  "tests/engine-dashboard-sockets.spec.ts",
  "tests/engine-unreachable.spec.ts",
  "tests/home-agents.spec.ts",

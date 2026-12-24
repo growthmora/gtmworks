@@ -801,7 +801,15 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The wake word pauses while the box dictates (#1506).
  const recording=!!voice&&dictation.recording;
  useEffect(()=>{ markDictating(recording); return ()=>markDictating(false); },[recording]);
- const live=useLiveVoice({target:voice,send:sendSpoken,starting:()=>{ if(dictation.recording) dictation.finish(false); setList(null); setPlusOpen(false); }});
+ const live=useLiveVoice({target:voice,send:sendSpoken,starting:()=>{ if(dictation.recording) dictation.finish(false); setList(null); setPlusOpen(false); },closed:!!editing,over:()=>{
+  // Words said and never sent come back as the voice conversation ends: into the box, as a refused message with its key
+  // where the box is empty, else after what it holds; or into the draft, where the Conversation was left.
+  const lost=liveRefused.current; liveRefused.current=null;
+  if(!lost) return;
+  if(!openBoxes.has(openKey)) { spokenAfterLeaving(lost.said); return; }
+  if(!text.trim()&&!files.length&&!links.length) refused.current={text:lost.said,files:[],links:[],chats:[],key:lost.key};
+  const next=text.trim()?`${text.trimEnd()}\n${lost.said}`:lost.said; put(next,next.length);
+ }});
  const pathname=usePathname()??''; const search=useSearchParams()?.toString()??'';
  // design-reference: the file input's change handler, with the check the route makes again: nothing is added that could
  // not be sent, and the line says why.
