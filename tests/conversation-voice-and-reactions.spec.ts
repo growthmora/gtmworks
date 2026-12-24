@@ -84,6 +84,10 @@ test('asked by voice in a private Conversation, in Arabic and in English, the Ag
  const arabic=await hears(page,'صباح الخير، تلات حاجات النهارده','rtl');
  await send(page,'And in English\nCALL tool_call {"name":"gtmworks_voice_note","arguments":{"text":"Good morning, three things today"}}\nREPLY Here it is.');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Here it is.',{timeout:20000});
+ // Its Step reads as what was done, never as the tool's name (#4665).
+ await page.locator('.msg[data-author=agent]').last().locator('.steps__toggle').click();
+ await expect(page.locator('.msg[data-author=agent]').last().locator('.step').first()).toContainText('Recording a voice note');
+ await expect(page.locator('.step').filter({hasText:'gtmworks_'})).toHaveCount(0);
  const english=await hears(page,'Good morning, three things today','ltr');
  expect(english).not.toBe(arabic);
  expect(await statusFor(page,english)).toBe(200);
@@ -115,6 +119,7 @@ test('the Agent\'s reaction is on the person\'s message while it still works, ch
  await send(page,'Thanks, that worked\nCALL tool_call {"name":"gtmworks_react","arguments":{"emoji":"❤️"}}\nHOLD\nREPLY Glad to hear it.');
  const first=page.locator('.msg[data-author=person]').first();
  await expect(first.getByRole('img',{name:'Lead reacted: Love it'})).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg .step').filter({hasText:'gtmworks_'})).toHaveCount(0); await expect(page.locator('main .activity')).not.toContainText('gtmworks_');
  // The Turn is still open: the reply is not in, and nothing says it was cut.
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Glad to hear it.'})).toHaveCount(0);
  await expect(page.locator('[data-outcome=unfinished],[data-outcome=cut]')).toHaveCount(0);

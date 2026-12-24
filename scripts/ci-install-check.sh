@@ -10,7 +10,8 @@
 # updates that fail, split from it by #1446), `staged-update` (the staged removal of Agent levels: its cutover, ADR 0023),
 # `staged-update-failed` (updates that fail after its first step, split from it by #1446), `sizes` (the measured
 # sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install), `company-agents` (each Company's Agents updated by themselves, #4492), `measure` (the
-# profile-size measurement, on a push to main and a manual run only, never on a pull request, #408) and `pair-handoff`
+# profile-size measurement, on a push to main and a manual run only, never on a pull request, #408), `pages-switch` (the pages
+# move to a new release while Agents work, by hand only, #4495) and `pair-handoff`
 # (the isolated pair handoff proof, by hand only, #3502). Every area makes
 # the install, its first run, the Companies, the archives, the local registry and the release files it needs itself
 # (#406–#409), so no area needs another to have run. The helpers the areas share are in scripts/ci-install-lib.sh,
@@ -4565,6 +4566,242 @@ again=$(beside .engines/first/ run 1 'work again') && [[ $(beside .engines/first
 probe 'after every Company updated by itself'
 }
 
+# pages-switch (#4495, spec #4489, ADR 0088): the pages, the worker and the Plan board switch to a new release while Agents
+# work, on a real install of this machine's registry, through its real address. Run by hand only (`./ci.sh install
+# pages-switch`), as pair-handoff is: it needs a second, real build of the app (scripts/pair-handoff-candidate.sh), so the
+# tabs from before ask for files and actions of a build of their own. scripts/check-install-pages-switch.mjs is the people at
+# work through the first switch and judges what they saw; what it cannot see from a browser is judged here. After it, a
+# version that fails its private check, one that dies once it serves, a run cut off at each step, and the wait for old tabs.
+pages_switch() {
+cd "$root"
+area_setup
+fail_prefix='pages switch check failed: '
+set -o pipefail
+workspace=$PWD
+dir="$workspace/company-agents-home/gtmworks"
+trap 'status=$?; : > "$RUNNER_TEMP/switch-over"; if [ "$status" -ne 0 ]; then docker logs switch-people 2>&1 | tail -n 60 || true; for kept in "$RUNNER_TEMP"/switch-log-*; do echo "--- $kept"; tail -n 40 "$kept"; done 2> /dev/null; cat "$dir"/.gtmworks-switch/state "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; docker rm -f switch-people switch-model > /dev/null 2>&1 || true; exit "$status"' EXIT
+# What is judged and found wrong, but leaves the rest worth judging: one run names every fault it met, and fails at its end.
+local missed=0
+miss() { echo "MISSED: $*"; missed=$((missed + 1)); }
+# What each app and Plan board of a switch said, kept after a version that was taken back is gone.
+( while [[ -d "$RUNNER_TEMP" && ! -f "$RUNNER_TEMP/switch-over" ]]; do
+    for kept in $(docker ps --format '{{.Names}}.{{.ID}}' 2> /dev/null | grep -E 'gtmworks-install-(web|plan-board|worker)-' || true); do [[ -f "$RUNNER_TEMP/switch-log-$kept" ]] || docker logs -f "${kept#*.}" > "$RUNNER_TEMP/switch-log-$kept" 2>&1 & done; sleep 1; done ) > /dev/null 2>&1 &
+local candidate=${PAIR_CANDIDATE_IMAGE:-gtmworks-pair-candidate:b}
+docker image inspect "$candidate" > /dev/null 2>&1 || fail "the second build of the app $candidate (scripts/pair-handoff-candidate.sh)"
+reset_install
+start_registry
+publish_releases
+releases="$workspace/test-releases"
+mkdir -p "$releases/v0.0.0"
+cp release-first/docker-compose.install.yml release-first/install.sh "$releases/v0.0.0/" || fail 'test release v0.0.0'
+echo '[{"tag_name":"v0.0.0"}]' > "$releases/releases.json"
+export GTMWORKS_RELEASES="file://$releases" GTMWORKS_GET="file://$workspace/scripts/get.sh"
+export HOME="$workspace/company-agents-home" CRONTAB_FILE="$workspace/company-agents-crontab"
+mkdir -p "$HOME" "$workspace/company-agents-bin"
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$workspace/company-agents-bin/systemctl"
+printf '%s\n' '#!/bin/sh' 'case "$1" in -l) cat "$CRONTAB_FILE" 2> /dev/null;; -) cat > "$CRONTAB_FILE";; *) exit 2;; esac' > "$workspace/company-agents-bin/crontab"
+chmod 755 "$workspace/company-agents-bin/systemctl" "$workspace/company-agents-bin/crontab"
+export PATH="$workspace/company-agents-bin:$HOME/.local/bin:$PATH"
+# Mail stays on this machine: each Plan board sends to a catcher on its own loopback address.
+export PLAN_BOARD_EMAIL_SMTP="smtp://switch:$(node -e "console.log(require('node:crypto').randomBytes(12).toString('hex'))")@127.0.0.1:2525" PLAN_BOARD_EMAIL_FROM=plan-board@switch.test
+{ curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tail -n 5
+cd "$dir"
+echo 99999999999 > .gtmworks-nightly-backup
+docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
+  -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required "$node_image" node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run'
+main_agent_plugin_settled || fail 'the plugin is loaded on the first Engine'
+plan_board_check request http://localhost:3000 || fail 'the Administrator asks for the Plan board Add-on'
+gtmworks updater || { cat .gtmworks-addon.log; fail 'the updater installs the Plan board'; }
+echo main > .gtmworks-version
+
+# <version> <Dockerfile lines> [Plan board image]: a release with the lines on top of the one named in $from, whose build has
+# a name of its own.
+local from=$candidate
+switch_release() {
+  { echo "FROM $from"; [[ $from == "$candidate" ]] || echo 'RUN old=$(node /app/scripts/pages-switch.mjs build) && new=g$(node -p "crypto.randomBytes(12).toString(\"hex\")") && grep -rlF "$old" /app/.next | xargs sed -i "s/$old/$new/g" && find /app/.next -name "*.br" -delete'
+    printf '%s\n' "$2"; } | docker build -q -t "localhost:5000/gtmworks:$1-ci" - > /dev/null || fail "build the release $1"
+  image=$(publish "$1-ci") || fail "push the release $1"
+  (cd "$workspace" && node scripts/release-assets.mjs "$image" "$releases/v$1" "$sandbox" "${3:-$plan_board}") || fail "the files of the release $1"
+}
+build_of() { docker exec "$1" node /app/scripts/pages-switch.mjs build; }
+serving() { docker ps --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$1" --format '{{.Names}}' | sort; }
+# A new visit's build, as the gateway answers it.
+visited() { docker run --rm --network host "$curl_image" -sS http://127.0.0.1:3000/sign-in | grep -o 'data-dpl-id="[^"]*"' | head -n 1 | cut -d'"' -f2; }
+people() { docker run --rm --network host "$curl_image" -sS --fail-with-body --max-time "${2:-600}" "http://127.0.0.1:4495/$1"; }
+# An update as the updater runs one that may switch: what decides it is proved in tests/get-pages-switch.test.mjs.
+switch_to() {
+  # The main channel is what this install follows; its test releases have files under a version's name.
+  echo main > .gtmworks-version
+  GTMWORKS_AUTOMATIC_UPDATE=$(date +%s) GTMWORKS_PAGES_ALONE=yes GTMWORKS_PAGES_SWITCH=yes GTMWORKS_SWITCH_SEEN=$(date +%s) \
+    GTMWORKS_SWITCH_WATCH="${watch_for:-6}" GTMWORKS_SWITCH_PROBE_TRIES="${probe_tries:-20}" gtmworks update --version "$1"
+}
+state_of() { sed -n "s/^$1=//p" .gtmworks-switch/state 2> /dev/null | tail -n 1 || true; }
+catcher() {
+  docker run -d --name "$1" --network "container:$2" -v "$workspace/tests/smtp-catcher.mjs:/sink/smtp-catcher.mjs:ro" "$node_image" node --input-type=module -e "
+import { createServer } from 'node:http'; import { smtpCatcher } from '/sink/smtp-catcher.mjs';
+const sink=await smtpCatcher({host:'127.0.0.1',port:2525});
+createServer((_request,response)=>response.end(JSON.stringify(sink.mails))).listen(2526,'127.0.0.1');" > /dev/null
+}
+caught() { docker exec "$1" node -e "fetch('http://127.0.0.1:2526/').then(r=>r.json()).then(mails=>{for(const one of mails) console.log(Buffer.from((one.message.match(/\r\n\r\n([A-Za-z0-9+\/=\r\n]+)\r\n--/)||[])[1]||'','base64').toString().replace(/\n/g,' '))})"; }
+
+echo '== two releases: the pages, the worker, the Plan board and one staged migration change'
+docker build -q -t localhost:5000/gtmworks-plan-board:switch-1 - > /dev/null <<DOCKERFILE || fail 'build the changed Plan board'
+FROM $plan_board
+ENV PLAN_BOARD_BUILD="main a1b2c3d"
+RUN printf '%s\n' '-- staged' 'create table plan_board.switch_probe(id integer);' "comment on table plan_board.switch_probe is 'a probe';" > /addon/migrations/9999_switch_probe.sql && echo '/* switch */' >> /addon/public/app.css 2> /dev/null || true
+DOCKERFILE
+docker push -q localhost:5000/gtmworks-plan-board:switch-1 > /dev/null || fail 'push the changed Plan board'
+board_1=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' localhost:5000/gtmworks-plan-board:switch-1 | sed -n 's#^localhost:5000/gtmworks-plan-board@#localhost:5000/gtmworks-plan-board:switch-1@#p' | head -n 1)
+switch_release 0.0.1 "RUN echo 'create table gtmworks_install.switch_probe(id integer);' > /app/install/supabase/migrations/99999999999990_switch_probe.sql && echo \"console.log('the worker of 0.0.1');\" >> /app/worker/index.mjs" "$board_1"
+from=localhost:5000/gtmworks:0.0.1-ci
+
+echo '== the people and their Agents are at work'
+docker run -d --name switch-model --network gtmworks-engine-first --network-alias fake-model -p 127.0.0.1:4496:8080 \
+  -v "$workspace/scripts/check-install-pages-switch.mjs:/check.mjs:ro" "$node_image" node /check.mjs model > /dev/null || fail 'start the model'
+docker run --rm -i --network gtmworks-engine-first -e ENGINE=gtmworks-engine-first -e ENGINE_KEY="$(first_engine_key)" "$node_image" node --input-type=module - point < "$workspace/scripts/check-install-company-agents.mjs" || fail 'the Engine asks the model'
+profile=$(db -c "select profile from public.hermes_agents where is_default limit 1")
+docker run --rm --network gtmworks-engine-first -e ENGINE_KEY="$(first_engine_key)" "$node_image" node -e "
+fetch('http://gtmworks-engine-first:9119/api/config?profile='+process.argv[1],{method:'PUT',headers:{Authorization:'Bearer '+process.env.ENGINE_KEY,'Content-Type':'application/json'},
+ body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://fake-model:8080/v1',api_key:'fake-model-key',context_length:128000}}})}).then(answer=>process.exit(answer.ok?0:1))" "$profile" || fail "the main Agent's profile asks the model"
+old_web=$(serving web) old_board=$(serving plan-board) old_worker=$(docker inspect -f '{{.Id}}' "$(serving worker)")
+old_build=$(build_of "$old_web") new_build=$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)
+catcher switch-mail-old "$old_board" || fail 'the mail catcher'
+docker run -d --name switch-people --network host --ipc=host -v "$workspace:$workspace" -w "$workspace" \
+  --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e APP_ORIGIN=http://localhost:3000 \
+  -e SWITCH_STATE="$dir/.gtmworks-switch/state" -e SWITCH_MODEL=http://127.0.0.1:4496 \
+  mcr.microsoft.com/playwright:v1.64.1-noble node scripts/check-install-pages-switch.mjs people > /dev/null || fail 'the people'
+for attempt in $(seq 1 240); do
+  docker logs switch-people 2>&1 | grep -qx 'the people are at work' && break
+  [[ $(docker inspect -f '{{.State.Running}}' switch-people) == true ]] || fail 'the people are at work'
+  [[ $attempt == 240 ]] && fail 'the people are at work within 8 minutes'; sleep 2
+done
+docker logs switch-people
+agents_containers > "$RUNNER_TEMP/switch-agents-before" || fail 'read the Agents'
+# Beside the switch: every start and end of a worker, as Docker tells them, and a catcher in the new Plan board as soon as
+# there is one. Nothing is asked of Docker over and over: what a person waits for is measured on this same machine.
+docker events --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=worker \
+  --filter event=start --filter event=die --format '{{.Action}}' > "$RUNNER_TEMP/switch-workers" 2> /dev/null &
+telling=$!
+( until [[ -f "$RUNNER_TEMP/switch-watched" ]]; do
+    board=$(state_of new_board)
+    if [[ -n $board && $(docker inspect -f '{{.State.Running}}' "$board" 2> /dev/null) == true ]] && catcher switch-mail-new "$board" 2> /dev/null; then break; fi
+    sleep 0.3; done ) &
+watching=$!
+
+echo '== the switch'
+{ switch_to v0.0.1 || fail 'the switch to v0.0.1'; } 2>&1 | tee "$RUNNER_TEMP/switch-1.log"
+: > "$RUNNER_TEMP/switch-watched"; wait "$watching" || true; sleep 1; kill "$telling" 2> /dev/null || true
+new_web=$(state_of new_web) new_board=$(state_of new_board)
+grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' "$RUNNER_TEMP/switch-1.log" || miss 'the switch says the Agents were left running'
+agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || miss 'every Engine, work sandbox and helper is the same container'
+[[ $(state_of phase) == kept && $(serving web) == "$old_web"$'\n'"$new_web" && $(serving plan-board) == "$old_board"$'\n'"$new_board" ]] || fail 'the version before is kept beside the new one'
+# One ran before it: an end brings it to none, and the start after that to one again.
+echo "workers: $(paste -sd ' ' "$RUNNER_TEMP/switch-workers")"
+[[ $(paste -sd ' ' "$RUNNER_TEMP/switch-workers") == 'die start' && $(docker inspect -f '{{.Id}}' "$(serving worker)") != "$old_worker" ]] || miss 'there was never more than one worker, and it is the new one'
+[[ $(docker exec "$old_board" cat /place/plan-board.now) == standby && $(docker exec "$new_board" cat /place/plan-board.now) == held ]] || miss 'the new Plan board alone owns the timers'
+[[ $(admin_db -c "select count(*) from pg_locks l join pg_stat_activity a using(pid) where l.locktype='advisory' and l.granted and a.application_name='plan-board timers'") == 1 ]] || miss 'the database gave the timers to one'
+[[ $(db -c "select to_regclass('gtmworks_install.switch_probe') is not null") == t && $(cat .install-release) == "$image" ]] || fail 'the staged migration is applied and the release recorded'
+[[ $(visited) == "$new_build" ]] || miss 'a new visit gets the new build'
+echo 'what each container holds in memory while two versions run:'
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(serving web) $(serving plan-board) $(serving worker) || true
+people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || miss 'what the people saw'
+ids=$(people state 60)
+field() { node -e "const s=JSON.parse(require('node:fs').readFileSync(0,'utf8')); console.log([].concat(eval('s.'+process.argv[1])).join('\n'))" "$1" <<< "$ids"; }
+card=$(field ids.card) member=$(field ids.member) tag=$(field ids.tag)
+# Each reminder was recorded, told and mailed once, whichever version was at it.
+sleep 45
+told=$(admin_db -c "select count(*) from plan_board.notifications where kind='dueSoon' and person_id='$member' and card_id in ($(field ids.reminders | sed "s/.*/'&'/" | paste -sd, -))")
+[[ $told == $(field ids.reminders | wc -l) ]] || miss "each reminder is told once: $told of $(field ids.reminders | wc -l)"
+{ caught switch-mail-old; caught switch-mail-new; } > "$RUNNER_TEMP/switch-mails" || miss 'read the mails'
+for number in $(seq 0 $(( $(field ids.reminders | wc -l) - 1 ))); do
+  [[ $(grep -o "Due $number $tag is due soon" "$RUNNER_TEMP/switch-mails" | wc -l) == 1 ]] || { grep -o "Due [0-9]* $tag is due soon" "$RUNNER_TEMP/switch-mails" | sort | uniq -c; miss "the reminder $number is mailed once"; }
+done
+echo "reminders: $told told and mailed once, $(caught switch-mail-old | grep -c "$tag" || true) by the version before and $(caught switch-mail-new | grep -c "$tag" || true) by the new one"
+[[ $(admin_db -c "select count(*) from plan_board.activity where kind='card.moved' and card_id='$card'") == $(node -p "JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-people.json','utf8')).moves") ]] || miss 'each move of the card is in its history once'
+[[ $(admin_db -c "select count(*) from public.plan_board_mentions m join plan_board.comments c on c.id=m.comment_id where c.body like 'mention-$tag-%' and m.run is not null") == 1 ]] || miss 'the job that came due while no worker ran was done once'
+
+echo '== a person taken off the board and the Company gains nothing with the tab they had'
+people remove 120 | tee "$RUNNER_TEMP/switch-removed.json"
+node -e "const {before,after,write}=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(!before.every(one=>one==='200 true')||after.some(one=>one.endsWith(' true'))||write<400) process.exit(1)" "$RUNNER_TEMP/switch-removed.json" || miss 'the old tab of a person who was taken off reads and writes nothing'
+
+echo '== the version before goes only once nobody is connected to it'
+GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the old tabs open'
+[[ $(state_of phase) == kept && $(serving web) == "$old_web"$'\n'"$new_web" && $(state_of open) -gt 0 ]] || fail 'the version before stays while its tabs are open'
+people close 60 > "$RUNNER_TEMP/switch-comments.json" || fail 'close the tabs'
+[[ $(admin_db -c "select count(*)||' '||count(distinct body) from plan_board.comments where body like 'comment-$tag-%'") == $(node -p "const w=JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-comments.json','utf8')).written.filter(one=>one.status===201).length; w+' '+w") ]] || miss 'every comment written through it all is there once'
+sleep 3
+GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the tabs closed'
+[[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving plan-board) == "$new_board" ]] || fail 'the version before is gone'
+cmp scripts/install-nginx.conf "$workspace/scripts/install-nginx.conf" || fail 'the gateway serves by its own file again'
+probe 'after the version before went'
+gtmworks status || fail 'gtmworks status finds the install whole'
+
+echo '== a version that fails its private check never receives a visitor'
+switch_release 0.0.2 "RUN sed -i 's#^ const raw=request.url#if((request.url??\"\").includes(\"/home\")) { response.writeHead(500); response.end(); return undefined; }\\n&#' /app/scripts/web-requests.mjs && grep -q writeHead\(500\) /app/scripts/web-requests.mjs" "$board_1"
+bad_build=$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)
+before=$(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort)
+( while [[ ! -f "$RUNNER_TEMP/switch-visits-done" ]]; do visited || echo unanswered; done > "$RUNNER_TEMP/switch-visits" ) & visiting=$!
+if probe_tries=3 switch_to v0.0.2 > "$RUNNER_TEMP/switch-2.log" 2>&1; then fail 'a version that fails its check must not go in'; fi
+: > "$RUNNER_TEMP/switch-visits-done"; wait "$visiting" || true
+cat "$RUNNER_TEMP/switch-2.log"
+grep -F 'The new version did not pass its check: company-page answered 500.' "$RUNNER_TEMP/switch-2.log" || miss 'it says which check failed'
+[[ $(sort -u "$RUNNER_TEMP/switch-visits") == "$new_build" ]] || { sort "$RUNNER_TEMP/switch-visits" | uniq -c; miss "every visit got the build that serves, never $bad_build"; }
+[[ $(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort) == "$before" && -z $(state_of phase) ]] || fail 'the same containers run as before'
+[[ $(sed -n 's/^release_image=//p' install.sh) == "$(cat .install-release)" ]] || fail "the files are the running release's again"
+probe 'after a version that failed its check'
+
+echo '== a version that stops answering once it serves gives its place back, with what was written since'
+switch_release 0.0.3 "RUN printf '%s\n' \"const { phase: heldNow } = await import('../lib/holding.mjs'); setInterval(() => { if (heldNow() === 'holder') setTimeout(() => process.exit(1), 25000); }, 500).unref();\" >> /app/scripts/web-server.mjs" "$board_1"
+written() { docker run --rm --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY)=' .env.install) "$node_image" node --input-type=module -e "
+const origin='http://localhost:3000', as={origin,'content-type':'application/json'};
+const session=await (await fetch(origin+'/auth/v1/token?grant_type=password',{method:'POST',headers:{...as,apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY},body:JSON.stringify({email:'proxy-owner@example.com',password:'proxy-owner-password'})})).json();
+const cookie='sb-gtmworks-auth-token=base64-'+Buffer.from(JSON.stringify(session)).toString('base64url');
+const answer=await fetch(origin+'/c/$1/plan/addon/api/cards/$card/comments',{method:'POST',headers:{...as,cookie},body:JSON.stringify({body:'$2'})});
+if(answer.status!==201) { console.error(answer.status,await answer.text()); process.exit(1); }"; }
+slug=$(db -c "select slug from public.companies where name='Proxy Company'")
+( for attempt in $(seq 1 600); do [[ $(state_of phase) == switched || $(state_of phase) == kept ]] && break; sleep 0.2; done; written "$slug" "since-$tag" ) & writing=$!
+if watch_for=60 switch_to v0.0.3 > "$RUNNER_TEMP/switch-3.log" 2>&1; then cat "$RUNNER_TEMP/switch-3.log"; fail 'a version that stops answering must not stay'; fi
+cat "$RUNNER_TEMP/switch-3.log"
+wait "$writing" || fail 'a comment written on the new version'
+grep -F 'The new version stopped answering: the visitors go back to the version before.' "$RUNNER_TEMP/switch-3.log" || miss 'it says why it went back'
+[[ $(visited) == "$new_build" && $(serving web | head -n 1) == "$new_web" ]] || fail 'the version before serves again'
+[[ $(admin_db -c "select count(*) from plan_board.comments where body='since-$tag'") == 1 ]] || miss 'what was written on the new version is still there'
+for attempt in $(seq 1 30); do [[ -n $(state_of phase) ]] || break; sleep 2; GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || true; done
+[[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving worker | wc -l) == 1 ]] || fail 'nothing of the version that gave its place back is left'
+probe 'after a version that stopped answering'
+
+echo '== a run cut off at any step is undone by the next run of the updater'
+# Its Plan board is another build too, so the timers move in each of these switches.
+printf '%s\n' 'FROM localhost:5000/gtmworks-plan-board:switch-1' 'ENV PLAN_BOARD_BUILD="main b2c3d4e"' | docker build -q -t localhost:5000/gtmworks-plan-board:switch-2 - > /dev/null \
+  && docker push -q localhost:5000/gtmworks-plan-board:switch-2 > /dev/null || fail 'the second changed Plan board'
+board_2=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' localhost:5000/gtmworks-plan-board:switch-2 | sed -n 's#^localhost:5000/gtmworks-plan-board@#localhost:5000/gtmworks-plan-board:switch-2@#p' | head -n 1)
+switch_release 0.0.4 'RUN true' "$board_2"
+for phase in preparing taking routing worker timers switched; do
+  echo main > .gtmworks-version
+  setsid env GTMWORKS_AUTOMATIC_UPDATE="$(date +%s)" GTMWORKS_PAGES_ALONE=yes GTMWORKS_PAGES_SWITCH=yes gtmworks update --version v0.0.4 > "$RUNNER_TEMP/switch-cut-$phase.log" 2>&1 &
+  cut=$!
+  for attempt in $(seq 1 2400); do [[ $(state_of phase) == "$phase" ]] && break; [[ $attempt == 2400 ]] && { cat "$RUNNER_TEMP/switch-cut-$phase.log"; fail "the switch reaches $phase"; }; sleep 0.05; done
+  kill -9 -- "-$cut" || fail "cut the switch off at $phase"
+  wait "$cut" 2> /dev/null || true
+  gtmworks updater > "$RUNNER_TEMP/switch-undo-$phase.log" 2>&1 || true
+  cat "$RUNNER_TEMP/switch-undo-$phase.log"
+  grep -F 'A switch of the pages was cut off: it is undone.' "$RUNNER_TEMP/switch-undo-$phase.log" || fail "the next run undoes the switch cut off at $phase"
+  # A connection the version taken back still held closes by itself: a later look finds nobody on it.
+  for attempt in $(seq 1 30); do [[ -n $(state_of phase) ]] || break; sleep 2; GTMWORKS_SWITCH_EMPTY=0 gtmworks updater > /dev/null 2>&1 || true; done
+  [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving plan-board) == "$new_board" && $(serving worker | wc -l) == 1 && $(visited) == "$new_build" ]] || { docker ps; cat .gtmworks-switch/state; fail "the version before serves alone after a cut at $phase"; }
+  [[ $(docker exec "$new_board" cat /place/plan-board.now) == held && $(sed -n 's/^release_image=//p' install.sh) == "$(cat .install-release)" ]] || fail "its timers and its files are back after a cut at $phase"
+  probe "after a cut at $phase"
+done
+{ switch_to v0.0.4 || fail 'the switch after the ones cut off'; } 2>&1 | tail -n 5
+[[ $(visited) == "$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)" ]] || fail 'the newest version serves'
+gtmworks pages-switch back || fail 'gtmworks pages-switch back'
+[[ $(visited) == "$new_build" ]] || fail 'the version before serves again by one command'
+agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || fail 'every Engine is the same container through it all'
+cat .gtmworks-switches
+: > "$RUNNER_TEMP/switch-over"
+[[ $missed == 0 ]] || fail "$missed judged and found wrong, each named above as MISSED"
+}
+
 # pair-handoff (#3502, spec #3498): the isolated pair handoff proof, a feasibility proof that enables no updater path. It
 # is run by hand only (`./ci.sh install pair-handoff`), in neither `all` nor CI's matrix, since it judges whether a
 # path may be built at all. First setup, once: the source install (generation A), its first run, the Plan board Add-on
@@ -4649,5 +4886,6 @@ case "${1:-all}" in
  company-agents) company_agents;;
  measure) measure;;
  pair-handoff) pair_handoff;;
- *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pair-handoff]' >&2; exit 2;;
+ pages-switch) pages_switch;;
+ *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pages-switch | pair-handoff]' >&2; exit 2;;
 esac

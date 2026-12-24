@@ -61,7 +61,7 @@ const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(m
 // `question`: the Run whose open question waits on the person.
 // `steers` (#1499): those sent into the open Turn, landed or waiting for its current Step.
 // `noConnection` (#1588): the page cannot reach gtmworks's server, so the working line says so in place of its step.
-export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,wait?:string,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,wait?:string,asks?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
  retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string,arm?:()=>void},
  // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again.
  sendAgain?:{of:(id:number)=>(()=>void)|undefined,busy:boolean}};
@@ -256,7 +256,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
    return <Turn key={keyOf(message,index)} {...props}/>;
   })))}</ol>
   <p className="sr-only" aria-live="polite">{said}</p>
-  {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} senderAbove thinking={engineLive?.thinking} wait={engineLive?.wait} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
+  {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} senderAbove thinking={engineLive?.thinking} wait={engineLive?.wait} asks={engineLive?.asks} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so

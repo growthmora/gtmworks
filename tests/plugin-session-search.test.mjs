@@ -47,3 +47,42 @@ test('a session\'s hits are found however many of other sessions rank before the
  // A few hits of one session, as the caller may leave the first out.
  assert.equal(out.one, 3);
 });
+
+// The Engine's index (hermes_state_common.py messages_fts: FTS5 with its own tokenizer) keeps an Arabic word as it was written,
+// so a search typed another way found nothing. Asked here of a real FTS5 table, each page in the order it was written; the
+// same words were asked of the pinned Engine's own store (nousresearch/hermes-agent v0.23.0, SessionDB.search_messages).
+const arabic = String.raw`
+import importlib.util, json, sqlite3, sys
+spec = importlib.util.spec_from_file_location('session_search', sys.argv[1])
+search = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(search)
+said = json.loads(sys.argv[2])
+db = sqlite3.connect(':memory:')
+db.execute('create virtual table messages using fts5(content)')
+for words in said: db.execute('insert into messages(content) values (?)', (words,))
+class Store:
+    def __init__(self): self.asked = []
+    def search_messages(self, *, query, role_filter, limit, offset, fields):
+        self.asked.append(query)
+        rows = db.execute('select rowid from messages where messages match ? order by rowid limit ? offset ?', (query, limit, offset))
+        return [{'session_id': str(row[0] - 1), 'role': 'user', 'snippet': ''} for row in rows]
+    def get_compression_tip(self, session_id): return session_id
+out = {}
+for text in json.loads(sys.argv[3]):
+    store = Store()
+    out[text] = [[int(hit['session']) for hit in search.find(store, text, [str(n) for n in range(len(said))], limit=20)], store.asked]
+print(json.dumps(out))
+`;
+test('an Arabic word is found however it was written, and a search in Latin letters is asked as before', () => {
+ const said = ['جاهزة أصور القهوة الجديدة بكرة', 'ميزانية الإعلانات في ٢٠٢٦ زادت', 'تقرير حملة رمضان مع أحمد', 'العرض للحملة الجديدة على Meta Ads', 'راجع مستوى الأداء', 'Launch week plan for 2026'];
+ const found = { 'القهوه': [0], 'قهوة': [0], 'اعلانات': [1], 'الاعلانات': [1], '٢٠٢٦': [1, 5], 2026: [1, 5], 'حمله': [2, 3], 'رمضان حمله': [2], 'مستوي': [4], 'meta حملة': [3], 'launch week': [5], 'جبنة': [],
+  // Nothing holds both, so either is found, as the Engine itself does.
+  'رمضان جبنة': [2] };
+ const run = spawnSync('python3', ['-', plugin, JSON.stringify(said), JSON.stringify(Object.keys(found))], { input: arabic, encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+ assert.equal(run.status, 0, run.stderr);
+ const out = JSON.parse(run.stdout);
+ for (const [typed, places] of Object.entries(found)) assert.deepEqual(out[typed][0], places, typed);
+ assert.deepEqual(out['launch week'][1], ['launch* week*']);
+ // The Engine reads a query's first 2,048 characters.
+ for (const [, asked] of Object.values(out)) for (const query of asked) assert.ok(query.length <= 2048);
+});

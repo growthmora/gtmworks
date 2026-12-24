@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import type { CompanyCard } from '@/lib/company-card.mjs';
@@ -64,15 +65,13 @@ function Warning({company,board=boardChoice(company),card,diagnostic,agents,c,on
 
 // The Task's warning flags, shown only when the Engine names some. Open by default, as Hermes opens it, with Hide and Show.
 export function TaskWarnings({company,board=boardChoice(company),card,c,onDone}:{company:string;board?:string;card:CompanyCard;c:Say;onDone:Done}) {
- const [open,setOpen]=useState(true); const [agents,setAgents]=useState<Agents['agents']|null>(null);
+ const [open,setOpen]=useState(true); const [agents,setAgents]=useState<Agents['agents']|null>(null); const [reads]=useState(readOrder);
  const offersReassign=card.diagnostics.some(one=>one.reassign);
  useEffect(()=>{
   if(!offersReassign||agents) return;
-  let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company,board)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as Agents:null,()=>null).then(found=>{ if(live&&found) setAgents(found.agents); });
-  return ()=>{ live=false; };
- },[offersReassign,agents,company,board]);
+  return reads.ask(signal=>fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as Agents:null),found=>setAgents(found.agents));
+ },[offersReassign,agents,company,board,reads]);
  if(!card.diagnostics.length) return null;
  return <section className="cw-sec cw-diags" aria-label={c('cwDiagnostics')}>
   <div className="cw-diags__head"><h3 className="cw-h">{c('cwDiagnosticsN',card.diagnostics.length)}</h3>
@@ -112,13 +111,9 @@ type Channel={platform:string,name:string,subscribed:boolean};
 // paired with the Engine) or taking it off; the heading says when it is told. Nothing is drawn while the Engine names
 // none, or does not answer.
 export function TaskNotifications({company,board=boardChoice(company),card,c}:{company:string;board?:string;card:string;c:Say}) {
- const [channels,setChannels]=useState<Channel[]>([]); const [busy,setBusy]=useState<Record<string,boolean>>({}); const [said,setSaid]=useState('');
- useEffect(()=>{
-  let live=true;
-  void fetch(`/api/board/card/notify?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as {channels:Channel[]}:null,()=>null).then(found=>{ if(live&&Array.isArray(found?.channels)) setChannels(found.channels); });
-  return ()=>{ live=false; };
- },[company,board,card]);
+ const [channels,setChannels]=useState<Channel[]>([]); const [busy,setBusy]=useState<Record<string,boolean>>({}); const [said,setSaid]=useState(''); const [reads]=useState(readOrder);
+ useEffect(()=>reads.ask(signal=>fetch(`/api/board/card/notify?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+  .then(async response=>response.ok?await response.json() as {channels:Channel[]}:null),found=>{ if(Array.isArray(found.channels)) setChannels(found.channels); }),[company,board,card,reads]);
  const flip=(platform:string,subscribed:boolean)=>setChannels(list=>list.map(one=>one.platform===platform?{...one,subscribed}:one));
  const toggle=async(channel:Channel)=>{
   if(busy[channel.platform]) return;

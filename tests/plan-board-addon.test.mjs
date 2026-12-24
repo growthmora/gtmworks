@@ -989,6 +989,8 @@ test('who may comment and who may add members follow the board\'s settings, for 
  assert.deepEqual(comments('public'),[true,true,true,true]);
  // A visitor has no person; nobody comments on a closed board or one they do not read.
  assert.equal(mayComment(board(null,{visibility:'public',settings:settings({commenting:'public'})}),visitor),false);
+ // A Company Viewer writes nothing (GLOSSARY "Viewer"), whatever the setting and their role there, by the page or by email.
+ for(const commenting of ['nobody','members','observers','company','public']) assert.deepEqual(comments(commenting,{...by,role:'viewer'}),roles.map(()=>false),commenting);
  assert.deepEqual(comments('company',by,{closed:true}),[false,false,false,false]);
  assert.deepEqual(comments('company',by,{reads:false}),[false,false,false,false]);
  // Adding members: Admins always; Members when the board says so, and only those on it; never on a closed board.

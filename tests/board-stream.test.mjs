@@ -15,21 +15,21 @@ const until=async(what,ready,ms=5000)=>{
 };
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-async function relay({fresh=0,recheck=60000,again=[100],linger=100}={}) {
+async function relay({fresh=0,recheck=60000,again=[100],linger=100,most=16}={}) {
  const engines={[rs]:await engineServing(rs),[aleem]:await engineServing(aleem)};
  // Each person's standing: a Member until a test says otherwise.
  const standing=new Map();
  const people={
-  admit:async(_request,query)=>({company:query.get('company'),person:query.get('as')??'mona'}),
+  admit:async(_request,query)=>({company:query.get('company'),board:query.get('board')??'default',person:query.get('as')??'mona'}),
   access:async at=>standing.get(at.person)??'member',
  };
- const handle=boardStreams({people,fresh,recheck,again,linger});
+ const handle=boardStreams({people,fresh,recheck,again,linger,most});
  const server=createServer();
  server.on('upgrade',(request,socket,head)=>{ void handle(request,socket,head,new URL(request.url??'/','http://gtmworks').searchParams); });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(undefined)));
  const sockets=[];
- const open=(company=rs,as='mona')=>{
-  const ws=new WebSocket(`ws://127.0.0.1:${/** @type {any} */(server.address()).port}${boardStreamPath}?company=${company}&as=${as}`);
+ const open=(company=rs,as='mona',board='default')=>{
+  const ws=new WebSocket(`ws://127.0.0.1:${/** @type {any} */(server.address()).port}${boardStreamPath}?company=${company}&as=${as}&board=${board}`);
   sockets.push(ws);
   const said=[], raw=[]; let code=null;
   ws.on('message',data=>{ raw.push(String(data)); said.push(JSON.parse(String(data))); });
@@ -87,6 +87,22 @@ test('a board joined while the Engine\'s stream is open is told from when a read
   assert.equal(settings.kanbanSockets.length,1,'the Engine\'s stream was opened once');
   omar.ws.close(); await omar.closed();
   await until('the Engine\'s stream ended',()=>settings.kanbanStreams===0);
+ } finally { await at.close(); }
+});
+
+test('every board a Company has is live, however many it has, and a made-up one past the few followed unasked is not followed',async()=>{
+ const at=await relay({most:2});
+ try {
+  const {kanban}=at.engines[rs].settings;
+  for(const slug of ['launch','nile','spring']) kanban.makeBoard({slug});
+  // As one page follows them all (app/board-read.ts), one after another.
+  const boards=[]; for(const slug of ['default','launch','nile','spring']) { const board=at.open(rs,'mona',slug); boards.push(board); await board.heard(`${slug} answered`,message=>message.stream); }
+  assert.deepEqual(boards.map(board=>board.said[0].stream),['open','open','open','open']);
+  const late=kanban.on('spring').task({title:'Spring plan',status:'ready'});
+  await boards[3].heard('the last board\'s Card',at.changed(late.id));
+  const made=at.open(rs,'mona','no-such-board');
+  await made.heard('the made-up board refused',message=>message.stream==='down');
+  assert.equal(at.engines[rs].settings.kanbanStreams,4,'no stream of the Engine\'s is held for it');
  } finally { await at.close(); }
 });
 

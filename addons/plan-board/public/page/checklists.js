@@ -8,6 +8,7 @@ import { held } from './state.js';
 import { fingerDrag } from './touch-drag.js';
 import { icon } from '../card-icons.js';
 import { writeTimer } from './timings.js';
+import { calledApart } from './faces.js';
 
 // The open card's checklists and their items (#1374, #1701).
 // Its checklists (#1374): the item composer open (its checklist and what is typed), the item and the checklist title
@@ -369,7 +370,7 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
   if (!found) return null;
   const { item } = found;
   if (held.popover === 'item-member') {
-    const people = held.board.people.filter(person => matches(person.name));
+    const people = held.board.people.filter(person => matches(calledApart(person)));
     const pick = person => {
       const card = cardNow(), item = itemNow(found.item.id);
       if (!item) return close();
@@ -380,7 +381,7 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
     };
     return shell(t('assignItem'), searchBox(t('searchMembers')),
       people.length ? el('ul', { class: 'picks' }, people.map(person => el('li', {}, el('button', { type: 'button', 'data-focus': `person-${person.id}`, 'aria-pressed': String(item.member === person.id),
-        onclick: () => pick(person.id) }, el('span', { class: 'face', 'aria-hidden': 'true' }, initials(person.name)), el('bdi', { text: person.name }),
+        onclick: () => pick(person.id) }, el('span', { class: 'face', 'aria-hidden': 'true' }, initials(person.name)), el('bdi', { text: calledApart(person) }),
         item.member === person.id ? el('span', { class: 'tick', 'aria-hidden': 'true', text: '✓' }) : null)))) : el('p', { class: 'empty', text: t('noMatches') }),
       item.member ? el('button', { type: 'button', class: 'wide', text: t('removeItemMember'), onclick: () => pick(item.member) }) : null);
   }

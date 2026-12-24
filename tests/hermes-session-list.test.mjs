@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { markSession, readNamedSessions, readNewestSessions, readSessionList, storeSince, titleSession } from '../lib/engine/sessions.mjs';
+import { withoutPreviewedCopies, withWorkCopies } from '../lib/team-chat-words.mjs';
 
 // #881 on the fake Engine server, which serves a profile's sessions as the pinned release lists them
 // (hermes_cli/web_routers/sessions.py get_sessions) and takes a session's title and archived mark on the API listener
@@ -51,6 +52,15 @@ test('a session\'s preview leaves out the attachment lines its first message ope
   const read=await readSessionList(connection(fake));
   assert.deepEqual(read.state==='found'&&read.sessions.map(session=>session.preview),['Top shop?','Which s...','tidewater.example/launch','brief.pdf','Email @file:attachments/a.txt to Omar','','a.example/x']);
  } finally { await fake.close(); }
+});
+
+// gtmworks tells the Agent where its copies of a message's files are, in a block after the words (#3255). A chat that began
+// with a photo carried it in its name: "شوف الصورة --- Your copies of ...".
+test('a session\'s preview leaves out gtmworks\'s own block of copies, whole or cut short, and keeps a person\'s own rule',()=>{
+ const opening=words=>{ const line=withWorkCopies(words,['/work/ag-1/attachments/صورة.jpg']).replace(/\s+/g,' ').trim(); return line.length>60?`${line.slice(0,60)}...`:line; };
+ for(const words of ['شوف الصورة','شوف التقرير ده يا Lead وقولي رأيك','A question that leaves room for the heading start x']) assert.equal(withoutPreviewedCopies(opening(words)),words);
+ assert.equal(withoutPreviewedCopies(opening('')),'');
+ for(const own of ['Two parts --- first the plan','Rules --- ...','Your copies of the attached files','A long one that the Engine cut in the middle of its own wor...']) assert.equal(withoutPreviewedCopies(own),own);
 });
 
 // #4477: a model switched before anyone wrote leaves the Engine's own note as the session's first `user` row, which the Engine

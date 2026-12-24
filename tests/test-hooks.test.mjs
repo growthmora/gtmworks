@@ -95,7 +95,8 @@ test('the worker says a pass ended only when GTMWORKS_WORKER_PASSES is true', ()
   // The Plan board Add-on, an image of its own without lib/, says its report loop's passes the same way (#3845).
   const addon = readFileSync('addons/plan-board/server.mjs', 'utf8');
   assert.match(addon, /process\.env\.GTMWORKS_WORKER_PASSES==='true'\?\(\)=>console\.log\('worker pass: Plan board reports'\):\(\)=>\{\}/);
-  assert.match(addon, /\.finally\(\(\)=>\{ reportingNow=false; reportPassed\(\); \}\)/, 'after every pass, failed or not');
+  assert.match(addon, /reportMailOut\([^\n]*passed:reportPassed\}/);
+  assert.match(readFileSync('addons/plan-board/timers.mjs', 'utf8'), /\.finally\(\(\)=>\{ running=false; passes\.delete\(pass\); passed\?\.\(\); \}\)/, 'after every pass, failed or not');
   assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /if \(clock\?\.\(requestUrl\(request\.url\)\?\.pathname, request, response\)\) return;/);
 });
 

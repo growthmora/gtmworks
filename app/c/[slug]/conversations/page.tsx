@@ -31,7 +31,7 @@ export default async function AllConversationsPage({params,searchParams}:{params
  const [first,agents,former]=await Promise.all([conversationPage(db,company.id,{tab},t,{person:user.id,admin}),reader.canWrite?companyAgents(db,company.id):Promise.resolve([]),admin?formerMembers(db,company.id):[]]);
  // Those who left are offered after the Members: their Conversations stay.
  const here=new Set(reader.faces.map(face=>face.id));
- const people=[...reader.faces,...former.filter(one=>!here.has(one.id)).map(one=>({...one,photo:null,former:true}))];
+ const people=[...reader.people,...former.filter(one=>!here.has(one.id)).map(one=>({...one,photo:null,former:true}))];
  // The head's "Import from Claude Code or Codex" (#3706; design-reference-layout #/conversations): a writer's import, to
  // the main Agent, as the new-chat page's does to the Agent it is with.
  const lead=(agents as {id:string,name:string,is_default?:boolean}[]).find(agent=>agent.is_default);

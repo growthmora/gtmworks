@@ -334,7 +334,7 @@ test.describe('on a phone',()=>{
   await page.evaluate(()=>{ Object.defineProperty(window.visualViewport,'height',{configurable:true,value:500}); window.visualViewport!.dispatchEvent(new Event('resize')); });
   for(const part of [view.locator('.scr__live canvas'),view.getByRole('button',{name:'Done',exact:true})])
    await expect.poll(async()=>{ const at=await part.boundingBox(); return at?at.y>=0&&at.y+at.height<=500:false; }).toBe(true);
-  await page.screenshot({path:'test-results/screenshots/agent-screen-phone-keyboard-open.png'});
+  await page.screenshot({path:'test-results/screenshots/agent-screen-phone-phone-keyboard.png'});
   await view.getByRole('button',{name:'Done',exact:true}).tap();
   await expect(keyboard).toHaveCount(0);
   await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('agent');

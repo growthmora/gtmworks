@@ -340,6 +340,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .dock-seg { padding: 0; background: none; }
   .gw .dock-seg button { border: 6px solid transparent; border-inline-width: 2px; border-radius: var(--gw-r-md); background-clip: padding-box; }
 }
+/* While a phone's keyboard is open (lib/phone-keyboard.tsx) the places step aside for the person's words,
+   and what stands over them (a Task's window) reaches down to the keyboard. */
+html[data-keyboard], html[data-keyboard] .gw { --gw-tabbar-h: 0px; }
+html[data-keyboard] .gw .shell-tabbar { display: none; }
 /* Under reduced motion nothing travels: the dock fades in, at its own pace, over the global cut (app/globals.css). */
 @media (prefers-reduced-motion: reduce) {
   .gw .lead-dock { animation: gw-fade-in var(--gw-dur) linear !important; }

@@ -1,0 +1,5 @@
+{
+ "issue": 4665,
+ "date": "2026-12-24",
+ "en": { "title": "A box in the chat waits quietly, and says what for", "body": "While an Agent waits for you, the line under the chat says so. If you press Not now on an app's or a skill's box, it goes on without it and does not ask again; if nobody presses for a minute and a half, it goes on by itself, and the box still works later. What the Agent does in gtmworks reads in words, not as a tool's name. Small pictures are shown at their own size." }
+}

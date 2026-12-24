@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(48);
 -- #954, ADR 0019: an Administrator or a Manager makes a password link for a Member of their Company; a Manager never for
 -- an Administrator. Only its secret's hash is kept, in the table no Member reads; it ends after 24 hours and works once.
 -- Sending its form claims it in one transaction that ends every session of the Member. Making and using it are written
@@ -114,6 +114,23 @@ select is((select count(*)::int from public.company_log where action='password_l
 -- An Invite link's page never opens a password link, nor the other way round.
 select is((select count(*)::int from public.invite_link_open(encode(extensions.digest(repeat('9',64),'sha256'),'hex'))),0,'a password link is no Invite link');
 select is((select count(*)::int from public.password_link_open(encode(extensions.digest(repeat('9',64),'sha256'),'hex'))),1,'and opens as a password link');
+
+-- #1371: a Guest's standing in another Company counts as a place the link opens, for the making, the page and the claim.
+insert into public.company_guests(company_id,person_id) values ('10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000003');
+select is((select count(*)::int from public.password_link_open(encode(extensions.digest(repeat('9',64),'sha256'),'hex'))),0,'a link whose maker has no place in the Company its Member is a Guest of does not open');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select throws_ok($$select public.make_password_link('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003',repeat('aa',32))$$,'42501','passwordLinkNotAllowed','nor does a Manager with no place there make one');
+reset role;
+insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000002','manager');
+set local role authenticated;
+select lives_ok($$select public.make_password_link('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003',repeat('aa',32))$$,'a Manager of both Companies does');
+reset role;
+update public.company_guests set removed_at=now() where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000003';
+update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000002';
+set local role authenticated;
+select lives_ok($$select public.make_password_link('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003',repeat('ab',32))$$,'and a standing that ended asks for nobody');
+reset role;
 
 select * from finish();
 rollback;

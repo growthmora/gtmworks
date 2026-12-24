@@ -34,12 +34,13 @@ export function AskingCard({company,conversation,agent,asking,writer,chips,settl
   } catch { return {ok:false,body:{}}; }
  });
  // The boxes for an Administrator's press, one for each App (#4561), Skill (#4563) or plugin (#4564) the Agent asked for. "Not now" closes the whole request.
+ // One the Engine says is there already reads so at once, while the others go on waiting (#4832).
  if(asking.card.kind==='box') {
-  const {settled}=asking; const connected=settled&&'connected' in settled?settled.connected:[];
+  const {settled}=asking; const already=asking.card.connected??[]; const connected=settled&&'connected' in settled?settled.connected:already;
   const leave=async()=>{
    const {ok,body}=await post({intent:'answer',question:id,skip:true,parts:[{skip:true}]});
    if(!ok) return typeof body.error==='string'?body.error:'conversationFailed';
-   settle({kind:'box',id,connected:[]}); return null;
+   settle({kind:'box',id,connected:already}); return null;
   };
   return <>{asking.card.apps.map(app=><AppBox key={`${id}:${app}`} company={company} agent={agent} card={id} app={app} live waits={!settled} connected={connected.includes(app)} writer={writer} leave={settled?undefined:leave}/>)}
    {asking.card.skills.map(skill=><SkillBox key={`${id}:${skill.id}`} company={company} agent={agent} card={id} skill={skill} live waits={!settled} installed={connected.includes(skill.id)} writer={writer} leave={settled?undefined:leave}/>)}

@@ -1,0 +1,5 @@
+{
+ "issue": 4852,
+ "date": "2026-12-24",
+ "en": { "title": "A task you send back really goes back", "body": "When an agent starts reviewing a task at the moment you send it back, the task now goes back to the agent that did the work with your reason, instead of saying it was sent back while it stayed in review." }
+}

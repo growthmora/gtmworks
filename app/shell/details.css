@@ -428,9 +428,13 @@
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__text { display: contents; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row > .tool-tile { grid-column: 1; grid-row: 1 / span 3; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__t { grid-column: 2; grid-row: 1; }
+/* A name that opens its App starts at its description's edge: the link's side padding hangs outside the column (#4883). */
+.gw :is(.details, .ag-panel) .dp-tools .panel-row__t .link-btn { margin-inline-start: -6px; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__d { grid-column: 2 / -1; grid-row: 2; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__text > .panel-row__meta { grid-column: 2 / -1; grid-row: 3; justify-self: start; margin-top: 2px; line-height: 1.5; }
-.gw :is(.details, .ag-panel) .dp-tools .panel-row > :is(.btn, .link-btn) { grid-column: 3; grid-row: 1; margin-block: -5px; }
+.gw :is(.details, .ag-panel) .dp-tools .panel-row > :is(.btn, .link-btn) { grid-column: 3; grid-row: 1; }
+/* The name's line is as high as a button at its end, so the description starts below it (#4843); Disconnect is a line of text. */
+.gw :is(.details, .ag-panel) .dp-tools .panel-row > .link-btn { margin-block: -5px; }
 .gw :is(.details, .ag-panel) .dp-tools__err { margin: 0; padding-inline: var(--s3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); text-wrap: pretty; }
 @media (hover: hover) { .gw .details .dp-tools .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); color: var(--gw-on-primary); } }
 .gw :is(.details, .ag-panel) .num { font-variant-numeric: tabular-nums; }

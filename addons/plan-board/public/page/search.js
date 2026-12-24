@@ -1,6 +1,6 @@
 import { api, el, inWork, locale, t } from './shared.js';
 import { chip, datesBadge } from './front-parts.js';
-import { folded } from '../folded.mjs';
+import { foundAt, holds } from '../folded.mjs';
 import { searchFiltersOf } from '../saved-searches.mjs';
 import { reading, region } from './settled.js';
 import { readOrder } from './read-order.js';
@@ -53,9 +53,9 @@ const searchIcon = name => {
 };
 /** What was typed, marked in the name it was found in, as Trello's search drop does. */
 const highlighted = (text, keyword) => {
-  const at = keyword ? text.toLowerCase().indexOf(keyword.toLowerCase()) : -1;
-  if (at < 0) return el('bdi', { text });
-  return el('bdi', {}, text.slice(0, at), el('mark', { text: text.slice(at, at + keyword.length) }), text.slice(at + keyword.length));
+  const at = keyword ? foundAt(text, keyword) : null;
+  if (!at) return el('bdi', { text });
+  return el('bdi', {}, text.slice(0, at[0]), el('mark', { text: text.slice(at[0], at[1]) }), text.slice(at[1]));
 };
 /** A card as the search drop offers it: its mark, its name with what was typed marked, and where it is. */
 const suggestCard = (card, keyword) => el('li', { class: 'search-card', 'data-card': card.id },
@@ -176,8 +176,7 @@ if (searchPage) {
   const boardChoice = form.elements.board, boardFind = document.getElementById('search-board-find');
   const boardGroups = () => [...boardChoice.querySelectorAll('optgroup')];
   const filterBoards = () => {
-    const keyword = folded(boardFind.value.trim());
-    for (const option of boardChoice.querySelectorAll('option')) if (option.value) option.hidden = Boolean(keyword) && !folded(option.textContent).includes(keyword);
+    for (const option of boardChoice.querySelectorAll('option')) if (option.value) option.hidden = !holds(option.textContent, boardFind.value);
     for (const group of boardGroups()) group.hidden = ![...group.querySelectorAll('option')].some(option => !option.hidden);
   };
   boardFind.addEventListener('input', filterBoards);

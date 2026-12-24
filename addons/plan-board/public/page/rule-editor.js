@@ -8,6 +8,7 @@ import { actionSaid, boardLists, cardEventWords, dateChoices, drawAutomation, ev
   triggerSaid, unitWords, units, weekday, workdaysSaid, zone } from './automation.js';
 import { featureOn } from './features.js';
 import { watchLink } from './rule-video.js';
+import { calledApart } from './faces.js';
 
 // The rule editor (#1392, #2361): the trigger and action sentences, their category pickers, a button's name and icon,
 // the rule's steps, and its save. It is the Automation panel's editor, a module of its own so neither file carries the
@@ -60,7 +61,7 @@ export const sentence = (...parts) => el('div', { class: 'au-sent' }, el('span',
 /** What one named label, person or Custom Field a card event may be about: its options, with "any" first (#2594). */
 const onlyOptions = {
   label: () => [['', t('ruleAnyLabel')], ...held.board.labels.map(label => [label.id, labelText(label)])],
-  person: () => [['', t('ruleAnyPerson')], ...held.board.people.map(person => [person.id, person.name ?? '…'])],
+  person: () => [['', t('ruleAnyPerson')], ...held.board.people.map(person => [person.id, calledApart(person) ?? '…'])],
   field: () => [['', t('ruleAnyField')], ...(held.board.fields ?? []).map(field => [field.id, field.name])],
 };
 const onlyWords = { label: 'ruleOnlyLabel', person: 'ruleOnlyPerson', field: 'ruleOnlyField' };
@@ -236,7 +237,7 @@ function drawAction(action, index, prefix = `rule-action-${index}`, tag = 'li') 
         : [el('span', { class: 'note', text: t('noLabels') })]);
       break;
     case 'member':
-      add(word(t('automationAdd')), inside(id('person'), t('ruleWho'), action.person ?? '', held.board.people.map(person => [person.id, person.name ?? '…']), person => { action.person = person; }), word(t('automationToTheCard')));
+      add(word(t('automationAdd')), inside(id('person'), t('ruleWho'), action.person ?? '', held.board.people.map(person => [person.id, calledApart(person) ?? '…']), person => { action.person = person; }), word(t('automationToTheCard')));
       break;
     case 'mention':
       add(word(t('automationMention')), held.ruleAgents.length ? inside(id('agent'), t('ruleAgent'), action.agent ?? '', held.ruleAgents.map(agent => [agent.id, agent.name]), agent => { action.agent = agent; })
@@ -444,10 +445,10 @@ export function drawEditor(main) {
 export function byChoices(by) {
   const me = boardPage.dataset.person;
   const people = held.board.people ?? [];
-  const named = person => person.id === me ? t('ruleByMe') : t('ruleByMember', person.name ?? '…');
+  const named = person => person.id === me ? t('ruleByMe') : t('ruleByMember', calledApart(person) ?? '…');
   return [['anyone', t('ruleByAnyone')], ...by === 'me' ? [['me', t('ruleByItsMaker')]] : [],
     ...people.map(person => [person.id, named(person)]),
-    ...people.map(person => [`except:${person.id}`, t('ruleByAnyoneExcept', person.id === me ? t('ruleMe') : person.name ?? '…')])];
+    ...people.map(person => [`except:${person.id}`, t('ruleByAnyoneExcept', person.id === me ? t('ruleMe') : calledApart(person) ?? '…')])];
 }
 /** A trigger's sentence with who it listens to (#3421). @param {string|undefined} by @param {string} said */
 export function bySaid(by, said) {

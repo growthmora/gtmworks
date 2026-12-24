@@ -7,6 +7,7 @@ import { roleAtLeast } from './member-roles.mjs';
 import { companyMembers, companyPageReads, startCompanyPageReads } from './company-page-reads';
 import { tokenClaims } from './session-token.mjs';
 import { notesActivity, touchMemberActivity } from './member-activity.mjs';
+import { byName, readToldApart } from './same-name.mjs';
 
 type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null,logo?:string|null};
 
@@ -44,7 +45,7 @@ export const companyReader=cache(async(slug:string)=>{
  const of=await companyOf(slug);
  if(!of) return null;
  const {user,company}=of;
- if(!company) return {...of,removed:of.removed,person:null,role:'',manage:false,canWrite:false,installOwner:false,faces:[]};
+ if(!company) return {...of,removed:of.removed,person:null,role:'',manage:false,canWrite:false,installOwner:false,faces:[],people:[]};
  const db=await supabase();
  // The Members and whether the reader made the install come with the Company's page reads (#3672); each is read on its
  // own only when those failed.
@@ -69,5 +70,7 @@ export const companyReader=cache(async(slug:string)=>{
  const manage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const own=person as {name:string,photo:string|null,reduce_motion?:boolean,show_suggestions?:boolean}|null;
  const faces=members.flatMap(({people:row})=>row?[{id:row.id,name:row.name,photo:photoHref(row.id,row.photo)}]:[]);
- return {...of,person:own?{name:own.name,photo:photoHref(user.id,own.photo),reduceMotion:own.reduce_motion===true,showSuggestions:own.show_suggestions!==false}:null,role,manage,canWrite,installOwner:installOwnerRead,faces};
+ // The people an Administrator chooses among (the sidebar's People and All conversations'), by name, two of one told apart.
+ const people=roleAtLeast(role,'owner')?byName(await readToldApart(db,faces)):faces;
+ return {...of,person:own?{name:own.name,photo:photoHref(user.id,own.photo),reduceMotion:own.reduce_motion===true,showSuggestions:own.show_suggestions!==false}:null,role,manage,canWrite,installOwner:installOwnerRead,faces,people};
 });

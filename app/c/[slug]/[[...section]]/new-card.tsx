@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -44,7 +45,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
  const [specifies,setSpecifies]=useState(column==='triage');
  const triage=specifies;
  const [key]=useState(()=>crypto.randomUUID());
- const [read,setChoices]=useState<Choices|null>(null); const removed=removedFrom!==undefined; const choices=removed?null:read;
+ const [read,setChoices]=useState<Choices|null>(null); const removed=removedFrom!==undefined; const choices=removed?null:read; const [reads]=useState(readOrder);
  const [title,setTitle]=useState(''); const [assignee,setAssignee]=useState(''); const [priority,setPriority]=useState('0'); const [skills,setSkills]=useState('');
  const [workspaceKind,setWorkspaceKind]=useState('scratch'); const [workspacePath,setWorkspacePath]=useState('');
  const [parent,setParent]=useState(''); const [goalMode,setGoalMode]=useState(false); const [goalTurns,setGoalTurns]=useState('');
@@ -62,11 +63,9 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); titleField.current?.focus(); },[]);
  useEffect(()=>{
   if(removed) return;
-  let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
-  return ()=>{ live=false; };
- },[company,removed]);
+  return reads.ask(signal=>fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company)}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as Choices:null),setChoices);
+ },[company,removed,reads]);
  // ...and the keyboard goes back to the title.
  const lineMenuGone=menuFor==='line'&&!lines.length;
  useEffect(()=>{ if(lineMenuGone) titleField.current?.focus(); },[lineMenuGone]);

@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { globSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { createServer, request } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { refuseForeignFrames as gtmworks } from '../lib/frame-ancestors.mjs';
@@ -107,4 +109,18 @@ test('a request target that does not parse is refused as any other, not thrown o
 test('the Add-on\'s copy is the same code as gtmworks\'s, below its own head',()=>{
  const code=path=>{ const text=readFileSync(path,'utf8'); return text.slice(text.indexOf('const refusal')); };
  assert.equal(code('addons/plan-board/frame-ancestors.mjs'),code('lib/frame-ancestors.mjs'));
+});
+
+test('every page draws its pictures, fonts and stylesheets from gtmworks alone, and the programs behind their gates keep their own',async()=>{
+ const {default:nextConfig,drawnFromHere}=await import('../next.config.mjs');
+ const {pathToRegexp}=createRequire(import.meta.url)('next/dist/compiled/path-to-regexp');
+ const rules=(await nextConfig.headers?.()??[]).map(({source,headers})=>({at:pathToRegexp(source),policy:headers.find(({key})=>key==='Content-Security-Policy')?.value}));
+ const policyOf=(/** @type {string} */ path)=>rules.filter(({at,policy})=>policy&&at.test(path)).map(({policy})=>policy);
+ // Each page of the app, read from its files, so one added later is held too.
+ const pages=globSync('app/**/page.tsx').map(file=>`/${file.split('/').slice(1,-1).filter(part=>!part.startsWith('(')).flatMap(part=>part.startsWith('[[')?[]:part.startsWith('[')?['a-1']:[part]).join('/')}`);
+ assert.ok(pages.length>5&&pages.includes('/c/a-1')&&pages.includes('/sign-in'),pages.join(' '));
+ for(const page of [...pages,'/c/a-1/chat/b','/c/a-1/plan/b/c','/c/hermes/chat']) assert.deepEqual(policyOf(page),[drawnFromHere],page);
+ for(const program of ['/c/a-1/hermes','/c/a-1/hermes/assets/x.js','/c/a-1/plan/addon','/c/a-1/plan/addon/b/1','/api/agent-files','/_next/static/x.js']) assert.deepEqual(policyOf(program),[],program);
+ const said=Object.fromEntries(drawnFromHere.split('; ').map(rule=>[rule.split(' ')[0],rule.split(' ').slice(1).join(' ')]));
+ assert.deepEqual(said,{'img-src':"'self' data: blob:",'font-src':"'self' data:",'style-src':"'self' 'unsafe-inline'"});
 });

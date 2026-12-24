@@ -13,6 +13,8 @@ import { icon } from '../card-icons.js';
 import { drawReactionPicker, forgetPicker } from './reaction-picker.js';
 import { agentsOffered, commentEditor } from './comment-editor.js';
 import { cardOpening, writeTimer } from './timings.js';
+import { drawIn } from './draw-in.js';
+import { writtenIn } from './writing.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -189,6 +191,7 @@ function drawHistory() {
   if (!held.opened) return;
   // A visitor to a public board reads its cards, not their comments (#1644).
   if (visiting) { historyBox.replaceChildren(); return; }
+  if (writtenIn(historyBox, drawHistory)) return;
   const focusedIn = historyBox.contains(document.activeElement) ? document.activeElement : null;
   const focusKey = focusedIn?.dataset.focus ?? null;
   const keptAt = focusedIn && typeof focusedIn.selectionStart === 'number' ? [focusedIn.selectionStart, focusedIn.selectionEnd, focusedIn.selectionDirection] : null;
@@ -216,7 +219,7 @@ function drawHistory() {
     : composing ? editor.element
       : el('button', { type: 'button', class: 'comment-write', 'data-focus': 'compose', text: t('writeComment'),
         onclick: () => { composing = true; drawHistory(); historyBox.querySelector('.comment-input')?.focus(); } });
-  historyBox.replaceChildren(head, composer, items);
+  drawIn(historyBox, head, composer, items);
   const olderEntries = details && cardHistory?.entriesBefore;
   if (cardHistory?.cursor || olderEntries) historyBox.append(el('button', { type: 'button', id: 'history-more', 'data-focus': 'history-more', disabled: readingOlder,
     text: t(olderEntries ? 'loadOlderActivity' : 'loadOlderComments'), onclick: () => readOlder() }));

@@ -4,6 +4,7 @@ import { chip, datesBadge, dueState } from './front-parts.js';
 import { reading, region } from './settled.js';
 import { readOrder } from './read-order.js';
 import { followClock } from './follow-clock.js';
+import { drawIn } from './draw-in.js';
 
 // A person's own pages (#1395, #2362): their cards and their activity, read from the Add-on's API and drawn here, each
 // showing only what the person may see (store/home.mjs), and Search. Their settings are gtmworks's Settings (#3420).
@@ -100,7 +101,7 @@ function drawCards() {
   const more = cards.length > shown ? el('button', { type: 'button', id: 'cards-more', text: t('loadMore'), onclick: () => { shown += shownAtOnce; drawCards(); document.getElementById('cards-more')?.focus(); } }) : null;
   // Kept where the person was: a filter keeps its focus, and the keyword its caret, as the cards are drawn again.
   const focused = document.activeElement?.id, caret = document.activeElement?.selectionStart;
-  body.replaceChildren(form, table, more ?? '');
+  drawIn(body, form, table, more);
   const again = focused ? document.getElementById(focused) : null;
   again?.focus();
   if (again && focused === 'filter-q' && caret != null) again.setSelectionRange(caret, caret);

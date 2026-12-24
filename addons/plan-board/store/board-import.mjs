@@ -3,7 +3,7 @@ import { readExport } from '../board-import.mjs';
 import { importFailures, keyHostAllowed, uuid } from '../contract.mjs';
 import { imageTypes } from '../files.mjs';
 import { Refused } from '../refused.mjs';
-import { cappedRole, idOf, notFound } from './access.mjs';
+import { cappedRole, idOf, notFound, sharedUsername, withUsername } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { takeFile } from './copies.mjs';
 import { guestInvited } from './guests.mjs';
@@ -38,7 +38,7 @@ async function insertRows(db,table,rows) {
  }
 }
 /** The Company's people an export's people are matched to: its Members and its Guests, by name. @param {Connection} db @param {string} company */
-const companyPeople=(db,company)=>db.query(`select person_id as id,name,role from plan_board.people where company_id=$1 order by name,person_id`,[company]);
+const companyPeople=(db,company)=>db.query(`select p.person_id as id,p.name,p.role,${sharedUsername} as username from plan_board.people p where p.company_id=$1 order by p.name,p.person_id`,[company]).then(rows=>rows.map(withUsername));
 
 /**
  * Each of the export's people matched as the Administrator chose, every one of them, before anything is written: a

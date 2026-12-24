@@ -86,7 +86,7 @@ case "$op" in
  save-since) [ -z "\${SAVE_FAILS:-}" ] || { echo 'tar: write error: No space left on device' >&2; exit 1; }
   echo "files written since $2" > "$3"; exit 0;;
  # Whether every Company's Agents can take the release after the pages (#4492): the real one is proved in leaves-agents.test.mjs.
- agents-follow) [ -z "\${AGENTS_FOLLOW:-}" ] || exit 0; echo 'it pins another Engine than gtmworks-engine-first runs.'; exit 1;;
+ agents-follow) [ -z "\${AGENTS_FOLLOW:-}" ] || exit 0; echo "\${FOLLOW_SAYS:-it pins another Engine than gtmworks-engine-first runs.}"; exit "\${FOLLOW_STATUS:-82}";;
  # One Company's Agents updated alone (#4492): the real one is proved in company-agents-update.test.mjs. AGENTS_END is how
  # it ends, a status and what it says.
  agents) [ -z "\${AGENTS_CUT:-}" ] || kill -9 "-$(cat "$AGENTS_CUT")"
@@ -114,6 +114,8 @@ if [ -n "\${GTMWORKS_DATABASE_COPY:-}" ] && [ -n "\${AGENTS_CHANGED:-}" ]; then
  echo 'The automatic update waits: only the database was copied, and it starts the Engine again. Nothing was migrated: the next try takes the full backup.'; exit 76
 fi
 [ -z "\${GTMWORKS_AGENTS_FOLLOW:-}" ] || echo 'pages alone' >> "$INSTALLER_LOG"
+# The pages switch beside the ones that serve (#4495): SWITCH_END is how the installer ends then, after its migrations.
+[ -z "\${GTMWORKS_PAGES_SWITCH:-}" ] || { echo 'pages switch' >> "$INSTALLER_LOG"; [ -z "\${SWITCH_END:-}" ] || { rm -f .install-release; cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; exit "$SWITCH_END"; }; }
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
 # A release whose image cannot be pulled fails before the record goes, as the real installer's docker pull does (#3098).
 case " \${PULL_FAIL_REFS:-} " in *" $release_image "*) echo "Error response from daemon: manifest for $release_image not found" >&2; exit 1;; esac
@@ -310,6 +312,9 @@ case "$*" in
   src=$FIXTURE/get/\${3##*:}; [ -f "$src" ] || src=$GET_SOURCE; cat "$src";;
  # The release's Engine template (#3116): its first image is the Engine's, the sandbox's is the work sandbox image's.
  *' cat /app/install/scripts/engine-template.yml') printf 'services:\\n  engine:\\n    image: %s\\n  sandbox:\\n    image: \${SANDBOX_IMAGE:-gtmworks-work-sandbox:local}\\n' "$ENGINE_REF";;
+ # The new release's script of the pages' switch (#4495), played by the test's own; the real one is proved in pages-switch.test.mjs.
+ *' cat /app/install/scripts/pages-switch.sh') [ -z "\${SWITCH_SCRIPT:-}" ] || cat "$SWITCH_SCRIPT";;
+ *'update-decision.mjs published') cat > "\${PUBLISHED_ASKED:-/dev/null}"; [ -z "\${UNPROVEN:-}" ] || { printf '{\n  "ok": false,\n  "reason": "%s"\n}\n' "$UNPROVEN"; exit 3; }; exit 0;;
  *' ls /app/install/supabase/migrations') cat "$FIXTURE/migrations/\${3##*:}";;
  *' ls /addon/migrations') cat "$FIXTURE/addon-migrations/\${3##*:}";;
  *'exec -T db psql'*' -v step='*)
@@ -335,6 +340,8 @@ case "$*" in
   # a failed update's stage, recovery and reason too.
   if [ "$step" = stage ]; then [ "\${state:-}" != updating ] || printf '%s %s %s %s\n' "$stage" "$done" "$total" "$unit" >> "$UPDATES_LOG.stages"; exit 0; fi
   [ "$step" != failed ] || printf '%s %s %s\n' "$stage" "$recovery" "$reason" >> "$UPDATES_LOG.outcome"
+  # Why the pages wait (#4495) is a code among the values.
+  [ "$step" != pages-waiting ] || version=$reason
   printf '%s %s\n' "$step" "$version" >> "$UPDATES_LOG"
   case "$step" in
    read) if [ -n "\${READ_ROW:-}" ]; then printf '%s\n' "$READ_ROW"; else echo "$button|$auto|$state|$used|$attempt|$generation"; fi;;

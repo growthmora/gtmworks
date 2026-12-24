@@ -21,8 +21,10 @@ export const conversationListPage=withActionLog('conversationListPage',async fun
  const {show,...choices}=conversationChoices({...given,show:tab});
  const cursor=after&&typeof after.at==='string'&&typeof after.id==='string'&&typeof after.created==='string'
   ?{id:after.id,at:after.at,created:after.created,tokens:cursorTokens(after.tokens),archived:after.archived===true}:null;
+ // The rows a list read again goes to; a longer one is read on from there, page after page.
+ const reach=Number.isSafeInteger(given.reach)?Math.min(Math.max(given.reach!,0),2000):0;
  const role=await standingIn(db,company,user.id);
- return conversationPage(db,company,{...choices,tab:show,after:cursor},t,{person:user.id,admin:roleAtLeast(role,'owner')});
+ return conversationPage(db,company,{...choices,tab:show,after:cursor,reach},t,{person:user.id,admin:roleAtLeast(role,'owner')});
 });
 
 

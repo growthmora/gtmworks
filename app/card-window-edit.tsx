@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -290,16 +291,13 @@ type Provider={slug:string,label:string,models:string[]};
 /** A Task's model (#2158): the Engine's own model options, grouped by provider, with the profile default first; an
  * Engine with no options is typed. The choice is sent as the Engine's provider/model pair, or cleared. */
 export function ModelEdit({company,board=boardChoice(company),card,model,provider,editable,c,onSaved}:{company:string;board?:string;card:string;model:string|null;provider:string|null;editable:boolean;c:Say;onSaved:Done}) {
- const [open,setOpen]=useState(false); const [providers,setProviders]=useState<Provider[]|null>(null); const [typed,setTyped]=useState(''); const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
+ const [open,setOpen]=useState(false); const [providers,setProviders]=useState<Provider[]|null>(null); const [reads]=useState(readOrder); const [typed,setTyped]=useState(''); const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
  const button=useRef<HTMLButtonElement>(null); const select=useRef<HTMLSelectElement>(null); const input=useRef<HTMLInputElement>(null);
  useEffect(()=>{
   if(!open||providers) return;
-  let live=true;
-  void fetch(`/api/board/card/models?company=${encodeURIComponent(company)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as {providers?:Provider[]}:null,()=>null)
-   .then(found=>{ if(live) setProviders(found&&Array.isArray(found.providers)?found.providers:[]); });
-  return ()=>{ live=false; };
- },[open,providers,company]);
+  return reads.ask(signal=>fetch(`/api/board/card/models?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as {providers?:Provider[]}:null),found=>setProviders(Array.isArray(found.providers)?found.providers:[]),{failed:()=>setProviders([])});
+ },[open,providers,company,reads]);
  useEffect(()=>{ if(!open||!providers) return; if(providers.length) select.current?.focus(); else input.current?.focus(); },[open,providers]);
  const words=model?(provider?`${provider}: ${model}`:model):c('cwModelDefault');
  const choices=providers??[];

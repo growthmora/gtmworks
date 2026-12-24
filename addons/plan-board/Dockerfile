@@ -2,7 +2,9 @@
 # as its own container on the install's network with no published port. Built from this folder alone.
 FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
 WORKDIR /addon
-ENV NODE_ENV=production PORT=8080
+# PLAN_BOARD_PLACE: where this container keeps whether it stands by with its timers (timers.mjs, #4495).
+ENV NODE_ENV=production PORT=8080 PLAN_BOARD_PLACE=/place/plan-board
+RUN mkdir /place && chown node:node /place
 COPY --chown=node:node package.json package-lock.json ./
 # The npm step trusts the build machine's extra CA, when scripts/docker-build.sh hands one over as the secret build-ca
 # (a cloud session's network, #562), for that step only: no layer keeps it, and a build without it sets nothing.

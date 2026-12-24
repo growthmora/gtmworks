@@ -46,13 +46,14 @@ test('the proof is one job with one matrix entry per area, every entry left to i
 const areaFns = ['first_install', 'companies', 'agents', 'agents_sandbox', 'backup', 'backup_engines', 'proxy', 'rollback', 'update', 'previous_archive', 'release_update', 'sandbox_update', 'sandbox_update_failed', 'staged_update', 'staged_update_failed', 'sandbox_rollback', 'sizes', 'engines_update', 'one_line', 'updater', 'company_agents'];
 // The proof's twenty-two areas (#1446's sandbox-update-failed and staged-update-failed, #553's agents-sandbox and backup-engines, #389's rollback, previous-archive, engines-update and staged-update, #483's release-update, #397's sandbox-update, #504's sandbox-rollback, #400's sizes, #443's updater, #4492's company-agents the last) in the order it has always run them, then the measurement: all of them in subshells when no
 // area is named, one area when one is (#406, #411).
-const allAreas = [...areaFns, 'measure', 'pair_handoff'];
+const allAreas = [...areaFns, 'measure', 'pages_switch', 'pair_handoff'];
 
 test('the dispatch names every area once, in the matrix, the measurement and all\'s own subshells', () => {
   // The measurement is outside the matrix: it is the `install-measure` job's (#408). So is the isolated pair handoff
-  // proof (#3502), run by hand alone (`./ci.sh install pair-handoff`) and in neither `all` nor CI's matrix.
-  assert.deepEqual(cases.map(({ name }) => name), ['all', ...matrix, 'measure', 'pair-handoff'], 'the matrix and the dispatch name the same areas');
-  assert.ok(!cases.find(({ name }) => name === 'all').commands.includes('pair_handoff'), 'all runs no pair handoff proof');
+  // proof (#3502), run by hand alone (`./ci.sh install pair-handoff`) and in neither `all` nor CI's matrix, and the pages'
+  // switch proof (#4495, `./ci.sh install pages-switch`).
+  assert.deepEqual(cases.map(({ name }) => name), ['all', ...matrix, 'measure', 'pair-handoff', 'pages-switch'], 'the matrix and the dispatch name the same areas');
+  assert.ok(!/pair_handoff|pages_switch/.test(cases.find(({ name }) => name === 'all').commands), 'all runs neither proof by hand');
   // A case runs its own area only: one command of the nine or the measurement, never more.
   for (const { name, commands } of cases) if (name !== 'all') {
     const calls = commands.split('; ');
@@ -92,7 +93,7 @@ test('the dispatch names every area once, in the matrix, the measurement and all
   const all = script.split('\n').find(line => /^ all\)/.test(line));
   assert.ok(all, 'no argument runs every area');
   const calls = [...all.matchAll(/\(([a-z][a-z0-9_]*)\)/g)].map(match => match[1]);
-  assert.deepEqual(calls, allAreas.filter(area => area !== 'pair_handoff'), 'all nine run in their order, each in its own subshell, and the measurement last');
+  assert.deepEqual(calls, allAreas.filter(area => area !== 'pair_handoff' && area !== 'pages_switch'), 'all nine run in their order, each in its own subshell, and the measurement last');
 });
 
 test('each entry runs its area with one command and holds no check of the proof', () => {
@@ -313,7 +314,7 @@ test('every ./ci.sh install area the checks document names is a case of the disp
   const doc = readFileSync('docs/agents/checks.md', 'utf8');
   const dispatches = new Set([...script.matchAll(/^ ([\w-]+)\)/gm)].map(([, name]) => name));
   const areas = new Set([...doc.matchAll(/\.\/ci\.sh install ([a-z][a-z-]*)/g)].map(([, area]) => area));
-  assert.deepEqual([...areas].sort(), ['agents', 'agents-sandbox', 'backup', 'backup-engines', 'companies', 'engines-update', 'first-install', 'measure', 'one-line', 'pair-handoff', 'previous-archive', 'proxy', 'release-update', 'rollback', 'sandbox-rollback', 'sandbox-update', 'sandbox-update-failed', 'sizes', 'staged-update', 'staged-update-failed', 'update', 'updater']);
+  assert.deepEqual([...areas].sort(), ['agents', 'agents-sandbox', 'backup', 'backup-engines', 'companies', 'engines-update', 'first-install', 'measure', 'one-line', 'pages-switch', 'pair-handoff', 'previous-archive', 'proxy', 'release-update', 'rollback', 'sandbox-rollback', 'sandbox-update', 'sandbox-update-failed', 'sizes', 'staged-update', 'staged-update-failed', 'update', 'updater']);
   for (const area of areas) assert.ok(dispatches.has(area), `./ci.sh install ${area}`);
 });
 
@@ -324,7 +325,7 @@ test('backup and restore is an area of its own and the first-install job no long
   assert.doesNotMatch(first, /backup/, 'the first-install area runs no backup check');
   assert.match(script, /^ backup\) backup;;$/m, 'the proof has a backup area of its own');
   // The area is one command of the repo, and its sentence names it on a failure.
-  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| company-agents \| measure \| pair-handoff\]/);
+  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| company-agents \| measure \| pages-switch \| pair-handoff\]/);
 });
 
 // #553: the two areas that held the install job longest are each split in two, every check kept and run once: the agents

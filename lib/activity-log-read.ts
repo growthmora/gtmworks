@@ -3,6 +3,7 @@ import { automaticLineKey, describeEntry, logCursor, logPageSize, type LogLink, 
 import type { I18n } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
 import { formerMembers } from '@/lib/former-members';
+import { membersToldApart } from '@/lib/same-name.mjs';
 
 // How the Company's Activity log is read, by the page (app/c/[slug]/log/page.tsx) and by the Outside assistant's tool
 // (app/mcp/route.ts, #2139) alike: the same filters, the same cursor, fifty rows at a time, read as the signed-in person
@@ -21,12 +22,12 @@ export type LogPeople = Awaited<ReturnType<typeof logPeople>>;
 // the old board is switched off (#846) and its Cards are not read.
 export async function logPeople(db: Db, company: string) {
  const [{ data: members }, former, { data: agents }] = await Promise.all([
-  db.from('members').select('person_id,removed_at,people(name)').eq('company_id', company),
+  db.from('members').select('person_id,removed_at,people(name,username)').eq('company_id', company),
   // A removed membership's row is hidden from its readers; its name still reads (spec #695).
   formerMembers(db, company),
   db.from('hermes_agents').select('id,name,connection_id,is_default').eq('company_id', company),
  ]);
- const rows = [...(members || []) as unknown as { person_id: string, removed_at: string | null, people: { name: string } | null }[],
+ const rows = [...membersToldApart((members || []) as unknown as { person_id: string, removed_at: string | null, people: { name: string } | null }[]),
   ...former.map(({ id, name }) => ({ person_id: id, removed_at: 'removed', people: { name } }))];
  return {
   members: rows,

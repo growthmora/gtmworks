@@ -27,6 +27,7 @@ import type { searchBoxPeople } from './search-box-actions';
 import { holdLeave } from './settings-draft';
 import { useAppsSheet } from './apps-sheet-open';
 import { useCompanyApps, useHeldApps } from './company-apps-read';
+import { yearSaid } from '@/lib/work-date.mjs';
 
 // The one search box (#1476, A148; design-reference-conversation/2-commands-skills-search.html, .pal): Ctrl K (⌘ K on a
 // Mac), or the sidebar's search button, opens it over any page of the Company. It finds by name the person's own
@@ -232,7 +233,7 @@ export function CommandSearch(who:Who) {
  const when=(entry:BoxEntry)=>{
   if(!entry.at||Number.isNaN(Date.parse(entry.at))) return null;
   const day=recentDay(entry.at);
-  return {day:t(day),time:new Date(entry.at).toLocaleString(locale,day==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'})};
+  return {day:t(day),time:new Date(entry.at).toLocaleString(locale,day==='earlier'?{day:'numeric',month:'short',...yearSaid(entry.at)}:{hour:'numeric',minute:'2-digit'})};
  };
  const lineOf=(entry:BoxEntry)=>{ const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"

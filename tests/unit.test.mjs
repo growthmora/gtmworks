@@ -135,8 +135,8 @@ test('local Supabase enables TOTP enrollment and verification', () => {
 
 test('work dates use English month names and western digits, by the UTC day', async () => {
  const {workDate}=await import('../lib/work-date.mjs');
- assert.equal(workDate('2032-11-12T12:00:00Z'),'November 12');
- assert.equal(workDate('2032-11-12T00:00:00Z'),'November 12');
+ assert.equal(workDate('2032-11-12T12:00:00Z'),'November 12, 2032');
+ assert.equal(workDate('2032-11-12T00:00:00Z'),'November 12, 2032');
  assert.equal(workDate(null),'No date');
  assert.equal(workDate('not a date'),'No date');
 });
@@ -241,7 +241,7 @@ test('the interface formats in English with Western digits, and the catalogues p
  const {checkI18n}=await import('../scripts/check-i18n.mjs');
  assert.deepEqual(checkI18n(),[]);
  assert.equal(i18n().locale,'en-US-u-nu-latn');
- assert.equal(workDate('2032-11-12T12:00:00Z'),'November 12');
+ assert.equal(workDate('2032-11-12T12:00:00Z'),'November 12, 2032');
  assert.equal(workDate(null),'No date');
  const {metricValue}=await import('../lib/home-data.mjs');
  assert.equal(metricValue(null),'Unavailable');

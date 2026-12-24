@@ -3,8 +3,8 @@ import { hex } from './words.mjs';
 
 // Part of the fake Engine (tests/fake-hermes-socket.mjs), a file per concern since #1753: the card that connects an App
 // (#4561), as docs/engine-probes/app-box.md recorded it on the pinned Engine with gtmworks's plugin. `manage_connections`
-// opens one operation: `connection.request`, then `connection.update` with the whole card once it closed, and the turn waits
-// between the two. The plugin's own part (gtmworks-plugin/app_box.py) is played too: once the profile has the App on and
+// opens one operation: `connection.request`, then `connection.update` with the whole card at each change and once it closed,
+// and the turn waits until then. The plugin's own part (gtmworks-plugin/app_box.py) is played too: once the profile has the App on and
 // signed in, whoever wrote it, the card closes by itself with the App connected. The card that offers a Skill of the hub
 // (#4563) is played the same way, as docs/engine-probes/skill-box.md recorded it (gtmworks-plugin/skill_box.py).
 
@@ -85,7 +85,12 @@ function openCard({timeout,publish,rows}) {
  const card=(/** @type {string|null} */ by)=>({op_id:op,seq:++seq,deadline_at:Date.now()/1000+timeout/1000,timeout_seconds:timeout/1000,tool_call_id:call,settled_at:by?Date.now()/1000:null,settled_by:by,targets:targets()});
  let done=(/** @type {any} */ _)=>{};
  const answer=new Promise(resolve=>{ done=resolve; });
- const look=setInterval(()=>{ if(settled()) settle('all_resolved'); },30);
+ // Each change of a row is told as it comes, with the whole card, while the other rows go on waiting (#4832).
+ let told=JSON.stringify(targets());
+ const look=setInterval(()=>{
+  if(settled()) { settle('all_resolved'); return; }
+  const now=JSON.stringify(targets()); if(now!==told) { told=now; publish('connection.update',card(null)); }
+ },30);
  const end=setTimeout(()=>settle('deadline'),timeout);
  // A card left open by a case that failed keeps no process alive.
  look.unref(); end.unref();

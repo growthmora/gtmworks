@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import { holdingDoor, holdingUpgrades } from '../lib/holding-door.mjs';
 import { follows, phase, untilMoved } from '../lib/holding.mjs';
-import { handBack, limits } from '../lib/takeover.mjs';
+import { handBack, limits, startsAs } from '../lib/takeover.mjs';
+import { planBoardAt } from '../lib/plan-board-gate.mjs';
 import { takenSend } from '../lib/conversation-start.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { teamChatLines } from '../lib/team-chat-live.mjs';
@@ -18,7 +19,9 @@ import { boardStreamPath, boardStreams } from '../lib/board-stream.mjs';
 // of the machine: the door, the takeover, the Turns' holder and the streams are the app's own, wired as
 // scripts/web-server.mjs wires them. Its routes stand for the app's, without the person's sign-in and the pages, which
 // tests/takeover.spec.ts proves through two whole web servers. `{act}` on /kill ends it as a crash does.
+// With GTMWORKS_WEB_PLACE it takes up the place it had, as a container Docker starts again does (#4495).
 Object.assign(limits,JSON.parse(process.env.TAKEOVER_LIMITS??'{}'));
+const role=await startsAs(); if(role) process.env.GTMWORKS_WEB_ROLE=role;
 /** @type {Map<string,{at:number,answer:Promise<any>}>} */
 const sends=/** @type {any} */(globalThis)[Symbol.for('gtmworks.turnSends')]??=new Map();
 const lines=(/** @type {import('node:http').ServerResponse} */ response,/** @type {AsyncIterable<unknown>} */ source)=>{
@@ -47,6 +50,7 @@ const server=createServer(holdingDoor(async(request,response)=>{
  const answer=(/** @type {unknown} */ body)=>{ response.writeHead(200,{'content-type':'application/json'}); response.end(JSON.stringify(body)); };
  if(url.pathname==='/kill') { process.kill(process.pid,'SIGKILL'); return; }
  if(url.pathname==='/seen') return answer({phase:phase(),turn:query.conversation?openTurn(query.conversation):null,watches:held.watches?.size??0,memory:held.chats.get(query.conversation)?.events.map((/** @type {any} */ event)=>event.kind==='delta'?event.text:event.kind)??null});
+ if(url.pathname==='/api/who') return answer({by:phase()});
  if(url.pathname==='/api/conversation-live') {
   await (await engineAt(query))?.turns.recover({conversation:query.conversation,session:query.session,of:{company:query.company,agent:query.agent}});
   return lines(response,untilMoved(withBeat(turnLines(query.conversation,gone.signal,['once','deny'],{sends:true}))));
@@ -57,6 +61,8 @@ const server=createServer(holdingDoor(async(request,response)=>{
  }
  // A Server Action: answered by the process its page came from, whichever holds.
  if(url.pathname==='/action-stop') return answer(await stopTurn({conversation:query.conversation}));
+ // The Plan board's gate: which process answered, and which Add-on it reaches.
+ if(/^\/c\/[a-z]+\/plan\/addon\//.test(url.pathname)) return answer({by:phase(),addon:planBoardAt()?.origin??null});
  const act=/^\/api\/conversation-(\w+)$/.exec(url.pathname)?.[1]??'';
  if(request.method!=='POST'||!Object.hasOwn(acts,act)) { response.writeHead(404); response.end(); return; }
  let raw=''; for await(const part of request) raw+=part;
@@ -74,5 +80,5 @@ const upgrade=webUpgrades({dev:false,page:()=>!follows(),streams:{
 // Node hands an upgrade to a server that listens for one, as Next's does.
 server.on('upgrade',()=>{});
 guardUpgrades(server,webUpgrade({upgrade:holdingUpgrades(upgrade)}));
-server.listen(0,'127.0.0.1',()=>console.log(`listening ${/** @type {any} */(server.address()).port}`));
+server.listen(Number(process.env.TAKEOVER_PORT??0),'127.0.0.1',()=>console.log(`listening ${/** @type {any} */(server.address()).port}`));
 process.on('SIGTERM',()=>{ void handBack().then(()=>process.exit(0)); });

@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { SECTION_NAMES, decideUpdate, revalidateProof, designationCheck, presentationSourcePath, stableJson } from '../lib/update-eligibility.mjs';
+import { SECTION_NAMES, decideUpdate, publishedBuild, revalidateProof, designationCheck, presentationSourcePath, stableJson } from '../lib/update-eligibility.mjs';
 import { repository } from '../lib/repository.mjs';
 
 // #3503: the host Updater's eligibility decision, tested as bounded fixtures from the fixed seed 3503. Every material
@@ -442,4 +442,26 @@ test('presentation source allowlist accepts CSS and non-runtime documents and re
   for (const path of ['app/shell.css', 'addons/plan-board/public/board.css', 'docs/notes.md', 'tests/x.test.mjs', 'design/foo.md']) assert.equal(presentationSourcePath(path), true, path);
   for (const path of ['lib/a.mjs', 'app/page.tsx', 'scripts/install.sh', '../x.css', '']) assert.equal(presentationSourcePath(path), false, path);
   assert.equal(stableJson({ b: 1, a: [2, { d: 3, c: 4 }] }), '{"a":[2,{"c":4,"d":3}],"b":1}');
+});
+
+test('a build is the published one only by its digest, the image held, its Plan board pin and a green check of its commit on main (#4495)', async () => {
+  const asked = (of, more = {}) => ({ platform: 'linux/amd64', digest: of.targetDigest, imageId: digest('4'), pin: of.addonRef, fetch: of.fetch, remote: of.remote, ...more });
+  const good = world();
+  const found = await publishedBuild(asked(good));
+  assert.deepEqual([found.ok, found.code, found.revision], [true, 'ok', commit('b')], found.reason);
+  // Docker's containerd store names an image by its index, which is the digest itself.
+  assert.equal((await publishedBuild(asked(good, { imageId: good.targetDigest }))).ok, true);
+  for (const [why, input, code] of [
+    ['another image held', asked(good, { imageId: digest('5') }), 'mismatched-pin'],
+    ['another Plan board pinned', asked(good, { pin: `${ADDON}:main@${digest('5')}` }), 'mismatched-pin'],
+    ['no digest', asked(good, { digest: 'main' }), 'missing-evidence'],
+    ['an unknown platform', asked(good, { platform: '' }), 'wrong-platform'],
+    ['a digest the registry does not have', asked(good, { digest: digest('6') }), null],
+    ['no run of main published it', asked(world({ provenance: 'none' })), 'provenance-missing'],
+    ['its check was red', asked(world({ provenance: 'check-red' })), 'provenance-missing'],
+    ['GitHub does not answer', asked(good, { fetch: async () => { throw new Error('no network'); } }), null],
+  ]) {
+    const refused = await publishedBuild(input);
+    assert.equal(refused.ok, false, why); assert.ok(refused.reason, why); if (code) assert.equal(refused.code, code, why);
+  }
 });

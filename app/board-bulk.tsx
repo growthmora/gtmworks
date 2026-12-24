@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -122,12 +123,8 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
  const b=useBulkText();
  const [priority,setPriority]=useState(''); const [agent,setAgent]=useState(''); const [reclaim,setReclaim]=useState(false);
  const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState('');
- const [choices,setChoices]=useState<Choices|null>(null);
- useEffect(()=>{
-  let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
-  return ()=>{ live=false; };
- },[company]);
+ const [choices,setChoices]=useState<Choices|null>(null); const [reads]=useState(readOrder);
+ useEffect(()=>reads.ask(signal=>fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async response=>response.ok?await response.json() as Choices:null),setChoices),[company,reads]);
  const stuck=busy;
  const button=(key:string,label:ReactNode,act:()=>void,lead?:ReactNode)=><button key={key} type="button" className="btn btn--secondary btn--sm" disabled={stuck} onClick={act}>{lead}{label}</button>;
  const arrow=(column:string)=><span>{b('bulkTo',columnName(column))}</span>;
