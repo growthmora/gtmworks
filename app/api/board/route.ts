@@ -30,7 +30,7 @@ export async function GET(request:NextRequest) {
   // rule filters both; the board and everything else that reads it pay for neither.
   const week=request.nextUrl.searchParams.get('week')==='1';
   const read=await readCompanyBoard(db,{company,me:user.id,board,week});
-  if(read.state==='found') return reply({cards:read.cards,...(week?{archivedDone:read.archivedDone}:{}),main:read.main,lines:read.lines,columns:read.columns,manual:read.manual,at});
+  if(read.state==='found') return reply({cards:read.cards,...(week?{archivedDone:read.archivedDone}:{}),main:read.main,orchestrator:read.orchestrator??null,lines:read.lines,columns:read.columns,manual:read.manual,at});
   return reply({error:read.state==='noEngine'?'boardNoEngine':'boardUnreachable'},503);
  } catch { return reply({error:'boardFailed'},500); }
 }

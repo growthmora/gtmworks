@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { isolatedRuns, partPiece, textPieces, type Piece } from '@/lib/bidi';
 import { lineDirection, numberOf, parseDescription, parseInline, todoRuns, type Block, type Inline } from '@/lib/card-description.mjs';
@@ -9,6 +9,9 @@ import { lineDirection, numberOf, parseDescription, parseInline, todoRuns, type 
 // and each item is ticked or not; a Member who may write ticks one in place (#837, onTick). Nothing is
 // drawn as HTML, a link leads only to a web page or an email address, and a picture is drawn as its words, never
 // loaded. A long description folds after about twelve lines.
+
+/** The Engine's own `render_markdown` (#4908): where it is off, a Task's words are drawn as they were written. */
+export const PlainWords=createContext(false);
 
 const flat=(parts:Inline[]):string=>parts.map(part=>part.t==='text'||part.t==='code'?part.v:part.t==='br'?'\n':flat(part.in)).join('');
 
@@ -34,7 +37,7 @@ function Phrasing({parts,rtl}:{parts:Inline[],rtl?:boolean}):ReactNode {
 // A Member who may write ticks a to-do in place (#837; design-reference-card: deReadHTML's is-w, the tick box a button):
 // `onTick` is given the item's place among the to-do items, its words and the state asked for.
 export function CardDescription({body,c,onTick}:{body:string,c:(key:string)=>string,onTick?:(index:number,text:string,done:boolean)=>void}) {
- const id=useId();
+ const id=useId(); const plain=useContext(PlainWords);
  const blocks=parseDescription(body); const runs=todoRuns(blocks);
  const todoIndex=new Map(blocks.flatMap((block,at)=>block.t==='todo'?[at]:[]).map((at,index)=>[at,index]));
  const box=useRef<HTMLDivElement>(null); const [fold,setFold]=useState<'none'|'folded'|'open'>('none');
@@ -43,6 +46,8 @@ export function CardDescription({body,c,onTick}:{body:string,c:(key:string)=>str
   element.style.setProperty('--de-cap',`${cap}px`);
   setFold(element.scrollHeight>cap+line*2?'folded':'none'); },[body,fold]);
  if(!blocks.length) return null;
+ // To-dos a person can tick stay boxes: they are the Task's controls, not its formatting.
+ if(plain&&!(onTick&&runs.size)) return <p className="de de--plain" dir={lineDirection(body)||'auto'}>{body}</p>;
  return <>
   <div ref={box} id={`${id}-de`} className={`de de--read${fold==='folded'?' is-fold':''}`}>
    {blocks.map((block:Block,index:number)=>{

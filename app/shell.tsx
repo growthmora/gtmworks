@@ -26,7 +26,8 @@ import { SidebarLive, SidebarRegion } from './sidebar-live';
 import FirstRunChoice, { FirstRunGate } from './first-run-choice';
 import SidebarChats, { AgentStrip } from './sidebar-chats';
 import { chooseWorkMode } from './work-mode-actions';
-import NewChatKey from './new-chat-key';
+import TaskNews from './task-news';
+import NewChatKey, { NewTaskKey } from './new-chat-key';
 import { CommandSearch } from './command-search';
 import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
 import { searchBoxPeople } from './search-box-actions';
@@ -162,7 +163,8 @@ export default async function Shell({company,companies,personId,personName,role,
   </>}</nav>
  </>;
  // Inbox has its own panel (#3706): Waiting on you, Mentions and Board updates, the person's own.
- const sidebar=<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel>;
+ // What a person hears of their Tasks and "T" stand beside both panels, so every page has them (#4908).
+ const sidebar=<>{slug&&id&&<TaskNews slug={slug} company={id} person={personId}/>}{slug&&writer&&<NewTaskKey slug={slug}/>}<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel></>;
  const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
  const viewer=!!slug&&!writer;
  const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;

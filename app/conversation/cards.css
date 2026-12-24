@@ -37,7 +37,7 @@
 .gw .ac-seers__own { font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }
 .gw .ac-seers .set-err { flex-basis: 100%; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw .ac-actions { display: flex; gap: 8px; padding: 14px 16px 16px; }
-.gw :is(.ac-actions, .reply-card .card__actions) .btn {
+.gw :is(.ac-actions, .reply-card .card__actions, .reply-card .qpart__skip) .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold);
   white-space: nowrap;
 }
@@ -115,7 +115,8 @@
 .gw .reply-card--parts .qpart.is-skipped .qcard__q { color: var(--gw-text-3); }
 .gw .reply-card--parts .qpart__words { padding: 8px 16px 0; }
 .gw .reply-card--parts .qpart__input { width: 100%; min-height: 96px; padding: 8px 10px; border-radius: var(--gw-r-sm); border: 1px solid var(--gw-border-2); background: transparent; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); line-height: 1.5; resize: vertical; }
-.gw .reply-card--parts .qpart__skip { display: flex; justify-content: flex-end; padding: 2px 16px 8px; }
+.gw .reply-card--parts .qpart__skip { display: flex; justify-content: flex-end; padding: 8px 16px; }
+.gw .reply-card--parts .qpart__skip .btn { padding: 0 16px; }
 .gw .reply-card--question.is-resolved .qcard__q { color: var(--gw-text-2); }
 .gw .reply-card.is-just { animation: gw-settle 320ms var(--gw-ease-out); }
 .gw .reply-card.is-just .opt.is-chosen .opt__key { animation: gw-ck-pop 320ms var(--gw-ease-spring); }

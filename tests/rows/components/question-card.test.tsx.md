@@ -4,6 +4,7 @@ promise, draws the chips for the main Agent and the letters for another, and an 
 promise: A several-pick question the reader may not answer shows its choices under the team's wait line with nothing to press; a Channel's card left with Channels (#923).
 promise: An Arabic question that starts with an English word is laid out right to left, open, answered or closed, lettered or the main Agent's chips, its English runs isolated, and an English choice on it is laid out left to right (#1042).
 promise: (#138, #143)
+promise: Each part of a question of several parts has a Skip a finger can hit.
 runtime: 1 s
 also guarded by: conversation-steer.spec.ts (a pick or typed words reaching the waiting Run)
 also guarded by; engine-conversation.spec.ts (the rows the card is drawn from)

@@ -8,7 +8,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { useBack } from '@/app/use-back';
 import { AgentsOlder } from '@/app/agents-older';
-import { cardAddress } from '@/app/board-card';
+import { cardAddress } from '@/lib/card-address';
 import { AgentFace } from '@/components/agent-face';
 import { agentCounts, agentsWeek, type RoutineWeek } from '@/lib/numbers.mjs';
 import { activityLogHref, settingsHref, usageMoney, usageRead, usageTotals } from '@/lib/settings-sections.mjs';
