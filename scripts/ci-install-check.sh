@@ -480,7 +480,7 @@ sleep 20
 [[ $(db -c "select m.role from public.members m join public.companies c on c.id=m.company_id join auth.users u on u.id=m.person_id where c.name='Second Company' and u.email='proxy-owner@example.com'") == owner ]] || fail "the existing Person is the second Company's Owner"
 # The second Engine is the template's own: pinned image, its own volume, key and network, no host port, and the
 # app and the worker join its network.
-[[ $(docker inspect -f '{{.Config.Image}}' "$second_container") == *'nousresearch/hermes-agent:v0.23.0@sha256:'* ]] || fail 'the second Engine runs the pinned Hermes image'
+[[ $(docker inspect -f '{{.Config.Image}}' "$second_container") == *'nousresearch/hermes-agent:v1.1.0@sha256:'* ]] || fail 'the second Engine runs the pinned Hermes image'
 ! publishes_host_port "$second_container" || fail 'the second Engine publishes no host port'
 engine_pinned "$second_container" || fail "the second Engine holds the release's managed configuration: the sandbox's terminal and no tool an Agent never gets"
 second_sandbox=$(printf '%s' "$second_container" | sed 's/^gtmworks-engine-/gtmworks-sandbox-/')
