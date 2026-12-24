@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
@@ -53,17 +54,14 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
 export function FilePreview({name,read:address,download,sub,readOnly,onClosed}:{name:string,read:string,download:string,sub:ReactNode,readOnly:string,onClosed:()=>void}) {
  const {t,locale}=useI18n();
  const [read,setRead]=useState<Read>({state:'loading'});
+ const [reads]=useState(readOrder);
  const downloadButton=useRef<HTMLAnchorElement>(null);
  const file={name};
 
  useEffect(()=>{
-  let live=true;
-  void fetch(address,{cache:'no-store'})
-   .then(response=>response.json().catch(()=>null))
-   .then(body=>{ if(live) setRead(typeof body?.kind==='string'?{state:'found',body:body as Body}:{state:'failed',stopped:body?.error==='workSandboxNotRunning'}); })
-   .catch(()=>{ if(live) setRead({state:'failed'}); });
-  return ()=>{ live=false; };
- },[address]);
+  return reads.ask(()=>fetch(address,{cache:'no-store'}).then(response=>response.json()),
+   body=>setRead(typeof body.kind==='string'?{state:'found',body:body as Body}:{state:'failed',stopped:body.error==='workSandboxNotRunning'}),{failed:()=>setRead({state:'failed'})});
+ },[address,reads]);
 
  const body=read.state==='found'?read.body:null;
  const table=useMemo(()=>body?.kind==='table'&&body.text!==null?csvTable(body.text):body?.kind==='sheet'?body.sheet??null:null,[body]);

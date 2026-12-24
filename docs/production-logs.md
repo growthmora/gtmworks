@@ -20,8 +20,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
 
 - `"event":"server_action_failed"`: a server action threw (`"outcome":"threw"`) or handled a failure and showed a message
   (`"outcome":"returned"`). Fields: `action`, `company` and `slug` (from the action's own form, so a company's failures carry the company; empty for actions that belong to no company), `status`, `errorClass`, `code`, `message`. Redirects are not failures.
-- `"event":"client_error"`: the browser reported an error from one of our pages to `POST /api/client-errors` (at most 60 a
-  minute). Fields: `source` (`page`, `promise`, `error-page`, `server-action`), `path` (no query), `stage`, `status`, `code`, `message`, `stack`. Never input values.
+- `"event":"client_error"`: the browser reported an error from one of our pages to `POST /api/client-errors` (at most 20 a
+  minute from one sender and 300 from all). Fields: `source` (`page`, `promise`, `error-page`, `server-action`), `path` (no query), `stage`, `status`, `code`, `message`, `stack`. Never input values.
 - `"event":"chat_opened"`: one line per chat opened (`/c/<slug>/conversations/<id>`), written once its response has gone.
   Fields: `company`, `conversation`, and `ms`, each step's elapsed milliseconds from the page's start: `frame` (sign-in,
   Companies and the Conversation), `reads` (the page's other reads), `details` (the Agent's details), `sidebar` (the
@@ -143,8 +143,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   read. Fields: `company`, `agent`, `cause` (`unreachable`, `timedOut`, `refused`, `noNetwork`, `errorAnswer`, `failed`,
   `noProfile`, `database`, `missing`). The page keeps the last good list it read in the last minute and reads again.
 - `"event":"message_drawn"`: from a person pressing Send in a Conversation until their own message was drawn, measured
-  by their browser and reported to `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`. At most 120 lines
-  a minute from the browser's reports; never a message's text.
+  by their browser and reported to `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`. At most 60 lines
+  a minute from one sender and 600 from all; never a message's text.
 - `"event":"message_sent"`: a person's message on its way to the Engine (#4379), one line per send, written by the server.
   Fields: `company`, `conversation`, `state` (`started`, or `refused`), `session` (`held`: open already; `resumed` or `made` for
   it), and from the send, `ms.checked` (until the database let it go to its Agent), `ms.session` (until its session was open on

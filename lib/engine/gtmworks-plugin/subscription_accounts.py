@@ -28,7 +28,6 @@ import re
 import threading
 import time
 
-NAME = "gtmworks"
 PROVIDERS = ("openai-codex", "anthropic")
 ACCOUNT = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 EMAIL = re.compile(r"^[^\s@]+@[^\s@]+$")
@@ -245,8 +244,8 @@ class _EmailCache:
     """Claude's answers kept in the root profile's plugin data, keyed by the token's fingerprint (never the token)."""
 
     def _db(self):
-        from plugins.plugin_storage import plugin_db
-        db = plugin_db(NAME)
+        from . import store
+        db = store.opened()
         db.execute("CREATE TABLE IF NOT EXISTS subscription_emails (fingerprint TEXT PRIMARY KEY, email TEXT NOT NULL, "
                    "at REAL NOT NULL)")
         return db
@@ -281,8 +280,8 @@ class _UsageCache:
     """Which entry id the legacy usage slot of this profile was last seen with, in the profile's own plugin data."""
 
     def _db(self):
-        from plugins.plugin_storage import plugin_db
-        db = plugin_db(NAME)
+        from . import store
+        db = store.opened()
         db.execute("CREATE TABLE IF NOT EXISTS subscription_usage (provider TEXT PRIMARY KEY, entry_id TEXT NOT NULL, "
                    "fetched_at TEXT NOT NULL)")
         return db

@@ -5,6 +5,7 @@ import { personAction } from './lib/person-use.mjs';
 import { tokenClaims } from './lib/session-token.mjs';
 import { drawnForHeader, drawnForAnother } from './lib/drawn-for.mjs';
 import { chatsHome, chatsHomeOf } from './lib/chats-home.mjs';
+import { crossSiteWrite } from './lib/app-origin.mjs';
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // An Outside assistant's client reads the protected resource metadata at RFC 9728's well-known path (#2134, ADR 0051).
@@ -16,6 +17,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     url.pathname = `/well-known/oauth-protected-resource${request.nextUrl.pathname.slice(wellKnown.length)}`;
     return NextResponse.rewrite(url);
   }
+  // A page of another site writes nothing here in the name of who is signed in: asked once for every route of `/api`, one
+  // added later included (each asks it again where it answers in words of its own). A server action is Next's to ask.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.nextUrl.pathname.startsWith('/api/') && crossSiteWrite(request.headers))
+    return NextResponse.json({ error: 'notAllowed' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
   let response = NextResponse.next({ request });
   // A request with no session cookie has none to refresh and no person's action to note: skip building a Supabase client.
   if (!request.cookies.getAll().some(cookie => cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token'))) return response;

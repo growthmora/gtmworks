@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { whileSaving } from './while-saving';
@@ -108,16 +109,12 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
  const {t}=useI18n(); const id=useId();
  const [board,setBoard]=useState<BoardChoices|null>(null);
  const [email,setEmail]=useState<EmailChoices|null>(null);
- const [agents,setAgents]=useState<PickedAgent[]>([]);
+ const [agents,setAgents]=useState<PickedAgent[]>([]); const [reads]=useState(readOrder);
  const [state,setState]=useState<'reading'|'read'|'unread'>('reading');
  const [error,setError]=useState('');
  const [pending,startTransition]=useTransition();
- useEffect(()=>{
-  let live=true;
-  Promise.all([addon<BoardChoices>(slug,'GET','me/settings'),addon<EmailChoices>(slug,'GET','email'),addon<PickedAgent[]>(slug,'GET','me/agents').catch(()=>[])])
-   .then(([read,mail,picked])=>{ if(!live) return; setBoard(read); setEmail(mail); setAgents(picked); setState('read'); },()=>{ if(live) setState('unread'); });
-  return ()=>{ live=false; };
- },[slug]);
+ useEffect(()=>reads.ask(()=>Promise.all([addon<BoardChoices>(slug,'GET','me/settings'),addon<EmailChoices>(slug,'GET','email'),addon<PickedAgent[]>(slug,'GET','me/agents').catch(()=>[])]),
+  ([read,mail,picked])=>{ setBoard(read); setEmail(mail); setAgents(picked); setState('read'); },{failed:()=>setState('unread')}),[slug,reads]);
  // The choice pressed keeps the keyboard focus while it is saved (whileSaving, #3518): a change made meanwhile is not sent.
  const changeBoard=(change:Partial<BoardChoices>)=>{ if(!pending) startTransition(async()=>{
   const before=board; setBoard(now=>now&&{...now,...change}); setError('');

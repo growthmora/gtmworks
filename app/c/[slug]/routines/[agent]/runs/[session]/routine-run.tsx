@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
@@ -22,23 +23,24 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
  const {slug}=useParams<{slug:string}>();
  const [run,setRun]=useState(initial);
  const [at]=useState(()=>now??new Date().toISOString());
- const read=useCallback(async()=>{
+ const [reads]=useState(readOrder);
+ const read=useCallback((until:AbortSignal)=>reads.take(async()=>{
   const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&run=${encodeURIComponent(session)}`,{cache:'no-store'}).catch(()=>null);
   const body=await response?.json().catch(()=>null) as {run?:RoutineRunData}|null;
   return response?.ok&&body?.run?body.run:null;
- },[company,agent,routine,session]);
+ },until),[company,agent,routine,session,reads]);
  useEffect(()=>{
   if(run.outcome!=='running') return;
-  let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
+  const left=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined;
   const look=async()=>{
-   const next=await read();
-   if(!live) return;
+   const next=(await read(left.signal))?.answer;
+   if(left.signal.aborted) return;
    if(next) setRun(next);
    // A read that did not answer is tried again while the run is known to be going; one that ended stops it.
-   if(live&&(!next||next.outcome==='running')) timer=setTimeout(()=>void look(),5000);
+   if(!next||next.outcome==='running') timer=setTimeout(()=>void look(),5000);
   };
   timer=setTimeout(()=>void look(),5000);
-  return ()=>{ live=false; clearTimeout(timer); };
+  return ()=>{ left.abort(); clearTimeout(timer); };
  },[run.outcome,read]);
  const fileHref=(file:MessageFile)=>`/c/${slug}/files/routine/${agent}/${encodeURIComponent(session)}/${file.key}?routine=${encodeURIComponent(routine)}`;
  const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',failed:'routineLastResultFailed'} as const;
