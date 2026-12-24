@@ -13,6 +13,7 @@ import { useAppsCompany, useAppsReader } from './apps-sheet-open';
 import { warmApps } from './company-apps-read';
 import { PersonFace } from './person-face';
 import { useRisePop, useWaitingCount } from './approvals-count-pill';
+import { useEveryBoardCards } from './board-read';
 import { SidebarCompanyMenu } from '@/components/paperclip/SidebarCompanyMenu';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { useShellPlace } from './shell-place';
@@ -45,13 +46,20 @@ export function InboxBadge({company,count}:{company:string,count?:number}) {
  return <span className={`rail-badge${pop?' is-pop':''}`} aria-hidden="true" hidden={!waiting}>{waiting??''}</span>;
 }
 
+// How many Tasks Agents work on now and how many start next, on every board of the Company (#4908; Hermes Desktop's
+// KanbanCount), from the read the Inbox's count already makes: quiet on Work, and nothing at zero.
+function useGoing(company:string) {
+ const cards=useEveryBoardCards(company).cards??[]; const on=(column:string)=>cards.filter(card=>card.column===column).length;
+ return {running:on('running'),ready:on('ready')};
+}
+
 const kanban='work/kanban';
 function Place({slug,company,keyName,path,label,icon,lead,count,work,tab=false}:{slug:string,company:string,keyName:string,path:string,label:string,icon:ShellIconName,lead?:string,count?:number,work:string,tab?:boolean}) {
- const {t}=useI18n(); const waiting=useWaitingCount(company,count);
- const named=keyName==='inbox'&&waiting?t('railInboxWaiting',waiting):t(label);
+ const {t}=useI18n(); const waiting=useWaitingCount(company,count); const {running,ready}=useGoing(company); const going=keyName==='work'?running+ready:0;
+ const named=keyName==='inbox'&&waiting?t('railInboxWaiting',waiting):going?t('railWorkGoing',running,ready):t(label);
  const plan=keyName==='work'&&work!==kanban;
- return <SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'&&!plan?work:path,lead)} {...plan?{open:openWork(slug),opening:placeHref(slug,work)}:{}} entry={placeEntry(keyName,path,lead)} aria-label={named} data-place={keyName}>
-  <span className="rail-well"><ShellIcon name={icon}/>{keyName==='inbox'&&<InboxBadge company={company} count={count}/>}</span><span className="rail-name">{t(label)}</span>
+ return <SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'&&!plan?work:path,lead)} {...plan?{open:openWork(slug),opening:placeHref(slug,work)}:{}} entry={placeEntry(keyName,path,lead)} aria-label={named} title={going?named:undefined} data-place={keyName}>
+  <span className="rail-well"><ShellIcon name={icon}/>{keyName==='inbox'&&<InboxBadge company={company} count={count}/>}{going>0&&<span className="rail-badge rail-badge--quiet" aria-hidden="true">{going}</span>}</span><span className="rail-name">{t(label)}</span>
  </SidebarEntry>;
 }
 

@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { signIn } from './sign-in';
 
-// #2535 (spec #2531, ADR 0053): on the Kanban board a right-click on a Task opens, at the pointer, the acts of its Task window
-// that the person may do, or the bulk bar's acts when the Task is one of the chosen ones. Shift+F10 and the menu key open it on
+// #2535 (spec #2531, ADR 0053): on the Kanban board a right-click on a Task opens, at the pointer, its own acts that the
+// person may do, or the bulk bar's acts when the Task is one of the chosen ones. Shift+F10 and the menu key open it on
 // a focused Task. It is a second door to acts the window and the bar already have: each act does what it does there (the same
 // Engine call, the same line on the Activity log), Delete is an Administrator's or a Manager's alone and asks as it does there,
 // a Viewer keeps the browser's menu, and a finger's long press stays the drag's. The board is the Company's fake Engine's,
@@ -56,19 +56,21 @@ const task=(id:string)=>fake.settings.kanban.tasks.find(one=>one.id===id)!;
 const commentsOn=(id:string)=>fake.settings.kanban.comments.filter(one=>one.task_id===id).map(one=>one.body);
 const person=async(email:string)=>(await laneRowsAsync<{name:string}>(`select name from public.people where id=(select id from auth.users where email='${email}')`))[0].name;
 const open=async(page:Page,email='reviewer@example.com',at=board)=>{ await signIn(page,email,at); await expect(onBoard(page,cards.email)).toBeVisible(); };
-// The label and whether it is off, of each item of a menu, or of each button of the Task window's action row.
+// The label and whether it is off, of each item of a menu.
 const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>({name:(one.textContent??'').trim().replace(/\s+/g,' '),off:one.getAttribute('aria-disabled')==='true'})));
-const actsOf=(page:Page)=>page.locator('.cw-actions__row button').evaluateAll(list=>list.map(one=>({name:(one.textContent??'').trim().replace(/\s+/g,' '),off:(one as HTMLButtonElement).disabled})));
-const windowActs=async(page:Page,id:string)=>{ await page.goto(`${board}?card=${id}`); await expect(page.locator('.cw-actions__row button').first()).toBeVisible(); const acts=await actsOf(page); await page.goto(board); await expect(onBoard(page,id)).toBeVisible(); return acts; };
 const rightClick=async(page:Page,id:string,options:{position?:{x:number,y:number},modifiers?:('Shift')[]}={})=>onBoard(page,id).click({button:'right',...options});
 
-test('a right-click on a Task opens the Task window\'s acts at the pointer, off where the window\'s are off',async({page})=>{
+// The menu of one Task (#4908): Open and Select, the Engine's triage acts, every move its workflow lets a person make from
+// that column (`GET /workflow`, `manual`: hermes_cli/kanban_workflow.py) and no other, then the acts of its window's menu.
+const own={first:['Open','Select'],last:['Archive','Copy the id']};
+const moves={ready:['→ Triage','→ Todo','→ Scheduled','Block','→ Review','Complete'],triage:['→ Todo','→ Ready'],
+ running:['→ Triage','→ Todo','→ Scheduled','→ Ready','Block','→ Review','Complete'],blocked:['→ Triage','→ Todo','→ Scheduled','Unblock','Complete']};
+
+test('a right-click on a Task opens, at the pointer, its own acts and the moves the Engine\'s workflow allows from its column',async({page})=>{
  test.setTimeout(120000);
  await open(page);
  for(const [what,id,column] of [['a Task in Ready',cards.email,'ready'],['a Task in Triage',cards.idea,'triage'],['a running Task',cards.meta,'running'],['a blocked Task',cards.numbers,'blocked']] as const) {
   await expect(inColumn(page,column,id),what).toBeVisible();
-  const expected=await windowActs(page,id);
-  await expect(onBoard(page,id)).toBeVisible();
   await onBoard(page,id).scrollIntoViewIfNeeded();
   // A board scrolled sideways draws the start gutter (app/kanban-look.css .board-edge.is-start, #3877) and its columns
   // move over to leave it room, so the Task can move while the board scrolls to it: the pointer goes where the Task is
@@ -76,8 +78,7 @@ test('a right-click on a Task opens the Task window\'s acts at the pointer, off 
   await rightClick(page,id,{position:{x:30,y:20}});
   const menu=menuOf(page); await expect(menu,what).toBeVisible();
   const at=(await onBoard(page,id).boundingBox())!;
-  expect(await itemsOf(menu),what).toEqual(expected);
-  expect(expected.length,what).toBeGreaterThanOrEqual(6);
+  expect(await itemsOf(menu),what).toEqual([...own.first,...column==='triage'?['Specify','Decompose']:[],...moves[column],...own.last].map(name=>({name,off:false})));
   // It opens at the pointer, inside the window, named for the Task, with the keyboard on its first item.
   const place=(await menu.boundingBox())!; const view=page.viewportSize()!;
   expect(Math.abs(place.x-(at.x+30)),what).toBeLessThan(3);
@@ -90,10 +91,18 @@ test('a right-click on a Task opens the Task window\'s acts at the pointer, off 
   // The part of the Task that held the keyboard has it again (the box or the title).
   await expect(onBoard(page,id).locator(':focus')).toHaveCount(1);
  }
- // A Task in Triage offers Specify and Decompose first, as its window does.
- await rightClick(page,cards.idea);
- expect((await itemsOf(menuOf(page))).slice(0,2).map(one=>one.name)).toEqual(['Specify','Decompose']);
- await page.keyboard.press('Escape');
+ // Open opens the Task's window, and Select ticks its box.
+ await rightClick(page,cards.email);
+ await menuOf(page).getByRole('menuitem',{name:'Open',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:/Email to old subscribers/})).toBeVisible();
+ await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0);
+ await rightClick(page,cards.email);
+ await menuOf(page).getByRole('menuitem',{name:'Select',exact:true}).click();
+ await expect(box(page,cards.email)).toBeChecked();
+ // Escape clears the choice, only once an open menu has taken its own.
+ await rightClick(page,cards.landing); await page.keyboard.press('Escape');
+ await expect(menuOf(page)).toHaveCount(0); await expect(box(page,cards.email)).toBeChecked();
+ await page.keyboard.press('Escape'); await expect(box(page,cards.email)).not.toBeChecked();
  // A Contributor has no Delete, on the menu as in the window.
  await rightClick(page,cards.email);
  await expect(menuOf(page).getByRole('menuitem',{name:/^Delete/})).toHaveCount(0);
@@ -127,11 +136,9 @@ test('an act chosen from the menu does what it does from the Task window, with t
  await menuOf(page).getByRole('menuitem',{name:'Unblock',exact:true}).click();
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();
  expect(task(cards.email).status).toBe('ready');
- // An act the window leaves off is off here too: nothing happens.
+ // A move the Engine does not take from here is not offered: a Task in Ready has nothing to unblock.
  await rightClick(page,cards.email);
- await menuOf(page).getByRole('menuitem',{name:'Unblock',exact:true}).click({force:true});
- await expect(menuOf(page)).toBeVisible();
- expect(task(cards.email).status).toBe('ready');
+ await expect(menuOf(page).getByRole('menuitem',{name:'Unblock',exact:true})).toHaveCount(0);
  await page.keyboard.press('Escape');
  // Complete asks for an optional note, which the Engine keeps as the Task's result, as in the window (#2984).
  await rightClick(page,cards.email);
@@ -273,13 +280,13 @@ test('on a Task that is chosen the menu holds the bulk bar\'s acts, on one that 
  await box(page,cards.ramadan).check();
  await expect(bar(page)).toContainText('2 selected');
  const barActs=await bar(page).locator('.bbar__row > .btn').evaluateAll(list=>list.filter(one=>!one.closest('.bbar__group')&&!/Clear/.test(one.textContent??'')).map(one=>(one.textContent??'').trim().replace(/\s+/g,' ')));
- expect(barActs).toEqual(['→ Todo','→ Ready','Block','Unblock','Complete','Archive']);
+ expect(barActs).toEqual([...moves.ready,'Archive']);
  await rightClick(page,cards.email);
  const menu=menuOf(page); await expect(menu).toBeVisible();
  await expect(menu).toHaveAttribute('aria-label','Actions on the selected tasks (2)');
  const names=(await itemsOf(menu)).map(one=>one.name);
- expect(names.slice(0,6)).toEqual(barActs);
- expect(names.slice(6)).toEqual(['Set priority…','Give to an Agent…']);
+ expect(names.slice(0,7)).toEqual(barActs);
+ expect(names.slice(7)).toEqual(['Set priority…','Give to an Agent…']);
  // On a Task that is not chosen: its own menu, and the choice is kept.
  await rightClick(page,cards.landing);
  await expect(menu).toHaveAttribute('aria-label',/^Task actions: Landing page copy/);

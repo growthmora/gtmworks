@@ -9,6 +9,7 @@ import { ownDirection } from '@/lib/bidi';
 import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { CardDescription } from './card-description';
 import { useKeptText } from './kept-text';
+import { movedByHand } from '@/lib/task-news';
 import { boardChoice, boardQuery } from './board-read';
 import './card-review.css';
 
@@ -47,7 +48,7 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
  async function decide(action:'pass'|'sendBack') {
   if(busy) return;
   if(action==='sendBack'&&!reason.trim()) { setEmpty(true); document.getElementById('cw-reason')?.focus(); return; }
-  setBusy(true); setSaid('');
+  setBusy(true); setSaid(''); if(action==='pass') movedByHand([card.id],'done');
   let sent:{ok:boolean,body:(BoardAnswer&{error?:string})|null};
   try {
    const response=await fetch(`/api/board/card/review?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,action,...action==='sendBack'?{reason}:{}})});

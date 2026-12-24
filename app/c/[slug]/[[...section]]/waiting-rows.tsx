@@ -6,7 +6,8 @@ import { workDate as date } from '@/lib/work-date.mjs';
 import { chatPlace } from '@/lib/board-columns.mjs';
 import type { WaitingItem } from '@/lib/approval-queue';
 import type { BoardCard } from '@/app/board-read';
-import { BoardCardTile, cardAddress } from '@/app/board-card';
+import { BoardCardTile } from '@/app/board-card';
+import { cardAddress } from '@/lib/card-address';
 import { AgentKeyWaits } from './agent-key-wait-card';
 
 // The reader's own Waiting on you (ADR 0013, spec #831, #846): the column the Inbox opens the Engine's board on. What

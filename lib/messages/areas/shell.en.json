@@ -53,5 +53,6 @@
   "askLeadKeyMac": "⌘J",
   "agentCardOpenPage": "Open its page",
   "agentCardTalk": "Talk",
-  "agentCardScreen": "Screen"
+  "agentCardScreen": "Screen",
+  "railWorkGoing": "Work: {0} running, {1} ready"
 }

@@ -209,5 +209,7 @@
   "logActAgentPluginOn": "switched on for {0} the plugin",
   "logActAgentPluginOff": "switched off for {0} the plugin",
   "logActAgentPluginRemoved": "took from {0} the plugin",
-  "logActAgentPluginStopped": "switched off for {0}, since it didn’t run, the plugin"
+  "logActAgentPluginStopped": "switched off for {0}, since it didn’t run, the plugin",
+  "logActBoardArchived": "archived the board",
+  "logActBoardEdited": "changed the settings of the board"
 }

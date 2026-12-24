@@ -91,8 +91,9 @@ test('a list of boards asked before a board was made, landing last, does not sen
  await expect.poll(() => boardChoice(company)).toBe('launch');
  (await held.nth('/api/board/boards', 4)).answer({ boards: [board('default'), board('launch', 'Launch')] });
  older.answer({ boards: [board('default')] });
- // A read asked after it, whose answer is seen, so the older one has landed by then.
- await page.getByRole('button', { name: 'Close' }).click();
+ // The board made is opened, and its window closed with it (#4908). A read asked after it, whose answer is seen, so the older
+ // one has landed by then.
+ await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
  const reads = held.of('/api/board/boards').length;
  await page.getByRole('button', { name: /^Boards:/ }).click();
  (await held.nth('/api/board/boards', reads + 1)).answer({ boards: [board('default'), { ...board('launch', 'Launch'), total: 7 }] });

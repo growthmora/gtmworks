@@ -194,3 +194,51 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   assert.deepEqual(db.kept.filter(row=>row.task_id===other),[{company_id:company,board:'default',task_id:other,made_by:omar}]);
  } finally { await fake.close(); }
 });
+
+test('a Task is made with a model and a thinking level, and a wrong one is refused before the Engine is asked (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban; const db=reader(); const key=crypto.randomUUID();
+  const card={company,person:omar,key,title:'December ad copy',description:'Three ads, one image each',assignee:'',model:'fake-model-pro',provider:'openrouter',effort:'high'};
+  const made=await makeCompanyCard(db,card);
+  assert.equal(made.state,'made');
+  const task=kanban.tasks.find(found=>found.id===made.id);
+  assert.deepEqual([task.body,task.model_override,task.provider_override,task.reasoning_effort,task.workspace_kind],['Three ads, one image each','fake-model-pro','openrouter','high','scratch']);
+  // The same request again is the one Task; one that changed the model or the level says it was already made.
+  assert.equal((await makeCompanyCard(db,card)).state,'made');
+  assert.deepEqual(await makeCompanyCard(db,{...card,effort:'low'}),{state:'alreadyMade',id:made.id});
+  assert.deepEqual(await makeCompanyCard(db,{...card,model:'fake-model'}),{state:'alreadyMade',id:made.id});
+  const before=kanban.tasks.length;
+  for(const wrong of [{effort:'loud'},{model:'x'.repeat(201)},{model:7},{provider:'openrouter',model:''}]) assert.equal((await makeCompanyCard(db,{...card,key:crypto.randomUUID(),...wrong})).state,'invalid',JSON.stringify(wrong));
+  assert.equal(kanban.tasks.length,before);
+ } finally { await fake.close(); }
+});
+
+// A board scoped to a Project gives a Task with no workspace named a worktree of it (kanban_db.py create_task), so what the
+// form calls Temporary is sent as that.
+test('a temporary Task on a board with a Project stays temporary (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  kanban.projects.push({id:'p_site',slug:'site',name:'The site',primary_path:'/work/site',icon:'',color:''});
+  kanban.makeBoard({slug:'site',name:'Site',project_id:'p_site'});
+  const made=await makeCompanyCard(reader(),{company,person:omar,key:crypto.randomUUID(),title:'A note',assignee:'',board:'site'});
+  assert.equal(made.state,'made');
+  assert.equal(kanban.on('site').tasks[0].workspace_kind,'scratch');
+ } finally { await fake.close(); }
+});
+
+test('a Task the Engine says nothing will start says it waits, and never the Engine\'s words (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  kanban.noDispatcher='No gateway is running, so this ready task will not be picked up. Start one with: hermes gateway start (config /opt/data/config.yaml)';
+  const make=assignee=>makeCompanyCard(reader(),{company,person:omar,key:crypto.randomUUID(),title:'December ad copy',assignee});
+  // The tick gtmworks asks for right after may start it all the same, and then nothing waits.
+  assert.equal((await make(`agent:${ads}`)).waits,undefined);
+  kanban.dispatchOff=true;
+  const made=await make(`agent:${ads}`);
+  assert.deepEqual(made,{state:'made',id:made.id,waits:true});
+  assert.equal((await make('')).waits,undefined,'a Task with no Agent is no news: the board says that itself');
+ } finally { await fake.close(); }
+});

@@ -8,6 +8,7 @@ import { fieldsOf } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { viewOf } from './views.mjs';
 import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored } from './rows.mjs';
+import { compareNames, nameOrder } from '../public/folded.mjs';
 
 // The Company's boards (#1367, #1369, #1372, #1381, #1701): listing, opening and making one, a person's own settings, a
 // board's whole contents as the page reads it, and watching its changes as they happen.
@@ -55,7 +56,7 @@ const namedOn=async(db,by,board,voters)=>(await db.query(`select p.person_id as 
    or exists(select 1 from plan_board.checklist_items x where x.board_id=$2 and x.person_id=p.person_id)
    or exists(select 1 from plan_board.cards x where x.board_id=$2 and strpos(lower(x.description),'](mention:'||p.person_id||')')>0)
    or exists(select 1 from plan_board.rules x where x.board_id=$2 and strpos(x.trigger::text||x.actions::text,p.person_id::text)>0))
-  order by p.name,p.person_id`,[by.company,board,voters])).map(({photo,...one})=>photo?{...one,photo:true}:one);
+  order by ${nameOrder('p.name')},p.person_id`,[by.company,board,voters])).map(({photo,...one})=>photo?{...one,photo:true}:one);
 
 /** @param {StoreFrame} frame */
 export const boardsStore=({inCompany,watchers})=>({
@@ -211,11 +212,11 @@ export const boardsStore=({inCompany,watchers})=>({
    const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board.id]);
    const people=by.role==='visitor'
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
-      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id and ${memberReads('c')}) order by p.name,p.person_id`,[by.company,board.id])
+      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id and ${memberReads('c')}) order by ${nameOrder('p.name')},p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name,p.photo is not null as photo,null as agent,null as colour,${by.role===guest?'null':sharedUsername} as username from plan_board.people p where p.company_id=$1 and ${readsBoard}
       ${by.role===guest?'and exists(select 1 from plan_board.members o where o.board_id=$2 and o.person_id=p.person_id)':''}
       union all select g.agent_id,g.name,false,true,g.colour,null from plan_board.members m join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$1 where m.board_id=$2
-      order by 2,1`,[by.company,board.id]).then(rows=>rows.map(withUsername).map(({agent,colour,photo,...one})=>agent?{...one,agent:true,colour}:photo?{...one,photo:true}:one));
+      order by 1`,[by.company,board.id]).then(rows=>rows.sort((one,other)=>compareNames(one.name,other.name)).map(withUsername).map(({agent,colour,photo,...one})=>agent?{...one,agent:true,colour}:photo?{...one,photo:true}:one));
    const named=by.role===guest?await namedOn(db,by,board.id,[...cards,...archivedCards].flatMap(card=>card.voters)):null;
    return {...board,visibility,features,fields,background,template:access.template,templateCategory:access.templateCategory,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access),...mine.acts&&{acts:true}},members:by.role==='visitor'?[]:members,
