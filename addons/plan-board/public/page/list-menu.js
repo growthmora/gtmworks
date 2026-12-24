@@ -1,5 +1,5 @@
 import { otherBoards } from './other-boards.js';
-import { api, between, canvas, el, moveOf, notice, placedAmong, t } from './shared.js';
+import { between, canvas, el, moveOf, notice, placedAmong, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, currentList, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';

@@ -266,6 +266,8 @@ export function drawCoverPopover(card, shell) {
  */
 const stickersWaiting = new Set();
 const stickerReads = readOrder();
+/** Whichever read of them landed last tells everyone who waits for one. */
+const stickersTold = () => { const all = [...stickersWaiting]; stickersWaiting.clear(); for (const one of all) one(); };
 export function readMyStickers(drawn = () => {}) {
   if (!canChange) return;
   // A read on its way tells everyone who asked during it; one done already has nothing to tell.
@@ -274,15 +276,14 @@ export function readMyStickers(drawn = () => {}) {
   if (held.myStickers !== null) return;
   held.myStickers = [];
   held.myStickersRead = false;
-  const told = () => { const all = [...stickersWaiting]; stickersWaiting.clear(); for (const one of all) one(); };
   // An upload that finished while the list was on its way is kept: the list may have been read before it.
   stickerReads.ask(() => api('GET', 'me/stickers'), read => {
     const uploaded = (held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id));
     held.myStickers = [...uploaded, ...read];
     held.myStickersRead = true;
     if (held.popover === 'stickers') drawCard();
-    told();
-  }, () => { held.myStickers = null; told(); });
+    stickersTold();
+  }, () => { held.myStickers = null; stickersTold(); });
 }
 /**
  * A sticker placed on a card front: from the open card's Stickers popover, near the middle of the front, or from the board
@@ -374,6 +375,7 @@ export function drawStickersPopover(card, shell) {
             if (taken) {
               held.myStickers = [...(held.myStickers ?? []).filter(one => !taken.answer.some(known => known.id === one.id)), ...taken.answer];
               held.myStickersRead = true;
+              stickersTold();
             }
           }
           catch { notice(t('changeCutShort')); return; }

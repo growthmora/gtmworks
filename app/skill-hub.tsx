@@ -75,7 +75,8 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   setSearching(false); setResults(answer.data?.skills??null); setMore(answer.data?.more===true); setSearchFailed(!answer.ok);
  };
  const show=async(identifier:string)=>{
-  setOpening(identifier); setOpenFailed(false); setError('');
+  // Another Skill pressed is a new question: the one pressed before is not opened on its way to this one.
+  opens.fence(); setOpening(identifier); setOpenFailed(false); setError('');
   const answer=(await opens.take(()=>read<{skill:HubSkill}>(`${base}&${new URLSearchParams({skill:identifier})}`)))?.answer;
   if(!answer) return;
   setOpening(''); setOpen(answer.data?.skill??null); setOpenFailed(!answer.ok);

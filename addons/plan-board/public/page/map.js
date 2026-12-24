@@ -35,12 +35,14 @@ function placeCard(given, location) {
   cardWindow.querySelector('[data-focus="location-action"]')?.focus();
 }
 
+/** Only the latest search's answer is shown, and only in its own popover. */
+const placeReads = readOrder();
 /** Each press of the popover's map, a place chosen or removed, and the popover opened or closed, so a press whose place search answers late is let go. */
 let picking = 0;
 /** A place chosen or removed, or the popover opened or closed by its buttons: a press or search from before is let go, and the popover starts empty. */
 function newTurn() {
   picking++;
-  asked++;
+  placeReads.fence();
   held.places = { q: '', found: null, asking: false, said: '' };
 }
 /** The Location popover opened afresh, or closed. */
@@ -71,8 +73,6 @@ export function drawCardLocation(card, live) {
 export const locationAction = () => el('button', { type: 'button', 'data-focus': 'location-action', 'data-feature': 'map', hidden: !mapOn(), 'aria-haspopup': 'dialog',
   'aria-expanded': String(held.popover === 'location'), text: t('location'), onclick: () => openLocation(held.popover !== 'location') });
 
-/** Only the latest search's answer is shown, and only in its own popover. */
-const placeReads = readOrder();
 /** Places asked of the install's place search through the gate: by words, or the place at a point. */
 async function ask(query) {
   const mine = placeReads.anew();

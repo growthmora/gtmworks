@@ -10,10 +10,11 @@ import type { BrowserContext, Page, Request } from '@playwright/test';
 /** The longest a write is waited for, in milliseconds: one the test itself holds back is read beside, as it was before. */
 const patience = 2000;
 const out = new Map<Request, BrowserContext>();
-let told = () => {};
+/** Who waits for the writes to end: two reads of the database at once each have a place. */
+const waiting = new Set<() => void>();
 // A service worker's request has no page.
 const pageOf = (request: Request) => { try { return request.frame().page(); } catch { return null; } };
-const over = (request: Request) => { if (out.delete(request) && !out.size) told(); };
+const over = (request: Request) => { if (out.delete(request) && !out.size) { const all = [...waiting]; waiting.clear(); for (const done of all) done(); } };
 
 /** Follows the writes the context's pages send (tests/offline-browser.ts calls it for each context). */
 export function watchWrites(context: BrowserContext) {
@@ -34,7 +35,7 @@ export const writesOut = () => out.size;
 export async function writesAnswered() {
   if (!out.size) return;
   await Promise.race([
-    new Promise<void>(done => { told = done; }),
+    new Promise<void>(done => { waiting.add(done); }),
     new Promise<void>(done => AbortSignal.timeout(patience).addEventListener('abort', () => done())),
   ]);
 }
