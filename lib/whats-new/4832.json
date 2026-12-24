@@ -1,0 +1,8 @@
+{
+ "issue": 4832,
+ "date": "2026-12-24",
+ "en": {
+  "title": "An App's box says Connected as soon as the App is",
+  "body": "When an Agent asks for several Apps, each box reads Connected as soon as its App is, wherever it was connected, and an App finished on its own page later tells the Agent to carry on."
+ }
+}
