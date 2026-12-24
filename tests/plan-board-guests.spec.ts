@@ -1,10 +1,8 @@
-import { test, expect, freshSeed, laneRowsAsync, type BrowserContext, laneRunAsync as query } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneWaits, type BrowserContext, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
-import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import WebSocket from 'ws';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
@@ -29,12 +27,6 @@ const app=appMessages;
 /** An email as the page writes it inside a sentence: isolated, so it keeps its own direction. */
 const isolated=(text:string)=>`\u2068${text}\u2069`;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
-/** Runs SQL in a session of its own and holds its transaction open for `seconds` before it commits, so what another session
- * does meanwhile meets it mid-way. Answers when it has committed. */
-const holding=(sql:string,seconds:number)=>new Promise<void>((done,failed)=>execFile('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
- `begin; ${sql}; select pg_sleep(${seconds}); commit;`],error=>error?failed(error):done()));
-/** Whether a session holding a transaction has begun to: its advisory locks are taken once `pg_sleep` runs. */
-const sleeping=async ()=>Number((await laneRowsAsync("select count(*)::int as n from pg_stat_activity where query like 'begin;%pg_sleep%' and state='active' and wait_event='PgSleep'"))[0].n)>0;
 const password='guest-password-1371';
 
 test.describe.configure({mode:'serial'});
@@ -249,10 +241,8 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(await call(admin.request,'PATCH',`boards/${companyBoard}/members/${guestId}`,{role:'admin'})).toEqual({status:400,body:{error:'guestNotAdmin'}});
   expect(await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email,role:'member'})).toEqual({status:409,body:{error:'personInCompany'}});
   // Added while their removal is under way, they wait for it and are no one to add: no board is left to them after it.
-  const removing=holding(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}')); update public.company_guests set removed_at=now() where person_id='${guestId}'`,2);
-  await expect.poll(sleeping).toBe(true);
-  expect(await call(admin.request,'POST',`boards/${publicBoard}/members`,{person:guestId,role:'observer'})).toEqual({status:404,body:{error:'noSuchPerson'}});
-  await removing;
+  expect(await laneWaits(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}')); update public.company_guests set removed_at=now() where person_id='${guestId}'`,
+   ()=>call(admin.request,'POST',`boards/${publicBoard}/members`,{person:guestId,role:'observer'}))).toEqual({status:404,body:{error:'noSuchPerson'}});
   await query(`update public.company_guests set removed_at=null where person_id='${guestId}'`);
   expect((await call(guest,'GET','boards')).body.map((one:{id:string})=>one.id).sort()).toEqual([board,companyBoard].sort());
   // A Plan card's members are picked from those who read its board: a Guest on the boards they are on alone.
@@ -274,18 +264,11 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
 
   // A removal holds the Guest's arrivals: while one is under way, a request of theirs that would settle a waiting
   // invitation waits for it, so no board is added after the removal read their boards.
-  const held=holding(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}'))`,2);
-  await expect.poll(sleeping).toBe(true);
-  const asked=Date.now();
-  expect((await call(guest,'GET','me')).status).toBe(200);
-  expect(Date.now()-asked).toBeGreaterThan(1000);
-  await held;
+  expect((await laneWaits(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}'))`,()=>call(guest,'GET','me'))).status).toBe(200);
 
   // Made a Member while their removal runs, they are no Guest to remove: the removal is refused and takes them off nothing.
-  const promoting=holding(`insert into public.members(company_id,person_id,role) values('${company}','${guestId}','contributor')`,2);
-  await expect.poll(sleeping).toBe(true);
-  expect(await call(owner.request,'DELETE',`guests/${guestId}`)).toEqual({status:404,body:{error:'notFound'}});
-  await promoting;
+  expect(await laneWaits(`insert into public.members(company_id,person_id,role) values('${company}','${guestId}','contributor')`,
+   ()=>call(owner.request,'DELETE',`guests/${guestId}`))).toEqual({status:404,body:{error:'notFound'}});
   expect((await laneRowsAsync(`select board_id from plan_board.members where person_id='${guestId}' order by board_id`))).toEqual([board,companyBoard].sort().map(one=>({board_id:one})));
   expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where action='guest_removed'`))[0].n).toBe(0);
   await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
@@ -295,13 +278,10 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   const sockets=[await openSocket(guestContext,'live'),await openSocket(guestContext,`live?board=${board}`),await openSocket(guestContext,`live?board=${companyBoard}`)];
   // An addition to a board under way first, as addMember holds it (the Guest's lock, then its row): the removal waits for
   // it and takes them off that board too.
-  const adding=holding(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}'));
-   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${publicBoard}','${guestId}','observer','${people.reviewer}')`,2);
-  await expect.poll(sleeping).toBe(true);
-  const removal=call(owner.request,'DELETE',`guests/${guestId}`);
-  await adding;
-  const removedAt=Date.now();
-  expect(await removal).toEqual({status:200,body:{id:guestId}});
+  let removedAt=0;
+  expect(await laneWaits(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}'));
+   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${publicBoard}','${guestId}','observer','${people.reviewer}')`,
+   ()=>call(owner.request,'DELETE',`guests/${guestId}`),async ()=>{ removedAt=Date.now(); })).toEqual({status:200,body:{id:guestId}});
   for(const live of sockets) {
    await expect.poll(()=>live.closedAt,{timeout:line+2000}).not.toBeNull();
    expect(live.closedAt!-removedAt).toBeLessThan(line);
@@ -331,10 +311,8 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // refused, so no Guest standing is left behind their Role.
   const raced='ab'.repeat(32);
   await query(`select public.plan_board_guest_link('${company}','${people.reviewer}','${email}','${raced}')`);
-  const joining=holding(`update public.members set removed_at=null where company_id='${company}' and person_id='${guestId}'`,2);
-  await expect.poll(sleeping).toBe(true);
-  await expect(query(`select public.claim_invite_link('${raced}','${guestId}',null,null)`)).rejects.toThrow(/alreadyMember/);
-  await joining;
+  await expect(laneWaits(`update public.members set removed_at=null where company_id='${company}' and person_id='${guestId}'`,
+   ()=>query(`select public.claim_invite_link('${raced}','${guestId}',null,null)`))).rejects.toThrow(/alreadyMember/);
   expect((await guestStanding(email))?.active).toBe(false);
   // A Member removed from the Company and invited back as a Guest is on the board they were invited to alone: a board they
   // were on as a Member is not theirs, and they are taken off it when they arrive.
@@ -342,11 +320,9 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   const back=secretOf((await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email:'multi@example.com',role:'observer'})).body.link);
   // Their claim waits on a lock while a row of their old board is written: the standing begins once the claim holds the
   // lock, so that row is still from before it.
-  const writing=holding(`select pg_advisory_xact_lock(hashtext('${company}'),hashtext('${people.multi}')); select pg_sleep(1);
-   update plan_board.members set added_at=clock_timestamp() where person_id='${people.multi}' and board_id='${board}'`,1);
-  await expect.poll(sleeping).toBe(true);
-  await query(`select public.claim_invite_link('${createHash('sha256').update(back).digest('hex')}','${people.multi}',null,null)`);
-  await writing;
+  await laneWaits(`select pg_advisory_xact_lock(hashtext('${company}'),hashtext('${people.multi}'))`,
+   ()=>query(`select public.claim_invite_link('${createHash('sha256').update(back).digest('hex')}','${people.multi}',null,null)`),
+   run=>run(`update plan_board.members set added_at=clock_timestamp() where person_id='${people.multi}' and board_id='${board}'`));
   expect((await laneRowsAsync(`select g.added_at>m.added_at as after from public.company_guests g join plan_board.members m on m.person_id=g.person_id
    where g.person_id='${people.multi}' and m.board_id='${board}'`))).toEqual([{after:true}]);
   // Their old board's row 400 microseconds before their Guest standing began, in the same millisecond: still before it.
