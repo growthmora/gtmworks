@@ -363,12 +363,13 @@ function kanbanState(slug='default') {
    } else if(['triage','todo','ready'].includes(status)) {
     // `ready` of a reviewer's open Run ends it and lands in `review`, or `todo` while a Card it waits for is open, still a
     // 200 (_retry_status_for_run, #4852).
-    const kept=status==='ready'&&task.status==='running'&&ofReviewer(id,open)?satisfied(id)?'review':'todo':status;
-    if(kept==='ready'&&!satisfied(id)) return refused(`Cannot move to 'ready': blocked by parent(s) not done`);
-    if(open) Object.assign(open,{status:'reclaimed',outcome:'reclaimed',summary:`status changed to ${kept} (dashboard/direct)`,ended_at:++clock});
+    const turnedBack=status==='ready'&&task.status==='running'&&ofReviewer(id,open);
+    const lands=turnedBack?(satisfied(id)?'review':'todo'):status;
+    if(lands==='ready'&&!satisfied(id)) return refused(`Cannot move to 'ready': blocked by parent(s) not done`);
+    if(open) Object.assign(open,{status:'reclaimed',outcome:'reclaimed',summary:`status changed to ${lands} (dashboard/direct)`,ended_at:++clock});
     const reopened=['done','archived'].includes(task.status);
-    Object.assign(task,{status:kept,claim_lock:null,claim_expires:null,worker_pid:null,...open?{current_run_id:null}:{}});
-    event(id,'status',{status:kept,requested_status:status},open?.id??null);
+    Object.assign(task,{status:lands,claim_lock:null,claim_expires:null,worker_pid:null,...open?{current_run_id:null}:{}});
+    event(id,'status',{status:lands,requested_status:status},open?.id??null);
     if(reopened) for(const child of children) if(['ready','review','running','done'].includes(child.status)) { child.status='todo'; event(child.id,'status',{status:'todo'}); }
    } else if(status==='done') {
     if(!satisfied(id)) return refused(`cannot move ${id} to 'done': unsatisfied parent dependencies; complete the parents first (done or archived)`);

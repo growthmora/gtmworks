@@ -243,6 +243,37 @@ test('a reviewer started again right after the move was turned back is stopped b
  } finally { await fake.close(); }
 });
 
+test('a reviewer that passes the Card just before it would be stopped keeps its pass: the return says the Card left its review', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  startsReviewer(kanban,1);
+  const status=kanban.status;
+  kanban.status=function(card,to,fields) { const refused=status.call(this,card,to,fields); this.claimReview(card,companyProfile); return refused; };
+  const reclaim=kanban.reclaim;
+  kanban.reclaim=function(card,reason) { this.reviewerPasses(card,'Looks right.'); return reclaim.call(this,card,reason); };
+  assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'Shorter headline.'}),{state:'notInReview',commented:true});
+  assert.equal(kanban.tasks.find(found=>found.id===id).status,'done');
+ } finally { await fake.close(); }
+});
+
+test('a Card moved back later, with no word, is not named the return of the person an earlier one was turned back for', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  const status=kanban.status;
+  startsReviewer(kanban,Infinity);
+  assert.equal((await sendBackCard(reader(),{company,person:omar,card:id,reason:'Shorter headline.'})).state,'failed');
+  kanban.status=status;
+  for(const row of kanban.events) if(row.task_id===id) row.created_at-=3600;
+  kanban.status(id,'ready');
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual([card.review.state,card.review.by],['sentBack',null]);
+ } finally { await fake.close(); }
+});
+
 test('a return the Engine keeps turning back says it did not go through, never sent back, and its comment is written once', async () => {
  const fake=await engineServing(company);
  try {
