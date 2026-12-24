@@ -46,6 +46,8 @@ test('Forgot password sends no email and says whom to ask',async({page})=>{
  await page.getByRole('link',{name:'Forgot password?'}).click();
  await expect(page).toHaveURL(/\/forgot-password$/);
  await expect(page.getByRole('status').filter({hasText:'Ask an'})).toHaveText('Ask an Administrator or Manager of your Company for a password link: they make it in Settings › Members. It works once, for 24 hours.');
+ // A new install's only person is its Administrator, with nobody to ask: the page names the server's own command.
+ await expect(page.getByText('gtmworks company password-link "<Company>" --email <email>')).toBeVisible();
  // Nothing to send: no email field and no button.
  await expect(page.getByLabel('Email')).toHaveCount(0);
  await expect(page.getByRole('button')).toHaveCount(0);

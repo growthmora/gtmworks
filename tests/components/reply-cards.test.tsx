@@ -6,6 +6,8 @@ import { commands, page, userEvent } from 'vitest/browser';
 declare module 'vitest/browser' { interface BrowserCommands { frameUrls: () => Promise<string[]> } }
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
+// The app fetches the pane's code on the first Open; here it is loaded before any test, so no wait below times that fetch (#4793).
+import '@/app/artifact-pane';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
