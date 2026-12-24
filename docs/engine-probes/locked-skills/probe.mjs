@@ -8,7 +8,7 @@
 import {randomUUID} from 'node:crypto';
 import {engine,main,fail,must,manage,startRun,waitRun,sleep,docker} from '../engine-stack/engine.mjs';
 import {provideProfile} from '../../../lib/engine/agents.mjs';
-import {provideCompanySpace,writeSharedSkill,lockSharedSkill,holdSharedSkill} from '../../../lib/engine/skills.mjs';
+import {provideCompanySpace,writeSharedSkill,lockSharedSkill,holdSharedSkill,keptReservedNames,finishSpaceLock} from '../../../lib/engine/skills.mjs';
 import {markOwnerSession} from '../../../lib/engine/plugin.mjs';
 import {profileConfig} from '../../../lib/agent-toolsets.mjs';
 import {completeSharedSpace,lockedSkills,sharedSkillNames} from '../../../lib/shared-skills.mjs';
@@ -23,8 +23,8 @@ const KNOW='KNOW-TEXT', LINES='LINES-TEXT';
 const text=(name,line)=>`---\nname: ${name}\ndescription: The probe's ${name}\n---\n${line}\n`;
 const conn=profile=>({address:engine.run,managementAddress:engine.manage,profile,key:engine.key});
 const hermes=conn('default');
-// The Engine handle's two calls completeSharedSpace makes, on the default profile, as lib/engine/handle.mjs gives them.
-const handle={on:()=>({skills:{writeShared:skill=>writeSharedSkill(hermes,skill),lockSpace:skill=>lockSharedSkill(hermes,skill)}})};
+// The Engine handle's calls completeSharedSpace makes, on the default profile, as lib/engine/handle.mjs gives them.
+const handle={on:()=>({skills:{writeShared:skill=>writeSharedSkill(hermes,skill),lockSpace:skill=>lockSharedSkill(hermes,skill),keptReserved:asked=>keptReservedNames(hermes,asked),finishSpaceLock:sharing=>finishSpaceLock(hermes,sharing)}})};
 
 const say=line=>console.log(line);
 const record=(question,ok,why)=>{ say(`${ok?'YES':'NO '} ${question}: ${why}`); if(!ok) process.exitCode=1; };

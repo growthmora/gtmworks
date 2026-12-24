@@ -261,9 +261,9 @@ await main(async()=>{
  const silentAfter=(await messages(ALPHA,chat.id)).length;
  say(`question 5: a Routine that answers [SILENT]: last_status ${silentJob.last_status}, ${silentAfter-silentBefore} new messages in the Bot Chat 15 s after its run`);
  const m5f=mark();
- // A run that fails: its provider has no key here, so the Engine ends it before a model is called. (A base_url with no
- // provider did that until v1.1.0, which refuses it as the Routine is made.)
- const broken=await routine(`broken-${m5f}`,'This run fails.',{provider:'anthropic',model:'claude-x'});
+ // A run that fails: its model's answer is that the account has nothing left. (A base_url with no provider failed it until
+ // v1.1.0, which refuses that as the Routine is made.)
+ const broken=await routine(`broken-${m5f}`,'This run fails.\nREFUSE fake-model');
  const notice=await until('the failure notice arrives',async()=>{
   const all=await messages(ALPHA,chat.id);
   return all.slice(broken.before).find(one=>one.role==='user'&&String(one.content).includes(`broken-${m5f}`))??null;

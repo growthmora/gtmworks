@@ -14,7 +14,7 @@ REPO=$(cd "$HERE/../../.." && pwd)
 MANAGED=$(mktemp)
 trap 'rm -f "$MANAGED"' EXIT
 sed -e 's/kanban, delegation, connections, gtmworks\]/kanban, delegation, connections, gtmworks, gtmprobe]/' \
-    -e 's/^  enabled: \[gtmworks\]$/  enabled: [gtmworks, gtmprobe]/' \
+    -e 's/^  disabled: \[\]$/  disabled: []\n  enabled: [gtmworks, gtmprobe]/' \
     "$REPO/scripts/engine-managed.yml" > "$MANAGED"
 grep -q '^  enabled: \[gtmworks, gtmprobe\]$' "$MANAGED" \
   || { echo "scripts/engine-managed.yml changed shape: the probe could not enable its plugin" >&2; exit 1; }
