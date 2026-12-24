@@ -7,6 +7,7 @@ import { held, personNamed } from './state.js';
 import { finishDictation, micFor, recordingIn, stopDictation, writingIn } from './dictation.js';
 import { linkMention, linkOption, linksFound } from './mention-links.js';
 import { holds } from '../folded.mjs';
+import { calledApart } from './faces.js';
 
 // A Plan card's description (#1373, #1701): its Markdown drawn as elements, and its editor, with the list `/`, `@` and
 // `:` open, and images pasted, dropped or chosen.
@@ -381,7 +382,7 @@ function editorFor(card) {
       onpointerdown: event => event.preventDefault(), onclick: () => { editor.suggest.index = at; pick(); } },
     kind === 'command' ? item.word
       : kind === 'mention' && item.kind ? linkOption(item)
-      : kind === 'mention' ? [el('span', { class: 'face', 'aria-hidden': 'true' }, initials(item.name)), el('bdi', { text: item.name })]
+      : kind === 'mention' ? [el('span', { class: 'face', 'aria-hidden': 'true' }, initials(item.name)), el('bdi', { text: calledApart(item) })]
         : [el('span', { class: 'emoji', 'aria-hidden': 'true', text: item.character }), el('span', { dir: 'ltr', text: `:${item.name}:` })])));
     area.setAttribute('aria-activedescendant', `suggestion-${index}`);
   }
