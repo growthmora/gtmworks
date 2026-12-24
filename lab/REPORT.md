@@ -1,6 +1,6 @@
 # What a stranger, a page or a person with little standing can reach
 
-A security review of gtmworks on a local copy with its demo data, begun on 24 December 2026 and finished in a second session the same day. It starts where `lab/access-bugs-report` stopped. No live install and no service of anybody else's was asked anything. This page is kept current until the work ends.
+A security review of gtmworks on a local copy with its demo data, begun on 24 December 2026 and finished in a second session the same day. It starts where `lab/access-bugs-report` stopped. No live install and no service of anybody else's was asked anything. The work has ended, and this is its last state.
 
 A fault is written here only as what is now checked, and an install has a check once it is updated. What is not fixed, or needs a decision, went to the owner privately and is not described here.
 
@@ -18,7 +18,7 @@ A fault is written here only as what is now checked, and an install has a check 
 | The pages' switch takes a build's name only in a build's own letters. | #4950, merged |
 | The gateway runs nginx's current stable release, 1.30.9. | #4954, merged |
 | The threat model and the production log page say what the code does today. | #4955, merged |
-| The database runs PostgreSQL's current minor release, 17.12. | #4961, a draft: two jobs of its whole suite are not explained yet |
+| The database runs PostgreSQL's current minor release, 17.12. | #4961, merged |
 
 **One thing a person may notice.** In a Team chat, a Routine or a Task, an Agent no longer brings up words from a private Conversation, since everybody there reads the answer (#4873). A Member who is also a Guest of another Company needs someone with a place in both to make their password link (#4869).
 
@@ -36,7 +36,7 @@ A fault is written here only as what is now checked, and an install has a check 
 - **The host:** the installer, updater, backup and restore, compose and template files, what a request from the database can make the host do, workflows, how images and actions are pinned, and the repository's history.
 
 - **What `main` took in while the review ran** (24 December, 12:00 to 17:06 UTC): the server, plugin, sandbox, installer and Plan board changes, read for the same questions. One place needed a check (#4950). The rest held: the files brought into the sandbox, the search inside chats, the sub-agents' marks, the live boards, the shared reads of a board, and the names told apart. Changes of looks and tests alone were not read line by line.
-- **The images an install runs:** nginx, PostgreSQL, Auth, Storage and Node, held against what their makers and one web search say is fixed. Auth and Storage are past the fixes found; for the REST service the search found none. The move of the database was tried here on one set of data, forward, back and from nothing.
+- **The images an install runs:** nginx, PostgreSQL, Auth, Storage and Node, held against what their makers and one web search say is fixed. Auth and Storage are past the fixes found; for the REST service the search found none. The move of the database was tried here on one set of data, forward, back and from nothing. Its image is about 1.3 GB larger. Before it merged, one commit of its branch saw commands into the sandbox come back too late, in two attempts of one run. The cause was not found; two later whole runs and two by hand did not show it (#4961).
 - **The whole history for keys:** every branch since the first public commit, for the common shapes of a key. Ten lines matched, all test markers or Supabase's public key for local use.
 
 ## Promises of the threat model that hold
@@ -61,6 +61,11 @@ Each fix above restores one. The threat model is corrected in #4955 where the co
 - Anything before 12 November 2026: the repository begins there, with its first public commit.
 - The known faults of the Engine's and the sandbox's own images, and of the system packages inside every image.
 - The warnings GitHub lists for the app's own packages concern Windows, a cloud function and tools used only to build and test. None is reached in an install. Node is one release behind (22.23.5; 22.24.0 is out), whose fixes are, by their titles, mostly for uses gtmworks does not have.
+
+## Found on the way, and not about security
+
+- The first writes to a new Agent's plugin store could fail when several came at once: #4962, fixed by another session (#4967).
+- The end of a background command in the sandbox can be told without its last words: #4985, open.
 
 ## Waiting for the owner
 
