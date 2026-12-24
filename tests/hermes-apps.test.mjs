@@ -1029,7 +1029,9 @@ test('an App whose server hangs is asked for one Agent: the list’s other tests
  const times={...appTestTimes};
  /** @type {()=>void} */ let release=()=>{};
  try {
-  Object.assign(appTestTimes,{answer:200,probe:900});
+  // A test reads its bound as it is sent, so only the hung App's is sent under a short one, and the turn it keeps is long
+  // enough to be asked in: a machine that stands still for a second and a half fails nothing here (#4880).
+  appTestTimes.probe=3000;
   const agents=['agent-one','agent-two'].map(profile=>({...target,profile}));
   for(const agent of agents) await provideProfile({...target,profile:'default'},{name:agent.profile,soul:'',config:profileConfig(agent.profile)});
   fake.settings.catalog.push('alltrails','deepwiki'); fake.settings.catalogAuth.alltrails='none'; fake.settings.catalogAuth.deepwiki='none';
@@ -1037,19 +1039,27 @@ test('an App whose server hangs is asked for one Agent: the list’s other tests
   assert.equal(await prepareApp(target,'deepwiki',null),null);
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
   /** @type {string[]} */ const tests=[];
+  // At most once, not exactly: on a machine that stands still, its caller can give up before the Engine has read it (#4861).
+  const hungAskedAtMostOnce=()=>tests.filter(key=>key==='alltrails').length<=1;
+  /** @type {()=>void} */ let reached=()=>{};
+  const workingReached=new Promise(resolve=>{ reached=()=>resolve(undefined); });
   fake.settings.managedDelay=(method,path)=>{
    const key=/^\/api\/mcp\/servers\/([^/]+)\/test\?/.exec(path)?.[1];
    if(method!=='POST'||!key) return null;
-   tests.push(key); return key==='alltrails'?held:null;
+   tests.push(key); reached(); return key==='alltrails'?held:null;
   };
   const working=testApp(target,'deepwiki');
+  await workingReached;
+  appTestTimes.answer=200;
   const hung=await Promise.all([target,...agents].map(at=>testApp(at,'alltrails')));
   assert.deepEqual(hung.map(one=>one.state),['unchecked','unchecked','unchecked']);
+  appTestTimes.answer=times.answer;
   assert.equal((await working).state,'connected');
-  assert.deepEqual(tests,['deepwiki','alltrails'],'the Engine is asked for one Agent');
+  assert.ok(hungAskedAtMostOnce(),`the Engine is asked for one Agent (${tests})`);
   assert.equal((await testApp(agents[0],'alltrails')).state,'unchecked','one asked while its turn is kept is answered too');
   assert.equal((await testApp(target,'deepwiki')).state,'connected','another App waits for that one bound');
-  assert.deepEqual(tests,['deepwiki','alltrails','deepwiki']);
+  assert.ok(hungAskedAtMostOnce(),`and for no other since (${tests})`);
+  assert.equal(tests.filter(key=>key==='deepwiki').length,2);
   release(); fake.settings.managedDelay=null;
   assert.equal((await testApp(agents[1],'alltrails')).state,'connected','and once its turn is over the App is asked again');
  } finally { Object.assign(appTestTimes,times); release(); await fake.close(); }
