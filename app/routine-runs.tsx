@@ -1,4 +1,5 @@
 'use client';
+import { flushSync } from 'react-dom';
 import { readOrder } from '@/lib/read-order';
 import { useRef, useState } from 'react';
 import Link from '@/lib/link';
@@ -39,9 +40,9 @@ export function RunHistory({first,next:start,company,agent,routine,timezone,now,
   if(!read) return;
   setBusy(false);
   if(read.state!=='found') { setUnread(read); return; }
-  setRuns([...runs,...read.runs]); setNext(read.next);
-  // The button that had the focus is gone once the last run is read: the line in its place takes it.
-  if(read.next===null) requestAnimationFrame(()=>end.current?.focus());
+  // The button that had the focus is gone once the last run is read: the line in its place takes it, drawn before it is asked for.
+  flushSync(()=>{ setRuns(now=>[...now,...read.runs]); setNext(read.next); });
+  if(read.next===null) end.current?.focus();
  };
  const listed=runs.filter(run=>!shown||run.session!==shown);
  return <>
