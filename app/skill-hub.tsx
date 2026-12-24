@@ -29,7 +29,7 @@ async function read<T>(path:string):Promise<{ok:boolean,data:T|null}> {
 export function SkillHub({company,text}:{company:string,text:Record<string,string>}) {
  const s=useCallback((key:string,...values:unknown[])=>(text[key]??key).replace(/\{(\d+)\}/g,(_,at)=>String(values[Number(at)]??'')),[text]);
  const redraw=useSettingsRedraw();
- const [query,setQuery]=useState(''); const [results,setResults]=useState<Listing[]|null>(null);
+ const [query,setQuery]=useState(''); const [results,setResults]=useState<Listing[]|null>(null); const [more,setMore]=useState(false);
  const [searching,setSearching]=useState(false); const [searchFailed,setSearchFailed]=useState(false);
  const [open,setOpen]=useState<HubSkill|null>(null); const [opening,setOpening]=useState(''); const [openFailed,setOpenFailed]=useState(false);
  const [place,setPlace]=useState('company'); const [busy,setBusy]=useState(''); const [error,setError]=useState('');
@@ -66,8 +66,8 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   event.preventDefault();
   const words=query.trim(); if(!words||searching) return;
   setSearching(true); setSearchFailed(false); setOpen(null);
-  const answer=await read<{skills:Listing[]}>(`${base}&${new URLSearchParams({search:words})}`);
-  setSearching(false); setResults(answer.data?.skills??null); setSearchFailed(!answer.ok);
+  const answer=await read<{skills:Listing[],more?:boolean}>(`${base}&${new URLSearchParams({search:words})}`);
+  setSearching(false); setResults(answer.data?.skills??null); setMore(answer.data?.more===true); setSearchFailed(!answer.ok);
  };
  const show=async(identifier:string)=>{
   setOpening(identifier); setOpenFailed(false); setError('');
@@ -105,6 +105,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
     {results.some(other=>other!==one&&other.name===one.name)&&<p dir="ltr"><code>{one.identifier}</code></p>}</div>
    <button type="button" className="button" aria-label={s('hubReadLabel',one.name)} disabled={!!opening} onClick={()=>show(one.identifier)}>{opening===one.identifier?s('hubReading'):s('hubRead')}</button>
   </li>)}</ul>}
+  {results&&results.length>0&&more&&<p role="status" id="skill-hub-more">{s('hubMoreResults',results.length)}</p>}
   {openFailed&&<p role="status">{s('hubNotRead')}</p>}
   {open&&<article className="detail-row" id="skill-hub-open" aria-labelledby="skill-hub-open-h">
    <div className="agent-row-main">

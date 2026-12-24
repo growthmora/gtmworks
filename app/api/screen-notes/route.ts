@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { readWhole } from '@/lib/read-whole.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { bucket, noteColumns, noteOf, notePeople, noteRefusal, pagePathWithoutSlug, pictureOf, picturePath } from '@/lib/screen-notes.mjs';
 
@@ -34,12 +35,9 @@ export async function GET(request: NextRequest) {
   const { error: idleError } = await db.rpc('screen_notes_send_idle', { c });
   if (idleError) logActionFailure('screenNotes', idleError);
   const session = request.nextUrl.searchParams.get('session');
-  let query = db.from('screen_notes').select(noteColumns).eq('company_id', c).order('made_at', { ascending: false }).order('id', { ascending: false }).limit(500);
-  if (session) {
-   if (!isUuid(session)) return reply({ error: 'screenNoteInvalid' }, 400);
-   query = query.eq('session_id', session);
-  }
-  const { data, error } = await query;
+  if (session && !isUuid(session)) return reply({ error: 'screenNoteInvalid' }, 400);
+  const { data, error } = await readWhole(() => db.from('screen_notes').select(noteColumns).match({ company_id: c, ...(session ? { session_id: session } : {}) })
+   .order('made_at', { ascending: false }).order('id', { ascending: false }));
   if (error) return refused(error);
   const notes = data ?? [];
   const people = await notePeople(db, notes);
