@@ -131,7 +131,7 @@ test.each([['no answer at all', () => { throw new TypeError('Failed to fetch'); 
  await userEvent.click(screen.getByRole('button', { name: 'More: Pricing page' }));
  await userEvent.click(screen.getByRole('menuitem', { name: 'Snooze…' }));
  await userEvent.click(screen.getByRole('button', { name: 'Tomorrow at 9:00' }));
- await expect.poll(said).toContain('it is not clear whether this was done');
+ await expect.poll(said).toContain('this may be done');
  expect(document.querySelector('.toast button')).toBeNull();
  await expect.poll(() => document.querySelector('dialog')).toBeNull();
  expect(rowsIn('finished')).toEqual(['Pricing page']);
@@ -147,7 +147,7 @@ test('a snooze the server refused says so in its dialog, and Done whose answer w
  await userEvent.keyboard('{Escape}');
  vi.mocked(archiveConversations).mockResolvedValueOnce({ state: 'stops', stops: [] }).mockRejectedValueOnce(new TypeError('Failed to fetch'));
  await userEvent.click(row('news').querySelector('.thread-done')!);
- await expect.poll(said).toContain('it is not clear whether this was done');
+ await expect.poll(said).toContain('this may be done');
  expect(document.querySelector('.toast button')).toBeNull();
 });
 

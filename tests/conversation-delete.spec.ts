@@ -60,7 +60,7 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
 
   // Export: the Engine's own document of the session, every message as it wrote it, named by the title.
   const downloading=page.waitForEvent('download');
-  await menu('Export the conversation');
+  await menu('Export');
   const download=await downloading;
   expect(download.suggestedFilename()).toBe(`${title}.json`);
   const file=JSON.parse(readFileSync((await download.path())!,'utf8'));
@@ -72,8 +72,8 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
 
   const deleting=()=>page.getByRole('dialog',{name:'Delete this conversation?'});
   // Cancel deletes nothing.
-  await menu('Delete the conversation');
-  await expect(deleting()).toContainText(`“${title}” and everything in it will be deleted, with the Agent’s side of it. This can’t be undone.`);
+  await menu('Delete');
+  await expect(deleting()).toContainText(`“${title}” and everything in it will be deleted, the Agent’s copy too. This can’t be undone.`);
   await deleting().getByRole('button',{name:'Cancel'}).click();
   await expect(deleting()).toHaveCount(0);
   const kept=async()=>{
@@ -85,22 +85,22 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
 
   // A Run still open in it: the Engine refuses, nothing changes in gtmworks, and the person is told.
   fake.settings.sessionsBusy.add(chat.mark);
-  await menu('Delete the conversation');
+  await menu('Delete');
   await deleting().getByRole('button',{name:'Delete for good'}).click();
-  await expect(page.locator('.toast').filter({hasText:'The Agent is still working in this conversation, so nothing was deleted. Stop it first, then delete.'})).toBeVisible();
+  await expect(page.locator('.toast').filter({hasText:'Nothing was deleted: the Agent is still working here. Stop it first.'})).toBeVisible();
   await kept();
   fake.settings.sessionsBusy.clear();
 
   // An Engine that does not answer: nothing is deleted anywhere.
   fake.settings.sessionDeleteStatus=503;
-  await menu('Delete the conversation');
+  await menu('Delete');
   await deleting().getByRole('button',{name:'Delete for good'}).click();
   await expect(page.locator('.toast').filter({hasText:'The Engine didn’t answer, so nothing was deleted. Try again.'})).toBeVisible();
   await kept();
   fake.settings.sessionDeleteStatus=null;
 
   // Deleted: the Engine first, then the row with what waits on it, and one Activity log row.
-  await menu('Delete the conversation');
+  await menu('Delete');
   await deleting().getByRole('button',{name:'Delete for good'}).click();
   await expect(page.locator('.toast').filter({hasText:'Deleted'})).toBeVisible();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/);
@@ -137,14 +137,14 @@ test('A person exports and deletes a Conversation from its row in All conversati
    await page.getByRole('menuitem',{name:item}).click();
   };
   const downloading=page.waitForEvent('download');
-  await menu('Export the conversation');
+  await menu('Export');
   expect(JSON.parse(readFileSync((await (await downloading).path())!,'utf8')).id).toBe(chat.session);
 
   // Another person's Conversation: an Administrator reads its export, and deleting it (an act, #3903) is still refused.
   const other=await page.request.get(`/c/rs-learning/conversations/${theirs.id}/export`);
   expect(other.status()).toBe(200);
 
-  await menu('Delete the conversation');
+  await menu('Delete');
   await page.getByRole('dialog',{name:'Delete this conversation?'}).getByRole('button',{name:'Delete for good'}).click();
   await expect(page.locator('.toast').filter({hasText:'Deleted'})).toBeVisible();
   await expect(row).toHaveCount(0);
@@ -175,7 +175,7 @@ test('deleting a Conversation whose reply waits for a limit\'s reset lets that r
   await ownerSignIn(page,`/c/rs-learning/conversations/${chat.id}`);
   await limited(chat.id,'never sent again');
   await page.getByRole('button',{name:'More: this conversation'}).click();
-  await page.getByRole('menuitem',{name:'Delete the conversation'}).click();
+  await page.getByRole('menuitem',{name:'Delete'}).click();
   await page.getByRole('dialog',{name:'Delete this conversation?'}).getByRole('button',{name:'Delete for good'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/,{timeout:20000});
   // A Conversation limited after it, and kept, has its own retry go: the deleted one's reset is past by then.

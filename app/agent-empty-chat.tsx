@@ -10,8 +10,8 @@ import { useAboutsRead, useAgentAbout } from '@/app/agent-abouts';
 import type { Made } from '@/lib/agent-made';
 
 // Which empty chat an Agent shows its reader (design-reference: emptyChatHTML), decided once on the server (#170).
-// `fresh`: the main Agent alone in a new workspace (#9). `main`: the main Agent once there are others, worded for a
-// Company worked alone, its Owner, or another Member, who is told which Owners make the Agent. `new`: an Agent this reader
+// `fresh`: the main Agent alone in a new workspace (#9). `main`: the main Agent once there are others; a Member is told
+// which Owners make the Agent. `new`: an Agent this reader
 // has not written to yet, with its ready-made role's words or the general ones, and whom it works with: the reader alone,
 // part of the team, or every active Member (#1455; the reference draws only the first and the last). `known`: any other
 // Agent but the main one, which is always `fresh` or `main`: its picker offers every Agent this reader sees, and
@@ -19,7 +19,7 @@ import type { Made } from '@/lib/agent-made';
 // Owner's name to give, the request goes to "the Owner".
 export type EmptyChat=
  | {state:'fresh'}
- | {state:'main',reader:'alone'|'owner'|'member',owners:string[]}
+ | {state:'main',reader:'owner'|'member',owners:string[]}
  | {state:'new',works:'you'|'part'|'team',line:string|null,handoff:string|null,example:string,made:Made|null}
  | {state:'known',example:string|null};
 
@@ -39,19 +39,19 @@ export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Ag
  // design-reference: mainEmptyHTML. Its daily check-in, its handing work to another Agent and the suggestion that
  // promises it wait for those parts (gap rows 7 and 4).
  if(empty.state==='main') {
-  const line=empty.reader==='alone'?t('mainLineAlone'):empty.reader==='owner'?t('mainLineOwner'):empty.owners.length?t('mainLineMember',new Intl.ListFormat(locale,{type:'disjunction'}).format(empty.owners)):t('mainLineMemberAnyOwner');
+  const line=empty.reader!=='member'?null:empty.owners.length?t('mainLineMember',new Intl.ListFormat(locale,{type:'disjunction'}).format(empty.owners)):t('mainLineMemberAnyOwner');
   // Only an Administrator adds an Agent (decision 0074, point 8): a Manager or a Contributor is told whom to ask in the
   // line above, and gets no suggestion to ask Lead, which makes none for them and keeps no request (#1202).
-  const suggestions=[[t('suggestArticle'),t('suggestArticleD'),t('suggestArticleText')],
-   ...empty.reader==='member'?[]:[[t('suggestAgentOwner'),t('suggestAgentD'),t('suggestAgentText')]],
-   [t('suggestWaiting'),t('suggestWaitingD'),t('suggestWaitingText')]];
+  const suggestions=[[t('suggestArticle'),t('suggestArticleText')],
+   ...empty.reader==='member'?[]:[[t('suggestAgentOwner'),t('suggestAgentText')]],
+   [t('suggestWaiting'),t('suggestWaitingText')]];
   return <div className="empty-chat empty-chat--agent">
    {face}
    <h2 className="main-h" tabIndex={-1}><bdi>{agent.name}</bdi><span className="badge main-badge">{t('mainAgent')}</span></h2>
    {/* Its place is kept while the Engine is asked, so what stands under it does not move when the words come. */}
    {(about||!read)&&<p className="empty-chat__role empty-chat__role--main" dir="auto">{about}</p>}
-   <p>{line}</p>
-   {suggest&&<div className="suggest">{suggestions.map(([title,second,text])=><button key={title} type="button" onClick={()=>suggest(text)}><b>{title}</b><span>{second}</span></button>)}</div>}
+   {line&&<p>{line}</p>}
+   {suggest&&<div className="suggest">{suggestions.map(([title,text])=><button key={title} type="button" onClick={()=>suggest(text)}><b>{title}</b></button>)}</div>}
   </div>;
  }
  // design-reference: newAgentEmptyHTML.
@@ -65,18 +65,17 @@ export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Ag
   {suggest&&<div className="try-one"><span className="try-one__l">{t('agentTryStarting')}</span>
    <button type="button" className="try-one__btn" onClick={()=>suggest(empty.example)}>{empty.example}</button></div>}
  </div>;
- // design-reference: emptyChatHTML's general pair, for every Agent: a suggestion fills the composer as "title: second
- // line" and sends nothing (design-reference: the `suggest` click case). The second one starts from the Agent's own first
- // sentence, or says what to write when it has none.
- const general=[[t('suggestTellMe'),t('suggestTellMeD')],[t('suggestFirstJob'),empty.example??t('suggestFirstJobD')]];
+ // design-reference: emptyChatHTML's general pair, for every Agent: a suggestion fills the composer and sends nothing
+ // (design-reference: the `suggest` click case). The second one carries the Agent's own first sentence, when it has one.
+ const job=t('suggestFirstJob');
  return <div className="empty-chat">
-  <div className="empty-chat__faces" aria-hidden="true" data-greet>{picker?picker.agents.map(other=><AgentFace key={other.id} agent={other.id} size={40}/>):<SharedFace agent={agent.id} size={96}/>}</div>
+  <div className="empty-chat__faces" aria-hidden="true" data-greet><SharedFace agent={agent.id} size={96}/></div>
   <h2 tabIndex={-1}>{t('emptyChatHeading')}</h2>
-  <p>{t('emptyChatPickLead')} <bdi>@</bdi> {t('emptyChatPickTail')}</p>
   {picker&&<div className="agent-picker" role="group" aria-label={t('agentPickerLabel')}>
    {picker.agents.map(other=><button key={other.id} type="button" className="chip" aria-pressed={other.id===agent.id} aria-disabled={picker.disabled?true:undefined} onClick={()=>{ if(!picker.disabled) picker.onPick(other.id); }} ref={other.id===agent.id?picker.chipRef:undefined}>
     <span className="chip__face" aria-hidden="true"><AgentFace agent={other.id} size={22}/></span><bdi>{other.name}</bdi></button>)}
   </div>}
-  {suggest&&<div className="suggest">{general.map(([title,second])=><button key={title} type="button" onClick={()=>suggest(`${title}: ${second}`)}><b>{title}</b><span>{second}</span></button>)}</div>}
+  {suggest&&<div className="suggest"><button type="button" onClick={()=>suggest(t('suggestTellMe'))}><b>{t('suggestTellMe')}</b></button>
+   <button type="button" onClick={()=>suggest(`${job}: ${empty.example??''}`)}><b>{job}</b>{empty.example&&<span>{empty.example}</span>}</button></div>}
  </div>;
 }

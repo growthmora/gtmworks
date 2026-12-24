@@ -49,7 +49,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   const chip=reply.locator('.msg-files a.file-chip',{hasText:'market-vs-platform-report.pdf'});
   await expect(chip).toBeVisible();
   await expect(reply.locator('.reply-media img.reply-media__image')).toBeVisible();
-  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^auth\.json couldn’t be attached\./);
+  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^auth\.json wasn’t attached: it is outside the folders/);
   // No path reaches the page.
   await expect(page.locator('.turns')).not.toContainText('MEDIA:');
   await expect(page.locator('.turns')).not.toContainText('/work/');
@@ -103,7 +103,7 @@ test('files written as a picture, a link and the Engine\'s own path arrive in bo
    const reply=page.locator('.msg[data-author=agent]:not([data-live])').last();
    await expect(reply.locator('img.reply-media__image'),chat).toBeVisible({timeout:30000});
    await expect(reply.locator('a.file-chip'),chat).toHaveText(['تقرير المبيعات.pdf244 KB']);
-   await expect(reply.locator('[data-outcome=file-gone]')).toHaveText(/^notes\.txt is not there/);
+   await expect(reply.locator('[data-outcome=file-gone]')).toHaveText(/^notes\.txt was moved, or never saved/);
    await expect(reply.locator('[data-outcome=file-too-large]')).toHaveText(/^raw\.zip is over 25 MB/);
    // The link in the words opens the same file.
    await expect(reply.locator('.bubble')).toContainText('افتح التقرير الأول.');

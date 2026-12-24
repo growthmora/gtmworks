@@ -37,7 +37,6 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  const field = screen.getByRole('combobox', { name: 'Search' });
  await expect.element(field).toHaveFocus();
  await expect.element(screen.getByRole('dialog', { name: 'Search' })).toBeVisible();
- await expect.element(screen.getByText('Search finds Conversations, Tasks, boards, cards, people, apps, actions and settings by their names, and words inside your messages.')).toBeVisible();
  await userEvent.type(field, 'week');
  await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier']);
  await expect.element(screen.getByRole('group', { name: 'Conversations' })).toBeVisible();
@@ -143,7 +142,7 @@ test('typing "skills" offers an Agent\'s Tools and skills, and Enter opens the A
  await userEvent.type(screen.getByRole('combobox'), 'skills');
  const option = screen.getByRole('option', { name: /Tools and skills of Lead/ });
  await expect.element(option).toBeVisible();
- await expect.poll(() => names(screen)).toContain('Tools and skills of LeadSettings · Agents');
+ await expect.poll(() => names(screen)).toContain('Tools and skills of LeadAgents');
  await userEvent.keyboard('{Enter}');
  expect(push).toHaveBeenCalledWith('/c/rs/agents/lead/tools#set-h-tools');
 });

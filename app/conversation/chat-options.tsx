@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon } from '@/components/shell-icon';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { mostTogether, read as readRoute } from '@/lib/together.mjs';
 
@@ -78,17 +79,18 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
  if(read.state==='failed') return <div className="chat-options" ref={place}><p className="chat-usage" role="status">{t('chatOptionNoEngine')}</p></div>;
  const {options,usage,models}=read;
  if(!options) return null;
- const context=usage.context;
+ // A chat that has used nothing yet has no gauge: a row of zeros is the same on every one.
+ const context=usage.context?.used?usage.context:null;
  const current=keyOf(options.model,options.provider);
  const choices=[...models];
  if(options.model&&!choices.some(row=>keyOf(row.model,row.provider)===current)) choices.push({provider:options.provider??'',providerName:options.provider??'',model:options.model});
  return <div className="chat-options" ref={place}>
   {context&&<div className="chat-gauge" role="group" aria-label={t('chatContextGauge')}>
-   <p className="chat-gauge__t">{t('chatContextPercent',context.percent)} · {t('chatContextTokens',compact(context.used),compact(context.max))}</p>
+   <p className="chat-gauge__t">{t('chatContextUsed',context.percent,compact(context.used),compact(context.max))}</p>
    <div className="chat-gauge__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={context.percent} aria-label={t('chatContextGauge')}><span style={{width:`${Math.max(2,context.percent)}%`}}/></div>
    {context.percent>=85&&<p className="chat-gauge__warn">{t('chatContextNearlyFull')}</p>}
   </div>}
-  <button type="button" className="link-btn chat-options__toggle" aria-expanded={open} aria-controls={`chat-options-${conversation}`} onClick={()=>setOpen(value=>!value)}>{t('chatOptions')}</button>
+  <button type="button" className="ibtn chat-options__toggle" aria-label={t('chatOptions')} title={t('chatOptions')} aria-expanded={open} aria-controls={`chat-options-${conversation}`} onClick={()=>setOpen(value=>!value)}><ShellIcon name="gear"/></button>
   {open&&<div className="chat-options__panel" id={`chat-options-${conversation}`} role="region" aria-label={t('chatOptions')}>
    <label className="set-field"><span className="set-label">{t('chatOptionModel')}</span>
     <select className="set-input" value={current} disabled={!writer||busy} onChange={event=>void change('model',event.target.value)}>
@@ -96,15 +98,13 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
     </select></label>
    <div className="chat-options__flag">
     <span className="chat-options__flag-t" id={`chat-fast-${conversation}`}>{t('chatOptionFast')}</span>
-    <span className="chat-options__flag-d">{t('chatOptionFastHint')}</span>
     <button type="button" className="switch" role="switch" aria-checked={options.fast} aria-labelledby={`chat-fast-${conversation}`} disabled={!writer||busy} onClick={()=>void change('fast',!options.fast)}/>
    </div>
    <div className="chat-options__flag">
     <span className="chat-options__flag-t" id={`chat-reason-${conversation}`}>{t('chatOptionReasoning')}</span>
-    <span className="chat-options__flag-d">{t('chatOptionReasoningHint')}</span>
     <button type="button" className="switch" role="switch" aria-checked={options.showReasoning} aria-labelledby={`chat-reason-${conversation}`} disabled={!writer||busy} onClick={()=>void change('reasoning',!options.showReasoning)}/>
    </div>
-   {writer&&onPlan&&<div className="chat-options__plan"><button type="button" className="btn btn--secondary btn--sm" onClick={onPlan}>{t('chatOptionPlan')}</button><span className="chat-options__flag-d">{t('chatOptionPlanHint')}</span></div>}
+   {writer&&onPlan&&<div className="chat-options__plan"><button type="button" className="btn btn--secondary btn--sm" onClick={onPlan}>{t('chatOptionPlan')}</button></div>}
    {!writer&&<p className="ag-note">{t('chatOptionNotAllowed')}</p>}
    {error&&<p className="set-err" role="alert">{t(error)}</p>}
   </div>}

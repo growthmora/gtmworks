@@ -64,7 +64,7 @@ const drawnCut=async(page:Page)=>{
  await expect(turn).toHaveCount(1,{timeout:20000});
  await expect(turn.locator('.sender')).toContainText('Ads');
  await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 2 tools/);
- await expect(turn.locator('[data-outcome=cut]')).toContainText('Cut off. Ads was cut off before replying');
+ await expect(turn.locator('[data-outcome=cut]')).toContainText('Ads was cut off before replying');
  await expect(page.locator('.turns .note[data-kind="routine"]')).toContainText('Routine created: Lead Sorter');
  await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
  return turn;
@@ -100,7 +100,7 @@ test('a cut turn in the middle of a Conversation is drawn in its own place, with
   {role:'user',content:'Is it working?',timestamp:sentAt+60,display_kind:'internal_notification'},
   {role:'assistant',content:'Yes, Lead Sorter runs every Thursday.',finish_reason:'stop',timestamp:sentAt+62}]);
  await drawnCut(page);
- await expect(page.locator('.turns > li.msg')).toHaveText([/Make me the lead sorter/,/Cut off\. Ads was cut off before replying/,/Is it working\?/,/Yes, Lead Sorter runs every Thursday\./]);
+ await expect(page.locator('.turns > li.msg')).toHaveText([/Make me the lead sorter/,/Ads was cut off before replying/,/Is it working\?/,/Yes, Lead Sorter runs every Thursday\./]);
  await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
 });
 
