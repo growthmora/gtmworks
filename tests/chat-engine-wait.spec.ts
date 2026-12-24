@@ -8,6 +8,7 @@ import { giveSharedSpace } from './shared-space';
 import { serverLogOf } from './lane.mjs';
 import { motionEnded } from './settled';
 import { signIn } from './sign-in';
+import { asAdmin, holdReads } from './slow-reads';
 
 // An Agent's new chat never waits on the Engine (#4909, ADR 0030). The fake Engine holds every read until the test lets it
 // go: the chat is drawn and typed in while they are held, for an Agent and for the main one of a Company past its first
@@ -117,10 +118,21 @@ test('an Engine that never answers leaves the chat open and typed in, with neith
 
 test('a new chat\'s address opens the details on the tab it names, whose reads the page does not wait for',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
- await page.goto(`/c/rs-learning/chat/${other}?tab=memory`);
- await expect(box(page)).toBeVisible();
- await expect(page.locator('#dp-tab-memory')).toHaveAttribute('aria-selected','true');
- await expect(page.locator('#dp-tab-activity')).toHaveAttribute('aria-selected','false');
+ // Of this page's reads only the details' own ask for the Company's log, so the lock holds them alone.
+ const reads=await holdReads('company_log');
+ const waiting=async()=>Number((await asAdmin("copy (select count(*) from pg_locks where locktype='advisory' and not granted) to stdout;")).trim());
+ try {
+  await page.goto(`/c/rs-learning/chat/${other}?tab=memory`,{waitUntil:'commit'});
+  await box(page).fill('Plan the launch');
+  await expect(page.locator('#dp-tab-memory')).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('#dp-tab-activity')).toHaveAttribute('aria-selected','false');
+  await expect(page.locator('#dp-panel')).toBeEmpty();
+  expect(await waiting(),'the details are still being read').toBeGreaterThan(0);
+  reads.letGo();
+  await expect(page.locator('#dp-panel')).not.toBeEmpty();
+  await expect(page.locator('#dp-tab-memory')).toHaveAttribute('aria-selected','true');
+  await expect(box(page)).toHaveValue('Plan the launch');
+ } finally { await reads.stop(); }
 });
 
 test('a new chat\'s opening writes its step times to the web log',async({page})=>{
