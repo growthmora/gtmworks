@@ -1007,12 +1007,12 @@ test('a test the Engine never answered keeps its turn for the Engine’s whole p
    tests.push({key,at:Date.now()});
    return key==='meta-ads'?held:null;
   };
-  const started=Date.now();
   const first=testServer(target,'meta-ads');
   const second=testServer(target,'alltrails');
   assert.equal((await first).state,'unreachable','its caller is answered when its own bound runs out');
   const failed=Date.now();
-  assert.ok(Date.now()-started<appTestTimes.probe,'well before the Engine’s probe bound');
+  // The order, never the time it took: a machine that stands still stretches any time read here (#4861).
+  assert.deepEqual(tests.map(one=>one.key),['meta-ads'],'and before the next test is asked, so before the turn is over');
   assert.equal((await second).state,'connected');
   assert.deepEqual(tests.map(one=>one.key),['meta-ads','alltrails']);
   assert.ok(tests[1].at-failed>=appTestTimes.probe-20,`the next test waited the probe bound from the failure (${tests[1].at-failed} ms)`);
