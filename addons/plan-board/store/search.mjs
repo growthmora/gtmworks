@@ -1,6 +1,6 @@
 import { uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { folded, foldedSql, likeText, sought } from '../public/folded.mjs';
+import { folded, foldedSql, likeText, sought, nameOrder } from '../public/folded.mjs';
 import { searchOf } from '../search-query.mjs';
 import { askerReads, memberReads, notFound, readsBoardOf } from './access.mjs';
 import { iso } from './rows.mjs';
@@ -132,7 +132,7 @@ export const searchStore=({inCompany})=>({
     const rows=await db.query(`select o.id,o.name,${starredBoard} as starred,o.closed_at is not null as closed,
      greatest(o.made_at,(select max(a.at) from plan_board.activity a where a.board_id=o.id)) as updated,count(*) over()::int as found from plan_board.boards o
      where o.company_id=$1 and ${askerReads('o.id')} and ${where.join(' and ')}
-     order by o.name,o.id limit ${at(mostBoards)}`,asked);
+     order by ${nameOrder('o.name')},o.id limit ${at(mostBoards)}`,asked);
     boardsFound=rows[0]?.found??0;
     boards=rows.map(({found:_,...board})=>({...board,updated:iso(board.updated)}));
    }

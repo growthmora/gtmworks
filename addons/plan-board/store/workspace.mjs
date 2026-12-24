@@ -2,6 +2,7 @@ import { visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, notFound, readsBoardOf } from './access.mjs';
 import { iso } from './rows.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // The boards home's and the workspace's own states (#2458, spec #2350), each read from what the Plan board already keeps:
 // - Home's feed: the Plan cards due next that the person reads, the ones they are a member of or watch first, as Trello
@@ -69,7 +70,7 @@ export const workspaceStore=({inCompany})=>({
    const me=administrator(by);
    // readsBoardOf names its own boards `b`, so the board asked about is `o`.
    return db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and ${askerReads('o.id')}
-    order by o.closed_at is not null,o.name,o.id`,[by.company,me]);
+    order by o.closed_at is not null,${nameOrder('o.name')},o.id`,[by.company,me]);
   },{snapshot:true}),
   /**
    * A workspace export made (#2458): who made it, in which format and how many boards it held, kept for the list of
