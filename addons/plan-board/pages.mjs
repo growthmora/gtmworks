@@ -347,7 +347,7 @@ export function boardPage(at,board,card,settings) {
 }
 /** The Markdown of a description drawn as elements, as page/description.js draws it, for a page with no scripts. @param {string} markdown */
 function markdownOf(markdown) {
- const read=/** @type {(text:string)=>any[]} */(/** @type {any} */(globalThis).planBoardMarkdown.read);
+ const {read,direction}=/** @type {{read:(text:string)=>any[],direction:(part:any)=>string}} */(/** @type {any} */(globalThis).planBoardMarkdown);
  const inline=(/** @type {any[]} */ pieces)=>pieces.map(piece=>{
   switch(piece.kind) {
    case 'text': return escape(piece.text);
@@ -366,8 +366,8 @@ function markdownOf(markdown) {
   switch(part.kind) {
    case 'heading': return `<p class="heading h${part.level}" role="heading" aria-level="${3+part.level}" dir="auto">${inline(part.inline)}</p>`;
    case 'paragraph': return `<p dir="auto">${inline(part.inline)}</p>`;
-   case 'list': return `<${part.ordered?'ol':'ul'} dir="auto"${part.ordered&&part.start!==1?` start="${part.start}"`:''}>${part.items.map((item)=>(`<li>${item.map(block).join('')}</li>`)).join('')}</${part.ordered?'ol':'ul'}>`;
-   case 'quote': return `<blockquote>${part.blocks.map(block).join('')}</blockquote>`;
+   case 'list': return `<${part.ordered?'ol':'ul'} dir="${direction(part)}"${part.ordered&&part.start!==1?` start="${part.start}"`:''}>${part.items.map((item)=>(`<li>${item.map(block).join('')}</li>`)).join('')}</${part.ordered?'ol':'ul'}>`;
+   case 'quote': return `<blockquote dir="${direction(part)}">${part.blocks.map(block).join('')}</blockquote>`;
    case 'code': return `<pre dir="ltr"><code>${escape(part.text)}</code></pre>`;
    case 'rule': return '<hr>';
    default: return '';
