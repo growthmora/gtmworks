@@ -187,6 +187,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/surface.py',
   'lib/engine/gtmworks-plugin/teamchat.py',
   'lib/engine/gtmworks-plugin/roster.py',
+  'lib/engine/gtmworks-plugin/cards.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',
   'lib/engine/gtmworks-plugin/voice_note.py',
   'lib/engine/gtmworks-plugin/webhooks.py',
