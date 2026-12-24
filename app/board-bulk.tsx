@@ -1,6 +1,7 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { movedByHand } from '@/lib/task-news';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
@@ -34,6 +35,7 @@ type Why='missing'|'engine'|'waits'|'busy'|'unnamed'|'unanswered';
 type Answer=BoardAnswer&{changed?:string[],left?:{id:string,why:Why}[],unnamed?:string[],error?:string};
 type Asked={status:number,answer:Answer|null};
 async function ask(company:string,board:string,cards:string[],act:Act):Promise<Asked> {
+ if('status' in act) movedByHand(cards,act.status);
  try {
   const response=await fetch(`/api/board/bulk?board=${encodeURIComponent(board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards,act})});
   return {status:response.status,answer:await response.json().catch(()=>null) as Answer|null};

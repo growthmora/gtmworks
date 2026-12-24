@@ -26,6 +26,7 @@ import { SidebarLive, SidebarRegion } from './sidebar-live';
 import FirstRunChoice, { FirstRunGate } from './first-run-choice';
 import SidebarChats, { AgentStrip } from './sidebar-chats';
 import { chooseWorkMode } from './work-mode-actions';
+import TaskNews from './task-news';
 import NewChatKey, { NewTaskKey } from './new-chat-key';
 import { CommandSearch } from './command-search';
 import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
@@ -140,6 +141,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const chatsPanel=<>
   {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2>{/* A Viewer cannot write in a chat, so none is offered them (#4185). */}
    {writer&&<div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div>}</div>}
+  {slug&&id&&<TaskNews slug={slug} company={id} person={personId}/>}
   {slug&&writer&&<><NewChatKey href={`/c/${slug}/chat`}/><NewTaskKey slug={slug}/></>}
   <nav className="sb-scroll nav" aria-label={t('chats')}>{slug&&<>
    {/* The sections below come in the reader's own order, each shown or hidden as they chose (#3426, app/sidebar-view). */}

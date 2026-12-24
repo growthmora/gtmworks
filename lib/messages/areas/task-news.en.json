@@ -1,0 +1,11 @@
+{
+  "taskNewsDone": "“{0}” is done",
+  "taskNewsBlocked": "“{0}” is blocked",
+  "taskNewsFailed": "“{0}” stopped after failing",
+  "taskNewsOpen": "Open task",
+  "taskNewsBoard": "Open Kanban",
+  "taskNewsMoreOne": "{0}, and 1 more of your tasks has news",
+  "taskNewsMoreTwo": "{0}, and 2 more of your tasks have news",
+  "taskNewsMoreFew": "{0}, and {1} more of your tasks have news",
+  "taskNewsMoreMany": "{0}, and {1} more of your tasks have news"
+}

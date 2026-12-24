@@ -13,14 +13,14 @@ const me='20000000-0000-0000-0000-000000000001';
 const people=[{person_id:me,role:'owner',people:{name:'Omar Abdo'}}];
 const agent={agent:me,name:'Lead',profile:companyProfile,main:true};
 /** The reader's own session: the Company's Engine, its Agents, its rows beside the Tasks, its Members, and log_board_act. */
-function reader(logged=[],{logFails=false}={}) {
+function reader(logged=[],{logFails=false,rows=[]}={}) {
  return {rpc:async(name,args)=>{
   if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile]}],error:null};
   if(name==='company_app_agents') return {data:[agent],error:null};
   if(name==='log_board_act') { if(logFails) return {data:null,error:{message:'the log refused it'}}; logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:table=>{
-  const answer=table==='kanban_cards'?{data:[],error:null}:table==='members'?{data:people,error:null}:{data:null,error:{message:`unexpected ${table}`}};
+  const answer=table==='kanban_cards'?{data:rows,error:null}:table==='members'?{data:people,error:null}:{data:null,error:{message:`unexpected ${table}`}};
   const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer).then(done,failed)};
   return read;
  }};
@@ -52,6 +52,18 @@ test('a person reads the board they chose, and every Kanban call carries its slu
   // The orchestration settings are the whole Engine's, on every board (#4908): that call names none.
   for(const path of paths.filter(path=>path!=='/api/plugins/kanban/orchestration')) assert.match(path,/[?&]board=launch(?:&|$)/,path);
   assert.ok(!paths.some(path=>path.includes('/switch')),'the Engine\'s current board is never switched');
+ } finally { await fake.close(); }
+});
+
+test('every board\'s read marks the Tasks the reader made, and no other person\'s (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const mine=fake.settings.kanban.task({title:'Launch email',status:'done',assignee:companyProfile}).id;
+  const theirs=fake.settings.kanban.task({title:'Price page',status:'done',assignee:companyProfile}).id;
+  const agents=fake.settings.kanban.task({title:'Found by an Agent',status:'done',assignee:companyProfile}).id;
+  const rows=[{task_id:mine,made_by:me},{task_id:theirs,made_by:'20000000-0000-0000-0000-000000000009'}];
+  const read=await readCompanyCards(reader([],{rows}),{company,me});
+  assert.deepEqual(new Map(read.cards.map(card=>[card.id,card.made])),new Map([[mine,true],[theirs,undefined],[agents,undefined]]));
  } finally { await fake.close(); }
 });
 

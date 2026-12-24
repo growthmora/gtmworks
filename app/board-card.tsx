@@ -20,10 +20,6 @@ const symbols:{[kind in SymbolKind]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|
 };
 const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
 
-/** A Card's own address: it opens over the board (#835). `board` is named when the Card is opened from a place that reads
- * every board (#3338), so it opens on its own board and not the one this browser chose. */
-export const cardAddress=(slug:string,id:string,board?:string)=>`/c/${slug}/work/kanban?card=${encodeURIComponent(id)}${board?`&board=${encodeURIComponent(board)}`:''}`;
-
 // A Task's box (the Engine's own page: the card's checkbox): `chosen`, and what a press does, which reads Shift for a range.
 type Pick={chosen:boolean,label:string,flip:(event:MouseEvent<HTMLInputElement>)=>void}|null;
 type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'href'|'onClick'|'children'>&{'data-more-focus'?:string};
