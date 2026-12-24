@@ -4663,6 +4663,7 @@ for attempt in $(seq 1 240); do
   [[ $(docker inspect -f '{{.State.Running}}' switch-people) == true ]] || fail 'the people are at work'
   [[ $attempt == 240 ]] && fail 'the people are at work within 8 minutes'; sleep 2
 done
+docker logs switch-people
 agents_containers > "$RUNNER_TEMP/switch-agents-before" || fail 'read the Agents'
 # Beside the switch: how many workers run at any look, and a catcher in the new Plan board as soon as there is one.
 ( most=0; while [[ ! -f "$RUNNER_TEMP/switch-watched" ]]; do

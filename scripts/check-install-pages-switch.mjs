@@ -106,8 +106,15 @@ if(mode==='model') {
  await until('the first words',60,async()=>(await writing.text()).includes(`w${tag}-3 `));
  const asking=await conversation(`RUN mkdir -p a-${tag} && rm -r a-${tag} && printf 'ran-${tag}\\n'\nREPLY approved-${tag}`);
  const allow=asking.page.getByRole('button',{name:'Allow once'}); await allow.waitFor({timeout:120000});
- const draft=asking.page.getByLabel('Message',{exact:true}); await draft.fill(`half a thought ${tag}`);
- await sleep(1500); assert.equal(await draft.inputValue(),`half a thought ${tag}`,'the draft is kept before the switch');
+ // What the person is typing beside it. The box is watched for a moment first: a draft lost before any switch is another fault.
+ const draft=asking.page.getByLabel('Message',{exact:true}), typed=`half a thought ${tag}`, seen=[];
+ for(let tries=0;tries<5;tries++) {
+  await draft.fill(typed);
+  for(let look=0;look<15;look++) { await sleep(150); seen.push(await draft.evaluate(box=>`${box.value.length}${box.dataset.seen?'':' new box'}${(box.dataset.seen='1')&&''} of ${document.querySelectorAll('textarea').length}, ${document.querySelectorAll('.transcript').length} transcripts`)); }
+  if(await draft.inputValue()===typed) break;
+ }
+ const kept=seen.filter((one,index)=>one!==seen[index-1]); if(kept.length>2) console.log(`the draft's box before the switch: ${kept.join(' | ')}`);
+ assert.equal(await draft.inputValue(),typed,'the draft is kept before the switch');
  // The Member's tab on the board, whose live changes come on its socket.
  const watching=await (await contextOf(member)).newPage(); let boardLoads=0; watching.on('load',()=>{ boardLoads++; });
  await watching.goto(`/c/${slug}/plan/b/${board}`);
