@@ -67,8 +67,23 @@ def a_command_out_of_time() -> None:
     told("a command whose time ran out ends there", answer["returncode"] == 124 and seen == "ended", seen)
 
 
+def a_background_command_stopped() -> None:
+    """A command left in the background ends when it is stopped, and one that is not ends by itself with its own status."""
+    from tools.process_registry import process_registry
+    env = terminal("background")
+    left = process_registry.spawn_via_env(env=env, command="sleep 1234", cwd="/work", task_id="background")
+    ends = process_registry.spawn_via_env(env=env, command="sleep 2; echo made; exit 3", cwd="/work", task_id="background")
+    stopped = process_registry.kill_process(left.id)
+    ended = process_registry.wait(ends.id, timeout=30)
+    time.sleep(2)
+    running = env.execute("pgrep -xc -f 'sleep 1234'")["output"].strip()
+    told("a background command that is stopped ends", stopped["status"] == "killed" and running == "0", running)
+    told("and one that is not ends by itself", ended.get("exit_code") == 3 and "made" in ended["output"], ended)
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
 a_command_out_of_time()
+a_background_command_stopped()
 sys.exit(1 if failed else 0)

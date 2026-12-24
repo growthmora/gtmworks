@@ -51,13 +51,38 @@ my $ready;
 do { $ready = $wait } while select($ready, undef, undef, undef) < 0;
 
 if (waitpid($command, 1) != $command) {
+    stop();
+    exit 143;
+}
+my $status = $? & 127 ? 128 + ($? & 127) : $? >> 8;
+guard($1) if join(' ', @ARGV) =~ m{> (/tmp/hermes_bg_\w+)\.pid\b};
+exit $status;
+
+# A command the Agent left in the background ends when it is stopped. Hermes keeps the process number of a shell it put
+# around the command (tools/process_registry.py spawn_via_env), and a stop, the Agent's or its person's, ends that shell
+# alone: the command under it ran on, while everybody was told "killed". So its group ends once that shell is gone and has
+# not written how the command ended.
+sub guard {
+    my ($of) = @_;
+    open my $kept, '<', "$of.pid" or return;
+    my ($shell) = <$kept> =~ m{^(\d+)$} or return;
+    return if fork // 1;
+    # The session ends now, with every end of it this process held.
+    setpgrp 0, 0;
+    open STDOUT, '>', '/dev/null';
+    open STDERR, '>', '/dev/null';
+    select undef, undef, undef, 1 while kill 0, $shell;
+    stop() unless -e "$of.exit";
+    exit 0;
+}
+
+# The command's whole group: TERM, and KILL to what is left of it five seconds later.
+sub stop {
     kill 'TERM', -$command;
     for (1 .. 50) {
         select undef, undef, undef, 0.1;
         waitpid $command, 1;
-        last unless kill 0, -$command;
+        return unless kill 0, -$command;
     }
     kill 'KILL', -$command;
-    exit 143;
 }
-exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
