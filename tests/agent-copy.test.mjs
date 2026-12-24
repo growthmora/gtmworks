@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { engineServing } from './engine-records.mjs';
+import { hermesEngine } from '../lib/engine/contract.mjs';
+import { setProviderKey } from '../lib/engine/providers.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { exportAgentFile, importAgentFile, portableSettings } from '../lib/agent-copy.mjs';
 import { parseTarGz, buildTarGz, archiveRoot } from '../lib/tar-gz.mjs';
@@ -372,4 +374,26 @@ test('a key inside any file of a Skill is masked in the file and the rest of tha
   assert.equal(Buffer.from(files.get('skills/kit/publish.rb')).toString(), 'TOKEN = "***"\nputs "نشر"\n');
   assert.deepEqual([...files.get('skills/kit/logo.png')], [0x89, 0x50, 0xff, 0x00, 0xfe], 'a picture is left as it is');
  });
+});
+
+test('a Skill switched off on the Agent stays off on the copy', () => copied({
+ about: { config: { skills: { disabled: ['old-tone', 'company-knowledge'], external_dirs: ['/opt/data/profiles/cs-company/skills'] } } },
+ files: [['skills/old-tone/SKILL.md', 'Off.'], ['skills/new-tone/SKILL.md', 'On.']],
+}, ({ exported, held, files }) => {
+ assert.deepEqual(JSON.parse(filesOf(exported.body).get('gtmworks.json').toString()).skillsOff, ['old-tone'], 'a shared Skill is the Company\'s own');
+ assert.ok(files.has('skills/old-tone/SKILL.md'));
+ assert.deepEqual(held.config.skills, { disabled: ['old-tone'], external_dirs: [`/opt/data/profiles/cs-${companyB.replaceAll('-', '')}/skills`] });
+}));
+
+test('the copy keeps the file\'s model though its Company\'s key comes to it later, and takes the main Agent\'s only when it cannot answer on its own', async () => {
+ for (const [model, provider, kept] of [['anthropic/claude-haiku-4.5', 'openrouter', true], ['gpt-5.5', 'openai-codex', false]])
+  await copied({ about: { provider, model }, prepare: (_, target) => { target.settings.modelNeedsKey = true; } }, async ({ imported, target, profile, held }) => {
+   assert.equal(imported.state, 'imported');
+   assert.deepEqual([held.provider, held.model], [provider, model], 'the file\'s model is on the profile before any key');
+   const space = `cs-${companyB.replaceAll('-', '')}`;
+   const engine = hermesEngine({ address: target.address, managementAddress: target.managementAddress, profile: mainB, key: 'test-only-key' });
+   assert.equal((await setProviderKey({ address: target.address, managementAddress: target.managementAddress, key: 'test-only-key' }, { space, profiles: [mainB], provider: 'openrouter', value: 'sk-or-v1-known-0123456789abcdef0123456789abcdef' })).state, 'written');
+   assert.equal((await engine.giveProviders({ name: profile, space, keeper: mainB })).state, 'provided');
+   assert.deepEqual([held.provider, held.model], kept ? [provider, model] : ['openrouter', 'anthropic/claude-opus-4.6']);
+  });
 });

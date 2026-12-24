@@ -401,8 +401,10 @@ const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_
 /** A stand-in `gh` over the calls `fileTickets` makes: the open and closed p0 lists and an issue's events, a page at a
  * time, an issue's timeline, a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status),
  * the GraphQL read of an issue's closer (`graphql[n]` is its answer; an issue with none fails, as GraphQL that cannot be
- * read), and the writes, which it records. `refuse` fails the writes whose path it matches. */
-function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse, now = {} } = {}) {
+ * read), the findings tickets, which only the list of every open issue holds, with an issue's comments (`comments[n]`; an
+ * issue with none fails, as comments that cannot be read), and the writes, which it records. `refuse` fails the writes
+ * whose path it matches. */
+function fakeGh({ open = [], findings = [], comments = {}, closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse, now = {} } = {}) {
   const written = [];
   const calls = [];
   const paged = (items, page) => JSON.stringify(items.slice((page - 1) * 100, page * 100));
@@ -420,6 +422,10 @@ function fakeGh({ open = [], closed = [], events = {}, timeline = {}, pulls = {}
     }
     let m = line.match(/^api repos\/o\/r\/issues\?labels=priority:p0&state=open&per_page=100&page=(\d+)$/);
     if (m) return paged(open, Number(m[1]));
+    m = line.match(/^api repos\/o\/r\/issues\?state=open&per_page=100&page=(\d+)$/);
+    if (m) return paged([...open, ...findings.filter(issue => issue.state === 'open')], Number(m[1]));
+    m = line.match(/^api repos\/o\/r\/issues\/(\d+)\/comments\?per_page=100&page=(\d+)$/);
+    if (m) { if (!(m[1] in comments)) throw new Error('HTTP 502'); return paged(comments[m[1]], Number(m[2])); }
     m = line.match(/^api repos\/o\/r\/issues\?labels=priority:p0&state=closed&sort=updated&direction=desc&per_page=100&page=(\d+)$/);
     if (m) return paged(closed, Number(m[1]));
     m = line.match(/^api repos\/o\/r\/issues\/(\d+)\/events\?per_page=100&page=(\d+)$/);
@@ -556,6 +562,69 @@ test('a job\'s ticket is never held back by a closed one: a new fault of the sam
   file(github, [jobItem]);
   assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
   assert.ok(!github.calls.some(call => call.includes('/events')), 'its closed ticket is not even looked at');
+});
+
+// #4592: #4574, a findings ticket, named the failing file in its brief while it was being built, and #4580 was opened for
+// the same fault. The findings ticket and its comments are as scripts/finding.mjs writes them.
+const HOLD = 'The page is held back from leaving';
+const LATE = 'A late answer is lost';
+const findingLine = (title, { box = ' ', source = 'PR #7' } = {}) => `- [${box}] ${title} — from ${source} <!-- finding: ${encodeURIComponent(title.toLowerCase())} -->`;
+const brief = (title, where, again = '') => ({ body: `**${title}**${again}\n\nFrom PR #7. Category: \`bug\`.\n\n## What is wrong\nA listener stays, so \`${where}\` fails.\n\n## The fix\nIn \`app/layer.ts\`.` });
+const findingsTicket = (number, lines, extra = {}) => ({
+  number, title: 'screen-notes: findings of 2026-12-23', state: 'open', labels: ['bug', 'ready-for-agent', 'building', 'area:screen-notes'].map(name => ({ name })),
+  body: `<!-- findings-ticket: scripts/finding.mjs -->\nThe findings.\n\n## Acceptance\n\n${lines.join('\n')}\n\n${charter}`, ...extra,
+});
+const paths = github => github.written.map(item => item.path);
+const onFindings = (number, where, extra) => fakeGh({ findings: [findingsTicket(number, [findingLine(HOLD)])], comments: { [number]: [brief(HOLD, where)] }, ...extra });
+
+test('a failing test whose file an open findings ticket names in its brief comments there and opens no ticket (#4592)', () => {
+  const github = onFindings(70, 'tests/frame.spec.ts:12');
+  assert.equal(file(github, [testItem]).failed, false);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/70/comments']);
+  const { body } = github.written[0].data;
+  assert.ok(body.includes(sha) && body.includes(runUrl), 'the commit and the run');
+  assert.ok(body.includes('- `frame.spec.ts › the sidebar opens`, shard 3: `boom`'), 'the test and how it failed');
+});
+
+test('a findings ticket that names the file only in a ticked line, a closed one, one that names another file and one with no area each leave the failure its ticket (#4592)', () => {
+  const opened = (github, why) => { assert.equal(file(github, [testItem]).failed, false); assert.deepEqual(paths(github), ['repos/o/r/issues'], why); };
+  const done = findingsTicket(70, [findingLine(HOLD, { box: 'x' }), findingLine(LATE)]);
+  opened(fakeGh({ findings: [done], comments: { 70: [brief(HOLD, 'tests/frame.spec.ts:12'), brief(LATE, 'tests/late.spec.ts:3')] } }), 'ticked');
+  opened(onFindings(70, 'tests/frame.spec.ts:12', { findings: [findingsTicket(70, [findingLine(HOLD)], { state: 'closed' })] }), 'closed');
+  for (const other of ['tests/app-frame.spec.ts:12', 'app-frame.spec.ts', 'tests/frame.spec.tsx', 'tests/other/frame.spec.ts', 'tests/frame.spec.ts-snapshots/a.png']) opened(onFindings(70, other), other);
+  opened(onFindings(70, 'tests/frame.spec.ts:12', { findings: [findingsTicket(70, [findingLine(HOLD)], { labels: [{ name: 'needs-triage' }] })] }), 'the mark is text any reporter can write (#3185)');
+  // A comment that is no line's brief, such as a run's evidence, names nothing.
+  opened(fakeGh({ findings: [findingsTicket(70, [findingLine(HOLD)])], comments: { 70: [{ body: 'Failed: `tests/frame.spec.ts:12`' }] } }), 'no brief');
+});
+
+test('a findings ticket whose comments cannot be read, or that cannot be commented on, leaves the failure its ticket (#4592, #2927)', () => {
+  const unread = onFindings(70, 'tests/frame.spec.ts:12', { comments: {} });
+  const out = file(unread, [testItem]);
+  assert.equal(out.failed, false);
+  assert.deepEqual(paths(unread), ['repos/o/r/issues']);
+  assert.ok(out.logged.some(line => /::warning::could not read the comments of #70/.test(line)));
+  // The other findings tickets are still read.
+  const beside = fakeGh({ findings: [findingsTicket(70, [findingLine(LATE)]), findingsTicket(71, [findingLine(HOLD)])], comments: { 71: [brief(HOLD, 'frame.spec.ts', ', met again')] } });
+  file(beside, [testItem]);
+  assert.deepEqual(paths(beside), ['repos/o/r/issues/71/comments']);
+  const refused = onFindings(70, 'tests/frame.spec.ts:12', { refuse: /issues\/70\/comments$/ });
+  assert.equal(file(refused, [testItem]).failed, false);
+  assert.deepEqual(paths(refused), ['repos/o/r/issues']);
+});
+
+test('a findings line that names the file itself takes the failure, and a fault in several files goes only where one line names them all (#4592)', () => {
+  const line = fakeGh({ findings: [findingsTicket(70, [findingLine('`frame.spec.ts` fails.')])] });
+  file(line, [testItem]);
+  assert.deepEqual(paths(line), ['repos/o/r/issues/70/comments'], 'and its unread comments are not needed');
+  const hidden = "Error: expect(locator).toBeVisible() failed\n\nLocator:  locator('.frame-head')\nReceived: hidden";
+  const shared = tickets({ jobs: [], sha, runUrl, shards: ['frame.spec.ts', 'app.spec.ts'].map((name, n) => ({ shard: String(n + 1), report: reportOf(name, [`case ${n}`, 'unexpected', [result('failed', hidden)]]) })) });
+  assert.equal(shared.length, 1);
+  const one = onFindings(70, 'tests/frame.spec.ts:12');
+  file(one, shared);
+  assert.deepEqual(paths(one), ['repos/o/r/issues'], 'the other file\'s test would have no ticket');
+  const both = onFindings(70, 'tests/frame.spec.ts` and `tests/app.spec.ts');
+  file(both, shared);
+  assert.deepEqual(paths(both), ['repos/o/r/issues/70/comments']);
 });
 
 // Point 4.
