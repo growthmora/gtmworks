@@ -13,7 +13,8 @@ The first call of the removal tool removes nothing: it keeps the Agent it named,
 the turn it was asked in. A later call removes only in another turn that began under a newer mark, for the same person
 and the same Agent. A call in the same turn, which a page or a file the main Agent read can ask for, removes nothing,
 even when the Administrator wrote again while that turn was running: the turn's own mark is the one it began under. A
-call naming another Agent replaces what is kept here and removes nothing either. A session whose turn was never kept (the
+message sent before the removal was asked answers nothing either, though its turn comes after. In a Team chat the mark is the
+message's own (writers.py), so another person's "yes" begins no such turn. A call naming another Agent replaces what is kept here and removes nothing either. A session whose turn was never kept (the
 hook did not run) never removes.
 
 The Engine's own approval request would replace this once gtmworks draws it in a Conversation (#1139,
@@ -35,19 +36,22 @@ def _db():
     db.execute("CREATE TABLE IF NOT EXISTS asked_removals (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
                "agent_profile TEXT NOT NULL, turn_id TEXT NOT NULL, marked REAL NOT NULL, asked REAL NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS session_turns (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, "
-               "marked REAL NOT NULL, began REAL NOT NULL)")
+               "marked REAL NOT NULL, began REAL NOT NULL, writer TEXT NOT NULL DEFAULT '')")
+    # A store made before Team chats had writers (#4607) has no column for one.
+    if "writer" not in {row[1] for row in db.execute("PRAGMA table_info(session_turns)")}:
+        db.execute("ALTER TABLE session_turns ADD COLUMN writer TEXT NOT NULL DEFAULT ''")
     return db
 
 
-def began(session_id: str, turn_id: str, marked: float) -> None:
-    """A turn of a marked session began, under the session's mark of this time."""
+def began(session_id: str, turn_id: str, marked: float, writer: str = "") -> None:
+    """A turn began, under the mark of this time; ``writer`` is the author of the message it answers, in a Team chat."""
     now = time.time()
     db = _db()
     try:
         with db:
             db.execute("DELETE FROM session_turns WHERE began <= ?", (now - LIFE,))
-            db.execute("INSERT OR REPLACE INTO session_turns VALUES (?, ?, ?, ?)",
-                       (str(session_id), str(turn_id), float(marked), now))
+            db.execute("INSERT OR REPLACE INTO session_turns (session_id, turn_id, marked, began, writer) "
+                       "VALUES (?, ?, ?, ?, ?)", (str(session_id), str(turn_id), float(marked), now, str(writer)))
     finally:
         db.close()
 
@@ -56,13 +60,13 @@ def turn(session_id: str) -> dict | None:
     """The turn the session is in, or None when none was kept."""
     db = _db()
     try:
-        row = db.execute("SELECT turn_id, marked, began FROM session_turns WHERE session_id = ?",
+        row = db.execute("SELECT turn_id, marked, began, writer FROM session_turns WHERE session_id = ?",
                          (str(session_id),)).fetchone()
     finally:
         db.close()
     if not row or row[2] <= time.time() - LIFE:
         return None
-    return {"turn_id": row[0], "marked": row[1]}
+    return {"turn_id": row[0], "marked": row[1], "writer": row[3]}
 
 
 def ask(session_id: str, person: str, agent_profile: str, current: dict | None) -> None:
@@ -101,7 +105,7 @@ def answered(found: dict | None, person: str, agent_profile: str, current: dict 
     """Whether a call now carries out the removal asked: the same person and Agent, in another turn that a message the
     Administrator sent since began."""
     return (same(found, person, agent_profile) and bool(current) and bool(current["turn_id"])
-            and current["turn_id"] != found["turn_id"] and current["marked"] > found["marked"])
+            and current["turn_id"] != found["turn_id"] and current["marked"] > max(found["marked"], found["asked"]))
 
 
 def done(session_id: str) -> None:

@@ -62,6 +62,7 @@ const acts=[
  ['open Conversations refreshed','POST /prompt-refreshes',on=>on().skills.refreshPrompts()],
  ['account states read','GET /account-states',on=>on(profile).providers.accountStates()],
  ['a session\'s messages read','GET /session-messages',on=>on(profile).sessions.messages('s1')],
+ ['sessions read by their ids','POST /sessions-named',on=>on(profile).sessions.named(['s1'])],
  ['last words read','POST /session-words',on=>on(profile).sessions.words(['s1'])],
  ['ad spend read','POST /gtmworks/ad-spend',on=>on().ads.spend(days)],
  ['campaigns\' spend read','POST /gtmworks/ad-campaigns',on=>on().ads.campaigns(days)],

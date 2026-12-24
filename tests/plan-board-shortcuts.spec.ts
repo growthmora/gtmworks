@@ -39,6 +39,27 @@ const contents=async(request:APIRequestContext,board:string)=>(await call(reques
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 const cardIn=(read:Read,id:string)=>read.lists.flatMap(list=>list.cards.map(card=>({...card,listName:list.name}))).find(card=>card.id===id);
 
+// A list of a year is archived or moved in one press: that act is more entries than are read at once.
+test('Z takes back an act on every card of a list of hundreds, and then the act before it',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Undo a long list'})).body.id as string;
+  const long=(await call(request,'POST',`boards/${board}/lists`,{name:'Long'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${long}/cards`,{name:'Card 0'})).body.id as string;
+  await query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,created_by) select company_id,board_id,list_id,'Card '||n,position+n*1024,created_by from plan_board.cards,generate_series(1,509) n where id='${card}'`);
+  const since=(await contents(request,board)).lastChange;
+  await call(request,'PATCH',`cards/${card}`,{name:'Card renamed'});
+  expect((await call(request,'POST',`lists/${long}/archive-cards`,{which:'all'})).body.cards).toHaveLength(510);
+  const undo=()=>call(request,'POST',`boards/${board}/undo`,{since});
+  expect(await undo()).toEqual({status:200,body:{act:'undo',entries:510}});
+  expect((await contents(request,board)).lists[0].cards).toHaveLength(510);
+  expect(await undo()).toEqual({status:200,body:{act:'undo',entries:1}});
+  expect(cardIn(await contents(request,board),card)?.name).toBe('Card 0');
+  expect(await undo()).toEqual({status:409,body:{error:'nothingToUndo'}});
+ } finally { await context.close(); }
+});
+
 test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again and R repeats it on another card, each an activity entry (#1391)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;

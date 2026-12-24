@@ -321,6 +321,7 @@
  "guide": "Set-up guide",
  "token": "Token",
  "env": "Needed to connect",
+ "wayBackHint": "In {0}, set this as the app’s redirect URL:",
  "test": "Test",
  "testing": "Testing…",
  "toolsListed": "Tools it lists",
