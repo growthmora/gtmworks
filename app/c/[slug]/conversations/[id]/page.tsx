@@ -6,6 +6,7 @@ import { renderKind } from '@/lib/diagnostics.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyOf, companyReader, removedHref } from '@/lib/company-reader';
+import { mustRead, ReadFailed } from '@/lib/read-failed';
 import Page from '@/app/page-frame';
 import ConversationView, { EngineLoaded } from './conversation';
 import { OpenedHere } from '@/app/sidebar-live';
@@ -37,15 +38,18 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  const db=await supabase();
  // The person's own Companies and the Conversation are read beside the sign-in check (RLS reads nothing without one),
  // and the Conversation is then held to the Company in the address.
- const [{t},reader,{data:found}]=await Promise.all([i18n(),companyOf(slug),
-  isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,lead_opening,person_id,created_at`).eq('id',id).maybeSingle():{data:null}]);
+ const [{t},reader,foundRead]=await Promise.all([i18n(),companyOf(slug),
+  isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,lead_opening,person_id,created_at`).eq('id',id).maybeSingle():{data:null,error:null}]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations/${id}`)}`);
  const {user,company}=reader;
  if(reader.removed) redirect(removedHref(reader.removed));
  if(!company||!isUuid(id)) notFound();
+ const found=mustRead(foundRead,'the Conversation');
  const conversation=found?.company_id===company.id?found:null;
  if(!conversation) notFound();
- if(await conversationReadGate(db,{company:company.id,person:user.id,owner:conversation.person_id})!=='allowed') notFound();
+ const gate=await conversationReadGate(db,{company:company.id,person:user.id,owner:conversation.person_id});
+ if(gate==='failed') throw new ReadFailed('who may read the Conversation');
+ if(gate!=='allowed') notFound();
  const own=conversation.person_id===user.id;
  // Whether it was a person's open, a prefetch or the page drawn again (#762).
  const render=renderKind(await headers(),`/c/${slug}/conversations/${id}`);
@@ -61,19 +65,21 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // The Agent's details beside the chat, while it is still attached to the company, and the reader's role. The details'
  // reads go out now with them, not after the frame's reads (decision 0042): they are the page's longest, and the page
  // has loaded only once they are drawn.
- const agentRead=conversation.agent_id?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('id',conversation.agent_id).eq('company_id',company.id).maybeSingle():Promise.resolve({data:null});
+ const agentRead=conversation.agent_id?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('id',conversation.agent_id).eq('company_id',company.id).maybeSingle():Promise.resolve({data:null,error:null});
  const details=conversation.agent_id?agentDetails(db,{company:company.id,companyName:company.name,agent:conversation.agent_id,name:Promise.resolve(agentRead).then(({data})=>data?.name??''),slug,me:user.id,role:readerRead.then(read=>read?.role||''),tab,conversation:conversation.id,own}).finally(()=>markOpen('details',timing)):null;
  // Handed to the screen only while the Agent is attached; a detached Agent's details are read and dropped.
  details?.catch(()=>{});
  // The frame's reads go out together: each is one round trip, and on a busy machine a chain of them is what makes the
  // chat slow to open (decision 0042). The session's own title and archived mark (#881), from the lists' memory, else one
  // bounded read of its Agent's list.
- const [{data:agent},roleRead,held]=await Promise.all([
+ const [agentAnswer,roleRead,held]=await Promise.all([
   agentRead,
   // Any Member but a Viewer may write (#287); the database decides, as it does for every send.
   readerRead,
   sessionFor(db,company.id,conversation.agent_id,conversation.hermes_session_id??null).catch(()=>null),
  ]);
+ // An Agent that could not be read is not one that left the Company.
+ const agent=mustRead(agentAnswer,'the Agent');
  const person=roleRead?.person, role=roleRead?.role||'', writer=!!roleRead?.canWrite, canAct=own||roleAtLeast(role,'owner');
  markOpen('reads',timing);
  // #434, #882: the Owner's empty Conversation with the main Agent (first run makes one) is where it opens the Company's

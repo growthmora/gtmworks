@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
+import { mustRead } from '@/lib/read-failed';
 import Page from '@/app/page-frame';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
@@ -37,7 +38,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // A new Conversation in one of the opened Agent's projects (#1497): the Engine's own id, checked again on the send.
  const inProject=parts&&typeof project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(project)?project:null;
  if(!company||(parts&&(parts.length!==1||!isUuid(parts[0])))) notFound();
- const {data:agents}=await db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name');
+ const agents=mustRead(await db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name'),'the Agents');
  const visible=orderAgents((agents||[]) as AgentRow[]);
  const agent=parts?visible.find(a=>a.id===parts[0]):visible.find(a=>a.is_default)||visible[0];
  if(parts&&!agent) notFound();
