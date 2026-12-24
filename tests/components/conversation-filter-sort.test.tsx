@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import AllConversations, { type ListPageReader } from '@/app/c/[slug]/conversations/all-conversations';
@@ -274,4 +275,30 @@ test('Back from a Conversation opened in the list finds it as it was left; opene
   expect(titles()).toHaveLength(8);
   expect(left).not.toEqual(entry);
  } finally { document.removeEventListener('click', stay); window.history.replaceState(entry, ''); }
+});
+
+test('a long name keeps every count in the Filter panel, and its foot stays in sight under any number of choices', async () => {
+ const many = Array.from({ length: 40 }, (_, n) => chat(`cv-${n}`, `Chat ${n}`, [`a-${n}`, n === 7 ? 'Senior International Marketing Performance and Partnerships Planner' : `Agent ${n}`], n + 1, 60, null, 'idle'));
+ listPage.mockImplementation(async (_company, tab, asked) => pageOfRows(many, { me: 'p-nour', ...asked, show: tab }));
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Filter conversations' });
+ await panel.getByRole('checkbox', { name: /Idle/ }).click();
+ await expect.element(panel.getByText('40 of 40 shown')).toBeVisible();
+ const box = panel.element().getBoundingClientRect();
+ const counts = [...panel.element().querySelectorAll('.fopt__n')].map(count => count.getBoundingClientRect().right);
+ expect(counts.length).toBe(43);
+ expect(Math.max(...counts), 'the counts are inside the panel').toBeLessThanOrEqual(box.right);
+ expect(panel.element().scrollWidth).toBeLessThanOrEqual(panel.element().clientWidth);
+ for (const top of [0, panel.element().scrollHeight]) {
+  panel.element().scrollTop = top;
+  const foot = panel.element().querySelector('.lpop__foot')!.getBoundingClientRect();
+  expect(foot.bottom, 'the foot is at the panel\'s own').toBeLessThanOrEqual(box.bottom);
+  expect(foot.bottom).toBeGreaterThan(box.bottom - 8);
+ }
+ // The last choice, reached by the End key, is above the foot.
+ await userEvent.keyboard('{End}');
+ const last = document.activeElement!;
+ expect(last).toBe([...panel.element().querySelectorAll('.fopt')].at(-1));
+ await vi.waitFor(() => expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(panel.element().querySelector('.lpop__foot')!.getBoundingClientRect().top + 1));
 });
