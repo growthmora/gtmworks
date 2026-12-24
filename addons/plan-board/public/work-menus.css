@@ -25,9 +25,9 @@
 .board-menu .menu-item:hover, .board-menu .menu-item:focus-visible { background: var(--pb-hover); }
 .board-menu .menu-item:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; }
 .board-menu .menu-icon, .board-menu .menu-check { width: 16px; height: 16px; color: var(--pb-text-3); }
-.board-menu .menu-label { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-menu .menu-label { flex: 0 1 auto; white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 .board-menu .menu-hint { flex: 1 1 0; min-width: 0; margin-inline-start: auto; padding-inline-start: 8px; text-align: end; color: var(--pb-text-3); font-size: var(--pb-fs-xs);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; }
 .board-menu .menu-end { flex: none; margin-inline-start: auto; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
 .board-menu .menu-hint + .menu-end { margin-inline-start: 0; }
 /* A row that opens a panel or a page ends with a chevron; a switch ends with its switch. */

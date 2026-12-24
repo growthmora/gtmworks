@@ -9,7 +9,7 @@
 .pu-pop-foot { border-block-start: 1px solid var(--pb-divider); padding: 12px 0 0; margin-top: 12px; }
 .pu-enabled { display: grid; }
 .pu-en { display: flex; align-items: center; gap: 12px; padding: 6px 4px; }
-.pu-en .fill { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pu-en .fill { flex: 1; min-width: 0; font-weight: 500; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .pu-settings { display: grid; gap: 12px; text-align: start; }
 .pu-radios { display: grid; gap: 8px; }
 .pu-radios .check span { font-size: 13px; line-height: 18px; }

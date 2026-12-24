@@ -62,7 +62,7 @@
 .gw .cwp--made .cwp__s { color: var(--gw-text-2); font-size: var(--gw-fs-xs); }
 .gw .cwp__id { flex: none; padding-inline-end: var(--s2); font-family: var(--gw-font-mono); font-size: var(--gw-fs-2xs); color: var(--gw-text-3); direction: ltr; user-select: all; }
 .gw .cw-noone { width: var(--av, 22px); height: var(--av, 22px); flex: none; box-sizing: border-box; border-radius: 50%; display: inline-block; border: 1px solid var(--gw-border-1); }
-.gw .cw .od-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .cw .od-truncate { min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 /* A value or a child's title is read whole: it wraps, never cut (#4457). */
 .gw .cw :is(.cwp__s, .cwp__b, .cw-child__head) .od-truncate { white-space: normal; overflow-wrap: anywhere; }
 
@@ -75,7 +75,7 @@
 .gw .cw .cwp__b.is-empty { color: var(--gw-text-3); }.gw .cw-menu { position: relative; }
 .gw .cw .cw-pop { position: absolute; z-index: 60; top: calc(100% + 4px); inset-inline: auto 0; width: 260px; max-height: min(420px, 60vh); overflow-y: auto; }
 .gw .cw .cw-pop .menu__item { min-height: 36px; }
-.gw .cw .cw-pop .menu__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .cw .cw-pop .menu__t { min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .gw .cw .cw-pop .menu__item[aria-checked="true"] { background: var(--gw-bg-active); }
 
 /* waits for, and waited for by: each Card a chip that opens it, ticked once done */
