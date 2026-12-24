@@ -47,7 +47,13 @@ test('the reply to an Agent\'s message starts one Run in its team chat, and no s
   assert.equal(listed,2,'both Agents\' lists are settled');
   const from=fake.settings.managementRequests.length;
   assert.deepEqual(await wakeAgentReplies(database,{seen}),{woken:0});
-  assert.deepEqual(fake.settings.managementRequests.slice(from).map(request=>String(request.path).split('&mark=').length),[2,2],'one ask an Agent, each naming what it saw last');
+  const asked=()=>fake.settings.managementRequests.slice(from).map(request=>String(request.path).split('?')[0].split('/').at(-1));
+  assert.deepEqual(asked(),['session-marks'],'one ask for both Agents (#4510)');
+  // A plugin that cannot tell of many: one ask an Agent, each naming what it saw last, as before.
+  fake.settings.marksGone=true;
+  assert.deepEqual(await wakeAgentReplies(database,{seen}),{woken:0});
+  assert.deepEqual(asked().slice(1),['session-marks','session-list','session-list']);
+  fake.settings.marksGone=false;
   // And asked again after it ran: none.
   assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:0},'a worker started afresh finds the reply answered');
   assert.equal(fake.settings.runs.length,before+1);
