@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineRunFile, readRoutineChoices } from '../lib/agent-routines.mjs';
@@ -444,6 +444,22 @@ test('the team chat switch writes the job\'s own delivery setting and reads it b
   // One Agent's job is never switched through another's profile.
   assert.equal((await deliverRoutine(at(fake,seoProfile),{id:routine.id,toTeamChat:true})).state,'missing');
   assert.equal(job().deliver,'telegram,bot-chat:other');
+ } finally { await fake.close(); }
+});
+
+test('a Routine whose Agent asked a sub-agent for help shows what the Agent answered, not what the sub-agent did', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Send me a summary',schedule:'0 9 * * *'});
+  fake.settings.cronReply='The whole report.';
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  const {session}=(await readLastResult(at(fake,adsProfile),{id:routine.id})).result;
+  // The Engine keeps the sub-agent's session as a child of the run's, with no mark of what it is but its source, and its own
+  // read of the run goes on into it (gtmworks-plugin/session_reads.py).
+  fake.settings.sessions.set('help',{profile:adsProfile,parent_session_id:session,source:'subagent',started_at:Date.now()/1000,messages:[{role:'user',content:'Read the leads'},{role:'assistant',content:'Only the leads.'}]});
+  assert.equal((await readLastResult(at(fake,adsProfile),{id:routine.id})).result.text,'The whole report.');
+  assert.equal((await readRoutineRuns(at(fake,adsProfile),{id:routine.id})).runs[0].result,'The whole report.');
+  assert.equal((await readRoutineReplies(at(fake,adsProfile),{id:routine.id})).runs[0].reply,'The whole report.');
  } finally { await fake.close(); }
 });
 
