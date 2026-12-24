@@ -37,7 +37,7 @@ The last row is the one gap. It lasts from the moment the new files are written 
 
 ## A restored backup
 
-A copy taken on v0.23.0 was put back and started on v1.1.0, and a copy taken on v1.1.0 was put back and started on each release. All was there. These were copies of the Engine's volumes, made with everything stopped; the `gtmworks backup` and `gtmworks restore` commands themselves were not run on this branch.
+A copy taken on v0.23.0 was put back and started on v1.1.0. A copy taken on v1.1.0 was put back, started on v1.1.0, used, and then started on v0.23.0. All was there. These were copies of the Engine's volumes, made with everything stopped; the `gtmworks backup` and `gtmworks restore` commands themselves were not run on this branch.
 
 One thing to know, which is not new in v1.1.0: an App whose vendor changes the key at every renewal needs a new sign-in after an *older* copy is put back, because the copy holds a key that has been used.
 
