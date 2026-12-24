@@ -28,7 +28,7 @@ The install owner should take each new gtmworks version with one click, as T3 Co
   - **Fallback:** an update due for 24 hours (`.gtmworks-auto-due` keeps since when) with no quiet hour runs at 04:00 server time, after every Engine reports no Agent working, and never within 5 minutes (and the minute above) of a person's action. The log says it ran as the fallback.
   - Tests shorten the waits: `GTMWORKS_UPDATE_QUIET_WAIT` (the 60 minutes), `GTMWORKS_UPDATE_FALLBACK_WAIT` (the 24 hours) and `GTMWORKS_UPDATE_FALLBACK_HOUR` (04).
 - **One failure, then a pause:** for an hour after a failed update a new request is refused, so clicking again does not repeat a backup-and-restore cycle while the same release is still the newest. An automatic update keeps the same pause (#2889): for an hour after an update fails, automatic or Update now, counted from when it failed, the updater asks nothing automatically (`.gtmworks-auto-failed`), so a quiet install never repeats the cycle every minute.
-- **Safety:** every update takes the backup it already takes, or, on the main channel, when an automatic one leaves the Agents as they are, a copy of the database alone (#4493, [ADR 0057](0057-a-backup-holds-the-install-still-for-a-moment-instead-of-stopping-it.md), "What is copied when"). The backup keeps the install serving and holds its writers still only for a moment ([ADR 0057](0057-a-backup-holds-the-install-still-for-a-moment-instead-of-stopping-it.md)); an automatic update asks again right before that backup and right before it switches, and a Member who came back or an Agent that began working since the quiet hour holds it (#3079).
+- **Safety:** every update takes the backup it already takes, or, on the main channel, when an automatic one moves the pages alone, a copy of the database alone (#4493, #4492, [ADR 0057](0057-a-backup-holds-the-install-still-for-a-moment-instead-of-stopping-it.md), "What is copied when"). The backup keeps the install serving and holds its writers still only for a moment ([ADR 0057](0057-a-backup-holds-the-install-still-for-a-moment-instead-of-stopping-it.md)); an automatic update asks again right before that backup and right before it switches, and a Member who came back or, unless it moves the pages alone (#4492), an Agent that began working since the quiet hour holds it (#3079).
   - **A backup is used by a later try** (#4451): an automatic update that waits after its backup, for people, an Agent or a held install lock, keeps the archive, and a later try uses it instead of taking another, whatever version it moves to: the archive is of the release that runs, not of the target. It is used only while it is less than 2 hours old, counted from when it began, the install still has the release, the data volume and the migrations it was taken on, and the file is the recorded one by its SHA-256 (`.gtmworks-deferred-backup`); otherwise the try backs up again. Why: a backup of a large install takes about 20 minutes, so a try that always backed up again needed the quiet wait and those minutes in a row. Neither asking is loosened: the try starts after the full quiet wait and asks again right before it switches. Update now and a person's own `gtmworks update` always take their own.
   - **What a restore loses:** what people wrote after the backup was taken. So the line that says how to go back names that moment, for every update, since people also work while Update now backs up.
   - **What was written since a kept backup is saved before the updater puts it back** (Hermes, 2026-12-23, #4451): a kept backup can be up to 2 hours older than the switch, and nobody asked for its restore, so the updater never puts one back by itself over work it has not saved.
@@ -39,6 +39,60 @@ The install owner should take each new gtmworks version with one click, as T3 Co
     - When they cannot be saved (a full disk), nothing is restored: what was stopped starts again, the data stays as it is, the failure is recorded as not recovered, and the log gives the restore command and says what it loses.
     - An update that took its own backup, automatic or not, puts it back as before.
   - **An update that fails:** when the new version does not come up healthy, the update puts the previous release back itself if no migration ran; if one ran and the new version never recorded itself as running, the updater restores the update's backup with the previous version (`gtmworks restore <archive> --version <previous> --yes --no-backup`: that backup is the data from before, and the half-started install cannot be backed up again). The row then says `failed` with the version still running, and the app shows it.
+
+## Each Company's Agents update by themselves (#4492, amended 2026-12-23)
+
+One working Agent held the whole install's update, every Company's. On the main channel an automatic update now has two
+halves, and what holds each is its own:
+
+| | What it is | What holds it |
+| --- | --- | --- |
+| The pages | the app, the worker, the Plan board, the database's staged migrations | a person's use in the last hour, as above. An Agent at work does not: no Engine and no work sandbox is touched |
+| One Company's Agents | its Engine with gtmworks's plugin, its work sandbox and that one's helpers, always together | that Company's own Agents at work, an Engine that cannot say, no full backup finished within 26 hours, the hour after a start that failed |
+
+- **What cannot be split keeps the path above, whole:** a cutover, a new pinned Engine, a change to the services around
+  the app, pages the release does not name as proven with the plugin some Engine loaded (#4491), and anything the
+  release's installer cannot tell (`install.sh agents-follow`). So do Update now, a person's `gtmworks update`, an install
+  that follows tagged releases, and the finish of an update that did not finish. A release that said no while Agents
+  worked is not asked again before the quiet hour (`.gtmworks-needs-quiet`).
+- **What the pages' half costs a working Agent.** Its Turn, Run or Card lives in the Engine and goes on; the app finds it
+  again when it is back (ADR 0046). For the seconds the app restarts, a call an Agent makes to gtmworks itself (the Plan
+  board's tools) is answered that gtmworks cannot be reached. Moving the pages with no such gap is #4495.
+- **Each Engine runs from files of its own.** A release's Engine files, template and plugin used to be written over the
+  ones every Engine mounts. An Engine reads them at any start, by itself too, so a Company that waits would have met
+  another release's files after a restart of the server. They are now in a folder named by what is in them
+  (`.engines/.releases/<plugin>-<files>/`), never written again; an Engine's own file names its template there and its
+  work sandbox's image, and those lines, written in one rename, are all that moves a Company from a release to another.
+  `.engines/.release` holds the lines of the release the install runs whole: a Company waits while its Engine's file has
+  others, so nothing else records who waits. The first update to this layout starts every Engine once.
+- **Whether an Agent works is asked of the Engine, each time, and kept nowhere.** The gateway's `active-work` does not see
+  a private Conversation's Turn, which runs in the Engine's other process: its management listener's idle proof
+  (`GET /api/health/idle`) is asked beside it, for the quiet hour too. Measured: [agents-update](../engine-probes/agents-update.md).
+- **Nothing is cut between the asking and the stop.** The last asking is made inside the Engine with nothing new let in,
+  by what Hermes has for it: its emergency stop holds Routines, the board and messages, its drain refuses new Runs, and
+  the management listener's retirement permit refuses a private Conversation's next message and proves in the same step
+  that none is being answered. Work found under them lets everything go again and leaves the Company for the next run. The
+  Engine is stopped right after, and is let go once the new one reaches its work sandbox. An emergency stop a person
+  pressed is never lifted.
+- **An Engine that does not come up whole is put back** with its work sandbox on the version before, and that Company is
+  not tried for an hour. The Engine's file from before stays beside it until the move is whole
+  (`.engines/<Engine>/.env.before`), so a run cut off at any step is undone by the next run of the installer, the
+  updater's own minute tick included, or finished when the new Engine is up already; it pauses that Company as a failure
+  does. A new Engine keeps the emergency stop alone, so a message may reach it before its Company's move is whole: an
+  Engine at work is never stopped to go back, and the next run looks again.
+- **The fallback.** A Company that has waited 24 hours is also tried at 04:00, once a night, with new work held back for up
+  to five minutes while the running work finishes, since a look once a minute can always meet some. Work that goes on
+  longer holds it, as it holds the fallback above.
+- **It finishes what an update began.** Companies that wait go on taking the release after automatic updates are turned
+  off, since the pages already run it; Update now, and `gtmworks update`, bring them all at once.
+- **What the install owner sees** is one line in the updates window, naming each Company that waits and why, for them
+  alone; `gtmworks status` says the same by the Engine's name. The updater writes it on its own row
+  (`install_updates.agents_waiting`): why its last look left a Company, never what an Agent does.
+
+Considered: holding the app's network off the Engine while it is asked (a message then fails instead of being refused,
+and the Engine's own Routines and board go on); Hermes's `pause-for-update`, which cannot be taken back once asked, so an
+Agent found working would be waited for and then stopped; keeping who waits in the database (a second record of what the
+Engine's file says).
 
 ## An update that did not finish finishes itself (#3411)
 

@@ -233,3 +233,17 @@ test('an Engine whose target cannot be looked up, or none reached, reads as not 
   assert.deepEqual(await readKnowledge(database(),company),{state:'found',parts:{voice:'Kept'}});
  } finally { await fake.close(); }
 });
+
+// The Skill holds the new text before the log is written, so a refused log leaves no open Conversation on the old one:
+// saving it again changes nothing and asks nothing.
+test('a save whose log is refused still asks every open Conversation to read the new text', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake); const db=database();
+  const refused={...db,rpc:async(name,args)=>name==='log_company_knowledge'?{data:null,error:{message:'refused'}}:db.rpc(name,args)};
+  await assert.rejects(saveKnowledge(refused,{company,part:'audience',opened:'',body:'Graduates.'}),/log_company_knowledge refused/);
+  assert.match(skillOf(fake),/Graduates\./);
+  assert.equal(fake.settings.promptRefreshes.length,1);
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'Graduates.',body:'Graduates.'}),'companyKnowledgeUnchanged');
+ } finally { await fake.close(); }
+});
