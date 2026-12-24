@@ -118,6 +118,12 @@ test('every area of the catalogue every route loads is one file with a line in t
  const { areaProblems } = await import('../scripts/check-i18n.mjs');
  assert.deepEqual(areaProblems('lib/messages/areas', (await import('../lib/messages/areas.mjs')).areas, JSON.parse(readFileSync('scripts/i18n-common-keys.json', 'utf8'))), []);
 });
+// #4555: a decision's number is the developers' own and says nothing to the person reading, so it stays in the code's comments.
+test('the message check refuses a word that names a decision by its ADR number', async () => {
+ const { catalogueProblems } = await import('../scripts/check-i18n.mjs');
+ for (const text of ['Bot Room: off (ADR 0037).', 'Held by ADR-0076', 'Held by ADR0076', 'Waits on the Engine, see ADR 76']) assert.deepEqual(catalogueProblems({ k: text }), ['en: k names an ADR, which means nothing to the person reading: say the fact, and keep the number in a code comment (#4555)'], text);
+ assert.deepEqual(catalogueProblems({ k: 'Bot Room: off. Agents talk in the Team chat.' }), []);
+});
 test('add-messages puts a key in its area, refuses one another area defines, and starts an area with its line in the list', () => {
  // Run on a copy, so the real files stay as they are.
  const root = mkdtempSync(join(tmpdir(), 'add-messages-'));
