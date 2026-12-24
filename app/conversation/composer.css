@@ -119,7 +119,7 @@
    Conversation. The preview's classes are `apv`, beside the Library dialog's own `pv`. */
 .gw .att-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 0; }
 .gw .att {
-  position: relative; display: flex; align-items: center; width: fit-content; min-width: 160px; max-width: min(300px, 100%); height: 52px; flex: none;
+  position: relative; display: flex; align-items: center; width: max-content; min-width: 160px; max-width: min(300px, 100%); height: 52px; flex: none;
   border-radius: var(--gw-r-md); background: transparent; box-shadow: var(--gw-block-ring);
   animation: gw-rise var(--gw-dur) var(--gw-ease-out);
 }

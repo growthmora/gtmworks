@@ -316,7 +316,7 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
  expect(Number.isSafeInteger(fake.settings.teamCalls.at(-1)!.params.execution_generation)).toBe(true);
  for(const each of [page,second,viewer]) await expect(each.locator('.note[data-outcome=answered-by]').first()).toHaveText('Answered by Omar',{timeout:20000});
  // The Turn goes on to its Permission request: the choices a Team chat offers, never Always allow, and none for the Viewer.
- await expect(publishCard(second).getByRole('button')).toHaveText(['Deny','For the rest of this conversation','Allow once'],{timeout:20000});
+ await expect(publishCard(second).getByRole('button')).toHaveText(['Deny','For this conversation','Allow once'],{timeout:20000});
  await expect(publishCard(viewer)).toBeVisible();
  await expect(publishCard(viewer).getByRole('button')).toHaveCount(0);
  // The route refuses the Viewer's answer, and the Engine is asked nothing.

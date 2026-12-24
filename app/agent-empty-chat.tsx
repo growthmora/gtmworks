@@ -10,8 +10,8 @@ import { useAboutsRead, useAgentAbout } from '@/app/agent-abouts';
 import type { Made } from '@/lib/agent-made';
 
 // Which empty chat an Agent shows its reader (design-reference: emptyChatHTML), decided once on the server (#170).
-// `fresh`: the main Agent alone in a new workspace (#9). `main`: the main Agent once there are others, worded for a
-// Company worked alone, its Owner, or another Member, who is told which Owners make the Agent. `new`: an Agent this reader
+// `fresh`: the main Agent alone in a new workspace (#9). `main`: the main Agent once there are others; a Member is told
+// which Owners make the Agent. `new`: an Agent this reader
 // has not written to yet, with its ready-made role's words or the general ones, and whom it works with: the reader alone,
 // part of the team, or every active Member (#1455; the reference draws only the first and the last). `known`: any other
 // Agent but the main one, which is always `fresh` or `main`: its picker offers every Agent this reader sees, and

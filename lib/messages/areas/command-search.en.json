@@ -1,6 +1,6 @@
 {
   "search": "Search",
-  "searchBoxPlaceholder": "Search Conversations, Tasks, boards, settings",
+  "searchBoxPlaceholder": "Search names and messages",
   "searchBoxResults": "Results",
   "searchBoxRecent": "Recent",
   "searchBoxCount": "Results: {0}",

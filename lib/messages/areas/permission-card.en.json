@@ -9,7 +9,7 @@
   "permissionOnce": "Allow once",
   "permissionAllowedOnce": "Allowed once",
   "permissionAlwaysAllowed": "Always allowed",
-  "permissionSession": "For the rest of this conversation",
+  "permissionSession": "For this conversation",
   "permissionAllowedSession": "Allowed for this conversation",
   "permissionNotAllowed": "Not allowed",
   "permissionWaitTeam": "Waiting for someone on the team to approve",

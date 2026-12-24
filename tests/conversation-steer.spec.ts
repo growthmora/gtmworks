@@ -272,7 +272,7 @@ test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to
  await send(page,'Please clean up\nCALL clean {}\nHOLD\nREPLY Cleaned up.');
  const card=permission(page);
  await expect(card).toBeVisible({timeout:20000});
- await expect(card.getByRole('button')).toHaveText(['Deny','Always allow','For the rest of this conversation','Allow once']);
+ await expect(card.getByRole('button')).toHaveText(['Deny','Always allow','For this conversation','Allow once']);
  await card.getByRole('button',{name:'Allow once'}).click();
  await expect(card).toContainText('Allowed once',{timeout:20000});
  await writeOn(conversation);
@@ -296,7 +296,7 @@ test('"Always allow" is not offered to a Contributor and is refused on the serve
  await send(page,'Please clean up\nCALL clean {}\nREPLY Cleaned up.');
  const card=permission(page);
  await expect(card).toBeVisible({timeout:20000});
- await expect(card.getByRole('button')).toHaveText(['Deny','For the rest of this conversation','Allow once']);
+ await expect(card.getByRole('button')).toHaveText(['Deny','For this conversation','Allow once']);
  const stored=await storedOf(conversation);
  const pending=()=>liveOf(stored)!.pending.size;
  expect(pending()).toBe(1);

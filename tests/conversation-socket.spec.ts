@@ -627,8 +627,8 @@ test('a Permission request offers three choices; for the rest of this Conversati
  await send(page,'CALL publish {}\nHOLD\nREPLY Published once.');
  const card=permissionCard(page);
  // A Contributor is not offered Always allow.
- await expect(card.getByRole('button')).toHaveText(['Deny','For the rest of this conversation','Allow once'],{timeout:20000});
- await card.getByRole('button',{name:'For the rest of this conversation'}).click();
+ await expect(card.getByRole('button')).toHaveText(['Deny','For this conversation','Allow once'],{timeout:20000});
+ await card.getByRole('button',{name:'For this conversation'}).click();
  await expect(card).toContainText('Allowed for this conversation');
  fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Published once\./,{timeout:20000});
@@ -653,7 +653,7 @@ test('a Manager is offered Always allow, and it lands on the Agent\'s own profil
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL publish {}\nHOLD\nREPLY Published for good.');
  const card=permissionCard(page);
- await expect(card.getByRole('button')).toHaveText(['Deny','Always allow','For the rest of this conversation','Allow once'],{timeout:20000});
+ await expect(card.getByRole('button')).toHaveText(['Deny','Always allow','For this conversation','Allow once'],{timeout:20000});
  await card.getByRole('button',{name:'Always allow'}).click();
  await expect(card).toContainText('Always allowed');
  fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
