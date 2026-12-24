@@ -9,7 +9,7 @@ import words from '@/lib/messages/areas/settings-addons.en.json';
 const refresh = vi.fn(), replace = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace, push: vi.fn(), prefetch: vi.fn() }) }));
 const installAddon = vi.fn(), removeAddon = vi.fn(), updateAddon = vi.fn();
-vi.mock('@/app/addons-actions', () => ({ installAddon: (...args: unknown[]) => installAddon(...args), readAddons: async () => ({}), updateAddon: (...args: unknown[]) => updateAddon(...args), removeAddon: (...args: unknown[]) => removeAddon(...args), deleteAddonData: vi.fn() }));
+vi.mock('@/app/addons-actions', () => ({ installAddon: (...args: unknown[]) => installAddon(...args), updateAddon: (...args: unknown[]) => updateAddon(...args), removeAddon: (...args: unknown[]) => removeAddon(...args), deleteAddonData: vi.fn() }));
 afterEach(() => { refresh.mockReset(); replace.mockReset(); installAddon.mockReset(); removeAddon.mockReset(); updateAddon.mockReset(); vi.unstubAllGlobals(); });
 
 // #3035: the Add-ons no longer revalidate the Company's layout from their server actions, which reloads the whole page at

@@ -8,6 +8,7 @@ import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
+import { mustRead } from '@/lib/read-failed';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { agentFaceStates, faceStateWords } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
@@ -61,8 +62,8 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const {user,company,role}=reader; if(reader.removed) redirect(removedHref(reader.removed)); if(!company) notFound();
  const {t}=i18n();
  const db=await supabase();
- const [{data:rows},faces]=await Promise.all([
-  db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name'),
+ const [rows,faces]=await Promise.all([
+  db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(read=>mustRead(read,'the Agents')),
   headers().then(given=>agentFaceStates(db,company.id,undefined,renderOf(given))),
  ]);
  const agents=agentsMainFirst((rows||[]) as Agent[]);

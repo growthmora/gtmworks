@@ -173,7 +173,8 @@ def request_faults(db, profile: str, asked, provider: str | None, *, result_key=
 def _connections() -> list[dict]:
     """Each App switched on in the profile whose scope the caller entered, as the Engine's own status names it, with its
     connection when it has one."""
-    from tools.mcp_oauth import HermesTokenStorage
+    from hermes_constants import get_hermes_home
+    from . import apps
     from tools.mcp_tool_common import _core
     from tools.mcp_tool_discovery import _config, _owner_secret_scope, get_mcp_status
     from tools.mcp_tool_scope import _resolve_server_key
@@ -188,7 +189,7 @@ def _connections() -> list[dict]:
             server = _core._servers.get(_resolve_server_key(name))
         signs = str(entries[name].get("auth") or "").strip().lower() == "oauth"
         rows.append({"app": name, "status": told["status"], "server": server,
-                     "unsigned": signs and not HermesTokenStorage(name).has_cached_tokens()})
+                     "unsigned": signs and not apps.signed_in(get_hermes_home(), name)})
     return rows
 
 

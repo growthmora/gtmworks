@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi, onTestFinished } from 'vitest';
 import { act, Suspense, use, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { cdp } from 'vitest/browser';
+import { cdp, commands } from 'vitest/browser';
+import { ToastHost } from '@/app/toast';
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { handSent } from '@/lib/sending';
@@ -626,6 +627,39 @@ test('a lost send is offered again only after a read that landed with no row of 
  await expect.poll(() => document.querySelector('[data-outcome="unsent"]')?.textContent, { timeout: 10000 }).toContain('Not sent');
  expect(turnOf('Plan the December campaign')).toHaveLength(1);
  expect(posts).toBe(1);
+});
+
+// #4565: a press on a button of a page in a reply goes from the tab it was made in, and sent again after its answer was lost
+// it is a press still, so its words never go as the person's own.
+const plans = '```html title="plans.html"\n<button data-hermes-send="Pick B">B</button>\n```';
+const pressing = (initial: ConversationRecord) => render(<div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={{ ...initial.conversation, agent_id: 'ag-1' }} title="" writer person="p-1" personName="Omar">
+ <EngineLoaded initial={{ ...initial, conversation: { ...initial.conversation, agent_id: 'ag-1' }, messages: [] }} team={false}/></ConversationView><ToastHost/></div>);
+test('a press whose answer was lost is sent again as a press, and one the server refuses leaves nothing in the person\'s name', async () => {
+ const bodies: Record<string, unknown>[] = []; let follows = 0; let answer = () => Response.json({ error: 'pagePressArchived' }, { status: 409 });
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  // The first Turn never began, as its live read says; nothing is told of the second.
+  if (String(url).startsWith('/api/conversation-live?')) return ++follows > 1 ? never() : Promise.resolve(new Response(`${JSON.stringify({ end: 'ended', run: 't-lost', outcome: 'failed', lost: true })}\n`));
+  if (init?.method === 'POST' && String(url) === '/api/conversations') { bodies.push(JSON.parse(String(init.body))); return Promise.resolve(answer()); }
+  if (String(url).startsWith('/api/conversations') && !String(url).includes('&intent=usage')) return Promise.resolve(found([before, { ...hello, body: plans }]));
+  return Promise.resolve(Response.json({}));
+ });
+ const screen = await pressing(talk([before, hello]));
+ await expect.poll(() => commands.inAgentPage('[data-hermes-send]'), { timeout: 10000 }).toBe(true);
+ await expect.element(screen.getByText('This conversation is archived, so nothing was sent. Restore it, then press again.')).toBeVisible();
+ expect(turnOf('Pick B')).toHaveLength(0);
+ expect(bodies.splice(0)).toHaveLength(1);
+
+ answer = () => Response.json({ conversation: 'cv-2', run: 't-lost' });
+ await new Promise(resolve => setTimeout(resolve, 1100));
+ await commands.inAgentPage('[data-hermes-send]');
+ await expect.poll(() => bodies.length).toBe(1);
+ expect(bodies[0]).toMatchObject({ message: 'Pick B', pressed: 'plans.html' });
+ // Drawn as pressed from the start, then as not sent.
+ await expect.poll(() => turnOf('Pick B')[0]?.textContent).toContain('Pressed on plans.html');
+ await screen.getByRole('button', { name: 'Send again' }).click();
+ await expect.poll(() => bodies.length).toBe(2);
+ expect(bodies[1]).toMatchObject({ message: 'Pick B', pressed: 'plans.html' });
+ expect(bodies[1].sendKey).not.toBe(bodies[0].sendKey);
 });
 
 // #4240: no answer at all says nothing of whether the message went, and a browser off its network sent nothing.

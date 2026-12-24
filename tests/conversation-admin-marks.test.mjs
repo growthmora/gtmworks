@@ -7,7 +7,7 @@ import { adoptAgentActs, madeAgentTool } from '../lib/agent-acts.mjs';
 import { isEngineReadBatch } from './fake-hermes.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { spaceOfCompany } from '../lib/engine-read-plans.mjs';
-import { startConversationTurn } from '../lib/conversation-start.mjs';
+import { joinsWithoutRight, startConversationTurn } from '../lib/conversation-start.mjs';
 import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
 import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 
@@ -33,9 +33,9 @@ const reader=(fake,session,admin)=>({
  },
 });
 const service={rpc:async()=>({error:null})};
-async function send(fake,who,session,message,key) {
+async function send(fake,who,session,message,key,pressed) {
  const conversation=`c-${session}`;
- const started=await startConversationTurn(reader(fake,session,who===owner),service,{company,person:who,conversation,agent:lead,message,sendKey:key});
+ const started=await startConversationTurn(reader(fake,session,who===owner),service,{company,person:who,conversation,agent:lead,message,sendKey:key,...(pressed?{pressed}:{})});
  assert.equal(started.state,'started',JSON.stringify(started));
  const turn=started.state==='started'?started.run:'';
  const of=()=>turnEvents(conversation,0).filter(event=>event.turn===turn);
@@ -78,6 +78,31 @@ test('an Administrator\'s mark is cleared before the Contributor\'s next Turn, s
   assert.equal(fake.settings.agentsMade.length,1,'no Agent was made for a Contributor');
   assert.equal(fake.settings.settingActs.length,1,'and the Contributor\'s refused call kept no act');
   assert.ok(first.conversation,'the Conversation is shared by both Turns');
+ } finally { await fake.close(); }
+});
+
+// #4565: the words of a press are the Agent's own, so an Administrator's press takes the mark their last message left off.
+test('a press on an Agent\'s page carries no Administrator\'s right, also when an Administrator pressed', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const given=async count=>until(()=>fake.settings.ownerModels.length>=count,'the mark was given no models');
+  await send(fake,owner,session,'REPLY Hello.','p1'); await given(1);
+  const marks=fake.settings.ownerSessions.get(main);
+  assert.equal(marks?.get(session)?.person,owner);
+  await send(fake,owner,session,`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`,'p2','plan.html');
+  assert.equal(marks?.get(session),undefined,'the press left no mark');
+  const messages=fake.settings.sessions.get(session)?.messages??[];
+  assert.match(String(messages.filter(message=>message.role==='tool').at(-1)?.content),/Only an Administrator of this Company can make an Agent/);
+  assert.equal(fake.settings.agentsMade.length,0);
+  assert.match(String(messages.filter(message=>message.role==='user').at(-1)?.content),/^\[pressed on plan\.html\]\nCALL /,'the Agent is told it was pressed');
+  // Their own next message has the right again.
+  await send(fake,owner,session,`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`,'p3');
+  assert.equal(fake.settings.agentsMade.length,1);
+  await given(2);
  } finally { await fake.close(); }
 });
 
@@ -168,5 +193,69 @@ test('a mark the Agents\' earlier plugin cannot clear never passes to a Contribu
   // A session no Administrator wrote in has no mark to clear: a Contributor's own Conversation goes on.
   const own=`gtmworks-${crypto.randomUUID()}`; fake.settings.sessions.set(own,{profile:main,messages:[]});
   await send(fake,contributor,own,'REPLY Hello.','k4');
+ } finally { await fake.close(); }
+});
+
+// The mark is the session's and a running Turn's tools read it, so two people writing at one time in a Conversation (#3903)
+// each changed the other's right: a Member's running Turn could make Agents as the Administrator who wrote meanwhile.
+test('no message changes the mark under someone else\'s running Turn: it waits, and the Turn keeps its own right', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`, conversation=`c-${session}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const say=(/** @type {string} */ who,/** @type {string} */ message,/** @type {string} */ sendKey,idle=false)=>startConversationTurn(reader(fake,session,who===owner),service,{company,person:who,conversation,agent:lead,message,sendKey,...(idle?{idle}:{})});
+  const release=()=>{ for(const held of fake.settings.chat.live.values()) fake.settings.chat.release(held.live); };
+  const ended=(/** @type {{run?:string}} */ turn)=>until(()=>turnEvents(conversation,0).some(event=>event.turn===turn.run&&event.kind==='end'),'the Turn did not end');
+  const marked=()=>fake.settings.ownerSessions.get(main)?.get(session)?.person;
+  const call=`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`;
+
+  // A Member's Turn runs when an Administrator writes.
+  const members=await say(contributor,`DELAY 9\n${call}`,'w1');
+  assert.equal(members.state,'started');
+  assert.deepEqual(await say(owner,'REPLY Hello.','w2'),{state:'refused',error:'conversationOthersTurn',status:409});
+  // From the queue above the box it waits for the Turn, as behind any other.
+  assert.deepEqual(await say(owner,'REPLY Hello.','w3',true),{state:'refused',error:'queueBusy',status:409});
+  assert.equal(marked(),undefined,'the running Turn has no right it did not begin with');
+  release(); await ended(/** @type {any} */(members));
+  assert.equal(fake.settings.agentsMade.length,0,'a Member\'s Turn made no Agent');
+
+  // An Administrator's Turn runs when the Member writes: it keeps its right to its end.
+  const admins=await say(owner,`DELAY 9\n${call}`,'w4');
+  assert.equal(admins.state,'started',JSON.stringify(admins));
+  assert.equal((await say(contributor,'REPLY Hi.','w5')).state,'refused');
+  assert.equal(marked(),owner);
+  // The same person's next message goes, as before, and waits in the Engine's own queue.
+  const next=await say(owner,'REPLY Also this.','w6');
+  assert.equal(next.state==='started'&&next.queued,true,JSON.stringify(next));
+  release(); await ended(/** @type {any} */(admins)); await ended(/** @type {any} */(next));
+  assert.equal(fake.settings.agentsMade.length,1,'the Administrator\'s Turn made its Agent');
+
+  // Two people who write in the same moment: one goes, and the mark is that one's.
+  const both=await Promise.all([say(owner,'DELAY 9\nREPLY a','w7'),say(contributor,'DELAY 9\nREPLY b','w8')]);
+  assert.deepEqual(both.map(one=>one.state).sort(),['refused','started']);
+  assert.equal(marked(),both[0].state==='started'?owner:undefined);
+  release(); await ended(/** @type {any} */(both.find(one=>one.state==='started')));
+ } finally { await fake.close(); }
+});
+
+test('words a Member sends into an Administrator\'s running Turn take its right away before they reach it', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`, conversation=`c-${session}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const started=await startConversationTurn(reader(fake,session,true),service,{company,person:owner,conversation,agent:lead,message:'DELAY 9\nREPLY done',sendKey:'s1'});
+  assert.equal(started.state,'started');
+  const engine=(await companyEngine(company))?.on(main); assert.ok(engine);
+  const marked=()=>fake.settings.ownerSessions.get(main)?.get(session)?.person;
+  assert.equal(await joinsWithoutRight(reader(fake,session,true),engine,{company,person:owner,conversation}),true);
+  assert.equal(marked(),owner,'the Administrator steers their own Turn and it keeps its right');
+  assert.equal(await joinsWithoutRight(reader(fake,session,false),engine,{company,person:contributor,conversation}),true);
+  assert.equal(marked(),undefined,'a Member\'s words leave the Turn no right');
+  for(const held of fake.settings.chat.live.values()) fake.settings.chat.release(held.live);
+  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'),'the Turn did not end');
  } finally { await fake.close(); }
 });

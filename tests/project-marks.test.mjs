@@ -23,7 +23,7 @@ after(()=>{ forgetTurns(); return fake.close(); });
 beforeEach(()=>{
  forgetProjectMarks();
  fake.settings.chat.projects.clear();
- fake.settings.chat.projectsAsked.length=0;
+ fake.settings.chat.projectsAsked.length=0; fake.settings.rosterReads.length=0; fake.settings.rosterGone=false;
  for(const profile of [leadProfile,adsProfile]) fake.settings.files.set(work(profile),[{name:'launch',isFolder:true},{name:'spring',isFolder:true}]);
  for(const profile of [leadProfile,adsProfile]) for(const folder of ['launch','spring']) fake.settings.files.set(`${work(profile)}/${folder}`,[]);
 });
@@ -52,6 +52,8 @@ function member() {
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
 }
+// The plugin tells every profile's projects in one read (#4510).
+const told=()=>fake.settings.rosterReads.filter(read=>read.what==='projects');
 const asked=(/** @type {string} */ method)=>fake.settings.chat.projectsAsked.filter((/** @type {any} */ call)=>call.method===method).length;
 
 test('nothing of the projects is asked of the Engine until a poll asks for a read',async()=>{
@@ -62,10 +64,10 @@ test('nothing of the projects is asked of the Engine until a poll asks for a rea
  assert.equal(fake.settings.chat.projectsAsked.length,0,'with no poll, the Engine is asked nothing');
 });
 
-test('a poll\'s read asks each profile for projects.list once, never projects.tree, and holds one mark per Agent',async()=>{
+test('a poll\'s read asks for every profile\'s projects at once, never projects.tree, and holds one mark per Agent',async()=>{
  await refreshProjectMarks(company,{db:service()});
- assert.equal(asked('projects.list'),2,'one list per profile: the twin shares the lead\'s');
- assert.equal(asked('projects.tree'),0);
+ assert.deepEqual(told().map(read=>read.profiles),[[leadProfile,adsProfile]],'one read of them all: the twin shares the lead\'s');
+ assert.equal(fake.settings.chat.projectsAsked.length,0,'and no Agent is asked by itself');
  const marks=heldProjectMarks(company,[lead,twin,ads]);
  assert.deepEqual(Object.keys(marks).sort(),[lead,twin,ads].sort());
  assert.equal(marks[lead],marks[twin],'two Agents on one profile share its projects');
@@ -73,14 +75,25 @@ test('a poll\'s read asks each profile for projects.list once, never projects.tr
  assert.deepEqual(Object.keys(heldProjectMarks(company,[ads])),[ads]);
 });
 
-test('however many polls ask within 15 seconds, the Engine is asked once per Agent',async()=>{
+test('an Engine whose plugin does not tell them is asked for each profile\'s projects.list, with the same marks',async()=>{
+ await actOnProject(member(),{company,agent:lead,act:'make',folder:'launch'});
+ await refreshProjectMarks(company,{db:service()});
+ const marks=heldProjectMarks(company,[lead,twin,ads]);
+ forgetProjectMarks(); fake.settings.rosterGone=true; fake.settings.chat.projectsAsked.length=0;
+ await refreshProjectMarks(company,{db:service()});
+ assert.equal(asked('projects.list'),2,'one list per profile');
+ assert.equal(asked('projects.tree'),0);
+ assert.deepEqual(heldProjectMarks(company,[lead,twin,ads]),marks);
+});
+
+test('however many polls ask within 15 seconds, the Engine is asked once',async()=>{
  const now=Date.now();
  await Promise.all([refreshProjectMarks(company,{db:service(),now:()=>now}),refreshProjectMarks(company,{db:service(),now:()=>now})]);
  for(let poll=1;poll<6;poll++) await refreshProjectMarks(company,{db:service(),now:()=>now+poll*2_500});
- assert.equal(asked('projects.list'),2,'many tabs polling: one read per profile');
+ assert.equal(told().length,1,'many tabs polling: one read');
  await refreshProjectMarks(company,{db:service(),now:()=>now+15_000});
- assert.equal(asked('projects.list'),4,'the next read 15 seconds after the last');
- assert.equal(asked('projects.tree'),0);
+ assert.equal(told().length,2,'the next read 15 seconds after the last');
+ assert.equal(fake.settings.chat.projectsAsked.length,0);
 });
 
 test('a project another Member makes, renames, colours, hides or deletes changes its Agent\'s mark, as the sidebar\'s own read does',async()=>{
@@ -113,13 +126,13 @@ test('the next read is 15 seconds after the last one began, however long that re
  const start=clock;
  // The clock moves a second while the read is on its way.
  await refreshProjectMarks(company,{db:service(),now:()=>(clock+=500)});
- assert.equal(asked('projects.list'),2);
+ assert.equal(told().length,1);
  clock=start+15_000+500-1;
  await refreshProjectMarks(company,{db:service(),now:()=>clock});
- assert.equal(asked('projects.list'),2,'not before 15 seconds from the start');
+ assert.equal(told().length,1,'not before 15 seconds from the start');
  clock=start+15_000+500;
  await refreshProjectMarks(company,{db:service(),now:()=>clock});
- assert.equal(asked('projects.list'),4,'15 seconds after the last read began, not after it ended');
+ assert.equal(told().length,2,'15 seconds after the last read began, not after it ended');
 });
 
 test('a read of the Company\'s Agents that fails keeps every mark held',async()=>{

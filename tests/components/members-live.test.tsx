@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { useMembersLive, type LiveJoin, type LiveLink, type LiveMember } from '@/app/members-live';
 
@@ -7,9 +7,10 @@ import { useMembersLive, type LiveJoin, type LiveLink, type LiveMember } from '@
 const mocks=vi.hoisted(()=>({refresh:vi.fn(),toast:vi.fn(),read:vi.fn()}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: mocks.refresh, replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/' }));
 vi.mock('@/app/toast', () => ({ toast: mocks.toast }));
-vi.mock('@/app/members-live-actions', () => ({ readMembersLive: mocks.read }));
 const visibility=(state:'visible'|'hidden')=>Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>state});
-afterEach(() => { visibility('visible'); vi.useRealTimers(); mocks.refresh.mockReset(); mocks.toast.mockReset(); mocks.read.mockReset(); });
+afterEach(() => { visibility('visible'); vi.useRealTimers(); mocks.refresh.mockReset(); mocks.toast.mockReset(); mocks.read.mockReset(); vi.unstubAllGlobals(); });
+// Asked as a read, never a server action, which would count as a person at work (lib/person-use.mjs).
+beforeEach(() => { vi.stubGlobal('fetch', async (url:string,init?:RequestInit) => { expect([url,init?.method??'GET']).toEqual(['/api/members-live?company=co-1','GET']); const said=await mocks.read(); return {ok:true,json:async()=>said}; }); });
 
 function Live({members,links,joined}:{members?:LiveMember[],links:LiveLink[],joined:LiveJoin[]}) {
  useMembersLive({company:'co-1',members,links,joined});
