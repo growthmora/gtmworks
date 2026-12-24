@@ -130,12 +130,13 @@ def _tar(files: list[tuple[Path, str]]) -> bytes:
     return tar.getvalue()
 
 
-# A copy is made beside its place and moved there whole, so a call beside this one never finds half a Skill. The files of
-# CACHES go when nobody has asked for them for a week, as Hermes's own spills do on the Engine.
+# A file comes whole or not at all. An Agent may work in a Skill's folder and leave there what it made, so a changed Skill
+# takes the place of the files of the last copy and of nothing else. The files of CACHES go when nobody has asked for them for
+# a week, as Hermes's own do on the Engine. The mark holds the state of the copy, and then its files.
 COPY = """
 at="$HOME/.hermes/"{place}; mark="$HOME/.hermes/.copied/"{place}
-[ -e "$at" ] && [ "$(cat "$mark" 2>/dev/null)" = {seen} ] && touch "$mark" && {{ printf '{said}done\\n'; exit 0; }}
-[ -n {asking} ] && {{ printf '{said}changed\\n'; exit 0; }}
+[ -e "$at" ] && [ "$(head -n 1 "$mark" 2>/dev/null)" = {seen} ] && touch "$mark" && {{ printf '{said}done\n'; exit 0; }}
+[ -n {asking} ] && {{ printf '{said}changed\n'; exit 0; }}
 set -e
 umask 077
 mkdir -p "$(dirname "$at")" "$(dirname "$mark")"
@@ -143,9 +144,14 @@ mkdir -p "$(dirname "$at")" "$(dirname "$mark")"
 new=$(mktemp -d "$(dirname "$at")/.copy.XXXXXX")
 trap 'rm -rf "$new"' EXIT
 tar -x -f - -C "$new" --no-same-owner
-if [ {folder} = yes ]; then rm -rf "$at"; mv -T "$new" "$at"; else mv -f -T "$new/$(basename "$at")" "$at"; fi
-printf %s {seen} > "$mark"
-printf '{said}done\\n'
+files=$(cd "$new" && find . -type f)
+if [ {folder} = yes ]; then
+  mkdir -p "$at"
+  [ ! -f "$mark" ] || tail -n +2 "$mark" | while IFS= read -r old; do rm -f "$at/$old"; done
+  cp -a "$new/." "$at/"
+else mv -f -T "$new/$(basename "$at")" "$at"; fi
+printf '%s\n' {seen} "$files" > "$mark"
+printf '{said}done\n'
 """
 
 

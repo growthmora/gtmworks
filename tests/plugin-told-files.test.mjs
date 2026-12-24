@@ -86,6 +86,7 @@ said['skill'] = there()
 copy = sandbox / '.hermes' / 'profiles' / run.relative_to(home.parent)
 said['runs'] = bool(copy.stat().st_mode & stat.S_IXUSR) and copy.read_text() == run.read_text()
 said['again'] = call('execute_code', {'code': f'import subprocess\nsubprocess.run([{str(run)!r}])'})
+(copy.parent.parent / 'made by the agent.xlsx').write_text('work')
 write(run, 'changed', 0o755); (skill / 'assets' / 'قالب التقرير.txt').unlink()
 said['changed'] = call('terminal', {'command': str(run)})
 said['now'] = [copy.read_text(), there()]
@@ -119,7 +120,7 @@ test('a Skill\'s folder and the rest of a long answer are where Hermes said when
  assert.ok(said.runs,'the script is the Skill\'s own and can be run');
  assert.deepEqual(said.again,{answer:null,sent:[a]},'the same Skill is not sent twice');
  assert.deepEqual(said.changed.sent,[a,'tar']);
- assert.deepEqual(said.now,['changed',[`${own}/SKILL.md`,`${own}/scripts/clean.py`]],'a Skill changed on the Engine takes the place of the last copy');
+ assert.deepEqual(said.now,['changed',[`${own}/SKILL.md`,`${own}/made by the agent.xlsx`,`${own}/scripts/clean.py`]],'a Skill changed on the Engine takes the place of the last copy, and of nothing the Agent made beside it');
  assert.deepEqual(said.shared,[[a,'tar'],true],'the Company\'s shared Skills too, whichever tool names them');
  assert.deepEqual(said.page,[[a,'tar'],'the whole page']);
  assert.deepEqual(said.log,[[a,'tar'],'1\n2\n']);
