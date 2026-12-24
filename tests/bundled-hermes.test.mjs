@@ -209,6 +209,28 @@ test('every Engine carries gtmworks\'s dashboard theme in DESIGN.md\'s values, a
  for(const name of ['engine-dashboard-theme.yaml','engine-dashboard-theme.sh']) assert.equal((readFileSync('Dockerfile','utf8').match(new RegExp(`/app/scripts/${name.replace('.','\\.')} `,'g'))??[]).length,2,`the image carries ${name} for the install and the release`);
 });
 
+// A power cut left the turn that ran holding its chat, and Hermes cannot tell that its holder is gone: the next message read
+// "Thinking…" for up to five minutes. Measured on the pinned Engine: docs/engine-probes/after-stop.md.
+test('as an Engine starts, before any of its processes, no chat is held by one that is gone', t => {
+ const engine=template.services.engine;
+ assert.ok(engine.volumes.includes('./engine-after-stop.sh:/etc/cont-init.d/016-engine-after-stop:ro'),'before Hermes starts a profile (02)');
+ assert.ok(statSync('scripts/engine-after-stop.sh').mode&0o111,'executable as s6 runs it');
+ const hook=readFileSync('scripts/engine-after-stop.sh','utf8'),script=hook.slice(hook.indexOf("<<'PY'"),hook.lastIndexOf('\nPY\n')).split('\n').slice(1).join('\n');
+ const home=mkdtempSync(join(tmpdir(),'gtmworks-after-stop-'));
+ t.after(()=>rmSync(home,{recursive:true,force:true}));
+ for(const profile of ['co-a','ag-b','ag-c']) mkdirSync(join(home,'profiles',profile),{recursive:true});
+ const python=(/** @type {string} */ code)=>{ const ran=spawnSync('python3',['-',home],{input:code,encoding:'utf8'}); assert.equal(ran.status,0,ran.stderr); return ran; };
+ const table='(id text primary key, holder text, acquired_at real, expires_at real)';
+ python(`import sqlite3\nfor name in ('', 'profiles/co-a/', 'profiles/ag-b/'):\n  with sqlite3.connect(f'${home}/{name}state.db') as rows:\n    rows.execute('create table session_turn_leases ${table}')\n    if name: rows.execute('create table compression_locks ${table}')\n    rows.execute("insert into session_turn_leases values('chat', 'pid=7:pidns=1', 1, 9e9)")\n    if name: rows.execute("insert into compression_locks values('chat', 'pid=7:pidns=1', 1, 9e9)")\n`);
+ // One that is no database is said and stops none of the others.
+ writeFileSync(join(home,'profiles/ag-c/state.db'),'not a database, and long enough to be read as one '.repeat(40));
+ const ran=python(script);
+ assert.match(ran.stdout,/co-a: 1 of session_turn_leases held by a process that is gone/); assert.match(ran.stderr,/ag-c/);
+ const left=python(`import sqlite3, json\nprint(json.dumps([sqlite3.connect(f'${home}/{name}state.db').execute(f'select holder, expires_at from {t}').fetchall() for name, t in (('', 'session_turn_leases'), ('profiles/co-a/', 'session_turn_leases'), ('profiles/co-a/', 'compression_locks'), ('profiles/ag-b/', 'session_turn_leases'))]))`);
+ assert.deepEqual(JSON.parse(left.stdout),Array(4).fill([['pid=7:pidns=1',0]]),'ended, for Hermes to take over from, and not removed');
+ assert.match(hook,/^exit 0$/m,'it fails no start');
+});
+
 test('every Company\'s work sandbox is the least container its Agents\' work needs, on a network with no way out', () => {
  const sandbox=template.services.sandbox;
  // The Company's one work sandbox (#393, ADR 0018): its own image (built once, or a release's pinned digest), its own
