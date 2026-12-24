@@ -1,4 +1,4 @@
-import { midway } from './at-rest';
+import { keepOwnFrame, midway } from './at-rest';
 import { test, expect } from './offline-browser';
 
 // #4772: a measure waits until what it measures is at rest, with nothing in the spec asking for it (tests/at-rest.ts). Each
@@ -35,6 +35,13 @@ test('a size is given to a hundredth of a pixel, in the page and in a frame of i
   const box = (await page.frameLocator('iframe').getByRole('button').boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);
   expect({ x: box.x, y: box.y }).toEqual({ x: 55, y: 6 });
+});
+
+test('the frame a measure waits on is kept once, though its set-up runs again in the same window', async ({ page }) => {
+  await page.setContent(page_('#menu{position:absolute;left:10px;top:20px;width:200px;height:100px}', '<div id="menu"></div>'));
+  await page.evaluate(() => { window.requestAnimationFrame = () => { throw new Error('the page\'s own frame was asked'); }; });
+  await page.evaluate(keepOwnFrame);
+  expect(await page.locator('#menu').boundingBox()).toEqual({ x: 10, y: 20, width: 200, height: 100 });
 });
 
 test('a hidden element has no box, and one that never rests fails the measure, saying what moves it', async ({ page }) => {
