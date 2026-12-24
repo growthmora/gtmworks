@@ -2,7 +2,7 @@
 
 24 December 2026. Kept current while the work goes on. Everything was driven on the local app in a real browser, at 1440 px and at 390 px, from an empty database. The Engine is a stand-in, so nothing here judges what a real model answers. Nothing has been tried on the live install yet: the steps are at the end.
 
-Eleven pull requests came of it. Nine are merged. Two are open, held back by tests that are red on `main` for other reasons (#4749, #4765, #4766): #4727 and #4742.
+Eleven pull requests came of it, all merged.
 
 ## The walk
 
@@ -28,9 +28,9 @@ With an AI account connected before anyone is invited, a person who was sent onl
 | **"Will you work alone or with a team?" could not be answered** once the reply to the answer was lost, or it was answered in another tab: "Answer not saved. Try again." however often it was pressed. For a team, the invite links were made and shown to nobody, then made twice. "Make an invite link" in Settings had the same fault. | Fixed, #4685 |
 | **An interrupted setup could not be taken up again** with the same email: "Check the names and email", for ever. | Fixed, #4684 |
 | **A second tab, or the setup link opened again,** ended on a blank page or "Page not found". | Fixed, #4684 |
-| **An Invite link tapped again by the person who joined with it** told them to ask for a new one. So did the link of a person whose answer was lost as they joined, though their account was made. | #4727, open |
+| **An Invite link tapped again by the person who joined with it** told them to ask for a new one. So did the link of a person whose answer was lost as they joined, though their account was made. | Fixed, #4727 |
 | **On a phone, one long name pushed Copy link off the screen,** on the only screen that shows the links. | Fixed, #4725 |
-| **A new Company's only person forgot their password** and was told to ask an Administrator, which is themselves. The server has a command for it, and the page now names it. | #4742, open |
+| **A new Company's only person forgot their password** and was told to ask an Administrator, which is themselves. The server has a command for it, and the page now names it. | Fixed, #4742 |
 
 ### The app says something untrue
 
