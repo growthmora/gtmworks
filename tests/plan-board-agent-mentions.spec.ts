@@ -1,4 +1,5 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { isolated } from '../addons/plan-board/public/page/note-words.js';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
@@ -325,7 +326,7 @@ test(`in the browser: @ offers the Agent beside the board's people, the card sho
   const mine=await bellOf(author.page);
   await expect(mine.locator('.bell-note__said')).toHaveText([fill(t.noteAgentAnswered,'Nour','Launch post')]);
   const theirs=await bellOf(follower.page);
-  await expect(theirs.locator('.bell-note__said',{hasText:'Nour'})).toHaveText([fill(t.noteCommented,fill(t.noteAgentFor,'Nour','مراجع'),'Launch post')]);
+  await expect(theirs.locator('.bell-note__said',{hasText:'Nour'})).toHaveText([fill(t.noteCommented,fill(t.noteAgentFor,'Nour',isolated('مراجع')),'Launch post')]);
  } finally {
   fake.settings.planHold=false; fake.settings.planRelease?.();
   await author.context.close(); await follower.context.close();
