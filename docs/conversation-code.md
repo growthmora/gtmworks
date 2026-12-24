@@ -23,6 +23,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
 | The Turns passed from one web process to another while they run (#4494, ADR 0081): what a Conversation's record carries, taken into the process that takes over, and what one that only follows lets go of. Which process may act is `lib/holding.mjs`, the asking between the two `lib/takeover.mjs`, and the web server's door that passes requests on `lib/holding-door.mjs`; a read here that ends with `{moved:true}` is asked again at once (`app/conversation/engine-run.ts`) | `handover.mjs` |
+| Whose message the open Turns answer: on the main Agent, another person's waits, so the Administrator's mark on the session is never a running Turn's of someone else (#3903) | `turns/writer.mjs` |
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
 | The box that connects an App: the Engine's connection card as a request the Turn waits on, and "Not now" (#4561) | `turns/connections.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
@@ -59,6 +60,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A private Conversation's newest messages read as its page is opened and drawn with it, before the browser's own read (#3028) | `lib/conversation-messages/first.ts` |
 | A Conversation's files: one read by its key, and the Files tab's list, drawn from the rows gtmworks's plugin picks out of the whole session (`readSessionFiles`, `gtmworks-plugin/session_reads.py` `files`, #4482) | `lib/conversation-messages/files.ts` |
 | The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
+| A message the Engine folded its compaction summary into, a request it restated after one, and a summary alone: the reads of `lib/engine/sessions.mjs` go through `liveRows`, so a reader meets the live words (#4624); the Team chat reads the same | `lib/compaction-carrier.mjs` |
 | Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
 | The Steps a Team chat's reply keeps once it lands, and a stopped Turn's (`replySteps`), read from the page's own rows; one opened is `teamChatStep` in `lib/team-chat.ts`, behind `app/api/team-chat-step/route.ts` (#4530) | `lib/team-chat-steps.ts` |
 | What a Team chat's Turns made (a Routine, a Task, an Agent, an App that waits for a sign-in), named for whoever reads the page and left out where they may not see it (`namedMade`, #4651) | `lib/team-chat-made.ts` |
