@@ -10,6 +10,7 @@ import { settled } from './settled';
 import { signIn } from './sign-in';
 import { keptPushService, pushService, watchingShown } from './plan-board-push';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { isolated } from '../addons/plan-board/public/page/note-words.js';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -368,13 +369,13 @@ test(`a Member reads their notifications in the app's one bell, grouped by card,
   await expect(groups).toHaveCount(3);
   await expect(groups.nth(0).locator('.bell-group__t')).toContainText('Brief');
   await expect(groups.nth(0).locator('.bell-group__b')).toContainText(`Plan en`);
-  await expect(groups.nth(0).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToCard,'مراجع','Brief'),fill(en.noteMentioned,'مراجع','Brief')]);
+  await expect(groups.nth(0).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToCard,isolated('مراجع'),'Brief'),fill(en.noteMentioned,isolated('مراجع'),'Brief')]);
   await expect(groups.nth(0).locator('.bell-note__quote')).toHaveText(['Look @مدير']);
   // Every notification is in the panel: no more are offered.
   await expect(panel.getByRole('button',{name:t.bellMore})).toBeHidden();
-  await expect(groups.nth(1).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToCard,'مراجع','Launch')]);
+  await expect(groups.nth(1).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToCard,isolated('مراجع'),'Launch')]);
   await expect(groups.nth(2).locator('.bell-group__t')).toContainText(fill(en.noteBoardGroup,`Plan en`));
-  await expect(groups.nth(2).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToBoard,'مراجع',`Plan en`,en.roleMember)]);
+  await expect(groups.nth(2).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToBoard,isolated('مراجع'),`Plan en`,en.roleMember)]);
 
   // A new one arrives as it is made, while the panel is open, within a few seconds rather than the once-a-minute count.
   const made=Date.now();
@@ -382,13 +383,13 @@ test(`a Member reads their notifications in the app's one bell, grouped by card,
   await expect(unreadCount(reader.page,5)).toBeVisible({timeout:5000});
   expect(Date.now()-made).toBeLessThan(5000);
   await expect(groups.nth(0).locator('.bell-group__t')).toContainText('Launch');
-  await expect(groups.nth(0).locator('.bell-note__said').first()).toHaveText(fill(en.noteAttachmentAdded,'مراجع','Launch','Plan.pdf'));
+  await expect(groups.nth(0).locator('.bell-note__said').first()).toHaveText(fill(en.noteAttachmentAdded,isolated('مراجع'),'Launch','Plan.pdf'));
 
   // Filtered to mentions: the mention alone.
   await panel.getByRole('button',{name:t.bellFilterMentions}).click();
   await settled(panel,'the bell');
   await expect(panel.locator('.bell-note')).toHaveCount(1);
-  await expect(panel.locator('.bell-note__said')).toHaveText(fill(en.noteMentioned,'مراجع','Brief'));
+  await expect(panel.locator('.bell-note__said')).toHaveText(fill(en.noteMentioned,isolated('مراجع'),'Brief'));
   await panel.getByRole('button',{name:t.bellFilterAll,exact:true}).click();
   await settled(panel,'the bell');
   await expect(panel.locator('.bell-note')).toHaveCount(5);
