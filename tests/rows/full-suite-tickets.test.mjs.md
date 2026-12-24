@@ -6,8 +6,10 @@ promise; a run whose commit is behind the fix that closed the newest ticket clos
 promise; the filing is the script's own, over a stand-in `gh` and REST alone, and a new ticket opens labelled `bug`, `priority:p0` and `ready-for-agent`, as the budget-regression issue opens with a category and a state (#2927);
 promise; only a test's ticket is held back by a closed one, and only when `main` holds the fix (compare `ahead` or `identical`) read from a last close as completed (#2927);
 promise; every page of the closed list and of the events is read, a history past the page cap holding nothing back, and a comment on the closed ticket that fails opens the ticket (#2927).
+promise; a failing test whose file an open findings ticket names, whole, in an unticked line or that line's brief comments there with the run's evidence and opens no ticket; a ticked line, a closed ticket, another file's name, a ticket with no `area:` label, comments that cannot be read and a comment that fails each leave it its ticket, and a fault in several files goes only where one line names them all (#4592).
 runtime: 0.5 s
 also guarded by: `ci-draft.test.mjs` (which jobs the whole suite starts)
 decision: new (#2800)
 decision, extended (#3033)
 decision, extended (#2927)
+decision, extended (#4592)
