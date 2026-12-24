@@ -76,6 +76,8 @@ USAGE
 }
 wrong() { printf '%s\n' "$*" >&2; usage; }
 
+# The words this run was given, as a person whose user it is not types them again (own_files).
+given=$*
 command_mode=no operation= archive= version= channel= dir= backup=yes yes=no provider= company= company_command=no setting= email= copy=
 destination= restore_archive=
 while [ $# -gt 0 ]; do
@@ -432,7 +434,27 @@ drop_gone_addons() {
 in_install() {
   [ -f "$dir/.env.install" ] && [ -f "$dir/install.sh" ] && [ -f "$dir/docker-compose.install.yml" ] \
     || fail "There is no gtmworks install in $dir. Install it with: $line"
+  own_files
   cd "$dir"
+}
+# The install is one user's: whoever ran its first install, which made .install.lock, a file nothing removes. A command
+# run as anyone else, root with sudo above all, leaves files that user cannot read: the command itself ends well, and from
+# then on the updater and the nightly backup stop without a word. So another user is refused before anything changes, and
+# an install that holds such files already is given them back, by the updater's next run at the latest. What a Company's
+# work disk holds is never touched: its files are its sandbox's.
+own_files() {
+  owner=$(stat -c %u "$dir/.install.lock" 2> /dev/null) && [ -n "$owner" ] || return 0
+  if [ "$(id -u)" != "$owner" ]; then
+    owner_name=$(id -nu "$owner" 2> /dev/null) || owner_name=$owner
+    case "$given" in "--command --dir "*) again=${given#--command --dir "$dir"};; *) again=" $operation";; esac
+    fail "The gtmworks install in $dir belongs to $owner_name, and this command was run as $(id -nu 2> /dev/null || id -u). It would leave files that $owner_name cannot read, and gtmworks would stop updating and backing itself up. Nothing was changed. Run it as $owner_name: sudo -iu $owner_name gtmworks$again"
+  fi
+  stat -c %u "$dir" "$dir"/* "$dir"/.[!.]* "$dir"/scripts/* "$dir"/backups/* "$dir"/.engines/*/.env "$dir"/.engines/.release 2> /dev/null \
+    | grep -qvx "$owner" || return 0
+  docker run --rm -v "$dir:/install" "$alpine_image" find /install -xdev \( -path '/install/.work-disks/*/fs' -o -path /install/.install-lock \) -prune \
+    -o ! -user "$owner" -exec chown -h "$owner:$(id -g)" {} + \
+    || fail "Some files of the gtmworks install in $dir belong to another user, as a command run with sudo leaves them, and they could not be given back (see above)."
+  say "Some files of the install in $dir belonged to another user, as a command run with sudo leaves them: they are $(id -nu 2> /dev/null || id -u)'s again."
 }
 # The files gtmworks itself names in a backups folder (#1115), newest first: $2-<UTC date>T<UTC time>Z-<pid>.$3. A file
 # the owner put there, or another program named, never matches, so pruning never touches it.
@@ -599,6 +621,7 @@ op_install() {
   [ -n "${HOME:-}" ] || fail 'HOME is not set, so the gtmworks command has no ~/.local/bin to go in.'
   check_prerequisites
   need_curl
+  own_files
   lock_update
   check_project_owner
   # The updater's finish of an update that did not finish (#3411) is asked again under the lock: one a person finished
