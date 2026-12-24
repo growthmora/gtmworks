@@ -129,7 +129,9 @@ function appManifest() {
     for (const entry of descriptors) actionDescriptors.push(normalizeJson(entry.value, normalize, tokens));
   } catch { /* none */ }
   for (const file of filesUnder(next)) {
-    if (file === 'BUILD_ID') continue;
+    // A script's or a stylesheet's packed copy (scripts/pack-files.mjs, #4510) is the file beside it, which is compared: packed,
+    // the build's own values cannot be told from the code, and no two builds would compare equal.
+    if (file === 'BUILD_ID' || (file.startsWith('static/') && /\.(?:js|css)\.br$/.test(file))) continue;
     const path = join(next, file);
     const rel = normalizeStaticPath(file);
     const ext = /\.([a-z0-9]+)$/i.exec(file)?.[1]?.toLowerCase() ?? '';
