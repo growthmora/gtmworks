@@ -8,6 +8,7 @@ import type { MessageFile, RunSteps } from '@/lib/conversations';
 import type { RoutineRunSummary } from '@/lib/engine.mjs';
 import { RunHistoryList } from '@/app/routine-runs';
 import { AgentBubble } from '@/app/agent-reply';
+import { MadeArea } from '@/app/artifact-area';
 import { ReplyFiles } from '@/app/reply-files';
 
 // One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the
@@ -48,9 +49,9 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
   {run.outcome==='running'&&<p className="plan-run-note" role="status">{t('routineRunning')}</p>}
   {!!run.steps?.list.length&&<StepsList steps={run.steps} c={c} cb={cb}/>}
   {run.outcome==='failed'&&run.text&&<p className="plan-run-note">{t('routineRunOutcomeFailed')}</p>}
-  {run.text||run.files?.length||run.missed?.length?<div className="plan-run-reply">
+  {run.text||run.files?.length||run.missed?.length?<MadeArea chat={session} texts={[run.text??'']} files={run.files??[]} c={c}><div className="plan-run-reply">
    {(!!run.text||!!run.files?.length)&&<AgentBubble text={run.text??''} c={c} files={run.files} href={fileHref} agent={run.agentName}/>}
-   <ReplyFiles files={run.files} missed={run.missed} href={fileHref}/></div>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
+   <ReplyFiles files={run.files} missed={run.missed} href={fileHref}/></div></MadeArea>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">
    <h2 className="plan-run-who" id="run-earlier-h">{t('routineEarlierRuns')}</h2>
    {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>
