@@ -400,7 +400,7 @@ test('a connected app reads Checking… until its own test answers, and the rest
 
 // #4835: a chat's details ask no App's test (#3892), so an App no test answered shows its name and description with no
 // state line; a state the list already knows is still drawn, and Manage works on both.
-for (const [width] of [[280], [340], [390]] as const) test(`at ${width}px a part that asks no test draws no Checking…, keeps the states it knows and the rows' layout`, async () => {
+for (const width of [280, 340, 390]) test(`at ${width}px a part that asks no test draws no Checking…, keeps the states it knows and the rows' layout`, async () => {
  const listed: AgentToolItem[] = [{ ...tools[0], state: 'checking' }, { key: 'custom-one', name: 'Custom one', mark: 'Cu', state: 'checking', use: 'A server a person added.' },
   { ...tools[0], key: 'known', name: 'Known', state: 'connected' }, tools[1], tools[2], { ...tools[0], key: 'waits', name: 'Waits', state: 'waiting' }, { ...tools[0], key: 'unchecked', name: 'Unchecked', state: 'unchecked' }, tools[3]];
  const fetch = vi.spyOn(window, 'fetch').mockImplementation(async () => Response.json({ tools: listed }));

@@ -97,8 +97,8 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
   manage.current?.focus();
  };
 
- // A row has at most one state line, drawn under its description inside the text column, and one button at its end
- // (#2482): a long state line beside the description left it a column a few letters wide.
+ // A row has at most one state line, drawn under its description inside the text column, and at most one button at its
+ // end (#2482): a long state line beside the description left it a column a few letters wide.
  const stateParts=(tool:AgentToolItem):{line:ReactNode,button:ReactNode}=>{
   const state=stateOf(tool);
   const line=(text:string,wait=false,icon?:ReactNode)=><span className={wait?'panel-row__meta panel-row__meta--wait':'panel-row__meta'}>{icon}{text}</span>;
