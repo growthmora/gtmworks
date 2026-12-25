@@ -8,6 +8,7 @@ import { dropKept } from './drop-kept';
 import { drawnWithoutReload } from './drawn-without-reload';
 import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
+import { readPath } from '../lib/engine/read-paths.mjs';
 
 // #30, Settings, Apps. RS Learning runs on its own profile in a fake Engine whose MCP servers and sign-ins answer as the
 // pinned release's do; Lead, its main Agent, keeps that profile. The list and each app's state come from that Engine; the
@@ -393,9 +394,9 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  // Reads of a profile's saved settings, alone or in a batch call. The lane's worker asks for them too, once a minute for the
  // Company alerts, in one batch with what the profile's AI accounts can do (lib/company-account-faults.mjs): that batch is no
  // page's, and lands in this window or not (#5136).
- const config=(path?:string)=>!!path?.startsWith('/api/config?');
- const alerts=(paths:string[])=>paths.includes(`/api/plugins/gtmworks/account-states?profile=${profile}`);
- const settingsReads=()=>fake.settings.managed.filter(request=>config(request.path)).length+fake.settings.batches.filter(paths=>paths.some(config)&&!alerts(paths)).length;
+ const readsConfig=(path?:string)=>!!path?.startsWith('/api/config?');
+ const workersAlerts=(paths:string[])=>paths.includes(readPath.accountStates(profile));
+ const settingsReads=()=>fake.settings.managed.filter(request=>readsConfig(request.path)).length+fake.settings.batches.filter(paths=>paths.some(readsConfig)&&!workersAlerts(paths)).length;
  const before=settingsReads(), asked=fake.settings.managementRequests.length, batched=fake.settings.batchedReads.length;
  const drawn=await page.goto('/c/rs-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps');
