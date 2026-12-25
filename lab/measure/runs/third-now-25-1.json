@@ -1,0 +1,22 @@
+[
+ {
+  "n": 25,
+  "who": "maya",
+  "name": "Give an Agent a file it keeps",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.2,
+  "longest": {
+   "at": "Files",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "The Agent · 478 ms",
+   "Files · 544 ms",
+   "Add · 159 ms"
+  ]
+ }
+]

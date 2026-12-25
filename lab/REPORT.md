@@ -71,6 +71,29 @@ A new Contributor, an Administrator of a Company with sixteen Agents, and somebo
 
 Run it again: `bash lab/measure/up.sh <repository>`, `bash lab/measure/team.sh <repository>`, then `node lab/measure/others.mjs`.
 
+### The third ten, everyday work of another kind
+
+Planning on the Calendar, keeping order, and changing what is already set, in the same Company of sixteen Agents. Before is `main` at `389901152`; now adds #5199, #5201 and #5208 below. Three runs of each, the middle one.
+
+| | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
+|---|---|---|---|---|---|---|
+| 21 | Move this week's work on the Calendar to another day | 6 → **5** | 2 | 1.9 | 0 | nothing now; before, the month opened at its top and was scrolled down to this week first |
+| 22 | See only my cards that are due soon | 6 | 2 | 1.6 → 1.5 | 0 | nothing |
+| 23 | Correct a message just sent | 4 | 2 | 2.5 → 2.4 | 0 | nothing |
+| 24 | Add an Agent for a new kind of work | 3 | 2 | 2.3 → 2.4 | 0 | nothing |
+| 25 | Give an Agent a file it keeps | 3 | 1 | 1.4 → 1.2 | 0 | nothing |
+| 26 | Turn a paragraph of advice into a Task | 13 → **9** | 3 | 3.7 | 44 letters → **0** | nothing now; before, its title was cut out of the paragraph and typed |
+| 27 | Put a conversation off until tomorrow | 3 | 0 | 1.2 | 0 | nothing |
+| 28 | Answer a teammate in the Team chat | 2 | 0 | 0.4 → 0.5 | 0 | nothing |
+| 29 | Move a Routine to another day | 7 | 1 | 2.2 → 2.5 | 0 | nothing |
+| 30 | Ask the lead Agent about the week's numbers | 4 → **3** | 1 | 2.5 → 2.4 | 0 | nothing now; before, whoever typed straight after Ctrl+J left the page |
+
+A tenth or two of a second either way is the machine, not the app. Tasks 25 and 26 have fewer than three runs on one side: in the others my walk went wrong, not the app. The files are in `lab/measure/runs/`.
+
+These runs showed one wait that no table had named: the first time a dialog is opened, it stood still for a third of a second with its code already there. That is #5212 below, and is not in this table yet.
+
+Run it again: `up.sh` and `team.sh` as above, then `node lab/measure/third.mjs`.
+
 ## 3. What merged
 
 | Pull request | What a person gains | Measured |
@@ -78,18 +101,21 @@ Run it again: `bash lab/measure/up.sh <repository>`, `bash lab/measure/team.sh <
 | [#5159](https://github.com/growthmora/gtmworks/pull/5159) (#5153) | In a new Plan card's title, `@` puts a person on the card and `#` a label, as it is typed. "No dates yet." opens the dates and Enter saves them. A list pasted into a checklist becomes an item for each line. | Task 5: 20 presses to 17 |
 | [#5163](https://github.com/growthmora/gtmworks/pull/5163) (#5155) | A Routine opens on what it last made. "Ask about it" takes the result to a new chat with its Agent, quoted and not sent. | Task 7: 16 presses to 8, 33 letters typed again to none |
 | [#5167](https://github.com/growthmora/gtmworks/pull/5167) (#5164) | An answer pasted as a new Task or a Plan card is a title and a description, not one crushed line. | Tasks 1 and 3: the advice is pasted, not retyped |
-
 | [#5175](https://github.com/growthmora/gtmworks/pull/5175) (#5174) | The search box highlights the name that was typed, so Enter opens it, though messages that hold the word stand above it. The word is marked in those messages. | Task 11: 3 presses, however many messages hold the word |
 | [#5181](https://github.com/growthmora/gtmworks/pull/5181) (#5170) | The Plan board answers beside an open card: one press opens another card, the board scrolls, and its buttons work. | Task 14: 37 presses to 32 |
 | [#5184](https://github.com/growthmora/gtmworks/pull/5184) (#5176) | Letters typed in an open menu go to the row they name, in seven menus. Before, "n" typed there left the page for a new chat, with what was being filled in. | Task 12: 9 presses to 7 |
 | [#5186](https://github.com/growthmora/gtmworks/pull/5186) (#5185) | A Task opens wherever it is pressed. Before, its age, comments, links, priority and progress swallowed the press: the middle of most Tasks. | every task that opens one |
+| [#5191](https://github.com/growthmora/gtmworks/pull/5191) (#5189) | Asking to join a board: the Administrator's notification opens the request itself, and the asker's open page lets them work once approved. Before, it stayed read-only until they reloaded it. | 5 presses to 3 |
+| [#5195](https://github.com/growthmora/gtmworks/pull/5195) (#5193) | A correction of my own #5175: a word in the middle of a Task's title no longer takes Enter from the message that was looked for. | Task 4, measured again, showed it |
+| [#5199](https://github.com/growthmora/gtmworks/pull/5199) (#5197) | A paragraph pasted as a Task or a Plan card is titled by its first sentence, with the whole paragraph as its description. | Task 26: 13 presses to 9, 44 letters typed again to none |
+| [#5201](https://github.com/growthmora/gtmworks/pull/5201) (#5200) | The Calendar opens on today's week, and a board's page no longer slides under its bar when a card is dragged past its foot. | Task 21: 6 presses to 5 |
+| [#5208](https://github.com/growthmora/gtmworks/pull/5208) (#5205) | Ctrl+J opens Ask Lead with the cursor in its box, from a board too, and what is typed at once is kept. Before, "new numbers please" typed on Numbers left the page and ended as "mbers please" in another chat. A draft left in a box is no longer lost to words typed as it opens. | Task 30: 4 presses to 3 |
 
-On their way, each merged by its checks:
+On its way, merged by its checks:
 
-| Pull request | What a person gains |
-|---|---|
-| [#5191](https://github.com/growthmora/gtmworks/pull/5191) (#5189) | Asking to join a board: the Administrator's notification opens the request itself (5 presses to 3), and the asker's open page lets them work once approved. Before, it stayed read-only until they reloaded it. |
-| [#5195](https://github.com/growthmora/gtmworks/pull/5195) (#5193) | A correction of my own #5175: a word in the middle of a Task's title no longer takes Enter from the message that was looked for. Measuring task 4 again showed it. |
+| Pull request | What a person gains | Measured |
+|---|---|---|
+| [#5212](https://github.com/growthmora/gtmworks/pull/5212) (#5210) | New task, Edit tiles, a board's Orchestration settings and Connect apps come as soon as their code does, the first time they are opened. | from about 360 ms after the press to between 60 and 145 |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -107,6 +133,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Moving a campaign's dates together (task 14) and writing three alike Tasks (task 20) each need something new. They are ideas for a later round.
 - The bell's 1.5 s (task 17): a tested decision, so that a page is drawn first. A card opened from it takes 0.7 s the first time and 0.4 s after.
 - Walked and found sound: pasting a picture and asking about it, the last words recalled with the Up arrow, a comment's draft kept through Escape, another Task and Back, the Plan board's one-letter keys with a menu open.
+- Walked with the third ten and found sound: a new Agent from the ready-made ones, a file given to an Agent, a conversation put off, a Routine moved to another day, the board's filter, the Library. In a message being corrected, Enter writes a new line and Ctrl+Enter reruns it: left on purpose, since a rerun drops what came after it.
 
 ## 5. What could not be judged here
 
