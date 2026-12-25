@@ -1,0 +1,290 @@
+[
+ {
+  "n": 1,
+  "name": "Ask an Agent and put the answer on a Plan card",
+  "presses": 10,
+  "typed": 55,
+  "again": 0,
+  "pages": 5,
+  "waited": 2.6,
+  "longest": {
+   "at": "Plan board",
+   "seconds": 0.6
+  },
+  "carried": [
+   "copy: the answer, to the clipboard",
+   "remember: which card on which board it is for"
+  ],
+  "steps": [
+   "New private conversation with Copywriter · 276 ms",
+   "types “Write three captions for the autumn roast, one per week”",
+   "Send · 542 ms",
+   "Copy the answer · 231 ms",
+   "Plan board · 555 ms",
+   "The board · 355 ms",
+   "The card · 226 ms",
+   "Edit the description · 260 ms",
+   "To the end · 8 ms",
+   "Paste · 14 ms",
+   "Save · 134 ms"
+  ]
+ },
+ {
+  "n": 2,
+  "name": "Correct an Agent while it works, then one passage of its answer",
+  "presses": 6,
+  "typed": 113,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.4,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "New private conversation with Copywriter · 342 ms",
+   "types “Write the launch email for the autumn roast”",
+   "Send · 732 ms",
+   "types “Leave the discount out, and say delivery is free”",
+   "Steer · 84 ms",
+   "marks the passage",
+   "Cite · 132 ms",
+   "Send · 112 ms"
+  ]
+ },
+ {
+  "n": 3,
+  "name": "Turn a request into a Task, then review what came back",
+  "presses": 12,
+  "typed": 86,
+  "again": 131,
+  "pages": 4,
+  "waited": 4.5,
+  "longest": {
+   "at": "The handed-in Task",
+   "seconds": 0.9
+  },
+  "carried": [
+   "remember: what the answer advised, while the Task is written elsewhere",
+   "retype: the advice, into the Task’s description",
+   "remember: what is wrong with the work, while the reason is written over it"
+  ],
+  "steps": [
+   "The conversation · 581 ms",
+   "Work · 640 ms",
+   "Kanban · 462 ms",
+   "New task · 556 ms",
+   "types “Pause carousel B, 31070”",
+   "Description · 313 ms",
+   "types again “Pause the weaker carousel and move EGP 1,500 a day into the ”",
+   "Agent · 130 ms",
+   "Ads Analyst · 213 ms",
+   "Add task · 386 ms",
+   "Inbox, when it is handed in · 105 ms",
+   "The handed-in Task · 916 ms",
+   "Send back · 88 ms",
+   "types “Email two repeats email one. Open it on the brew guide inste”",
+   "Send it back · 73 ms"
+  ]
+ },
+ {
+  "n": 4,
+  "name": "Find what an Agent said last week, and go on from it",
+  "presses": 3,
+  "typed": 38,
+  "again": 0,
+  "pages": 1,
+  "waited": 1,
+  "longest": {
+   "at": "Open",
+   "seconds": 0.4
+  },
+  "carried": [
+   "remember: a word that was in it"
+  ],
+  "steps": [
+   "Search · 161 ms",
+   "types “carousel”",
+   "the results · 336 ms",
+   "Open · 364 ms",
+   "types “What did we change after that?”",
+   "Send · 119 ms"
+  ]
+ },
+ {
+  "n": 5,
+  "name": "Plan one piece of work on a board: who, when, label, three steps",
+  "presses": 21,
+  "typed": 30,
+  "again": 0,
+  "pages": 4,
+  "waited": 3,
+  "longest": {
+   "at": "Plan board",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Plan board · 379 ms",
+   "The board · 356 ms",
+   "Add a card · 243 ms",
+   "types “Barista video 10”",
+   "Add it · 30 ms",
+   "The card · 101 ms",
+   "Members · 194 ms",
+   "Layla · 81 ms",
+   "Labels · 198 ms",
+   "Social · 115 ms",
+   "Add · 203 ms",
+   "Dates · 129 ms",
+   "Next month · 53 ms",
+   "The day · 74 ms",
+   "Save the date · 89 ms",
+   "Checklist · 232 ms",
+   "Add the checklist · 126 ms",
+   "types “Script”",
+   "Step Script · 64 ms",
+   "types “Shoot”",
+   "Step Shoot · 53 ms",
+   "types “Cut”",
+   "Step Cut · 53 ms",
+   "Close the item · 16 ms",
+   "Close the card · 179 ms"
+  ]
+ },
+ {
+  "n": 6,
+  "name": "Answer what waits on you: a question and a piece of work",
+  "presses": 6,
+  "typed": 34,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.9,
+  "longest": {
+   "at": "The question",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Inbox · 178 ms",
+   "The question · 485 ms",
+   "types “Use EGP 640 for ten boxes or more.”",
+   "Send answer · 279 ms",
+   "Close it · 284 ms",
+   "The handed-in work · 401 ms",
+   "Pass · 278 ms"
+  ]
+ },
+ {
+  "n": 7,
+  "name": "Read what four Routines made overnight, and go on from one",
+  "presses": 16,
+  "typed": 27,
+  "again": 33,
+  "pages": 4,
+  "waited": 2.7,
+  "longest": {
+   "at": "Send",
+   "seconds": 1
+  },
+  "carried": [
+   "copy: the result, by marking it",
+   "retype: which Routine it came from"
+  ],
+  "steps": [
+   "More · 105 ms",
+   "Routines · 291 ms",
+   "Weekly ad spend check · 87 ms",
+   "Last result · 122 ms",
+   "Weekly shot list · 66 ms",
+   "Last result · 103 ms",
+   "Newsletter draft · 78 ms",
+   "Last result · 106 ms",
+   "Search ranking check · 68 ms",
+   "Last result · 100 ms",
+   "marks the result with the mouse",
+   "Copy · 9 ms",
+   "Chats · 193 ms",
+   "New private conversation with Ads Analyst · 408 ms",
+   "types again “From your weekly ad spend check: ”",
+   "Paste · 10 ms",
+   "Send · 986 ms"
+  ]
+ },
+ {
+  "n": 8,
+  "name": "Have an Agent do something every week",
+  "presses": 8,
+  "typed": 66,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.9,
+  "longest": {
+   "at": "Routines",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "More · 178 ms",
+   "Routines · 435 ms",
+   "Add a routine · 136 ms",
+   "picks SEO Writer, two presses",
+   "types “Check which of our pages lost places in search this week, an”",
+   "picks the week, two presses",
+   "Add · 126 ms"
+  ]
+ },
+ {
+  "n": 9,
+  "name": "Use a file an Agent made in another Agent’s chat",
+  "presses": 8,
+  "typed": 41,
+  "again": 0,
+  "pages": 3,
+  "waited": 2.3,
+  "longest": {
+   "at": "New private conversation with Content Designer",
+   "seconds": 0.6
+  },
+  "carried": [
+   "copy: the file’s words; a picture or a PDF must be downloaded and attached again"
+  ],
+  "steps": [
+   "More · 137 ms",
+   "Library · 384 ms",
+   "The file · 166 ms",
+   "Copy · 241 ms",
+   "Close · 67 ms",
+   "New private conversation with Content Designer · 635 ms",
+   "Paste · 26 ms",
+   "Send · 634 ms"
+  ]
+ },
+ {
+  "n": 10,
+  "name": "Hand an answer to a teammate and ask for their word on it",
+  "presses": 7,
+  "typed": 40,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.2,
+  "longest": {
+   "at": "Copy the answer",
+   "seconds": 0.4
+  },
+  "carried": [
+   "copy: the answer, to the clipboard",
+   "retype: which conversation it came from"
+  ],
+  "steps": [
+   "The conversation · 379 ms",
+   "Copy the answer · 407 ms",
+   "Team chat with Ads Analyst · 319 ms",
+   "the people · 30 ms",
+   "Layla · 26 ms",
+   "Paste · 21 ms",
+   "Send · 56 ms"
+  ]
+ }
+]
