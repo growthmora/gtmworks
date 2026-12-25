@@ -5,3 +5,5 @@ export type Say = (key: keyof typeof en, ...values: (string | number)[]) => stri
 export const say: Say = (key, ...values) => en[key].replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)] ?? ''));
 /** `one` for 1, else `many` with the number. */
 export const counted = (one: keyof typeof en, many: keyof typeof en, count: number) => say(count === 1 ? one : many, count);
+/** A sentence cut where its values go: its own words at the even places, the number of a value at the odd ones, for a person's words drawn among them. */
+export const cutAt = (key: keyof typeof en) => en[key].split(/\{(\d+)\}/);

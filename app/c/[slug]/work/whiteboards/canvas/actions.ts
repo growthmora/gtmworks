@@ -4,6 +4,7 @@ import { align } from './actions/align';
 import { all } from './actions/all';
 import { archived } from './actions/archived';
 import { arrow } from './actions/arrow';
+import { branchTasks } from './actions/branch-tasks';
 import { color } from './actions/color';
 import { details } from './actions/details';
 import { duplicate } from './actions/duplicate';
@@ -69,6 +70,7 @@ export const nodeActions: Action[][] = [[
 ], [
  // What it becomes.
  work,
+ branchTasks,
 ], [
  // The end of it.
  remove,

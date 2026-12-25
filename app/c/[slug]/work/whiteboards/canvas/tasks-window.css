@@ -1,0 +1,40 @@
+/* The window that turns a branch of a whiteboard into Tasks (#5149, tasks-window.tsx): the form of New Task (app/new-card.css), wider,
+   with a row for each node. A row is the tick, the title, the Agent and the two buttons that move it; on a phone the Agent goes
+   under the title. */
+.gw.modal.nc-dlg.wb-tasks { width: min(820px, calc(100vw - 32px)); }
+.gw.wb-tasks :is(input, select, .wb-tasks__name) { box-sizing: border-box; }
+.gw.wb-tasks .wb-tasks__count { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw.wb-tasks .wb-tasks__all { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s3); }
+.gw.wb-tasks .wb-tasks__beside { display: flex; align-items: flex-start; gap: var(--s3); font-size: var(--gw-fs-sm); }
+.gw.wb-tasks .wb-tasks__beside label { display: block; cursor: pointer; color: var(--gw-text-1); }
+.gw.wb-tasks :is(.wb-tasks__beside small, .wb-tasks__on, .wb-tasks__note, .wb-tasks__what small, .wb-tasks__says p:not(.set-err)) { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw.wb-tasks .wb-tasks__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.gw.wb-tasks .wb-tasks__list > li {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) 180px 64px; gap: 4px var(--s2); align-items: start; padding-block: var(--s2); padding-inline-start: calc(var(--depth) * 20px); border-block-start: 0.5px solid var(--gw-border-2);
+}
+.gw.wb-tasks .wb-tasks__tick { display: flex; align-items: center; justify-content: center; min-height: 34px; color: var(--gw-text-3); }
+.gw.wb-tasks .wb-tasks__tick input { width: 16px; height: 16px; margin: 0; }
+.gw.wb-tasks .wb-tasks__what { display: grid; gap: 2px; justify-items: stretch; min-width: 0; overflow-wrap: anywhere; }
+/* A row with no Agent to choose has its room for the words. */
+.gw.wb-tasks li:not([data-ticked]) > .wb-tasks__what { grid-column: 2 / span 2; }
+.gw.wb-tasks .wb-tasks__name { min-height: 34px; padding-block: 7px; font-size: var(--gw-fs-sm); line-height: 20px; color: var(--gw-text-2); }
+.gw.wb-tasks .wb-tasks__what small.is-bad { color: var(--gw-danger-text); }
+.gw.wb-tasks .wb-tasks__what .link-btn { justify-self: start; min-height: 24px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-1); text-decoration: underline; cursor: pointer; }
+.gw.wb-tasks .wb-tasks__agent { grid-column: 3; }
+.gw.wb-tasks .wb-tasks__move { grid-column: 4; display: flex; }
+.gw.wb-tasks .wb-tasks__move .circle-btn { width: 32px; height: 34px; }
+.gw.wb-tasks .wb-tasks__move .circle-btn::before { content: none; }
+.gw.wb-tasks .wb-tasks__move .circle-btn:disabled { opacity: .35; }
+.gw.wb-tasks .modal__foot { flex-wrap: wrap; }
+.gw.wb-tasks .wb-tasks__says { flex: 1 1 260px; min-width: 0; max-height: 30dvh; overflow-y: auto; overflow-wrap: anywhere; }
+.gw.wb-tasks .wb-tasks__says p:empty { display: none; }
+@media (max-width: 767px) {
+  .gw.wb-tasks .wb-tasks__list > li { grid-template-columns: 44px minmax(0, 1fr) 44px; padding-inline-start: calc(var(--depth) * 8px); column-gap: 4px; }
+  .gw.wb-tasks :is(.wb-tasks__tick, .wb-tasks__name, .wb-tasks__what .link-btn) { min-height: 44px; }
+  .gw.wb-tasks .wb-tasks__tick input { width: 22px; height: 22px; }
+  .gw.wb-tasks .wb-tasks__name { padding-block: 12px; }
+  .gw.wb-tasks li:not([data-ticked]) > .wb-tasks__what { grid-column: 2; }
+  .gw.wb-tasks .wb-tasks__agent { grid-column: 2; }
+  .gw.wb-tasks .wb-tasks__move { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; }
+  .gw.wb-tasks .wb-tasks__move .circle-btn { width: 44px; height: 44px; }
+}
