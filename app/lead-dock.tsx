@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { dockFrameName } from '@/lib/early-frame';
@@ -74,7 +75,7 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
  const full=()=>{
   // The page the frame shows now: a new chat that became its Conversation opens as that Conversation.
   let at=src; try { const there=frame.current?.contentWindow?.location; if(there&&there.pathname.startsWith(`/c/${slug}/`)) at=`${there.pathname}${there.search}`; } catch { /* the frame left the app: its first page */ }
-  setDock(false,true); router.push(at);
+  setDock(false,true); openPage(at,router.push);
  };
  return <aside ref={box} id="lead-dock" className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} role={covers?'dialog':undefined} aria-modal={covers||undefined} data-section={place.section}>
   <div className="dock-head">

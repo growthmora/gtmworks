@@ -32,3 +32,12 @@ export const takeComposerFocus=(path:string):string|null=>{
 export const takeComposerPaste=():string=>{ const paste=pendingPaste; pendingPaste=''; return paste; };
 // Whether words wait for a composer: the frame then offers them again to the composer, which takes the focus with them.
 export const composerWordsWaiting=()=>!!pendingWords||!!pendingPaste;
+/** What waits for a composer, taken to be asked for in another window: the page beside this one, or the one it stands beside (#5172). */
+export type ComposerAsked=Parameters<typeof askComposerFocus>;
+export function takeComposerAsked():ComposerAsked|null {
+ if(pendingComposerFocus===null) return null;
+ const asked:ComposerAsked=[pendingComposerFocus,pendingWords,pendingSentOn,pendingPaste];
+ pendingComposerFocus=null; pendingSentOn=null; pendingWords=''; pendingPaste='';
+ return asked;
+}
+export const composerAsked=()=>pendingComposerFocus!==null;

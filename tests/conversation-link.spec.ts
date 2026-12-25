@@ -78,7 +78,7 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  await page.goto(`/c/rs-learning/conversations/${here}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(row(page,launch)).toBeVisible({timeout:20000});
- await expect(row(page,launch)).toHaveAttribute('draggable','true');
+ await expect(row(page,launch)).toHaveAttribute('data-beside',`conversations/${launch}`);
  const title=await titleOnceNamed(page,launch,/^Our launch subject line is Cold & Bold\./);
  // Dragged over the Conversation, the layer names it; the row is faded while it is dragged.
  // The list's head can load after the row and move it down under a pressed pointer, so the drag begins once the list is drawn.

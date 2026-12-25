@@ -1,5 +1,6 @@
 'use client';
 import { tabsCookie } from '@/lib/panel-cookies';
+import { sideHost, type NewChat } from '@/lib/side-frame';
 import { becomeTab, loseTabs, noTabs, openTab, readTabs, type ChatTab, type ChatTabs } from '@/lib/chat-tabs.mjs';
 
 // A person's tabs, of chats and of boards (#5171), in one Company (#5035, lib/chat-tabs.mjs), kept in this browser under that person's and that Company's
@@ -17,6 +18,8 @@ type Store={
  /** Chats that are not theirs to open any more. One on screen waits for a tab again, should it come back (an Undo). */
  lose:(keys:string[])=>void,
  becomes:(key:string,into:ChatTab,left:boolean)=>void,
+ /** The page beside the one on screen (#5172): its tab waits as that one's does. `became`: the new chat on it is a Conversation. */
+ beside:(key:string)=>void,became:(key:string,into:ChatTab)=>void,
 };
 
 export const nothingShown:ShownTabs={...noTabs,here:null,waiting:[],read:false};
@@ -70,6 +73,8 @@ function made(name:string):Store {
    if(open) waiting=[...waiting,open];
    self.change(state=>loseTabs(state,keys)); tell();
   },
+  beside(key) { if(kept.tabs.some(one=>one.key===key)||waiting.some(one=>one.key===key)) return; waiting=[...waiting,{key,...(at()?{from:at()!}:{})}]; tell(); },
+  became(key,into) { self.change(state=>becomeTab(state,key,into)); tell(); },
   becomes(key,into,left) { if(!left) became={from:key,to:into.key}; self.change(state=>becomeTab(state,key,into,left&&here===key)); tell(); },
  };
  const heard=(event:StorageEvent)=>{
@@ -91,15 +96,16 @@ export function chatTabs(person:string,company:string):Store {
  * The new chat on screen as its first message is sent, where the strip is drawn: `becomes` gives its tab to the Conversation the
  * message started. `left`: the person has gone to another tab since, and is left there.
  */
-export function newChatTab():{becomes:(conversation:string,agent:string,left:boolean)=>void}|null {
+export function newChatTab():NewChat|null {
+ const host=sideHost(); if(host) return host.newChat();
  const store=onScreen, key=store?.get().here;
  return store&&key?{becomes:(conversation,agent,left)=>store.becomes(key,{key:`conversations/${conversation}`,agent},left)}:null;
 }
 
 // The strip's keys, pressed with the focus inside the Plan board's frame too (#5171), whose page hears its own keys alone: the frame
-// (plan-frame.tsx) hands each one on to the strip on screen, before the page inside takes it.
+// (plan-frame.tsx) hands each one on to the strip on screen, before the page inside takes it, and so does the page beside (app/beside-guest.tsx).
 let press:((event:KeyboardEvent)=>void)|null=null;
-export const pressTabKey=(event:KeyboardEvent)=>press?.(event);
+export const pressTabKey=(event:KeyboardEvent)=>{ if(press) press(event); else sideHost()?.tabKey(event); };
 /** The strip on screen takes the keys, until what it answers is called. */
 export function takeTabKeys(strip:(event:KeyboardEvent)=>void) { press=strip; document.addEventListener('keydown',strip,true); return ()=>{ if(press===strip) press=null; document.removeEventListener('keydown',strip,true); }; }
 

@@ -21,6 +21,7 @@
 @import './shell/widths.css';
 @import './shell/frame.css';
 @import './shell/chat-tabs.css';
+@import './shell/beside.css';
 @import './shell/bell.css';
 @import './screen-notes.css';
 @import './shell/inbox.css';

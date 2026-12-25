@@ -61,11 +61,12 @@ async function read(request:NextRequest) {
   // Whether the Agent a chat has open was hidden from the reader after they had it (#3467): answered only for the
   // Agent the client names and only when the Members' log holds a HIDE_AGENT line for them, so an Agent never had or
   // one deleted learns nothing.
-  const watch=request.nextUrl.searchParams.get('watch');
-  const hidden=watch&&isUuid(watch)&&!(watch in faces.states)
-   ?await db.rpc('agent_hidden_from',{c:company,agent:watch}).then(({data,error})=>!error&&data===true,()=>false)
-   :false;
-  return reply({agents:faces.states,chats:listed?.chats??null,...(tabs.length&&listed?.tabs?{tabs:listed.tabs}:{}),boards:named,approvals:waiting,team,projects,hidden,role:role??undefined} satisfies SidebarNow);
+  const hiddenFrom=async(agent:string|null)=>agent!==null&&isUuid(agent)&&!(agent in faces.states)
+   &&await db.rpc('agent_hidden_from',{c:company,agent}).then(({data,error})=>!error&&data===true,()=>false);
+  // `beside`: the Agent of the chat beside the page that is open (#5172).
+  const beside=request.nextUrl.searchParams.get('beside');
+  const [hidden,hiddenBeside]=await Promise.all([hiddenFrom(request.nextUrl.searchParams.get('watch')),beside===null?undefined:hiddenFrom(beside)]);
+  return reply({agents:faces.states,chats:listed?.chats??null,...(tabs.length&&listed?.tabs?{tabs:listed.tabs}:{}),boards:named,approvals:waiting,team,projects,hidden,hiddenBeside,role:role??undefined} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.
   if(error instanceof ReadFailed) return reply({error:'sidebarUnavailable'},503);

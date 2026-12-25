@@ -1,5 +1,5 @@
-// The app's own keys pressed with the focus in a page drawn in a frame: Lead's dock (app/lead-dock.tsx) and the Plan board
-// (plan-frame.tsx) (#5205). The page around the frame does not hear them, though its top bar shows them, so they are passed
+// The app's own keys pressed with the focus in a page drawn in a frame: Lead's dock (app/lead-dock.tsx), the Plan board
+// (plan-frame.tsx) (#5205) and the page beside (app/beside.tsx, #5172). The page around the frame does not hear them, though its top bar shows them, so they are passed
 // on to it before the page inside takes them: ⌘J (app/frame) and ⌘K (app/command-search), by the key's place as they are.
 /**
  * Passes `codes` pressed with ⌘ or Ctrl alone in `view` on to this page, until `signal` is aborted. A dialog open over the

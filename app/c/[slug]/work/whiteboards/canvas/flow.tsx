@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type MouseEvent as Press, type RefO
 import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow, type DimensionChange } from '@xyflow/react';
 import { inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
+import { sizesToldLate } from '@/lib/client-errors';
 import { prefersReducedMotion } from '@/lib/motion';
 import { pickImages } from './images';
 import { drawings } from './kinds';
@@ -40,6 +41,8 @@ export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefOb
  const sizes = useRef(new Map<string, DimensionChange>()); const frame = useRef(0);
  const later = () => { frame.current ||= requestAnimationFrame(() => { frame.current = 0; const now = [...sizes.current.values()]; sizes.current.clear(); map.measured(now); }); };
  useEffect(() => () => { cancelAnimationFrame(frame.current); frame.current = 0; }, []);
+ // React Flow reads a node's size as the browser tells it, and what it draws from it is told a frame later: about one load in thirty said so.
+ useLayoutEffect(() => sizesToldLate(), []);
  // The map is shown once its letters are here: words measured in another font would move it as it opens.
  useEffect(() => {
   let over = false; let next = requestAnimationFrame(() => { next = requestAnimationFrame(() => { void Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 800))]).then(() => { if (!over) next = requestAnimationFrame(() => map.settle()); }); }); });

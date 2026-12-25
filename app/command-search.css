@@ -41,6 +41,10 @@
 .gw.pal .pal__said > span { flex: none; white-space: pre; }
 .gw.pal .pal__said > .pal__who { flex: 0 0 auto; max-width: 30%; color: var(--gw-text-2); }
 .gw.pal .pal__kind { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+/* A pair of pages kept (#5172), with the press that removes it. */
+.gw.pal .pal__row { display: flex; align-items: center; }
+.gw.pal .pal__row > .pal__item { flex: 1 1 0; min-width: 0; }
+.gw.pal .pal__x { flex: none; }
 .gw.pal .pal__go { visibility: hidden; }
 .gw.pal .pal__item[aria-selected="true"] .pal__go { visibility: visible; }
 .gw.pal .pal__note { margin: 0; padding: 12px 8px 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }

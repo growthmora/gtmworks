@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { takenBeside } from '@/app/beside-store';
 import { askedToOpen, pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { lastBoardOf, lastBoardPath, lastBoardPatience, planAddress } from './plan-board-last.mjs';
 
@@ -19,12 +20,16 @@ async function workAddress(slug: string, otherwise = planAddress(slug, null)) {
 
 /** The event that hands an address to the Plan board's page already on screen (plan-frame.tsx), which takes it by preventing it. */
 export const planOpenEvent = 'planboard:open';
+/** The same with no step of the browser's history, for a step already taken (#5172, app/beside-store.ts). */
+export const planReplaceEvent = 'planboard:open-in-place';
 
 /**
  * Has the Plan board on screen go to `address` itself, and answers whether it did. The router cannot be asked instead: it holds the address it
- * opened last whatever the page inside has gone to since, so that address opened again changes nothing (#5009).
+ * opened last whatever the page inside has gone to since, so that address opened again changes nothing (#5009). `replace`: planReplaceEvent.
  */
-export const openOnBoard = (address: string) => !window.dispatchEvent(new CustomEvent(planOpenEvent, { cancelable: true, detail: address }));
+export const boardGoes = (address: string, replace = false) => !window.dispatchEvent(new CustomEvent(replace ? planReplaceEvent : planOpenEvent, { cancelable: true, detail: address }));
+/** The same for a page a person asks for: with two pages open it goes to the side it belongs in first (app/beside-store.ts, #5172). */
+export const openOnBoard = (address: string) => takenBeside(address) || boardGoes(address);
 
 // The board the Plan board's page on screen shows, as the page inside says it (plan-frame.tsx), which goes from one board to another
 // with no word to the router (#5171): null on a page that is no board's, and undefined while no page has said, when the address stands.

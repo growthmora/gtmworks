@@ -1,9 +1,11 @@
 'use client';
+import { sideHost } from '@/lib/side-frame';
 import { readOrder } from '@/lib/read-order';
 import './command-search.css';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { noChange } from '@/lib/hydrated';
 import { locale } from '@/lib/i18n.mjs';
@@ -15,6 +17,7 @@ import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { goToWork, openOnBoard } from '@/lib/plan-board-open';
 import { boxEntries, findInBox, firstChoice, fromMatch, keepRecent, matchSpan, perGroup, recentEntries, typedByName, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
+import { usePairs } from './beside-pairs';
 import { PersonFace } from './person-face';
 // The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
 // and handed in, so this client module imports no server code. A hit inside messages (#1551) comes back as the
@@ -47,14 +50,14 @@ const isMac=()=>typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/.test(navi
 // draw agree on Ctrl.
 export const useMac=()=>useSyncExternalStore(noChange,isMac,()=>false);
 // The top bar's search button opens the same box (#3701; design-reference-layout: topbar()'s "Search or jump to…").
-export const openSearchBox=()=>opens.forEach(open=>open());
+export const openSearchBox=()=>{ const host=sideHost(); if(host) host.search(); else opens.forEach(open=>open()); };
 export function SearchBoxButton() {
  const {t}=useI18n(); const mac=useMac();
  return <button type="button" className="top-search" id="btn-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/><span className="top-search__t">{t('topSearch')}</span><kbd className="kbd" aria-hidden="true">{t(mac?'topSearchKeyMac':'topSearchKey')}</kbd></button>;
 }
 
-const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',boards:'searchGroupBoards',cards:'searchGroupCards',tasks:'searchGroupTasks',people:'searchGroupPeople',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
-const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',boards:'searchKindBoard',cards:'searchKindCard',tasks:'searchKindTask',people:'searchKindPerson',actions:'searchKindAction',apps:'searchKindApp',roles:'searchKindRole',settings:'searchKindSetting'};
+const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',boards:'searchGroupBoards',cards:'searchGroupCards',tasks:'searchGroupTasks',people:'searchGroupPeople',pairs:'besidePairs',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
+const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',boards:'searchKindBoard',cards:'searchKindCard',tasks:'searchKindTask',people:'searchKindPerson',pairs:'besidePairKind',actions:'searchKindAction',apps:'searchKindApp',roles:'searchKindRole',settings:'searchKindSetting'};
 // Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types «ن»).
 const searchKey=(event:KeyboardEvent)=>event.code==='KeyK'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&!event.isComposing;
 
@@ -136,10 +139,11 @@ export function CommandSearch(who:Who) {
  const added=useMemo(()=>(heldApps??[]).filter(app=>app.source==='custom').map(app=>({key:app.key,name:app.name})),[heldApps]);
  const pool=useMemo(()=>[...boxEntries({slug,role,writer,installOwner,plan,agents,roles,added,t}),
   ...workEntries({slug,t,kanban:work.kanban,tasks:work.tasks,people:work.people,planBoards:planFound?.boards,planCards:planFound?.cards})],[slug,role,writer,installOwner,plan,agents,roles,added,t,work,planFound]);
+ const pairs=usePairs({person,company});
  const entries=useMemo(()=>[
   ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
-  ...pool,
- ],[conversations,pool,slug]);
+  ...pool,...pairs.entries,
+ ],[conversations,pool,slug,pairs.entries]);
  const wanted=query.trim();
  // The Engine's search starts at two characters, after a pause in typing (#1551): one read per pause, at once across the
  // profiles the person's Conversations are on (the Shell's action). A read that comes back for other words is not shown.
@@ -192,7 +196,8 @@ export function CommandSearch(who:Who) {
   return [...found.groups.slice(0,at+1),...hitGroup,...found.groups.slice(at+1)];
  },[wanted,found,messageEntries]);
  const recent=useMemo(()=>recentEntries(kept,entries),[kept,entries]);
- const items=wanted?groups.flatMap(({items:shown})=>shown):recent;
+ // The pairs of pages kept, and the one on screen to keep (#5172), are there before a word is typed.
+ const items=useMemo(()=>wanted?groups.flatMap(({items:shown})=>shown):[...recent,...pairs.entries],[wanted,groups,recent,pairs.entries]);
  // The row highlighted holds until the words change or the person moves, though a slower read puts rows above it (#5174).
  // One that is not the name typed holds once the messages are read, which come above it (#5193).
  const choice=wanted&&!items.some(entry=>entry.id===selected)?firstChoice(items,wanted):undefined;
@@ -207,6 +212,8 @@ export function CommandSearch(who:Who) {
  const held=()=>{ if(!onSettings()) return false; returnTo.current=null; hide(); return holdLeave(t('settingsSaveFirst')); };
  const go=(entry:BoxEntry)=>{
   if(held()) return;
+  // A pair of pages is kept in a list of its own (#5172).
+  if(pairs.has(entry.id)) { returnTo.current=null; hide(); pairs.take(entry.id); return; }
   // A message is no page of its own to come back to, and what was said in it is not kept in the browser.
   if(!entry.said) try { localStorage.setItem(recentKey,JSON.stringify(keepRecent(recent,entry))); } catch { /* storage off: Recent stays as it was */ }
   else seekWords(entry.said.message,wanted);
@@ -216,7 +223,7 @@ export function CommandSearch(who:Who) {
   if(entry.app) { openApps?.(null,entry.app); return; }
   if(entry.id==='action:new-chat') askComposerFocus(entry.href);
   // Work opens the board the person viewed last, asked now as the rail's own does (#4547).
-  if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>router.push(address)); return; }
+  if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>openPage(address,router.push)); return; }
   // A board or a card, while the Plan board is on screen, is opened by the board itself (#5009).
   if(!openOnBoard(entry.href)) router.push(entry.href);
  };
@@ -231,7 +238,7 @@ export function CommandSearch(who:Who) {
   if(here) { askComposerFocus(location.pathname+location.search,wanted); return; }
   const href=`/c/${slug}/chat`;
   // A new chat with the main Agent may open its opening Conversation instead, on an Administrator's first visit.
-  askComposerFocus(href,wanted,`/c/${slug}/conversations/`); router.push(href);
+  askComposerFocus(href,wanted,`/c/${slug}/conversations/`); openPage(href,router.push);
  };
  const clear=()=>{ setQuery(''); setSelected(null); field.current?.focus(); };
 
@@ -252,12 +259,16 @@ export function CommandSearch(who:Who) {
   {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{entry.said&&when(entry)?.yesterday?t('yesterday'):when(entry)?.time}</time>}
   <span className="pal__go wide-only" aria-hidden="true"><kbd className="kbd">↵</kbd></span>
  </div>;
+ // A pair kept has the press that removes it at its end, beside the option, which holds no button of its own.
+ const row=(entry:BoxEntry,index:number,line?:string)=>entry.group!=='pairs'?option(entry,index,line):<div key={entry.id} className="pal__row" role="presentation">{option(entry,index,line)}
+  <button type="button" className="ibtn pal__x" aria-label={t('besidePairRemove',entry.name)} title={t('besidePairRemove',entry.name)} onClick={()=>{ pairs.remove(entry.id); field.current?.focus(); }}><ShellIcon name="x"/></button></div>;
  let body:ReactNode;
  let index=0;
  if(!wanted) body=<>{recent.length>0&&<div role="group" aria-labelledby="pal-recent"><p className="pal__label" id="pal-recent">{t('searchBoxRecent')}</p>
-  {recent.map(entry=>option(entry,index++,[t(kindLabel[entry.group]),lineOf(entry)].filter(Boolean).join(' · ')))}</div>}</>;
+  {recent.map(entry=>option(entry,index++,[t(kindLabel[entry.group]),lineOf(entry)].filter(Boolean).join(' · ')))}</div>}
+  {pairs.entries.length>0&&<div role="group" aria-labelledby="pal-pairs"><p className="pal__label" id="pal-pairs">{t('besidePairs')}</p>{pairs.entries.map(entry=>row(entry,index++))}</div>}</>;
  else body=groups.map(({group,items:shown})=><div key={group} role="group" aria-labelledby={`pal-g-${group}`}><p className="pal__label" id={`pal-g-${group}`}>{t(groupLabel[group])}</p>
-  {shown.map(entry=>option(entry,index++,lineOf(entry)))}</div>);
+  {shown.map(entry=>row(entry,index++,lineOf(entry)))}</div>);
 
  const keys=(event:React.KeyboardEvent<HTMLInputElement>)=>{
   if(event.nativeEvent.isComposing) return;

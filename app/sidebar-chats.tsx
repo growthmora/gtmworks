@@ -12,7 +12,10 @@ import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
 import { agentsRead, shownName, useAgentRenames } from './agent-renames';
 import NewPrivateChatLink from './new-private-chat-link';
+import { useBesideItem } from './beside-item';
+import { useAddressItems } from './conversation-address';
 import { useNarrow } from './frame';
+import { MoreMenu } from './more-menu';
 import { useShellDetails } from './details-panel';
 import { HeadChevron, useSidebarView } from './sidebar-view';
 import { agentPageHref } from '@/lib/agent-page.mjs';
@@ -41,6 +44,7 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
  const place=useShellPlace();
  const open=place.section==='team'?place.agent:undefined;
  const {view,change}=useSidebarView(); const narrow=useNarrow(); const names=agentsByName(view,narrow);
+ const beside=useBesideItem(), address=useAddressItems();
  const states=useAgentStates(); const fresh=(agent:SidebarAgent)=>agent.fresh||!!marks[agent.id]&&agent.id!==open;
  const here=place.chat||place.section==='team'?place.agent:undefined;
  const quiet=(agent:SidebarAgent)=>{ const state=states(agent.id)??'idle'; return state==='idle'||state==='asleep'; };
@@ -70,6 +74,8 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
     {news&&<span className="sb-unread sb-unread--dot agent-tile__news" data-new aria-hidden="true"/>}
    </AgentTile>
    {writer&&<NewPrivateChatLink className="agent-cell__pen" slug={slug} agent={agent.id} name={agent.name}/>}
+   {/* A phone has one page, so its cell keeps the pen alone (#5172). */}
+   {!narrow&&<MoreMenu label={t('conversationMoreOf',t('teamChatWith',agent.name))} look="circle-btn agent-cell__more" className="more-menu agent-cell__menu" area=".agent-cell" items={[...beside(`team/${agent.id}`),...address(`/c/${slug}/team/${agent.id}`)]}/>}
   </li>})}
   {!swipes&&!!rest.length&&<li className="agent-more"><button type="button" className="thread-showmore" aria-expanded={whole} onClick={()=>setWhole(!whole)}>{whole?t('sbAgentsLess'):t('sbAgentsMore',rest.length)}</button></li>}
   </AgentGrid></div>
