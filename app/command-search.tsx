@@ -14,7 +14,7 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { goToWork, openOnBoard } from '@/lib/plan-board-open';
-import { boxEntries, findInBox, firstChoice, fromMatch, keepRecent, matchSpan, perGroup, recentEntries, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
+import { boxEntries, findInBox, firstChoice, fromMatch, keepRecent, matchSpan, perGroup, recentEntries, typedByName, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
 import { PersonFace } from './person-face';
 // The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
 // and handed in, so this client module imports no server code. A hit inside messages (#1551) comes back as the
@@ -194,8 +194,9 @@ export function CommandSearch(who:Who) {
  const recent=useMemo(()=>recentEntries(kept,entries),[kept,entries]);
  const items=wanted?groups.flatMap(({items:shown})=>shown):recent;
  // The row highlighted holds until the words change or the person moves, though a slower read puts rows above it (#5174).
+ // One that is not the name typed holds once the messages are read, which come above it (#5193).
  const choice=wanted&&!items.some(entry=>entry.id===selected)?firstChoice(items,wanted):undefined;
- if(choice) setSelected(choice.id);
+ if(choice&&(!notice||answered||typedByName(choice,wanted))) setSelected(choice.id);
  const current=Math.max(0,items.findIndex(entry=>entry.id===(choice?.id??selected)));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 

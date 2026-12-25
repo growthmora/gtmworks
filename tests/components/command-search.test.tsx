@@ -321,6 +321,32 @@ test('with no name found, the first message is highlighted, and Enter opens its 
  expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2');
 });
 
+// #5193: a Task made from an answer holds the answer's words in its title. A word looked for is the message's as much as the
+// Task's, so Enter opens the first row, the message, though it is read after the Task; and then it holds.
+test('a Task with the word inside its title leaves Enter to the message read after it; one that begins with it does not', async () => {
+ vi.stubGlobal('fetch', async () => Response.json({ boards: [], cards: [{ id: 't1', title: 'Pause the weaker brochure' }] }));
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
+ const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
+ const found = { items: [{ id: 'cv-2', snippet: 'Pause the weaker brochure, then wait five days' }], failed: false };
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-word" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'brochure');
+ const task = screen.getByRole('option', { name: /^Pause the weaker/ }), message = screen.getByRole('option', { name: /^Weekly plan/ });
+ await expect.element(task).toHaveAttribute('aria-selected', 'true');
+ await expect.poll(() => hits.length).toBe(1);
+ hits(found);
+ await expect.element(message).toHaveAttribute('aria-selected', 'true');
+ // The title's own first words are the name typed.
+ hits = () => {};
+ await userEvent.fill(screen.getByRole('combobox'), 'pause the');
+ await expect.element(task).toHaveAttribute('aria-selected', 'true');
+ await expect.poll(() => hits.length).toBe(1);
+ hits(found);
+ await expect.element(message).toBeVisible();
+ await expect.element(task).toHaveAttribute('aria-selected', 'true');
+});
+
 test('a row a person moved to stays the one Enter opens when a slower read puts rows above it', async () => {
  let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
  const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
