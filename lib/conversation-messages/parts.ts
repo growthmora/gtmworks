@@ -5,9 +5,9 @@ import { replyFileTags } from '../media-tags.mjs';
 import { outsideAssistantOf } from '../outside-assistant-mark.mjs';
 import { pressOf } from '../page-press.mjs';
 import { queuedRow } from '../queued-rows.mjs';
-import { referencesIn } from '../reference-text.mjs';
+import { referencesIn, stagedName } from '../reference-text.mjs';
 import { spokenReply } from '../silent-reply.mjs';
-import { copiesTaken, withoutAttachedContext } from '../team-chat-words.mjs';
+import { partedByCopies, withoutAttachedContext } from '../team-chat-words.mjs';
 
 // A stored message as a person reads it: its words, and the images, files, links and linked Conversations it carries
 // (lib/conversation-messages.ts draws the thread from it).
@@ -40,7 +40,8 @@ const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py), its path one the Engine
 // staged (engineImagePath). Those lines are taken
 // out: an image is read from its path, as a Run's is; a file and a link are named under the message. Only a whole head
-// of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a line typed alone is words.
+// of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a later message joined into the
+// row has a head of its own (messagesOf).
 // A Conversation the message links (#1505) heads it the same way, as an `@session:<profile>/<id>` line (lib/conversation-links.mjs).
 const refLine=new RegExp(`^@(file|url):${referencePattern}$|^@session:\\S+$`);
 const unquoted=referenceValue;
@@ -49,6 +50,48 @@ export type MessageRef={kind:'file'|'url'|'session',value:string,line:string,cop
 // Turn of this session staged (`images`), the only ones its rows may draw. `images` absent: every marker is read as it
 // always was. `held`: the files a reply names alone, beside a full path, that their folder holds (#4445, heldBeside).
 export type Reader={profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>};
+// The reference lines that head a message from line `at`: a whole head of them, followed by a blank line or nothing.
+function headAt(lines:string[],at:number):MessageRef[] {
+ const refs:MessageRef[]=[];
+ for(let found=refLine.exec(lines[at]??'');found;found=refLine.exec(lines[at+refs.length]??'')) { const session=found[1]?null:linkedSession(found[0]);
+  if(!found[1]&&!session) break;
+  refs.push(session?{kind:'session',value:session.session,line:found[0]}:{kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); }
+ return lines[at+refs.length]?[]:refs;
+}
+// The files of a head that a block of copies names, first and in their order. A long paste has a copy of its own only in a
+// steer, which the Engine reads no reference of (#5168).
+const filesCopied=(refs:MessageRef[],paths:string[])=>refs.filter(ref=>ref.kind==='file'&&(!pastedContent.test(ref.value)||paths.some(path=>pastedContent.test(path))));
+// A file's name as the Engine and the work folder both keep it: each numbers a taken name for itself (`-2`, `-3`…; a
+// year at its end is the name's own), each has its own rule for the characters it refuses, and a long name is cut short.
+const plainName=(path:string)=>{ const [,stem,suffix]=/^(.*?)(\.[^.]*)?$/.exec(path.slice(path.lastIndexOf('/')+1))!; return `${stem.replace(/(?:-\d{1,3})+$/,'').slice(0,100)}${suffix??''}`.replace(/[^\p{L}\p{N}]/gu,''); };
+const namesMatch=(files:MessageRef[],paths:string[])=>files.every((ref,n)=>!!paths[n]&&plainName(ref.value)===plainName(paths[n]));
+// The messages of a row, each with its references, its words and the copies its block names. The Engine writes messages
+// that waited together as one row, a blank line between them (#5168, conversation-socket.md 24.9), and marks no seam. A
+// block of copies closes a message. Elsewhere a paragraph of reference lines alone, between blank lines, heads the next
+// one (#5190), but a file's only when the block that follows names it (or it is a long paste, which has no copy): a person
+// may name a staged file in the middle of their words. Once a head's files are the block's, the rest is that message's words.
+// shortcut: a link or a linked Conversation typed alone between blank lines reads as a joined message's, one that ends the
+// row reads as words, and so does a joined file whose copy could not be made; upgrade if the Engine ever marks where it joined two messages.
+type Sent={refs:MessageRef[],words:string,paths:string[]};
+function messagesOf(text:string):Sent[] {
+ return partedByCopies(text).flatMap(({words,paths})=>{
+  const lines=words.split('\n'); const sent:Sent[]=[];
+  let refs=headAt(lines,0); let from=refs.length?refs.length+1:0;
+  for(let at=from;at<lines.length;at++) {
+   const own=filesCopied(refs,paths);
+   if(own.length&&namesMatch(own,paths)) break;
+   if(lines[at-1]!=='') continue;
+   const next=headAt(lines,at);
+   const files=next.filter(ref=>ref.kind==='file');
+   // Links alone at the row's end have no blank line after them to tell them from words.
+   if(!next.length||!files.length&&at+next.length>=lines.length) continue;
+   if(!files.every(ref=>stagedName(ref.value))||!namesMatch(filesCopied(next,paths),paths)) continue;
+   sent.push({refs,words:lines.slice(from,at-1).join('\n'),paths:[]});
+   refs=next; from=at+next.length+1; at=from-1;
+  }
+  return [...sent,{refs,words:lines.slice(from).join('\n'),paths}];
+ });
+}
 // `waits` (#5168): the row of a message in the Engine's queue names no image yet, so the images are known by the names of the
 // copies the send made (`copies`), after those of its files.
 function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:boolean):{body:string,images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string}|null {
@@ -61,27 +104,22 @@ function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:bool
  if(press) text=press.text;
  const from={...(marked?{via:marked.assistant}:{}),...(press?{pressed:press.page}:{})};
  const taken=(path:string)=>engineImagePath(path)&&(!images||images.has(path));
- let lines=text.split('\n'); const shown:string[]=[]; const refs:MessageRef[]=[];
+ const lines=text.split('\n'); const shown:string[]=[];
  for(let found=imageRefLine.exec(lines.at(-1)??'');found&&taken(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { shown.unshift(unquoted(found[1])); lines.pop(); }
  // Once the Turn begins, the Engine writes what it read of each reference after the words, in the row itself (#4633,
  // agent/context_references.py): a file's text or its place on the Engine's disk, never the person's words.
  const whole=lines.join('\n'); const written=whole.search(/\n\n--- (?:Attached Context|Context Warnings) ---\n/);
  const own=written<0?whole:withoutAttachedContext(whole,referencesIn(whole.slice(0,written)).map(reference=>reference.raw));
- lines=own.split('\n');
- let head=0;
- for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { const session=found[1]?null:linkedSession(found[0]);
-  if(!found[1]&&!session) break;
-  refs.push(session?{kind:'session',value:session.session,line:found[0]}:{kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
- if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
+ const messages=messagesOf(own); const refs=messages.flatMap(message=>message.refs);
  if(!shown.length&&!refs.length&&!waits) return marked||press||own!==whole?{body:own,images:[],refs:[],...from}:null;
  // The block naming where the Agent's tools open the copies of the images (#3558) and the files (#4633,
  // lib/conversation-references.mjs) is the Agent's to read, never the person's words: cut in its exact shape, one path line for each.
  // The files' come first: each keeps its path, so the message sent again tells it again. One that names fewer names the images alone.
- const {words:body,paths}=copiesTaken(lines.slice(head?head+1:0).join('\n'));
- // A long paste has a copy of its own only in a steer, which the Engine reads no reference of (#5168).
- const files=refs.filter(ref=>ref.kind==='file'); const copied=paths.length===files.length+shown.length?files:files.filter(ref=>!pastedContent.test(ref.value));
- if(waits||paths.length===copied.length+shown.length) copied.forEach((ref,n)=>{ if(paths[n]) ref.copy=paths[n]; });
- const copies=waits?paths.slice(copied.length).map(path=>path.slice(path.lastIndexOf('/')+1)):[];
+ const copied=messages.filter(message=>message.paths.length).map(({refs,paths})=>({files:filesCopied(refs,paths),paths}));
+ const spare=copied.flatMap(({files,paths})=>paths.slice(files.length));
+ if(waits||spare.length===shown.length) for(const {files,paths} of copied) files.forEach((ref,n)=>{ if(paths[n]) ref.copy=paths[n]; });
+ const copies=waits?spare.map(path=>path.slice(path.lastIndexOf('/')+1)):[];
+ const body=messages.map(message=>message.words).filter(Boolean).join('\n\n');
  return {body:body===engineQuestion&&(shown.length||copies.length)?'':body,images:shown,refs,...(copies.length?{copies}:{}),...from};
 }
 /** @param {SessionMessage} [message] */

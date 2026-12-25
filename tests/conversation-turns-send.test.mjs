@@ -225,6 +225,25 @@ test('two messages queued behind a Turn begin and end together, as the Engine\'s
  stop.abort();
 });
 
+// #5190: the Engine writes what it read of each reference into the row as the Turn begins, after every message's words.
+test('messages queued with files and links begin together too, whatever the Engine wrote of them in their row',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ fake.settings.chat.pages.set('https://example.com/read','The brief.');
+ const second=await sendTurn({conversation,text:'@url:https://example.com/read\n\nDELAY 1\nREPLY second'});
+ const third=await sendTurn({conversation,text:'@url:https://example.com/unread\n\nand this'});
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ await until(()=>turnRow(conversation,third.turn),'the row of the message that began beside the second');
+ const row=fake.settings.sessions.get(session).messages.findLast(message=>message.role==='user');
+ assert.match(row.content,/and this\n\n--- Context Warnings ---\n[^]*--- Attached Context ---/);
+ assert.deepEqual([turnRow(conversation,second.turn),turnRow(conversation,third.turn)],[row.id,row.id]);
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the queued Turn\'s hold');
+ await ended(conversation,3);
+ assert.equal(openTurn(conversation),null);
+});
+
 // #1589: a queued message's Turn can end before the read of its row is answered. Its end then names the Engine's row once
 // that answer comes, so another page learns the row and draws the message once with the session's.
 test('a queued message whose Turn ends before its row is answered still names the Engine\'s row (#1589)',async()=>{
