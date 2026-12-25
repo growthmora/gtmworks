@@ -12,7 +12,7 @@ const company = '10000000-0000-0000-0000-000000000001'; const slug = 'rs-learnin
 const profile = `co-${company.replaceAll('-', '')}`; const ads = randomUUID(); const adsProfile = `ag-${ads.replaceAll('-', '')}`;
 const longEnglish = 'Print the flyers for the opening week and hand them out at the gate of the university every morning'; const longArabic = 'تصميم منشورات افتتاح المحل وتوزيعها على طلبة الجامعة وسكان وسط البلد كل صباح طول الأسبوع الأول';
 let fake: Awaited<ReturnType<typeof fakeHermes>>;
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'default' });
 test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo); fake = await laneHermes();
  await laneRunAsync(`do $$ begin
@@ -24,7 +24,7 @@ test.beforeAll(async ({}, testInfo) => {
 test.afterAll(async () => { await fake?.close(); });
 
 const ask = (page: Page, path: string, method = 'GET', body?: object) => page.evaluate(async ([url, how, sent]) => { const answer = await fetch(url as string, { method: how as string, headers: sent ? { 'content-type': 'application/json' } : {}, body: sent ? JSON.stringify(sent) : undefined }); const said = await answer.text(); return { status: answer.status, body: said ? JSON.parse(said) : null }; }, [path, method, body] as const);
-const plan = async (page: Page, path: string, method = 'GET', body?: object) => (await ask(page, `/c/${slug}/plan/addon/api/${path}`, method, body)).body;
+const plan = async (page: Page, path: string, method = 'GET', body?: object) => { const answer = await ask(page, `/c/${slug}/plan/addon/api/${path}`, method, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body; };
 const ready = (page: Page) => expect(page.locator('.wb-flow[data-ready]')).toBeVisible({ timeout: 30000 });
 const node = (page: Page, title: string) => page.locator('.wb-node').filter({ has: page.locator('.wb-node__title').getByText(title, { exact: true }) });
 const saved = (page: Page) => expect(page.locator('.wb-state')).toHaveText('Saved'); const panel = async (page: Page) => page.getByRole('toolbar', { name: 'Node tools' }).getByRole('button', { name: 'Task or Plan card' }).click();
@@ -33,7 +33,7 @@ const shot = async (page: Page, name: string, testInfo: { outputPath: (name: str
 async function board(page: Page, nodes: { title: string, join?: string }[]) {
  const id = (await ask(page, '/api/whiteboards', 'POST', { company })).body.id as string; const root = (await ask(page, `/api/whiteboards/${id}?company=${company}`)).body.items[0].id;
  const acts = [{ op: 'patch', id: root, set: { data: { title: 'Opening' } } }, ...nodes.map(({ title, join }, at) => ({ op: 'put', id: randomUUID(), kind: 'topic', parent: root, rank: at + 1, data: { title, ...join ? { join } : {} } }))];
- const sent = await ask(page, `/api/whiteboards/${id}`, 'PATCH', { company, acts, since: 0 }); expect(sent.status, JSON.stringify(sent.body)).toBe(200); expect((await ask(page, `/api/whiteboards/${id}`, 'POST', { company, act: 'share' })).status).toBe(200); await page.goto(`${list}/${id}`); await ready(page); return id;
+ const sent = await ask(page, `/api/whiteboards/${id}`, 'PATCH', { company, acts, since: 0 }); expect(sent.status, JSON.stringify(sent.body)).toBe(200); expect((await ask(page, `/api/whiteboards/${id}`, 'POST', { company, do: 'share' })).status).toBe(200); await page.goto(`${list}/${id}`); await ready(page); return id;
 }
 async function planBoard(page: Page, name: string, visibility = 'company') { const made = await plan(page, 'boards', 'POST', { name, visibility }); const doing = await plan(page, `boards/${made.id}/lists`, 'POST', { name: 'Doing' }); const done = await plan(page, `boards/${made.id}/lists`, 'POST', { name: 'قيد المراجعة' }); return { id: made.id as string, doing: doing.id as string, done: done.id as string }; }
 
@@ -44,18 +44,20 @@ for (const [width, height] of [[1440, 900], [900, 900], [390, 844]] as const) te
  // Nothing is made before the form's own button; the form is Kanban's, filled with the node's words and the way back.
  await press(longEnglish); await panel(page); await page.getByRole('button', { name: 'Make a Task' }).click(); const form = page.getByRole('dialog').filter({ hasText: 'New task' }); await expect(form.getByLabel('Title')).toHaveValue(longEnglish); expect(await form.locator('textarea').first().inputValue()).toContain(`${list}/${id}`); expect(mine()).toHaveLength(0);
  // The answer to the press is lost on the way: pressed again, the same Task is the node's.
- let lost = 0; await page.route('**/api/board/cards', async route => { if (route.request().method() !== 'POST' || lost++) return route.fallback(); await route.fetch(); await route.abort(); }); await form.getByRole('button', { name: 'Add task' }).click(); await expect.poll(() => lost).toBe(1); await expect.poll(() => mine().length).toBe(1);
- await form.getByRole('button', { name: 'Add task' }).click(); const already = form.getByRole('button', { name: 'Open the task' }); await expect(form.or(node(page, longEnglish).locator('.wb-work')).first()).toBeVisible(); if (await already.isVisible().catch(() => false)) await already.click(); await expect(form).toHaveCount(0); await expect(node(page, longEnglish).locator('.wb-work')).toBeVisible({ timeout: 10000 }); expect(mine()).toHaveLength(1); await page.unroute('**/api/board/cards');
+ let lost = 0; await page.route(/\/api\/board\/cards/, async route => { if (route.request().method() !== 'POST' || lost++) return route.fallback(); await route.fetch(); await route.abort(); }); await form.getByRole('button', { name: 'Add task' }).click(); await expect.poll(() => lost).toBe(1); await expect.poll(() => mine().length).toBe(1);
+ await form.getByRole('button', { name: 'Add task' }).click(); const already = form.getByRole('button', { name: 'Open the task' }); await expect(form.or(node(page, longEnglish).locator('.wb-work')).first()).toBeVisible(); if (await already.isVisible().catch(() => false)) await already.click(); await expect(form).toHaveCount(0); await expect(node(page, longEnglish).locator('.wb-work')).toBeVisible({ timeout: 10000 }); expect(mine()).toHaveLength(1); await page.unroute(/\/api\/board\/cards/);
 
  await press(longArabic); await panel(page); await page.getByRole('button', { name: 'Make a Plan card' }).click(); const card = page.getByRole('dialog', { name: 'New Plan card' }); await card.getByLabel('Plan board').selectOption(on.id); await expect(card.getByLabel('Name')).toHaveValue(longArabic); await shot(page, `new-plan-card-${width}`, testInfo);
  let asked = 0; await page.route('**/api/whiteboards/cards', async route => { if (asked++) return route.fallback(); await route.fetch(); await route.abort(); }); await card.getByRole('button', { name: 'Create' }).click(); await expect(card.getByRole('alert')).toBeVisible(); await card.getByRole('button', { name: 'Create' }).click(); await expect(card).toHaveCount(0); await page.unroute('**/api/whiteboards/cards');
  const mark = node(page, longArabic).locator('.wb-work'); await expect(mark).toContainText('Doing', { timeout: 10000 }); await saved(page);
  const kept = (await ask(page, `/api/whiteboards/${id}?company=${company}`)).body.items; const join = kept.find((one: { data: { title?: string } }) => one.data.title === longArabic).data.join as string; const cardId = join.slice(5); const made = await plan(page, `cards/${cardId}`); expect(JSON.stringify(made)).toContain(`${list}/${id}`);
+ // One key sent twice at once, as two presses would, makes one card.
+ const twice = { request: randomUUID(), list: on.doing, name: 'Twice' }; const both = await Promise.all([0, 1].map(() => plan(page, 'whiteboards/cards', 'POST', twice))); expect(both[0].id).toBe(both[1].id);
  // The node keeps the id alone.
  expect(Object.keys(kept.find((one: { data: { title?: string } }) => one.data.title === longEnglish).data).filter(key => !['title', 'color', 'by', 'agent'].includes(key))).toEqual(['join']);
 
  // Moved on each board, both nodes say so within ten seconds, in words, and by a mark when it is done.
- mine()[0].status = 'done'; mine()[0].assignee = adsProfile; await plan(page, `cards/${cardId}`, 'PATCH', { list: on.done }); await plan(page, `cards/${cardId}`, 'PATCH', { complete: true });
+ mine()[0].status = 'done'; mine()[0].assignee = adsProfile; await plan(page, `cards/${cardId}`, 'PATCH', { list: on.done, position: 1 }); await plan(page, `cards/${cardId}`, 'PATCH', { complete: true });
  await expect(node(page, longEnglish).locator('.wb-work[data-done]')).toContainText('Done', { timeout: 10000 }); await expect(node(page, longEnglish).locator('.wb-work')).toContainText('Ads'); await expect(mark).toContainText('قيد المراجعة', { timeout: 10000 }); await expect(mark).toHaveAttribute('data-done', 'true');
  await expect(page.locator(`[role=treeitem][aria-label^="${longArabic}"]`)).toHaveAttribute('aria-label', /Plan card: قيد المراجعة, complete/);
  await shot(page, `joined-${width}`, testInfo); const [opened] = await Promise.all([context.waitForEvent('page'), mark.click()]); await expect(opened).toHaveURL(new RegExp(`/plan/c/${cardId}`)); await opened.close(); await context.close();
@@ -77,8 +79,8 @@ test('an address pasted on a node joins them; what is not theirs to read, gone, 
  // Archived there, it is gone here: the node stays and can be let go.
  task.status = 'archived'; await expect(joined).toContainText('The Task is gone', { timeout: 10000 }); await node(page, longEnglish).click(); await panel(page); await shot(page, 'gone-1440', testInfo); await page.getByRole('button', { name: 'Unjoin' }).click(); await expect(joined).toHaveCount(0); await expect(node(page, longEnglish)).toBeVisible();
  // Copied, the words go and the join stays behind. Deleted, the card stays as it was.
- await node(page, 'Pay').click(); await page.keyboard.press('Control+d'); await expect(node(page, 'Pay')).toHaveCount(2); await expect(page.locator('.wb-work')).toHaveCount(1); await page.keyboard.press('Control+z'); await expect(node(page, 'Pay')).toHaveCount(1);
- await node(page, 'Pay').click(); await page.keyboard.press('Delete'); await expect(page.getByText('The Task or Plan card it was joined to stays as it is.')).toBeVisible(); expect((await ask(page, `/c/${slug}/plan/addon/api/cards/${hidden.id}`)).status).toBe(200); await page.keyboard.press('Control+z'); await saved(page);
+ await node(page, 'Pay').locator('.wb-node__title').click(); await page.keyboard.press('Control+d'); await expect(node(page, 'Pay')).toHaveCount(2); await expect(page.locator('.wb-work')).toHaveCount(1); await page.keyboard.press('Control+z'); await expect(node(page, 'Pay')).toHaveCount(1);
+ await node(page, 'Pay').locator('.wb-node__title').click(); await page.keyboard.press('Delete'); await expect(page.getByText('The Task or Plan card it was joined to stays as it is.')).toBeVisible(); expect((await ask(page, `/c/${slug}/plan/addon/api/cards/${hidden.id}`)).status).toBe(200); await page.keyboard.press('Control+z'); await saved(page);
  // With the Add-on off.
  await laneRunAsync(`insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('${company}','plan-board',false,'${omar}') on conflict (company_id,addon) do update set turned_on=false`);
  try { await page.reload(); await ready(page); await expect(node(page, 'Pay').locator('.wb-work')).toContainText('The Plan board is off', { timeout: 10000 }); await node(page, longEnglish).click(); await panel(page); await expect(page.getByRole('button', { name: 'Make a Task' })).toBeVisible(); await expect(page.getByRole('button', { name: 'Make a Plan card' })).toHaveCount(0); }

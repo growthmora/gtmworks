@@ -76,7 +76,7 @@ test('the plugin tells the Tasks named, with no description, comment, summary or
 import importlib.util, json, sys, types
 from dataclasses import dataclass
 @dataclass
-class Task: id: str; title: str; status: str; body: str = 'secret'
+class Task: id: str; title: str; status: str; assignee: str = 'ag-a'; body: str = 'secret'
 @dataclass
 class Event: id: int; kind: str; payload: dict
 @dataclass
@@ -94,6 +94,6 @@ print(json.dumps([cards.whole('default', ['t_2', 't_2', 't_7'], kanban), cards.w
 `;
  const ran=spawnSync('python3',['-c',script,'lib/engine/gtmworks-plugin/cards.py'],{encoding:'utf8'});
  assert.equal(ran.status,0,ran.stderr);
- assert.deepEqual(JSON.parse(ran.stdout),[{t_2:{task:{id:'t_2',title:'Two',status:'todo'},links:{parents:['t_1','t_9'],children:[]},link_tasks:[{id:'t_1',title:'One',status:'ready'}],
+ assert.deepEqual(JSON.parse(ran.stdout),[{t_2:{task:{id:'t_2',title:'Two',status:'todo',assignee:'ag-a'},links:{parents:['t_1','t_9'],children:[]},link_tasks:[{id:'t_1',title:'One',status:'ready'}],
   events:[{id:1,kind:'created',payload:{assignee:'ag-a'}}],runs:[{id:3,profile:'ag-a',status:'done',outcome:'completed',started_at:1,ended_at:2}]}},null,null,['default','closed']]);
 });

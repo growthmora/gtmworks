@@ -4638,7 +4638,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const asked=url.searchParams.getAll('task');
     if(!asked.length||asked.length>200) return send(response,422,{detail:[{msg:'task'}]});
     return send(response,200,{cards:Object.fromEntries(asked.flatMap(id=>{ const whole=state.detail(id); if(!whole) return [];
-     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
+     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status,assignee:whole.task.assignee??null},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
       runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
    }
    // The Tasks of a board an Agent's file may be on (#4814, gtmworks-plugin/cards.py with_files).
