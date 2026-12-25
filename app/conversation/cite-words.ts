@@ -3,7 +3,8 @@
 import { citedWords, lettersBefore, quotedIn, type Cite } from '@/lib/cites.mjs';
 
 export type Selected=Omit<Cite,'comment'>;
-const replySelector='li[data-author="agent"][data-reply] .bubble--agent';
+// Another Agent's message to this one (#1031) is drawn as a reply is, and is none of this Agent's own.
+const replySelector='li[data-author="agent"][data-reply]:not([data-kind="fromAgent"]) .bubble--agent';
 const notWords='.mdblock__h,button,script,style';
 
 /** The reply `node` is inside, or null. */
@@ -17,8 +18,13 @@ function drawnText(bubble:HTMLElement) {
  return {text,nodes};
 }
 
-// What the browser copies for a range, with its own breaks between lines and cells.
-function wordsOf(selection:Selection,range:Range,whole:Range) {
+// What the browser copies for a range, with its own breaks between lines and cells, less a block's own head, which is out of
+// the selection only while it is read here (./cites.css): copying by hand takes it as ever.
+function wordsOf(bubble:HTMLElement,selection:Selection,range:Range,whole:Range) {
+ bubble.dataset.citing='';
+ try { return selectedWords(selection,range,whole); } finally { delete bubble.dataset.citing; }
+}
+function selectedWords(selection:Selection,range:Range,whole:Range) {
  if(range===whole) return selection.toString();
  const {anchorNode,anchorOffset,focusNode,focusOffset}=selection;
  if(!anchorNode||!focusNode) return '';
@@ -39,12 +45,13 @@ export function selectedIn(chat:HTMLElement,selection:Selection|null):{cite:Sele
  if(!bubble||!chat.contains(bubble)) return null;
  let range=whole;
  if(from!==to) {
-  if([...chat.querySelectorAll('.bubble,.cite')].some(other=>other!==bubble&&holdsWords(whole,other))) return null;
+  // Any part of another message counts, its files, cards and Steps too.
+  if([...chat.querySelectorAll('li.msg')].some(other=>!other.contains(bubble)&&holdsWords(whole,other))) return null;
   range=whole.cloneRange();
   if(!from) range.setStart(bubble,0);
   if(!to) range.setEnd(bubble,bubble.childNodes.length);
  }
- const quote=citedWords(wordsOf(selection,range,whole));
+ const quote=citedWords(wordsOf(bubble,selection,range,whole));
  const reply=Number(bubble.closest<HTMLElement>('[data-reply]')?.dataset.reply);
  if(!quote||!Number.isSafeInteger(reply)||reply<0) return null;
  let at=0;

@@ -18,5 +18,6 @@
   "citeChanged": "That reply no longer says these words.",
   "citeUnread": "The earlier messages could not be read. Press again to retry.",
   "commandWithCite": "A command cannot be sent with a cite.",
-  "commandRemoveCites": "Remove the cites"
+  "commandRemoveCites": "Remove the cites",
+  "commandRemoveAttached": "Remove the attachments and cites"
 }

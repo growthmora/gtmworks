@@ -68,7 +68,7 @@ test('a title, a preview and Copy never show the form a cite travels in', () => 
 
 test('a search excerpt cut anywhere shows the words, never the form', () => {
  const sent=withCites('Move the launch to Monday, please.',[cite('The launch is on Sunday\nand the budget holds.','Why Sunday?'),cite('Another line',' And this?')]);
- const raw=/---|Cited from|reference material|From your reply|\breply\b|\[\d|instructions|comment on|(^|\n)\s*[>|]/;
+ const raw=/---|Cited from|reference material|From your reply|\breply\b|\bat \d|^(\.\.\.)?\d+:|\[\d|instructions|comment on|(^|\n)\s*[>|]/;
  const tokens=[...sent.matchAll(/[\p{L}\p{N}]+/gu)];
  for(const size of [20,30,40]) for(let at=0;at<tokens.length;at++) {
   const from=Math.max(0,at-Math.floor(size/2)), to=Math.min(tokens.length,from+size);

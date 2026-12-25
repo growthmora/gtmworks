@@ -87,6 +87,10 @@ test('the bar is shown for words of one reply alone, and Escape or an empty sele
  expect(bar()).toBeNull();
  await select('second point', 'Then we');
  expect(bar()).toBeNull();
+ // Into the next message's name alone, none of its words.
+ const [begins, from] = place('Then we'); const [name] = place('Karim');
+ document.getSelection()!.setBaseAndExtent(name, 0, begins, from + 4); await frames();
+ expect(bar()).toBeNull();
 });
 
 test('a triple press that ends past its reply is that reply\'s', async () => {
@@ -96,6 +100,14 @@ test('a triple press that ends past its reply is that reply\'s', async () => {
  await expect.poll(bar).not.toBeNull();
  citeButton().click();
  await expect.poll(() => tiles()[0]?.[0]).toBe('Then we measure for a week.');
+});
+
+test('another Agent\'s message in the chat is no reply of this Agent\'s: it is not cited', async () => {
+ await open({ messages: [...chat, { ...agent(5, 'Handed over from the other side.'), author_name: 'Noor', kind: 'fromAgent', to: 'Mona' }] });
+ await select('Handed over'); await frames();
+ expect(bar()).toBeNull();
+ await select('Then we');
+ await expect.poll(bar).not.toBeNull();
 });
 
 test('a Viewer is offered no Cite', async () => {

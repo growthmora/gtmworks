@@ -1,7 +1,7 @@
 /* Pulled in by app/shell.css at its place in the cascade (#1753): cites (#5034), the bar over the words selected in a reply,
    a cite's comment over the box, and a sent cite's card. Its tile in the box is the attachments' own (./composer.css). */
-/* A block's head is the page's own, not the reply's words: a selection passes over it. */
-.gw .mdblock__h { -webkit-user-select: none; user-select: none; }
+/* A block's head is the page's own, not the reply's words: a cite's quote passes over it (./cite-words.ts). */
+.gw [data-citing] .mdblock__h { -webkit-user-select: none; user-select: none; }
 .gw .cite-bar {
   position: fixed; z-index: 40; top: 0; left: 0; display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 16px); padding: 4px; border: 0.5px solid var(--gw-border-2);
   border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-popover); color: var(--gw-text-1); font-family: var(--gw-font);

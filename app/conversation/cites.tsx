@@ -10,9 +10,9 @@ import { maxCited, type Cite } from '@/lib/cites.mjs';
 import { prefersReducedMotion } from '@/lib/motion';
 import { citedRanges, replyBubble, selectedIn, type Selected } from './cite-words';
 
-type Went='there'|'gone'|'changed'|'unread'|'left';
-type Going={box:RefObject<HTMLDivElement|null>,older:()=>Promise<boolean>,hasOlder:boolean,reading:boolean,follow?:(atEnd:boolean)=>void};
-const Go=createContext<((cite:Cite)=>Promise<Went>)|null>(null);
+type Outcome='there'|'gone'|'changed'|'unread'|'left';
+type Transcript={box:RefObject<HTMLDivElement|null>,older:()=>Promise<boolean>,hasOlder:boolean,reading:boolean,follow?:(atEnd:boolean)=>void};
+const Go=createContext<((cite:Cite)=>Promise<Outcome>)|null>(null);
 
 // How long the words stay lit, and how often the transcript is looked at while an older page someone else asked for lands.
 const litFor=2400, lookEvery=100;
@@ -31,13 +31,13 @@ function light(bubble:HTMLElement,ranges:Range[]) {
 
 /** Around a chat's transcript: `cite` puts the selected words in the person's box, absent for a reader who writes nothing here.
  * `older` reads the messages before the oldest (`hasOlder`; `reading`: one is on its way), as the transcript's own way up does. */
-export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Going&{cite?:(cite:Selected)=>void,children:ReactNode}) {
- const latest=useRef<Going>({box,older,hasOlder,reading,follow});
+export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Transcript&{cite?:(cite:Selected)=>void,children:ReactNode}) {
+ const latest=useRef<Transcript>({box,older,hasOlder,reading,follow});
  useLayoutEffect(()=>{ latest.current={box,older,hasOlder,reading,follow}; });
  const press=useRef(0);
  useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
  // The reply is looked for among the messages drawn, an older page read at a time while there is one.
- const go=useCallback(async(cited:Cite):Promise<Went>=>{
+ const go=useCallback(async(cited:Cite):Promise<Outcome>=>{
   const mine=++press.current;
   for(;;) {
    const view=latest.current.box.current; if(!view||mine!==press.current) return 'left';
@@ -46,7 +46,7 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Goin
     const ranges=citedRanges(bubble,cited);
     if(!ranges) return 'changed';
     latest.current.follow?.(false);
-    show(view,ranges[0]); light(bubble,ranges);
+    scrollToQuote(view,ranges[0]); light(bubble,ranges);
     // The keyboard goes with them, until it leaves the reply.
     bubble.tabIndex=-1; bubble.focus({preventScroll:true});
     bubble.addEventListener('blur',()=>bubble.removeAttribute('tabindex'),{once:true});
@@ -63,7 +63,7 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Goin
 
 // A quote is brought to the upper part of the transcript, under the head and the line that keeps a prompt in view; one drawn past
 // the edge of a wide table or a line of code is brought into it.
-function show(view:HTMLElement,range:Range) {
+function scrollToQuote(view:HTMLElement,range:Range) {
  const inside=range.startContainer.parentElement?.closest<HTMLElement>('.table-wrap,pre');
  if(inside) { const at=range.getBoundingClientRect(), frame=inside.getBoundingClientRect(); if(at.left<frame.left||at.left>frame.right-24) inside.scrollLeft+=at.left-frame.left-24; }
  const top=view.scrollTop+range.getBoundingClientRect().top-view.getBoundingClientRect().top-Math.max(view.clientHeight*0.25,parseFloat(getComputedStyle(view).paddingTop)+48);

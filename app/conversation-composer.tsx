@@ -40,7 +40,7 @@ import { signInHref } from '@/app/session-lost';
 import { ChatDropLayer, LinkChatPicker, LinkedChatPreview, LinkedChatTile, useChatLinks, type LinkedChat } from '@/app/conversation/linked-chat';
 import { useChatLinkStore } from '@/app/conversation/linked-chat-row';
 import { QuickHelp } from '@/app/conversation/quick-help';
-import { CiteEditor, CiteTile, type HeldCite } from '@/app/conversation/cite-tile';
+import { CiteEditor, CiteTile, useCites } from '@/app/conversation/cite-tile';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
@@ -296,8 +296,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const [links,setLinks]=useState<string[]>([]); const [opened,setOpened]=useState<string|null>(null); const [linkField,setLinkField]=useState(false);
  const [dragging,setDragging]=useState(false); const [leftOut,setLeftOut]=useState<{text:string,link:boolean}|null>(null);
  const attachAny=attach&&anyFile;
- const [cites,setCites]=useState<HeldCite[]>([]);
- const heldCites=(carried:readonly Cite[]):HeldCite[]=>carried.map(cite=>({...cite,id:newId()}));
+ const citing=useCites(); const {cites}=citing;
  // The rule a message's files are checked by, and the line a refusal reads: any file on the socket, images on a Run.
  const filesProblem=(carried:readonly File[],said:string)=>attachAny?turnFilesProblem([...carried],said):conversationFilesProblem([...carried],said);
  const refusalLine=(problem:'type'|'count'|'size'|'empty'|'request')=>attachAny&&problem!=='type'?turnFileRefusal(problem):fileRefusal(problem);
@@ -339,7 +338,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   return (typed?[typed[1],referencesSent,typed[2]]:[chip,referencesSent,words.trim()]).filter(Boolean).join(' ');
  };
  // The whole message, its cites after the words (#5034): what is sent, kept, measured against the limit and keyed.
- const withAll=(words:string)=>withCites(withPicked(words),cites);
+ const withAll=(words:string)=>citing.carry(withPicked(words));
  const usesOf=()=>place?.person?commandUses(place.person):{};
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
  const field=useRef<HTMLTextAreaElement>(null);
@@ -415,7 +414,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
   // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
-  const held=citesOf(kept.text); setText(held.words); setCites(heldCites(held.cites)); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; if(kept.after&&!kept.key) setAside(kept.after); setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
+  setText(citing.take(kept.text)); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; if(kept.after&&!kept.key) setAside(kept.after); setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
   const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
@@ -472,7 +471,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  linkAdded.current=()=>{ touched(); if(field.current?.closest('[inert]')) askComposerFocus(location.pathname+location.search); else field.current?.focus(); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undoDraft() {
-  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; setAside(''); refused.current=null; setText(''); setFiles([]); setLinks([]); setCites([]); linking.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; setAside(''); refused.current=null; setText(''); setFiles([]); setLinks([]); citing.clear(); linking.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
@@ -520,10 +519,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const citeLater=useRef<Omit<Cite,'comment'>[]>([]);
  function addCite(cite:Omit<Cite,'comment'>) {
   if(busy) { citeLater.current=[...citeLater.current,cite]; return; }
-  const same=cites.find(each=>each.reply===cite.reply&&each.at===cite.at&&each.quote===cite.quote);
-  const id=same?.id??newId();
-  if(!same) setCites(current=>[...current,{...cite,comment:'',id}]);
-  touched(); setOpened(`q:${id}`);
+  touched(); setOpened(`q:${citing.add(cite)}`);
  }
  const sayNow=useRef((sentence:string)=>void sentence); const editingNow=useRef(editing); editingNow.current=editing;
  // A message the chat itself sends for the person, after a press of theirs (#4561): what they are writing stays in the box,
@@ -926,10 +922,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(busy) return;
   setLinks(current=>current.includes(link)||current.length>=maxLinks?current:[...current,link]); touched(); field.current?.focus();
  }
- const changeCite=(id:string,comment:string)=>{ setCites(current=>current.map(each=>each.id===id?{...each,comment}:each)); touched(); };
+ const changeCite=(id:string,comment:string)=>{ citing.change(id,comment); touched(); };
  function removeCite(id:string) {
   if(opened===`q:${id}`) setOpened(null);
-  setCites(current=>current.filter(each=>each.id!==id)); touched(); field.current?.focus();
+  citing.remove(id); touched(); field.current?.focus();
  }
  // Put it back as text: pasted content goes into the words after any already there, and its tile goes.
  function putBack(file:File,words:string) {
@@ -967,7 +963,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   void submit(text,files,'',links,spoken);
  }
  // A message that did not go is back in the box: its words in the field, its cites as the tiles they were.
- function putSaid(said:string) { const held=citesOf(said); setText(held.words); setCites(heldCites(held.cites)); }
+ function putSaid(said:string) { setText(citing.take(said)); }
  // `spoken`: the box's words with a dictation's put in (#3558, #3587), sent as the box.
  async function submit(said=text,carried=files,after='',linked=links,spoken?:string) {
   if(dictation.recording) dictation.finish(false);
@@ -1009,7 +1005,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // Not sent as it was: they wait on, behind what is in the box now. A refused message says its own line, and theirs only
   // if it was up.
   const waitOn=(named=true)=>{ heldAfter.current=rest; setAside(now=>named||now?rest:''); };
-  if(drawn) { setText(rest); setFiles([]); setLinks([]); setCites([]); if(chats.length) linking.clear(); } else setText(citesOf(said).words);
+  if(drawn) { setText(rest); setFiles([]); setLinks([]); citing.clear(); if(chats.length) linking.clear(); } else setText(citesOf(said).words);
   // `rest` goes with the message: a place that moves to another page when it is sent (a new chat) hands it on there.
   if(chip) setChips([]);
   if(fromBox&&references.length) setReferences([]);
@@ -1021,11 +1017,11 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // A command the Role does not allow comes back as it was typed, with the line that says who can run it (#1490).
   if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:said.trim().split(/\s/)[0]||answered.name,line:answered.blocked}); waitOn(); putSaid(said); setFiles(carried); return; }
   if(!failure&&place?.person&&slash) { const name=said.trim().split(/\s/)[0]; if(slashList?.commands.some(entry=>entry.name===name)) countCommandUse(place.person,name); }
-  if(answered&&typeof answered==='object'&&'fill' in answered) { waitOn(); setFiles([]); undo.reset(); refused.current=null; caret.current=answered.fill.length; setText(answered.fill); return; }
+  if(answered&&typeof answered==='object'&&'fill' in answered) { waitOn(); setFiles([]); undo.reset(); refused.current=null; caret.current=citesOf(answered.fill).words.length; putSaid(answered.fill); return; }
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
   if(failure) { setError(failure); refused.current={text:said,files:carried,links:linked,chats:chats.map(chat=>chat.id),key}; waitOn(false); putSaid(said); setFiles(carried); setLinks(linked); if(chats.length) linking.set(chats); keepRefused(said,carried,rest,key,linked,chats); }
-  else { heldAfter.current=''; setAside(''); setText(rest); setFiles([]); setLinks([]); setCites([]); if(chats.length) linking.clear(); undo.reset(); refused.current=null; }
+  else { heldAfter.current=''; setAside(''); setText(rest); setFiles([]); setLinks([]); citing.clear(); if(chats.length) linking.clear(); undo.reset(); refused.current=null; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
@@ -1097,7 +1093,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   {(stillBlocked||clash)&&<div className="composer__lines" role="status">{stillBlocked&&blocked?<p className="composer__ctx composer__ctx--block"><ShellIcon name="lock"/><span>{blocked.line}</span>
     <button type="button" className="link-btn" onClick={()=>{ const rest=chips.length?text:text.replace(/^\s*\S+\s*/,''); setChips([]); setBlocked(null); put(rest,0); }}>{t('commandRemove',blocked.name)}</button></p>
    :<p className="composer__ctx composer__ctx--block"><ShellIcon name="alert"/><span>{t(onlyCites?'commandWithCite':'commandWithAttachment')}</span>
-    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); setLinks([]); setCites([]); linking.clear(); touched(); field.current?.focus(); }}>{t(onlyCites?'commandRemoveCites':files.length+links.length+linking.chats.length+cites.length>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
+    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); setLinks([]); citing.clear(); linking.clear(); touched(); field.current?.focus(); }}>{t(onlyCites?'commandRemoveCites':cites.length?'commandRemoveAttached':files.length+links.length+linking.chats.length>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
   {chips.length>0&&<div className="boxchips">{chips.map(chip=><span key={chip} className="rchip-set"><span className="rchip" aria-label={t('slashSkillChip',chip)}><ShellIcon name="spark"/><span className="rchip__n" dir="ltr">{chip}</span></span>
    <button type="button" className="rchip__x" aria-label={t('slashRemoveSkill',chip)} onClick={()=>{ setChips([]); if(blocked) setBlocked(null); field.current?.focus(); }}><ShellIcon name="x"/></button></span>)}</div>}
   {references.length>0&&<div className="boxchips boxchips--refs">{references.map(reference=><ReferenceChip key={`${reference.kind}:${reference.value}`} reference={reference}

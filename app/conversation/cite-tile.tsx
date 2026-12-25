@@ -1,13 +1,33 @@
 'use client';
 // A cite in the message box (#5034): its tile among what the message carries, and the small field its comment is written in, over
 // the box where a file's preview opens. Its words are selected in the transcript (./cites.tsx).
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { useFitBox } from '@/lib/fit-box';
-import type { Cite } from '@/lib/cites.mjs';
+import { citesOf, withCites, type Cite } from '@/lib/cites.mjs';
+import { newId } from '@/lib/new-id';
 
-export type HeldCite=Cite&{id:string};
+type HeldCite=Cite&{id:string};
+/** The cites a message box holds beside its words, and the message the two make. */
+export function useCites() {
+ const [cites,setCites]=useState<HeldCite[]>([]);
+ return {cites,
+  /** The message as it is sent and kept. */
+  carry:(words:string)=>withCites(words,cites),
+  /** Takes a sent or kept message's cites into the box and gives its words. */
+  take(message:string) { const held=citesOf(message); setCites(held.cites.map(cite=>({...cite,id:newId()}))); return held.words; },
+  /** Adds one, or finds the same words cited already, and gives its id. */
+  add(cite:Omit<Cite,'comment'>) {
+   const same=cites.find(each=>each.reply===cite.reply&&each.at===cite.at&&each.quote===cite.quote);
+   if(same) return same.id;
+   const id=newId(); setCites(current=>[...current,{...cite,comment:'',id}]);
+   return id;
+  },
+  change:(id:string,comment:string)=>setCites(current=>current.map(each=>each.id===id?{...each,comment}:each)),
+  remove:(id:string)=>setCites(current=>current.filter(each=>each.id!==id)),
+  clear:()=>setCites([])};
+}
 const lineOf=(words:string)=>words.replace(/\s+/g,' ').trim();
 
 export function CiteTile({cite,open,onOpen,onRemove}:{cite:Cite,open:boolean,onOpen:()=>void,onRemove:()=>void}) {
