@@ -3,7 +3,7 @@ import { newId } from '@/lib/new-id';
 import * as acts from '@/lib/whiteboards/acts.mjs';
 import { safeActs } from '@/lib/whiteboards/clean-acts.mjs';
 import { branchOf, type Act, type Answer, type State, type Thing } from '@/lib/whiteboards/doc.mjs';
-import { arrange, type Placed, type Side, type Size } from '@/lib/whiteboards/layout.mjs';
+import { arrange, type Placed, type Size } from '@/lib/whiteboards/layout.mjs';
 import { listed } from '@/lib/whiteboards/paste.mjs';
 import { boardSync, type Saving, type Sent } from '@/lib/whiteboards/sync.mjs';
 import { deedOf, joined, reverse, type Deed } from '@/lib/whiteboards/undo.mjs';
@@ -184,4 +184,3 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
  return map;
 }
 export type BoardMap = ReturnType<typeof boardMap>;
-export type { Side };

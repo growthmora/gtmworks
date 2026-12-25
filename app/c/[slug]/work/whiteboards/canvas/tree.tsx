@@ -39,7 +39,7 @@ const said = (node: Placed) => [node.thing.data.title || say(node.parent ? 'unti
 const across = { moveLeft: 'left', moveRight: 'right' } as const;
 const nudges = { nudgeLeft: { x: -20, y: 0 }, nudgeRight: { x: 20, y: 0 }, nudgeUp: { x: 0, y: -20 }, nudgeDown: { x: 0, y: 20 } } as const;
 /** Does what a key says; false leaves the key to the browser. */
-export function run(map: BoardMap, command: Exclude<Command, 'type'>): boolean {
+function run(map: BoardMap, command: Exclude<Command, 'type'>): boolean {
  const view = map.get(); const { chosen, state } = view; const node = chosen ? view.nodes.get(chosen) : undefined;
  switch (command) {
   case 'undo': map.undo(); return true;
