@@ -1,6 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -17,7 +15,6 @@ import {openedMember} from './opened-row';
 // approval holds the Turn mid-way until the test settles it, so no step here waits a fixed time.
 // Every read and write runs without blocking the worker's process, where the fake Engine answers: a Supabase CLI call
 // through execFileSync held its answers for seconds on a loaded shard (#1229, #1752, #1643).
-const query=(sql:string)=>promisify(execFile)('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const list=(sql:string)=>laneRowsAsync<Record<string,unknown>>(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -35,8 +32,8 @@ test.beforeAll(async({},testInfo)=>{
  // The fake model a Turn may be set to is offered by a switched-on provider (#2103).
  fake.settings.defaultCredentials['openai-codex']='codex-token-playwright-socket-0123';
  fake.settings.subscriptionModels['openai-codex']=['fake-model'];
- await query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
- await query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -58,7 +55,7 @@ const allow=(stored:string)=>{ for(const pending of [...liveOf(stored).pending.v
 // the Engine does not hold, so the Engine makes it.
 const fresh=async(person:string=omar,{id=agent as string,name='Ads'}:{id?:string,name?:string}={})=>{
  const conversation=randomUUID();
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${id}','${name}',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${id}','${name}',null)`);
  return conversation;
 };
 const open=async(page:Page,conversation:string)=>{
@@ -259,7 +256,7 @@ test('a page names a Conversation and an act, and another Member\'s request for 
 // The Company's main Agent, on the same profile, made once for the tests that talk to it.
 let leadId:string='';
 const leadOf=async()=>{
- if(!leadId) { leadId=randomUUID(); await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${leadId}','${company}','${randomUUID()}','Lead',true,'${profile}')`); }
+ if(!leadId) { leadId=randomUUID(); await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${leadId}','${company}','${randomUUID()}','Lead',true,'${profile}')`); }
  return leadId;
 };
 
@@ -501,7 +498,7 @@ test('archiving a Conversation while its Turn runs names that work in the one co
 test('with no socket to hold, the Conversation still opens on its last messages',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar, the plan is below.',timestamp:2}]});
  fake.settings.chatRefused=true;
  for(const socket of fake.settings.chat.sockets) socket.terminate();
@@ -707,7 +704,7 @@ test('a Permission request offers three choices; for the rest of this Conversati
 test('a Manager is offered Always allow, and it lands on the Agent\'s own profile as today',async({page})=>{
  test.setTimeout(120000);
  const key=publishing();
- await query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
  const conversation=await fresh(manager);
  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -896,7 +893,7 @@ test('a Conversation whose session the Engine already holds takes its next Turn 
  // the history that Run left.
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Write the plan',timestamp:1},{role:'assistant',content:'Reply to: Write the plan',finish_reason:'stop',timestamp:2}]});
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText([/Reply to: Write the plan/],{timeout:20000});
  const runs=fake.settings.runs.length;
@@ -940,7 +937,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
   await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Only an Administrator of this Company can make an Agent\. Ask an Administrator to make it\./,{timeout:20000});
   expect(fake.settings.agentsMade.length,'nothing more was made').toBe(made+1);
   expect(fake.settings.ownerSessions.get(profile)?.has(await storedOf(theirs)),'a Manager\'s session is never marked').toBe(false);
- } finally { await query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
+ } finally { await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
 });
 
 test('an Administrator who stops being one loses the mark, and their next ask in the same socket Conversation is refused',async({page,browser})=>{
@@ -948,7 +945,7 @@ test('an Administrator who stops being one loses the mark, and their next ask in
  const lead=await leadOf();
  fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
  fake.settings.chat.replyFrom=(reply,answers)=>answers.map(answer=>answer?.success?`I made ${answer.name}.`:String(answer?.error??'')).join(' ')||reply;
- await query(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
+ await laneRunAsync(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
  try {
   const conversation=await fresh(manager,{id:lead,name:'Lead'});
   await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -972,7 +969,7 @@ test('an Administrator who stops being one loses the mark, and their next ask in
   await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Only an Administrator of this Company can make an Agent\./,{timeout:20000});
   expect(fake.settings.agentsMade.length,'nothing was made').toBe(made);
   expect(fake.settings.ownerSessions.get(profile)?.has(stored),'no new mark').toBe(false);
- } finally { await query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
+ } finally { await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
 });
 
 test('a Turn the Fallback model answered is one line in the Activity log, though two tabs read it',async({page,context})=>{
