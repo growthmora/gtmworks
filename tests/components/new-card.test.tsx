@@ -119,6 +119,37 @@ test('Add task sends every field Hermes asks once, with one key, and hands the b
  expect(onMade.mock.calls[0][0]).toMatchObject({ made: 't_0000abcd' });
 });
 
+test('an answer pasted in the title puts its first line there and the rest under the description, and one short line is pasted as before (#5164)', async () => {
+ const sent = engine(); const onMade = vi.fn();
+ const screen = await open({ onMade });
+ const title = screen.getByLabelText('Title'), description = screen.getByLabelText('Description');
+ const paste = (words: string) => { const data = new DataTransfer(); data.setData('text/plain', words); const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }); title.element().dispatchEvent(event); return event.defaultPrevented; };
+ expect(paste('Autumn captions'), 'one line is the browser’s own paste').toBe(false);
+ await userEvent.fill(description, 'For the shop page.');
+ expect(paste('## Three captions\r\n\r\nOne **idea** each.\n1. فنجان الخريف\n')).toBe(true);
+ await expect.element(title).toHaveValue('Three captions');
+ await expect.element(description).toHaveValue('For the shop page.\n\nOne **idea** each.\n1. فنجان الخريف');
+ // One line longer than a title may be is cut there and whole in the description.
+ await userEvent.fill(title, ''); await userEvent.fill(description, '');
+ const long = `${'word '.repeat(120)}end`;
+ expect(paste(long)).toBe(true);
+ await expect.element(title).toHaveValue(long.slice(0, 500));
+ await expect.element(description).toHaveValue(long);
+ await userEvent.fill(title, ''); await userEvent.fill(description, '');
+ paste('Captions\nOne idea each.');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent[0]).toMatchObject({ title: 'Captions', description: 'One idea each.' });
+});
+
+test('an answer pasted in the title of a Task made of something else fills both of its fields (#5164)', async () => {
+ engine(); const screen = await open({ start: { title: '', description: 'From the board', place: 'whiteboard:b:n' } });
+ const data = new DataTransfer(); data.setData('text/plain', 'Captions\nOne idea each.');
+ screen.getByLabelText('Title').element().dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+ await expect.element(screen.getByLabelText('Title')).toHaveValue('Captions');
+ await expect.element(screen.getByLabelText('Description')).toHaveValue('From the board\n\nOne idea each.');
+});
+
 test('a workspace with no path is refused before anything is sent, and a folder needs one', async () => {
  const sent = engine();
  const screen = await open();

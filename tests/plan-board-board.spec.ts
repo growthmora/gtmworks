@@ -1665,6 +1665,54 @@ test('a new Plan card is made with the people and labels its title names, in one
  } finally { await context.close(); }
 });
 
+test('an answer pasted in a new Plan card, or on a list, is one card: its first line the title and the rest its description (#5164)',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'From a chat'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const social=(await call(request,'POST',`boards/${board}/labels`,{name:'social',colour:'orange'})).body.id;
+  const read=async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards as {name:string,description:string,labels:string[]}[];
+  // Through the gate: made whole, an activity entry each, and one whose description is refused leaves no card behind.
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'Refused',description:'x'.repeat(16385)})).status).toBe(400);
+  expect(await read()).toEqual([]);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  const copy=(words:string)=>inner.locator('body').evaluate((_,words)=>navigator.clipboard.writeText(words),words);
+  const rest='One **idea** each. Ask @nobody #social\n\n1. A slower cup\n2. فنجان الخريف الأول';
+  await copy(`## Three captions #social\n\n${rest}\n`);
+  await inner.getByRole('button',{name:en.addCard}).click();
+  const title=inner.locator('.composer textarea');
+  await title.press('Control+v');
+  const added=page.waitForRequest(sent=>sent.method()==='POST'&&/\/lists\/[^/]+\/cards$/.test(sent.url()));
+  await title.press('Enter');
+  expect((await added).postDataJSON()).toEqual({name:'Three captions',labels:[social],description:rest,at:'end'});
+  await expect.poll(read).toMatchObject([{name:'Three captions',labels:[social],description:rest}]);
+  // `@` and `#` are offered in the title alone, not in the lines under it.
+  await copy('Reel\nfor #so');
+  await title.press('Control+v');
+  await expect(title).toHaveValue('Reel\nfor #so');
+  await expect(inner.locator('.composer').getByRole('listbox')).toBeHidden();
+  await title.press('Escape');
+  await inner.locator('[data-card]').filter({hasText:'Three captions'}).click();
+  const opened=inner.locator('.card-window');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('Three captions');
+  await expect(opened.getByRole('listitem').filter({hasText:'فنجان الخريف الأول'})).toBeVisible();
+  await expect(opened.locator('strong').filter({hasText:'idea'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(opened).toBeHidden();
+  // On the list itself, with no box open; a list keeps every item under the card its first names.
+  await copy('- Script\n- Shoot\n- Cut');
+  await inner.locator('body').evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());
+  await inner.locator(`[data-list="${ideas}"] .list-head`).hover();
+  await page.keyboard.press('Control+v');
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Script',description:'- Script\n- Shoot\n- Cut'});
+  expect(await read()).toHaveLength(2);
+ } finally { await context.close(); }
+});
+
 test(`a Member writes a Plan card's description with slash commands, a mention, an emoji and images, kept as Markdown (#1373)`,async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;

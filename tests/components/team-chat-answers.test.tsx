@@ -149,7 +149,7 @@ test('one that was not kept goes back to what it was and says why; another Membe
  turn(2).querySelector<HTMLButtonElement>('[data-react]')!.click(); await screen.getByRole('button', { name: 'Love it' }).click();
  await expect.poll(() => [...document.querySelectorAll('[aria-live="polite"]')].map(line => line.textContent).join('')).toContain('Your reaction was not saved. Try again.');
  await expect.poll(() => chips(2)).toEqual([]);
- await screen.getByRole('button', { name: /earlier/i }).click(); await expect.poll(() => !!turn(0)).toBe(true);
+ await expect.poll(() => !!turn(0)).toBe(true);
  world.changed = [[0, { mine: null, others: [{ reaction: 'good', name: 'Karim' }] }]];
  world.messages = [chat[0], agent(2, 'Ready', { reaction: free(2, { others: [{ reaction: 'good', name: 'Karim' }] }) }), chat[2]];
  await expect.poll(() => chips(2), { timeout: 9000 }).toEqual(['Good, 1: Karim']);
