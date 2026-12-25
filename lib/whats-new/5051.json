@@ -1,0 +1,8 @@
+{
+  "issue": 5051,
+  "date": "2026-12-25",
+  "en": {
+    "title": "Ask an Agent to draw a whiteboard",
+    "body": "Write “draw me a strategy for a coffee shop” in a chat: the whiteboard opens beside it and fills in as you watch, and one press takes back what the Agent did."
+  }
+}

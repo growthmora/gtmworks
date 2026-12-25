@@ -15,11 +15,13 @@ STACK="$REPO/docs/engine-probes/engine-stack/stack.sh"
 STATE=${STACK_STATE:-${TMPDIR:-/tmp}/gtmworks-engine-stack}
 # The Engine calls the app at its network's own gateway, which is this host.
 export STACK_SUBNET=${STACK_SUBNET:-172.29.77}
-WORK=$(mktemp -d); chmod 777 "$WORK"
+# The work folder, which an Engine only reads, with a picture the main Agent made in its own part of it.
+WORK=$(mktemp -d); chmod 755 "$WORK"; MADE="$WORK/co-10000000000000000000000000000001"; mkdir "$MADE"
+echo iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC | base64 -d > "$MADE/logo.png"
 export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
 $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
-$WORK:/opt/data/work"
+$WORK:/opt/data/work:ro"
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 TMPDIR=/opt/data/cache/scratch
 GTMWORKS_APP_ADDRESS=http://$STACK_SUBNET.1:3000"
@@ -30,8 +32,7 @@ APP=
 stop() {
   [ -z "$APP" ] || kill -TERM -- "-$APP" 2>/dev/null || true
   sh "$STACK" down "$NAME"
-  docker run --rm -v "$WORK:/work" --entrypoint sh node:22.14.0-alpine3.21 -c 'rm -rf /work/*' || true
-  rmdir "$WORK" || true
+  rm -r "$WORK"
 }
 [ "${PROBE_KEEP:-0}" = 1 ] || trap stop EXIT INT TERM
 set -a; . "$STATE/$NAME.env"; set +a

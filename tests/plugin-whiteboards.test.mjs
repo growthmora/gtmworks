@@ -59,6 +59,12 @@ stub('persistence_assembly', open_persistence_reader=lambda home: contextlib.nul
 stub('plugins'); stub('plugins.plugin_storage', plugin_db=lambda name: sqlite3.connect(base / 'plugin.db'))
 package = types.ModuleType('gtmworks'); package.__path__ = [sys.argv[1]]; sys.modules['gtmworks'] = package
 boards = importlib.import_module('gtmworks.whiteboards')
+# The work sandbox, which alone writes in the work folder: the Library's own script, run here.
+down = []
+async def sandbox(target, timeout=None):
+    if down: raise boards.library.Unavailable('no answer')
+    return ['sh', '-c']
+boards.library._dial = sandbox; boards.library.WORK = str(work)
 tools = {}; hooks = {}
 class Context:
     def register_tool(self, name, handler, **_): tools[name] = handler
@@ -72,6 +78,8 @@ for line in sys.stdin:
         answer = None
     elif 'end' in ask:
         hooks['on_session_end'](session_id=ask['session'], turn_id=ask['end']); answer = None
+    elif 'down' in ask:
+        down[:] = [1] if ask['down'] else []; answer = None
     elif 'file' in ask:
         answer = (work / ask['file'].removeprefix('/work/')).read_bytes().hex()
     else:
@@ -116,6 +124,8 @@ test('an image of the work folder is put on the board, and read back as a file t
  const came = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'add', kind: 'image', file: `/work/${profile}/shop.png` }, { do: 'add', kind: 'image', file: `/work/${profile}/notes.txt` }, { do: 'add', kind: 'image', file: '/etc/passwd' }] });
  assert.deepEqual(came.refused.map(one => [one.ask, one.reason]), [[2, 'imageInvalid'], [3, 'imageInvalid']]); assert.equal(came.made.length, 1); assert.equal(db.files.size, 1);
  const read = await uses('chat-1', 'whiteboard_read', { board: board.id, id: came.made[0].id }); assert.match(read.file, /^\/work\/ag-a+\/whiteboard-\w+\.png$/); assert.equal(await send({ file: read.file }), png.toString('hex'));
+ assert.equal((await uses('chat-1', 'whiteboard_read', { board: board.id, id: came.made[0].id })).file, read.file, 'read again it is the same file');
+ await send({ down: true }); const without = await uses('chat-1', 'whiteboard_read', { board: board.id, id: came.made[0].id }); await send({ down: false }); assert.deepEqual([without.success, without.file], [true, null]); assert.match(without.note, /could not be put in your work folder/);
 });
 
 test('in a Team chat the right is the writer\'s: another person\'s private board stays closed, whatever the words claim', async () => {

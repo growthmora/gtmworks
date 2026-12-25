@@ -1781,6 +1781,9 @@ point_engine_at_fake_model "$engine_id"
 # comments on it through gtmworks's plugin on the pinned Engine (scripts/check-install-plan-mention.mjs).
 main_agent_plugin_settled || fail 'the plugin is offered again after the Engine restarted'
 engine_node "$(first_engine_key)" - < scripts/check-install-plan-mention.mjs || { docker logs --tail 80 "$(compose ps -q worker)"; engine_errors; fail 'an Agent mentioned on a Plan card reads it and comments on it'; }
+# An Agent's whiteboards (#5051): each of its four tools used by the main Agent for the Administrator, over the Engine's own
+# network, and an image from the work folder and back into it (scripts/check-install-whiteboards.mjs).
+engine_node "$(first_engine_key)" - < scripts/check-install-whiteboards.mjs || { docker logs --tail 80 "$(compose ps -q web)"; engine_errors; fail 'an Agent draws, changes and reads a whiteboard for the person it answers'; }
 second_company || fail 'company add makes the second Company'
 engine_key=$(first_engine_key)
 engine_node "$engine_key" - prepare < scripts/check-install-profiles.mjs | tee prepare-profiles.log || fail 'two companies get two profiles on two Engines with the work tools on, each with one shared space'

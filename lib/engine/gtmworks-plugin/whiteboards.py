@@ -11,14 +11,15 @@ import base64
 import hashlib
 import json
 import os
-import pathlib
 import re
 import urllib.error
 import urllib.request
 
-from . import askers, board, plan, recall
+from . import askers, board, generated, library, plan, recall
 
 KEY = board.KEY
+# How long a work folder may take to answer, in seconds.
+WAIT = 20
 KINDS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 WHERE = "The person does that on the board's own page: its Share button, or its menu in Work, Whiteboards."
 # What a refusal means, said so the Agent can say it.
@@ -134,22 +135,33 @@ def read_board(args: dict, **kwargs) -> str:
     status, read = _call("read", {"board": on, "node": args.get("id")}, kwargs)
     if status == 200 and read.get("image"):
         got, image = _call("image", {"board": on, "image": read.pop("image")}, kwargs)
-        if got == 200:
-            read["file"] = _kept(image)
+        read["file"] = _kept(image) if got == 200 else None
+        if not read["file"]:
+            read["note"] = "Its image could not be put in your work folder just now, so you cannot look at it. Try again in a moment."
     return _told(status, read)
 
 
 def _kept(image: dict) -> str | None:
-    """An image of a board, put in the Agent's own folder of the work folder."""
-    data = base64.b64decode(image["bytes"])
+    """An image of a board, put in the Agent's own folder of the work folder by the Library's own write, for the Engine itself
+    holds that folder read-only. Its name is its content's, so one that is there already is the same."""
+    data, profile = base64.b64decode(image["bytes"]), board._profile()
     name = f"whiteboard-{hashlib.sha256(data).hexdigest()[:16]}.{KINDS.get(image['type'], 'png')}"
-    folder = pathlib.Path(plan.WORK_HERE) / board._profile()
+
+    async def bytes_of():
+        yield data
+
+    async def put():
+        command = await library._dial(profile, timeout=WAIT)
+        try:
+            await library.upload(profile, "", name, len(data), bytes_of(), command=command, work=library.WORK, timeout=WAIT)
+        except library.Exists:
+            pass
+
     try:
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / name).write_bytes(data)
-    except OSError:
+        generated._run(put)
+    except Exception:  # noqa: BLE001 - a work folder that does not answer is said, and the rest of the reading stands
         return None
-    return f"{plan.WORK}/{board._profile()}/{name}"
+    return f"{plan.WORK}/{profile}/{name}"
 
 
 def make_board(args: dict, **kwargs) -> str:
