@@ -614,6 +614,8 @@ test.describe('on a phone', () => {
   await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
   await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
   await page.locator('.sn-box [data-sn="cancel"]').tap();
+  // Picking again, the bar is its Pick button alone (#4419): pressed, it pauses and the rest is back.
+  await page.locator('.sn-bar [data-sn="pick"]').tap();
   // Nor one beside the list, a sheet over the page.
   await page.locator('.sn-bar [data-sn="list"]').tap();
   await expect(page.locator('.sn-list .sn-item').first()).toBeVisible();
@@ -633,6 +635,31 @@ test.describe('on a phone', () => {
   expect(page.url()).toBe(there);
   await page.goBack();
   await expect(page).toHaveURL(here);
+ });
+ // #4419: while picking, the bar is one button under the page's head row, so nothing in that row is behind it.
+ test('while picking the bar folds to the button that ends it, the page\'s head row can be picked, and the whole bar comes back', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 384, height: 798 });
+  // Lead's team chat is made on its profile in the Engine.
+  fake.settings.profiles.set(`co-${company.replaceAll('-', '')}`, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
+  await signIn(page, 'omar@example.com', `/c/rs-learning/team/${lead}`);
+  await layerShown(page);
+  const name = 'New private conversation with Lead';
+  await expect(page.getByRole('link', { name })).toBeVisible();
+  await start(page);
+  const bar = page.getByRole('toolbar', { name: 'Screen notes' });
+  const pickButton = bar.getByRole('button', { name: 'Pick a spot' });
+  await expect(bar.getByRole('button')).toHaveCount(1);
+  await expect(pickButton).toHaveAttribute('aria-pressed', 'true');
+  const here = page.url();
+  await tapNote(page, { selector: '.head-pen' }, name, 'A link in the head row');
+  expect(page.url()).toBe(here);
+  // Saved, picking goes on and the bar is folded again; pressed, it pauses and every control is back.
+  await expect(bar.getByRole('button')).toHaveCount(1);
+  await pickButton.tap();
+  for (const control of ['Paused', 'Whole page', 'Notes 1', 'Send 1', 'Close']) await expect(bar.getByRole('button', { name: control, exact: true })).toBeVisible();
+  await bar.getByRole('button', { name: 'Paused' }).tap();
+  await expect(bar.getByRole('button')).toHaveCount(1);
  });
  /** A phone's Plan board of one card, open and drawn for good, with the notes started. */
  const boardOfOneCard = async (page: Page, idTail: string, cardName: string) => {
