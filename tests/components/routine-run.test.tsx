@@ -189,6 +189,27 @@ test('a run still going says Running with its steps so far, reads again after fi
  await expect.element(screen.getByText('exit 1', { exact: true })).toBeVisible();
 });
 
+// #5016: a read whose answer never comes (a phone changed network, a computer slept) held the page on "Running…" until a reload.
+test('a run still going is read again when a read of it is never answered, and shows what it ended with', async () => {
+ fakeClock();
+ // The browser's own timeout runs on the real clock: here it runs on the page's.
+ vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { const stop=new AbortController(); setTimeout(()=>stop.abort(new DOMException('Timed out','TimeoutError')),ms); return stop.signal; });
+ const fetchMock=vi.fn((_url:string,init?:RequestInit)=>fetchMock.mock.calls.length>1?Promise.resolve(new Response(JSON.stringify({run:ended}),{status:200}))
+  :new Promise<Response>((_answer,refuse)=>init?.signal?.addEventListener('abort',()=>refuse(init.signal!.reason))));
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await drawn(running);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(fetchMock).toHaveBeenCalledTimes(1);
+ // A slow answer is waited for: the read is not given up on early, and no second one is asked beside it.
+ await vi.advanceTimersByTimeAsync(20_000);
+ expect(fetchMock).toHaveBeenCalledTimes(1);
+ await expect.element(screen.getByText('Running…')).toBeVisible();
+ await vi.advanceTimersByTimeAsync(15_000);
+ expect(fetchMock).toHaveBeenCalledTimes(2);
+ await untilDrawn(() => document.body.textContent?.includes('Spend 806 EGP, 22 leads.') ?? false, 'the run\'s final text');
+ expect(screen.getByText('Running…').query()).toBeNull();
+});
+
 test('a run that ended reads its final text, and a silent one says so', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"unreadable"}',{status:503})));
  const screen = await drawn(ended);

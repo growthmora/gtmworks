@@ -18,6 +18,10 @@ import { ReplyFiles } from '@/app/reply-files';
 export type RoutineRunData={agent:string,agentName:string,routine:string,routineName:string,routineTimezone?:string|null,
  outcome:'text'|'silent'|'empty'|'failed'|'running',prompt:string|null,steps:RunSteps|null,text:string|null,files?:MessageFile[],missed?:string[]};
 
+// How long one read may be out before it counts as failed and is asked again (#5016): longer than the server's own reads of
+// the Engine take when each is slow, so only an answer that is lost is given up on.
+const answerWithin=30_000;
+
 export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:{runs:RoutineRunSummary[],next:number|null}|null,now?:string}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const {slug}=useParams<{slug:string}>();
@@ -25,7 +29,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
  const [at]=useState(()=>now??new Date().toISOString());
  const [reads]=useState(readOrder);
  const read=useCallback((until:AbortSignal)=>reads.take(async()=>{
-  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&run=${encodeURIComponent(session)}`,{cache:'no-store'}).catch(()=>null);
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&run=${encodeURIComponent(session)}`,{cache:'no-store',signal:AbortSignal.timeout(answerWithin)}).catch(()=>null);
   const body=await response?.json().catch(()=>null) as {run?:RoutineRunData}|null;
   return response?.ok&&body?.run?body.run:null;
  },until),[company,agent,routine,session,reads]);
