@@ -3,6 +3,7 @@ import { useEffect, useState, type MouseEvent } from 'react';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { roomForBoth, useOpenMade } from '@/app/artifact-area';
+import { useReads } from '@/app/settled';
 import { useConversationText } from '@/app/conversation/text';
 
 // The whiteboards an Agent made or changed in a turn (#5051), a card each under its reply, and as it works. The chat holds a
@@ -22,8 +23,8 @@ function told(company:string,board:string) {
  asked.set(key,now); return now;
 }
 function BoardCard({board,company,slug}:{board:string,company:string,slug:string}) {
- const {c}=useConversationText(); const openMade=useOpenMade(); const [state,setState]=useState<Told|null>(null);
- useEffect(()=>{ let here=true; void told(company,board).then(answer=>{ if(here) setState(answer); }); return ()=>{ here=false; }; },[company,board]);
+ const {c}=useConversationText(); const openMade=useOpenMade(); const [reads]=useReads(); const [state,setState]=useState<Told|null>(null);
+ useEffect(()=>reads.ask(()=>told(company,board),setState),[company,board,reads]);
  const name=state&&typeof state==='object'?state.name??c('boardUntitled'):c('boardKind');
  const press=(event:MouseEvent<HTMLElement>)=>{
   if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey) return;

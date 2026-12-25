@@ -42,6 +42,8 @@ export const apart = {
   'app/conversation/turn.tsx#stepLoader': 'one finished Step\'s detail, which never changes, kept by the Step it is of',
   'app/c/[slug]/work/whiteboards/canvas/canvas.tsx: openBoard(': 'an open whiteboard\'s answers go to its store, which files each by the number its board gave the change and takes none older (lib/whiteboards/sync.mjs, ADR 0091)',
   'app/c/[slug]/work/whiteboards/canvas/use-live.ts: fetch(\'/api/whiteboards\'': 'an ordinary request that refreshes the sign-in before the socket opens again; nothing is drawn from it',
+  'app/c/[slug]/work/whiteboards/canvas/actions/picture.tsx: savePicture(': 'a picture of the board as it is when pressed, which the person saves',
+  'app/c/[slug]/work/whiteboards/canvas/agent-here.tsx: fetch(`${at}?company=': 'what an Agent did in one turn, read at the press that takes it back, one at a time, and played on the board as it is then',
   'addons/plan-board/public/page/board.js#mayStillBeTheirs': 'asks only whether a board that answered 404 may still be the person\'s',
   'addons/plan-board/public/page/live.js#dropped': 'asks only whether the person and the board are still there, before the socket opens again',
   'addons/plan-board/public/page/notes-live.js#connect': 'asks only whether the person is still who they were, before the socket opens again',

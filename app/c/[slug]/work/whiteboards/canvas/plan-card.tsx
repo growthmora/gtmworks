@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { useKeptText } from '@/app/kept-text';
+import { useReads } from '@/app/settled';
 import { useI18n } from '@/lib/i18n-client';
 import '@/app/new-card.css';
 import { say } from '../words';
@@ -12,13 +13,10 @@ type Place = { id: string, name: string, lists: { id: string, name: string }[] }
 export function NewPlanCard({ slug, person, start, close, made }: { slug: string, person: string, start: { title: string, description: string, place: string }, close: () => void, made: (id: string) => void }) {
  const { t } = useI18n(); const box = useRef<HTMLDialogElement>(null); const field = useRef<HTMLInputElement>(null); const id = useId(); const api = `/c/${slug}/plan/addon/api/whiteboards`;
  const lost = useKeptText(person, `new-plan-card:${start.place}:key`); const [own] = useState(() => crypto.randomUUID()); const last = useKeptText(person, `new-plan-card:${slug}:list`);
- const [places, setPlaces] = useState<Place[] | 'failed' | null>(null); const [board, setBoard] = useState(''); const [list, setList] = useState('');
+ const [reads] = useReads(); const [places, setPlaces] = useState<Place[] | 'failed' | null>(null); const [board, setBoard] = useState(''); const [list, setList] = useState('');
  const [name, setName] = useState(start.title); const [description, setDescription] = useState(start.description); const [failed, setFailed] = useState(''); const [missing, setMissing] = useState(false); const [saving, setSaving] = useState(false);
  useLayoutEffect(() => { const dialog = box.current; if (dialog && !dialog.open) dialog.showModal(); field.current?.focus(); }, []);
- useEffect(() => {
-  const stop = new AbortController(); void fetch(`${api}/places`, { cache: 'no-store', signal: stop.signal }).then(async response => setPlaces(response.ok ? (await response.json() as { boards: Place[] }).boards : 'failed')).catch(() => { if (!stop.signal.aborted) setPlaces('failed'); });
-  return () => stop.abort();
- }, [api]);
+ useEffect(() => reads.ask(signal => fetch(`${api}/places`, { cache: 'no-store', signal }).then(async response => response.ok ? (await response.json() as { boards: Place[] }).boards : null), setPlaces, { failed: () => setPlaces('failed') }), [api, reads]);
  // Where the last card went, or the first board and its first list.
  const all = Array.isArray(places) ? places : []; const on = all.find(one => one.id === board) ?? all.find(one => one.lists.some(each => each.id === last.text)) ?? all[0]; const into = on?.lists.find(one => one.id === list) ?? on?.lists.find(one => one.id === last.text) ?? on?.lists[0];
  const save = async () => {

@@ -127,8 +127,8 @@ test('the whole board, and one frame, are saved as a PNG that shows what the boa
 });
 
 for (const [width, height] of [[1440, 900], [900, 900], [390, 844]] as const) test(`a filled board is read, moved, edited, added to and deleted from at ${width}`, async ({ browser }, testInfo) => {
- test.setTimeout(120000); const phone = width === 390; const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, ...(phone ? { hasTouch: true, isMobile: true } : {}) }); const page = await context.newPage(); await signIn(page, 'multi@example.com', list); await filled(page);
- await page.getByRole('button', { name: 'Fit to screen' }).click(); await page.waitForTimeout(400); await page.screenshot({ path: testInfo.outputPath(`whiteboard-filled-${width}.png`) }); await testInfo.attach(`whiteboard-filled-${width}`, { path: testInfo.outputPath(`whiteboard-filled-${width}.png`), contentType: 'image/png' });
+ test.setTimeout(120000); const phone = width === 390; const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion: 'reduce', ...(phone ? { hasTouch: true, isMobile: true } : {}) }); const page = await context.newPage(); await signIn(page, 'multi@example.com', list); await filled(page);
+ await page.getByRole('button', { name: 'Fit to screen' }).click(); await page.screenshot({ path: testInfo.outputPath(`whiteboard-filled-${width}.png`) }); await testInfo.attach(`whiteboard-filled-${width}`, { path: testInfo.outputPath(`whiteboard-filled-${width}.png`), contentType: 'image/png' });
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
  // As it opens, which on a phone is at a size that is read.
  if (phone) { await page.reload(); await ready(page); }
@@ -146,6 +146,8 @@ for (const [width, height] of [[1440, 900], [900, 900], [390, 844]] as const) te
 test('a Viewer reads what is placed on a shared board and changes nothing', async ({ page, browser }) => {
  await signIn(page, 'multi@example.com', list); const id = await filled(page); await call(page, `/api/whiteboards/${id}`, 'POST', { company, do: 'share' });
  const context = await browser.newContext(); const viewer = await context.newPage(); await signIn(viewer, 'viewer@example.com', `${list}/${id}`); await ready(viewer); await expect(thing(viewer, 'Print the flyers')).toBeVisible();
- await expect(viewer.getByRole('toolbar', { name: 'Things to place' })).toHaveCount(0); const was = JSON.stringify(await items(viewer)); await drag(viewer, await middle(viewer, 'Print the flyers'), { x: 200, y: 200 }); await viewer.mouse.up(); await viewer.keyboard.press('Delete'); await viewer.waitForTimeout(500); expect(JSON.stringify(await items(viewer))).toBe(was);
+ await expect(viewer.getByRole('toolbar', { name: 'Things to place' })).toHaveCount(0); const was = JSON.stringify(await items(viewer)); await drag(viewer, await middle(viewer, 'Print the flyers'), { x: 200, y: 200 }); await viewer.mouse.up(); await viewer.keyboard.press('Delete');
+ // What a person does shows before it is saved: here nothing went, and nothing is left to save.
+ await expect(thing(viewer, 'Print the flyers')).toBeVisible(); expect(JSON.stringify(await items(viewer))).toBe(was);
  expect((await call(viewer, `/api/whiteboards/${id}`, 'PATCH', { company, acts: [{ op: 'put', id: randomUUID(), kind: 'note', x: 0, y: 0, data: { title: 'x' } }], since: 0 })).status).toBe(403); await context.close();
 });

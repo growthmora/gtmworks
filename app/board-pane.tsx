@@ -6,6 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import type { OpenedBoard } from '@/app/artifact-area';
 import { useRoom } from '@/app/artifact-pane';
 import { useDetailsPlace } from '@/app/details-panel';
+import { useReads } from '@/app/settled';
 import { OpenBoard } from '@/app/c/[slug]/work/whiteboards/open-board';
 import type { Answer } from '@/lib/whiteboards/doc.mjs';
 
@@ -15,10 +16,10 @@ import type { Answer } from '@/lib/whiteboards/doc.mjs';
 type Read=Answer&{person:string};
 export default function BoardPane({what,from,close,c}:{what:OpenedBoard,from:RefObject<HTMLElement|null>,close:()=>void,c:(key:string,...values:unknown[])=>string}) {
  const {board,company,slug}=what; const room=useRoom(from); const over=room?.over; const takePlace=useDetailsPlace(); const closeButton=useRef<HTMLButtonElement>(null);
- const [read,setRead]=useState<Read|'closed'|'failed'|null>(null);
- const ask=useCallback(()=>{ void fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}`,{cache:'no-store'})
-  .then(async response=>setRead(response.ok?await response.json() as Read:response.status===404||response.status===403?'closed':'failed')).catch(()=>setRead('failed')); },[board,company]);
- useEffect(()=>{ ask(); },[ask]);
+ const [reads]=useReads(); const [read,setRead]=useState<Read|'closed'|'failed'|null>(null);
+ const ask=useCallback(()=>reads.ask(signal=>fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
+  .then(async response=>response.ok?await response.json() as Read:response.status===404||response.status===403?'closed' as const:null),setRead,{failed:()=>setRead('failed')}),[board,company,reads]);
+ useEffect(()=>ask(),[ask]);
  useLayoutEffect(()=>{
   if(over===undefined) return; if(over) { close(); return; }
   closeButton.current?.focus({preventScroll:true}); from.current?.scrollIntoView({block:'nearest'}); return takePlace(close);

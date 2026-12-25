@@ -1,5 +1,6 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
+import { useReads } from '@/app/settled';
 import { toast } from '@/app/toast';
 import { boardQuery, useBoardChoice, type BoardLine } from '@/app/board-read';
 import { joinCard, joinTask } from '@/lib/whiteboards/joins.mjs';
@@ -23,14 +24,9 @@ export function Making() {
 type Start = { title: string, description: string, place: string };
 /** The Kanban board's own form, for the board this browser has chosen, with that board's Tasks and the Company's Business lines. */
 function Task({ company, person, start, close, joined }: { company: string, person: string, start: Start, close: () => void, joined: (join: string | null) => void }) {
- const board = useBoardChoice(company); const [on, setOn] = useState<{ lines: BoardLine[], tasks: { id: string, title: string }[] }>({ lines: [], tasks: [] });
- useEffect(() => {
-  const stop = new AbortController();
-  void fetch(`/api/board?company=${encodeURIComponent(company)}&${boardQuery(company)}`, { cache: 'no-store', signal: stop.signal }).then(async response => {
-   if (!response.ok) return; const read = await response.json() as { lines?: BoardLine[], cards?: { id: string, title: string }[] }; setOn({ lines: read.lines ?? [], tasks: (read.cards ?? []).map(({ id, title }) => ({ id, title })) });
-  }).catch(() => {});
-  return () => stop.abort();
- }, [company, board]);
+ const board = useBoardChoice(company); const [reads] = useReads(); const [on, setOn] = useState<{ lines: BoardLine[], tasks: { id: string, title: string }[] }>({ lines: [], tasks: [] });
+ useEffect(() => reads.ask(signal => fetch(`/api/board?company=${encodeURIComponent(company)}&${boardQuery(company)}`, { cache: 'no-store', signal }).then(async response => response.ok ? await response.json() as { lines?: BoardLine[], cards?: { id: string, title: string }[] } : null),
+  read => setOn({ lines: read.lines ?? [], tasks: (read.cards ?? []).map(({ id, title }) => ({ id, title })) })), [company, board, reads]);
  // A Task the same key had already made is the node's too.
  return <NewTask company={company} person={person} start={start} lines={on.lines} tasks={on.tasks} onClose={close} onMade={({ made }) => joined(joinTask(board, made))} onOpen={made => joined(joinTask(board, made))} />;
 }
