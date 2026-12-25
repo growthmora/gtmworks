@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,6 +10,12 @@ import { test, expect, type BrowserContext, type Page } from './offline-browser'
 // made one fails naming the host. A page of its own, so these need no app page. The failure is the proxy's own, not a
 // name that does not resolve, so each request was stopped by the guard before it could reach its address.
 const stopped = /^net::ERR_PROXY_CONNECTION_FAILED/;
+/** Runs the small Playwright suite in `dir` to its end, passed or failed. */
+const suiteOf = (dir: string) => new Promise<{ status: number | null; stdout: string; stderr: string }>(done => {
+  const run = execFile(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'],
+    { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined, PLAYWRIGHT_JSON_OUTPUT_FILE: undefined } },
+    (_, stdout, stderr) => done({ status: run.exitCode, stdout, stderr }));
+});
 const probe = (page: Page) => page.setContent('<img src="https://outside.example.org/probe.png">').then(() => page.waitForLoadState('load'));
 
 test('a page\'s outside request is aborted and its host is reported', async ({ page, outsideRequests }) => {
@@ -52,6 +58,20 @@ test('a local address that redirects to an outside one is stopped there and repo
 test('an outside call of the page\'s API client fails and is reported, also when the test catches it', async ({ page, outsideRequests }) => {
   await expect(page.request.get('https://api-call.example.org/v1')).rejects.toThrow(/ECONNREFUSED/);
   expect(outsideRequests.splice(0)).toEqual(['api-call.example.org']);
+});
+
+test('a call of the test\'s own that the server fails to answer fails there, unless the call expects it', async ({ page, request }) => {
+  const server = createServer((asked, response) => { asked.resume(); response.writeHead(Number(new URL(asked.url ?? '/', 'http://local').searchParams.get('status'))).end('Unavailable'); });
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  const at = (status: number) => `http://127.0.0.1:${(server.address() as AddressInfo).port}/notes?status=${status}`;
+  try {
+    for (const api of [page.request, request]) {
+      await expect(api.post(at(503), { data: {} })).rejects.toThrow('POST /notes answered 503: Unavailable');
+      await expect(api.fetch(at(500))).rejects.toThrow('GET /notes answered 500: Unavailable');
+      expect((await api.post(at(503), { data: {}, failOnStatusCode: false })).status()).toBe(503);
+      expect((await api.get(at(409))).status()).toBe(409);
+    }
+  } finally { server.close(); }
 });
 
 test('an outside call of the test\'s own API client fails and is reported', async ({ request, outsideRequests }) => {
@@ -104,7 +124,7 @@ test('a test that leaves an outside request fails', async ({ page }) => {
 // What a page reports as broken fails its test (#2343): the app's own client error report and Chromium's uncaught error
 // both reach the shared fixture, and one a test did not declare fails it naming the message, the source and the path,
 // even when every assertion passed. A real Playwright run of the fixture, as a lane runs it, is the only proof.
-test('a page error or a client error nobody declares fails the test naming it, and a declared one passes', () => {
+test('a page error or a client error nobody declares fails the test naming it, and a declared one passes', async () => {
   test.setTimeout(120000);
   mkdirSync(resolve('test-results'), { recursive: true });
   const dir = mkdtempSync(join(resolve('test-results'), 'page-errors-'));
@@ -177,8 +197,7 @@ test('names one occurrence the app and Chromium both report once, with the app\\
  });
 });
 `);
-    const run = spawnSync(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'],
-      { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined, PLAYWRIGHT_JSON_OUTPUT_FILE: undefined } });
+    const run = await suiteOf(dir);
     const output = run.stdout + run.stderr;
     expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
     const results: { title: string; status: string; errors: string[] }[] = [];
@@ -210,7 +229,7 @@ test('names one occurrence the app and Chromium both report once, with the app\\
 // of unique ids passes, as does a test that failed on its own, whose page is not read (a duplicate read before its failure
 // adds no second error, #2576), and a page the test closes itself is read just before its close. A real Playwright run of the
 // fixture, as the errors' proof above.
-test('a page with two elements of one id fails its test naming the id and the page, and a page of unique ids passes', () => {
+test('a page with two elements of one id fails its test naming the id and the page, and a page of unique ids passes', async () => {
   test.setTimeout(120000);
   mkdirSync(resolve('test-results'), { recursive: true });
   const dir = mkdtempSync(join(resolve('test-results'), 'duplicate-ids-'));
@@ -284,8 +303,7 @@ test('a test that failed on its own names only its own error', async ({ page }) 
  });
 });
 `);
-    const run = spawnSync(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'],
-      { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined, PLAYWRIGHT_JSON_OUTPUT_FILE: undefined } });
+    const run = await suiteOf(dir);
     const output = run.stdout + run.stderr;
     expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
     const results: { title: string; status: string; errors: string[] }[] = [];

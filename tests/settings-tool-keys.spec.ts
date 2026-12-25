@@ -73,10 +73,8 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, the keys 
 test('setting a key and clearing it work as before, and its group counts it',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=tools');
  const row=page.locator('#tk-exa-api-key');
- await expect(async()=>{
-  if(!await row.locator('#tk-exa-api-key-value').count()) await row.getByRole('button',{name:'Give a key · Exa'}).click();
-  await expect(row.locator('#tk-exa-api-key-value')).toBeVisible({timeout:2000});
- }).toPass({timeout:30000});
+ await row.getByRole('button',{name:'Give a key · Exa'}).click();
+ await expect(row.locator('#tk-exa-api-key-value')).toBeVisible();
  await row.locator('#tk-exa-api-key-value').fill('exa-playwright-never-drawn-0123456789');
  await row.getByRole('button',{name:'Save key'}).click();
  await expect(row.locator('#tk-exa-api-key-state')).toHaveText('A key is set');

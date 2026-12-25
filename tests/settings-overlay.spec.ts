@@ -583,8 +583,7 @@ test('the Owner finds a setting by name with /, opens it with an empty search, a
  const find=overlay.getByRole('searchbox',{name:'Find a setting'});
  const shown=overlay.locator('.sov-nav .sb-item');
  await expect(shown).toHaveText(sections);
- // A key pressed before the page has hydrated does nothing, so it is pressed again until the search takes the focus.
- await expect(async()=>{ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
+ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused();
  await expect(find).toHaveValue('');
  await page.keyboard.type('back');
  await expect(shown).toHaveText(['Backups']);
@@ -617,7 +616,7 @@ test('a Viewer finds their sections by name and never one the Role may not open'
  const find=overlay.getByRole('searchbox',{name:'Find a setting'});
  const shown=overlay.locator('.sov-nav .sb-item');
  await expect(shown).toHaveText(['Members','Business lines','Agents','Your profile','Your account','About']);
- await expect(async()=>{ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
+ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused();
  await page.keyboard.type('agen');
  await expect(shown).toHaveText(['Agents']);
  await page.keyboard.press('Enter');

@@ -35,16 +35,10 @@ async function asPerson(page:Page,email:string,id:string) {
  await query(`update public.people set language='en' where id='${id}'`);
  await signIn(page,email,'/c/rs-learning/home');
 }
-// The box hears Ctrl K only once its effect has put its listener on the page, and a press before that is lost (#1617).
-// The key opens the box at once, in the listener itself, so the key is pressed again only while the box is still shut:
-// a press that was heard is never undone by a second one. It is given up after the configured expect timeout, as the
-// single press's assertion was.
+// The key is heard once the page is wired, which a press waits for (tests/wired.ts).
 async function pressSearchKey(page:Page,name='Search') {
- const box=page.getByRole('dialog',{name});
- await expect.poll(async()=>{
-  if(!await box.isVisible()) await page.keyboard.press('Control+k');
-  return box.isVisible();
- },{message:'the Search box opens on Ctrl K'}).toBe(true);
+ await page.keyboard.press('Control+k');
+ await expect(page.getByRole('dialog',{name}),'the Search box opens on Ctrl K').toBeVisible();
 }
 
 test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and offers them no Administrator setting',async({page})=>{
