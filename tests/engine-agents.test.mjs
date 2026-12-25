@@ -208,6 +208,7 @@ test('providing an Agent its own profile makes it with its soul, the key, its st
   assert.deepEqual(profile.config,{...profileConfig(own),...voiced},'its start folder and its voice only: the managed configuration holds every Agent\'s tools');
   assert.deepEqual(fake.settings.managementRequests.map(({method,path,body})=>({method,path,body})),[
    {method:'POST',path:'/api/profiles',body:{name:own,soul:'Run the Meta ads.'}},
+   {method:'GET',path:`/api/skills?profile=${own}`,body:null},
    {method:'PUT',path:`/api/env?profile=${own}`,body:{key:'API_SERVER_KEY',value:'test-only-key'}},
    {method:'GET',path:`/api/config?profile=${own}&include_defaults=false`,body:null},
    {method:'PUT',path:`/api/config?profile=${own}`,body:{config:{...profileConfig(own),...voiced}}},

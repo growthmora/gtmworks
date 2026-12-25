@@ -36,5 +36,9 @@
   "teamChatStarterCampaign": "Plan a campaign",
   "teamChatStarterCampaignWords": "{0}, plan a two-week campaign: channels, posts and budget.",
   "teamChatStarterReview": "Review a draft",
-  "teamChatStarterReviewWords": "{0}, review the latest draft and list what to fix."
+  "teamChatStarterReviewWords": "{0}, review the latest draft and list what to fix.",
+  "teamChatCommandsUnread": "The Agent’s commands could not be read. Try again in a moment.",
+  "teamChatCommandUnreached": "The Agent’s engine could not be reached, so nothing ran. Try again in a moment.",
+  "teamChatCommandFailed": "The command did not run. Try again.",
+  "teamChatCommandBusy": "The Agent is working, and this command runs only once it has finished. Your words are still in the box."
 }

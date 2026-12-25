@@ -102,6 +102,11 @@ Measured on the pinned v1.1.0 (`failed-review/probe.mjs`), with two Agents alike
   `gateway/session_kanban.py` `_run_task_turns` raises `kanban_skills_unavailable`, which only the profile's
   `logs/managed-worker.log` names. The same Agent's own work runs, as it loads no such Skill. gtmworks's Skills screen could
   switch it off; it no longer can, and an Agent file brings no such switch with it. One already off is switched on there.
+- **A profile made without it (#5072).** The Engine makes a profile and seeds its Skills in a second step, and
+  `POST /api/profiles` answers `ok: true` when that one failed, the reason in `warnings`. Its hub install route gives a Skill
+  the Engine ships from the Engine's own disk (`tools/skills_sync_bundled_ops.py`, `bundled_skill_for_install`): about 4 s
+  for one, and about half a minute for all 39, four at a time (`seeded-skills/probe.mjs`). gtmworks finishes such a
+  profile that way, at its next make and at the worker's start.
 - **What the Task is after.** Two such Runs (`crashed`, `retry_status: review`) and a `gave_up` whose payload says
   `retry_status: review`: the Task is `blocked`, `latest_summary` is still the handoff's, and its Runs end
   `review_requested`, `crashed`, `crashed`.

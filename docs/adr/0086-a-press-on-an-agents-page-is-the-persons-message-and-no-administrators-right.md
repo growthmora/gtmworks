@@ -29,10 +29,11 @@ Agent. It is now drawn live in the reply, and a person can mark a spot on it.
 3. **A press is drawn in the chat** with its words, under the name of the person who pressed, and the page's name.
 4. **The server writes it under a marker line, `[pressed on <page>]`**, as an Outside assistant's message has one (ADR 0051). It
    leaves no Administrator's mark for that Turn and takes off one that is there. gtmworks's plugin reads the line as each Turn
-   begins and finds no mark until the next Turn, so one written meanwhile for the Administrator's own next message does not
+   begins and gives that Turn no mark, so one written meanwhile for the Administrator's own next message does not
    reach it (`gtmworks-plugin/presses.py`). The line is in the message, so Try again, Regenerate and a rate limit's retry keep it.
    Words a person edited are their own. The news of a Task made in a private Conversation starts a Turn of its own too, and its
-   words are a worker's, so the plugin gives that Turn no right either (#4787).
+   words are a worker's, so the plugin gives that Turn no right either (#4787), as no Turn the Engine starts by itself has
+   (ADR 0085, item 7).
 5. **A press starts nothing where the person could not write**: an archived or deleted chat, one whose Agent is gone, and a
    Viewer's press send nothing and say why. A press does not bring an archived chat back, as writing does.
 6. **While a Turn runs, a press waits in the queue above the box**, and is never sent into that Turn as a steer.

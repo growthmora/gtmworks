@@ -38,6 +38,14 @@ export const skillsProgress='⏳ Processing skills command...\n';
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 export const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
 
+// On a Bot Chat (#4476, docs/engine-probes/team-chat-viewer.md question 6): the built-ins the Engine's gateway refuses as
+// `unsupported_command`, the ones it runs while a turn does, and the messages /plan and /learn write (agent/plan_prompt.py,
+// agent/learn_prompt.py), their rules cut to a line.
+export const botChatRefuses=['history','retry','undo','bg','btw','agents','journey','queue','steer','config','reload','logs','stop','egress'];
+export const runsWhileWorking=['goal','loop','cron','version','profile','platforms','autoprune','whoami','help'];
+export const planMessage=arg=>`[/plan — plan mode]\n\nFor this turn, you are in PLAN MODE — planning only.\n\n${arg?`Task to plan:\n${arg}\n`:'No explicit task was given with /plan — infer the task from the current conversation context.\n'}\nWrite the plan for an implementer with zero context for the codebase and\nquestionable taste.`;
+export const learnMessage=arg=>`[/learn] The user wants you to learn a reusable skill from the request below, and save it.\n\nTHE REQUEST:\n${arg||'the workflow we just went through in this conversation — review the steps taken and distill them into a reusable skill'}\n\nThe request is open-ended and may mix two kinds of content, in any order.`;
+
 // The largest image image.attach_bytes takes (line 18.17).
 export const attachImageMost=25*1024*1024;
 // The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.

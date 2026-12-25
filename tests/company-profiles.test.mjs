@@ -45,7 +45,7 @@ test('the driver makes a company profile with its key, its start folder and its 
   const created=fake.settings.managementRequests.find(request=>request.method==='POST'&&request.path==='/api/profiles');
   assert.deepEqual(Object.keys(created.body).sort(),['name','soul']);
   assert.deepEqual(fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`),
-   ['POST /api/profiles',`PUT /api/env?profile=${name}`,`GET /api/config?profile=${name}&include_defaults=false`,`PUT /api/config?profile=${name}`]);
+   ['POST /api/profiles',`GET /api/skills?profile=${name}`,`PUT /api/env?profile=${name}`,`GET /api/config?profile=${name}&include_defaults=false`,`PUT /api/config?profile=${name}`]);
   // Asking again finishes the same profile (the name is reserved for that company).
   assert.equal((await provideProfile(install(fake),{name,soul:'Again.',config:profileConfig(name)})).state,'configured');
   assert.equal((await readToolsets({address:fake.address,profile:name,key:'wrong'})).state,'refused');
@@ -68,6 +68,38 @@ test('a capacity profile can be made without the Engine\'s bundled Skills, as th
   await provideProfile(install(fake),{name:other,soul:'Capacity.',config:profileConfig(other)});
   const bodies=fake.settings.managementRequests.filter(request=>request.method==='POST'&&request.path==='/api/profiles').map(request=>request.body);
   assert.ok(!('no_skills' in bodies.at(-1)));
+ } finally { await fake.close(); }
+});
+
+// #5072: the Engine makes the profile, then seeds its Skills, and answers ok when only the second failed.
+test('an Agent the Engine made without its built-in Skills is not configured, the log says why with no secret, and the next call finishes it', async t => {
+ const fake=await bothServing();
+ const logged=[]; t.mock.method(console,'error',(...words)=>{ logged.push(words.join(' ')); });
+ try {
+  const name=`ag-${'3'.repeat(32)}`;
+  const provide=(/** @type {object} */ more={})=>provideProfile(install(fake),{name,soul:'Write.',config:profileConfig(name),...more});
+  const installs=()=>fake.settings.managementRequests.filter(request=>request.path.startsWith('/api/skills/hub/install')).map(request=>request.body.identifier);
+  fake.settings.skillSeedFails='Skill seeding timed out (60s) with test-only-key';
+  assert.equal((await provide()).state,'failed');
+  assert.equal(fake.settings.profiles.get(name).key,null,'nothing more is written into it');
+  const said=logged.filter(line=>line.includes(name));
+  assert.equal(said.length,1);
+  assert.match(said[0],/Skill seeding timed out \(60s\)/);
+  assert.doesNotMatch(said[0],/test-only-key/);
+  // The Engine cannot give the Skill either: still not configured.
+  fake.settings.builtInSkills.set('default',new Set(['hermes-agent']));
+  assert.equal((await provide()).state,'failed');
+  fake.settings.builtInSkills.set('default',new Set(['hermes-agent','humanizer','sdlc-review']));
+  fake.settings.builtInSkills.set(name,new Set());
+  const before=installs().length;
+  assert.equal((await provide()).state,'configured');
+  assert.deepEqual(installs().slice(before),['humanizer','hermes-agent','sdlc-review'].map(skill=>`NousResearch/hermes-agent/skills/${skill}`),'each by a name that never reaches the hub');
+  assert.equal((await provide()).state,'configured');
+  assert.equal(installs().length,before+3,'a finished profile is only read');
+  // One that asked for none is made as before, seeding failed or not.
+  const bare=`ag-${'4'.repeat(32)}`;
+  assert.equal((await provide({name:bare,config:profileConfig(bare),noSkills:true})).state,'configured');
+  assert.equal(installs().length,before+3);
  } finally { await fake.close(); }
 });
 

@@ -28,13 +28,14 @@
 //   told <marker>: after the restore, the plugin is in place and offered, and what it was told before the backup is there.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 const {servedEnvs}=await import(`${process.cwd()}/lib/served-models.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {openTurns,sendTurn,turnSettled,forgetTurns}=await import(`${process.cwd()}/lib/engine/turns.mjs`);
 const {adoptAgentActs,agentSettingTool,agentRemovalTool,giveAppsTool,madeAgentTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
 const {prepareServer,prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${process.cwd()}/lib/engine/apps.mjs`);
 
@@ -264,7 +265,24 @@ const givenApps=['given-key','given-command','given-signin'];
 const pointAtFakeModel=name=>manage(`/api/config?profile=${encodeURIComponent(name)}`,{method:'PUT',
  body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000},
   providers:{custom:{base_url:'http://web:8080/v1',api_key:'fake-model-key',models:{'fake-model':{},'fake-model-2':{}}}}}})});
+// A private Conversation's session is made and written to on the Engine's chat socket, as gtmworks's own are (ADR 0046): the
+// team tools act only in a Turn such a message started (ADR 0085). By the session's stored id, the Conversation's own.
+const conversations=new Map();
+const openConversation=async()=>{
+ const conversation=randomUUID();
+ const opened=await openTurns(connection,{conversation,session:null});
+ assert.equal(opened.state,'open',JSON.stringify(opened));
+ conversations.set(opened.session,conversation);
+ return opened.session;
+};
 const run=async(name,input,session)=>{
+ const conversation=conversations.get(session);
+ if(conversation) {
+  const sent=await sendTurn({conversation,text:input});
+  assert.equal(sent.state,'started',JSON.stringify(sent));
+  const ended=await turnSettled(conversation,sent.turn,{signal:AbortSignal.timeout(180000)});
+  return {...ended,status:ended?.outcome==='done'?'completed':ended?.outcome??'not ended'};
+ }
  const started=await (await api(`/p/${encodeURIComponent(name)}/v1/runs`,{method:'POST',body:JSON.stringify({input,...(session?{session_id:session}:{})})})).json();
  assert.ok(started.run_id,JSON.stringify(started));
  return until(`Run ${started.run_id} on ${name} ends`,async()=>{
@@ -346,7 +364,7 @@ if(step==='make') {
  await offered();
  const model=await fakeModel();
  try {
-  const owner=`install-owner-${marker}`, other=`install-other-${marker}`;
+  const other=`install-other-${marker}`;
   // The Administrator's own row: the Activity log names them, and only an active Owner is one (record_main_agent_setting
   // checks it again). The plugin's route is told their id, as a Conversation's send tells it.
   const {data:owners,error:ownerError}=await service.from('members').select('person_id').eq('company_id',company.id).eq('role','owner').is('removed_at',null).limit(1);
@@ -355,6 +373,7 @@ if(step==='make') {
   assert.ok(ownerId,'the Company has an active Owner');
   // The checks before this one leave the main Agent's profile on another provider; its Runs here ask the fake model.
   assert.equal((await pointAtFakeModel(profile)).status,200);
+  const owner=await openConversation();
   assert.equal((await markOwnerSession(connection,{session:owner,person:ownerId,seconds:3600,access:[{provider:'custom',models:['fake-model','fake-model-2']}]})).state,'marked');
   const before=(await profiles()).map(one=>one.name);
   const name=`Install Writer ${marker.slice(-6)}`;
@@ -593,7 +612,7 @@ if(step==='make') {
   assert.match(after.error,/Only an Administrator of this Company can make an Agent/);
   assert.equal((await profiles()).length,standing,'a refused call makes no profile, and the removed one stays gone');
   console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort, instructions and Fallback model, gave it the main Agent's Apps and made an Agent that started with them, then removed it only in the turn after it asked; another session was refused, a held setting was refused with its reason, the four acts are in the Activity log, and so was the Owner's next call once their mark was taken off`);
- } finally { await new Promise(resolve=>model.close(resolve)); }
+ } finally { forgetTurns(); await new Promise(resolve=>model.close(resolve)); }
 }
 
 if(step==='tell') {

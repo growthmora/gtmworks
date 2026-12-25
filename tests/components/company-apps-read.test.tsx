@@ -9,6 +9,7 @@ import { useCompanyApps, retestApp, readApps, appsChanged, useSignedIn, useHeldA
 import type { AppItem } from '@/app/settings-apps-client';
 import { apps } from '@/lib/app-catalogue.mjs';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { fakeClock, nextTask, untilDrawn } from './fake-clock';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/settings', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: object) => <a {...props}/>, pageBeingOpened: () => null }));
@@ -20,7 +21,7 @@ vi.mock('@/lib/link', () => ({ default: (props: object) => <a {...props}/>, page
 const open: Asked[] = [];
 // A test left unanswered is answered with a state, never a failure: a failed test is asked again after a pause, and that retry
 // would land in the next case's stub.
-afterEach(() => { for (const asked of open.splice(0)) asked.answers.splice(0).forEach(answer => answer(tested('connected'))); vi.unstubAllGlobals(); });
+afterEach(() => { for (const asked of open.splice(0)) asked.answers.splice(0).forEach(answer => answer(tested('connected'))); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const item = (key: string, state: AppItem['state']): AppItem => {
  const app = apps.find(each => each.key === key)!;
  return { key, name: app.name, mark: app.mark, category: app.category, source: app.source, state, agents: [{ id: 'a-1', name: 'Lead', connection: 'c-1', main: true, own: true, state }], use: '', can: '', words: app.name };
@@ -488,7 +489,7 @@ test('an app\'s test answered for another person each time ends, after its retri
   await render(<><Show/></>);
   await expect.poll(() => asked.mock.calls.length, { timeout: 4000 }).toBe(6);
   await expect.poll(() => document.querySelector('[data-retried]')?.getAttribute('data-busy'), { timeout: 2000 }).toBe('false');
-  expect(document.querySelector('[data-retried]')?.textContent, 'the app stays as its list read it').toBe('checking');
+  expect(document.querySelector('[data-retried]')?.textContent, 'the app no test answered for this person is not left checking').toBe('unchecked');
  } finally { quick.mockRestore(); }
 });
 
@@ -639,4 +640,92 @@ test('a later list keeps the last tested state only of the Agents it reads as ch
  await act(async () => { await readApps(reader, { now: true }); });
  expect(shown()).toBe('connected: attention connected off');
  await expect.poll(() => again.tests, { timeout: 4000 }).toEqual(['linear']);
+});
+
+// #5042: a read never answered (a phone changed network, a computer slept) kept its App on its checking line for good, with its
+// place among the four reads Settings opens at once, and one of the list held every later read of it.
+const stateOf = (key: string) => document.querySelector(`[data-app="${key}"]`)?.textContent;
+const rowsOf = (reader: { company: string, person: string }) => function Rows() {
+ const held = useCompanyApps(reader, { shows: true });
+ return <>{held === null ? <p data-unread/> : held?.map(each => <p key={each.key} data-app={each.key}>{each.state}</p>)}</>;
+};
+const keys = ['linear', 'klaviyo', 'notion', 'canva', 'mixpanel'];
+
+test('an App whose test is never answered is asked again and shows that answer, and the first one\'s late answer changes nothing', async () => {
+ const asked = engine([item('linear', 'checking')]); fakeClock();
+ const Rows = rowsOf({ company: `c-silent-test-${++companies}`, person: '' });
+ await render(<Rows/>);
+ await untilDrawn(() => asked.answers.length === 1, 'the test');
+ // A slow App's answer is still waited for.
+ await vi.advanceTimersByTimeAsync(55_000);
+ expect(asked.tests).toHaveLength(1);
+ await vi.advanceTimersByTimeAsync(5000 + 3000);
+ expect(asked.tests).toEqual(['linear', 'linear']);
+ asked.answers[1](tested('connected'));
+ await untilDrawn(() => stateOf('linear') === 'connected', 'the second test\'s answer');
+ asked.answers[0](tested('attention'));
+ for (let task = 0; task < 5; task++) await nextTask();
+ expect(stateOf('linear')).toBe('connected');
+});
+
+test('an App whose every test is never answered reads as unchecked in the end, keeping the Agents its list knew, and is no longer awaited', async () => {
+ const asked = engine([halfway([['a-1', 'checking'], ['a-2', 'waiting']], 'checking')]); fakeClock();
+ const Show = states({ company: `c-silent-every-${++companies}`, person: '' });
+ await render(<Show/>);
+ await untilDrawn(() => asked.answers.length === 1, 'the first test');
+ // Six tests, each a minute, with the pauses between them: 3 s, 10 s and three of 30 s.
+ await vi.advanceTimersByTimeAsync(6 * 60_000 + 103_000 - 1000);
+ expect(asked.tests).toHaveLength(6);
+ expect(shown()).toBe('checking: checking waiting');
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => shown() === 'waiting: unchecked waiting', 'the App no test answered');
+ expect(document.querySelector('[data-state]')?.getAttribute('aria-busy')).toBe('false');
+ await vi.advanceTimersByTimeAsync(120_000);
+ expect(asked.tests).toHaveLength(6);
+});
+
+test('a test whose answer stops before its body ends is given up on as one never answered', async () => {
+ const asked = engine([item('linear', 'checking')]); fakeClock();
+ const Rows = rowsOf({ company: `c-half-test-${++companies}`, person: '' });
+ await render(<Rows/>);
+ await untilDrawn(() => asked.answers.length === 1, 'the test');
+ asked.answers[0](new Response(new ReadableStream({ start: body => body.enqueue(new TextEncoder().encode('{"state":')) })));
+ await vi.advanceTimersByTimeAsync(60_000 + 3000);
+ expect(asked.tests).toEqual(['linear', 'linear']);
+});
+
+test('four tests that are never answered do not hold the fifth App\'s, whose own time starts once it is sent', async () => {
+ const asked = engine(keys.map(key => item(key, 'checking'))); fakeClock();
+ const Rows = rowsOf({ company: `c-silent-four-${++companies}`, person: '' });
+ await render(<Rows/>);
+ await untilDrawn(() => asked.answers.length === 4, 'the first four tests');
+ await vi.advanceTimersByTimeAsync(60_000);
+ expect(asked.tests).toEqual(keys);
+ await vi.advanceTimersByTimeAsync(2000);
+ asked.answers[4](tested('connected'));
+ await untilDrawn(() => stateOf('mixpanel') === 'connected', 'the fifth App\'s answer');
+});
+
+for (const [how, first] of [['is never answered', null], ['stops before its body ends', '{"apps":[']] as const) test(`a list whose read ${how} reads as unreadable at its limit, and the next read of it goes and is drawn`, async () => {
+ let lists = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false }));
+  if (++lists > 1) return Promise.resolve(Response.json({ apps: [item('linear', 'off')] }));
+  return first === null ? new Promise<Response>(() => {}) : Promise.resolve(new Response(new ReadableStream({ start: body => body.enqueue(new TextEncoder().encode(first)) })));
+ });
+ fakeClock();
+ const reader = { company: `c-silent-list-${++companies}`, person: '' };
+ const Rows = rowsOf(reader);
+ await render(<Rows/>);
+ await untilDrawn(() => lists === 1, 'the read of the list');
+ // Until its limit it is one a slow Engine may still answer: the next part to ask is given that read.
+ await vi.advanceTimersByTimeAsync(55_000);
+ void readApps(reader, { now: true });
+ expect(lists).toBe(1);
+ await vi.advanceTimersByTimeAsync(5000);
+ await untilDrawn(() => document.querySelector('[data-unread]') !== null, 'the list that could not be read');
+ void readApps(reader, { now: true });
+ expect(lists).toBe(2);
+ await untilDrawn(() => stateOf('linear') === 'off', 'the second read\'s list');
 });

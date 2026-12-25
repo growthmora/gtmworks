@@ -1140,6 +1140,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // as its detail and writes nothing (hermes_cli/web_routers/skills.py create_skill, update_skill_content). A body in
   // place of the sentence is answered as it is, for a 400 that carries no sentence.
   skillTextRefusals:/** @type {Map<string,string|object>} */(new Map()),
+  // The Engine's own Skills on a profile (#5072): the essential one on each, and the one reviews need on each profile the make
+  // route seeded. A make whose seeding fails (`skillSeedFails`, the reason) answers ok with the reason in its `warnings` and
+  // gives neither. The install route gives back what the first profile, `default`, holds as `bundled`, but fails once for each
+  // name in `builtInFailsOnce`.
+  builtInFailsOnce:/** @type {Set<string>} */(new Set()),
+  skillSeedFails:/** @type {string|null} */(null),builtInSkills:/** @type {Map<string,Set<string>>} */(new Map([['default',new Set(['hermes-agent','sdlc-review'])]])),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile's background review wrote, whose learning graph node says
   // `createdBy:"agent"` (#180).
@@ -1224,7 +1230,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
   // Each call a caller sent that route (#2082), the method and params as sent, in order.
   teamCalls:/** @type {{profile:string,method:string,params:any}[]} */([]),
-  teamCallDelay:0,teamCallGate:/** @type {Promise<unknown>|null} */(null),
+  teamCallDelay:0,noTeamCommands:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
@@ -3616,7 +3622,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(url.pathname==='/api/profiles'&&request.method==='POST') {
     if(body?.name==='default'||settings.profiles.has(body?.name)) return send(response,400,{detail:`A profile named '${body.name}' already exists. Choose another name.`});
     settings.profiles.set(body.name,{soul:body.soul||'',provider:settings.seedModel?.provider||'auto',model:settings.seedModel?.model||'',key:null,config:{},credentials:{},display_name:null,description:typeof body.description==='string'?body.description:'',description_auto:true,bot_title:null});
-    return send(response,200,{ok:true,name:body.name,path:`/opt/data/profiles/${body.name}`,model_set:false,model_error:'No provider given',soul_set:Boolean(body.soul)});
+    const seeded=body.no_skills||!settings.skillSeedFails;
+    settings.builtInSkills.set(body.name,new Set(!seeded?[]:body.no_skills?['hermes-agent']:['hermes-agent','sdlc-review']));
+    return send(response,200,{ok:true,name:body.name,path:`/opt/data/profiles/${body.name}`,model_set:false,model_error:'No provider given',soul_set:Boolean(body.soul),warnings:seeded?[]:[settings.skillSeedFails]});
    }
    // A profile exported to a path on the Engine's disk (#3998; hermes_cli/web_routers/profiles.py export_profile_endpoint).
    const profileExport=url.pathname.match(/^\/api\/profiles\/([^/]+)\/export$/);
@@ -4072,6 +4080,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    settings.memory.set(named,files);
    return send(response,200,{ok:true,deleted});
  }
+ const builtInOn=(/** @type {string} */ name)=>[...(settings.builtInSkills.get(name)??['hermes-agent'])];
  // The skills hub (#1259; hermes_cli/web_routers/skills.py hub_router, docs/engine-probes/skills-hub.md): search across
  // the sources, the official catalogue, a Skill's preview and scan before any install, and an install, an uninstall or
  // an update of every hub Skill of the profile, each started as a background action read from /api/actions.
@@ -4098,6 +4107,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(hubPath[1]==='install') {
      const identifier=String(body?.identifier||'');
      return send(response,200,hubAction('install',identifier,()=>{
+      const own=identifier.replace(/^NousResearch\/hermes-agent\/skills\//,'');
+      if(settings.builtInFailsOnce.delete(own)) return 1;
+      if(settings.builtInSkills.get('default')?.has(own)) { settings.builtInSkills.set(scoped,new Set([...builtInOn(scoped),own])); return 0; }
       const one=settings.hubCatalogue.get(identifier);
       if(!one||one.policy==='block') return 1;
       const installed=settings.hubInstalled.get(scoped)||new Map(); settings.hubInstalled.set(scoped,installed);
@@ -4135,7 +4147,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     const owners=skillFolders(scoped);
     const listed=[
-     {name:'hermes-agent',owner:scoped,provenance:'bundled',description:'',category:null},
+     ...builtInOn(scoped).filter(name=>name==='hermes-agent'||!settings.skills.get(scoped)?.has(name)).map(name=>({name,owner:scoped,provenance:'bundled',description:'',category:null})),
      ...owners.flatMap((owner,at)=>[...(settings.skills.get(owner)||new Map())].filter(([name])=>name!=='hermes-agent').map(([name,content])=>({
       name,owner,content,provenance:at?'external':settings.skillProvenance.get(`${scoped}:${name}`)||'agent',...skillHeader(content)})))];
     const name=skillsPath[1]==='content'&&request.method==='GET'?url.searchParams.get('name'):body?.name;
@@ -4156,7 +4168,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      return send(response,200,{success:true,message:`Skill '${name}' created.`});
     }
     if(!found) return missing();
-    if(skillsPath[1]==='content'&&request.method==='GET') return send(response,200,{name,content:settings.skills.get(found.owner).get(name),path:`/opt/data/profiles/${found.owner}/skills/${name}/SKILL.md`});
+    if(skillsPath[1]==='content'&&request.method==='GET') return send(response,200,{name,content:settings.skills.get(found.owner)?.get(name)??`---\nname: ${name}\ndescription: A Skill the Engine ships.\n---\n`,path:`/opt/data/profiles/${found.owner}/skills/${name}/SKILL.md`});
     if(skillsPath[1]==='content'&&request.method==='PUT') { if(settings.skillWriteFail.has(name)) return send(response,500,{detail:'No space left on device'}); settings.skills.get(found.owner).set(name,body.content); if(settings.skillWriteLost.has(name)) return send(response,502,{detail:'Bad gateway'}); return send(response,200,{success:true,message:`Skill '${name}' updated.`}); }
     // The lock's sidecar can be unwritable (#1027): the write is refused and the flag stays as it was.
     if(skillsPath[1]==='lock'&&request.method==='PUT') { if(settings.skillLockFail||settings.skillLockFailOn.has(scoped)) return send(response,500,{detail:'Could not lock it: skills/.usage.json is not writable.'}); settings.skillLocks[body.locked?'add':'delete'](`${scoped}:${name}`); settings.skillLockRecords.set(`${scoped}:${name}`,body.locked===true); return send(response,200,{ok:true,name,locked:body.locked}); }
@@ -4807,6 +4819,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    skillDescription:(profile,name)=>/^description:\s*(.+)$/m.exec(skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'')?.[1]?.trim()||'Skill',
    // A held Skill write approved in a chat (/skills approve, #1502): the profile's own Skill from then on (line 17.29).
    addSkill:(profile,name,content)=>{ if(!settings.skills.has(profile)) settings.skills.set(profile,new Map()); settings.skills.get(profile).set(name,content); },
+   // Each profile's Bot Chat, by whose id a command run on one finds its profile (#4476).
+   botChats:()=>settings.botChats,
    modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
    hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
    // A file a turn's file tool reads and writes, by the work sandbox's path (/work/<profile>/…), which the Engine's file
@@ -4847,12 +4861,22 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ws.on('message',raw=>{
    let call; try { call=JSON.parse(String(raw)); } catch { return; }
    if(!call||typeof call!=='object'||Array.isArray(call)) return;
-   // The route names three methods: the Stop (#2082), `interrupt` with the Turn's execution generation, run as the Engine's
+   // The route names these methods: the Stop (#2082), `interrupt` with the Turn's execution generation, run as the Engine's
    // `session.interrupt`; and the answers (#2083), `clarify` and `approve` with the prompt's id and its Turn's generation, run as
    // the session's `clarify.respond` and `approval.respond`; each on the profile's own Bot Chat, whatever session a caller
    // names. Every other is refused.
    settings.teamCalls.push({profile,method:call.method,params:call.params});
    const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond',connection:'connection.respond'}[/** @type {'interrupt'} */(call.method)];
+   // A command or a Skill (#4476), by its name and its words alone: the Engine's `command.dispatch` on the same chat. An
+   // Engine whose plugin is of an earlier release has no such method (`noTeamCommands`).
+   if(call.method==='command'&&!settings.noTeamCommands) {
+    const {name,arg='',...more}=call.params??{};
+    const wrong=Object.keys(more).length?'params':typeof name!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(name)?'name':typeof arg!=='string'?'arg':null;
+    if(wrong) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:wrong}})); return; }
+    (settings.teamCallGate??Promise.resolve()).then(()=>setTimeout(()=>chat.call(ws,'command.dispatch',{session_id:bot.id,name,arg},
+     result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
+    return;
+   }
    if(!Object.hasOwn({interrupt:1,clarify:1,approve:1,connection:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
    // The box that connects an App is closed by its own id, with the Engine's Continue and nothing else (#4561).
    if(call.method==='connection') {

@@ -97,9 +97,10 @@ export function EditButton({c,message,open}:{c:Text,message:number,open:()=>void
 /**
  * The editor in the message's place: its words, one line on what follows, Cancel and "Rerun from this prompt", which is
  * off until the words change. Ctrl or ⌘ + Enter reruns and Esc cancels; the focus goes back to Edit when it closes.
- * While the rerun is on its way the editor stays, so a refusal leaves the person's words where they were.
+ * While the rerun is on its way the editor stays, so a refusal leaves the person's words where they were. `busy`: another
+ * one, a Regenerate, is on its way and not drawn yet, so this one waits for it.
  */
-export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,message:ConversationMessage,time:string,agent:string,later:boolean,close:()=>void,say:(words:string)=>void,rerun:(words:string)=>Promise<boolean>}) {
+export function EditBox({c,message,time,agent,later,busy=false,close,say,rerun}:{c:Text,message:ConversationMessage,time:string,agent:string,later:boolean,busy?:boolean,close:()=>void,say:(words:string)=>void,rerun:(words:string)=>Promise<boolean>}) {
  // The words the bubble showed: the "@" references drawn above it as chips go with the edit as they were (the server
  // puts them back from the message's own row, lib/conversation-rerun.ts).
  const {words:own,cites}=citesOf(message.body); const shown=leadingReferences(own).words;
@@ -116,7 +117,7 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
  const tooLong=messageTooLong(withCites(words,cites));
  const changed=!!words.trim()&&words.trim()!==shown.trim()&&!tooLong;
  const send=async(keyboard:boolean)=>{
-  if(!changed||sending) return;
+  if(!changed||sending||busy) return;
   setSending(true);
   const sent=await rerun(words);
   setSending(false);
@@ -134,7 +135,7 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
   {later&&<p className="editbox__line" id={`${id}-m`}><ShellIcon name="regen"/><span>{c('messageEditLineLater',agent)}</span></p>}
   <div className="editbox__acts">
    <button type="button" className="sbtn sbtn--quiet" disabled={sending} onClick={done}>{c('messageEditCancel')}</button>
-   <button type="button" className="sbtn sbtn--primary" disabled={!changed||sending} aria-busy={sending||undefined} onClick={()=>void send(false)}>{c('messageRerun')}</button>
+   <button type="button" className="sbtn sbtn--primary" disabled={!changed||sending||busy} aria-busy={sending||undefined} onClick={()=>void send(false)}>{c('messageRerun')}</button>
   </div>
  </div>;
 }
