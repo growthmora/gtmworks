@@ -38,6 +38,7 @@ For #4455 and #4772 (spec #2749). All times are UTC. Last written 2026-12-25.
 | One pause that stands for a wait, in the node tests | `sleep(50)`, then what those 50 ms were for | Four found and fixed: #5119 | No check of the source can tell it from a pause that looks for nothing. `scripts/cut-pauses.mjs` tells them apart by a run |
 | Held, before it is | A test took a Turn as held once its session was there, or changed a Task and told nobody | #5115 | No check. Two whole runs of the specs that hold a Turn found no other |
 | A wait that never hears its end | A read of the database waits for the page's writes. The browser never says that a request ended when the page read only its status, so each read took 2 more seconds: 59 times in one file | A write is over once its answer has come: #5120 | Two tests of the wait itself |
+| A glance that waits | `textContent().catch(() => null)` was meant as "the words, or nothing", and waited for the element instead. In `update-ready` it stopped the test from moving the page's clock, so it sat out a real minute of its two | Such a glance uses `count()` or `allTextContents()`: #5133 | `scripts/fixed-waits.mjs` names file and line; it found four |
 | A page left early | A test saw the server take its act and left the page before the page had its answer | Leaving a page waits for the writes sent on it: #5128 | Built into every browser test |
 | A part of a screen fetched at its first opening | A component test's one-second wait also timed the download of the part (#4793, fixed by #4799) | No other case: see the numbers | Not built. Loading every part before every file would cost all 273 files for a shape that no other test has |
 | A command line for each query | Twelve specs started a program for each query, 3 to 6 seconds on a busy runner. In nine of them the fake Engine could not answer meanwhile | #5122 | `tests/blocking-calls.json`, a list that can only shrink: from 11 files to 3 |
@@ -139,6 +140,7 @@ By repetition, on one machine:
 | `invite-link.spec.ts`, one run of the file | 144 s, its longest test 54 s of its 60 | 22 s, that test 1.8 s |
 | `role-check`, 16 repeats | 1 failed | 0 of 16 |
 | The specs that acted until it took, beside 8 busy loops | not counted | 234 of 234 passed |
+| `update-ready.spec.ts`, its four tests, 25 repeats beside 8 busy loops | not counted; "a failed update" took 60 s | 0 of 100 failed; that test takes 4 s |
 | `agent-archive.spec.ts:81`, the fake Engine's answers held up to 1.5 s | 5 of 5 failed | 0 of 5 |
 | The whole component suite, each part's first fetch held 2.5 s | 2,741 passed on `main`'s own set-up; one file did not load, as this machine's network changed under it | nothing to fix |
 | The app tests of #4857, held back 1.5 s | 1 of 1 failed, with the issue's own words | passed |
@@ -150,8 +152,8 @@ By repetition, on one machine:
 - **28 reads outside the order.** Each is named in `scripts/ordered-reads.mjs` with why no screen draws its answer: a file that is saved, a question whether the server is there, a live stream with an order of its own.
 - **One look at the fake Engine's own memory, or at what a route writes after it has answered.** No check can tell such a look from a fair one: it reads a plain variable.
 - **The server's clock is left ahead between spec files.** It was tried as a cause (49 of 49 passed with it 5 minutes ahead) and is not one so far.
-- **`agent-look.spec.ts:20` failed once here, unexplained.** The pencil was pressed and no window opened. It passed the 19 runs after that. The one way I found for that to happen, a failed read of the looks, is filed as #5127; whether it was the cause is not proved.
-- **Tests near their limit.** In a full run of 2026-12-25, 6 test runs of 1,891 took more than half of their time limit, with `invite-link` and `install-quiet` (both fixed) set aside: in `chat-tabs`, `plan-board-board`, `sidebar-waiting`, `update-ready`, `layout-walk` and `plan-board-board-menu`. I read `sidebar-waiting` and found no wasted wait in it; the other five I did not take apart. A very slow runner can still end one.
+- **`agent-look.spec.ts:20` failed once here, and its cause is not proved.** The pencil was pressed and no window opened. It passed the 19 runs after that. The one way I found for that to happen, a failed read of the looks, was filed as #5127 and is fixed in #5130.
+- **Tests near their limit.** In a full run of 2026-12-25, 6 test runs of 1,891 took more than half of their time limit, with `invite-link` and `install-quiet` (both fixed) set aside. `update-ready` was a fault of the test (#5133: from 60 s to 4). `chat-tabs` and `plan-board-board` mostly wait for things the product does every few seconds, and `sidebar-waiting`, `layout-walk` and `plan-board-board-menu` hold no wasted wait. A very slow runner can still end one of these five.
 - **A checkout that hangs** holds a CI job for its whole limit (#5113). It is a fault of the runner, not of a test, and has its own ticket.
 
 ## Mistakes of this work that the runs caught
