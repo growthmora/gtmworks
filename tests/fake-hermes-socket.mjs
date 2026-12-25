@@ -31,6 +31,7 @@ export { labelsOf } from './fake-hermes-socket/model.mjs';
 // `PARTIAL <text>` streams those words of the reply before that
 // hold, so a turn stopped there keeps them on its interrupted row (`display_metadata.interrupted`, as the pinned Engine keeps
 // a reply cut mid-stream; read in its code, agent/conversation_loop.py, not run by the probe).
+// `HOLD WRITTEN` holds the turn once its whole reply is streamed, before it is stored and the turn ends (#5124).
 // Each `THINK <text>` line is the model's reasoning (#1487), read in the Engine's code: streamed before that hold, or after
 // it for a line after `DELAY`, as the pinned Engine streams a model's native reasoning (`reasoning.delta`,
 // tui_gateway/agent_callbacks.py), and kept on the

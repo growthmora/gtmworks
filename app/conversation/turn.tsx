@@ -10,7 +10,8 @@ import { AgentFace } from '@/components/agent-face';
 import { ReplyFiles } from '@/app/reply-files';
 import { Bubble, Words } from '@/app/reply-markdown';
 import { ownDirection } from '@/lib/bidi';
-import { AgentBubble } from '@/app/agent-reply';
+import { AgentBubble, ReplyTurn } from '@/app/agent-reply';
+import { liveReply, type LiveReply } from '@/app/run-activity';
 import { referenceIcons } from '@/app/conversation-composer';
 import { headQuote } from '@/lib/page-press.mjs';
 import { leadingReferences } from '@/lib/reference-text.mjs';
@@ -110,9 +111,13 @@ const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:n
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
-export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,onAnswer,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
+// The reply being written (`live`) is a Turn too, so the stored one that takes its key keeps its elements (#5124).
+export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
+ const artifactKey='live' in props?undefined:props.artifactKey;
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
+ if('live' in props) return liveReply(props.live,c,cb);
+ const {message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,onAnswer,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}=props;
  const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId);
  const faceOf=(size:number,agent?:string,name=agentName)=><span aria-hidden="true"><AgentFace agent={agent||face} name={name} size={size}/></span>;
  const reactable=writer&&message.reaction?.row!==undefined;
@@ -181,21 +186,22 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
  }
  const clock=clockOf(message.created_at,zone);
  const branches=fromConversation&&fromTitle&&fromAt?{conversation:fromConversation,title:fromTitle,at:fromAt}:null;
- return <Fragment>
-  <li className={`turn turn--agent msg${open?' is-on':''}${rise}`} data-author="agent" data-kind={message.kind} data-reply={message.id} onClick={event=>tap(event,drawnKey)}>
-   <div className="sender">{readable?<ReplyFace size={names?28:20} reply={message.id} agent={message.face||face} name={message.author_name}/>:faceOf(names?28:20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
+ return <ReplyTurn className={`turn turn--agent msg${open?' is-on':''}${rise}`} data-kind={message.kind} data-reply={message.id} onClick={event=>tap(event,drawnKey)}
+   sender={<>{readable?<ReplyFace size={names?28:20} reply={message.id} agent={message.face||face} name={message.author_name}/>:faceOf(names?28:20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
     {readable&&<SenderReading reply={message.id}/>}
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
         named on the sender line, as the Engine's head names it, never the head itself. */}
     {(message.kind==='fromAgent'||message.kind==='toAgent')&&message.to&&<span className="sender__to">{cb('agentMessageTo',message.to)}</span>}
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
-    {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} clock={clock} withDay className="sender__time"/></div>
-   {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
-   {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
-   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={stepsOpened} opening={{load:stepLoader(company,names?'team':'conversation',conversationId,message.id,message.steps.list.length)}}
+    {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} clock={clock} withDay className="sender__time"/></>}
+   // The Turn's thinking (#1487), above its Steps, as the Engine kept it.
+   thought={message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
+   steps={!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={stepsOpened} opening={{load:stepLoader(company,names?'team':'conversation',conversationId,message.id,message.steps.list.length)}}
     knowledge={knowledge&&!names?cb('conversationKnowledge',agentName,knowledge):undefined}/>}
-   {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133). */}
-   {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} before={before} agent={message.author_name}/>}
+   // The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133).
+   words={(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} before={before} agent={message.author_name}/>}
+   after={<>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise}/>):[])}
+  {branches&&message.author==='agent'&&<BranchedFrom slug={slug} from={{conversation:branches.conversation,title:branches.title}} agent={message.author_name} at={clockOf(branches.at,zone)}/>}</>}>
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
    {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">
@@ -234,7 +240,5 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
    {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
        so its person reads what was done before Try again asks for it once more. */}
    {message.cut&&<CutNote agent={message.author_name} restarted={cutRestarted} again={cutAgain}/>}
-  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise}/>):[])}
-  {branches&&message.author==='agent'&&<BranchedFrom slug={slug} from={{conversation:branches.conversation,title:branches.title}} agent={message.author_name} at={clockOf(branches.at,zone)}/>}
- </Fragment>;
+  </ReplyTurn>;
 });

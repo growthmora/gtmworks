@@ -12,7 +12,8 @@ import { partUrl } from '@/app/settings-part-read';
 import { readAloudable, isAsked, type ConversationMessage, type MessageReaction, type Thought } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { useCommandNotes, type CommandNote } from '@/lib/command-notes';
-import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
+import { WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
+import { holdPress } from '@/app/conversation/held-press';
 import { SteerIn, viewParts } from '@/app/conversation/steer-in';
 import type { ShownSteer } from '@/app/conversation/engine-run';
 import { useReportRun, watchedRun } from '@/lib/live-runs';
@@ -197,8 +198,8 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  const liveParts=viewParts(live,landedSteers);
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;
-  const turn=<LiveTurn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} view={part} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled}
-   reply={last?engineLive?.reply:undefined} thought={at===0?engineLive?.thought:undefined} thinking={at===0||last?engineLive?.thinking:undefined} before={artifacts.at(-1)} details={engineLive?.details}>{last?engineLive?.card:undefined}</LiveTurn>;
+  const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{view:part,agent:conversation.agent_name,face:conversation.face,open:landing.open,toggled:landing.toggled,
+   reply:last?engineLive?.reply:undefined,thought:at===0?engineLive?.thought:undefined,thinking:at===0||last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,children:last?engineLive?.card:undefined}}/>;
   return last?[turn]:[turn,<SteerIn key={`steer${landedSteers[at].id}`} steer={landedSteers[at]}/>];
  });
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steer=><SteerIn key={`steer${steer.id}`} steer={steer}/>),...turns.slice(liveShown)];
@@ -233,10 +234,11 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
   if(message.kind==='limit') return `limit${message.id}`;
   if(message.author==='engine') return `summary${message.id}`;
   if(message.author==='person') return drawn[index].element;
-  return `${message.kind||'m'}${message.id}`;
+  const run=landing.tookPlaceOf(message.id);
+  return run===undefined?`${message.kind||'m'}${message.id}`:`live${run}`;
  };
  return <MadeArea chat={conversation.id} texts={madeTexts} files={madeFiles} c={c}>
-  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withLines(messages.map((message,index)=>{
+  <ol className="turns" aria-label={t('conversationMessages')} onPointerDown={holdPress}>{withLiveTurn(withLines(messages.map((message,index)=>{
    const isLast=index===messages.length-1;
    const lastAsked=messages[lastSaid];
    const regenerateFrom=writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&lastAsked?.row!==undefined&&!lastAsked?.kind?lastAsked:undefined;

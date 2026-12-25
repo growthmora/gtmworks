@@ -14,7 +14,7 @@ import { RunningTime } from '@/app/running-time';
 import type { LiveView } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
-import { AgentBubble } from '@/app/agent-reply';
+import { AgentBubble, ReplyTurn } from '@/app/agent-reply';
 import { ThinkingBlock } from '@/app/thinking-block';
 import type { Thought } from '@/lib/conversations';
 
@@ -40,18 +40,26 @@ const wordsOf=(reply:string|undefined)=>reply?takeFileTags(reply,anyAgent).body:
 // place draws meanwhile. A Run drawn live has landed once it is drawn no more: nothing works, it is over, or the place
 // follows another Run already. Whether the live list is open is kept here, per Run, so a read again of the same Run draws
 // it as it was. Kept as state from the render before, as React keeps it.
+// `tookPlaceOf` (#5124): the Run whose live turn a stored reply replaced in one draw, whose key it keeps, so its elements
+// stay under a press. A reply drawn before its live turn went keeps its own, and a Run drawn live again takes its key back.
 export function useLanding<Id>({working,live,reply,newest}:{working:boolean,live:LiveRun|null,reply?:string,newest:Id|null}) {
  const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<ReadonlyMap<Id,boolean>>(()=>new Map());
  const [openRun,setOpenRun]=useState<string|null>(null);
  const [ended,setEnded]=useState<{run:string,newest:Id|null}|null>(null);
  if(live?.ended&&ended?.run!==live.run) setEnded({run:live.run,newest});
+ const [seen,setSeen]=useState(newest); const [places,setPlaces]=useState<ReadonlyMap<string,Id>>(()=>new Map());
+ if(seen!==newest) setSeen(newest);
  const over=!!live?.ended&&ended?.run===live.run&&ended.newest!==newest;
  const drawn=working&&!over?live:null;
- if(shown!==null&&shown!==drawn?.run) { setShown(null); if(newest!==null) setLanded(new Map([...landed,[newest,openRun===shown]])); }
+ if(shown!==null&&shown!==drawn?.run) {
+  setShown(null);
+  if(newest!==null) { setLanded(new Map([...landed,[newest,openRun===shown]])); if(newest!==seen) setPlaces(new Map([...places,[shown,newest]])); }
+ }
  else if(drawn&&shown===null&&(drawn.steps.length||wordsOf(reply))) setShown(drawn.run);
  const run=live?.run??null;
  return {view:over?null:live,open:run!==null&&openRun===run,toggled:(open:boolean)=>setOpenRun(open?run:null),
-  landed:(id:Id)=>landed.has(id),opened:(id:Id)=>landed.get(id)===true};
+  landed:(id:Id)=>landed.has(id),opened:(id:Id)=>landed.get(id)===true,
+  tookPlaceOf:(id:Id)=>[...places].find(([held,reply])=>reply===id&&held!==drawn?.run)?.[0]};
 }
 
 // The line under the transcript while an Agent works: the live line, "Thinking" while no Run's view is drawn yet (#756).
@@ -100,20 +108,23 @@ function ActivityLine({view,senderAbove=false,writing,thinking=false,wait='',wor
 // `details` (#1475): what each call of the open Turn opens to, by its `call`, as its live read sent it; the call made now
 // (a Turn on the socket names its calls) is drawn running at the end of the list, so it opens to its arguments and fills in its answer once it ends.
 // `thought` (#1487): a socket Turn's thinking so far, above its Steps, live while the model reasons now (`thinking`).
-export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinking=false,before,details,children}:{view:LiveRun|null,agent:string,face:string,c:StepsText,cb:StepsBidiText,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,children?:ReactNode}) {
- // Its face is 24px and alive, in the state the chat's head and the sidebar show (#700): thinking until the Run's first
- // step, working after it. Past replies are 20px and still.
- const state=useAgentState(face,'working');
+// Called by Turn (app/conversation/turn.tsx), never drawn as a component of its own: the stored reply is the same Turn, so
+// what is pressed or open in the live one stays (#5124).
+export type LiveReply={view:LiveRun|null,agent:string,face:string,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,children?:ReactNode};
+export function liveReply({view,agent,face,open,toggled,reply,thought,thinking=false,before,details,children}:LiveReply,c:StepsText,cb:StepsBidiText) {
  const written=wordsOf(reply);
  // The call made now, drawn running at the end of the list where its view names it (#1475).
  const running=details&&view?.now?.call?view.now:null;
- return <li className="turn turn--agent msg" data-author="agent" data-live>
-  <div className="sender"><span aria-hidden="true"><AgentFace agent={face} size={24} state={state} live/></span><bdi>{agent}</bdi></div>
-  {thought&&<ThinkingBlock thought={thought} live={thinking} c={c}/>}
-  {(!!view?.steps.length||!!running)&&<StepsList steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
+ return <ReplyTurn className="turn turn--agent msg" data-live
+  sender={<><LiveFace face={face}/><bdi>{agent}</bdi></>}
+  thought={thought&&<ThinkingBlock thought={thought} live={thinking} c={c}/>}
+  steps={(!!view?.steps.length||!!running)&&<StepsList steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
    opening={details?{live:step=>step.call?details.get(step.call):undefined,since:running?.since,until:view?.until}:undefined}/>}
-  {/* Drawn as Markdown as it is written (#1474), whole (#4169). */}
-  {!!written&&<AgentBubble text={written} c={c} writing before={before}/>}
-  {children}
- </li>;
+  // Drawn as Markdown as it is written (#1474), whole (#4169).
+  words={!!written&&<AgentBubble text={written} c={c} writing before={before}/>}>{children}</ReplyTurn>;
+}
+// Its face is 24px and alive, in the state the chat's head and the sidebar show (#700): thinking until the Run's first
+// step, working after it. Past replies are 20px and still.
+function LiveFace({face}:{face:string}) {
+ return <span aria-hidden="true"><AgentFace agent={face} size={24} state={useAgentState(face,'working')} live/></span>;
 }

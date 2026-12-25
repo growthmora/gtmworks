@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { Bubble, MarkdownBlocks, replyDirection, type FilePreviews } from '@/app/reply-markdown';
 import { FilePreview, ReplyCards } from '@/app/reply-cards';
 import { isRich, parseReply } from '@/lib/reply-markdown.mjs';
@@ -9,7 +9,14 @@ import type { MessageFile } from '@/lib/conversations';
 // An Agent's reply: its words drawn as Markdown in its bubble (#1474), then the cards it left (#1489): artifacts,
 // diagrams, videos and links (app/reply-cards.tsx), then the previews of the files it handed over. The order is the
 // design's (NOTES: "Where each part sits in a Turn"): the words, then the cards. One drawing for the private
-// Conversation and the Team chat (ConversationTurns) and for the reply being written (LiveTurn).
+// Conversation and the Team chat (ConversationTurns) and for the reply being written (liveReply).
+
+// An Agent's turn, being written or stored (#5124): one root with one place for each part, so the stored reply that takes
+// the live one's key keeps its elements, and a press that went down before the reply was stored still lands. `after`: the
+// lines under the turn, outside its item.
+export function ReplyTurn({sender,thought,steps,words,after,children,...item}:Omit<ComponentProps<'li'>,'className'>&{className:string,sender:ReactNode,thought:ReactNode,steps:ReactNode,words:ReactNode,after?:ReactNode}) {
+ return <><li {...item} data-author="agent"><div className="sender">{sender}</div>{thought}{steps}{words}{children}</li>{after}</>;
+}
 
 type Text=(key:string,...values:unknown[])=>string;
 type FileHref=(file:MessageFile)=>string;

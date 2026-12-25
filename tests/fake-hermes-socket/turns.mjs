@@ -310,12 +310,15 @@ export function turnsOf(ctx) {
   chat.unhold=null;
   state.held.delete(chat.live);
   if(state.replyFrom&&reply===plan.reply) reply=state.replyFrom(reply,answers);
+  const write=()=>{ for(const word of reply.match(/\S+\s*/g)??[reply]) emit(chat,'message.delta',{text:word}); };
+  const written=plan.holdWritten&&!chat.interrupted;
+  if(written) { write(); await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; }); chat.unhold=null; state.held.delete(chat.live); }
   if(chat.interrupted) {
-   const cut=plan.partial&&plan.holdAfter?plan.partial:'';
+   const cut=written?reply:plan.partial&&plan.holdAfter?plan.partial:'';
    push(chat,cut||stepped?{role:'assistant',content:cut||'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:{interrupted:true}}:{role:'assistant',content:failedTurnText,display_kind:'failed_turn'});
    emit(chat,'message.complete',{text:'',usage:usageOf(chat),status:'interrupted'});
   } else {
-   for(const word of reply.match(/\S+\s*/g)??[reply]) emit(chat,'message.delta',{text:word});
+   if(!written) write();
    push(chat,thought({role:'assistant',content:reply,finish_reason:'stop'}));
    emit(chat,'message.complete',{text:reply,usage:usageOf(chat),status:'complete'});
    if(!chat.titled) { chat.titled=true; emit(chat,'session.title',{session_id:chat.stored,title:reply.slice(0,40)}); }
