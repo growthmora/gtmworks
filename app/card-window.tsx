@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { leave } from '@/lib/motion';
+import { holdFocus } from '@/lib/held-focus';
 import { readOrder } from '@/lib/read-order';
 import { useReads } from './settled';
 import { columnText, type CardSymbol } from '@/lib/board-columns.mjs';
@@ -286,7 +287,9 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
   // Non-modal (#3811): the board, the page head and the shell stay reachable beside it, as the prototype's peek is.
   if(!box.current?.open) box.current?.show();
   const frame=requestAnimationFrame(()=>document.getElementById('cw-title')?.focus({preventScroll:true}));
-  return ()=>{ cancelAnimationFrame(frame); stopLeaving.current(); };
+  // An answer, a pass and a move each take away the control that was pressed; Escape is the window's own key and needs the keyboard in it.
+  const release=box.current?holdFocus(box.current,()=>document.getElementById('cw-title')):undefined;
+  return ()=>{ cancelAnimationFrame(frame); release?.(); stopLeaving.current(); };
  },[]);
  useEffect(()=>{ document.getElementById('cw-title')?.focus({preventScroll:true}); },[id]);
  const close=()=>{ const dialog=box.current; if(!dialog?.open||leaving) return; stopLeaving.current=leave(leaveMs,()=>setLeaving(true),()=>dialog.close()); };

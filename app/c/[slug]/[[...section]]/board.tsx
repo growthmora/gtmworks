@@ -1,6 +1,7 @@
 'use client';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { later } from '@/lib/later';
 import { noChange, useHydrated } from '@/lib/hydrated';
 import { useSearchParams } from 'next/navigation';
 import { counted } from '@/lib/i18n.mjs';
@@ -39,9 +40,9 @@ import type { MadeBoard } from './new-card';
 import { compareNames } from '@/lib/arabic-search.mjs';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
-const NewCard=lazy(()=>import('./new-card'));
+const NewCard=later(()=>import('./new-card'),file=>file.default);
 // The board's orchestration settings (spec #2118, #2163), loaded only when an Administrator opens them.
-const BoardOrchestration=lazy(()=>import('@/app/board-orchestration'));
+const BoardOrchestration=later(()=>import('@/app/board-orchestration'),file=>file.default);
 
 // The Kanban board (spec #2118, #2154; ADR 0050): the Company's Engine's own Kanban board in gtmworks's look. Its columns,
 // their order, their labels and the moves a person may ask for are the Engine's own workflow, read by the browser with
@@ -322,9 +323,9 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const showMade=()=>{ const id=shownNext.current; shownNext.current=null; const column=cards?.find(card=>card.id===id)?.column;
   // In a collapsed column it is the column that comes into view.
   if(id) requestAnimationFrame(()=>intoView(document.querySelector(`.board-cols [data-card="${CSS.escape(id)}"]`)??document.querySelector(`.board-cols [data-column="${CSS.escape(column??'')}"]`))); };
- const newTask=writer&&making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} person={me} column={making.column} columnName={making.column&&madeIn.has(making.column)?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
+ const newTask=writer&&making&&hydrated&&<NewCard key="new-task" company={company} person={me} column={making.column} columnName={making.column&&madeIn.has(making.column)?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
    tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); shownNext.current=answer.made; }} onOpen={showCard}
-   onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardAddress(slug,board)); (formFrom.current??opener.current)?.focus({preventScroll:!!shownNext.current}); formFrom.current=null; showMade(); }}/></Suspense>;
+   onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardAddress(slug,board)); (formFrom.current??opener.current)?.focus({preventScroll:!!shownNext.current}); formFrom.current=null; showMade(); }}/>;
  // A person removed from the Company while the board is open (#3403): the read says they are no Member, and the board
  // says so, with the way to the Companies they still have, in place of the board it last read and its tools.
  if(read.state==='gone') return <div className="work-root"><div className="board-view">
@@ -409,7 +410,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    one={{open:showCard,select:id=>{ if(!selected.has(id)) toggle(id); },archive:id=>void archiving.archive([id]),remove:manager?id=>deleting.ask([id],removed):undefined}}
    bar={{busy:bulk.busy,move:to=>void act(bulk.move([...selected],to)),complete:async(ids,summary)=>{ const done=await bulk.move(ids,'done',{summary}); if(done) letGo(done.changed); return !!done; },
     archive:()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())}),remove:manager?()=>deleting.ask([...selected],removed):undefined}}/>
- {admin&&orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
+ {admin&&orchestrating&&<BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/>}
  {newTask}
  </div></div>;
 }

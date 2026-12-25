@@ -30,7 +30,7 @@ const flag = (kind: string, more: Partial<CompanyCard['diagnostics'][number]> = 
  ({ kind, severity: 'warning', count: 1, cause: null, hours: null, tasks: null, reclaim: false, reassign: false, reclaimFirst: false, unblock: false, comment: false, docs: null, ...more });
 type Asked = { path: string, method: string, body: Record<string, unknown> };
 type Answers = Record<string, (body: Record<string, unknown>) => { status?: number, body: unknown }>;
-async function open(card: CompanyCard, { writer = true, answers = {}, showCard = () => {} }: { writer?: boolean, answers?: Answers, showCard?: (id: string) => void } = {}) {
+async function open(card: CompanyCard, { writer = true, answers = {}, showCard = () => {}, onClose = () => {} }: { writer?: boolean, answers?: Answers, showCard?: (id: string) => void, onClose?: () => void } = {}) {
  const asked: Asked[] = [];
  vi.stubGlobal('fetch', async (url: string, init?: { method?: string, body?: string }) => {
   const path = url.split('?')[0]; const body = init?.body ? JSON.parse(init.body) as Record<string, unknown> : {};
@@ -42,7 +42,7 @@ async function open(card: CompanyCard, { writer = true, answers = {}, showCard =
  });
  const screen = await render(<LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
   <CardWindow company={company} id={card.id} me="p1" seen={null} writer={writer} cardHref={id => `#${id}`} fileHref={() => '#'} showCard={showCard} onBoard={() => {}}
-   {...writer ? { archive: () => {}, restore: async () => {} } : {}} onClose={() => {}}/><ToastHost/>
+   {...writer ? { archive: () => {}, restore: async () => {} } : {}} onClose={onClose}/><ToastHost/>
  </div></LooksProvider>);
  await expect.element(screen.getByRole('heading', { level: 2 })).toHaveTextContent(card.title);
  return { screen, asked, writes: () => asked.filter(one => one.method !== 'GET') };
@@ -196,4 +196,22 @@ test('a board whose Engine shows no Markdown reads its words as they were writte
  await expect.element(screen.getByText('bold', { exact: true })).toBeVisible();
  tellBoards(company, { boards: [] });
  await userEvent.keyboard('{Escape}');
+});
+
+// #5214: the window is not modal, so its Escape is heard only while the keyboard is in it, and an act switches off or takes
+// away the control that did it.
+test('an answer that takes its box away leaves the keyboard on the title, and a comment leaves it in its field, so Escape closes the window', async () => {
+ const closed = vi.fn(); const card = cardOf({ column: 'blocked', symbol: { kind: 'question' }, question: 'Which month?' });
+ const answers: Answers = { '/api/board/card/comments': body => { if (body.answer) { card.column = 'ready'; card.symbol = null; card.question = null; } return { body: { done: true } }; } };
+ const { screen } = await open(card, { answers, onClose: closed });
+ await screen.getByRole('textbox', { name: 'Your answer' }).fill('October.');
+ await screen.getByRole('button', { name: 'Send answer' }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Your answer' })).not.toBeInTheDocument();
+ await expect.poll(() => document.activeElement?.id).toBe('cw-title');
+ const field = screen.getByRole('textbox', { name: 'Write a comment' });
+ await field.fill('The whole month.'); await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('');
+ await expect.element(field).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.poll(() => closed.mock.calls.length).toBe(1);
 });
