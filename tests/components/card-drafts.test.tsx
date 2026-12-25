@@ -121,7 +121,7 @@ test('a description typed and left comes back with its field open, and a cancel 
  expect(draftOf(`card:${card.id}:description`)).toBeUndefined();
 });
 
-// #5209: typed back to what it said, a field is nothing to keep. It was kept as an emptied one, which a Save then saved.
+// #5209: typed back to what it said, a field is nothing to keep. It was kept as an emptied one, and came back empty.
 for (const { what, opener, field, said } of [
  { what: 'title', opener: 'Launch email', field: 'Task title', said: 'Launch email' },
  { what: 'description', opener: 'Edit the description', field: 'Description', said: 'Tell the old students.' },
