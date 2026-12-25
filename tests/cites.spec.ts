@@ -118,6 +118,8 @@ test('a cite whose reply is further back than what is loaded reads the earlier m
  for(let n=1;n<=90;n++) held.messages.push({role:'user',content:`Then ${n}`,timestamp:Number(last.timestamp)+n*2},{role:'assistant',content:`Answer ${n}`,finish_reason:'stop',timestamp:Number(last.timestamp)+n*2+1});
  await box(page).press('Enter');
  await expect(page.locator('button.cite')).toHaveCount(1,{timeout:20000});
+ // Answered before the page closes: one closed with its message on the way keeps it, as it may not have gone (#4176).
+ await expect(replies(page).filter({hasText:'The first one.'})).toHaveCount(1,{timeout:20000});
  // Another tab, as another device: it holds nothing of the chat but what it reads now.
  const here=page.url(); const other=await page.context().newPage(); await page.close(); page=other;
  await page.goto(here);
@@ -139,13 +141,13 @@ test('a cite whose reply is further back than what is loaded reads the earlier m
  // An edit changes the words and keeps the cite.
  await mine.hover(); await mine.getByRole('button',{name:'Edit',exact:true}).click();
  await expect(mine.locator('.editbox__in')).toHaveValue('');
- await mine.locator('.editbox__in').fill('Start there');
+ await mine.locator('.editbox__in').fill('Start there'); fake.settings.reply=()=>'Started there.';
  await mine.getByRole('button',{name:'Rerun from this prompt'}).click();
  await expect(mine.locator('.bubble')).toHaveText('Start there',{timeout:20000});
  await expect(mine.locator('button.cite')).toHaveCount(1);
  await expect.poll(()=>citesOf(heard().find(message=>message.startsWith('Start there'))).cites).toMatchObject([{quote:'first point\nsecond point',comment:'Which first?'}]);
  // Taken back with /undo it is in the box as it was written: the words, and the cite as its tile.
- await expect(replies(page).last()).toBeVisible();
+ await expect(replies(page).last()).toContainText('Started there.',{timeout:20000}); await expect(page.locator('li[data-author=agent][data-reply]').last().getByRole('button',{name:'Regenerate'})).toHaveCount(1,{timeout:20000});
  // Typed until the list of commands knows it; the first Enter picks it, the second runs it.
  await expect(async()=>{ await box(page).fill('/undo'); await expect(page.getByRole('option',{name:/undo/}).first()).toBeVisible({timeout:3000}); }).toPass({timeout:30000});
  await box(page).press('Enter'); await expect(box(page)).toHaveValue('/undo '); await box(page).press('Enter');
