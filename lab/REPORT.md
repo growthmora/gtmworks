@@ -139,11 +139,6 @@ Run it again: `node lab/measure/fourth.mjs`.
 | [#5212](https://github.com/growthmora/gtmworks/pull/5212) (#5210) | New task, Edit tiles, a board's Orchestration settings and Connect apps come as soon as their code does, the first time they are opened. | from about 360 ms after the press to between 60 and 145 |
 | [#5216](https://github.com/growthmora/gtmworks/pull/5216) (#5214) | Going through the Inbox: a Task that waits opens over the same page. After an answer, a pass or a move, Escape closes it and the next one has the keyboard, so Enter opens it. Before, each Task loaded the whole page again, and each act left the keyboard on nothing, on the board too. | Task 36: 2.5 s of waiting to 1.1; Enter and Escape alone take a person through the list |
 | [#5219](https://github.com/growthmora/gtmworks/pull/5219) (#5218) | Copy board, Create board from template, a label's, an attachment's and a chat's name open with the old name chosen, so the new one is typed over it. Before, a copy came out as "Winter CampaignAutumn Campaign". | Task 40: 6 presses to 4 |
-
-On its way, merged by its checks:
-
-| Pull request | What a person gains | Measured |
-|---|---|---|
 | [#5225](https://github.com/growthmora/gtmworks/pull/5225) (#5222) | A Routine half written is still there after a look at another page or a reload, and so are an Agent's memory note, a Skill, your note, your bio and the company's description. Before, all six were lost and nothing was said. | Task 37: 49 letters typed again to none |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
