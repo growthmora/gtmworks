@@ -47,14 +47,18 @@ test.beforeAll(async({},testInfo)=>{
  for(const one of [
   {title:'Three ad angles',says:'Three are ready. **Which one first?**',minutes:12,agent:cd},
   {title:'إعلانات العيد',says:'أبدأ بأنهي إعلان؟',minutes:30},
-  {title:'Budget split',says:'May I move the search budget?',minutes:41,pinned:true},
+  {title:'Budget split',says:'May I move the search budget?\n\nNO_REPLY',minutes:41,pinned:true},
   {title:'Spring plan',says:'Week 3 moved.',minutes:90,pinned:true},
   {title:'Pricing page',says:'Five headlines are ready.',minutes:8,read:false,agent:cd},
   ...Array.from({length:7},(_,n)=>({title:`Recent ${n+1}`,says:'Done.',minutes:day+n*60})),
-  {title:'Newsletter',says:'Sent.',minutes:9*day},
+  {title:'Newsletter',says:'Shall I send it?',minutes:9*day},
   {title:'Contacts',says:'Cleaned.',minutes:12*day},
   {title:'Invoice wording',says:'Should the late fee be first?',minutes:26,person:mona},
  ] as Made[]) await made(one);
+ // #4679: the Engine's sign that the Agent has nothing to say is no last word. After Budget split's question it hides none of it;
+ // Newsletter's question was answered, and the Agent only reacted.
+ const then=Math.floor(Date.now()/1000)-9*day*60;
+ said('Newsletter',{role:'user',content:'Yes, thanks',timestamp:then+1},{role:'assistant',content:'NO_REPLY',timestamp:then+2});
 });
 test.afterAll(async()=>{ await fake?.close(); });
 

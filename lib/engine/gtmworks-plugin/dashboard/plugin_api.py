@@ -718,7 +718,8 @@ async def sessions_with_files(asked: SessionsAsked):
 # last_words): one row a session, from the profile's store opened read-only. A POST only for the length of the list.
 @router.post("/session-words")
 async def session_words(asked: SessionsAsked):
-    return await _of_sessions(asked, lambda db, sessions, engine: session_reads.last_words(db, sessions, engine._project_for_display))
+    from gateway import response_filters
+    return await _of_sessions(asked, lambda db, sessions, engine: session_reads.last_words(db, sessions, engine._project_for_display, response_filters))
 
 
 # What each of these rows of a session's messages is now (#4477, session_reads.py rows_now): the message's own uid, and the row

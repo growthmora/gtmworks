@@ -3,6 +3,7 @@ import { answerAppSignIns, beginAppSignIn } from './fake-hermes-app-sign-ins.mjs
 import { answerPlugins } from './fake-hermes-plugins.mjs';
 import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
+import { isSilence, spokenReply } from '../lib/silent-reply.mjs';
 import { servedEnvs } from '../lib/served-models.mjs';
 import { WebSocketServer } from 'ws';
 import { disorderFromEnvironment } from './fake-hermes-disorder.mjs';
@@ -3382,9 +3383,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const named=settings.sessions.get(id); if(!named||named.profile!==owner) continue;
      const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
      const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
-     const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
+     const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden'&&!isSilence(words(row)));
      const live=at<0?undefined:shownRow(rows[at]).display_content;
-     const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':words({content:live??rows[at].content});
+     const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':spokenReply(words({content:live??rows[at].content}));
      const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&row.display_metadata?.compaction_inflight_task_restatement!==true
       &&(!words(row).startsWith('[CONTEXT COMPACTION')||(said=>!!said&&!said.startsWith(restated))(words(row).split(summaryEnd)[1]?.trim())));
      told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};

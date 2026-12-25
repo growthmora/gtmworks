@@ -1,0 +1,5 @@
+{
+ "issue": 4679,
+ "date": "2026-12-25",
+ "en": { "title": "An agent can answer you with just a reaction", "body": "When you thank an agent or tell it something that needs no answer, it can now react to your message and leave it there, instead of also writing a line under it. When you ask for something, it still answers in words." }
+}

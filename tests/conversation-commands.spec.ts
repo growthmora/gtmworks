@@ -87,11 +87,32 @@ test('a Contributor gets only what their Role allows, picks a Skill from "/" and
  fake.settings.skills.get(profile)!.set('brand-voice-check',skill('brand-voice-check','Check copy against the brand voice','REPLY Checked.'));
  await box(page).fill('/');
  await expect(shown.getByRole('option',{name:/\/brand-voice-check/})).toBeVisible({timeout:20000});
+ // The Engine may answer the catalogue from before a Skill was added (#5068): the open list gets it all the same.
+ await box(page).fill('');
+ fake.settings.skills.get(profile)!.set('weekly-digest',skill('weekly-digest','Write the weekly digest','REPLY Written.'));
+ fake.settings.chat.oldCatalog=['launch-report','brand-voice-check'];
+ await box(page).fill('/');
+ await expect(shown.getByRole('option',{name:/\/weekly-digest/})).toBeVisible({timeout:20000});
+ expect(fake.settings.chat.oldCatalog,'the older catalogue was the one that opened it').toBeNull();
  // The Skill just run is the most used, by the Engine's own count of its use, first while nothing is typed after "/".
  await expect(shown.locator('.menu__label').first()).toHaveText('Most used');
  // Nothing starts with the letters: the list says so, and Enter sends the words as they are.
  await box(page).fill('/zzz');
  await expect(shown.getByText('No command or Skill starts with “/zzz”')).toBeVisible();
+});
+
+// #5068: the Engine writes the message /plan sends (agent/plan_prompt.py); the thread shows the words typed.
+test('/plan reads as the person typed it, before and after a reload, never as the Engine\'s prompt',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await run(page,'/plan the launch week');
+ const mine=page.locator('.msg[data-author=person] .bubble');
+ await expect(mine).toHaveText(['/plan the launch week'],{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(1,{timeout:20000});
+ await page.reload();
+ await expect(mine).toHaveText(['/plan the launch week'],{timeout:20000});
 });
 
 test('a command typed by hand that the Role does not allow says who can run it, and Send stays off until it is removed',async({page})=>{

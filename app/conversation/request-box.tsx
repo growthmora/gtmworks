@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { createContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 
@@ -15,7 +16,8 @@ export type Pressers={may:boolean,who:string[]};
 const pressers=new Map<string,Promise<Pressers|null>>();
 function pressersOf(company:string,person:string) {
  const key=`${company}:${person}`;
- const reading=pressers.get(key)??fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null).catch(()=>null);
+ // Shared by every box, so no box's leaving ends it; one never answered is over at its limit, and is asked again (#5068).
+ const reading=pressers.get(key)??withinLimit(null,signal=>fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store',signal}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null)).catch(()=>null);
  pressers.set(key,reading);
  void reading.then(answer=>{ if(!answer&&pressers.get(key)===reading) pressers.delete(key); });
  return reading;

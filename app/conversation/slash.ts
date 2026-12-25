@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { SlashList, SlashSource } from '@/app/conversation-composer';
 import type { RefusedFor } from '@/lib/engine-commands.mjs';
+import { withinLimit } from '@/lib/within-limit';
 import type { CommandNote, CommandSaid } from '@/lib/command-notes';
 
 // "/" of a chat's box, the same for a private Conversation (#1490) and an Agent's new chat, whose first message may be a
@@ -9,6 +10,15 @@ import type { CommandNote, CommandSaid } from '@/lib/command-notes';
 // shape. `at` names the chat to its route.
 export const commandsRoute='/api/conversation-commands';
 export type SlashAt=Record<string,string>;
+
+/** One answer of the route's list: the list, null when it cannot be read, or `same` for an open list that did not change. */
+async function readList(route:string,at:SlashAt,signal?:AbortSignal):Promise<SlashList|'same'|null> {
+ const response=await fetch(`${route}?${new URLSearchParams(at)}`,{cache:'no-store',signal});
+ if(response.status===204) return 'same';
+ if(!response.ok) return null;
+ const read=await response.json() as {commands:SlashList['commands'],skills:SlashList['skills'],plugins:SlashList['commands'],version?:string};
+ return {commands:[...read.commands,...read.plugins],skills:read.skills,version:read.version};
+}
 
 /** The list "/" opens and what can follow a command (#1509), as the chat's route filters them for the person. */
 export function slashSource(route:string,at:SlashAt):SlashSource {
@@ -20,12 +30,13 @@ export function slashSource(route:string,at:SlashAt):SlashSource {
    return await response.json() as {items:{text:string,description:string}[],from:number};
   } catch { return null; }
  },read:async()=>{
-  try {
-   const response=await fetch(`${route}?${new URLSearchParams(at)}`,{cache:'no-store'});
-   if(!response.ok) return null;
-   const read=await response.json() as {commands:SlashList['commands'],skills:SlashList['skills'],plugins:SlashList['commands']};
-   return {commands:[...read.commands,...read.plugins],skills:read.skills};
-  } catch { return null; }
+  try { const read=await readList(route,at); return read==='same'?null:read; } catch { return null; }
+ },changed:async(since,signal)=>{
+  // The server holds each request until the list changed, for under a minute.
+  for(;;) {
+   const read=await withinLimit(signal,within=>readList(route,{...at,since},within));
+   if(read!=='same') return read;
+  }
  }};
 }
 

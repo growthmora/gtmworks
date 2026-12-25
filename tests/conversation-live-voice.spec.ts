@@ -277,6 +277,23 @@ test('a turn that ends with a question, not a reply to say, leaves the conversat
  } finally { releaseAll(); }
 });
 
+// #4679: the Agent answered with nothing to say, as after a reaction: the call says nothing and listens again.
+test('a turn the Agent ends with nothing to say leaves the conversation listening again, and the marker is never spoken',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ const speaks=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/audio/speak')).length; const before=speaks();
+ fake.settings.transcriptionTranscript='Thanks, that is all\nREPLY NO_REPLY';
+ await startTalking(page);
+ await talk(page);
+ await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+ await quiet(page);
+ await expect(page.locator('.msg[data-author=person]').last()).toContainText('Thanks, that is all',{timeout:30000});
+ await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]')).toHaveCount(1);
+ expect([await playing(page),speaks()]).toEqual([0,before]);
+});
+
 test('a reply to a message typed before the call is not said as the call\'s answer, even in the same words; its own reply is',async({page})=>{
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});

@@ -11,7 +11,8 @@ import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
 import { imageMarkerRefusal, imageMarkerWords } from '@/lib/attachments.mjs';
 
 // "/" in a private Conversation (#1490, ADR 0046 items 5 and 6). GET: the commands and Skills this person may run there,
-// already filtered by their Role (lib/conversation-commands.mjs); the page never gets the Engine's whole catalogue. POST:
+// already filtered by their Role (lib/conversation-commands.mjs); the page never gets the Engine's whole catalogue;
+// with `since`, the version of a list still open, held until the Engine says it changed, or 204 (#5068). POST:
 // a message that begins with "/", run as a command or a Skill when it is one this person may run, refused with who can
 // run it when it is not, or answered `words` when it names no command, which the page then sends as a message; or, with
 // `intent: 'complete'` (#1509), what can follow the command typed, filtered the same way, with nothing run. The words
@@ -28,14 +29,15 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'signedOut'},401);
   const params=request.nextUrl.searchParams;
-  const company=params.get('company'); const conversation=params.get('conversation'); const agent=params.get('agent');
-  if(!isUuid(company)||!isUuid(conversation)||agent!==null&&!isUuid(agent)) return reply({error:'conversationFailed'},400);
+  const company=params.get('company'); const conversation=params.get('conversation'); const agent=params.get('agent'); const since=params.get('since');
+  if(!isUuid(company)||!isUuid(conversation)||agent!==null&&!isUuid(agent)||since!==null&&!isUuid(since)) return reply({error:'conversationFailed'},400);
   const allowed=await routePermission(db,file,'GET',company,user.id);
   if(allowed==='failed') return reply({error:'conversationFailed'},503);
   if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);
-  const listed=await conversationCommands(db,{company,conversation,person:user.id,...(agent?{agent}:{})});
+  const listed=await conversationCommands(db,{company,conversation,person:user.id,...(agent?{agent}:{})},since?{since,signal:request.signal}:undefined);
+  if(listed.state==='same') return new NextResponse(null,{status:204,headers:{'Cache-Control':'no-store'}});
   if(listed.state!=='listed') return reply({error:listed.error},listed.status);
-  return reply({commands:listed.commands,skills:listed.skills,plugins:listed.plugins});
+  return reply({commands:listed.commands,skills:listed.skills,plugins:listed.plugins,version:listed.version});
  } catch { return reply({error:'conversationFailed'},500); }
 }
 

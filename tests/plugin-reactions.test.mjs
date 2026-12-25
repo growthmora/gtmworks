@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { reactions } from '../lib/message-reactions.mjs';
+import { isSilence } from '../lib/silent-reply.mjs';
 
 // An Agent's own reaction (#4567, reactions.py), over the plugin's own Python with the Engine's session and its reaction
 // tool played by the test. docs/engine-probes/voice-and-reactions/ asks the same of the pinned Engine.
@@ -39,7 +40,7 @@ def play(platform, asks, session='s', fails=False):
     answers = [json.loads(reactions.react(one, session_id=session, platform=platform, engine=engine(db, fails))) for one in asks]
     return {'answers': answers, 'held': db.held, 'writes': db.writes}
 print(json.dumps({
- 'emojis': reactions.EMOJIS,
+ 'emojis': reactions.EMOJIS, 'told': reactions.SCHEMA['description'],
  'own': play('tui', [{'emoji': '👍'}, {'emoji': '👍'}, {'emoji': '❤'}, {'emoji': '💡', 'messages_back': 1}]),
  'back': play('tui', [{'emoji': '👍'}, {'emoji': ''}, {'emoji': ''}]),
  'team': play('cli', [{'emoji': '✅'}, {'emoji': '👀', 'messages_back': 1}, {'emoji': '👀', 'messages_back': 2}]),
@@ -54,6 +55,11 @@ print(json.dumps({
 })();
 
 test('the plugin\'s six are the six the page draws',()=>assert.deepEqual(out.emojis,reactions.map(one=>one.emoji)));
+// #4679: with no words asked for the chat draws the reaction alone (lib/silent-reply.mjs), so the model is told how to end the Turn.
+test('the Agent is told to end its turn with NO_REPLY when the reaction is the whole answer, and never when something was asked',()=>{
+ assert.match(out.told,/When the reaction is your whole answer.*end your turn with exactly NO_REPLY and nothing else.*Never when they asked you for something\./);
+ assert.equal(isSilence(/exactly (\S+)/.exec(out.told)[1]),true,'what it is told to write is what the chats read');
+});
 test('a reaction goes on the person\'s newest message, one for each, and the same one asked for twice stays',()=>{
  assert.ok(out.own.answers.every(answer=>answer.success));
  assert.deepEqual(out.own.held,{3:'❤️',1:'💡'},'past what the Engine wrote in the person\'s place');

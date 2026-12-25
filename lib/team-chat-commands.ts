@@ -25,25 +25,35 @@ export type TeamCommandRun={state:'words'}|{state:'refused',name:string,who:Refu
 
 const team={team:true};
 
-/** The Agent's catalogue with the Member's Role, read fresh each time, so a Skill added to the Agent is in it at once. */
-async function catalogueFor(db:Database,{company,agent,person}:At):Promise<{state:'read',role:string,catalogue:Catalogue,engine:ProfileEngine}|{state:'none'}|Refusal> {
+/** The Agent on its Engine, for a Member whose Role runs commands. */
+async function engineFor(db:Database,{company,agent,person}:At):Promise<{state:'found',role:string,engine:ProfileEngine}|{state:'none'}|Refusal> {
  const role=await roleOf(db,company,person);
  if(!role) return {state:'refused',error:'teamChatNotAllowed',status:403};
  if(!roleAtLeast(role,'contributor')) return {state:'none'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'refused',error:'teamChatNotFound',status:404};
  if(target.state!=='found') return {state:'refused',error:'teamChatCommandsUnread',status:503};
- // The profile's catalogue: a Bot Chat's session answers the same one, and no session is held for it here.
- const read=await target.engine.turns.commands({conversation:null});
- if(read.state!=='read') return {state:'refused',error:'teamChatCommandsUnread',status:503};
- return {state:'read',role,catalogue:read.catalogue,engine:target.engine};
+ return {state:'found',role,engine:target.engine};
 }
 
-/** What "/" lists for the Member in the Agent's Team chat. A Viewer gets nothing. */
-export async function teamChatCommands(db:Database,at:At):Promise<{state:'listed'}&TeamCommandList|Refusal> {
+/** The Agent's catalogue with the Member's Role, read fresh each time, so a Skill added to the Agent is in it at once. */
+async function catalogueFor(db:Database,at:At):Promise<{state:'read',role:string,catalogue:Catalogue,version:string,engine:ProfileEngine}|{state:'none'}|Refusal> {
+ const found=await engineFor(db,at);
+ if(found.state!=='found') return found;
+ // The profile's catalogue: a Bot Chat's session answers the same one, and no session is held for it here.
+ const read=await found.engine.turns.commands({conversation:null});
+ if(read.state!=='read') return {state:'refused',error:'teamChatCommandsUnread',status:503};
+ return {...found,state:'read',catalogue:read.catalogue,version:read.version};
+}
+
+/** What "/" lists for the Member in the Agent's Team chat. A Viewer gets nothing. `open`, for a list still open, as
+ * conversationCommands takes it (#5068): it answers once the Engine says its commands or Skills changed, or `same`. */
+export async function teamChatCommands(db:Database,at:At,open?:{since:string,signal:AbortSignal}):Promise<{state:'listed',version?:string}&TeamCommandList|{state:'same'}|Refusal> {
+ const waits=open?await engineFor(db,at):null;
+ if(open&&waits?.state==='found'&&!await waits.engine.turns.commandsMoved(open)) return {state:'same'};
  const read=await catalogueFor(db,at);
  if(read.state==='none') return {state:'listed',commands:[],skills:[],plugins:[]};
- return read.state==='read'?{state:'listed',...commandsFor(read.role,read.catalogue,team)}:read;
+ return read.state==='read'?{state:'listed',version:read.version,...commandsFor(read.role,read.catalogue,team)}:read;
 }
 
 /** What can follow the command typed at the start of the message (`text`, up to the caret), as the Engine completes it, less
