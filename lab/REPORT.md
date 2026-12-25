@@ -150,7 +150,7 @@ By repetition, on one machine:
 - **28 reads outside the order.** Each is named in `scripts/ordered-reads.mjs` with why no screen draws its answer: a file that is saved, a question whether the server is there, a live stream with an order of its own.
 - **One look at the fake Engine's own memory, or at what a route writes after it has answered.** No check can tell such a look from a fair one: it reads a plain variable.
 - **The server's clock is left ahead between spec files.** It was tried as a cause (49 of 49 passed with it 5 minutes ahead) and is not one so far.
-- **`agent-look.spec.ts:20` failed once here, unexplained.** The pencil was pressed and no window opened. It passed the 30 runs after that. The one way I found for that to happen, a failed read of the looks, is filed as #5127; whether it was the cause is not proved.
+- **`agent-look.spec.ts:20` failed once here, unexplained.** The pencil was pressed and no window opened. It passed the 19 runs after that. The one way I found for that to happen, a failed read of the looks, is filed as #5127; whether it was the cause is not proved.
 - **Tests near their limit.** In a full run of 2026-12-25, 6 test runs of 1,891 took more than half of their time limit, with `invite-link` and `install-quiet` (both fixed) set aside: in `chat-tabs`, `plan-board-board`, `sidebar-waiting`, `update-ready`, `layout-walk` and `plan-board-board-menu`. I read `sidebar-waiting` and found no wasted wait in it; the other five I did not take apart. A very slow runner can still end one.
 - **A checkout that hangs** holds a CI job for its whole limit (#5113). It is a fault of the runner, not of a test, and has its own ticket.
 
