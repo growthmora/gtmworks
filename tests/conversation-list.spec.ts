@@ -200,10 +200,14 @@ test('after an Agent is deleted on the Engine, its Conversations leave every lis
  await expect(page.locator('#sb-recent')).toContainText('Faye idea',{timeout:20000});
  const removed=await fetch(`${fake.managementAddress}/api/profiles/${fayeProfile}`,{method:'DELETE',headers:{authorization:`Bearer ${fake.settings.key}`}});
  expect(removed.status).toBe(200);
- // Once its last read is no longer fresh the list is read again: the profile is gone, and so are its Conversations.
- await expect.poll(async()=>{ await page.goto('/c/rs-learning/conversations'); await page.locator('.cv-list').waitFor(); return await page.locator('.cv-list').textContent(); },{timeout:90000,intervals:[5000]}).not.toContain('Faye idea');
- await expect(page.locator('#sb-recent')).not.toContainText('Faye idea');
- await expect(page.locator('#sb-recent')).not.toContainText('Audiences');
+ // Past its freshness on the server's clock the list is read again: the profile is gone, and so are its Conversations. Both of
+ // them are looked for in both lists each time: one of an hour old or more can leave on its own, by the worker's drift check.
+ await moveServerClockOn(16000);
+ await expect.poll(async()=>{
+  await page.goto('/c/rs-learning/conversations'); await page.locator('.cv-list').waitFor(); await expect(page.locator('#sb-recent')).toContainText('Fresh one');
+  const drawn=`${await page.locator('.cv-list').textContent()} ${await page.locator('#sb-recent').textContent()}`;
+  return ['Faye idea','Audiences'].filter(title=>drawn.includes(title));
+ },{timeout:90000,intervals:[5000]}).toEqual([]);
 });
 
 test('with the Engine stopped, the sidebar keeps its last list',async({page})=>{
