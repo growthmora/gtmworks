@@ -16,6 +16,6 @@ export async function POST(request:NextRequest) {
   const done=action==='pass'?await passCard(who.db,{company:who.company,person:who.person,card,board:who.board})
    :await sendBackCard(who.db,{company:who.company,person:who.person,card,reason,board:who.board});
   if(done.state==='passed'||done.state==='sentBack') return await withBoard(who,{[done.state]:card});
-  const [error,status]=done.state==='notInReview'?['cardNotInReview',409]:refusals[done.state]; return reply({error},status);
+  const [error,status]=done.state==='notInReview'?['cardNotInReview',409]:done.state==='waits'?['cardMoveWaits',409]:refusals[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
 }

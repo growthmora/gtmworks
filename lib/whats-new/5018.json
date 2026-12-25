@@ -1,0 +1,8 @@
+{
+ "issue": 5018,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Work handed in stays yours to pass when its review fails",
+  "body": "When the agent reviewing a task fails, the task reads as handed in with Pass, Send back and its files, its notice promises no other try, and the “sdlc-review” skill that reviews need can’t be switched off."
+ }
+}

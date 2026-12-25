@@ -168,7 +168,7 @@ CREATE TABLE task_events (task_id TEXT, kind TEXT, payload TEXT); CREATE TABLE t
 def put(table, *row): conn.execute(f"INSERT INTO {table} VALUES ({','.join('?' * len(row))})", row)
 put('task_runs', 't_run', 'MEDIA:plan.pdf'); put('task_runs', 't_run', 'Again: MEDIA:plan.pdf'); put('task_runs', 't_none', 'Done.'); put('task_runs', 't_none', None)
 put('task_comments', 't_comment', 'See /work/ag-a/plan.pdf'); put('task_comments', 't_none', 'Good.')
-put('task_events', 't_handed', 'completed', json.dumps({'artifacts': ['/work/t_handed/plan.pdf']})); put('task_events', 't_none', 'completed', json.dumps({'summary': 'Done.'})); put('task_events', 't_none', 'edited', json.dumps({'artifacts': []}))
+put('task_events', 't_handed', 'completed', json.dumps({'artifacts': ['/work/t_handed/plan.pdf']})); put('task_events', 't_review', 'review_requested', json.dumps({'artifacts': ['/work/t_review/page.html']})); put('task_events', 't_none', 'completed', json.dumps({'summary': 'Done.'})); put('task_events', 't_none', 'edited', json.dumps({'artifacts': []}))
 put('task_attachments', 't_added', 'ag-a'); put('task_attachments', 't_brief', 'Mona Adel'); put('task_attachments', 't_brief', 'dashboard'); put('task_attachments', 't_brief', None)
 opened = []
 db = types.SimpleNamespace(board_exists=lambda board: board != 'gone', read_board_metadata=lambda board: {'archived': board == 'old'}, init_db=lambda board: opened.append(board))
@@ -176,5 +176,5 @@ kanban = types.SimpleNamespace(db=db, connect=lambda board: conn)
 gone = [cards.with_files(board, reads.names_file, kanban) for board in ('gone', 'old')]
 print(json.dumps([cards.with_files('default', reads.names_file, kanban), gone, opened]))
 `,null);
- assert.deepEqual(out,[['t_added','t_comment','t_handed','t_run'],[null,null],['default']]);
+ assert.deepEqual(out,[['t_added','t_comment','t_handed','t_review','t_run'],[null,null],['default']]);
 });

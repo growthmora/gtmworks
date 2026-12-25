@@ -60,10 +60,10 @@ const nameRefusals=new Set([agentsOlder,'agentNameEmpty','agentNameTooLong','age
 // handler): the heading counts the switches that are on of all, the rows are the Engine's own order with its description,
 // and a skill the Engine says the Agent learned on its own carries the mark. Every switch is one key of the page's draft
 // (`skill:<name>` = on|off) and is saved with the bar; a person below Manager, or an Agent still on the Company's shared
-// profile, reads On and Off instead of a switch. The Engine's essential skill never reaches here (the Engine driver, lib/engine/), and
+// profile, reads On and Off instead of a switch, as does everyone for the Skill the Engine's reviews need while it is on (#5018). The Engine's essential skill never reaches here (the Engine driver, lib/engine/), and
 // the Company's shared skills stay on the team's page. A learned Skill's mark carries "See the steps" (#181) for everyone
 // who has the Learning section: it opens that Skill's page there, and a draft that differs holds the page first.
-export type AgentSkillRow={name:string,description:string,enabled:boolean,learned:boolean};
+export type AgentSkillRow={name:string,description:string,enabled:boolean,learned:boolean,needed?:true};
 function SkillRow({agent,slug,learning,skill,editable,index}:{agent:string,slug:string,learning:boolean,skill:AgentSkillRow,editable:boolean,index:number}) {
  const {t}=useI18n();
  const field=`skill:${skill.name}`;
@@ -77,7 +77,7 @@ function SkillRow({agent,slug,learning,skill,editable,index}:{agent:string,slug:
     {learning&&<GuardedSectionLink className="link-btn" id={`sk-see-${skill.name}`} href={settingsHref(slug,'learning',{agent,skill:skill.name})} current={false}>{t('settingsSkillSeeSteps')}</GuardedSectionLink>}
    </span>}
   </span>
-  {editable?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(agent,field,on?'off':'on')}/>
+  {editable&&!(skill.needed&&skill.enabled)?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(agent,field,on?'off':'on')}/>
    :<span className="panel-row__meta">{on?t('settingsSkillOn'):t('settingsSkillOff')}</span>}
  </li>;
 }

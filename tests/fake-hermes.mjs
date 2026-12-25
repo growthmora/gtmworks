@@ -19,7 +19,9 @@ import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 import { walkTip } from './fake-hermes-socket/sessions.mjs';
 import { originOf, readLaneClock } from './lane.mjs';
 // The pinned Engine's Kanban wake text (locales/en.yaml gateway.kanban.wake, gateway/kanban_watchers_notifier.py build_wake_text).
-const kanbanWakeStatus={completed:'completed',crashed:'crashed (worker exited); dispatcher will retry',blocked:'blocked; needs attention'};
+const kanbanWakeStatus={completed:'completed',crashed:'crashed (worker exited); dispatcher will retry',blocked:'blocked; needs attention',
+ // The last failure of a Task told with the one that gave it up, in the Engine's own order (_WAKE_KINDS).
+ gaveUp:'gave up (retries exhausted), crashed (worker exited); dispatcher will retry'};
 export const kanbanWake=(task,kind,summary)=>`[kanban] Task ${task.id} ${kanbanWakeStatus[kind]??kind}.\nTitle: ${task.title}\nAssignee: @${task.assignee}\nBoard: default\n\nCheck the result or decide the next step.${summary?`\nResult: ${summary}`:''}\n\nThis is an automatic task-status notification, not a request to decompose the task again. Inspect the current board before creating follow-up tasks; do not recreate tasks or graphs that already exist.`;
 // The same news as a private Conversation's session gets it, from the chat socket's own poller (tui_gateway/session_notifications.py
 // _format_kanban_event_text; docs/engine-probes/ask-a-colleague.md): other words, and no mark on the row.
@@ -323,8 +325,12 @@ function kanbanState(slug='default') {
    if(status==='running') return {code:400,detail:'running is set by the dispatcher'};
    const landing=satisfied(id)?'ready':'todo';
    if(status==='ready'&&['blocked','scheduled'].includes(task.status)) {
-    Object.assign(task,{status:landing,current_run_id:null,consecutive_failures:0,last_failure_error:null});
-    event(id,'unblocked',landing==='ready'?null:{status:landing});
+    // One whose reviewing Agent failed goes back to `review`, where it left off (_resume_status_from_events).
+    const last=events.filter(row=>row.task_id===id&&['blocked','gave_up','unblocked','changes_requested','review_reopened','status','reclaimed','crashed'].includes(row.kind)).at(-1)?.payload;
+    const resume=task.status==='blocked'&&[last?.resume_status,last?.retry_status,last?.source_status].includes('review')?'review':'ready';
+    const lands=landing==='ready'?resume:landing;
+    Object.assign(task,{status:lands,current_run_id:null,consecutive_failures:0,last_failure_error:null});
+    event(id,'unblocked',lands==='ready'&&resume==='ready'?null:{status:lands,resume_status:resume});
     return null;
    }
    // A review sent back (#839) or dropped out of review (#837; reopen_review_task): `ready` or `todo` from `review` goes
@@ -478,14 +484,25 @@ function kanbanState(slug='default') {
   // the Card in review); the Engine's tick starts a reviewing Agent on it (`claimReview`: a Run claimed from review, on
   // the Card's own Agent unless another is named); and that Agent passes it (`reviewerPasses`, kanban_complete: done) or
   // returns it with a reason (`reviewerReturns`, kanban_request_changes: ready again, on the implementer).
-  /** @param {string} id @param {string} summary */
-  requestReview(id,summary) {
+  // A reviewing Agent whose worker dies (`reviewerFails`, kanban_db_dispatch.py _record_task_failure) leaves the Card in
+  // review for another try; at the second failure the Engine gives up and blocks it (docs/engine-probes/kanban-board.md).
+  /** @param {string} id @param {string} summary @param {string[]} [artifacts] */
+  requestReview(id,summary,artifacts=[]) {
    const task=tasks.find(found=>found.id===id); if(!task) return;
    const open=runs.find(run=>run.task_id===id&&run.ended_at==null);
    const ended=open?Object.assign(open,{status:'review',outcome:'review_requested',ended_at:++clock,summary}):this.run(id,{profile:task.assignee,status:'review',outcome:'review_requested',summary});
    if(!open) ended.ended_at=ended.started_at;
    Object.assign(task,{status:'review',claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
-   event(id,'review_requested',{summary,implementer:ended.profile,reviewer:null},ended.id);
+   event(id,'review_requested',{summary,implementer:ended.profile,reviewer:null,...artifacts.length?{artifacts}:{}},ended.id);
+  },
+  /** @param {string} id @param {string} [error] */
+  reviewerFails(id,error='pid 26214 exited with code 1 [managed worker lost: managed_worker_failed]') {
+   const task=tasks.find(found=>found.id===id); const open=runs.find(run=>run.task_id===id&&run.ended_at==null); if(!task||!open) return;
+   const failures=task.consecutive_failures+1; const over=failures>=2;
+   Object.assign(open,{status:'crashed',outcome:'crashed',ended_at:++clock,error});
+   Object.assign(task,{status:over?'blocked':'review',claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null,consecutive_failures:failures,last_failure_error:error});
+   event(id,'crashed',{error,retry_status:'review'},open.id);
+   if(over) event(id,'gave_up',{failures,effective_limit:2,limit_source:'default',error,trigger_outcome:'crashed',retry_status:'review'},open.id);
   },
   /** @param {string} id @param {string|null} [profile] */
   claimReview(id,profile=null) {
@@ -4612,7 +4629,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(url.pathname==='/api/plugins/gtmworks/cards-with-files'&&request.method==='GET') return send(response,200,{cards:state.tasks.map((/** @type {any} */ task)=>task.id).filter((/** @type {string} */ id)=>{
     const whole=state.detail(id);
     return whole.runs.some((/** @type {any} */ run)=>namesFile(run.summary))||whole.comments.some((/** @type {any} */ comment)=>namesFile(comment.body))
-     ||whole.events.some((/** @type {any} */ event)=>event.kind==='completed'&&event.payload?.artifacts)||whole.attachments.some((/** @type {any} */ file)=>/^(ag|co)-/.test(file.uploaded_by??''));
+     ||whole.events.some((/** @type {any} */ event)=>['completed','review_requested'].includes(event.kind)&&event.payload?.artifacts)||whole.attachments.some((/** @type {any} */ file)=>/^(ag|co)-/.test(file.uploaded_by??''));
    })});
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
    // A test's own: an answer with the archive that is no board, as one gtmworks cannot read.

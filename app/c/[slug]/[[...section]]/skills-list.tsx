@@ -77,7 +77,8 @@ export default function SkillsList({company,model,manage,words}:{company:string,
   // A toast's Undo is used once: pressed again while it saves, or after, it does nothing.
   let used=false;
   const said=s(openKept?(next?'turnedOnOpenKept':'turnedOffOpenKept'):next?'turnedOn':'turnedOff',title,agentName(holder));
-  toast(said,again?{action:{label:s('undo'),run:()=>{ if(used) return; used=true; void flip(holder,skill,!next,false); }}}:{});
+  // The Skill reviews need goes on for good (#5018): its Undo would be refused.
+  toast(said,again&&!skill.needed?{action:{label:s('undo'),run:()=>{ if(used) return; used=true; void flip(holder,skill,!next,false); }}}:{});
  }
 
  // The control a Skill has for one Agent: its switch; or, where it has none, Off when it is off and, on the row of an Agent
@@ -86,6 +87,7 @@ export default function SkillsList({company,model,manage,words}:{company:string,
   const key=`${holder.id}:${skill.name}`;
   const state=skill.on[holder.id]===true;
   if(!manage||skill.shared||!holder.own) return <span className="sk-state">{!state&&<span>{s('off')}</span>}{manage&&!skill.shared&&!picked&&<span className="sk-why">{s('whyNotOwn')}</span>}</span>;
+  if(skill.needed&&state) return <span className="sk-state"><span className="sk-why">{s('whyNeeded')}</span></span>;
   return <span className="sk-ctl">
    {saved===key&&<span className="sk-saved"><ShellIcon name="check"/>{s('saved')}</span>}
    <button type="button" className="switch" role="switch" aria-checked={state} aria-label={label} aria-busy={busy[key]||undefined} onClick={()=>void flip(holder.id,skill,!state)}/>
