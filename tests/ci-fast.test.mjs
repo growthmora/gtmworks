@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { choose, outputLine, run, stepLimit, steps, treeSteps, treeTests } from '../scripts/ci-fast.mjs';
+import { apart, choose, networkTests, outputLine, run, stepLimit, steps, treeSteps, treeTests } from '../scripts/ci-fast.mjs';
 
 // The fast job (#258, spec #255 D1): static, unit and component tests run as parallel steps of one command, and each
 // step reports its own result, so a red lint leaves the rest green and readable.
@@ -278,4 +278,58 @@ test('a step\'s limit ends before the fast job\'s, with room for the job\'s setu
   const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   // The setup before the steps (checkout, dependencies and the browser on a cache miss) took up to 4 minutes.
   assert.ok(stepLimit / 60000 + 5 <= jobs.fast['timeout-minutes'], `${stepLimit / 60000} min of a step and its setup fit in the job's limit`);
+});
+
+// #5075: Chromium drops the requests it has pending when a network interface comes or goes, so a Docker network a node test
+// made or removed failed a component test file beside it ("Failed to fetch dynamically imported module").
+test('the tests that make Docker networks run after the component tests, and every node test still runs once', () => {
+  const names = list => list.map(step => step.name);
+  const both = apart(steps);
+  assert.deepEqual(names(both), [...names(steps), 'node-networks']);
+  const last = both.at(-1);
+  assert.equal(last.after, 'components');
+  assert.equal(last.yields, true);
+  const filesOf = name => [...both.find(step => step.name === name).command.matchAll(/'(tests\/[^']+)'/g)].flatMap(([, pattern]) => globSync(pattern));
+  assert.deepEqual(filesOf('node-networks').sort(), networkTests.map(name => `tests/${name}.test.mjs`).sort());
+  assert.deepEqual([...filesOf('node'), ...filesOf('node-networks')].sort(), globSync('tests/**/*.test.mjs').sort());
+  assert.match(last.command, /node-networks-failures\.jsonl/);
+});
+
+test('a run without the node tests or without the component tests keeps the node step whole', () => {
+  assert.deepEqual(apart(steps, ['components']), steps);
+  assert.deepEqual(apart(steps, ['node']), steps);
+  const node = choose(steps, ['node']);
+  assert.deepEqual(apart(node), node);
+});
+
+test('every node test that makes a Docker network is named in networkTests', () => {
+  // By `docker network create`, or by what makes one for it: tests/gateway-docker.mjs's users, and the lane gateway itself.
+  const makes = /['"]network['"], ?['"]create['"]|from '\.\/gateway-docker\.mjs'|from '\.\.\/scripts\/lane-gateway\.mjs'/;
+  const found = globSync('tests/**/*.test.mjs').filter(file => file !== 'tests/ci-fast.test.mjs' && makes.test(readFileSync(file, 'utf8')));
+  assert.deepEqual(found.sort(), networkTests.map(name => `tests/${name}.test.mjs`).sort());
+});
+
+test('a step waits for the step it comes after, green or red, and for none that does not run', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-fast-after-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { write } = quiet();
+  const second = { name: 'second', command: `[ -e ${dir}/ended ]`, after: 'first' };
+  const first = { name: 'first', command: `sleep 0.3; touch ${dir}/ended; exit 1` };
+  const result = async (list, skip) => (await run(list, { write, env: {}, skip })).map(step => [step.name, step.result]);
+  assert.deepEqual(await result([second, first]), [['second', 'success'], ['first', 'failure']]);
+  assert.deepEqual(await result([second, first], ['first']), [['second', 'success'], ['first', 'skipped']]);
+  assert.deepEqual(await result([second]), [['second', 'success']]);
+});
+
+test('a stopped run starts no step that was still waiting', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-fast-stopped-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const program = join(dir, 'run.mjs');
+  writeFileSync(program, `import { run } from ${JSON.stringify(join(process.cwd(), 'scripts/ci-fast.mjs'))};
+const results = await run([{ name: 'first', command: 'kill -TERM $PPID; sleep 30' }, { name: 'second', command: 'touch ${dir}/ran', after: 'first' }], { env: {} });
+console.log(JSON.stringify(results));
+`);
+  const stopped = spawnSync(process.execPath, [program], { encoding: 'utf8', timeout: 20000 });
+  assert.deepEqual(JSON.parse(stopped.stdout.trim().split('\n').at(-1)), [{ name: 'first', result: 'cancelled' }, { name: 'second', result: 'cancelled' }], stopped.stderr);
+  assert.throws(() => readFileSync(join(dir, 'ran')));
 });

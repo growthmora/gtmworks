@@ -146,7 +146,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `docs/engine-probes/` (#2209), and the screens as components in headless
   Chromium (Vitest browser mode, `vitest.config.mts`, `tests/components/`, in one run, no shards). The files share one
   browser tab, so each test starts with its session and local storage empty (`tests/components/fresh-storage.ts`, #1001). `./ci.sh fast`
-  starts them all at once (`scripts/ci-fast.mjs`), prints each one's output whole when it ends and lists each one's
+  starts them all at once (`scripts/ci-fast.mjs`), but the node tests that make a Docker network (`networkTests`), which run
+  after the component tests: Chromium drops its pending requests, localhost's too, when a network interface comes or goes
+  (`net::ERR_NETWORK_CHANGED`, #5075). A module the browser could not load is named with its reason in the step's output
+  (`scripts/vitest-modules.mjs`). It prints each one's output whole when it ends and lists each one's
   result; `check` lists them again, so a red lint shows beside the green rest. `./ci.sh static` is the same without
   the component tests, `./ci.sh components` is the component tests alone, and `./ci.sh tree` is what reads the checkout
   alone, for before a push (`docs/agents/checks.md`, #4182). The job restores `node_modules` by the
