@@ -17,7 +17,7 @@ let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const id=(n:number)=>`68153000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 // Faye's empty chat is the one open; Reach is the Agent called. Reach is hidden from the Contributor (مراجع). Reach and
 // Sage keep the ready-made roles an older release gave them (meta, writer): since #1097 nothing reads an Agent's
-// template, so the Commands are "/agent" alone even for them, and only an Administrator has them (#1202).
+// template, so the "+" menu's Commands are "/agent" alone even for them, and only an Administrator has them (#1202).
 const [faye,reach,sage]=[id(11),id(12),id(13)];
 // Nudge has the long name a real Agent was given, and Wren a name of middle length, to see the menu draw them on one line (#1603).
 const [nudge,wren]=[id(14),id(15)]; const longName='Follow-up Nudge 📌 متابعة العملاء'; const middleName='Wednesday Reminder';
@@ -116,7 +116,7 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
  }
 });
 
-test('in a Conversation the Administrator\'s Commands are /agent alone, after "/" and in the "+" menu',async({page})=>{
+test('in a Conversation the Administrator\'s "+" menu has /agent alone under Commands, and "/" lists it with the Engine\'s own and no job command',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
  const plus=page.getByRole('button',{name:/^More: attach, connect apps, call someone, commands/});
  await plus.click();
@@ -124,11 +124,13 @@ test('in a Conversation the Administrator\'s Commands are /agent alone, after "/
  // Attach a file comes first (#1608), then Connect apps before the Agents (#2707), and /agent alone under Commands.
  // Connect apps is drawn once its code arrives, so both groups are read together until it is.
  await expect.poll(async()=>{ const found=await groups(page); return [found[''],found.Commands]; }).toEqual([['Attach a file','Connect apps'],['Make a new agent']]);
- // The "/" list offers the same Command, with the command in code after the line; opening it closes the "+" menu.
+ // The "/" list offers the same Command once, the command in code after the line, with the Engine's commands and the Agent's
+ // Skills (#4828), and none of the job commands; opening it closes the "+" menu.
  await page.getByRole('textbox',{name:'Message'}).fill('/');
- const options=page.getByRole('listbox',{name:'Suggestions'}).getByRole('option');
- await expect(options).toHaveCount(1);
- await expect.poll(()=>options.allTextContents()).toEqual(['Make a new agent/agent']);
+ const options=page.getByRole('listbox',{name:'Commands and Skills'}).getByRole('option');
+ await expect(options.filter({hasText:/\/plan$/})).toHaveCount(1,{timeout:20000});
+ await expect(options.filter({hasText:/\/agent$/})).toHaveText(['Make a new agent/agent']);
+ for(const job of ['campaign','report','review','article']) await expect(options.filter({hasText:new RegExp(`/${job}$`)})).toHaveCount(0);
  await expect(page.getByRole('menu')).toHaveCount(0);
 });
 

@@ -1,0 +1,8 @@
+{
+ "issue": 5057,
+ "date": "2026-12-25",
+ "en": {
+  "title": "A request you refused still says what it was",
+  "body": "When a plugin asked to act in a team chat and someone refused, the card now names what was refused after you open the chat again, not only “Run a command”."
+ }
+}

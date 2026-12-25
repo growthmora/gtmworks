@@ -123,7 +123,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, waiting, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1605,6 +1605,8 @@ def register(ctx) -> None:
     routine_looks.register(ctx)
     # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
     work_faults.register(ctx)
+    # Which messages of an Agent's Team chat wait for a person's answer now (#5081): their Member is told (waiting.py).
+    waiting.register(ctx)
     # An Agent's plugins from Hermes's catalogue (#4564): this process made to run the ones its profile names.
     agent_plugins.register(ctx)
     # What the Agent left running in the work sandbox before the Engine restarted (kept_commands.py).

@@ -193,7 +193,7 @@ test('a Turn played keeps when it began and when each Step started, and a reader
 // #1549: a Turn of more Steps than the holder keeps loses its oldest Steps, never its start, so a reader joining late is
 // still told how long it has run.
 test('a long Turn whose oldest events are let go keeps its start while it is open',()=>{
- const chat={events:[],n:0,readers:new Set(),listeners:new Set(),turn:'t-long'};
+ const chat={events:[],n:0,readers:new Set(),listeners:new Set(),askers:new Map(),turn:'t-long'};
  add(chat,{turn:'t-long',kind:'turn',at:1000});
  for(let i=0;i<2100;i++) add(chat,{turn:'t-long',kind:'step',step:{call:`c${i}`,tool:'terminal',preview:null,state:'started',at:2000+i}});
  assert.ok(chat.events.length<=2001,`${chat.events.length} kept`);
@@ -256,7 +256,7 @@ test('a Turn and Steps heard only in a playback after the socket dropped keep no
 // session read again. Only a live act counts: a playback with no time of its own, and the model a finished Turn was
 // served by, are not new work.
 test('the row is dated by the last act heard live, never by a playback with no time or the served model',()=>{
- const chat={n:0,events:[],listeners:new Set(),readers:new Set(),detailed:0};
+ const chat={n:0,events:[],listeners:new Set(),readers:new Set(),askers:new Map(),detailed:0};
  add(chat,{turn:'t1',kind:'turn',at:1});
  assert.ok(chat.lastAt>0,'a Turn heard live dates the row');
  const live=chat.lastAt;

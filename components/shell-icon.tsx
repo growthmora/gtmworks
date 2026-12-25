@@ -57,6 +57,8 @@ const paths = {
  stop: <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>,
  // Cite (#5034): the words of a reply a person answers.
  quote: <><path d="M10 7H6.5A1.5 1.5 0 0 0 5 8.5V12h5v1a4 4 0 0 1-3 3.9"/><path d="M10 7v6"/><path d="M19 7h-3.5A1.5 1.5 0 0 0 14 8.5V12h5v1a4 4 0 0 1-3 3.9"/><path d="M19 7v6"/></>,
+ // Reply (#5083): the way back to the message one answers.
+ reply: <><path d="M9 6.5 4.5 11 9 15.5"/><path d="M4.5 11H14a5.5 5.5 0 0 1 5.5 5.5v1"/></>,
  // Steer (#1499; design-reference-conversation/3-steer-queue-shelf.html: steer): a bend to the end side.
  steer: <><path d="M5 4.5v6a4 4 0 0 0 4 4h10"/><path d="M15 10.5l4 4-4 4"/></>,
  // Read aloud (#1482; design-reference-conversation/4-voice.html: speaker).

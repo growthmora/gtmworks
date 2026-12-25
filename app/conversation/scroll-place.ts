@@ -24,7 +24,7 @@ export function placeIn(view:HTMLElement,oldest?:number):Held {
 /** The reader's place in the transcript: at its end while nothing they did left it, and where they are while an older page is
  * read above. `messages` are the ones drawn; `placeholder`: the transcript is not drawn yet. Answers the transcript's element
  * (`box`), its scroll (`scrolled`), the read of the messages before the oldest (`older`), and whether to stay at the end
- * (`follow`), which the rail's jumps say. */
+ * (`follow`), which the rail's jumps say; `newest` takes them there. */
 export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnType<typeof useEnginePage>,run:ReturnType<typeof useEngineRun>,messages:ConversationMessage[],placeholder:boolean}) {
  const box=useRef<HTMLDivElement>(null); const stick=useRef(true); const preserve=useRef<Held|null>(null);
  // The scrollTop this page set last, and the height it set it in, until its own scroll event comes: only the person's
@@ -110,5 +110,7 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();
  };
- return {box,older:readOlder,scrolled,followEnd:(atEnd:boolean)=>{ stick.current=atEnd; }};
+ // To the newest message now, wherever they are (#5081).
+ const newest=useCallback(()=>{ stick.current=true; preserve.current=null; if(box.current) toEnd(box.current,asked,{scrollHeight:box.current.scrollHeight,clientHeight:box.current.clientHeight}); },[]);
+ return {box,older:readOlder,scrolled,newest,followEnd:(atEnd:boolean)=>{ stick.current=atEnd; }};
 }

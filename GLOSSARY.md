@@ -86,6 +86,14 @@ _Avoid_: pending message, waiting turn
 Words a person selects in one of an Agent's replies and carries in their next message, with a comment of their own on them or none, so the Agent answers exactly those words. It is part of the message: the Engine keeps it, and until it is sent it waits in the person's own browser (#5034).
 _Avoid_: quote (the words alone), reply-to, annotation
 
+**Answered message / الرسالة المردود عليها**:
+The one message of a Team chat a Member's message answers, a Member's or an Agent's, chosen with the button named Reply. The Agent and everyone who reads the chat see who wrote it and its first line. It is part of the message that answers it, which the Engine keeps, and the server reads its writer and its words in the chat itself (#5083). A Reply, with nothing more said, stays the Agent's.
+_Avoid_: thread, parent message, quoted message, reply-to
+
+**Reaction / تفاعل**:
+One of six short answers a person or an Agent puts on a message in place of words: Good, Not right, Love it, Done, Looking, Idea. One for each person on a message. In a private Conversation the Engine keeps them; in a Team chat gtmworks keeps the Members', each with who put it, and the Agent is told of those on its own messages with the next message sent there (#5083). It starts no Turn.
+_Avoid_: emoji, like, vote
+
 **Engine / المحرك**:
 The agent program that runs a Conversation's replies and a Task's work, today the Hermes that ships inside the install (ADR 0010). gtmworks reaches a Company's Engine through one handle (`lib/engine/handle.mjs`, ADR 0031), by capability: a Conversation's Turns on its chat socket (ADR 0046), a Task's and a Routine's Runs through the engine contract (read a Run's state, usage and the model it served; gtmworks starts one with its own start under an idempotency key), and the Agent's profile, skills, memory, apps, providers and the rest each as their own capability; a driver is the code that speaks to one engine behind it. gtmworks writes no model loop of its own. Each Company has its own Engine, kept apart from every other Company's.
 _Avoid_: model, provider, backend
@@ -331,7 +339,7 @@ What waits for one person: the Tasks of the Kanban board that wait on them (a qu
 
 **Alert / تنبيه**:
 What gtmworks tells every Administrator of a Company, and nobody else, when something stopped its Agents and needs a person, such as an account out of quota with no other to take over, an App that lost its connection, a Routine that failed, or a request from an outside system that an Agent did not finish. It stands in the bell, with or without the Plan board, until its fault is over, then goes by itself; reading it does not end it, and the same fault later is a new Alert. A request may never be sent again, so an Administrator can also mark its Alert handled. When a stopped account is the cause, only the account's Alert is raised. What is wrong is read from the Engine: gtmworks keeps only that the Administrators were told. It is also sent once, when it is raised, to each computer or phone an Administrator turned notifications on in.
-_Avoid_: notification (a Plan board's own word for one person), warning, incident
+_Avoid_: notification (the word for what one person is told: a Plan board's, and that an Agent answered them), warning, incident
 
 **Pillar / ركيزة محتوى**:
 A kind of content a company publishes, with a target share of its posts (RS: promotional, educational, interactive). Each company keeps its own list.

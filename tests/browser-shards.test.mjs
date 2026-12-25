@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { affectedSpecs, browserSpecs, measuredTimes, piecesOf, plannedSeconds, shardFiles, shardSeconds, shardTimes, timesOf } from '../scripts/browser-shards.mjs';
+import { affectedSpecs, browserSpecs, measuredTimes, piecesOf, plannedSeconds, shardFiles, shardSeconds, shardTimes, testSeconds, timesOf } from '../scripts/browser-shards.mjs';
 
 // The browser shards split the suite by measured time, not by test count (#653): Playwright's own --shard cuts the
 // suite into runs of equal test counts in file order, so the slow conversation and Engine files, side by side in that
@@ -61,7 +61,7 @@ test('a file in parallel mode is split over the shards by the line its tests are
   assert.deepEqual(shardFiles(pieces, { 'chat.spec.ts': 120 }, 2, 2).flat().sort(), pieces.map(piece => piece.file).sort());
   // The reports of a run's shards hold the file's tests between them, each by its title.
   const report = (title, ms) => ({ suites: [{ specs: [{ file: 'roles.spec.ts', title, tests: [{ results: [{ duration: ms }] }] }] }] });
-  assert.deepEqual(measuredTimes([report('shell, Owner', 300000), report('board, Owner', 100000)], () => true), { 'roles.spec.ts': { 'board, Owner': 100, 'shell, Owner': 300 } });
+  assert.deepEqual(measuredTimes([report('shell, Owner', 300000), report('board, Owner', 100000)]), { 'roles.spec.ts': { 'board, Owner': 100, 'shell, Owner': 300 } });
 });
 
 test('a shard that spends time before its spec files, as shard 1 does on the proxy suite, takes less of them', () => {
@@ -79,14 +79,22 @@ test('a spec file with no measured time counts as the middle measured one, and t
   assert.deepEqual(shardFiles([...files].reverse(), times, 2), shardFiles(files, times, 2));
 });
 
-test('the measured times are each file\'s seconds from the shards\' JSON reports, retries included, and its mean over runs', () => {
+test('the measured times are each test\'s seconds from the shards\' JSON reports, retries included, and its mean over runs', () => {
   const result = ms => ({ duration: ms });
-  const shard1 = { suites: [{ suites: [{ specs: [{ file: 'board.spec.ts', tests: [{ results: [result(20400), result(19600)] }] }] }] }] };
-  const shard2 = { suites: [{ specs: [{ file: 'app.spec.ts', tests: [{ results: [result(1200)] }, { results: [result(300)] }] }] }] };
-  assert.deepEqual(measuredTimes([shard1, shard2]), { 'app.spec.ts': 2, 'board.spec.ts': 40 });
-  // Two runs' reports: a file in both counts its mean.
-  const again = { suites: [{ specs: [{ file: 'board.spec.ts', tests: [{ results: [result(20000)] }] }] }] };
-  assert.deepEqual(measuredTimes([shard1, shard2, again]), { 'app.spec.ts': 2, 'board.spec.ts': 30 });
+  const shard1 = { suites: [{ suites: [{ specs: [{ file: 'board.spec.ts', title: 'moves', tests: [{ results: [result(20400), result(19600)] }] }] }] }] };
+  const shard2 = { suites: [{ specs: [{ file: 'app.spec.ts', title: 'opens', tests: [{ results: [result(1200)] }, { results: [result(300)] }] }] }] };
+  assert.deepEqual(measuredTimes([shard1, shard2]), { 'app.spec.ts': { opens: 2 }, 'board.spec.ts': { moves: 40 } });
+  // Two runs' reports: a test in both counts its mean.
+  const again = { suites: [{ specs: [{ file: 'board.spec.ts', title: 'moves', tests: [{ results: [result(20000)] }] }] }] };
+  assert.deepEqual(measuredTimes([shard1, shard2, again]), { 'app.spec.ts': { opens: 2 }, 'board.spec.ts': { moves: 30 } });
+});
+
+test('one test counts its own seconds, a renamed one the mean of its file\'s, and one of a file with none the middle file\'s (#5097)', () => {
+  const times = { 'a.spec.ts': { quick: 5, slow: 55 }, 'b.spec.ts': 40, 'c.spec.ts': 10 };
+  assert.equal(testSeconds('a.spec.ts', title => title === 'quick', times), 5);
+  assert.equal(testSeconds('a.spec.ts', () => false, times), 30);
+  assert.equal(testSeconds('b.spec.ts', () => false, times), 40);
+  assert.equal(testSeconds('new.spec.ts', () => true, times), 40);
 });
 
 test('the times leave out a report of a job of its own, such as smoke or chat-open, when they measure the split (#3866)', t => {
@@ -95,13 +103,13 @@ test('the times leave out a report of a job of its own, such as smoke or chat-op
   const write = (folder, file, seconds) => {
     mkdirSync(join(dir, folder), { recursive: true });
     const path = join(dir, folder, 'times.json');
-    writeFileSync(path, JSON.stringify({ suites: [{ specs: [{ file, tests: [{ results: [{ duration: seconds * 1000 }] }] }] }] }));
+    writeFileSync(path, JSON.stringify({ suites: [{ specs: [{ file, title: 'works', tests: [{ results: [{ duration: seconds * 1000 }] }] }] }] }));
     return path;
   };
   const shard = write('browser-times-1', 'board.spec.ts', 30);
   const chat = write('browser-times-chat-open', 'chat-steps.spec.ts', 5);
   const smoke = write('browser-times-smoke', 'home.spec.ts', 10);
-  assert.deepEqual(timesOf([shard, chat, smoke]), { 'board.spec.ts': 30 });
+  assert.deepEqual(timesOf([shard, chat, smoke]), { 'board.spec.ts': { works: 30 } });
   assert.throws(() => timesOf([chat, smoke]), /numbered shards/);
 });
 

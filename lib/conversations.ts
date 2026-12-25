@@ -1,6 +1,7 @@
 import type { BuildRequest } from './asked-build.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import type { Reaction } from './message-reactions.mjs';
+import type { Answered } from './team-chat-marks.mjs';
 import type { KanbanNotice } from './kanban-notice.mjs';
 import type { ModelCause } from './model-causes';
 import type { PluginOffered } from './engine/agent-plugin-offers.mjs';
@@ -78,8 +79,10 @@ export function readAloudable(message:Pick<ConversationMessage,'author'|'kind'|'
 }
 // The reactions on a message (#1492), as the Engine keeps them on its row (lib/message-reactions.mjs): its person's own
 // and its Agent's. `row` is the Engine's row of an Agent's reply, which its person reacts to, given only where the
-// Conversation's Turns run on the Engine's socket, where a reaction is written.
-export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null};
+// Conversation's Turns run on the Engine's socket, where a reaction is written. In a Team chat (#5083) the Members' are gtmworks's
+// (lib/team-chat-reactions.ts): `others` are everyone's but the reader's, by name, and `row` is the message's own number, given
+// where the reader may react: on any message but their own.
+export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null,others?:{reaction:Reaction,name:string}[]};
 // `steer` (#1499): a person's words steered into the Agent's running Turn, drawn where they landed; `steered`: the Steps that
 // Turn made before them, which have no reply of their own: the reply after the steer answers both. `unsent` (#1940): a
 // message sent here whose answer was lost and whose Turn never began, which no read of the session holds. `answeredBy` (#2834):
@@ -87,8 +90,9 @@ export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null}
 // in a Team chat, the Member who stopped the Turn this line closes, read through the row gtmworks keeps (lib/team-chat-stops.mjs).
 // `uid` (#4477): the person's message's own on the Engine, the same when the Engine writes it on another `row` (lib/conversation-same-message.mjs).
 // `limit` (#3028): the Engine's line under the person's message a provider's rate limit left with no reply, `resets` when the limit lifts.
+// `answers` (#5083): the message of the Team chat this one answers (lib/team-chat-marks.mjs).
 // `pressed` (#4565): the page whose button the person pressed; the words are the button's (lib/page-press.mjs).
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};

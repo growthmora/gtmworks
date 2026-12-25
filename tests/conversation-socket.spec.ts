@@ -542,6 +542,29 @@ test('a question of one part is answered from its card or the message box, and t
  await expect(page.getByRole('group',{name:'What is the course called?: Answered'})).toContainText('Accounting 101');
 });
 
+test('words sent at the moment a question is drawn answer it, never queued behind the Turn that waits for them (#4455)',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ const box=page.getByLabel('Message',{exact:true});
+ await expect(box).toBeVisible({timeout:20000});
+ // Enter is pressed as the card enters the page, before the browser draws another frame.
+ await box.evaluate(field=>new MutationObserver((_,watch)=>{
+  if(!document.querySelector('[role=group][aria-label="What is the course called?"]')) return;
+  watch.disconnect(); field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));
+ }).observe(document.body,{childList:true,subtree:true,attributes:true}));
+ await send(page,'DELAY 30\nCALL clarify {"question":"What is the course called?"}\nREPLY Name noted.');
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ await expect(box).toHaveValue('');
+ await box.fill('Accounting 101');
+ const stored=await storedOf(conversation);
+ await expect.poll(()=>fake.settings.chat.held.has(liveOf(stored)?.live),{timeout:20000}).toBe(true);
+ fake.settings.chat.release(liveOf(stored).live);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Name noted\./,{timeout:20000});
+ await expect(page.getByRole('group',{name:'What is the course called?: Answered'})).toContainText('Accounting 101');
+ await expect(page.getByRole('region',{name:'Queued messages'})).toHaveCount(0);
+});
+
 test('words an Agent writes with its question show above the card while it waits, and stay after the answer, the Turn and a reload',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
