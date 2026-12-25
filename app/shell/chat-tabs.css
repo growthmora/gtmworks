@@ -23,6 +23,8 @@
 .gw .chat-tabs__menu { position: relative; flex: none; margin-inline-start: auto; }
 .gw .chat-tabs__menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; width: max-content; }
 .gw .chat-tabs :is(a, button):focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
+/* Its menu opens over Lead's dock (z-index: 30, app/shell/frame.css), which starts right under the strip. */
+.gw .chat-tabs:has(.more-menu__pop) { z-index: 31; }
 /* Lead's dock opens under the chat's head, the strip above it included (app/shell/frame.css). */
 .gw.has-rail:has(> .shell > .chat-tabs) > .lead-dock { margin-top: calc(var(--gw-head-h) + var(--gw-tabs-h)); }
 @media (hover: hover) {

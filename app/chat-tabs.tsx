@@ -66,10 +66,14 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  // The Conversations asked for with the side panel's poll: every tab's, what may be opened again, and one just opened.
  const asked=[...new Set([...waiting,...kept,...closed].flatMap(tab=>tabConversation(tab.key)??[]))].join(' ');
  useLayoutEffect(()=>{ askForTabs(asked?asked.split(' '):[]); return ()=>askForTabs([]); },[asked]);
+ const lost=useRef(new Set<string>());
  useEffect(()=>{
   store.settle(waiting.filter(tab=>availability(tab)==='known'),waiting.filter(tab=>availability(tab)==='gone'&&tab.key!==here).map(tab=>tab.key));
-  const lost=[...kept,...closed].filter(tab=>availability(tab)==='gone').map(tab=>tab.key);
-  if(lost.length) store.lose(lost);
+  // One answer takes a tab away once: restored in another window since, its tab is back, and waits for a newer answer.
+  for(const key of lost.current) if(availability({key})!=='gone') lost.current.delete(key);
+  const now=[...kept,...closed].flatMap(tab=>availability(tab)==='gone'&&!lost.current.has(tab.key)?[tab.key]:[]);
+  for(const key of now) lost.current.add(key);
+  if(now.length) store.lose(now);
  });
  // A chat nobody has told this page of yet is asked for at once, once; one just opened is asked for by the list (app/recent-chats.tsx).
  const open=here&&tabConversation(here); const told=useRef(new Set<string>());
@@ -107,7 +111,7 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   store.change(state=>{ const left=closeTabs(state,keys); return next&&keys.includes(current??'')?openTab(left,{key:next}):left; });
   if(next) goTo(next);
  };
- const reopen=()=>{ const back=reopenTab(store.get()); if(!back) return; store.change(state=>reopenTab(state)?.state??state); goTo(back.key); };
+ const reopen=()=>{ const back:{key?:string}={}; store.change(state=>{ const last=reopenTab(state); back.key=last?.key; return last?.state??state; }); if(back.key) goTo(back.key); };
  const move=(key:string,to:number)=>{
   const from=tabs.findIndex(tab=>tab.key===key); if(from<0||to<0||to>=tabs.length||to===from) return;
   store.change(state=>moveTab(state,key,state.tabs.findIndex(tab=>tab.key===tabs[to].key)));
@@ -126,10 +130,13 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   watch.observe(all); return ()=>watch.disconnect();
  },[]);
  // How a chat stands, as the list marks it. The one on screen is never unread, nor one just left, until a newer list says so.
- const [left,setLeft]=useState<{here:string|null,over:unknown,keys:(string|null)[]}>({here,over:list,keys:[]});
- if(left.here!==here) setLeft({here,over:list,keys:[...(left.over===list?left.keys:[]),left.here]});
+ // A Team chat's news comes apart from the list, by its Agent.
+ const heardOf=(key:string)=>key.startsWith('team/')?news[tabAgent(key)??'']:list;
+ const [left,setLeft]=useState<{here:string|null,over:ReadonlyMap<string,unknown>}>({here,over:new Map()});
+ const readSince=(key:string)=>left.over.has(key)&&left.over.get(key)===heardOf(key);
+ if(left.here!==here) setLeft({here,over:new Map([...[...left.over.keys()].filter(readSince),...(left.here?[left.here]:[])].map(key=>[key,heardOf(key)]))});
  const standing=(tab:ChatTab):Standing=>{
-  const read=tab.key===here||left.over===list&&left.keys.includes(tab.key); const chat=chatOf(tab.key);
+  const read=tab.key===here||readSince(tab.key); const chat=chatOf(tab.key);
   if(chat) return standingOf({...chat,unread:!read&&chat.unread},person);
   if(tabConversation(tab.key)||isNewChat(tab.key)) return '';
   const agent=agentOf(tab)??'', state=states(agent);

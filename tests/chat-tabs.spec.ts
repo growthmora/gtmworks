@@ -106,6 +106,17 @@ test('at 1440 px a chat opens in a tab, closes, reopens and moves, and the tabs 
  await page.goto(`/c/${slug}/conversations/${theirs.id}`); await shows(page,['Plan 22',brief,`*${theirs.title}`]);
  await page.keyboard.press('Alt+KeyW'); await shows(page,['Plan 22',`*${brief}`]);
 
+ // A person who goes from New agent to a new chat while the first message is still on its way is left there, and finds that chat empty.
+ await page.goto(`/c/${slug}/chat?new=agent`); await shows(page,['Plan 22',brief,'*New agent']);
+ let answer=()=>{}; const held=new Promise<void>(done=>{ answer=done; }); let sent=0;
+ await page.route('**/api/conversations',async route=>{ if(route.request().method()!=='POST') return route.continue(); sent++; await held; await route.continue(); });
+ await page.locator('.composer__input').fill('An agent for the autumn list'); await page.keyboard.press('Enter'); await expect.poll(()=>sent).toBe(1);
+ await strip(page).getByRole('link',{name:'New chat'}).click(); await shows(page,['Plan 22',brief,'New agent','*New chat']);
+ answer(); await expect.poll(async()=>(await tabs(page))[2],{timeout:30000}).toMatch(/autumn list/); await page.unrouteAll({behavior:'wait'});
+ expect(await tabs(page)).toHaveLength(4); await expect(page).toHaveURL(`/c/${slug}/chat`); await expect(page.locator('.empty-chat')).toBeVisible();
+ for(const place of [3,2]) await strip(page).getByRole('listitem').nth(place).click({button:'middle'});
+ await expect.poll(async()=>(await tabs(page)).length).toBe(2);
+
  // Another person on the same browser finds none of them, and the first person finds theirs again.
  const session=await page.context().storageState(); await page.context().clearCookies();
  await signIn(page,'manager@example.com',`/c/${slug}/team/${lead}`); await shows(page,['*Lead · Team']);

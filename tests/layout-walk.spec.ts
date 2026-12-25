@@ -616,7 +616,7 @@ async function settledPlan(page:Page) {
 for(const size of [{width:900,height:900},{width:1440,height:900}]) {
  test(`the open chats' tabs with long titles, their menu and Lead's dock, at ${size.width} (#5035)`,async({browser})=>{
   const {page,errors,close}=await opened(browser,'omar@example.com',size), found:Fault[]=[];
-  const walk=async(state:string)=>{ for(const fault of faultsIn(await measureScrolled(page))) found.push({state,fault}); };
+  const walk=async(state:string)=>{ for(const fault of faultsIn(await measureScrolled(page,{sideways:true}))) found.push({state,fault}); };
   const chats=Array.from({length:9},(_,n)=>({id:`c5035000-0000-4000-8000-00000000000${n}`,title:n%2?longNames.English:longNames.Arabic}));
   for(const {id,title} of chats) {
    fake.settings.sessions.set(`tabs-${id}`,{profile,messages:[{role:'user',content:title,timestamp:Date.now()/1000-3600},{role:'assistant',content:'Done.',timestamp:Date.now()/1000-3599}]});
@@ -636,6 +636,8 @@ for(const size of [{width:900,height:900},{width:1440,height:900}]) {
    await page.keyboard.press('ControlOrMeta+j'); await expect(page.locator('.lead-dock')).toBeVisible(); await motionEnded(page.locator('.lead-dock'),"Lead's dock"); await walk("Lead's dock beside the strip");
    const dock=(await page.locator('.lead-dock').boundingBox())!, head=(await page.locator('.chat__top').first().boundingBox())!;
    expect(Math.abs(dock.y-(head.y+head.height)),'the dock starts under the chat\'s head').toBeLessThanOrEqual(1);
+   // The strip's own menu lies over the dock: a press on its last item is that item's.
+   await strip.getByRole('button',{name:'More for open chats'}).click(); await page.getByRole('menuitem',{name:'Copy link'}).click({trial:true,timeout:5000}); await walk("the strip's menu over Lead's dock");
    expect(errors).toEqual([]);
    expectNoFaults(found,`Administrator at ${size.width}`);
   } finally { await close(); }

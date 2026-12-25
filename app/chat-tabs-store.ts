@@ -28,7 +28,9 @@ function made(name:string):Store {
  let held:{tab:ChatTab,at:number}|null=null; let became:{from:string,to:string}|null=null;
  let waiting:ChatTab[]=[];
  const listeners=new Set<()=>void>();
- const read=()=>{ try { const raw=localStorage.getItem(name); kept=raw?readTabs(JSON.parse(raw)):noTabs; } catch { /* storage is the browser's to refuse: this visit's list stands */ }
+ // Storage is the browser's to refuse, a read or a write: this visit's list stands then, and what is stored, older, is not read over it.
+ let refused=false;
+ const read=()=>{ if(!refused) try { const raw=localStorage.getItem(name); kept=raw?readTabs(JSON.parse(raw)):noTabs; } catch { /* as above */ }
   // Opened again by the other window: it is the list's own once more.
   if(held&&kept.tabs.some(tab=>tab.key===held!.tab.key)) held=null; };
  const holds=(state:ChatTabs)=>held&&!state.tabs.some(tab=>tab.key===held!.tab.key)?{...state,tabs:state.tabs.toSpliced(held.at,0,held.tab)}:state;
@@ -45,7 +47,7 @@ function made(name:string):Store {
    read(); const was=holds(kept); const next=make(was); if(next===was) return;
    if(held&&!next.tabs.some(tab=>tab.key===held!.tab.key)) held=null;
    kept=held?{...next,tabs:next.tabs.filter(tab=>tab.key!==held!.tab.key)}:next;
-   try { localStorage.setItem(name,JSON.stringify(kept)); } catch { /* as above */ }
+   try { localStorage.setItem(name,JSON.stringify(kept)); refused=false; } catch { refused=true; }
    tell();
   },
   show(tab) {

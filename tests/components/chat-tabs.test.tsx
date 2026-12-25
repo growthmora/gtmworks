@@ -32,13 +32,13 @@ const chat = (n: number, more: Partial<SidebarChat> = {}): SidebarChat => ({ id:
 const conversation = (n: number) => `/c/acme/conversations/${id(n)}`;
 
 // What the server says when the side panel's poll asks: the list, and of each tab asked for.
-let server: { chats: SidebarChat[], tabs: Record<string, SidebarChat | null>, asked: string[] };
+let server: { chats: SidebarChat[], tabs: Record<string, SidebarChat | null>, asked: string[], team?: Record<string, string> };
 beforeEach(async () => {
  localStorage.clear(); await page.viewport(1440, 900); at.go('/c/acme/chat');
  server = { chats: [chat(1), chat(2), chat(3)], tabs: {}, asked: [] };
  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
   server.asked.push(url); const tabs = new URL(url, 'http://app').searchParams.get('tabs')?.split(',') ?? [];
-  return new Response(JSON.stringify({ agents: { [lead]: 'idle', [ads]: 'idle' }, chats: server.chats, ...(tabs.length ? { tabs: Object.fromEntries(tabs.map(tab => [tab, server.tabs[tab] ?? server.chats.find(one => one.id === tab) ?? null])) } : {}) }));
+  return new Response(JSON.stringify({ agents: { [lead]: 'idle', [ads]: 'idle' }, chats: server.chats, team: server.team, ...(tabs.length ? { tabs: Object.fromEntries(tabs.map(tab => [tab, server.tabs[tab] ?? server.chats.find(one => one.id === tab) ?? null])) } : {}) }));
  }));
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setPageBeingOpened(null); });
@@ -140,7 +140,9 @@ test('a tab wears the list\'s marks: working, waiting and finished, and opening 
  const marks = () => [...container.querySelectorAll('.chat-tab')].map(tab => tab.querySelector('.sr-only')?.textContent ?? '');
  await expect.poll(tabs).toEqual(['*New chat']); at.go(`/c/acme/team/${ads}`); await expect.poll(tabs).toHaveLength(2); await openAll(tabs); at.go('/c/acme/chat'); await expect.poll(tabs).toContain('*New chat');
  server.chats = [chat(1, { status: 'running' }), chat(2, { asks: true }), chat(3, { unread: true })];
- await poll(); await expect.poll(marks).toEqual(['', 'Finished', 'Working', 'Waiting on you', 'Finished']);
+ await poll(); await expect.poll(marks).toEqual(['', '', 'Working', 'Waiting on you', 'Finished']);
+ // A Team chat read stays read until its Agent says something newer, whether or not the list has changed.
+ server.team = { [ads]: '2026-12-01T10:05:00Z' }; await poll(); await expect.poll(marks).toEqual(['', 'Finished', 'Working', 'Waiting on you', 'Finished']);
  // Opened, it is read at once; left again before the next answer, it stays read.
  at.go(conversation(3)); await expect.poll(tabs).toContain('*Chat 3'); expect(marks().at(-1)).toBe('');
  at.go(conversation(1)); await expect.poll(tabs).toContain('*Chat 1'); expect(marks()).toEqual(['', 'Finished', 'Working', 'Waiting on you', '']);
@@ -181,6 +183,28 @@ test('the tabs are the person\'s own, and two windows change one list without wi
  localStorage[key] = JSON.stringify({ tabs: [{ key: `team/${ads}` }], closed: [] });
  const again = await show({ person: first.person }); await expect.poll(again.tabs).toEqual(['Ads · Team', '*New chat']); await again.unmount();
  const second = await show(); await expect.poll(second.tabs).toEqual(['*New chat']);
+});
+
+test('a chat restored in another window has its tab back there and here, though this window was last told it was archived', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { tabs, person } = await show(); await openAll(tabs); at.go('/c/acme/chat');
+ const key = `gtmworks.chat-tabs.${person}.co-1`, before = localStorage[key];
+ server.chats = [chat(1), chat(2)]; server.tabs = { [id(3)]: null }; await poll(); await expect.poll(tabs).toEqual(['*New chat', 'Chat 1', 'Chat 2']);
+ localStorage[key] = before; window.dispatchEvent(new StorageEvent('storage', { key })); await new Promise(resolve => requestAnimationFrame(resolve));
+ expect(localStorage[key]).toBe(before);
+ server.tabs = { [id(3)]: chat(3) }; await poll(); await expect.poll(tabs).toEqual(['*New chat', 'Chat 1', 'Chat 2', 'Chat 3']);
+});
+
+test('a browser that refuses to store keeps the tabs for this visit', async () => {
+ const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+ try { const { tabs } = await show(); await openAll(tabs); expect(tabs()).toEqual(['New chat', 'Chat 1', 'Chat 2', '*Chat 3']); } finally { refuse.mockRestore(); }
+});
+
+test('reopening opens the chat it brings back, though another window has closed one more that is not heard of yet', async () => {
+ const { tabs, person, getByRole } = await show(); await openAll(tabs); await userEvent.click(getByRole('button', { name: 'Close Chat 1' })); await expect.poll(tabs).toHaveLength(3);
+ const key = `gtmworks.chat-tabs.${person}.co-1`, silent = JSON.parse(localStorage[key]); silent.tabs = silent.tabs.filter((tab: { key: string }) => !tab.key.endsWith(id(2))); silent.closed.push({ key: `conversations/${id(2)}`, at: 1 }); localStorage[key] = JSON.stringify(silent);
+ await userEvent.click(getByRole('button', { name: 'More for open chats' })); await userEvent.click(getByRole('menuitem', { name: 'Reopen closed tab' }));
+ await expect.poll(tabs).toEqual(['New chat', '*Chat 2', 'Chat 3']);
 });
 
 test('a new chat\'s first message makes its tab the Conversation\'s, and a person who left it for another tab stays there', async () => {

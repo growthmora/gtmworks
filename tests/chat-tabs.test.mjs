@@ -91,6 +91,9 @@ test('no more tabs are kept than a poll asks for: the oldest goes with the close
  const full=opened(...Array.from({length:mostTabs+1},(_,n)=>chat(n)));
  assert.equal(full.tabs.length,mostTabs); assert.equal(full.closed[0].key,chat(0)); assert.equal(full.tabs.at(-1).key,chat(mostTabs));
  const closed=closeTabs(full,keysOf(full));
+ // Reopened, or a Conversation's tab put beside a new chat's, the list stays as long, and what it closes may be reopened too.
+ const back=reopenTab(full); assert.equal(back.state.tabs.length,mostTabs); assert.equal(back.state.tabs[0].key,chat(0)); assert.equal(back.state.closed.at(-1).key,chat(1));
+ const beside=becomeTab({...full,tabs:[...full.tabs.slice(0,-1),{key:'chat'}]},'chat',{key:chat(99)},true); assert.equal(beside.tabs.length,mostTabs); assert.equal(beside.closed.at(-1).key,chat(1));
  assert.equal(closed.closed.length,mostClosed); assert.equal(reopenTab(closed).key,chat(1),'the first of them is reopened first');
 });
 
