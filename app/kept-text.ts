@@ -18,8 +18,10 @@ export function useKeptText(person:string, place:string) {
  const kept=useSyncExternalStore(store.subscribe,store.read,()=>empty);
  const [touched,setTouched]=useState(false);
  function write(next:string,startedFrom?:string) {
+  // Cleared, not written as '': an empty text over a page that said something is kept as an emptied page (#5209).
+  if(next===startedFrom) { clear(); return; }
   setTouched(true);
-  store.write(next===startedFrom?'':next,startedFrom);
+  store.write(next,startedFrom);
  }
  function clear() { setTouched(true); store.clear(); }
  return {text:kept.text,from:kept.from,restored:!touched&&!!kept.waiting,write,clear};
