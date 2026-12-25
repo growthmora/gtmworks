@@ -1,0 +1,5 @@
+{
+ "issue": 5017,
+ "date": "2026-12-25",
+ "en": { "title": "Load earlier messages can be pressed again after your network drops", "body": "In a team chat, older messages that do not arrive within 20 seconds now say so, and the button works again without a reload." }
+}
