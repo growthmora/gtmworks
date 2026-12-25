@@ -3,6 +3,7 @@ import { startTransition, useActionState, useState } from 'react';
 import { useHydrated } from '@/lib/hydrated';
 import { writeSkill } from './skill-actions';
 import type { SkillAnswer } from './skill-answer';
+import { useKeptField } from '@/app/kept-text';
 
 // As drawn: a saved Skill also names the Agent it was saved for, as chosen when it was saved.
 // A name that is taken keeps what was sent, for the person to send again once they agree to replace that Skill (#4709).
@@ -20,9 +21,11 @@ const starter='---\nname: \ndescription: \n---\n\n';
 // read here and sent in its place, and is still at hand when the person agrees to replace a Skill of its name. That
 // question goes once anything in the form changes: it was asked of what was sent. A file past 128 KB, which no Skill is,
 // is never read, and its empty text is refused with the limit.
-export default function SkillWrite({company,slug,agents,file,words}:{company:string,slug:string,agents:{id:string,name:string}[],file:boolean,words:Record<string,string>}) {
+export default function SkillWrite({company,person,slug,agents,file,words}:{company:string,person:string,slug:string,agents:{id:string,name:string}[],file:boolean,words:Record<string,string>}) {
  const s=(key:string,...values:unknown[])=>words[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
- const [agent,setAgent]=useState(agents[0]?.id||''); const [text,setText]=useState(starter); const [round,setRound]=useState(0);
+ const [agent,setAgent]=useState(agents[0]?.id||''); const [round,setRound]=useState(0);
+ // The text written is kept in the person's browser until it is saved (#5222).
+ const {value:text,type}=useKeptField(person,`skill:${company}`,starter);
  const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{
   const send=async()=>{ const picked=form.get('file'); if(picked instanceof File) { form.set('content',picked.size>128*1024?'':await picked.text()); form.delete('file'); } return writeSkill(form); };
   const done:SkillAnswer=await send().catch(()=>({state:'failed'} as const));
@@ -30,7 +33,7 @@ export default function SkillWrite({company,slug,agents,file,words}:{company:str
   if(done?.state!=='written'&&done?.state!=='taken') return done;
   const named=agents.find(one=>one.id===form.get('agent'))?.name||'';
   if(done.state==='taken') return {...done,agent:named,sent:form};
-  if(!file) setText(starter);
+  if(!file) type(starter);
   return {...done,agent:named};
  },null);
  // The question the person left by changing the form.
@@ -48,7 +51,7 @@ export default function SkillWrite({company,slug,agents,file,words}:{company:str
    <input type="hidden" name="company" value={company}/><input type="hidden" name="slug" value={slug}/>
    <label>{s('skillAgent')}{' '}<select className="field" name="agent" required value={agent} onChange={event=>setAgent(event.target.value)}>{agents.map(one=><option key={one.id} value={one.id}>{one.name}</option>)}</select></label>
    {file?<label>{s('skillFile')}{' '}<input key={round} name="file" type="file" accept=".md,text/markdown" required/></label>
-    :<label>{s('skillText')}{' '}<textarea className="field" name="content" dir="ltr" rows={8} required readOnly={!hydrated||pending} value={text} onChange={event=>setText(event.target.value)}/></label>}
+    :<label>{s('skillText')}{' '}<textarea className="field" name="content" dir="ltr" rows={8} required readOnly={!hydrated||pending} value={text} onChange={event=>type(event.target.value)}/></label>}
    <button className="button" disabled={!hydrated||pending}>{s(file?'installSkill':'saveSkill')}</button>
   </form>
   {notice}

@@ -24,7 +24,15 @@ export function useKeptText(person:string, place:string) {
   store.write(next,startedFrom);
  }
  function clear() { setTouched(true); store.clear(); }
- return {text:kept.text,from:kept.from,restored:!touched&&!!kept.waiting,write,clear};
+ /** Saved as `sent`: the words go, and any typed since are kept over it. */
+ function saved(sent:string) { const now=store.read(); if(now.from===undefined||now.text===sent) clear(); else write(now.text,sent); }
+ return {text:kept.text,from:kept.from,restored:!touched&&!!kept.waiting,write,clear,saved};
+}
+/** A field that always shows a saved text: words typed over it come back while it is still the text they were started from. */
+export function useKeptField(person:string, place:string, held:string) {
+ const kept=useKeptText(person,place);
+ const typed=kept.from!==undefined&&(!kept.restored||kept.from===held);
+ return {value:typed?kept.text:held,restored:typed&&kept.restored,type:(next:string)=>kept.write(next,held),saved:kept.saved};
 }
 type Store={subscribe:(listener:()=>void)=>()=>void,read:()=>Kept,write:(text:string,from?:string)=>void,clear:()=>void};
 function boxStore(person:string, place:string):Store {

@@ -22,11 +22,12 @@ import Link from '@/lib/link';
 import { sayHref } from '@/lib/said-command.mjs';
 import { RoutineRow, SchedulePicker, send, warnUnlogged, revealRoutine, routineNames, useFlash } from '@/app/settings-routines';
 import { readRoutinesOf } from '@/app/agent-routines-read';
+import { useKeptText } from '@/app/kept-text';
 import { DetailsChat, onShowRoutines, takeShowRoutines } from '@/app/details-routines';
 
 type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;
 
-export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:string,agent:string,name:string,canManage:boolean,canWrite:boolean}) {
+export function AgentRoutines({company,person='',agent,name,canManage,canWrite}:{company:string,person?:string,agent:string,name:string,canManage:boolean,canWrite:boolean}) {
  const {t}=useI18n(); const {suggest}=use(DetailsChat); const {slug}=useParams<{slug:string}>();
  // Until the read lands the section is its heading alone; a failed read says the list can't be read, with Try again, over the
  // list it was to read again (#4222). A 404 is an Agent whose Routines cannot be read here at all, one on a profile it
@@ -41,14 +42,15 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
  const readAgain=useCallback(()=>setAsked(count=>count+1),[]);
 
  const [adding,setAdding]=useState(false);
- const [text,setText]=useState(''); const [empty,setEmpty]=useState(false); const [failed,setFailed]=useState<string|null>(null);
+ // What it is to do is kept in the person's browser until it is on or cancelled (#5222).
+ const kept=useKeptText(person,`routine:${company}:${agent}:new`); const text=kept.text; const [empty,setEmpty]=useState(false); const [failed,setFailed]=useState<string|null>(null);
  // A sentence read without a full "when": the time question stands in the list until a time is given or it is cancelled.
  const [asking,setAsking]=useState<{sentence:string,read:Sentence}|null>(null);
  const [pending,startTransition]=useTransition();
  const [flash,setFlash]=useFlash();
  const addButton=useRef<HTMLButtonElement>(null); const section=useRef<HTMLElement>(null);
  const focusAdd=()=>setTimeout(()=>addButton.current?.focus());
- const close=()=>{ setAdding(false); setAsking(null); setText(''); setEmpty(false); setFailed(null); focusAdd(); };
+ const close=()=>{ setAdding(false); setAsking(null); kept.clear(); setEmpty(false); setFailed(null); focusAdd(); };
  const open=()=>{ if(adding) { close(); return; } setAdding(true); setTimeout(()=>document.getElementById('dp-rt-new')?.focus()); };
 
  // One create at a time: a second Enter or Add while one is on its way makes nothing (each run is a paid Run). The
@@ -101,7 +103,7 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
  const form=adding&&<li className="panel-form rt-add">
   <label className="sr-only" htmlFor="dp-rt-new">{t('agentRoutineNew')}</label>
   <input id="dp-rt-new" type="text" dir="auto" autoComplete="off" maxLength={4000} placeholder={t('agentRoutineHint')} value={text} readOnly={pending||!!asking}
-   aria-invalid={empty} aria-describedby="dp-rt-err" onChange={event=>{ setText(event.target.value); if(empty) setEmpty(false); }} onKeyDown={keys}/>
+   aria-invalid={empty} aria-describedby="dp-rt-err" onChange={event=>{ kept.write(event.target.value); if(empty) setEmpty(false); }} onKeyDown={keys}/>
   <span className="panel-form__err" id="dp-rt-err" hidden={!empty}>{t('agentRoutineEmpty')}</span>
   {asking?<SchedulePicker t={t} idPrefix="dp-rt-n" initial={asking.read.draft} busy={pending} submitLabel={t('agentRoutineSave')} className="rt-asked"
     onCancel={()=>{ setAsking(null); setTimeout(()=>document.getElementById('dp-rt-new')?.focus()); }} onSubmit={chosen=>create(asking.sentence,asking.read,chosen)}>
@@ -115,7 +117,7 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
    {canManage&&routines&&<button ref={addButton} type="button" className="link-btn" aria-expanded={adding} onClick={open}>{t('agentRoutineAdd')}</button>}</h3>
   {unread&&<div className="panel-card"><p className="panel-empty" role="alert">{t('agentRoutineUnread')}{unread==='failed'&&<> <button type="button" className="link-btn" onClick={readAgain}>{t('tryAgain')}</button></>}</p></div>}
   {routines&&<>
-    {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent} agentName={name} routine={routine} canManage={canManage} canWrite={canWrite} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id} names={routineNames(routines)}/>)}{form}</ul>}
+    {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} person={person} agent={agent} agentName={name} routine={routine} canManage={canManage} canWrite={canWrite} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id} names={routineNames(routines)}/>)}{form}</ul>}
     {!count&&<div className="panel-card"><div className="rt-empty">
      <p className="panel-empty"><bdi>{canWrite?t('agentRoutinesNone',name):t('agentRoutinesNoneRead')}</bdi></p>
      {canWrite&&suggest&&<button type="button" className="rt-try" onClick={()=>suggest(example)}><span className="rt-try__l">{t('agentRoutineTry')}</span><span className="rt-try__t"><bdi>{example}</bdi></span></button>}
