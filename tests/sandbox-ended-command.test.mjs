@@ -16,6 +16,7 @@ function session(command, { input = '', late = 0, perl = [] } = {}) {
 one = subprocess.Popen(['perl', *sys.argv[3:], sys.argv[1], '-c', sys.argv[2]], stdin=-1, stdout=-1, stderr=-1)
 time.sleep(${late}); out, err = one.communicate(sys.stdin.buffer.read())
 print(json.dumps([out.decode(), err.decode(), one.returncode]))`, shell, command, ...perl], { input, encoding: 'utf8', timeout: 30_000 });
+  assert.equal(ran.error, undefined, 'the session never ended');
   assert.equal(ran.stderr, '');
   const [out, err, status] = JSON.parse(ran.stdout);
   return { out, err, status, took: Date.now() - began };
