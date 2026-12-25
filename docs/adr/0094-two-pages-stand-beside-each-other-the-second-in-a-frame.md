@@ -38,6 +38,8 @@ of them share one window.
 
 - The second page is a second load of the app in the same window: its memory is given back when the side closes, which the browser spec
   measures (`tests/beside-load.spec.ts`).
+- A side that is closed is out of sight at once, but its frame stays until the writes it had under way are answered, so a board loses
+  nothing it was saving. A frame inside it goes first: Chromium keeps the whole window in memory otherwise.
 - The open page is not in a window of its own width, so its narrow layout is asked for by an attribute on its side
   (`app/shell/beside.css`). A page whose layout follows `@media` widths needs its rule there too.
 - A page that is about the whole window (Inbox, Agents, Numbers, Settings) opens over both, and Back brings the two again.

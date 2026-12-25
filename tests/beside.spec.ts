@@ -27,7 +27,7 @@ async function every(page: Page) { const all = await kinds(page); for (const one
 
 // Twenty pairs: every kind opens beside each of the other four, and by each of the four ways.
 for (const ways of [['row', 'tab'], ['menu', 'key']] as const) test(`each kind of board and of chat opens beside each other kind, by its ${ways.join(' and its ')}`, async ({ page }) => {
- test.setTimeout(240000); page.on('console', m => { if (m.text().startsWith('ZZ')) console.log(m.text()); }); await page.context().addInitScript(() => { window.addEventListener('error', e => console.log('ZZ', window.name || 'top', location.pathname, e.message, performance.now() | 0, document.documentElement.dataset.wired, !!document.querySelector('.side--guest'))); }); await wide(page, `conversations/${chats[0]}`); const all = await every(page);
+ test.setTimeout(240000); await wide(page, `conversations/${chats[0]}`); const all = await every(page);
  for (const [k, opened] of all.entries()) for (const way of ways) {
   const open = all[(k + 1 + ['row', 'tab', 'menu', 'key'].indexOf(way)) % 5]; await page.goto(`${at}/${open.page}`); await open.drawn(page); await expect(page.locator('html')).toHaveAttribute('data-wired', 'true'); await shows(page, []);
   await test.step(`${opened.name} beside ${open.name} by ${way}`, async () => {
