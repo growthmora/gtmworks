@@ -135,6 +135,12 @@ test('an answer pasted in the title puts its first line there and the rest under
  expect(paste(long)).toBe(true);
  await expect.element(title).toHaveValue(long.slice(0, 500));
  await expect.element(description).toHaveValue(long);
+ // A paragraph is titled by its first sentence, and stands whole in the description (#5197).
+ await userEvent.fill(title, ''); await userEvent.fill(description, '');
+ const advice = 'Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads. Then wait five days before changing the budget again.';
+ expect(paste(advice)).toBe(true);
+ await expect.element(title).toHaveValue('Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads');
+ await expect.element(description).toHaveValue(advice);
  await userEvent.fill(title, ''); await userEvent.fill(description, '');
  paste('Captions\nOne idea each.');
  await screen.getByRole('button', { name: 'Add task' }).click();

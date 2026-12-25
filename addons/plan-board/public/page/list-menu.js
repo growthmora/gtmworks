@@ -352,17 +352,20 @@ export function openComposer(listId, after) {
   forgetPicked();
   draw('.composer textarea');
 }
+// What was last pasted in the composer: words still as they were pasted are an answer, and any others someone's own (#5197).
+let pastedWords = '';
 export function drawComposer(list) {
   const text = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
   text.value = held.draft;
   text.addEventListener('input', () => { held.draft = text.value; });
+  text.addEventListener('paste', event => { pastedWords = event.clipboardData?.getData('text/plain').trim() ?? ''; });
   // The people and labels its title names are on it from the start (#5153, card-words.js).
   const names = offerNames(text);
   // The card is on the board at once, where the API will put it, and the composer stays open below it for the next.
   // Shift+Enter adds the card and opens it once it is saved (#1391).
   const add = ({ open = false } = {}) => {
     // An answer pasted here is a card with its first line for a title and the rest for a description (#5164).
-    const { name: typed, description } = titled(text.value);
+    const { name: typed, description } = titled(text.value, text.value.trim() === pastedWords);
     if (!typed) return text.focus();
     // A title of nothing but such words is the card's title as typed.
     const said = namedIn(typed), { name, people, labels } = said.name ? said : { name: typed, people: [], labels: [] };
