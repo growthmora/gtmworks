@@ -104,6 +104,16 @@ test('a message said since the page last read the chat is gone to, and one of fi
  await expect.poll(() => chat.row(132)?.dataset.cited).toBe('');
 });
 
+test('a newer message the page has read is waited for until it is drawn, however late, and never called gone', async () => {
+ const chat = await open('', from(100, 30), false);
+ chat.lands(message(130));
+ // The browser's frames pass before the page draws what it read, as they may on a busy machine.
+ vi.spyOn(window, 'requestAnimationFrame').mockImplementation(run => { queueMicrotask(() => run(0)); return 0; });
+ asks('message=130');
+ await expect.poll(() => chat.row(130)?.dataset.cited).toBe('');
+ expect(chat.screen.getByText(en.teamChatReplyGone).query()).toBeNull();
+});
+
 test('a newer message whose read fails is not called gone, and Try again finds it', async () => {
  const chat = await open('', from(100, 30), false);
  chat.lands(message(130)); chat.refuseNewest(true);

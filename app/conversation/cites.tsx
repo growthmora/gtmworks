@@ -18,8 +18,9 @@ const Go=createContext<{cite:(cite:Cite)=>Promise<Outcome>,message:(id:number,so
 /** The way to a message of the transcript by its number, an older page read at a time (#5083). */
 export const useGoTo=()=>use(Go)?.message;
 
-// How long the words stay lit, and how often the transcript is looked at while an older page someone else asked for lands.
-const litFor=2400, lookEvery=100;
+// How long the words stay lit, how often the transcript is looked at while an older page someone else asked for lands, and how long a
+// message that was read is waited for until it is drawn.
+const litFor=2400, lookEvery=100, drawnWithin=3000;
 const drawn=()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
 
 let putOut:(()=>void)|undefined;
@@ -35,18 +36,19 @@ function light(bubble:HTMLElement,ranges:Range[]=[],whole=!ranges.length) {
 
 /** Around a chat's transcript: `cite` puts the selected words in the person's box, absent for a reader who writes nothing here.
  * `older` reads the messages before the oldest (`hasOlder`; `reading`: one is on its way), as the transcript's own way up does;
- * `newest` those said since the page last read them, asked first for a message sought that is not drawn, and answers nothing when they could not be read. */
-export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,children}:Transcript&{newest?:()=>Promise<unknown>,cite?:(cite:Selected)=>void,children:ReactNode}) {
+ * `newest` those said since the page last read them, asked first for a message sought that is not drawn, and answers their numbers, or null when they could not be read. */
+export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,children}:Transcript&{newest?:()=>Promise<readonly number[]|null>,cite?:(cite:Selected)=>void,children:ReactNode}) {
  const latest=useRef<Transcript>({box,older,hasOlder,reading,follow});
  useLayoutEffect(()=>{ latest.current={box,older,hasOlder,reading,follow}; });
  const press=useRef(0);
  useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
  // A message is looked for among those drawn, an older page read at a time while there is one. `show` lights it and gives what took
  // the light, or null when the message is there and what was asked of it is not.
- const go=async(find:(view:HTMLElement)=>HTMLElement|null,show:(view:HTMLElement,found:HTMLElement)=>HTMLElement|null,sought?:Sought):Promise<Outcome>=>{
+ const go=async(find:(view:HTMLElement)=>HTMLElement|null,show:(view:HTMLElement,found:HTMLElement)=>HTMLElement|null,sought?:Sought&{id:number}):Promise<Outcome>=>{
   const mine=++press.current;
-  let unread=false;
-  if(sought&&newest&&box.current&&!find(box.current)) { unread=!await newest().catch(()=>null); await drawn(); }
+  let read:readonly number[]|null=[], until=0;
+  if(sought&&newest&&box.current&&!find(box.current)) { read=await newest().catch(()=>null); until=Date.now()+drawnWithin; await drawn(); }
+  const held=!!sought&&!!read?.includes(sought.id);
   for(;;) {
    const view=latest.current.box.current; if(!view||mine!==press.current||sought&&!sought.wanted()) return 'left';
    const found=find(view);
@@ -58,8 +60,8 @@ export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,childre
     lit.addEventListener('blur',()=>lit.removeAttribute('tabindex'),{once:true});
     return 'there';
    }
-   if(latest.current.reading) { await new Promise(done=>setTimeout(done,lookEvery)); continue; }
-   if(!latest.current.hasOlder) return unread?'unread':'gone';
+   if(latest.current.reading||held&&Date.now()<until) { await new Promise(done=>setTimeout(done,lookEvery)); continue; }
+   if(!latest.current.hasOlder) return !read||held?'unread':'gone';
    if(!await latest.current.older()&&!latest.current.reading) return mine===press.current?'unread':'left';
    await drawn();
   }
@@ -76,7 +78,7 @@ export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,childre
    if(ranges[0]) scrollToQuote(view,ranges[0],true); else bringUp(view,message.getBoundingClientRect().top,!!sought);
    light(message,ranges,true);
    return message;
-  },sought)};
+  },sought&&{...sought,id})};
  return <Go value={ways}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
 }
 

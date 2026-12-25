@@ -446,7 +446,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   <div className="chat">
    <HeadPill panel={details?panel:undefined} agent={agentName} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agentName)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agentName} shown={t('teamChatPrivate')}/>}/>
    <div className="team-body">
-    <CitePlace box={transcript} older={earlier} hasOlder={more} reading={older} follow={followEnd} newest={()=>syncRef.current()} cite={writer?cite:undefined}><div className="transcript" ref={transcript} onScroll={scrolled}>
+    <CitePlace box={transcript} older={earlier} hasOlder={more} reading={older} follow={followEnd} newest={async()=>(await syncRef.current())?.messages.map(message=>message.id)??null} cite={writer?cite:undefined}><div className="transcript" ref={transcript} onScroll={scrolled}>
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
