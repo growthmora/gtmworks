@@ -195,7 +195,7 @@ export const steps={
    const {managementAddress,key}=kept.connection(main);
    const held=await fetch(`${managementAddress}/api/plugins/gtmworks/asked-call?request=none`,{headers:{Authorization:`Bearer ${key}`}});
    return [await held.json(),await on(main).plugin.knows('GET','/gtmworks/asked-call')]; },
-  works:([held,known])=>held?.call===null&&known===true},
+  works:said=>said[0]?.call===null&&said[1]===true},
  'a Team chat is watched':{routes:['WEBSOCKET /team-chat-watch'],
   does:async({on})=>{ const chat=await on().botChat.open({name:'Sara'}); const watch=on().teamChat.watch({agent:agentId,company}); try { return [chat,await on().teamChat.stop(agentId)]; } finally { watch.leave(); } },
   works:([chat,stopped])=>chat.state==='found'&&stopped.state==='none'},
