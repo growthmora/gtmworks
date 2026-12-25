@@ -108,3 +108,55 @@ test('a waiting message is drawn with the names of its files and without the blo
  const joined=await drawn(`${withWorkCopies(`${head}\n\nRead it`,[copy('plan.csv')])}\n\nAnd this`);
  assert.deepEqual([joined.body,joined.files.map(each=>each.name)],['Read it\n\nAnd this',['plan.csv']]);
 });
+
+// #5190: messages the Engine joined into one row are each read as sent, marked and once their own Turn writes the row again.
+const work=name=>`/work/ag-${'a'.repeat(32)}/attachments/${name}`;
+const staged=name=>`@file:/opt/data/profiles/${profile}/attachments/${name}`;
+/** The joined row's words and what is named under it, the same marked and unmarked. */
+async function joinedRow(content,{after='',images=[]}={}) {
+ const {read:[waiting]}=await pages([person('Plan the week'),waits(content),...step('a')]);
+ const {read:[begun]}=await pages([person('Plan the week'),...step('a'),reply('Planned.'),person([content+after,...images.map(path=>`@image:${path}`)].join('\n')),reply('Done.')]);
+ const row=page=>{ const {body,files=[]}=page.findLast(message=>message.author==='person'); return {body,files:files.map(each=>each.link??(each.image?'(image)':each.name)),copies:files.flatMap(each=>each.copy?[each.copy]:[])}; };
+ return {waiting:row(waiting),begun:row(begun)};
+}
+const context=(...lines)=>`\n\n--- Attached Context ---\n\n${lines.map(line=>`📄 ${line} (3 tokens)\n\`\`\`\na,b\n\`\`\``).join('\n\n')}`;
+
+test('messages that waited together are drawn with every one\'s words, files and links, and no reference line',async()=>{
+ const link='@url:https://example.com/brief';
+ const file=withWorkCopies(`${staged('plan.csv')}\n\nRead it`,[work('plan.csv')]);
+ const second=await joinedRow(`First words\n\n${file}`,{after:context(staged('plan.csv'))});
+ for(const row of [second.waiting,second.begun]) assert.deepEqual(row,{body:'First words\n\nRead it',files:['plan.csv'],copies:[work('plan.csv')]});
+ const linked=await joinedRow(`First words\n\n${link}\n\nSee this`);
+ for(const row of [linked.waiting,linked.begun]) assert.deepEqual(row,{body:'First words\n\nSee this',files:['https://example.com/brief'],copies:[]});
+ const three=await joinedRow(`First words\n\n${file}\n\n${link}\n\nSee this`,{after:context(staged('plan.csv'))});
+ for(const row of [three.waiting,three.begun]) assert.deepEqual(row,{body:'First words\n\nRead it\n\nSee this',files:['plan.csv','https://example.com/brief'],copies:[work('plan.csv')]});
+ // A file sent with no words, and a long paste, which has no copy.
+ const alone=await joinedRow(`First words\n\n${withWorkCopies(`${staged('plan.csv')}\n\n`,[work('plan.csv')])}\n\n${staged('pasted_content_20261225_101010_ab.txt')}\n\nAnd the notes`);
+ for(const row of [alone.waiting,alone.begun]) assert.deepEqual(row,{body:'First words\n\nAnd the notes',files:['plan.csv','pasted_content_20261225_101010_ab.txt'],copies:[work('plan.csv')]});
+});
+
+test('each file keeps the path of its own message\'s copies, whatever images went with them',async()=>{
+ // The copy of a file whose name was taken is numbered apart from the Engine's own.
+ const one=withWorkCopies(`${staged('plan-2.csv')}\n\nRead both`,[work('plan.csv'),work('shot.png')]);
+ const two=withWorkCopies(`${staged('budget.csv')}\n\nAnd this`,[work('budget-3.csv')]);
+ const upload=`/opt/data/profiles/${profile}/images/upload_ab12.png`;
+ const {waiting,begun}=await joinedRow(`${one}\n\n${two}`,{images:[upload]});
+ const copies=[work('plan.csv'),work('budget-3.csv')];
+ assert.deepEqual([waiting.body,waiting.files.toSorted(),waiting.copies],['Read both\n\nAnd this',['budget.csv','plan-2.csv','shot.png'],copies]);
+ assert.deepEqual([begun.body,begun.files.toSorted(),begun.copies],['Read both\n\nAnd this',['(image)','budget.csv','plan-2.csv'],copies]);
+});
+
+test('a reference line a person typed in the middle of one message stays their words',async()=>{
+ const upload=`/opt/data/profiles/${profile}/images/upload_ab12.png`;
+ for(const typed of ['Look at\n\n@file:x\n\nand fix it',`Look at\n\n${staged('notes.md')}\n\nand fix it`,'Look at\n\n@url:https://example.com/a and\n\nfix it','Look at\n@url:https://example.com/a\n\nfix it']) {
+  const {waiting,begun}=await joinedRow(typed);
+  for(const row of [waiting,begun]) assert.deepEqual(row,{body:typed,files:[],copies:[]});
+ }
+ // The block of copies names what was attached, never the file the words mention.
+ const typed=`Look at\n\n${staged('notes.md')}\n\nand fix it`;
+ const image=await joinedRow(withWorkCopies(typed,[work('shot.png')]),{images:[upload]});
+ assert.deepEqual([image.waiting.body,image.waiting.files],[typed,['shot.png']]);
+ assert.deepEqual([image.begun.body,image.begun.files],[typed,['(image)']]);
+ const file=await joinedRow(withWorkCopies(`${staged('plan.csv')}\n\n${typed}`,[work('plan.csv')]));
+ for(const row of [file.waiting,file.begun]) assert.deepEqual(row,{body:typed,files:['plan.csv'],copies:[work('plan.csv')]});
+});
