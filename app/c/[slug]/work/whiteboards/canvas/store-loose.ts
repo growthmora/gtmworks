@@ -9,7 +9,7 @@ import type { Then, View } from './store';
 
 // What a person does with things placed anywhere on an open board (#5052): puts one down, joins two, pulls a corner, and works
 // with several at once. Part of the board's one store (./store.ts), which gives it `act`.
-type Point = { x: number, y: number };
+export type Point = { x: number, y: number };
 /** What the next press on the board does: puts a thing down, joins two with an arrow, or draws a box round several. */
 export type Tool = { is: 'put', kind: string, data?: Record<string, unknown> } | { is: 'join', from: string | null } | { is: 'select' } | null;
 /** How a joined piece of work is going (#5053), as the asking person may read it. */
@@ -28,8 +28,10 @@ export type Loose = {
  may: { task: boolean, card: boolean };
  /** The window that makes a Task or a Plan card of a node. */
  making: { kind: Join['kind'], node: string } | null;
+ /** The right-click menu that is open (./menu.tsx): of what is chosen, or of the empty board. */
+ menu: 'things' | 'board' | null;
 };
-export const loose0: Loose = { tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null };
+export const loose0: Loose = { tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null, menu: null };
 
 type On = {
  view: () => View; set: (next: Partial<View>) => void; act: (acts: Act[], then?: Then) => boolean; mayEdit: () => boolean; finish: () => void; newId: () => string;
@@ -40,7 +42,7 @@ type On = {
 
 export function looseMap({ view, set, act, mayEdit, finish, newId, writing, pull }: On) {
  let where = (_: boolean | Point): Point => ({ x: 0, y: 0 });
- let asked = () => {}; const chosen = () => [...view().picked];
+ let asked = () => {}; let whole = () => {}; const chosen = () => [...view().picked];
  const loose = {
   /** The canvas says where the middle of what is in sight is, and where the pointer is. */
   sight(says: (at: boolean | Point) => Point) { where = says; },
@@ -48,6 +50,10 @@ export function looseMap({ view, set, act, mayEdit, finish, newId, writing, pull
   at: (screen: Point) => where(screen),
   /** Where a paste goes: under the pointer when it is on the board. */
   here: () => where(true), middle: () => where(false),
+  /** All of the board in sight: the canvas says how. */
+  fits(how: () => void) { whole = how; }, fit: () => whole(),
+  /** The right-click menu opens, which puts the tool in the hand away, or closes. */
+  menu(menu: Loose['menu']) { if (view().menu !== menu || menu && view().tool) set({ menu, ...menu ? { tool: null } : {} }); },
   tool(tool: Tool) { finish(); set({ tool: mayEdit() ? tool : null }); },
   /** A thing put down with its middle at a point, or in the middle of what is in sight, ready to write in. */
   put(kind: string, at: Point = where(false), data: Record<string, unknown> = {}) {
@@ -88,11 +94,13 @@ export function looseMap({ view, set, act, mayEdit, finish, newId, writing, pull
   color(color: string | null) { const { state, picked } = view(); act(chosen().filter(id => (state.things.get(id)?.data.color ?? null) !== color).flatMap(id => write(id, { color })), { pick: picked }); },
   all() { const { nodes, state } = view(); finish(); set({ picked: new Set([...nodes.keys()].filter(id => id !== state.board.root)), chosen: null }); },
   copy: (): Clip | null => { const { state, nodes, picked } = view(); return copied(state, nodes, picked); },
-  /** A copy put on this board: beside the thing it is a copy of, or round a point. */
-  putCopy(clip: Clip, at?: Point) {
+  /** A copy put on this board: beside the thing it is a copy of, or round a point. `pins`: its nodes stand at the point too,
+   * whatever they hang under. */
+  putCopy(clip: Clip, at?: Point, pins = false) {
    if (!mayEdit()) return; finish(); const { state, chosen: one } = view(); const under = one && inTree(state.things.get(one) ?? { kind: '' }) && !clip.things.some(thing => thing.id === one) ? one : null;
    const top = clip.things.find(thing => thing.kind === 'topic' && !thing.parent); const beside = top && state.things.get(top.id)?.parent;
-   const { acts, made } = putCopy(state, clip, { at, under: under ?? beside ?? state.board.root, newId }); act(acts, { pick: made.filter((_, index) => clip.things[index].kind !== 'arrow' && !clip.things.some(thing => thing.id === clip.things[index].parent)) });
+   const on = under ?? beside ?? state.board.root;
+   const { acts, made } = putCopy(state, clip, { at, under: on, newId, pins: pins ? view().nodes.get(on) ?? view().nodes.get(state.board.root) : undefined }); act(acts, { pick: made.filter((_, index) => clip.things[index].kind !== 'arrow' && !clip.things.some(thing => thing.id === clip.things[index].parent)) });
   },
   duplicate() { const clip = loose.copy(); if (clip) loose.putCopy(clip); },
   offerLines(lines: string[], at = where(true)) { if (mayEdit()) set({ offer: { lines, at } }); },

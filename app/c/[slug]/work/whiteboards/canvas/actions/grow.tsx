@@ -15,4 +15,4 @@ function Ways({ map, close }: PanelProps) {
   onClick={() => { const { state } = map.get(); map.act(growTo(state, way), { hold: state.board.root }); close(); }}>{drawn[way]}{say(words)}</button>)}</div>;
 }
 
-export const grow: Action = { key: 'grow', label: (_, words) => words('grows'), Panel: Ways, icon: view => drawn[growsOf(view.state)] };
+export const grow: Action = { key: 'grow', barOnly: true, label: (_, words) => words('grows'), Panel: Ways, icon: view => drawn[growsOf(view.state)] };

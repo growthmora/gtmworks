@@ -143,6 +143,7 @@
 .gw .menu__item[aria-selected="true"], .gw .menu__item:focus-visible { background: var(--gw-bg-hover); outline: none; }
 .gw .menu__t { flex: 1 1 0; min-width: 0; }
 .gw .menu__d { display: block; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .menu__keys { flex: none; padding-inline-start: 16px; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .menu__check { width: 16px; height: 16px; color: var(--gw-text-1); }
 .gw .menu__item[aria-disabled="true"]:hover { background: none; }
 

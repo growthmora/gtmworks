@@ -1,0 +1,8 @@
+{
+ "issue": 5153,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Plan a card in one line",
+  "body": "In a new Plan card's title, @ adds a person and # adds a label as you type, its date opens where it says \"No dates yet.\", and a list pasted into a checklist becomes one item per line."
+ }
+}

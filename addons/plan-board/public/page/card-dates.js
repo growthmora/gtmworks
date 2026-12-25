@@ -94,7 +94,7 @@ export function drawDatesPopover(card, close) {
     if (!dates.due) card.complete = false;
     held.popover = null;
     saveDates(card, { ...dates, zone }, seenDue);
-    cardWindow.querySelector('[data-focus="dates-action"]')?.focus();
+    cardWindow.querySelector('[data-focus="dates"]')?.focus();
   };
   // A date whose controls were left as they were keeps the instant it has, so saving from another time zone (or in
   // the hour a clock reads twice) moves nothing; one set or changed is read on this browser's clock.
@@ -112,6 +112,9 @@ export function drawDatesPopover(card, close) {
       reminder: dueAt && reminder.value !== '' ? Number(reminder.value) : null,
     };
   };
+  const saveAsked = () => { const dates = asked(); if (dates) save(dates); };
+  // Enter in a date's or the time's box saves, as Save does (#5153).
+  for (const box of [startDay, dueDay, dueTime]) box.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); saveAsked(); } });
   const calendar = el('div', { class: 'dp-cal', role: 'group', 'aria-label': t('calendar') },
     el('div', { class: 'dp-head' },
       el('button', { type: 'button', class: 'dp-step', 'aria-label': t('previousMonth'), onclick: () => step(-1) }, icon('chevLeft')),
@@ -128,6 +131,6 @@ export function drawDatesPopover(card, close) {
     el('label', { class: 'field' }, t('setReminder'), reminder),
     el('p', { class: 'hint', text: t('reminderHint') }),
     error,
-    el('div', { class: 'date-actions' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: () => { const dates = asked(); if (dates) save(dates); } }),
+    el('div', { class: 'date-actions' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: saveAsked }),
       el('button', { type: 'button', text: t('remove'), onclick: () => save({ start: null, due: null, repeat: null, reminder: null }) }))));
 }

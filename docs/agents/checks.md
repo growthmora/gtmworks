@@ -74,6 +74,10 @@ As an Engine starts, `scripts/engine-after-stop.sh` ends the leases its dead pro
 the files root took. It names two tables of the Engine's own store. The pull request that bumps the pin runs
 `sh docs/engine-probes/after-stop/run.sh` (about two minutes); it exits non-zero when an answer changed.
 
+## Every Engine pin bump: the whole call a request asks about
+
+Run `sh docs/engine-probes/asked-calls/run.sh` (about two minutes, #5144). gtmworks's plugin knows the call by the rule key and the queue of the Engine's own code; when either changed, a card falls back to the Engine's cut text and says so.
+
 ## Every Engine pin bump: an App reaching the open Conversations
 
 An App connected for an Agent reaches its private Conversations, its Team chat and its Runs' sessions on their next turn through three different refreshes of the Engine (#2253, #4450), each an Engine internal. The pull request that bumps the pin runs `sh docs/engine-probes/app-reload/run.sh` on the new image (about a minute and a half); it exits non-zero when an answer changed.

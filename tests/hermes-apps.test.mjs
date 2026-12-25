@@ -695,6 +695,26 @@ test('a failed key cleanup after the server left puts the card back for the next
  } finally { await fake.close(); }
 });
 
+// #5145: an Odoo server with no way out of the sandbox listed its tools, so its Test was green while every read failed.
+test('a server that lists its tools and cannot reach its own service needs attention, with its own reason and its tools', async () => {
+ const {fake,target}=await companyEngine();
+ const asked=()=>fake.settings.managementRequests.filter(request=>request.path?.includes('/gtmworks/app-reach')).length;
+ try {
+  assert.equal(await prepareCommandServer(target,{key:'odoo',command:'env',args:['/usr/local/bin/uvx','mcp-server-odoo==0.9.0'],keys:[{name:'ODOO_API_KEY',value:'odoo-secret'}]}),null);
+  assert.equal((await testServer(target,'odoo')).state,'connected');
+  assert.equal(asked(),0,'a server that does not list the tool is not read from');
+  const tools=['search_records','get_current_context']; fake.settings.appTools.odoo=tools;
+  assert.deepEqual(await testServer(target,'odoo'),{state:'connected',tools});
+  assert.equal(asked(),1);
+  fake.settings.appsUnreached.odoo='Cannot connect to Odoo with odoo-secret: the host name does not resolve';
+  assert.deepEqual(await testServer(target,'odoo',{secrets:['odoo-secret']}),{state:'attention',tools,reason:'Cannot connect to Odoo with [redacted]: the host name does not resolve'});
+  assert.deepEqual(await testServer(target,'odoo'),{state:'attention',tools},'no value can be named, so no reason is passed on');
+  assert.equal((await testApp(target,'odoo')).state,'attention','and its card does not say Connected');
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /app-reach']}; forgetOlderPlugins();
+  assert.deepEqual(await testServer(target,'odoo'),{state:'connected',tools},'a plugin that cannot ask says nothing against the test');
+ } finally { fake.settings.earlierPlugin=null; forgetOlderPlugins(); await fake.close(); }
+});
+
 // #1037: a later test of a keyed server has no copy of its values, so its reason is left out rather than guessed at.
 test('a keyed server tested without its values says attention and no reason', async () => {
  const {fake,target}=await companyEngine();

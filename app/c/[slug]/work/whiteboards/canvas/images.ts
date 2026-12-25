@@ -30,11 +30,11 @@ export function pickImages(map: BoardMap, at = map.middle()) {
  field.addEventListener('change', () => { void putImages(map, [...field.files ?? []], at); }); field.click();
 }
 /** A copy put on this board: its images come along from the board they are on, but for those the person may not read there. */
-export async function putClip(map: BoardMap, clip: Clip, at?: { x: number, y: number }) {
+export async function putClip(map: BoardMap, clip: Clip, at?: { x: number, y: number }, pins = false) {
  const { board } = map.get().state; const images = clip.things.flatMap(thing => typeof thing.data.image === 'string' ? [thing.data.image] : []);
- if (clip.whiteboard === board.id || !images.length) { map.putCopy(clip, at); return; }
+ if (clip.whiteboard === board.id || !images.length) { map.putCopy(clip, at, pins); return; }
  const came = clip.company !== board.company ? [] : await fetch(`/api/whiteboards/${board.id}/images?company=${board.company}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: clip.whiteboard, images }) }).then(async response => response.ok ? (await response.json() as { images: string[] }).images : [], () => []);
  if (came.length < new Set(images).size) toast(say('imagesStayed'), { icon: 'x' });
  const stays = new Set(clip.things.filter(thing => thing.data.image && !came.includes(thing.data.image)).map(thing => thing.id));
- const things = clip.things.filter(thing => !stays.has(thing.id) && !stays.has(thing.data.from) && !stays.has(thing.data.to)); if (things.length) map.putCopy({ ...clip, things }, at);
+ const things = clip.things.filter(thing => !stays.has(thing.id) && !stays.has(thing.data.from) && !stays.has(thing.data.to)); if (things.length) map.putCopy({ ...clip, things }, at, pins);
 }
