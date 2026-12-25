@@ -480,11 +480,11 @@ if(step==='make') {
   // writes none (#5019). So the log itself is read after each, as the Administrator reads it: it is closed to the service
   // role. Imported here, not above: `settled` can also run in an older release's container, which does not have the file.
   const {actsLoggedOnce}=await import(`${process.cwd()}/lib/install-acts-logged.mjs`);
-  const person=createClient('http://gateway:8080',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
-  const {data:{user}}=await person.auth.signInWithPassword({email:'proxy-owner@example.com',password:'proxy-owner-password'});
+  const administrator=createClient('http://gateway:8080',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:{user}}=await administrator.auth.signInWithPassword({email:'proxy-owner@example.com',password:'proxy-owner-password'});
   assert.equal(user?.id,ownerId,'the first Company\'s Administrator signs in');
   const loggedOnce=async acts=>{
-   const {data:rows,error:logError}=await person.from('company_log').select('actor_id,action,details').eq('company_id',company.id).in('details->>act',acts.map(one=>one.id));
+   const {data:rows,error:logError}=await administrator.from('company_log').select('actor_id,action,details').eq('company_id',company.id).in('details->>act',acts.map(one=>one.id));
    assert.equal(logError,null,JSON.stringify(logError));
    actsLoggedOnce(acts,rows);
   };
@@ -576,7 +576,7 @@ if(step==='make') {
   const agentId=made.profile.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
   const removedRead=await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
   // The read that wrote the removal says which Agent left; when the worker wrote it first, this one wrote nothing.
-  assert.deepEqual(removedRead.removed,removedRead.written?[agentId]:[],'gtmworks reads the removal once');
+  assert.deepEqual([removedRead.written,removedRead.removed],removedRead.written===0?[0,[]]:[1,[agentId]],'gtmworks reads the removal once');
   const removals=(await readAgentActs(connection,{session:owner})).acts.filter(one=>one.tool===agentRemovalTool);
   assert.deepEqual(removals.map(one=>one.agent_profile),[made.profile],'the plugin kept one removal');
   await loggedOnce(removals);
