@@ -138,16 +138,19 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   window.addEventListener('inbox:read',notes);
   return ()=>{ window.removeEventListener('planboard:settings',pass); window.removeEventListener('planboard:search',openSearchBox); window.removeEventListener('inbox:read',notes); };
  },[]);
- // Work or the Plan tab pressed while the Plan board is on screen (#4547): the router's page is this frame whatever the page
- // inside, so the page inside goes to the board itself, one entry in the browser's history as a link of its own makes. The
- // board already shown stays as it is.
+ // Work, the Plan tab (#4547), a notification or a search result (#5009) pressed while the Plan board is on screen: the
+ // router's page is this frame whatever the page inside, so the page inside goes there itself, one entry in the browser's
+ // history as a link of its own makes. The board or card already shown stays as it is, its filter too, and goes only to the
+ // comment asked for.
  useEffect(()=>{
   const open=(event:Event)=>{
    const address=(event as CustomEvent<string>).detail, at=inside.current?.contentWindow;
    if(!at||!(address===frame||address.startsWith(`${frame}/`))) return;
    try {
-    const to=`${addon}${address.slice(frame.length)}`;
-    if(at.location.pathname.replace(/\/$/,'')!==to) at.location.assign(to===addon?`${addon}/`:to);
+    const to=new URL(`${addon}${insideOf(address.slice(frame.length))||'/'}`,window.location.origin);
+    const shown=at.location.pathname.replace(/\/$/,'')===to.pathname.replace(/\/$/,'');
+    if(shown&&!to.search) to.search=at.location.search;
+    if(!shown||to.hash||to.search!==at.location.search) at.location.assign(to.href);
     event.preventDefault();
    } catch { /* not readable: the router opens it */ }
   };
