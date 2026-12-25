@@ -39,6 +39,5 @@
   "handOverOpen": "Open the chat",
   "handOverNoEngine": "The agent engine didn’t answer. Your words are still here, and nothing is sent twice.",
   "handOverLost": "No answer came back. Press again to find out: it isn’t sent twice.",
-  "handOverAgain": "Try again",
-  "handOverClose": "Close"
+  "handOverAgain": "Try again"
 }

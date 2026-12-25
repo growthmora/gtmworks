@@ -28,6 +28,9 @@ const looks:Record<Way,{icon:ShellIconName,name:string,note:string,ask:string}>=
  '/goal':{icon:'check',name:'handOverGoal',note:'handOverGoalNote',ask:'handOverAskGoal'},
  '/learn':{icon:'spark',name:'handOverLearn',note:'handOverLearnNote',ask:'handOverAskLearn'},
 };
+// The sends no answer came back for: the same words sent the same way go again under the same key, whatever was pressed or
+// closed in between, so none is sent twice.
+const unanswered=new Map<string,{conversation:string,sendKey:string}>();
 const kinds={node:{from:'handOverFromNode',says:'handOverSaysNode'},task:{from:'handOverFromTask',says:'handOverSaysTask'},card:{from:'handOverFromCard',says:'handOverSaysCard'},reply:{from:'handOverFromReply',says:'handOverSaysReply'}} as const;
 
 export function HandOver({slug,company,agents}:Place) {
@@ -55,8 +58,7 @@ function HandOverWindow({slug,company,agents,thing,close}:Place&{thing:Handed,cl
  const [words,setWords]=useState(thing.words); const [own,setOwn]=useState('');
  const [agent,setAgent]=useState(()=>(agents.find(one=>one.main)??agents[0])?.id??'');
  const [busy,setBusy]=useState<Way|null>(null); const [failed,setFailed]=useState(''); const [answer,setAnswer]=useState<string|null>(null);
- // One send for one press: the same words sent the same way go under the same key, so a lost answer asked again never sends twice.
- const attempt=useRef<{of:string,conversation:string,sendKey:string}|null>(null); const alive=useRef(true);
+ const alive=useRef(true);
  const here=thing.conversation; const to=here?here.agent:agent;
  const name=here?here.agentName:agents.find(one=>one.id===agent)?.name??'';
  // What this person may run there, as "/" lists it: a command their Role or the Agent's Engine leaves out is not offered.
@@ -73,16 +75,17 @@ function HandOverWindow({slug,company,agents,thing,close}:Place&{thing:Handed,cl
  const hand=async(way:Way)=>{
   if(busy||!words.trim()) return;
   const text=handedMessage(way,{ask:t(looks[way].ask),from:t(kinds[thing.kind].says,`${location.origin}${href}`),words,own});
-  const of=JSON.stringify([to,text]);
-  const send=attempt.current?.of===of?attempt.current:{of,conversation:here?.id??newId(),sendKey:newId()};
-  attempt.current=send; setBusy(way); setFailed(''); setAnswer(null);
+  const of=JSON.stringify([company,here?.id,to,text]);
+  const send=unanswered.get(of)??{conversation:here?.id??newId(),sendKey:newId()};
+  unanswered.set(of,send); setBusy(way); setFailed(''); setAnswer(null);
   const {failure,answer:said}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:send.conversation,...(to?{agent:to}:{}),text,sendKey:send.sendKey});
-  const fail=(line:string,settled=false)=>{ if(settled) attempt.current=null; if(alive.current) { setFailed(line); setBusy(null); } else toast(line,{icon:'alert'}); };
+  const fail=(line:string)=>{ if(alive.current) { setFailed(line); setBusy(null); } else toast(line,{icon:'alert'}); };
   if(failure||!said) return fail(failure?failure==='conversationHermesFailed'?t('handOverNoEngine'):t(failure):t('handOverLost'));
-  if(said.state==='side') { attempt.current=null; if(alive.current) { setAnswer(said.answer??''); setBusy(null); } return; }
-  if(said.state==='refused') return fail(t(refusalKey(said.who),said.name),true);
-  if(said.state==='busy') return fail(t('commandBusy',said.name),true);
-  if(said.state!=='started'&&said.state!=='background') return fail(said.state==='output'&&said.output.trim()||t('conversationFailed'),true);
+  unanswered.delete(of);
+  if(said.state==='side') { if(alive.current) { setAnswer(said.answer??''); setBusy(null); } return; }
+  if(said.state==='refused') return fail(t(refusalKey(said.who),said.name));
+  if(said.state==='busy') return fail(t('commandBusy',said.name));
+  if(said.state!=='started'&&said.state!=='background') return fail(said.state==='output'&&said.output.trim()||t('conversationFailed'));
   const chat=said.state==='background'?said.conversation:send.conversation;
   if(here&&said.state==='started') thing.taken?.(said.run);
   refreshList?.();
@@ -96,7 +99,7 @@ function HandOverWindow({slug,company,agents,thing,close}:Place&{thing:Handed,cl
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="ho-title">{t('handOver')}</h2>
     <p className="hand-over__from"><span>{t(kinds[thing.kind].from)}</span>{thing.name&&<bdi dir="auto">{thing.name}</bdi>}<Link className="link-btn" href={href} onClick={shut}>{t('handOverBack')}</Link></p></div>
-    <button type="button" className="circle-btn" aria-label={t('handOverClose')} title={t('handOverClose')} onClick={shut}><ShellIcon name="x"/></button></header>
+    <button type="button" className="circle-btn" aria-label={t('close')} title={t('close')} onClick={shut}><ShellIcon name="x"/></button></header>
    <div className="modal__body">
     <div><label className="set-label" htmlFor="ho-words">{t('handOverWords')}</label>
      <textarea id="ho-words" className="set-input set-textarea" rows={4} dir="auto" value={words} maxLength={20000} readOnly={!!busy} aria-describedby="ho-quote" onChange={event=>setWords(event.target.value)}/>

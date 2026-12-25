@@ -55,11 +55,14 @@ test('a command the Role may not run is not offered, and with none the window sa
 });
 
 test('a lost answer is asked again as the same send, and changed words are a new one', async () => {
- const { sent } = route(all, 'lost', 502, 'lost'); const screen = await opened(node); const go = screen.getByRole('button', { name: 'Make it a goal' }); await expect.element(go).toBeEnabled();
+ const { sent } = route(all, 'lost', 502, { state: 'started', run: 'r-0' }, 'lost', 'lost'); const screen = await opened(node); const go = screen.getByRole('button', { name: 'Make it a goal' }); await expect.element(go).toBeEnabled();
  const words = screen.getByRole('textbox', { name: 'What it says' });
  for (const count of [1, 2]) { await go.click(); await expect.poll(() => sent.length).toBe(count); await expect.element(screen.getByRole('alert')).toBeVisible(); await expect.element(words).toHaveValue('Print the flyers'); }
  expect(sent[1]).toEqual(sent[0]);
- await words.fill('Print two flyers'); await go.click(); await expect.poll(() => sent.length).toBe(3); expect(sent[2].sendKey).not.toBe(sent[0].sendKey); expect(sent[2].conversation).not.toBe(sent[0].conversation);
+ // Another way pressed in between, and the window closed and opened again, make it no new send.
+ await screen.getByRole('button', { name: 'Do it in the background' }).click(); await expect.poll(() => sent.length).toBe(3); await expect.poll(() => document.querySelector('dialog')).toBeNull();
+ handOver()!(node); await expect.element(go).toBeEnabled(); await go.click(); await expect.poll(() => sent.length).toBe(4); expect(sent[3]).toEqual(sent[0]); await expect.element(screen.getByRole('alert')).toBeVisible();
+ await words.fill('Print two flyers'); await go.click(); await expect.poll(() => sent.length).toBe(5); expect(sent[4].sendKey).not.toBe(sent[0].sendKey); expect(sent[4].conversation).not.toBe(sent[0].conversation);
 });
 
 test('an Engine that cannot be read says so and is asked again, and with no words nothing can be pressed', async () => {

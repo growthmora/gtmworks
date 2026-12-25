@@ -71,6 +71,9 @@ test('the row its own Turn writes is an ordinary message, and one a Stop left ma
  assert.ok(begun.every(message=>!message.queued));
  const {read:[left]}=await pages([person('Plan the week'),waits('And the budget'),...step('a'),reply('Planned.'),person('Never mind'),reply('Fine.')]);
  assert.deepEqual(said(left),[['person','Plan the week',0],['agent','Planned.',1],['person','And the budget',0],['person','Never mind',0],['agent','Fine.',0]]);
+ // Stopped, with nothing sent since: a Turn that begins now is not the one it waited for.
+ const {read:[stopped]}=await pages([person('Plan the week'),waits('And the budget'),{...reply(''),display_kind:'failed_turn'}]);
+ assert.ok(stopped.some(message=>message.body==='And the budget')); assert.ok(stopped.every(message=>!message.queued));
 });
 
 test('wherever the pages of a session part, the waiting message is on one of them, once, and no other row is lost',async()=>{

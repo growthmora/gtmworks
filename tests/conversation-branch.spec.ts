@@ -217,7 +217,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
  expect(Math.abs(box.x-at.x)).toBeLessThan(3);
  const view=page.viewportSize()!;
  expect(box.y>=0&&box.y+box.height<=view.height&&box.x+box.width<=view.width).toBe(true);
- await expect(menu.getByRole('menuitem')).toBeFocused();
+ await expect(menu.getByRole('menuitem').first()).toBeFocused();
  // Escape closes it and gives the reply the keyboard back.
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);

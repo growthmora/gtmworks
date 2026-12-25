@@ -59,9 +59,9 @@ export function ReplyActions({message,readable,answer,react,more,regenerate,...r
 }
 // A reply a Conversation can be branched from (#1491): an Agent's own answer in it, with words, neither stopped nor cut off
 // nor a question; the Engine carries the messages up to it.
-export const branchable=(message:ConversationMessage)=>message.author==='agent'&&!message.kind&&!message.stopped&&!message.cut&&!!message.body.trim()&&!isAsked(message);
+export const branchable=(message:ConversationMessage)=>message.author==='agent'&&!message.kind&&!message.stopped&&!message.cut&&(!!message.body.trim()||!!message.parts?.length)&&!isAsked(message);
 /** A reply that can be handed to an Agent (#5150): what an Agent said, or a Routine of its, with words. */
-export const handable=(message:ConversationMessage)=>message.author==='agent'&&(!message.kind||message.kind==='routine')&&!!message.body.trim()&&!isAsked(message);
+export const handable=(message:ConversationMessage)=>message.author==='agent'&&(!message.kind||message.kind==='routine')&&(!!message.body.trim()||!!message.parts?.length)&&!isAsked(message);
 // The line after the reply a branch goes on from (#1491; design: the branch note), with the way back to the original.
 export function BranchedFrom({slug,from,agent,at}:{slug:string,from:{conversation:string,title:string},agent:string,at:string}) {
  const {c}=useConversationText();

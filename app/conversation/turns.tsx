@@ -223,7 +223,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // chat's, whose id is its Agent's, to a new one of the person's own.
  const handOver=useHandOver(); const askedRef=useRef(asked); useEffect(()=>{ askedRef.current=asked; });
  const {id:chat,agent_id:chatAgent,agent_name:chatName}=conversation;
- const handReply=useCallback((message:ConversationMessage)=>handOver?.({kind:'reply',words:message.body,name:message.author_name,
+ const handReply=useCallback((message:ConversationMessage)=>handOver?.({kind:'reply',words:message.parts?.join('\n\n')??message.body,name:message.author_name,
   ...(names?{team:true,href:`/c/${slug}/team/${chat}`}:{href:`/c/${slug}/conversations/${chat}`,conversation:{id:chat,agent:chatAgent,agentName:chatName},taken:()=>askedRef.current()})}),[handOver,names,slug,chat,chatAgent,chatName]);
  const sendAgain=useCallback((id:number)=>sendRef.current?.(id)?.(),[]);
  const laterAfter=useMemo(()=>{

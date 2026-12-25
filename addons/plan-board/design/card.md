@@ -63,7 +63,7 @@ spacing:
   pb-card-bottom: 80px
   # The card's actions menu (#2357), as the approved drawing's section 16-card-actions has it: a headless 232 px popover (no
   # title, no close, no side padding) 8 px under the Actions button, 12 px down to its first row; rows are 232 x 32, and the two
-  # groups (Join to Watch, then Share and Archive) are 17 px apart.
+  # groups (Join to Watch, then Share, Hand to an Agent, #5150, and Archive) are 17 px apart.
   pb-card-menu-w: 232px
   pb-card-menu-top: 12px
   pb-card-menu-row-h: 32px

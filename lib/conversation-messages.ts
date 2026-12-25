@@ -23,7 +23,8 @@ import { leftWork, silentRow } from './silent-turn';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotices, taskTitle, wantsTitle } from './kanban-notice.mjs';
 import { conversationWriters } from './conversation-writers.mjs';
-import { engineNote } from './engine-notes.mjs'; import { queuedRow, stillQueued } from './queued-rows.mjs';
+import { engineNote } from './engine-notes.mjs';
+import { queuedRow, stillQueued } from './queued-rows.mjs';
 import { agentRowSummary, carriedId, carriedSummary, liveRows, summaryAlone, summaryIn } from './compaction-carrier.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
