@@ -99,18 +99,16 @@ test('the stored reply keeps the elements of the live turn it takes the place of
  chat.screen.container.querySelector<HTMLElement>('.step__open')!.click();
  await expect.element(chat.screen.getByText('the week, day by day')).toBeVisible();
  const held = ['.turn--agent', '.bubble--agent', '.tcard', '.tcard iframe', '.tcard__btn', '.steps__toggle', '.step__open', '.sdet'].map(at => [at, chat.screen.container.querySelector(at)] as const);
- chat.holds([...asked, { ...agent(2, plan), steps: { list: [step], seconds: 4 } }]);
- chat.live({ end: 'ended', run: 'a' });
- await expect.poll(chat.liveTurn).toBeNull();
- expect(chat.screen.container.querySelectorAll('.turn--agent').length).toBe(1);
+ // A Turn queued behind it begins on the same chunk as its end.
+ const more = [...asked, { ...agent(2, plan), steps: { list: [step], seconds: 4 } }, person(3, 'And the budget')];
+ chat.holds(more, true);
+ chat.live({ end: 'ended', run: 'a' }, { run: 'b', steps: [], now: null }, { delta: 'It is split' });
+ await expect.poll(() => chat.liveTurn()?.textContent).toContain('It is split');
+ expect(chat.screen.container.querySelectorAll('.turn--agent').length).toBe(2);
  for (const [at, element] of held) { expect(element, at).not.toBeNull(); expect(chat.screen.container.querySelector(at), at).toBe(element); }
  expect(chat.screen.container.querySelector('.sdet')?.textContent, 'the opened Step still shows what it was').toContain('the week, day by day');
  // The next Turn's live turn is another element, and the stored reply keeps its own as that one lands too.
  const first = held[0][1];
- const more = [...asked, agent(2, plan), person(3, 'And the budget')];
- chat.holds(more, true);
- chat.live({ run: 'b', steps: [], now: null }, { delta: 'It is split' });
- await expect.poll(() => chat.liveTurn()?.textContent).toContain('It is split');
  const second = chat.liveTurn();
  expect(second).not.toBe(first);
  chat.holds([...more, agent(4, 'It is split')]);
@@ -127,9 +125,9 @@ test('a press on a button the thread slid from under the pointer is done once, a
  await expect.poll(button).not.toBeNull();
  const pressed = vi.fn(); button().addEventListener('click', pressed);
  const turns = chat.screen.container.querySelector<HTMLElement>('.turns')!;
- const press = (slide: number, drag: number, end = 'pointerup') => {
+ const press = (slide: number, drag: number, end = 'pointerup', keys = {}) => {
   turns.style.translate = '0 0';
-  const box = button().getBoundingClientRect(); const at = { bubbles: true, pointerId: 1, button: 0, clientX: box.x + 5, clientY: box.y + 5 };
+  const box = button().getBoundingClientRect(); const at = { bubbles: true, pointerId: 1, button: 0, ...keys, clientX: box.x + 5, clientY: box.y + 5 };
   button().dispatchEvent(new PointerEvent('pointerdown', at));
   turns.style.translate = `0 ${slide}px`;
   document.body.dispatchEvent(new PointerEvent(end, { ...at, clientX: at.clientX + drag }));
@@ -139,6 +137,7 @@ test('a press on a button the thread slid from under the pointer is done once, a
  expect(press(2, 0), 'and one still under the pointer').toBe(0);
  expect(press(60, 200), 'a press dragged away').toBe(0);
  expect(press(60, 0, 'pointercancel'), 'a press the browser cancelled').toBe(0);
+ expect(press(60, 0, 'pointerup', { ctrlKey: true }), 'a press with a key held').toBe(0);
  expect(press(60, 0)).toBe(1);
  expect(press(0, 0), 'nothing is left of the press before').toBe(1);
 });
