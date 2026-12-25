@@ -66,6 +66,25 @@ const microphone = (after = 0) => {
  return tracks;
 };
 
+test('a browser without `AbortSignal.any`, as the oldest the app is built for, takes a note, and the page and its frames have their presses back once the layer is off', async () => {
+ vi.spyOn(AbortSignal, 'any').mockImplementation(() => { throw new TypeError('AbortSignal.any is not a function'); });
+ const [stays, goes] = ['stays', 'goes'].map(id => { const frame = document.createElement('iframe'); frame.id = id; document.querySelector('main')!.append(frame); return frame; });
+ const pages = [window, stays.contentWindow!, goes.contentWindow!];
+ /** Which of the page and its two frames have a press taken from them by the layer. */
+ const taken = () => pages.map(page => !page.dispatchEvent(new Event('mousedown', { cancelable: true })));
+ layer = mountScreenNotes({ slug: 'a', company: 'c', person, admin: false, agent: 'g', version: 'test' });
+ layer.open();
+ expect(taken()).toEqual([true, true, true]);
+ await pick('one', 'Written in an old browser');
+ button('save').click();
+ await expect.poll(saved, { timeout: 10000 }).toEqual(['Written in an old browser']);
+ // A frame that left the page is let go at once, the others when the layer is taken off.
+ goes.remove();
+ await expect.poll(taken).toEqual([true, true, false]);
+ layer.unmount();
+ expect(taken()).toEqual([false, false, false]);
+});
+
 test('Save pressed twice saves one note', async () => {
  await pick('one', 'The title is cut');
  const save = button('save'); save.click(); save.click(); press('Enter');
