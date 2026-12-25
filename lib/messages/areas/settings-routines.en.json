@@ -268,5 +268,8 @@
   "routineLookWatchesPage": "A routine can watch a web page or run only when something is new in an app, not both. Clear the page first.",
   "routineLookBadValue": "The app can't compare that field with this value, so nothing was changed.",
   "routineEarlierRunsMore": "Show older runs",
-  "routineEarlierRunsEnd": "No older runs. These are all the runs that are kept."
+  "routineEarlierRunsEnd": "No older runs. These are all the runs that are kept.",
+  "routineAsk": "Ask about it",
+  "routineAskFrom": "From your Routine “{0}”:",
+  "routineAskFromAt": "From your Routine “{0}”, {1}:"
 }

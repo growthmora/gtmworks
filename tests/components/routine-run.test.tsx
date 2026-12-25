@@ -7,6 +7,7 @@ import { i18n } from '@/lib/i18n.mjs';
 import { RoutineRun, type RoutineRunData } from '@/app/c/[slug]/routines/[agent]/runs/[session]/routine-run';
 import { fakeClock, untilDrawn } from './fake-clock';
 import { openRows } from './open-rows';
+import { takeComposerFocus, takeComposerPaste } from '@/lib/composer-focus';
 import type { Routine } from '@/lib/engine.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -31,7 +32,6 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/></div></>);
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).not.toBeInTheDocument();
  await openRows();
- await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=screen.getByRole('link', { name: 'Open the run' });
  await expect.element(open).toBeVisible();
@@ -41,9 +41,46 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:result(null)}),{status:200})));
  const again = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/></div></>);
  await openRows();
- await again.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(again.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  expect(again.getByRole('link', { name: 'Open the run' }).query()).toBeNull();
+});
+
+// #5155: a Routine is opened to read what it made, so its result is there with the row, and leads to a chat about it.
+test('a row that has run opens on its last result, read anew each time, and one that never ran asks the Engine for nothing', async () => {
+ let text='Spend 806 EGP, 22 leads.';
+ const reads=vi.fn(async () => new Response(JSON.stringify({result:{...result(null),text}}),{status:200}));
+ vi.stubGlobal('fetch', reads);
+ const screen = await render(<div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/>
+  <RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,id:'aa000000a2',name:'New one',lastRunAt:null}} canManage={false} now={new Date().toISOString()}/></div>);
+ const opener=screen.getByRole('button', { name: 'Weekly report', exact: true });
+ await expect.element(opener).toBeVisible();
+ expect(reads).not.toHaveBeenCalled();
+ await opener.click();
+ await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ // A Viewer reads it and is offered no chat.
+ expect(screen.getByRole('link', { name: 'Ask about it' }).query()).toBeNull();
+ await opener.click();
+ text='Spend 910 EGP, 25 leads.';
+ await opener.click();
+ await expect.element(screen.getByText('Spend 910 EGP, 25 leads.')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(2);
+ await screen.getByRole('button', { name: 'New one', exact: true }).click();
+ await expect.element(screen.getByRole('button', { name: 'Show the last result of “New one”' })).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(2);
+});
+
+test('Ask about it opens a new chat with the Agent, the result quoted for its box under the Routine and the run\'s time', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:{...result(null),text:'Spend 806 EGP.\n\nالحملة الأولى نزلت.'}}),{status:200})));
+ const stay=(event:Event)=>event.preventDefault(); document.addEventListener('click',stay);
+ try {
+  const screen = await inRow({canWrite:true});
+  await openRows();
+  const ask=screen.getByRole('link', { name: 'Ask about it' });
+  await expect.element(ask).toHaveAttribute('href',`/c/rs-learning/chat/${agent}`);
+  await ask.click();
+  expect(takeComposerFocus(`/c/rs-learning/chat/${agent}`)).toBe('');
+  expect(takeComposerPaste()).toMatch(/^From your Routine “Weekly report”, Dec 8, 2026, 9:00\sAM:\n\n> Spend 806 EGP\.\n>\n> الحملة الأولى نزلت\.\n\n$/);
+ } finally { document.removeEventListener('click',stay); }
 });
 
 // #4382: a run that failed may have written something first, which read as its result.
@@ -51,7 +88,6 @@ test('what a failed run wrote before it failed is never shown as its result', as
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:{...result(null),outcome:'failed',text:'Reading the ads'}}),{status:200})));
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,lastStatus:'failed'}} canManage={false} now={new Date().toISOString()}/></div></>);
  await openRows();
- await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(screen.getByText('The last run didn’t finish. This is what it wrote before that:')).toBeVisible();
  await expect.element(screen.getByText('Reading the ads')).toBeVisible();
 });
@@ -82,12 +118,12 @@ test('the earlier runs of a Routine show their time, duration, outcome and resul
  await openRows();
  await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
  await expect.element(screen.getByText('The model did not answer.')).toBeVisible();
- await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ await expect.element(screen.getByRole('list').getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  expect([...document.querySelectorAll('.rt-runs__outcome')].map(node => node.textContent)).toEqual(['Failed', 'Finished']);
  await expect.element(screen.getByText('2 min 5 s', { exact: true })).toBeVisible();
  await expect.element(screen.getByText('40 s', { exact: true })).toBeVisible();
  expect(fetchMock.mock.calls.some(([url])=>String(url).includes(`/api/agent-routines?company=co-1&agent=${agent}&routine=${routine.id}&runs=1`))).toBe(true);
- const links=screen.getByRole('link', { name: 'Open the run' }).elements();
+ const links=screen.getByRole('list').getByRole('link', { name: 'Open the run' }).elements();
  expect(links.length).toBe(2);
  expect(links[0].getAttribute('href')).toBe(`/c/rs-learning/routines/${agent}/runs/${opened.session}?routine=${routine.id}`);
  // A history the server could not read says so, never "no earlier runs".
@@ -231,7 +267,6 @@ test('the reads of a Routine do without `AbortSignal.any`, which the oldest brow
  vi.stubGlobal('fetch', vi.fn(async (url:string) => new Response(JSON.stringify(url.includes('runs=1')?{runs:[],next:null}:{result:result(null)}),{status:200})));
  const screen = await inRow();
  await openRows();
- await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
  await expect.element(screen.getByText('No earlier runs yet.')).toBeVisible();
@@ -261,9 +296,8 @@ test('a run started from its row is followed past a read that is never answered,
 test('a last result and earlier runs whose read is never answered say they could not be read', async () => {
  vi.stubGlobal('fetch', vi.fn((_url:string,init?:RequestInit)=>neverAnswered(init)));
  const screen = await inRow();
- await openRows();
  fakeClock();
- await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
+ await screen.getByRole('button', { name: 'Weekly report', exact: true }).click();
  await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
  await untilDrawn(() => document.querySelectorAll('.rt-result .shimmer').length===2, 'both loading lines');
  await vi.advanceTimersByTimeAsync(65_000);
@@ -342,7 +376,7 @@ test('a Routine\'s text another person changed meanwhile is not written over wit
 test('a Routine\'s row opens in place to its other actions and to what the team chat costs, and closes with an edit kept', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,lastStatus:'failed',nextRunAt:'2026-12-14T09:00:00Z'}} canManage now="2026-12-10T12:00:00Z"/></div></>);
- const inside = ['Show the last result of “Weekly report”', 'Show the earlier runs of “Weekly report”', 'Edit “Weekly report”', 'Change when “Weekly report” runs', 'How Weekly report runs'];
+ const inside = ['Hide the result', 'Show the earlier runs of “Weekly report”', 'Edit “Weekly report”', 'Change when “Weekly report” runs', 'How Weekly report runs'];
  const cost = screen.getByText('Meta Ads answers each result in the chat, one more reply for each run.');
  await expect.element(screen.getByText(/didn’t finish/)).toBeVisible();
  await expect.element(screen.getByText(/^Next run:/)).toBeVisible();

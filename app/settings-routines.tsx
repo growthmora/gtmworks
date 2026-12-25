@@ -7,7 +7,7 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { AgentFace } from '@/components/agent-face';
-import { cronOf, formOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
+import { cronOf, formOf, fullTimeOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
 import type { AgentRoutines, RoutineAction, RoutineChoices } from '@/lib/agent-routines.mjs';
 import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
@@ -23,6 +23,7 @@ import { byText } from '@/lib/settings-list.mjs';
 import { focusBack, whileSaving } from './while-saving';
 import { LookFact } from './routine-look';
 import { RoutineFacts, RoutineOptionsForm } from './routine-options';
+import { RoutineAsk } from './routine-ask';
 import { BlueprintPicker } from './routine-blueprints';
 import { RowOpener, useOpenRow } from './row-opener';
 
@@ -57,7 +58,7 @@ let justMade:{company:string,id:string,at:number}|null=null;
 // reader sees, grouped by Agent, main Agent first, read from each Agent's own Engine profile. The Owner and the Managers
 // switch one off or on, run one now, change when it runs, delete it, or add one; anyone else reads them, each marked On
 // or Off. Every change goes through /api/agent-routines, which the database checks and logs.
-export function RoutinesSection({company,state,agents,canManage,now,agent:wantedAgent,routine:wantedRoutine}:{company:string,state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[],canManage:boolean,now:string,agent?:string,routine?:string}) {
+export function RoutinesSection({company,state,agents,canManage,canWrite=canManage,now,agent:wantedAgent,routine:wantedRoutine}:{company:string,state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[],canManage:boolean,canWrite?:boolean,now:string,agent?:string,routine?:string}) {
  const {t}=useI18n();
  const withAny=agents.filter(agent=>agent.routines?.length);
  const all=withAny.reduce((count,agent)=>count+(agent.routines?.length??0),0);
@@ -141,7 +142,7 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
    {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`} hidden={!anyShown(agent.agent)||undefined}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn rt-add-to" id={`rt-add-${agent.agent}`} aria-label={t('routineAdd')} title={t('routineAdd')} onClick={()=>open(agent.agent)}><SettingsIcon name="plus"/></button>}</h4>
-    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} wanted={routine.id===wantedRoutine&&(!wantedAgent||wantedAgent===agent.agent)} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===flashKey(agent.agent,routine.id)} names={routineNames(agent.routines!)}/>)}</ul>
+    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} wanted={routine.id===wantedRoutine&&(!wantedAgent||wantedAgent===agent.agent)} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} canWrite={canWrite} now={now} flash={flash===flashKey(agent.agent,routine.id)} names={routineNames(agent.routines!)}/>)}</ul>
    </section>)}
    {!narrowed&&unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>
@@ -170,9 +171,10 @@ export const warnUnlogged=(t:T,unlogged:boolean)=>{ if(unlogged) toast(t('routin
 
 // A Routine's last result (#1029), read from the Engine when the person asks for it and drawn under the row as text; a
 // run that wrote nothing, stayed silent, failed or is still going says so in words. A run the Engine holds as a session
-// opens from it (#1825), with its steps and what it ended with, read-only.
+// opens from it (#1825), with its steps and what it ended with, read-only; and a person who can write takes the result to a
+// new Conversation with the Agent (#5155, app/routine-ask.tsx).
 type LastRead={state:'loading'}|{state:'unread',older?:boolean}|{state:'found',result:Extract<RoutineLastResult,{state:'found'}>['result']};
-function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:string,routine:string,read:LastRead,timezone:string|null,now:string}) {
+function LastResult({t,id,agent,routine,title,read,timezone,now,canWrite}:{t:T,id:string,agent:string,routine:string,title:string,read:LastRead,timezone:string|null,now:string,canWrite:boolean}) {
  const {locale}=useI18n(); const {slug}=useParams<{slug:string}>();
  if(read.state==='loading') return <span className="rt-result" id={id} role="status"><span className="shimmer">{t('routineLastResultLoading')}</span></span>;
  if(read.state==='unread') return <span className="rt-result" id={id} role="alert">{t('routineLastResultUnread')}</span>;
@@ -185,6 +187,7 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
   {result.outcome==='failed'&&result.text&&<span className="rt-result__text">{t('routineLastResultCut')}</span>}
   {(result.outcome==='text'||result.outcome==='failed')&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
   {result.session&&<Link className="link-btn rt-result__open" href={`/c/${slug}/routines/${agent}/runs/${encodeURIComponent(result.session)}?routine=${encodeURIComponent(routine)}`}>{t('routineOpenRun')}</Link>}
+  {canWrite&&(result.outcome==='text'||result.outcome==='failed')&&result.text&&<RoutineAsk slug={slug} agent={agent} routine={title} when={fullTimeOf(locale,result.at,timezone)} text={result.text}/>}
  </span>;
 }
 
@@ -204,10 +207,10 @@ function EarlierRuns({t,id,company,agent,routine,read,timezone,now}:{t:T,id:stri
 // apart from the same Routine's row in Settings, which can be open over the details. `flash` marks a row just made.
 // A closed row (#4465) is its name, when it runs and last ran, its next run, Run now and its switch, with whatever went
 // wrong: a last run that didn't finish, a look that failed, a change refused. The rest waits in the opened row: how it
-// differs from the Engine's defaults, its last result and earlier runs, its three forms, and (#1029) the switch that sends
+// differs from the Engine's defaults, its last result (read as the row opens, for one that has run, #5155) and earlier runs, its three forms, and (#1029) the switch that sends
 // its result to the Agent's team chat, with the line that says what it costs, for those who change Routines (a reader sees
 // only that it does). A Routine switched off says so by its switch alone.
-export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false,wanted=false,names={}}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean,wanted?:boolean,names?:Record<string,string>}) {
+export function RoutineRow({t,company,agent,agentName,routine,canManage,canWrite=canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false,wanted=false,names={}}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,canWrite?:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean,wanted?:boolean,names?:Record<string,string>}) {
  const {locale}=useI18n(); const redraw=useSettingsRedraw();
  const [pending,startTransition]=useTransition();
  const [running,setRunning]=useState(false);
@@ -218,7 +221,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const [editingText,setEditingText]=useState(false);
  // How it runs beyond its schedule (#3707), one form of its own beside the text and the schedule.
  const [tuning,setTuning]=useState(false);
- const [lastResult,setLastResult]=useState<LastRead|null>(null);
+ const [lastResult,setLastResult]=useState<LastRead|null>(wanted&&routine.lastRunAt?{state:'loading'}:null);
  const [lastRuns,setLastRuns]=useState<RunsRead|null>(null);
  const title=routine.name||routine.prompt;
  // Its last result and its earlier runs are each read on a press, on a timer while a run goes on, and once the Agents were
@@ -238,6 +241,17 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
   if(lastResult) { if(lastResult.state!=='loading') setLastResult(null); return; }
   setLastResult({state:'loading'}); layLast();
  };
+ // A Routine is opened to read what it made, so a row that has run opens on its last result, read anew each time.
+ const openRow=()=>{
+  if(!shown&&routine.lastRunAt) { setLastResult(was=>was??{state:'loading'}); layLast(); }
+  toggle();
+ };
+ const landed=useRef(false);
+ useEffect(()=>{
+  if(landed.current||!wanted||!routine.lastRunAt) return;
+  landed.current=true;
+  void readLast().then(read=>{ if(read?.answer) setLastResult(read.answer); });
+ },[wanted,routine.lastRunAt,readLast]);
  const showRuns=()=>{
   if(lastRuns) { if(lastRuns.state!=='loading') setLastRuns(null); return; }
   setLastRuns({state:'loading'}); layRuns();
@@ -311,7 +325,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>;
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <div className="panel-row__text">
-   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={toggle} controls={`${id}-body`}/>
+   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={openRow} controls={`${id}-body`}/>
    {(next||running||canManage&&routine.on)&&<span className="rt-meta">{next&&<span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>}
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}</span>}
@@ -334,8 +348,6 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
      <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
-   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
-   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={layRuns}/></span>:lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} company={company} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
    {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
@@ -343,6 +355,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
+   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} title={title} read={lastResult} timezone={routine.timezone} now={now} canWrite={canWrite}/>}
+   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={layRuns}/></span>:lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} company={company} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
    </div>
   </div>
   {canManage&&!done?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
