@@ -29,10 +29,9 @@ test('a webhook is made with its secret once, toggled and removed, and the liste
   assert.equal((await toggleWebhook(connection, 'new-lead', false)).state, 'saved');
   assert.equal(listener().enabled, false);
   assert.equal((await readWebhooks(connection)).items[0].enabled, false);
-  assert.equal((await toggleWebhook(connection, 'missing', false)).state, 'unreachable');
+  assert.equal((await toggleWebhook(connection, 'missing', false)).state, 'gone');
   assert.equal((await removeWebhook(connection, 'new-lead')).state, 'saved');
   assert.equal(listener(), undefined);
-  assert.equal((await removeWebhook(connection, 'new-lead')).state, 'unreachable');
  } finally { await fake.close(); }
 });
 
@@ -88,5 +87,21 @@ test('a name the Agent has a webhook by is refused before the Engine is asked, a
   assert.deepEqual(await createWebhook(connection, { name: 'New-Lead', events: [], prompt: 'Something else' }), { state: 'taken', item: null, secret: null });
   assert.equal(made.state, 'saved');
   assert.deepEqual([...fake.settings.webhooks.values()], held);
+ } finally { await fake.close(); }
+});
+
+// #5090: the Engine answers 404 for a webhook it does not hold, and for an Agent's profile it does not.
+test('a webhook already gone is deleted, and one switched is gone, while an Agent the Engine lost is neither', async () => {
+ const { fake, on } = await make();
+ const connection = on(main);
+ try {
+  await createWebhook(connection, { name: 'lead', events: [], prompt: 'x' });
+  fake.settings.webhooks.delete(`${main}-lead`);
+  assert.equal((await toggleWebhook(connection, 'lead', false)).state, 'gone');
+  assert.equal((await removeWebhook(connection, 'lead')).state, 'saved');
+  assert.equal(fake.settings.webhookCopies.size, 0, 'its copy leaves the listener');
+  fake.settings.profiles.delete(main);
+  assert.equal((await toggleWebhook(connection, 'lead', false)).state, 'unreachable');
+  assert.equal((await removeWebhook(connection, 'lead')).state, 'unreachable');
  } finally { await fake.close(); }
 });
