@@ -163,7 +163,7 @@ export function BoardCardBody({card,href,open,pick=null,link,inLane=false}:{card
 }
 
 /** A Task of the Engine's board as a tile of its own, outside the board's columns: in Waiting on you (#841). */
-export function BoardCardTile({card,href,columnName}:{card:BoardCard,href:string,columnName:(column:string)=>string}) {
+export function BoardCardTile({card,href,open,columnName}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,columnName:(column:string)=>string}) {
  const label=useCardLabel(columnName,true);
- return <article className="kcard card" data-card={card.id} data-mine={card.waits?.mine||undefined} data-stale={card.stale||undefined} aria-label={label(card)}><BoardCardBody card={card} href={href}/></article>;
+ return <article className="kcard card" data-card={card.id} data-mine={card.waits?.mine||undefined} data-stale={card.stale||undefined} aria-label={label(card)}><BoardCardBody card={card} href={href} open={open}/></article>;
 }

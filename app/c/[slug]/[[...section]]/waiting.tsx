@@ -1,9 +1,11 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
+import { opensHere } from '@/lib/opens-here';
+import { holdFocus } from '@/lib/held-focus';
 import { columnText } from '@/lib/board-columns.mjs';
 import { boardQuery, useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { CardWindow } from '@/app/card-window';
@@ -11,6 +13,9 @@ import { useArchive } from '@/app/board-archive';
 import type { WaitingItem } from '@/lib/approval-queue';
 import { WaitingRows, type WaitingPeople } from './waiting-rows';
 import '@/app/board.css';
+
+const rows=()=>[...document.querySelectorAll<HTMLElement>('.waiting-list a')];
+const taskOf=(row:HTMLElement)=>row.closest<HTMLElement>('[data-card]')?.dataset.card;
 
 // "Waiting on you" (/approvals; ADR 0013, ADR 0050, #2154): its own page, never the board's first column. It lists the
 // reader's waiting rows: the Tasks of every board of the Company's Engine that wait on them (worked out from the read of
@@ -41,10 +46,16 @@ export default function Waiting({company,slug,writer,me,items,people,message,unr
  const steps=useRef(0);
  useEffect(()=>{ const moved=()=>{ steps.current=new URLSearchParams(location.search).has('card')?Math.max(0,steps.current-1):0; };
   window.addEventListener('popstate',moved); return ()=>window.removeEventListener('popstate',moved); },[]);
- const showCard=(id:string)=>{ history.pushState(null,'',cardHref(id)); steps.current+=1; };
+ const show=(href:string)=>{ history.pushState(null,'',href); steps.current+=1; }; const showCard=(id:string)=>show(cardHref(id));
+ // Where the row under the keyboard, or of the open Task, stands. Decided, it leaves the list and the keyboard goes to the
+ // row that takes its place, so what waits is gone through one after another; an Agent's key, which is no link, stands last.
+ const stood=useRef(0);
+ const nextRow=useCallback(()=>{ const all=rows(); return all[Math.min(stood.current,all.length-1)]??document.querySelector<HTMLElement>('.waiting-view .board-bare'); },[]);
+ useLayoutEffect(()=>{ const at=open?rows().findIndex(row=>taskOf(row)===open):-1; if(at>=0) stood.current=at; });
+ const held=useCallback((list:HTMLDivElement|null)=>list?holdFocus(list,nextRow):undefined,[nextRow]);
  const closeCard=()=>{ const id=open;
   if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',base);
-  if(id) requestAnimationFrame(()=>document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"] a`)?.focus()); };
+  if(id) requestAnimationFrame(()=>(rows().find(row=>taskOf(row)===id)??nextRow())?.focus()); };
  // A write in the window reads every board again, so the list and the count follow it at once.
  const accept=()=>every.reread();
  const archiving=useArchive({company,cards:onBoard,onBoard:accept,onChange:accept});
@@ -56,8 +67,9 @@ export default function Waiting({company,slug,writer,me,items,people,message,unr
   {every.state==='failed'&&<p role="status" className="board-status">{t('waitingRefreshFailed')}</p>}
   {/* A list the server could not read is never told as an empty one (#4231). */}
   {unread&&<p role="alert" className="board-status">{t('waitingUnread')}</p>}
-  {waiting&&<div className="waiting-list"><WaitingRows items={items} cards={cards??[]} columnName={columnName} people={people} cardHref={tileHref}/></div>}
-  {!waiting&&!unread&&cards!==undefined&&<div className="board-bare" role="note"><p>{t('nothingWaitingOnYou')}</p></div>}
+  {waiting&&<div ref={held} className="waiting-list" onFocus={event=>{ const at=rows().indexOf(event.target); stood.current=at<0?Infinity:at; }}><WaitingRows items={items} cards={cards??[]} columnName={columnName} people={people} cardHref={tileHref}
+   openCard={(event,card)=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); show(tileHref(card)); }}/></div>}
+  {!waiting&&!unread&&cards!==undefined&&<div className="board-bare" role="note" tabIndex={-1}><p>{t('nothingWaitingOnYou')}</p></div>}
   {archiving.left}
   {open&&<CardWindow key={`${company}:${openBoard??''}`} company={company} cardBoard={openBoard} id={open} me={me} seen={openCard} writer={writer}
    board={onBoard} lines={every.lines??[]} columns={workflow.columns} manual={workflow.manual} cardHref={cardHref}

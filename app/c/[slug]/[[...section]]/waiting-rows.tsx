@@ -1,4 +1,5 @@
 'use client';
+import type { MouseEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { AgentFace } from '@/components/agent-face';
@@ -17,10 +18,10 @@ import { AgentKeyWaits } from './agent-key-wait-card';
 // reaches it (lib/approval-queue.ts).
 export type WaitingPeople={slug:string};
 
-export function WaitingRows({items,cards,columnName,people,cardHref}:{items:WaitingItem[],cards:BoardCard[],columnName:(column:string)=>string,people:WaitingPeople,cardHref?:(card:BoardCard)=>string}) {
+export function WaitingRows({items,cards,columnName,people,cardHref,openCard}:{items:WaitingItem[],cards:BoardCard[],columnName:(column:string)=>string,people:WaitingPeople,cardHref?:(card:BoardCard)=>string,openCard?:(event:MouseEvent<HTMLAnchorElement>,card:BoardCard)=>void}) {
  const row=useRowView(people);
  return <>
-  {cards.map(card=><BoardCardTile key={`card:${card.board?.slug??''}:${card.id}`} card={card} href={cardHref?.(card)??cardAddress(people.slug,card.id,card.board?.slug)} columnName={columnName}/>)}
+  {cards.map(card=><BoardCardTile key={`card:${card.board?.slug??''}:${card.id}`} card={card} href={cardHref?.(card)??cardAddress(people.slug,card.id,card.board?.slug)} open={openCard&&(event=>openCard(event,card))} columnName={columnName}/>)}
   {items.filter(item=>item.kind!=='agent_key').map(row)}
   <AgentKeyWaits items={items.filter(item=>item.kind==='agent_key')} slug={people.slug}/>
  </>;
