@@ -1,6 +1,7 @@
 'use client';
-import { lazy, Suspense, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { later } from '@/lib/later';
 import { useI18n } from '@/lib/i18n-client';
 import type { Period } from '@/lib/numbers.mjs';
 import { changed, isFigure, numbersTiles, tileWidths, type KeptLayout, type Layout, type Tile, type TilesChange } from '@/lib/numbers-tiles.mjs';
@@ -14,7 +15,7 @@ import { AppFigure } from './figures';
 import { FigureRow } from './numbers-client';
 
 // Loaded with the first press of Edit tiles.
-const TilesDialog=lazy(()=>import('./tiles-dialog'));
+const TilesDialog=later(()=>import('./tiles-dialog'),file=>file.default);
 
 // The part of Numbers read from the Company's apps, as the Company laid it out (#4202): the figures, the charts by day and by
 // channel and the campaigns are each a tile, on the page or off it, in one order for every Administrator and Manager. They
@@ -88,5 +89,5 @@ export function NumbersTiles({company,person,period,owner,drawn,noApp,children}:
  const tiles=layout.order.filter(tile=>!layout.hidden.includes(tile));
  return <><NumbersHead><button type="button" className="btn btn--secondary btn--sm" aria-haspopup="dialog" onClick={()=>setEditing(true)}>{t('numbersTilesEdit')}</button></NumbersHead>
   <div className="dash__inner">{tiles.length>0&&<AppNumbers company={company} period={period} owner={owner} noApp={noApp} tiles={tiles}/>}{children}</div>
-  {editing&&<Suspense><TilesDialog layout={layout} change={change} closed={()=>setEditing(false)}/></Suspense>}</>;
+  {editing&&<TilesDialog layout={layout} change={change} closed={()=>setEditing(false)}/>}</>;
 }

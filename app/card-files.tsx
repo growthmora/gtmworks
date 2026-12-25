@@ -1,6 +1,7 @@
 'use client';
-import { lazy, Suspense, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
+import { later } from '@/lib/later';
 import type { CardFile } from '@/lib/company-card.mjs';
 import { boardChoice, boardQuery } from '@/app/board-read';
 import './card-files.css';
@@ -15,7 +16,7 @@ import { filePreviewKind } from '@/lib/file-preview.mjs';
 // before any byte is sent, and the route refuses it again.
 
 // The Library's read-only preview, loaded only when a file is opened in it.
-const FilePreview=lazy(()=>import('./agent-file-preview').then(found=>({default:found.FilePreview})));
+const FilePreview=later(()=>import('./agent-file-preview'),file=>file.FilePreview);
 // The kinds that preview draws from a file's name (lib/file-preview.mjs): text, Markdown, a CSV and a workbook.
 const previews=(name:string)=>['text','table','sheet'].includes(filePreviewKind(name,''));
 
@@ -34,8 +35,8 @@ function FileChip({file,href,c,who}:{file:CardFile,href:string,c:Say,who?:string
   const [path,query]=href.split('?');
   return <>
    <button ref={chip} type="button" className="file-chip cw-file" aria-label={c('cwFilePreview',file.name)} title={who} onClick={()=>setPreviewing(true)}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></button>
-   {previewing&&<Suspense fallback={null}><FilePreview name={file.name} read={`${path}/preview${query?`?${query}`:''}`} download={href} readOnly={c('cwFileReadOnly')}
-    sub={who?<p className="modal__sub"><bdi>{who}</bdi></p>:null} onClosed={()=>{ setPreviewing(false); requestAnimationFrame(()=>chip.current?.focus()); }}/></Suspense>}
+   {previewing&&<FilePreview name={file.name} read={`${path}/preview${query?`?${query}`:''}`} download={href} readOnly={c('cwFileReadOnly')}
+    sub={who?<p className="modal__sub"><bdi>{who}</bdi></p>:null} onClosed={()=>{ setPreviewing(false); requestAnimationFrame(()=>chip.current?.focus()); }}/>}
   </>;
  }
  return <a className="file-chip cw-file" href={href} download={file.image?undefined:file.name} target={file.image?'_blank':undefined} rel={file.image?'noopener':undefined}

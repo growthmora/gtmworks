@@ -1,6 +1,7 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { later } from '@/lib/later';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -47,7 +48,7 @@ function groupsOf(notes:Note[]):Group[] {
 }
 
 const firstCountAfter=1500;
-const NoteChoices=lazy(()=>import('./plan-note-choices').then(module=>({default:module.NoteChoices})));
+const NoteChoices=later(()=>import('./plan-note-choices'),file=>file.NoteChoices);
 
 export function ShellBell({slug,plan,alertsOf,mentionsOf,preferences='settings'}:{slug:string,plan?:string,alertsOf?:string,mentionsOf?:string,preferences?:'settings'|'here'}) {
  const {t,locale}=useI18n(); const id=useId();
@@ -198,7 +199,7 @@ export function ShellBell({slug,plan,alertsOf,mentionsOf,preferences='settings'}
     {filters.map(([value,word])=><button key={value||'all'} type="button" className="bell-kind" aria-pressed={filter===value} onClick={()=>setFilter(value)}>{t(word)}</button>)}
    </div>}
    <div className="bell-pop__body">
-    {choosing?<Suspense fallback={<p className="bell-pop__empty">{t('accountPlanBoardReading')}</p>}><NoteChoices slug={slug}/></Suspense>:<>
+    {choosing?<NoteChoices slug={slug} meanwhile={<p className="bell-pop__empty">{t('accountPlanBoardReading')}</p>}/>:<>
     {!!alerts?.length&&<BellAlerts slug={slug} alerts={alerts} onMark={(alert,to)=>void markAlert(alert,to)} onHandle={alert=>void endAlert(alert)} onOpen={()=>setOpen(false)}/>}
     {preferences==='settings'&&device===false&&<BellNoDevice slug={slug} onOpen={()=>setOpen(false)}/>}
     {board&&failed?<p className="bell-pop__empty" role="alert">{t('bellFailed')}</p>
