@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { inTree } from '@/lib/whiteboards/kinds.mjs';
+import { firstLook, inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Say } from '../words';
 import type { BoardMap, View } from './store';
 
@@ -34,7 +34,5 @@ export const onMap = (view: View) => view.picked.size < 2 && inTree(chosenOf(vie
 export const mapOnly = (view: View) => view.state.board.edits && onMap(view);
 /** For a person who may change the board, with things placed anywhere chosen, one or several. */
 export const thingsOnly = (view: View) => view.state.board.edits && !onMap(view);
-/** What a thing holds as it is put down: its first colour, and a shape. */
-export const first = (kind: string): Record<string, string> => kind === 'note' ? { color: 'yellow' } : kind === 'shape' ? { color: 'blue', shape: 'rounded' } : {};
 /** A tool that puts a thing down: picked up by a pointer it waits for a press on the board, by the keyboard it puts it in the middle of what is in sight. */
-export const takeUp = (map: BoardMap, keyboard: boolean, kind: string, data = first(kind)) => { const { tool } = map.get(); if (keyboard) map.put(kind, undefined, data); else map.tool(tool?.is === 'put' && tool.kind === kind && tool.data?.shape === data.shape ? null : { is: 'put', kind, data }); };
+export const takeUp = (map: BoardMap, keyboard: boolean, kind: string, data = firstLook(kind)) => { const { tool } = map.get(); if (keyboard) map.put(kind, undefined, data); else map.tool(tool?.is === 'put' && tool.kind === kind && tool.data?.shape === data.shape ? null : { is: 'put', kind, data }); };

@@ -13,11 +13,12 @@ export function AgentHere() {
  const map = useBoardMap(); const board = useMap(view => view.state.board); const working = useMap(view => view.working); const [seen] = useState(() => Date.now()); const [past, setPast] = useState<string | null>(null); const [busy, setBusy] = useState(false);
  const name = (agent: string | null | undefined) => `\u2068${agent && board.agents?.[agent] || say('anAgent')}\u2069`; const { drew } = board;
  if (working.length) return <div className="wb-bar wb-agent" role="status">{working.map(agent => <AgentFace key={agent} agent={agent} size={24} state="working" />)}<span>{working.map(agent => say('agentWorking', name(agent))).join(' ')}</span></div>;
- if (!drew || !board.edits || past === drew.turn || seen - Date.parse(drew.at) > day) return null;
+ // An Agent's archiving is among what is taken back.
+ if (!drew || !board.edits && !(drew.archived && board.restores) || past === drew.turn || seen - Date.parse(drew.at) > day) return null;
  const undo = async () => {
   setBusy(true); const at = `/api/whiteboards/${board.id}/turn`;
   const deeds = await fetch(`${at}?company=${board.company}&turn=${encodeURIComponent(drew.turn)}`, { cache: 'no-store' }).then(async response => response.ok ? (await response.json() as { deeds: Deed[] }).deeds : null, () => null);
-  setBusy(false); if (!deeds) { toast(say('failed'), { icon: 'x' }); return; }
+  setBusy(false); if (!deeds || deeds.some(deed => deed.archived) && map.get().state.board.restores && !await map.whole('restore')) { toast(say('failed'), { icon: 'x' }); return; }
   const stay = map.undoTurn(deeds); setPast(drew.turn); map.focus();
   toast(stay ? counted('undoneSomeOne', 'undoneSomeMany', stay) : say('undoneAgent')); await map.flush();
   void fetch(at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company: board.company, turn: drew.turn }) }).catch(() => {});

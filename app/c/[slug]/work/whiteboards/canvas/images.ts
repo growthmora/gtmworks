@@ -24,10 +24,10 @@ export async function putImages(map: BoardMap, files: readonly File[], at = map.
   map.put('image', place, { image: sent, title: file.name.replace(/\.\w{2,5}$/, ''), w: Math.max(40, Math.round(size.w * by)), h: Math.max(32, Math.round(size.h * by)) });
  }
 }
-/** Asks for image files. */
-export function pickImages(map: BoardMap) {
+/** Asks for image files, which go round a point. */
+export function pickImages(map: BoardMap, at = map.middle()) {
  const field = document.createElement('input'); field.type = 'file'; field.accept = imageKinds.join(); field.multiple = true;
- field.addEventListener('change', () => { void putImages(map, [...field.files ?? []], map.middle()); }); field.click();
+ field.addEventListener('change', () => { void putImages(map, [...field.files ?? []], at); }); field.click();
 }
 /** A copy put on this board: its images come along from the board they are on, but for those the person may not read there. */
 export async function putClip(map: BoardMap, clip: Clip, at?: { x: number, y: number }) {

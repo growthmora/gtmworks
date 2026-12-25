@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { cardAddress } from '@/lib/card-address';
 import { joinRead } from '@/lib/whiteboards/joins.mjs';
-import type { Loose, Work } from './store-loose';
+import type { Work as Read } from '@/lib/whiteboards/works.mjs';
+import type { Loose } from './store-loose';
 import type { BoardMap } from './store';
 import { useBoard } from './use-map';
 
@@ -18,10 +19,10 @@ export function useWorks(map: BoardMap) {
    if (asking) { again = true; return; }
    const now = joins(); had = now.join(); const may = !knows && map.get().state.board.edits; if (!now.length && !may) return;
    asking = true;
-   const read = await fetch('/api/whiteboards/works', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, joins: now, may }), signal: AbortSignal.timeout(20000) }).then(async response => response.ok ? await response.json() as { works: Record<string, Work>, may?: Loose['may'] } : null, () => null);
+   const read = await fetch('/api/whiteboards/works', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, joins: now, may }), signal: AbortSignal.timeout(20000) }).then(async response => response.ok ? await response.json() as { works: Record<string, Read>, may?: Loose['may'] } : null, () => null);
    asking = false; if (over) return; if (read?.may) knows = true;
-   // What could not be read says so, but for what was read a moment ago and is being asked for again.
-   const kept = map.get().works; map.works(new Map(now.map(join => { const work = read?.works[join] ?? kept.get(join) ?? { state: 'unread' as const }; return [join, work.state === 'found' ? { ...work, href: address(slug, join) } : work]; })), read?.may);
+   // What could not be read says so, the last answer let go with it.
+   map.works(new Map(now.map(join => { const work: Read = read?.works[join] ?? { state: 'unread' }; return [join, work.state === 'found' ? { ...work, href: address(slug, join) } : work]; })), read?.may);
    if (again) { again = false; void ask(); return; }
    timer = setTimeout(() => void ask(), every);
   };

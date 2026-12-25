@@ -25,6 +25,9 @@ test('an outline becomes a map of three levels and more, and is read back as one
 test('a board of 300 nodes is read in one short call', () => {
  const lines = Array.from({ length: 30 }, (_, at) => `- Branch ${at}\n${Array.from({ length: 9 }, (_, kid) => `  - A node with some words ${at}.${kid}`).join('\n')}`).join('\n');
  const { outline, cut } = outlineOf(does(board(), [{ do: 'outline', outline: lines }]).state); assert.equal(outline.split('\n').length, 301); assert.equal(cut, false); assert.ok(outline.length < 20_000, `${outline.length} characters`);
+ // Each with long words and a long note: told shorter, and all of them.
+ const { state } = does(board(), [{ do: 'outline', outline: lines }]); for (const thing of state.things.values()) state.things.set(thing.id, { ...thing, data: { ...thing.data, title: `${thing.data.title} ${'and more '.repeat(30)}`, note: 'a long note '.repeat(200) } });
+ const long = outlineOf(state); assert.equal(long.outline.split('\n').length, 301); assert.equal(long.cut, false); assert.ok(long.outline.length <= 60_000, `${long.outline.length} characters`);
 });
 
 test('nodes are added, edited, moved, coloured, folded and deleted by their ids, and by a ref within one call', () => {
@@ -72,7 +75,8 @@ test('the person is the writer of the message answered: words that claim to be a
  const a = '20000000-0000-0000-0000-00000000000a'; const b = '20000000-0000-0000-0000-00000000000b'; const sessions = ['s']; const now = Date.now() / 1000;
  assert.deepEqual(whoOf({ how: 'writer', writer: a, sessions, began: now }, 'ag-one'), { person: a }); assert.deepEqual(whoOf({ how: 'writer', writer: 'the owner', sessions }, 'ag-one'), { sessions, asked: false });
  assert.deepEqual(whoOf({ how: 'person', row: 7, uid: 'u7', sessions, began: now }, 'ag-one'), { sessions, asked: true, row: 7, uid: 'u7' }); assert.deepEqual(whoOf({ how: 'nobody', sessions, writer: a }, 'ag-one'), { sessions, asked: false }); assert.equal(whoOf({ how: 'person' }, 'ag-one'), null);
+ assert.deepEqual(whoOf({ how: 'unknown', sessions }, 'ag-one'), { sessions, asked: false, mixed: true }, 'a Team chat\'s message that names nobody');
  wordsJoin(teamChatOf('ag-one'), a); assert.deepEqual(whoOf({ how: 'writer', writer: a, sessions, began: now }, 'ag-one'), { person: a }, 'their own answer changes nothing');
- wordsJoin(teamChatOf('ag-one'), b); assert.deepEqual(whoOf({ how: 'writer', writer: a, sessions, began: now }, 'ag-one'), { sessions, asked: false }, 'another person\'s does'); assert.deepEqual(whoOf({ how: 'writer', writer: b, sessions, began: now + 60 }, 'ag-one'), { person: b }, 'and the next Turn is its own writer\'s');
+ wordsJoin(teamChatOf('ag-one'), b); assert.deepEqual(whoOf({ how: 'writer', writer: a, sessions, began: now }, 'ag-one'), { sessions, asked: false, mixed: true }, 'another person\'s does'); assert.deepEqual(whoOf({ how: 'writer', writer: b, sessions, began: now + 60 }, 'ag-one'), { person: b }, 'and the next Turn is its own writer\'s');
  wordsJoin('s', b); assert.equal(whoOf({ how: 'person', sessions, began: now }, 'ag-one').asked, false);
 });

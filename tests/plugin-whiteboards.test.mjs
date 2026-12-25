@@ -25,7 +25,8 @@ function database() {
  const calls = {
   whiteboard_who: ({ person }) => ({ agent: 'a0000000-0000-4000-8000-000000000001', person, slug: 'acme' }), whiteboard_spent: (_, { key }) => spent.get(key) ?? null, whiteboard_kinds: ({ person }, { b, ids }) => Object.fromEntries(ids.map(id => [id, find(b, person).state.things.get(id)?.kind])),
   whiteboard_list: ({ person }) => [...boards.values()].filter(board => board.shared || board.by === person).map(({ id, by, shared, state }) => ({ id, title: state.board.title, shared, archived: state.board.archived, mine: by === person, maker: 'x', nodes: state.things.size })),
-  whiteboard_make({ person }, { key }) {
+  whiteboard_make({ person, mixed }, { key }) {
+   if (mixed) refuse('42501', 'whiteboardNotAsked');
    if (spent.has(key)) return spent.get(key); const id = `b0000000-0000-4000-8000-00000000000${made += 1}`; const root = `c0000000-0000-4000-8000-00000000000${made}`; spent.set(key, id);
    boards.set(id, { id, by: person, shared: person === null, seq: 1, state: opened({ board: { id, company, title: null, grows: null, root, seq: 1, archived: false }, items: [{ id: root, seq: 1, kind: 'topic', parent: null, rank: 0, x: null, y: null, data: {} }] }) }); return id;
   },
@@ -141,6 +142,8 @@ test('in a Run nobody\'s message started only shared boards are there, and one m
  const nobody = [['cron', { platform: 'cron' }], ['task', { platform: 'kanban' }], ['team', { platform: 'cli', author: { id: from(mona).id, is_bot: true } }], ['chat-1', { history: sent('mona-wrote'), words: '[pressed on Plan]\nDraw it' }]];
  for (const [session, how] of nobody) { await send({ session, turn: `n-${session}`, ...how }); assert.deepEqual((await uses(session, 'whiteboard_list', {})).boards, [], session); }
  const made = await uses('cron', 'whiteboard_make', { title: 'Weekly numbers', outline: '- Sales' }); assert.deepEqual([db.boards.get(made.whiteboard).by, made.board.shared], [null, true]);
+ // A Team chat's message that names nobody may be a person's: whose the board would be cannot be told, so none is made.
+ await send({ session: 'team', turn: 'n-long', platform: 'cli' }); const none = await uses('team', 'whiteboard_make', { title: 'Whose', outline: '- One' }); assert.match(none.error, /cannot tell whose/); assert.equal((await uses('team', 'whiteboard_read', { board: made.whiteboard })).success, true, 'and a shared one is read');
 });
 
 test('a board is renamed and archived, never shared, made private or deleted: the person is told where', async () => {

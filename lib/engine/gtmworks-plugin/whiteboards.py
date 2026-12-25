@@ -20,6 +20,8 @@ from . import askers, board, generated, library, plan, recall
 KEY = board.KEY
 # How long a work folder may take to answer, in seconds.
 WAIT = 20
+# The largest image a board takes, as a chat does (lib/attachments.mjs maxBytes).
+LARGEST = 20 * 1024 * 1024
 KINDS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 WHERE = "The person does that on the board's own page: its Share button, or its menu in Work, Whiteboards."
 # What a refusal means, said so the Agent can say it.
@@ -27,7 +29,7 @@ REASONS = {
     "whiteboardNotFound": "That board is not there, or the person you are answering may not see it. whiteboard_list names those you may use.",
     "whiteboardReadOnly": "The person you are answering may read boards and not change them.",
     "whiteboardNobody": "gtmworks cannot tell whose message this answers, so no board is open to you here.",
-    "whiteboardNotAsked": "No message of the person's started this turn, so no board is made in their chat. Ask them, and make it when they answer.",
+    "whiteboardNotAsked": "gtmworks cannot tell whose this board would be: no one person's message alone started this turn. Say so, and make it when one of them asks in a new message.",
     "whiteboardNotAnAgent": "gtmworks does not know this profile as an Agent.",
     "whiteboardArchived": "The board is archived. A person restores it in Work, Whiteboards.",
     "whiteboardFull": "The board holds as much as it can.",
@@ -95,7 +97,7 @@ def _told(status, read, **more) -> str:
         read["refused"] = [{**one, "why": _said(one.get("reason"))} for one in read["refused"]]
     if read.get("repeated"):
         read["note"] = "This very change was made already and is not made twice. To make it again, give another key."
-    # The board the reply draws as a card in the chat (lib/engine/sessions.mjs, whiteboardOf).
+    # The board the reply draws as a card in the chat (lib/engine/sessions.mjs, boardDrawn).
     head = read.get("board")
     return board._answer(True, **({"whiteboard": head["id"]} if isinstance(head, dict) and more.pop("card", False) else {}), **read, **more)
 
@@ -114,7 +116,7 @@ def _acts(args: dict, kwargs: dict, on: str):
     acts = []
     for at, act in enumerate(args.get("acts") or []):
         if isinstance(act, dict) and act.get("do") == "add" and act.get("kind") == "image":
-            found = plan._work_file(act.get("file"))
+            found = plan._work_file(act.get("file"), LARGEST)
             status, read = _call("put", {"board": on}, kwargs, found[1]) if found else (400, {"error": "imageInvalid"})
             if status is None or status >= 500 or status in (403, 404):
                 return None, _told(status, read)

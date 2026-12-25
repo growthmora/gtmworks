@@ -26,15 +26,16 @@ tickets open it: an Agent draws on it (#5051), other things are put on it (#5052
 2. **The right is that of the person who wrote the message being answered.** The plugin says which message the Engine is
    answering, by its id in the Engine's own session (`askers.py`), and gtmworks finds its writer in its own record: in a private
    Conversation by who sent that message, in a Team chat by the author gtmworks itself put on it. The words of a message never
-   say who wrote it. Once another person's words are put into the Turn as it runs, the Turn is nobody's from then on.
+   say who wrote it. Once another person's words are put into the Turn as it runs, the Turn is
+   nobody's from then on, and makes no board: whose it would be cannot be told. A Team chat's message with no author is the same.
 3. **A Run no person's message started is nobody's**: a Routine, a Kanban Task, a press on a page an Agent made, another Agent's
    message. It reads and changes the boards shared with the Company alone, and a board it makes is shared. In a private
    Conversation such a Run makes none, for the board would be shown to people who may not read the chat.
 4. **An Agent never deletes a board for good, shares one or makes one private.** It says where the person does that.
-5. **A person is never overruled while they are at it.** Which node each open page is writing in is told by its own socket and
+5. **A person is never overruled while they are at it.** Which node each open page is writing in, its words, its note or its link, is told by its own socket and
    held in the memory of the web server; an Agent's change to that node is refused. Which Agent is changing the board is told the
    same way.
-6. **One press takes back an Agent's last turn on a board.** gtmworks keeps what each thing was before that turn, for the last
+6. **One press takes back an Agent's last turn on a board**, its archiving included. gtmworks keeps what each thing was before that turn, for the last
    turn alone (`whiteboard_agent_changes`), and the page plays it backwards as the person's own change. A thing somebody has
    changed since stays, and the page says how many did.
 7. **Everything placed on a board is a thing with a kind**, as ADR 0091 item 5 has it: note, shape, text, frame, image and arrow

@@ -2,12 +2,11 @@ import { takeAway } from './take-away';
 import { useEffect, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { inward, outward, place, step } from '@/lib/whiteboards/acts.mjs';
-import { inTree } from '@/lib/whiteboards/kinds.mjs';
+import { firstLook, inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
 import { counted, say, type Say } from '../words';
 import { copyEvent, pasteEvent } from './clipboard';
 import { commandOf, type Command } from './keys';
-import { first } from './action';
 import { stepTo } from './steps';
 import type { BoardMap, View } from './store';
 import { reading } from './store-loose';
@@ -62,7 +61,7 @@ const across = { moveLeft: 'left', moveRight: 'right' } as const;
 const nudges = { nudgeLeft: { x: -20, y: 0 }, nudgeRight: { x: 20, y: 0 }, nudgeUp: { x: 0, y: -20 }, nudgeDown: { x: 0, y: 20 }, sizeLeft: { x: -20, y: 0 }, sizeRight: { x: 20, y: 0 }, sizeUp: { x: 0, y: -20 }, sizeDown: { x: 0, y: 20 }, moveLeft: { x: -20, y: 0 }, moveRight: { x: 20, y: 0 }, moveUp: { x: 0, y: -20 }, moveDown: { x: 0, y: 20 } } as const;
 /** With nothing chosen, the first letter of a tool takes it up, and puts its thing in the middle of what is in sight. */
 const letters: Record<string, string> = { KeyN: 'note', KeyS: 'shape', KeyT: 'text', KeyF: 'frame' };
-function press(map: BoardMap, code: string) { if (code === 'KeyA') { map.startJoin(); return true; } const kind = letters[code]; if (!kind) return false; flushSync(() => map.put(kind, undefined, first(kind))); return true; }
+function press(map: BoardMap, code: string) { if (code === 'KeyA') { map.startJoin(); return true; } const kind = letters[code]; if (!kind) return false; flushSync(() => map.put(kind, undefined, firstLook(kind))); return true; }
 /** Does what a key says; false leaves the key to the browser. */
 function run(map: BoardMap, command: Exclude<Command, 'type'>): boolean {
  const view = map.get(); const { chosen, state } = view; const node = chosen ? view.nodes.get(chosen) : undefined;

@@ -3,6 +3,7 @@ import type { Act } from '@/lib/whiteboards/doc.mjs';
 import { inTree, isLoose } from '@/lib/whiteboards/kinds.mjs';
 import type { Join } from '@/lib/whiteboards/joins.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
+import type { Work as Read } from '@/lib/whiteboards/works.mjs';
 import { aligned, copied, insideOf, join, notes, put, putCopy, raised, shifted, spaced, type Clip, type Edge } from '@/lib/whiteboards/loose.mjs';
 import type { Then, View } from './store';
 
@@ -12,9 +13,11 @@ type Point = { x: number, y: number };
 /** What the next press on the board does: puts a thing down, joins two with an arrow, or draws a box round several. */
 export type Tool = { is: 'put', kind: string, data?: Record<string, unknown> } | { is: 'join', from: string | null } | { is: 'select' } | null;
 /** How a joined piece of work is going (#5053), as the asking person may read it. */
-export type Work = { state: 'closed' | 'gone' | 'off' | 'unread' } | { state: 'found', title: string, status: string, icon: string | null, done: boolean, who: { id: string | null, name: string, agent?: boolean }[], href: string };
+export type Work = Exclude<Read, { state: 'found' }> | Extract<Read, { state: 'found' }> & { href: string };
 export type Loose = {
  tool: Tool; pulling: string | null;
+ /** The node whose note or link a person is writing. */
+ noting: string | null;
  /** Pasted lines waiting for a word on what becomes of them. */
  offer: { lines: string[], at: Point } | null;
  /** The Agents changing the board now. */
@@ -26,7 +29,7 @@ export type Loose = {
  /** The window that makes a Task or a Plan card of a node. */
  making: { kind: Join['kind'], node: string } | null;
 };
-export const loose0: Loose = { tool: null, pulling: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null };
+export const loose0: Loose = { tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null };
 
 type On = {
  view: () => View; set: (next: Partial<View>) => void; act: (acts: Act[], then?: Then) => boolean; mayEdit: () => boolean; finish: () => void; newId: () => string;
@@ -98,6 +101,7 @@ export function looseMap({ view, set, act, mayEdit, finish, newId, writing, pull
    const { offer, state } = view(); set({ offer: null }); if (!offer || !how) return;
    const acts = notes(state, how === 'each' ? offer.lines : [offer.lines.join('\n')], offer.at, newId); act(acts, { pick: acts.flatMap(one => one.op === 'put' ? [one.id] : []) });
   },
+  noting(id: string | null) { if (view().noting !== id) set({ noting: id }); },
   working(agents: readonly string[]) { if (agents.join() !== view().working.join()) set({ working: agents }); },
   /** What was read of the joined work, and how it is asked for again. */
   works(works: ReadonlyMap<string, Work>, may?: Loose['may']) { set({ works, ...may ? { may } : {} }); },

@@ -84,7 +84,7 @@ begin
    'agents',(select jsonb_object_agg(a.id,a.name) from public.hermes_agents a where a.company_id = board.company_id and public.can_see_agent(a.company_id,a.id)
     and (a.id in (select i.agent_id from public.whiteboard_items i where i.board_id = b and not i.removed) or a.id in (select d.agent_id from public.whiteboard_agent_changes d where d.board_id = b and d.deed is not null))),
    -- The last turn an Agent changed it in, while it can be taken back.
-   'drew',(select jsonb_build_object('agent',d.agent_id,'turn',d.turn,'at',d.at) from public.whiteboard_agent_changes d where d.board_id = b and d.deed is not null order by d.at desc limit 1),
+   'drew',(select jsonb_build_object('agent',d.agent_id,'turn',d.turn,'at',d.at,'archived',coalesce((d.deed ->> 'archived')::boolean,false)) from public.whiteboard_agent_changes d where d.board_id = b and d.deed is not null order by d.at desc limit 1),
    'edits',board.archived_since is null and public.whiteboard_edits(board.company_id),
    'restores',board.archived_since is not null and public.whiteboard_edits(board.company_id)),
   'items', coalesce((select jsonb_agg(case when i.removed then jsonb_build_object('id',i.id,'seq',i.seq,'removed',true)
@@ -244,8 +244,8 @@ begin
   select o.* into chat from jsonb_array_elements_text(who -> 'sessions') with ordinality as asked(session,place)
    join public.conversations o on o.company_id = c and o.hermes_session_id = asked.session order by asked.place limit 1;
   if (who ->> 'asked')::boolean is false then
-   -- Words nobody wrote, in one person's own chat: a board made of them would be the whole Company's to read.
-   if chat.id is not null and call = 'whiteboard_make' then raise exception 'whiteboardNotAsked' using errcode = '42501'; end if;
+   -- Words nobody wrote in one person's own chat, or two people's together: a board made of them would be the whole Company's to read.
+   if (chat.id is not null or (who ->> 'mixed')::boolean) and call = 'whiteboard_make' then raise exception 'whiteboardNotAsked' using errcode = '42501'; end if;
   else
    -- The message's own writer, who may be another than the Conversation's person (#3903); one with no record is that person's,
    -- unless somebody else's message there is still waiting to be known by its row.
@@ -264,13 +264,20 @@ begin
  -- Who the person is, and what the database answers for them where the work a node is joined to is read (lib/whiteboards/works.mjs).
  when 'whiteboard_who' then select jsonb_build_object('agent',agent,'person',person,'slug',k.slug) into answer from public.companies k where k.id = c;
  -- The board a change was made on, when its key is already spent.
- when 'whiteboard_spent' then select to_jsonb(d.board_id) into answer from public.whiteboard_agent_changes d where d.company_id = c and d.key = args ->> 'key';
+ when 'whiteboard_spent' then select to_jsonb(d.board_id) into answer from public.whiteboard_agent_changes d where d.company_id = c and d.key in (args ->> 'key',(args ->> 'key') || '.archived') limit 1;
  when 'company_app_agents' then select coalesce(jsonb_agg(to_jsonb(r)),'[]'::jsonb) into answer from public.company_app_agents(c) r;
  when 'company_engine_target' then select coalesce(jsonb_agg(to_jsonb(r)),'[]'::jsonb) into answer from public.company_engine_target(c) r;
  when 'plan_board_turned_on' then answer := to_jsonb(public.plan_board_turned_on(c));
  when 'whiteboard_changes' then answer := public.whiteboard_changes(b,coalesce((args ->> 'since')::bigint,0));
  when 'whiteboard_kinds' then answer := public.whiteboard_kinds(b,array(select value::uuid from jsonb_array_elements_text(args -> 'ids')));
- when 'whiteboard_archive' then perform public.whiteboard_archive(b,true);
+ when 'whiteboard_archive' then
+  board := public.whiteboard_to_change(b);
+  if not exists(select 1 from public.whiteboard_agent_changes d where d.company_id = c and d.key = args ->> 'key') then
+   perform public.whiteboard_archive(b,true);
+   -- Part of what the turn did, so taking the turn back restores the board.
+   update public.whiteboard_agent_changes d set deed = null where d.board_id = b and d.turn <> args ->> 'turn' and d.deed is not null;
+   insert into public.whiteboard_agent_changes(company_id,key,board_id,agent_id,turn,deed) values (c,args ->> 'key',b,agent,args ->> 'turn','{"things":[],"board":null,"archived":true}');
+  end if;
  when 'whiteboard_make' then
   perform pg_advisory_xact_lock(hashtextextended(c::text || (args ->> 'key'),5051));
   select d.board_id into b from public.whiteboard_agent_changes d where d.company_id = c and d.key = args ->> 'key';

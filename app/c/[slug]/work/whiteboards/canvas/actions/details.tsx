@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AgentFace } from '@/components/agent-face';
 import { inTree } from '@/lib/whiteboards/kinds.mjs';
 import { linkOf } from '@/lib/whiteboards/clean.mjs';
@@ -17,6 +17,8 @@ function AddedBy({ agent }: { agent: string }) {
 function Details({ map, close }: PanelProps) {
  const node = useMap(chosenOf); const edits = useMap(view => view.state.board.edits);
  const [note, setNote] = useState<string>(node?.thing.data.note ?? ''); const [link, setLink] = useState<string>(node?.thing.data.link ?? ''); const [wrong, setWrong] = useState(false);
+ // While it is open an Agent leaves the node alone, as it does one whose title is being written (#5051).
+ const writes = node && edits && inTree(node.thing) ? node.id : null; useEffect(() => { map.noting(writes); return () => map.noting(null); }, [map, writes]);
  if (!node) return null;
  const { note: kept, link: goes } = node.thing.data; const by = node.thing.agent && <AddedBy agent={node.thing.agent} />;
  if (!edits || !inTree(node.thing)) return <div className="wb-form">{by}{kept && <p className="wb-note" dir="auto">{kept}</p>}{goes && <a className="wb-open" href={goes} target="_blank" rel="noreferrer noopener" dir="ltr">{goes}</a>}</div>;

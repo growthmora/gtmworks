@@ -6,7 +6,8 @@ Kept as each Turn begins and let go as it ends, by the Engine's own record of th
 - in a private Conversation, the message a person sent (presses.py says how one is known), by its row and its uid in the
   Engine's store: gtmworks knows who wrote it (``conversation_writers``), who may be another than the Conversation's person;
 - in a Team chat, the author gtmworks gave the message when it sent it (writers.py);
-- nobody, for a press on an Agent's page, a Routine, a board Task, another Agent's message, and a Turn the Engine began.
+- nobody, for a press on an Agent's page, a Routine, a board Task, another Agent's message, and a Turn the Engine began;
+- unknown, for a Team chat's message with no author: a person's too long to name one, or a Turn that began by itself.
 
 A sub-agent acts for whoever its parent's Turn answers, while that Turn runs. What cannot be told is nobody's.
 """
@@ -16,7 +17,7 @@ import time
 
 from . import presses, surface, writers
 
-PERSON, WRITER, NOBODY = "person", "writer", "nobody"
+PERSON, WRITER, NOBODY, UNKNOWN = "person", "writer", "nobody", "unknown"
 # A Turn whose end was not told is let go after a day.
 LIFE = 86400
 
@@ -46,7 +47,7 @@ def began(session_id="", turn_id="", user_message=None, conversation_history=Non
             pass
         elif surface.chat_of(platform) == writers.PLATFORM:
             found = writers.AUTHOR.match(writers.now())
-            how, writer = (WRITER, found.group(1)) if found else (NOBODY, "")
+            how, writer = (WRITER, found.group(1)) if found else (NOBODY if writers.named() else UNKNOWN, "")
         elif presses._sent(conversation_history):
             last = conversation_history[-1] if isinstance(conversation_history, list) and conversation_history else {}
             how, row, uid = PERSON, last.get("_row_id"), last.get("message_uid")

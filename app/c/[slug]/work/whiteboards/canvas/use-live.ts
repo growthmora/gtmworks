@@ -14,8 +14,8 @@ export function useLive(map: BoardMap, board: string, gone: () => void) {
  useEffect(() => {
   let socket: WebSocket | null = null; let writing: string | null = null;
   // An Agent leaves the node a person is writing in alone (#5051): the server is told which it is.
-  const says = (force = false) => { const now = map.get().editing; if ((force ? now : now !== writing) && socket?.readyState === WebSocket.OPEN) { writing = now; socket.send(JSON.stringify({ typing: now })); } }; let timer: ReturnType<typeof setTimeout> | undefined; let tries = 0; let over = false;
-  const leave = () => { clearTimeout(timer); timer = undefined; const was = socket; socket = null; was?.close(); };
+  const says = (force = false) => { const { editing, noting } = map.get(); const now = editing ?? noting; if ((force ? now : now !== writing) && socket?.readyState === WebSocket.OPEN) { writing = now; socket.send(JSON.stringify({ typing: now })); } }; let timer: ReturnType<typeof setTimeout> | undefined; let tries = 0; let over = false;
+  const leave = () => { clearTimeout(timer); timer = undefined; const was = socket; socket = null; writing = null; was?.close(); };
   const open = () => {
    leave(); if (over || document.visibilityState === 'hidden') return;
    const own = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/whiteboards/events?board=${encodeURIComponent(board)}&since=${map.since()}`);

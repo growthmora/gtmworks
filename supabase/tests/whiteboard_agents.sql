@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(49);
+select plan(54);
 -- #5051, #5052, #5053 (ADR 0092): an Agent does on a whiteboard what the person whose message it answers may do, and in
 -- a Run nobody's message started only what is shared with the Company; a change happens once for its key and is taken
 -- back by its turn; an arrow goes with its ends; a copy leaves a node's join behind; a deleted board's images go.
@@ -96,6 +96,7 @@ select throws_ok($$select pg_temp.nora(4,'whiteboard_make','{"key":"make-0002","
 select lives_ok($$select pg_temp.change(null,'change-07','t5',pg_temp.put(5))$$,'in a Run nobody''s message started it changes a shared board');
 select set_config('test.ours',pg_temp.nora(null,'whiteboard_make','{"key":"make-0003","turn":"t5"}')#>>'{}',true);
 select is((select jsonb_build_array(made_by,shared) from public.whiteboards where id=current_setting('test.ours')::uuid),'[null,true]'::jsonb,'and a board it makes there is the Company''s');
+select throws_ok($$select public.whiteboard_for_agent('{"company":"10000000-0000-0000-0000-000000000001","profile":"nora-boards","sessions":["a-team-chat"],"asked":false,"mixed":true}','whiteboard_make','{"key":"make-0004","turn":"t5"}')$$,'42501','whiteboardNotAsked','but none where two people''s words are together, for whose it would be cannot be told');
 
 -- An arrow joins two things and goes with either (#5052); a loose thing hangs under nothing.
 select pg_temp.change(3,'change-08','t6',pg_temp.put(6,'note'),pg_temp.put(7,'arrow',jsonb_build_object('from',pg_temp.n(6),'to',pg_temp.n(1))));
@@ -115,7 +116,13 @@ select is((select count(*)::int from public.whiteboard_items where data ? 'join'
 select is((select data->>'title' from public.whiteboard_items where board_id=current_setting('test.copy')::uuid and id=pg_temp.n(1)),'New words','and keeps the words');
 
 -- Archived by an Agent; a deleted board's images are listed to go (#5052).
-select lives_ok($$select pg_temp.nora(3,'whiteboard_archive',jsonb_build_object('b',pg_temp.b()))$$,'it archives a board');
+select lives_ok($$select pg_temp.nora(3,'whiteboard_archive',jsonb_build_object('b',pg_temp.b(),'key','change-12.archived','turn','t6'))$$,'it archives a board');
+select is(pg_temp.nora(3,'whiteboard_changes',jsonb_build_object('b',pg_temp.b()))->'board'->'drew'->>'archived','true','which is among what its turn did, to be taken back');
+select is(pg_temp.nora(3,'whiteboard_spent','{"key":"change-12"}')#>>'{}',pg_temp.b()::text,'and spends its key');
+set local role authenticated; select pg_temp.act_as(3); select public.whiteboard_archive(pg_temp.b(),false); reset role;
+select pg_temp.nora(3,'whiteboard_archive',jsonb_build_object('b',pg_temp.b(),'key','change-12.archived','turn','t6'));
+select is((select archived_since from public.whiteboards where id=pg_temp.b()),null,'asked again with the same key, a board a person restored stays');
+select lives_ok($$select pg_temp.nora(3,'whiteboard_archive',jsonb_build_object('b',pg_temp.b(),'key','change-13.archived','turn','t7'))$$,'with another it is archived again');
 set local role authenticated;
 select pg_temp.act_as(3);
 select public.whiteboard_delete(pg_temp.b());

@@ -8,8 +8,8 @@ import { say } from '../words';
 
 type Place = { id: string, name: string, lists: { id: string, name: string }[] };
 /** A new Plan card made of a node (#5053): its board and list, its name and its description. The Plan board makes a card by its
- * name alone, in place, so this is the one form that fills in more. One request key for the window's life, kept when an answer
- * was lost, so the card is made once (addons/plan-board/store/whiteboards.mjs). */
+ * name alone, in place, so this is the one form that fills in more. One request key, kept before it is sent and
+ * until an answer says the card was made, so it is made once whatever becomes of the answer, the window or the page (addons/plan-board/store/whiteboards.mjs). */
 export function NewPlanCard({ slug, person, start, close, made }: { slug: string, person: string, start: { title: string, description: string, place: string }, close: () => void, made: (id: string) => void }) {
  const { t } = useI18n(); const box = useRef<HTMLDialogElement>(null); const field = useRef<HTMLInputElement>(null); const id = useId(); const api = `/c/${slug}/plan/addon/api/whiteboards`;
  const lost = useKeptText(person, `new-plan-card:${start.place}:key`); const [own] = useState(() => crypto.randomUUID()); const last = useKeptText(person, `new-plan-card:${slug}:list`);
@@ -21,11 +21,10 @@ export function NewPlanCard({ slug, person, start, close, made }: { slug: string
  const all = Array.isArray(places) ? places : []; const on = all.find(one => one.id === board) ?? all.find(one => one.lists.some(each => each.id === last.text)) ?? all[0]; const into = on?.lists.find(one => one.id === list) ?? on?.lists.find(one => one.id === last.text) ?? on?.lists[0];
  const save = async () => {
   if (saving || !into) return; if (!name.trim()) { setMissing(true); field.current?.focus(); return; }
-  const request = lost.text || own; setSaving(true); setFailed('');
+  const request = lost.text || own; lost.write(request); setSaving(true); setFailed('');
   const answer = await fetch(`${api}/cards`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request, list: into.id, name: name.trim(), description }) }).catch(() => null);
   const sent = await answer?.json().catch(() => null) as { id?: string } | null | undefined;
   if (answer?.ok && sent?.id) { lost.clear(); last.write(into.id); made(sent.id); box.current?.close(); return; }
-  if (!sent) lost.write(request);
   setSaving(false); setFailed(say('cardNotMade'));
  };
  return <dialog ref={box} className="gw modal modal--sm modal--fit nc-dlg" aria-labelledby={`${id}-title`} onClose={close}>

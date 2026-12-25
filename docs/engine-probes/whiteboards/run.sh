@@ -30,7 +30,7 @@ if curl -fsS -o /dev/null http://127.0.0.1:3000/sign-in 2>/dev/null; then echo '
 KEEP=1 sh "$STACK" up "$NAME"
 APP=
 stop() {
-  [ -z "$APP" ] || { kill -TERM -- "-$APP" 2>/dev/null || true; wait "$APP" 2>/dev/null || true; }
+  [ -z "$APP" ] || { kill -TERM "-$APP" 2>/dev/null || true; wait "$APP" 2>/dev/null || true; }
   sh "$STACK" down "$NAME"
   rm -r "$WORK"
 }

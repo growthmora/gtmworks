@@ -1,6 +1,6 @@
 import type { ClipboardEvent } from 'react';
 import { clipRead } from '@/lib/whiteboards/loose.mjs';
-import { inTree } from '@/lib/whiteboards/kinds.mjs';
+import { firstLook, inTree } from '@/lib/whiteboards/kinds.mjs';
 import { joinAt } from '@/lib/whiteboards/joins.mjs';
 import { putClip, putImages } from './images';
 import type { BoardMap } from './store';
@@ -27,5 +27,5 @@ export function pasteEvent(map: BoardMap, event: ClipboardEvent) {
  if (work && on) { done(); map.joinWork(on.id, work); return; }
  if (on && inTree(on)) { if (map.paste(text)) done(); return; }
  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean); done();
- if (lines.length > 1) map.offerLines(lines.slice(0, 200)); else map.put('note', map.here(), { color: 'yellow', title: lines[0] });
+ if (lines.length > 1) map.offerLines(lines.slice(0, 200)); else map.put('note', map.here(), { ...firstLook('note'), title: lines[0] });
 }

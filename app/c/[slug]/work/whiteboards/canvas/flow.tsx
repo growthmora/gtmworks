@@ -3,6 +3,7 @@ import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow, type D
 import { inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
 import { prefersReducedMotion } from '@/lib/motion';
+import { pickImages } from './images';
 import { drawings } from './kinds';
 import { Lines } from './lines';
 import { Marquee } from './marquee';
@@ -44,7 +45,8 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
   });
  }, [map, flow, box]);
  const pressed = (event: Press) => { const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }); const { shift } = map.get(); return { x: at.x - shift.x, y: at.y - shift.y }; };
- const putDown = (event: Press) => { const held = map.get().tool; if (held?.is !== 'put') return false; map.put(held.kind, pressed(event), held.data); return true; };
+ const putDown = (event: Press) => { const held = map.get().tool; if (held?.is !== 'put') return false; const at = pressed(event);
+  if (held.kind === 'image') { map.tool(null); pickImages(map, at); } else map.put(held.kind, at, held.data); return true; };
 
  // A board opens with all of it in sight, or, when that would be too small to read, on its central topic with the branches beside it.
  useEffect(() => {

@@ -93,3 +93,16 @@ test('asked by a Viewer the Agent reads a shared board and changes none', async 
  const made = await whiteboardTool('whiteboard_make', { title: 'Shared plan', outline }, by(omar)); await laneRunAsync(`update public.whiteboards set shared=true where id='${made.whiteboard}'`);
  expect((await whiteboardTool('whiteboard_read', { board: made.whiteboard }, by(viewer))).outline).toContain('- Beans'); expect((await whiteboardTool('whiteboard_change', { board: made.whiteboard, acts: [{ do: 'rename', title: 'x' }] }, by(viewer))).success).toBe(false); expect((await whiteboardTool('whiteboard_make', { title: 'x', outline: '- y' }, by(viewer))).success).toBe(false); await page.close();
 });
+
+test('an Agent leaves alone a node whose note is being written, also after the tab was out of sight, and its archiving is taken back with the rest of its turn', async ({ page }) => {
+ await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', '/c/rs-learning/work/whiteboards'); const turn = randomUUID();
+ const uses = (args: object, name = 'whiteboard_change') => whiteboardTool(name, args, { address: webOriginOf(), key: fake.settings.key, profile, turn, by: askedBy({ sessions: ['bot'], author: `gtmworks:${omar}:${randomUUID()}`, began: Date.now() / 1000 + 60 }) });
+ const { whiteboard: board } = await uses({ title: 'Opening', outline }, 'whiteboard_make'); await page.goto(`/c/rs-learning/work/whiteboards/${board}`); await ready(page); const named = await ids(page, board); const change = (title: string) => uses({ board, key: randomUUID(), acts: [{ do: 'edit', id: named.Beans, title }] });
+ await node(page, 'Beans').click(); await page.getByRole('button', { name: 'Note and link' }).click(); await page.getByLabel('Note', { exact: true }).fill('From the roaster'); await expect.poll(async () => (await change('Beans')).refused?.[0]?.reason).toBe('beingWritten');
+ // Out of sight the page holds no connection; back in sight it says again which node is being written in.
+ const sight = (state: string) => page.evaluate(now => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => now }); document.dispatchEvent(new Event('visibilitychange')); }, state); await sight('hidden'); await expect.poll(async () => (await change('Beans')).refused?.length ?? 0).toBe(0); await sight('visible'); await expect.poll(async () => (await change('Beans')).refused?.[0]?.reason).toBe('beingWritten');
+ await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.locator('.wb-state')).toHaveText('Saved'); await expect.poll(async () => (await change('Beans')).refused?.length ?? 0).toBe(0);
+
+ expect((await uses({ board, acts: [{ do: 'rename', title: 'Old plan' }, { do: 'archive' }] })).success).toBe(true); await expect(page.locator('.wb-state')).toHaveText('Archived'); await expect(page.locator('.wb-name')).toContainText('Old plan');
+ await page.getByRole('button', { name: /^Undo what .?Mona.? did$/ }).click({ timeout: 15000 }); await expect(page.locator('.wb-state')).toHaveText('Saved'); await expect(page.locator('.wb-name')).not.toContainText('Old plan'); expect(await laneRowsAsync(`select archived_since from public.whiteboards where id='${board}'`)).toEqual([{ archived_since: null }]);
+});
