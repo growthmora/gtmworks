@@ -104,3 +104,22 @@ test('boards are pinned as tabs, moved with Alt and an arrow, and nothing is dra
  // Kept in this browser alone.
  expect(JSON.parse(localStorage.getItem(`gtmworks.kanban.pins.${company}`)??'[]')).toEqual(['launch','default']);
 });
+
+// #5171: a Kanban board's address names it, so each act that changes the board says where the address goes.
+test('the board chosen, the boards\' list closed, and a board that is gone each say where the address goes', async () => {
+ const went=vi.fn(), listed=vi.fn();
+ function Page({listing=false}:{listing?:boolean}) { return <div className="gw"><div className="board-view"><BoardSwitcher company={company} manage onSwitch={went} listing={listing} listed={listed}/></div></div>; }
+ const screen=await render(<Page listing/>);
+ // Open by its address, and closed with no board chosen.
+ await expect.element(page.getByRole('dialog')).toBeVisible(); await page.getByRole('button',{name:'Close'}).click(); expect(listed).toHaveBeenCalledTimes(1); expect(went).not.toHaveBeenCalled();
+ await screen.rerender(<Page/>); await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+ await page.getByRole('button',{name:'Boards: Default'}).click(); await page.getByRole('button',{name:/^Launch/}).click(); expect(went.mock.calls).toEqual([['launch',{gone:false}]]);
+ // Archived elsewhere: the next read of the boards says so, and the default board takes its place with the address's Task kept.
+ boards=boards.slice(0,1); await screen.unmount(); await render(<Page/>); await expect.poll(()=>went.mock.lastCall).toEqual(['default',{gone:true,keeps:true}]); expect(boardChoice(company)).toBe('default');
+});
+
+test('a board archived from the boards\' list leaves the list open and the address the list\'s', async () => {
+ const went=vi.fn(); chooseBoard(company,'launch'); await render(<div className="gw"><div className="board-view"><BoardSwitcher company={company} manage onSwitch={went} listing listed={vi.fn()}/></div></div>);
+ await page.getByRole('button',{name:'Archive “Launch”'}).click(); await page.getByRole('alertdialog').getByRole('button',{name:'Archive',exact:true}).click();
+ await expect.poll(()=>boardChoice(company)).toBe('default'); await expect.element(page.getByRole('button',{name:'New board'})).toBeVisible(); expect(went).not.toHaveBeenCalled();
+});

@@ -637,7 +637,7 @@ for(const size of [{width:900,height:900},{width:1440,height:900}]) {
    const dock=(await page.locator('.lead-dock').boundingBox())!, head=(await page.locator('.chat__top').first().boundingBox())!;
    expect(Math.abs(dock.y-(head.y+head.height)),'the dock starts under the chat\'s head').toBeLessThanOrEqual(1);
    // The strip's own menu lies over the dock: a press on its last item is that item's.
-   await strip.getByRole('button',{name:'More for open chats'}).click(); await page.getByRole('menuitem',{name:'Copy link'}).click({trial:true,timeout:5000}); await walk("the strip's menu over Lead's dock");
+   await strip.getByRole('button',{name:'More for open tabs'}).click(); await page.getByRole('menuitem',{name:'Copy link'}).click({trial:true,timeout:5000}); await walk("the strip's menu over Lead's dock");
    expect(errors).toEqual([]);
    expectNoFaults(found,`Administrator at ${size.width}`);
   } finally { await close(); }

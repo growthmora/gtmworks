@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { askedToOpen, pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { lastBoardOf, lastBoardPath, lastBoardPatience, planAddress } from './plan-board-last.mjs';
 
@@ -24,6 +25,14 @@ export const planOpenEvent = 'planboard:open';
  * opened last whatever the page inside has gone to since, so that address opened again changes nothing (#5009).
  */
 export const openOnBoard = (address: string) => !window.dispatchEvent(new CustomEvent(planOpenEvent, { cancelable: true, detail: address }));
+
+// The board the Plan board's page on screen shows, as the page inside says it (plan-frame.tsx), which goes from one board to another
+// with no word to the router (#5171): null on a page that is no board's, and undefined while no page has said, when the address stands.
+let shown: string | null | undefined;
+const listeners = new Set<() => void>();
+export function setPlanBoardShown(board: string | null | undefined) { if (shown !== board) { shown = board; listeners.forEach(listener => listener()); } }
+const onPlanBoardShown = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+export const usePlanBoardShown = () => useSyncExternalStore(onPlanBoardShown, () => shown, () => undefined);
 
 /**
  * A press of Work or the Plan tab (lib/link `open`): where to go, or null when the Plan board on screen went there itself,

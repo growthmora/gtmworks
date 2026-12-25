@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterClosing, becomeTab, closeTabs, loseTabs, mostClosed, mostTabs, moveTab, newChatOf, noTabs, openTab, readTabs, reopenTab, tabAgent, tabConversation, tabKey } from '../lib/chat-tabs.mjs';
+import { afterClosing, becomeTab, boardComes, closeTabs, loseTabs, listOf, mostClosed, mostTabs, moveTab, newChatOf, noTabs, openTab, readTabs, reopenTab, tabAgent, tabBoard, tabConversation, tabKey } from '../lib/chat-tabs.mjs';
 
 // #5035: the chats a person has open as tabs, as a list and what was closed from it (lib/chat-tabs.mjs).
 const lead='a5035000-0000-4000-8000-000000000001', ads='a5035000-0000-4000-8000-000000000002';
 const conversation=n=>`c5035000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const chat=n=>`conversations/${conversation(n)}`;
+const plan='b5171000-0000-4000-8000-000000000001', map='b5171000-0000-4000-8000-000000000002';
 const opened=(...keys)=>keys.reduce((state,key)=>openTab(state,{key}),noTabs);
 const keysOf=state=>state.tabs.map(tab=>tab.key);
 
@@ -27,6 +28,33 @@ test('a tab is its page\'s own address: one for each chat, the main Agent\'s new
  for(const path of ['conversations','work','agents','settings','team','','conversations/not-an-id',`${chat(1)}/more`]) assert.equal(key(path),null,path);
  assert.equal(tabKey('/',new URLSearchParams()),null);
  assert.deepEqual([tabConversation(chat(1)),tabConversation('chat'),tabAgent(`team/${ads}`),tabAgent(`chat/${ads}?project=p_1`),tabAgent('chat'),tabAgent(chat(1))],[conversation(1),null,ads,ads,null,null]);
+});
+
+test('a board is a tab by its own address, what is open on it is none of its own, and the places and the lists of boards have none (#5171)',()=>{
+ const key=(path,search='')=>tabKey(`/c/rs/${path}`,new URLSearchParams(search),lead);
+ assert.equal(key(`plan/b/${plan}`),`plan/b/${plan}`);
+ assert.equal(key(`plan/b/${plan.toUpperCase()}`,'filter=mine'),`plan/b/${plan}`,'a filter is the board\'s');
+ assert.equal(key(`work/whiteboards/${map}`),`work/whiteboards/${map}`);
+ assert.equal(key('work/kanban','board=launch'),'work/kanban?board=launch');
+ assert.equal(key('work/kanban','card=t_1a2b3c4d&board=launch'),'work/kanban?board=launch','a Task open on a board is that board\'s');
+ assert.equal(key('work/new','board=launch'),'work/kanban?board=launch','so is a new Task');
+ // An address that does not name its board waits for the page to say it, but for the list of boards, which has none.
+ const comes=(path,search='')=>[key(path,search),boardComes(`/c/rs/${path}`,new URLSearchParams(search))];
+ for(const [path,search] of [['work/kanban'],['work/kanban','card=t_1a2b3c4d'],['work/kanban','board=Not%20one'],['work/new'],[`plan/c/${plan}`],[`plan/c/${plan}/a-name`]]) assert.deepEqual(comes(path,search),[null,true],path);
+ for(const [path,search] of [['work/kanban','list=1'],['plan'],['work'],['work/whiteboards'],['agents']]) assert.deepEqual(comes(path,search),[null,false],path);
+ for(const path of ['plan','plan/cards',`plan/c/${plan}`,'plan/b/none','work','work/whiteboards','work/whiteboards/none','agents','approvals','numbers','settings']) assert.equal(key(path),null,path);
+ assert.deepEqual([`plan/b/${plan}`,'work/kanban?board=launch',`work/whiteboards/${map}`,chat(1),'chat'].map(tabBoard),[{kind:'plan',id:plan},{kind:'kanban',id:'launch'},{kind:'whiteboard',id:map},null,null]);
+ assert.deepEqual([tabConversation(`plan/b/${plan}`),tabAgent(`plan/b/${plan}`),newChatOf(opened(`plan/b/${plan}`))],[null,null,'chat']);
+ const state=opened(chat(1),`plan/b/${plan}`,'work/kanban?board=launch',`work/whiteboards/${map}`);
+ assert.deepEqual(readTabs(JSON.parse(JSON.stringify(state))),state);
+ assert.deepEqual(readTabs({tabs:['plan','work/kanban','work/kanban?board=No','work/kanban?board=a&card=t_1','work/whiteboards','plan/b/x'].map(one=>({key:one}))}),noTabs);
+});
+
+test('closing the last tab on a board goes to its kind\'s list, and a tab that is not drawn now is not the one reopened (#5171)',()=>{
+ for(const [key,list] of [[`plan/b/${plan}`,'plan'],['work/kanban?board=launch','work/kanban?list=1'],[`work/whiteboards/${map}`,'work/whiteboards']]) { assert.equal(listOf(key),list); assert.equal(afterClosing(opened(key),[key],key),list); assert.equal(afterClosing(opened(chat(1),key),[key],key),chat(1)); }
+ const state=closeTabs(closeTabs(opened(chat(1),`plan/b/${plan}`,chat(2)),[chat(1)]),[`plan/b/${plan}`]);
+ const back=reopenTab(state,tab=>!tabBoard(tab.key)); assert.equal(back.key,chat(1)); assert.deepEqual(back.state.closed.map(tab=>tab.key),[`plan/b/${plan}`]);
+ assert.equal(reopenTab(back.state,tab=>!tabBoard(tab.key)),null); assert.equal(reopenTab(back.state).key,`plan/b/${plan}`);
 });
 
 test('opening a chat that has a tab makes no second one, and "+" goes to the empty new chat already open',()=>{

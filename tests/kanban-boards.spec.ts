@@ -70,7 +70,7 @@ test('switching boards closes the Task open beside the board, which is not on th
  await boards(page).getByRole('button',{name:/^Launch/}).click();
  await expect(page.getByRole('article',{name:/Plan the launch/})).toBeVisible();
  await expect(peek).toHaveCount(0);
- await expect(page).toHaveURL(/\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/work\/kanban\?board=launch$/);
  // The next Task opens on the board switched to.
  await page.getByRole('article',{name:/Plan the launch/}).getByRole('link').first().click();
  await expect(peek.getByRole('heading',{name:'Plan the launch'})).toBeVisible();

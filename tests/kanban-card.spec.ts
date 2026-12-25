@@ -67,23 +67,23 @@ test('a click or Enter opens a Card over the board at an address that reloads; E
  const sheet=windowOf(page);
  await cardLink(page,cards.ads).click();
  await expect(sheet).toBeVisible();
- await expect(page).toHaveURL(at(`${board}?card=${cards.ads}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.ads}&board=default`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  await expect(page.locator(`#board-cols .kcard[data-card="${cards.ads}"]`)).toBeAttached();
  await page.keyboard.press('Escape');
  await expect(sheet).toHaveCount(0);
- await expect(page).toHaveURL(at(board));
+ await expect(page).toHaveURL(at(`${board}?board=default`));
  await expect(cardLink(page,cards.ads)).toBeFocused();
 
  await page.keyboard.press('Enter');
  await expect(sheet).toBeVisible();
- await expect(page).toHaveURL(at(`${board}?card=${cards.ads}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.ads}&board=default`));
  await page.reload();
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  await expect(page.locator(`#board-cols .kcard[data-card="${cards.ads}"]`)).toBeAttached();
  await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(sheet).toHaveCount(0);
- await expect(page).toHaveURL(at(board));
+ await expect(page).toHaveURL(at(`${board}?board=default`));
  await expect(cardLink(page,cards.ads)).toBeFocused();
 });
 
@@ -125,7 +125,7 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  await pageCard.evaluate(element=>element.closest('.col')!.scrollIntoView({inline:'start',block:'nearest'}));
  expect((await pageCard.boundingBox())!.x+(await pageCard.boundingBox())!.width).toBeLessThan(peek!.x);
  await cardLink(page,cards.page).click();
- await expect(page).toHaveURL(at(`${board}?card=${cards.page}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.page}&board=default`));
  await expect(sheet).toHaveCount(1);
  await cardLink(page,cards.ads).click();
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
@@ -175,17 +175,17 @@ test('the window reads the Card from the Engine: its description with its to-dos
  const waits=details.getByRole('link',{name:'Course page copy · Running'});
  await expect(waits).toBeVisible();
  await waits.click();
- await expect(page).toHaveURL(at(`${board}?card=${cards.page}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.page}&board=default`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Course page copy');
  await expect(sheet.locator('.cw-status')).toContainText('Running');
  await expect(details.getByRole('link',{name:'December ad copy · Todo'})).toBeVisible();
  // Back returns to the Card it was opened from; Close then goes back to the board as it was.
  await page.goBack();
- await expect(page).toHaveURL(at(`${board}?card=${cards.ads}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.ads}&board=default`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(sheet).toHaveCount(0);
- await expect(page).toHaveURL(at(board));
+ await expect(page).toHaveURL(at(`${board}?board=default`));
  await page.goto(`${board}?card=${cards.page}`);
  // A Card with no comments, activity beyond its making, or Runs says so in each tab.
  await expect(sheet.getByRole('tabpanel')).toHaveText('No comments yet');

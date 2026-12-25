@@ -211,7 +211,7 @@ test('New task cannot be opened or typed in before the page is ready, and what i
  await dialog.getByLabel('Priority').fill('2');
  await dialog.getByLabel(/^Skills/).fill('translation');
  await dialog.getByRole('button',{name:'Add task'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
  await expect(column(page,'ready').getByRole('article',{name:/^Typed before the page was ready/})).toBeVisible();
  const made=task('Typed before the page was ready')!;
  expect([made.priority,made.skills,made.status]).toEqual([2,['translation'],'ready']);

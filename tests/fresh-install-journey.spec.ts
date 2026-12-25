@@ -88,7 +88,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  // 4. The Kanban board, from the rail's Work (#3701): the Company's Engine's own Kanban board (#2154) with its eight
  // columns, empty on a new Engine, naming Lead; Agents with Lead as main; Lead's details.
  await page.locator('.shell-rail [data-place="work"]').click();
- await expect(page).toHaveURL(`/c/${slug}/work/kanban`);
+ await expect(page).toHaveURL(`/c/${slug}/work/kanban?board=default`);
  await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
  await expect(page.locator('.board-bare')).toContainText('No tasks yet. Ask Lead for an Agent');
  seen();

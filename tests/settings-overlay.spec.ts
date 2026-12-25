@@ -48,7 +48,7 @@ test('the rail\'s gear opens Settings as a page of the frame, Escape stays on it
  await expect(overlay).toBeVisible();
  // A section replaces the one before it in the history, so Back returns to the page Settings were opened from.
  await page.goBack();
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
  await expect(overlay).toHaveCount(0);
 });
 

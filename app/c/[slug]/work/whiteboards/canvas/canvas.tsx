@@ -71,6 +71,8 @@ export default function Canvas({ company, slug, person, first, back, gone: left 
  // The small map would lie over the map on a narrow screen: there it waits to be asked for.
  const [overview, setOverview] = useState(() => back !== null && window.matchMedia('(min-width: 1180px)').matches);
  // A board the person may no longer see is drawn again as one that does not exist.
+ // A page of its own, where the strip of tabs is drawn (from 768px), comes back where it was left (#5171).
+ const [own] = useState(() => back !== null && window.matchMedia('(min-width: 768px)').matches);
  const [{ map, paint }] = useState(() => ({ map: openBoard(company, first, { gone: () => (left ?? (() => router.refresh()))() }), paint: painter(() => document.querySelector<HTMLElement>('.wb')) }));
  const [place] = useState({ company, slug, person }); const [gone] = useState(() => () => (left ?? (() => router.refresh()))());
  useLive(map, first.board.id, gone);
@@ -94,7 +96,7 @@ export default function Canvas({ company, slug, person, first, back, gone: left 
  return <PlaceContext value={place}><MapContext value={map}><PainterContext value={paint}><ReactFlowProvider>
   <section ref={box} className="wb" aria-label={say('whiteboard')} onKeyDown={keys} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={drop}>
    <Tree home={home} />
-   <Flow paint={paint} box={box} overview={overview} />
+   <Flow paint={paint} box={box} overview={overview} own={own} />
    <Title back={back} />
    <Bar className="wb-bar--board" actions={boardActions} label={say('boardTools')} />
    <Bar className="wb-bar--place" actions={placeActions} label={say('placeTools')} />

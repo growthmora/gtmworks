@@ -20,6 +20,8 @@ import { iso } from './rows.mjs';
 
 /** How many recently viewed boards Home shows. */
 const recentCount=4;
+/** The most boards one read names (#5171): more than a browser keeps as tabs. */
+const mostNamed=100;
 /** How many entries a page of My activity holds. */
 const activityPage=50;
 /** The choices of My cards's Dates filter: overdue, due in the stretch it names from now, or no dates at all. */
@@ -97,6 +99,16 @@ export const homeStore=({inCompany})=>({
     where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and not b.template and ${askerReads('v.board_id')}
     order by v.viewed_at desc,b.id limit 1`,[by.company,by.person]);
    return last?.id??null;
+  },{snapshot:true}),
+
+  /**
+   * The boards of these the person may open now, each by its name (#5171): one closed, deleted or no longer theirs is not
+   * among them. @param {Asker} by @param {string[]} asked @returns {Promise<{id:string,name:string}[]>}
+   */
+  boardNames:(by,asked)=>inCompany(by,async db=>{
+   const ids=asked.filter(id=>uuid.test(id)).slice(0,mostNamed);
+   if(!by.person||by.role===visitor||!ids.length) return [];
+   return db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and ${askerReads('o.id')}`,[by.company,by.person,ids]);
   },{snapshot:true}),
 
   /**

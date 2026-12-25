@@ -87,7 +87,7 @@ test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversa
  await page.screenshot({path:test.info().outputPath('card-row.png')});
  // The row opens the Card over the board.
  await cardRow(page).getByRole('link',{name:'Open the task'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${made.id}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${made.id}&board=default$`));
  await expect(page.getByRole('dialog').getByRole('heading',{level:2})).toHaveText('Plan the March ads');
  // A Card made from a Contributor's Conversation is on the board for every Member, under Planned.
  for(const email of ['omar@example.com','manager@example.com','viewer@example.com']) {

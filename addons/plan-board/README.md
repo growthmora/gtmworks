@@ -72,6 +72,7 @@ new area named by the rule adds no row.
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js`; the name at the board's head, which opens the switcher, and its edit in place are `board-name.js`; the star and the Switch boards popover are `board-switcher.js` |
 | Making a board: the one Create board form, on Home and over a board | `boards.mjs` | (`../app.mjs`, `POST /api/boards`) | `create-board.js`; the form is `../../create-board.mjs`, asked for at `/create-board` |
 | The board Work opens: the one a person viewed last | `home.mjs` (`lastBoard`) | `home.mjs` (`/api/me/last-board`) | (the gate's `lib/plan-board-gate.mjs` `planBoardLast`) |
+| The names of the boards a person has open as tabs in gtmworks | `home.mjs` (`boardNames`) | `home.mjs` (`/api/me/board-names`) | (`lib/tab-boards.mjs`, for the side panel's poll) |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
 | The board's keyboard shortcuts, and undo, redo and repeat read from the activity | `undo.mjs` | `undo.mjs` | `shortcuts.js` (the keys of a card and of the board; `card-keys.js` keeps the arrows, Space, E and `;`) |
 | A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`), shared with a card's cover | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js`, `photo-library.js` |

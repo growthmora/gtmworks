@@ -91,7 +91,7 @@ test('the Kanban tab waits for a change on its way, and closing or reloading the
   await expect(inside.locator(`[data-card="${cards[1]}"]`)).toHaveClass(/complete/);
   await inside.getByRole('link',{name:'Kanban'}).click();
   line.letGo();
-  await page.waitForURL('**/work/kanban');
+  await page.waitForURL(/\/work\/kanban\?board=default$/);
   expect(asked,'nothing was left to ask about').toEqual(['beforeunload']);
   expect(await saved()).toEqual({done:['Post','Story'],files:[]});
  } finally { await context.close(); }

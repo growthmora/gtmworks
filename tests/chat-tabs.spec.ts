@@ -42,7 +42,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const address=(n:number)=>`/c/${slug}/conversations/${chats[n].id}`;
-const strip=(page:Page)=>page.getByRole('navigation',{name:'Open chats'});
+const strip=(page:Page)=>page.getByRole('navigation',{name:'Open tabs'});
 const tab=(page:Page,name:string)=>strip(page).getByRole('listitem').filter({has:page.getByRole('link',{name,exact:true})});
 const row=(page:Page,n:number)=>page.locator(`#sb-recent a.thread-item[href$="${chats[n].id}"]`);
 // The tabs in their order, the open one with a star before it.
@@ -91,9 +91,9 @@ test('at 1440 px a chat opens in a tab, closes, reopens and moves, and the tabs 
  await expect(strip(page).getByRole('status')).toHaveText('Plan 23 is now tab 2 of 4');
  await page.reload(); await shows(page,['Plan 22','Plan 23',arabic,`*${brief}`]);
 
- // They stay while the person is on another page, which has no strip.
- await page.goto(`/c/${slug}/agents`); await expect(page.getByRole('heading',{name:'Agents'}).first()).toBeVisible(); await expect(strip(page)).toHaveCount(0);
- await page.goto(address(22)); await shows(page,['*Plan 22','Plan 23',arabic,brief]);
+ // They stay above another page too, which has no tab of its own (#5171).
+ await page.goto(`/c/${slug}/agents`); await expect(page.getByRole('heading',{name:'Agents'}).first()).toBeVisible(); await shows(page,['Plan 22','Plan 23',arabic,brief]);
+ await tab(page,'Plan 22').getByRole('link').click(); await shows(page,['*Plan 22','Plan 23',arabic,brief]); await expect(page).toHaveURL(address(22));
 
  // Renamed, its tab is; archived by its row's Done, its tab goes, and so does one deleted while it is not on screen.
  const menu=async(n:number,item:string)=>{ await row(page,n).click({button:'right'}); await page.getByRole('menuitem',{name:item,exact:true}).click(); };
@@ -133,38 +133,47 @@ test('ten tabs open ask the server for no more than one does: the same open stre
  const say=async(n:number)=>{ await page.goto(address(n)); await drawn(page,n); await page.locator('.composer__input').fill('DELAY 600\nREPLY once more'); await page.keyboard.press('Enter'); await expect(page.getByRole('button',{name:'Stop Lead'})).toBeVisible({timeout:20000}); };
  for(let n=10;n<20;n++) await say(n);
  await expect.poll(async()=>(await tabs(page)).length).toBe(10);
+ // Boards take the place of three of them (#5171), a Plan board, a Kanban board and a whiteboard, each opened as a person opens it.
+ const made=async(path:string,body:object)=>{ const answer=await page.request.post(path,{data:body,headers:{origin:new URL(page.url()).origin}}); expect(answer.ok(),await answer.text()).toBe(true); return (await answer.json()).id as string; };
+ const boards=[`plan/b/${await made(`/c/${slug}/plan/addon/api/boards`,{name:'Spring plan',visibility:'company'})}`,'work/kanban?board=default',`work/whiteboards/${await made('/api/whiteboards',{company})}`];
+ for(const n of [10,11,12]) await strip(page).locator(`[data-tab="conversations/${chats[n].id}"]`).click({button:'middle'});
+ for(const key of boards) { await page.goto(`/c/${slug}/${key}`); await expect(strip(page).locator(`[data-tab="${key}"] > a[aria-current="page"]`)).toBeVisible({timeout:20000}); }
+ await page.goto(address(19)); await drawn(page,19); await expect.poll(async()=>(await tabs(page)).length).toBe(10);
  const all=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('gtmworks.chat-tabs.')));
 
  // From a reload of the same chat, over three of the side panel's polls: what is asked again and again, and what stays open.
  const watched=async()=>{
-  const asked:string[]=[], out=new Set<object>(), sockets=new Set<object>(); const stays=new Set<string>();
+  const asked:string[]=[], urls:string[]=[], out=new Set<object>(), sockets=new Set<object>(); const stays=new Set<string>();
   const path=(url:string)=>new URL(url).pathname;
-  const on=(request:{url:()=>string})=>{ out.add(request); asked.push(path(request.url())); }, off=(request:object)=>{ out.delete(request); };
+  const on=(request:{url:()=>string})=>{ out.add(request); asked.push(path(request.url())); urls.push(request.url().slice(new URL(request.url()).origin.length)); }, off=(request:object)=>{ out.delete(request); };
   const socket=(one:{url:()=>string,on:(event:'close',then:()=>void)=>unknown})=>{ sockets.add(one); one.on('close',()=>sockets.delete(one)); };
   page.on('request',on); page.on('requestfinished',off); page.on('requestfailed',off); page.on('websocket',socket);
   // Counted from the moment the new page takes the old one's place: until then the old one goes on reading, and the browser never says
   // that those reads ended (155 of 155, and none of the new page's 340).
-  const replaced=page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()).then(()=>{ out.clear(); sockets.clear(); asked.length=0; });
+  const replaced=page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()).then(()=>{ out.clear(); sockets.clear(); asked.length=0; urls.length=0; });
   await page.reload(); await replaced; await expect(page.getByRole('button',{name:'Stop Lead'})).toBeVisible({timeout:20000});
   const polls=()=>asked.filter(one=>one==='/api/sidebar').length;
-  // The page's own first reads are over by its second poll.
-  await expect.poll(polls,{timeout:20000}).toBeGreaterThanOrEqual(2);
+  // The page's own first reads are over once two polls pass with none of them: the Agent's Activity reads its rows a few at a time.
+  await expect.poll(()=>asked.slice(asked.lastIndexOf('/api/reads')+1).filter(one=>one==='/api/sidebar').length,{timeout:40000}).toBeGreaterThanOrEqual(2);
   asked.length=0; const began=new Set(out);
   await expect.poll(polls,{timeout:30000}).toBeGreaterThanOrEqual(3);
   for(const one of out) if(began.has(one)) stays.add(path((one as {url:()=>string}).url()));
   const open=[...out].filter(one=>began.has(one)).length+sockets.size;
   page.off('request',on); page.off('requestfinished',off); page.off('requestfailed',off); page.off('websocket',socket);
   const polled=asked.slice(0,asked.lastIndexOf('/api/sidebar')+1);
-  return {open,stays:[...stays],repeated:Object.fromEntries([...new Set(polled)].sort().map(one=>[one,polled.filter(each=>each===one).length]))};
+  return {open,urls,stays:[...stays],repeated:Object.fromEntries([...new Set(polled)].sort().map(one=>[one,polled.filter(each=>each===one).length]))};
  };
  const ten=await watched(); await expect.poll(async()=>(await tabs(page)).length).toBe(10);
- await page.evaluate(stored=>{ for(const [key,value] of stored) { const kept=JSON.parse(value); localStorage.setItem(key,JSON.stringify({tabs:kept.tabs.slice(-1),closed:[]})); } },all);
+ await page.evaluate(([stored,only])=>{ for(const [key,value] of stored) { const kept=JSON.parse(value); localStorage.setItem(key,JSON.stringify({tabs:kept.tabs.filter((tab:{key:string})=>tab.key.endsWith(only)),closed:[]})); } },[all,chats[19].id] as const);
  const one=await watched(); await shows(page,['*Plan 19']);
- console.log(`ten tabs ${JSON.stringify(ten)}\none tab ${JSON.stringify(one)}`);
+ console.log(`ten tabs ${JSON.stringify({...ten,urls:ten.urls.length})}\none tab ${JSON.stringify({...one,urls:one.urls.length})}`);
  expect(ten.open,'a Turn is followed live').toBeGreaterThan(0);
- expect([ten.open,ten.stays,Object.keys(ten.repeated)]).toEqual([one.open,one.stays,Object.keys(one.repeated)]);
+ expect([ten.open,ten.stays]).toEqual([one.open,one.stays]);
+ // Only the side panel's poll names the boards: nothing else asks for one that is not on screen (#5171).
+ const others=boards.map(key=>key.split(/[/=]/).at(-1)!).filter(board=>board!=='default');
+ expect(ten.urls.filter(url=>!url.startsWith('/api/sidebar?')&&(others.some(other=>url.includes(other))||/^\/api\/(board|whiteboards)\b/.test(url)))).toEqual([]);
  // A timer of its own may fall just inside the three polls or just outside them; a tab that asked for itself would add nine.
- for(const [path,times] of Object.entries(ten.repeated)) expect(Math.abs(times-one.repeated[path]),path).toBeLessThanOrEqual(1);
+ for(const path of new Set([...Object.keys(ten.repeated),...Object.keys(one.repeated)])) expect(Math.abs((ten.repeated[path]??0)-(one.repeated[path]??0)),path).toBeLessThanOrEqual(1);
 });
 
 test('at 390 px no strip shows, and the list stays the way between chats',async({browser})=>{

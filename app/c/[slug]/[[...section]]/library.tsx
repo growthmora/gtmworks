@@ -8,7 +8,7 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { FileName } from '@/components/file-name';
 import { PreviewDialog } from '@/app/preview-dialog';
-import { chooseBoard } from '@/app/board-read';
+import { cardAddress } from '@/lib/card-address';
 import { toast } from '@/app/toast';
 import { writeClipboard } from '@/lib/clipboard';
 import { csvTable, filePreviewKind } from '@/lib/file-preview.mjs';
@@ -38,9 +38,9 @@ function libraryFileHref(slug:string,file:LibraryFile) {
  return `${at}/board/${encodeURIComponent(file.origin.id)}/${encodeURIComponent(file.key)}${file.origin.board?`?board=${encodeURIComponent(file.origin.board)}`:''}`;
 }
 /** Where a file came from: its Conversation, or its Card open over the board. */
-const originHref=(slug:string,file:LibraryFile)=>file.origin.type==='conversation'?`/c/${slug}/conversations/${file.origin.id}`:`/c/${slug}/work/kanban?card=${encodeURIComponent(file.origin.id)}`;
+const originHref=(slug:string,file:LibraryFile)=>file.origin.type==='conversation'?`/c/${slug}/conversations/${file.origin.id}`:cardAddress(slug,file.origin.id,file.origin.board??'default');
 
-export default function Library({slug,company}:{slug:string,company:string}) {
+export default function Library({slug}:{slug:string}) {
  const {t}=useI18n();
  const [read,setRead]=useState<Read>({state:'reading'});
  const [filters,setFilters]=useState<Filters>(noFilters);
@@ -100,7 +100,7 @@ export default function Library({slug,company}:{slug:string,company:string}) {
   {read.state==='found'&&files.length>0&&shown.length===0&&<div className="lib-empty" role="status"><p>{t('libraryNoMatch')}</p>
    {filtered&&<button type="button" className="btn" onClick={clear}>{t('libraryClear')}</button>}</div>}
   {shown.length>0&&<ul className="lib-list">{shown.map(file=><LibraryRow key={libraryKey(file)} file={file} onOpen={()=>show(file)}/>)}</ul>}
-  {openFile&&<LibraryFileDialog key={libraryKey(openFile)} slug={slug} company={company} file={openFile} onClosed={closed}/>}
+  {openFile&&<LibraryFileDialog key={libraryKey(openFile)} slug={slug} file={openFile} onClosed={closed}/>}
  </div>;
 }
 
@@ -134,7 +134,7 @@ type Content={state:'reading'}|{state:'failed',gone:boolean}|{state:'text',text:
 // The most of a text file the dialog draws; Copy still takes the whole file, and a longer one keeps Download beside it.
 const textLimit=200000;
 
-function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:string,file:LibraryFile,onClosed:()=>void}) {
+function LibraryFileDialog({slug,file,onClosed}:{slug:string,file:LibraryFile,onClosed:()=>void}) {
  const {t}=useI18n();
  const href=libraryFileHref(slug,file);
  const drawn=file.image?'image':filePreviewKind(file.name,'');
@@ -172,7 +172,7 @@ function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:str
   foot={<footer className="modal__foot lib-foot">
    {copyable!==null&&<button ref={first as RefObject<HTMLButtonElement>} type="button" className="btn" onClick={()=>void writeClipboard(copyable).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>}
    {(copyable===null||cut)&&<a ref={copyable===null?first as RefObject<HTMLAnchorElement>:undefined} className="btn" href={href} download><ShellIcon name="download"/><span>{t('libraryDownload')}</span></a>}
-   <Link className="btn btn--primary" href={originHref(slug,file)} onClick={()=>{ if(task) chooseBoard(company,file.origin.board??'default'); }}>
+   <Link className="btn btn--primary" href={originHref(slug,file)}>
     <ShellIcon name={task?'board':'chat'}/><span>{t(task?'libraryGoTask':'libraryGoConversation')}</span></Link>
   </footer>}>
   {body}

@@ -67,7 +67,7 @@ test('the Card an Agent is working on now is its newest In progress, a link unde
  await expect(tile('Meta Ads').locator('.authored-title')).toHaveText(title);
  // #1550: the Card's own link sits above the card's stretched link, so pressing it still opens the Card.
  await tile('Meta Ads').locator('.authored-title').click();
- await expect(page).toHaveURL(`/c/rs-learning/work/kanban?card=${card.id}`);
+ await expect(page).toHaveURL(`/c/rs-learning/work/kanban?card=${card.id}&board=default`);
 });
 
 // #1550: pressing anywhere on an Agent's card on Home opens the person's Conversation with it, the same place as its tile

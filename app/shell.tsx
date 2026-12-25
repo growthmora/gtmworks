@@ -2,7 +2,7 @@ import './tokens.css';
 import './shell.css';
 import { i18n } from '@/lib/i18n.mjs';
 import { signedInUser, supabase } from '@/lib/supabase';
-import { keptWidths, panelCookies } from '@/lib/panel-cookies';
+import { keptWidths, panelCookies, tabsCookie } from '@/lib/panel-cookies';
 import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
 import { recentChats } from '@/lib/sidebar-chats';
@@ -181,7 +181,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;
  const drawerFoot=slug?<>{company&&<OnlyAt narrow><div className="drawer-update"><UpdateReady person={personId} installOwner={installOwner}/></div></OnlyAt>}
   <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><ScreenNotesMenuButton/><SettingsGear slug={slug}/></div></>:null;
- const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1',widths:keptWidths(name=>jar.get(name)?.value),details:jar.get(panelCookies.details)?.value!=='0'}),()=>({rest:true,work:false,details:true}));
+ const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1',widths:keptWidths(name=>jar.get(name)?.value),details:jar.get(panelCookies.details)?.value!=='0',tabs:jar.get(tabsCookie)?.value===personId}),()=>({rest:true,work:false,details:true,tabs:false}));
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.
  const asking=!!company?.id&&owner&&workMode===null;
@@ -196,7 +196,8 @@ export default async function Shell({company,companies,personId,personName,role,
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
  const strip=slug&&agents.length?<AgentStrip slug={slug} owner={owner} writer={writer} team={team??{}} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))}/>:null;
  const notes=company&&slug?<ScreenNotesMount slug={slug} company={company.id} person={personId} admin={owner} agent={leadAgent?.id??null} version={process.env.GTMWORKS_VERSION||'source'}/>:null;
- const tabs=company?.id?<ChatTabs slug={company.slug} company={company.id} person={personId} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))} lead={lead} chats={chats} team={team??{}} writer={writer}/>:null;
+ // A failed read of the Add-ons hides no Plan board's tab (#5171).
+ const tabs=company?.id?<ChatTabs slug={company.slug} company={company.id} person={personId} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))} lead={lead} chats={chats} team={team??{}} writer={writer} plan={work!=='work/kanban'||addonsReadAt===null&&planBoardRuns()} hadTabs={kept.tabs}/>:null;
  const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}{hand}<PageOpen/></>;
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work,alertsOf:owner?company?.id:undefined,mentionsOf:company?.id};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).

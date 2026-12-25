@@ -120,7 +120,7 @@ test('the Task window\'s More menu deletes the Task after one confirmation, and 
  await expect(dialog).toContainText('Idea with no Agent');
  await dialog.getByRole('button',{name:'Delete for good'}).click();
  await expect(window).toHaveCount(0);
- await expect(page).toHaveURL(/\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/work\/kanban\?board=default$/);
  await expect(onBoard(page,cards.loose)).toHaveCount(0);
  expect(deleteCalls()).toEqual([cards.trashed,cards.loose]);
  expect(held(cards.loose)).toBe(false);

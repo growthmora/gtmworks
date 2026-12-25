@@ -3,6 +3,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { archiveCompanyBoard, editCompanyBoard, makeCompanyBoard, readCompanyBoards, readCompanyBoardStart } from '@/lib/company-boards.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { memberRole } from '@/lib/shared-reads.mjs';
+import { forgetKanbanNames } from '@/lib/tab-boards.mjs';
 import { reading, reply, writing } from '../guard';
 
 // The Company's Kanban boards (#2162). GET lists the Engine's boards for the switcher, which every Member reads, with what
@@ -40,7 +41,7 @@ export async function PATCH(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'PATCH',company,person)); if('answer' in who) return who.answer;
   const edited=await editCompanyBoard(who.db,{company:who.company,board:who.sent.board,name:who.sent.name,was:who.sent.was,...fields(who.sent)});
-  if(edited.state==='edited') return reply({board:edited.board});
+  if(edited.state==='edited') { forgetKanbanNames(who.company); return reply({board:edited.board}); }
   const [error,status]=failures[edited.state]??failures.failed; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
 }
@@ -49,7 +50,7 @@ export async function DELETE(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'DELETE',company,person)); if('answer' in who) return who.answer;
   const archived=await archiveCompanyBoard(who.db,{company:who.company,board:who.sent.board,name:who.sent.name});
-  if(archived.state==='archived') return reply({archived:who.sent.board});
+  if(archived.state==='archived') { forgetKanbanNames(who.company); return reply({archived:who.sent.board}); }
   const [error,status]=failures[archived.state]??failures.failed; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
 }

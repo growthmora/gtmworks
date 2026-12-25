@@ -417,6 +417,8 @@ test(`an Admin shares a private board by name, by invite link and by a request, 
   const shown=inside(visitorPage);
   await expect(shown.getByRole('heading',{level:1,name:`Share en`})).toBeVisible();
   await expect(shown.getByText(en.publicReadOnly)).toBeVisible();
+  // Nor a strip of tabs above it (#5171).
+  await expect(visitorPage.locator('.chat-tabs')).toHaveCount(0);
   // Its Views menu holds the views alone, with no word of the workspace views a visitor has none of (#4460).
   await shown.locator('.views-button').click();
   await expect(shown.locator('#views-menu')).toHaveText(new RegExp(`^${en.views}.*${en.viewDashboard}(${en.viewMap})?$`));
