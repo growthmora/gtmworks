@@ -31,7 +31,7 @@ export function BesideGuest({own}:{own:string|null}) {
     const to=last?.isConnected?last:document.querySelector('iframe[name="gw-plan"]'); if(to instanceof HTMLElement) to.focus({preventScroll:true});
    }});
   const off=new AbortController(), all={capture:true,signal:off.signal};
-  const used=(event:Event)=>{ if(event.type==='focusin'&&event.target instanceof Element) last=event.target; host.use(window); };
+  const used=(event:Event)=>{ if(event.type==='focusin'&&event.target instanceof Element) last=event.target; host.used(window); };
   document.addEventListener('pointerdown',used,all); document.addEventListener('focusin',used,all);
   window.addEventListener('blur',()=>host.look(),{signal:off.signal});
   document.addEventListener('keydown',pressTabKey,all);

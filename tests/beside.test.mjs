@@ -23,13 +23,13 @@ test('only an address of this Company is a page of it',()=>{
 });
 
 test('a page goes where it is already, then to the side of its kind, then to the side used last',()=>{
- for(const used of ['host','guest']) {
+ for(const used of ['window','guest']) {
   assert.equal(side(chat(1),plan(1),used,plan(2)),'guest','a board takes the board\'s place');
   assert.equal(side(chat(1),plan(1),used,map(1)),'guest','of whichever kind');
-  assert.equal(side(chat(1),plan(1),used,chat(2)),'host','a chat the chat\'s');
+  assert.equal(side(chat(1),plan(1),used,chat(2)),'window','a chat the chat\'s');
   assert.equal(side(plan(1),`team/${id(1)}`,used,'chat'),'guest');
   assert.equal(side(chat(1),chat(2),used,chat(2)),'guest','on screen already');
-  assert.equal(side(chat(1),chat(2),used,chat(1)),'host');
+  assert.equal(side(chat(1),chat(2),used,chat(1)),'window');
   assert.equal(side(chat(1),chat(2),used,chat(3)),used,'two of a kind: the side used last');
   assert.equal(side(chat(1),chat(2),used,plan(1)),used,'neither is a board');
   assert.equal(side(plan(1),map(1),used,plan(2)),used);

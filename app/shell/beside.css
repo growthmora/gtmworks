@@ -7,7 +7,7 @@
 .gw .sides[data-split] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, var(--gw-share)) minmax(0, 1fr); }
 .gw .sides[data-split] > .side { grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .gw .side[data-at="left"] { grid-column: 1; }
-.gw .side[data-at="right"] { grid-column: 2; box-shadow: -1px 0 0 var(--gw-line-2); }
+.gw .side[data-at="right"] { grid-column: 2; border-left: 1px solid var(--gw-line-2); }
 .gw .side--guest[hidden] { display: none; }
 /* Room for one alone: the page beside in the open one's place, under a phone's bar. */
 .gw .sides[data-over] > .side--host > :not(.m-top) { display: none; }
@@ -59,11 +59,11 @@
 .gw .side-drop { position: absolute; inset: 0; z-index: 60; }
 .gw .side-drop__at {
   position: absolute; inset-block: 0; inset-inline: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
-  background: color-mix(in srgb, var(--gw-focus) 14%, transparent); box-shadow: inset 0 0 0 2px var(--gw-focus); pointer-events: none;
+  background: color-mix(in srgb, var(--gw-focus) 14%, transparent); outline: 2px solid var(--gw-focus); outline-offset: -2px; pointer-events: none;
 }
 .gw .side-drop__at[data-at="left"] { inset-inline-end: calc(100% - var(--gw-share)); }
 .gw .side-drop__at[data-at="right"] { inset-inline-start: var(--gw-share); }
-.gw .side-drop__at.is-none { background: none; box-shadow: inset 0 0 0 1px var(--gw-line-2); }
+.gw .side-drop__at.is-none { background: none; outline: 1px solid var(--gw-line-2); outline-offset: -1px; }
 .gw .side-drop__t {
   max-width: 100%; padding: 8px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-pop); color: var(--gw-text-1); box-shadow: var(--gw-shadow-popover);
   font-family: var(--gw-font); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); line-height: 1.5; text-align: center; overflow-wrap: anywhere; unicode-bidi: plaintext;
@@ -73,7 +73,7 @@
 /* Lead's dock opens under the heads of the two, over the end of the right one. */
 .gw.has-rail[data-beside="both"]:has(> .shell > .chat-tabs) > .lead-dock { margin-top: calc(var(--gw-head-h) + 2 * var(--gw-tabs-h)); }
 /* The other of the two on the strip of tabs. */
-.gw .chat-tab.is-beside { box-shadow: inset 0 0 0 1px var(--gw-line-2); color: var(--gw-text-1); }
+.gw .chat-tab.is-beside { outline: 1px solid var(--gw-line-2); outline-offset: -1px; color: var(--gw-text-1); }
 /* The press at the end of a board in the list beside Work, and an Agent's ⋯. */
 .gw .work-list__row { position: relative; display: flex; }
 .gw .work-list__row > .menu__item:first-child { flex: 1 1 0; min-width: 0; }

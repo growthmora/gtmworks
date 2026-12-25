@@ -6,7 +6,7 @@ import { readStore } from '@/lib/hydrated';
 import { sideHost, type SideGuest } from '@/lib/side-frame';
 
 // The page beside the one that is open (#5172, ADR 0094), as the open window holds it: one store, for everything that opens a page asks
-// where it goes. The open window's page is the `host`, which is never drawn again for a side's sake, and the other the `guest`, a page of
+// where it goes. The open window's page is the *host*, which is never drawn again for a side's sake, and the other the `guest`, a page of
 // its own in a frame (app/beside.tsx). The browser's history is this window's alone: each entry of it carries the page beside it as it
 // was, in `history.state`, so Back and Forward undo the last change of either page, a reload brings both back, and an address copied
 // opens the one page it names. In a window that is itself a frame there is never a guest.
@@ -24,7 +24,7 @@ export type BesideNow={
  /** The host's own tab. */
  host:string|null,
 };
-const alone:BesideNow={guest:null,closing:[],side:'right',used:'host',leaving:false,room:false,host:null};
+const alone:BesideNow={guest:null,closing:[],side:'right',used:'window',leaving:false,room:false,host:null};
 const store=readStore(alone);
 export const besideNow=store.get, onBeside=store.subscribe, besideAtFirst=()=>alone;
 const set=(next:Partial<BesideNow>)=>store.set({...store.get(),...next});
@@ -63,7 +63,7 @@ function landed() {
 }
 function withPair(state:unknown,url?:string|URL|null) {
  if(pending&&url) {
-  const {host,page:other,side:at}=pending, to=pageOf(String(url)); if(to!==null&&keyOf(to)===host) { pending=null; queueMicrotask(()=>{ mount(other); set({side:at,used:'host'}); write('replace'); }); }
+  const {host,page:other,side:at}=pending, to=pageOf(String(url)); if(to!==null&&keyOf(to)===host) { pending=null; queueMicrotask(()=>{ mount(other); set({side:at,used:'window'}); write('replace'); }); }
  }
  const {guest,side,leaving}=store.get();
  if(guest&&!landing) { landing=true; queueMicrotask(landed); }
@@ -81,7 +81,7 @@ function back(event:PopStateEvent) {
  set({leaving:false});
  if(!kept) { if(guest) drop(); return; }
  if(!guest) { mount(kept.page); set({side:kept.side}); return; }
- const changed=kept.page!==guest.page; set({side:kept.side,used:changed?'guest':'host'});
+ const changed=kept.page!==guest.page; set({side:kept.side,used:changed?'guest':'window'});
  if(changed) go(kept.page);
 }
 if(typeof window!=='undefined'&&window.top===window.self) {
@@ -101,7 +101,7 @@ function letGo() {
  if(page.leave(()=>set({closing:store.get().closing.filter(one=>one.id!==guest.id)}))) set({closing:[...closing,guest]});
 }
 function mount(page:string) { letGo(); set({guest:{id:++opened,src:addressOf(page),page,key:null,agent:null}}); }
-function drop() { letGo(); asked=null; set({guest:null,used:'host',leaving:false}); }
+function drop() { letGo(); asked=null; set({guest:null,used:'window',leaving:false}); }
 /** Has the guest show `page`, with no step of the browser's history: that is `write`'s. */
 function go(page:string) {
  const {guest}=store.get(); if(!guest) return;
@@ -130,7 +130,7 @@ export function guestMoved(from:Window,address:string,how:'push'|'replace') {
  if(page===guest.page) { if(pairIn(window.history.state)?.page!==page) write('replace'); return; }
  // A page that stands alone takes the whole window.
  if(!besideKind(page)) { push(address); return; }
- if(keyOf(page!)===hostKey()) { drop(); write('push'); focusSide('host'); return; }
+ if(keyOf(page!)===hostKey()) { drop(); write('push'); focusSide('window'); return; }
  set({guest:{...guest,page:page!,key:null}}); write(how);
 }
 /** What the page beside says of its message box, and what the side panel's poll tells it. */
@@ -144,9 +144,9 @@ export const besideInUse=()=>{ const {guest,used}=store.get(); return !!guest&&u
 /** Whether this page is one of two. */
 export const sideOpen=()=>!!sideHost()||!!store.get().guest;
 /** This window's page is used: said by a page inside it whose frame keeps the pointer and the keyboard (plan-frame.tsx). */
-export const sideUsed=()=>{ const host=sideHost(); if(host) host.use(window); else putInUse('host'); };
+export const sideUsed=()=>{ const host=sideHost(); if(host) host.used(window); else putInUse('window'); };
 /** The keyboard went into a frame, which tells this window nothing: the side that frame is in is the one in use. */
-export const lookForUse=()=>{ setTimeout(()=>{ const at=document.activeElement; if(at instanceof HTMLIFrameElement) { if(at.closest('.side--host')) putInUse('host'); else if(at.contentWindow===guestWindow) putInUse('guest'); } }); };
+export const lookForUse=()=>{ setTimeout(()=>{ const at=document.activeElement; if(at instanceof HTMLIFrameElement) { if(at.closest('.side--host')) putInUse('window'); else if(at.contentWindow===guestWindow) putInUse('guest'); } }); };
 /** Presses a key in the guest that was pressed on nothing in this window. */
 export function keyInGuest(event:KeyboardEvent) {
  focusSide('guest');
@@ -156,7 +156,7 @@ export function keyInGuest(event:KeyboardEvent) {
  if(!(at.document.activeElement??at.document.body).dispatchEvent(new at.KeyboardEvent('keydown',{code,key,ctrlKey,metaKey,altKey,shiftKey,bubbles:true,cancelable:true}))) event.preventDefault();
 }
 /** Gives a side the keyboard. */
-export function focusSide(who:Who) {
+function focusSide(who:Who) {
  putInUse(who);
  if(who==='guest') guestPage?.back(); else document.querySelector<HTMLElement>('.side--host')?.focus({preventScroll:true});
 }
@@ -165,10 +165,10 @@ export function swapSides() { const {side,guest}=store.get(); if(!guest) return;
 /** One side open alone. The guest becomes the window's own page, and is seen until that has landed. */
 export function openAlone(who:Who) {
  const {guest}=store.get(); if(!guest) return;
- if(who==='host') { drop(); write('push'); return; }
+ if(who==='window') { drop(); write('push'); return; }
  set({leaving:true,used:'guest'}); push(addressOf(guest.page));
 }
-export const closeSide=(who:Who)=>openAlone(who==='host'?'guest':'host');
+export const closeSide=(who:Who)=>openAlone(who==='window'?'guest':'window');
 /** The window's own page landed where the guest is. */
 export function guestLanded() { const {leaving,guest}=store.get(); const page=hostPage(); if(leaving&&guest&&page&&keyOf(page)===keyOf(guest.page)) drop(); }
 export const tellRoom=(room:boolean)=>{ if(store.get().room!==room) set({room}); };
@@ -182,20 +182,20 @@ export function openBeside(page:string,at?:Side):OpenedBeside {
  const {guest,side,used,room}=store.get(), here=hostKey(), key=keyOf(page);
  if(here===null||!besideKind(page)) return {as:'notHere'};
  if(!guest) {
-  if(key===here) return {as:'here',who:'host'};
+  if(key===here) return {as:'here',who:'window'};
   if(!room) return {as:'noRoom'};
   asked=takeComposerAsked(); mount(page); set({side:at??'right',used:'guest'}); write('push');
   return {as:'beside',who:'guest'};
  }
- const who:Who=at?at===side?'guest':'host':used==='guest'?'host':'guest';
- const shown:Who|null=key===here?'host':key===guestKey()?'guest':null;
+ const who:Who=at?at===side?'guest':'window':used==='guest'?'window':'guest';
+ const shown:Who|null=key===here?'window':key===guestKey()?'guest':null;
  if(shown) { if(at&&shown!==who) swapSides(); focusSide(shown); return {as:'here',who:shown}; }
  if(!room) return {as:'noRoom'};
  put(who,page);
  return {as:'beside',who};
 }
 function put(who:Who,page:string) {
- putInUse(who); if(who==='host') { push(addressOf(page)); return; }
+ putInUse(who); if(who==='window') { push(addressOf(page)); return; }
  const same=store.get().guest?.page===page; go(page); if(!same) write('push');
 }
 
@@ -209,8 +209,8 @@ export function takenBeside(address:string):boolean {
  const page=pageOf(address), here=hostKey(); if(!besideKind(page)||here===null) return false;
  const key=keyOf(page!), who=sideFor({host:here,guest:guestKey()!,used:store.get().used,page:key,same:(one,other)=>one===other});
  // The page itself, where nothing in it is asked for, is only gone to.
- if(key===(who==='host'?here:guestKey())&&page===key&&!composerAsked()) { focusSide(who); return true; }
- if(who==='host') { putInUse('host'); return false; }
+ if(key===(who==='window'?here:guestKey())&&page===key&&!composerAsked()) { focusSide(who); return true; }
+ if(who==='window') { putInUse('window'); return false; }
  put('guest',page!); return true;
 }
 // A pair whose left page is on its way to being the window's own: the other goes beside it as that one's entry is written.
@@ -225,12 +225,12 @@ export function openPair({left,right}:{left:string,right:string}) {
  const {guest}=store.get(), host=hostKey(), beside=guestKey(); const other=(key:string)=>key===left?right:left, at=(key:string):Side=>key===left?'left':'right';
  const mine=host===left||host===right?host:null, theirs=beside===left||beside===right?beside:null;
  if(mine) {
-  const page=other(mine); set({side:at(page),used:'host'});
+  const page=other(mine); set({side:at(page),used:'window'});
   if(theirs===page) { write('replace'); return; }
   if(guest) go(page); else mount(page);
   write('push'); return;
  }
- if(theirs) { set({side:at(theirs),used:'host'}); push(addressOf(other(theirs))); return; }
+ if(theirs) { set({side:at(theirs),used:'window'}); push(addressOf(other(theirs))); return; }
  pending={host:left,page:right,side:'right'}; push(addressOf(left));
 }
 /** Opens an address where the rule says, from a control that is no link of gtmworks's own. */
@@ -242,7 +242,7 @@ export function pressFromGuest(address:string,given:ComposerAsked|null):boolean 
  if(besideKind(page)) {
   const here=hostKey(); if(here===null) return false;
   if(sideFor({host:here,guest:guestKey()!,used:'guest',page:keyOf(page!),same:(one,other)=>one===other})==='guest') return false;
-  focusSide('host');
+  focusSide('window');
  }
  if(given) askComposerFocus(...given);
  push(address); return true;

@@ -112,7 +112,7 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
  useLayoutEffect(()=>{
   if(asGuest||window.top!==window.self) return;
   window.gtmworksBeside={ready:(from,page)=>{ guestReady(from,page); passAppKeys(from,['KeyJ','KeyK']); },moved:guestMoved,is:guestIs,press:pressFromGuest,search:openSearchBox,refresh:()=>refresh?.(),
-   use:from=>{ if(from===frame.current?.contentWindow) putInUse('guest'); },tabKey:pressTabKey,look:lookForUse,
+   used:from=>{ if(from===frame.current?.contentWindow) putInUse('guest'); },tabKey:pressTabKey,look:lookForUse,
    newChat:()=>{ const key=besideNow().guest?.key; return key?{becomes:(conversation,agent)=>chatTabs(person,company).became(key,{key:`conversations/${conversation}`,agent})}:null; }};
   window.addEventListener('blur',lookForUse);
   return ()=>{ delete window.gtmworksBeside; window.removeEventListener('blur',lookForUse); };
@@ -142,9 +142,9 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
  // A page that is out of sight holds its place and its words, and takes no key.
  const hidden=guestShows&&!both;
  return <div ref={box} className="sides" data-split={both?'':undefined} data-over={hidden?'guest':undefined} style={both?{'--gw-share':`${share.now*100}%`} as CSSProperties:undefined}>
-  <section className="side side--host" id={both?'side-host':undefined} data-at={both?hostSide:undefined} data-narrow={both?share.widthOf(hostSide):undefined} data-used={both&&used==='host'||undefined} aria-label={both?hostName.title:undefined} tabIndex={guest?-1:undefined}
-   onPointerDownCapture={()=>putInUse('host')} onFocusCapture={()=>putInUse('host')}>
-   {both&&head('host',hostName)}
+  <section className="side side--host" id={both?'side-host':undefined} data-at={both?hostSide:undefined} data-narrow={both?share.widthOf(hostSide):undefined} data-used={both&&used==='window'||undefined} aria-label={both?hostName.title:undefined} tabIndex={guest?-1:undefined}
+   onPointerDownCapture={()=>putInUse('window')} onFocusCapture={()=>putInUse('window')}>
+   {both&&head('window',hostName)}
    {children}
   </section>
   {both&&<SideEdge share={share} keep={(next,done)=>store.set({share:next},done)}/>}
@@ -244,7 +244,7 @@ function DropSides({box,view,own,here,beside,edge,drop}:{box:React.RefObject<HTM
  if(!carried&&over) setOver(null);
  const {guest,side,room}=beside; const both=!!guest&&view==='both';
  const hostKey=own; const guestKey=guest&&(guest.key??guest.page);
- const boxOf=(who:Who)=>who==='host'?linkBox():guestBox();
+ const boxOf=(who:Who)=>who==='window'?linkBox():guestBox();
  const chat=carried?.page.startsWith('conversations/')?{id:carried.page.slice('conversations/'.length),title:carried.name}:null;
  const heldBy=useRef<Who|null>(null);
  const hold=(who:Who|null)=>{ if(heldBy.current===who) return; if(heldBy.current) boxOf(heldBy.current)?.over(null); heldBy.current=who; if(who) boxOf(who)?.over(chat); };
@@ -252,8 +252,8 @@ function DropSides({box,view,own,here,beside,edge,drop}:{box:React.RefObject<HTM
  if(!carried) return null;
  const what=(event:ReactDragEvent):Over=>{
   const all=box.current!.getBoundingClientRect(), {clientX:x,clientY:y}=event;
-  if(chat) for(const who of ['host','guest'] as const) {
-   const at=boxOf(who); if(!at||at.conversation===chat.id||who==='guest'&&!(both||view==='guest')||who==='host'&&guest&&!both&&view==='guest') continue;
+  if(chat) for(const who of ['window','guest'] as const) {
+   const at=boxOf(who); if(!at||at.conversation===chat.id||who==='guest'&&!(both||view==='guest')||who==='window'&&guest&&!both&&view==='guest') continue;
    const rect=at.at(); if(!rect) continue;
    const from=who==='guest'?box.current!.querySelector('.side-frame')?.getBoundingClientRect():null; const left=rect.left+(from?.left??0), top=rect.top+(from?.top??0);
    if(x>=left&&x<=left+rect.width&&y>=top&&y<=top+rect.height) return {box:who};
@@ -263,8 +263,8 @@ function DropSides({box,view,own,here,beside,edge,drop}:{box:React.RefObject<HTM
   if(!besideKind(here)) return {at:'all',words:t('besideDropAlone')};
   if(!guest) return carried.page===hostKey?{at:'all',words:t('besideDropStay'),none:true}:!room?{at:'all',words:t('besideDropNoRoom')}:{at,words:t(at==='left'?'besideDropLeft':'besideDropRight')};
   if(!both) return {at:'all',words:t('besideDropNoRoom')};
-  const who:Who=at===side?'guest':'host', shown=carried.page===hostKey?'host':carried.page===guestKey?'guest':null;
-  return shown===who?{at,words:t('besideDropStay'),none:true}:shown?{at,words:t('besideDropSwap')}:{at,words:t('besideDropFor',nameFor(who==='host'?hostKey:guestKey).title)};
+  const who:Who=at===side?'guest':'window', shown=carried.page===hostKey?'window':carried.page===guestKey?'guest':null;
+  return shown===who?{at,words:t('besideDropStay'),none:true}:shown?{at,words:t('besideDropSwap')}:{at,words:t('besideDropFor',nameFor(who==='window'?hostKey:guestKey).title)};
  };
  const same=(one:Over,other:Over)=>JSON.stringify(one)===JSON.stringify(other);
  const move=(event:ReactDragEvent)=>{ event.preventDefault(); const next=what(event); hold(next&&'box' in next?next.box:null); event.dataTransfer.dropEffect=next&&'box' in next?'link':next?.none?'none':'move'; if(!same(next,over)) setOver(next); };

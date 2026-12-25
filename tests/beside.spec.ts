@@ -30,7 +30,7 @@ for (const ways of [['row', 'tab'], ['menu', 'key']] as const) test(`each kind o
  test.setTimeout(240000); page.on('console', m => { if (m.text().startsWith('ZZ')) console.log(m.text()); }); await page.context().addInitScript(() => { window.addEventListener('error', e => console.log('ZZ', window.name || 'top', location.pathname, e.message, performance.now() | 0, document.documentElement.dataset.wired, !!document.querySelector('.side--guest'))); }); await wide(page, `conversations/${chats[0]}`); const all = await every(page);
  for (const [k, opened] of all.entries()) for (const way of ways) {
   const open = all[(k + 1 + ['row', 'tab', 'menu', 'key'].indexOf(way)) % 5]; await page.goto(`${at}/${open.page}`); await open.drawn(page); await expect(page.locator('html')).toHaveAttribute('data-wired', 'true'); await shows(page, []);
-  await test.step(`${opened.name} beside ${open.name} by ${way}`, async () => { console.log('ZZ--', opened.name, open.name, way);
+  await test.step(`${opened.name} beside ${open.name} by ${way}`, async () => {
    // The list of Chats is beside a chat alone, so a chat's row is pressed and carried from there, and its tab stands for it elsewhere.
    const listed = opened.page.startsWith('conversations/') || opened.page.startsWith('team/') ? await page.locator('#sb-recent').isVisible() : true; const row = way !== 'tab' && listed ? await opened.row(page) : tab(page, opened.page).locator('a');
    if (way === 'row' || way === 'tab') { await carry(page, row, await half(page, 'left')); await expect(mark(page)).toHaveAttribute('data-at', 'left'); await expect(mark(page)).toHaveText('Open on the left'); await page.mouse.up(); await expect(mark(page)).toHaveCount(0); await shows(page, [`*${opened.name}`, open.name]); }

@@ -151,7 +151,7 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   // A page of the two on screen (#5172): its side goes with its tab, and the other page stays.
   if(other&&!leaving) {
    const both=!!here&&keys.includes(here);
-   if(keys.includes(other)) closeSide('guest'); else if(both) { store.change(state=>closeTabs(state,keys)); closeSide('host'); return; }
+   if(keys.includes(other)) closeSide('guest'); else if(both) { store.change(state=>closeTabs(state,keys)); closeSide('window'); return; }
    if(!both) { store.change(state=>closeTabs(state,keys)); return; }
   }
   const next=afterClosing({tabs,closed},keys,current);

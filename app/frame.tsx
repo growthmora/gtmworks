@@ -219,7 +219,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerT
  },[dock,setDockOpen,asGuest]);
  const two=useBeside(); const sideWidth=useSyncExternalStore(widths.subscribe,widths.get,widths.get).side; const room=useRoom(panel,sideWidth,!!agentStrip);
  const fits=room.fits&&!narrow; useLayoutEffect(()=>{ if(!asGuest) tellRoom(fits); },[fits,asGuest]);
- const both=!!two.guest&&fits; const view=both?'both':two.guest?two.used:'host';
+ const both=!!two.guest&&fits; const view=both?'both':two.guest?two.used:'window';
  return <ShellFrameContext value={frame}><DetailsHold open={kept.details!==false}><WidthsHold store={widths}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel&&!asGuest?'1':'0'} data-dock={dock&&dockOpen?'1':'0'} data-overlay={covered?overlay:undefined} data-beside={both?'both':undefined} style={both?{...style,'--gw-panel-for-two':`${room.panel}px`} as CSSProperties:style}>
   {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
   {!asGuest&&<><UnreadTitle/>

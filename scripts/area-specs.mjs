@@ -453,6 +453,7 @@ const SPEC_NAMES = {
   'lib/session-word-reads.ts': 'sidebar',
   // The names of the boards open as tabs (#5171).
   'lib/tab-boards.mjs': 'board-tabs',
+  'lib/side-frame.ts': 'beside',
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',
   'lib/engine/sessions.mjs': 'conversation',

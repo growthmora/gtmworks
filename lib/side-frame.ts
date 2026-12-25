@@ -23,7 +23,7 @@ export type SideHost={
  moved:(from:Window,address:string,how:'push'|'replace')=>void,
  /** The tab it is (lib/chat-tabs.mjs), and the Agent its chat is with. */
  is:(from:Window,key:string|null,agent:string|null)=>void,
- use:(from:Window)=>void,
+ used:(from:Window)=>void,
  /** The keyboard left it, for a page an Agent made or a board in a frame of its own, which says nothing itself: the window looks where it went. */
  look:()=>void,
  /** The new chat on it as its first message is sent (app/chat-tabs-store.ts newChatTab). */
