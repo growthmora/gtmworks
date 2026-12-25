@@ -1,0 +1,5 @@
+{
+ "issue": 5134,
+ "date": "2026-12-25",
+ "en": { "title": "A team chat reply shows once when another message is waiting", "body": "When a colleague's message is next in line, an agent's reply no longer shows twice for a moment as it finishes, and pressing a button in it does what you asked." }
+}
