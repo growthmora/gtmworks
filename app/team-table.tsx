@@ -220,10 +220,10 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  // saving it, stay theirs.
  const roleControl=useRef<RoleControl>(null);
  const administrators=members.filter(member=>member.role==='owner');
- const next=change&&administrators.length===1&&administrators[0].person_id===userId?members.find(member=>member.role!=='owner'):undefined;
- return <>{next&&<p className="set-hint ta-second">{t('membersOneAdministrator')} <button type="button" className="link-btn" onClick={()=>{ flushSync(reset); roleControl.current?.focus(); }}>{t('membersOneAdministratorGo')}</button></p>}{bar}<div className="table-wrap"><table className="table ta-table">
+ const candidate=change&&administrators.length===1&&administrators[0].person_id===userId?members.find(member=>member.role!=='owner'):undefined;
+ return <>{candidate&&<p className="set-hint ta-second">{t('membersOneAdministrator')} <button type="button" className="link-btn" onClick={()=>{ flushSync(reset); roleControl.current?.focus(); }}>{t('membersOneAdministratorGo')}</button></p>}{bar}<div className="table-wrap"><table className="table ta-table">
   <thead className="sr-only"><tr><th scope="col">{t('settingsMember')}</th><th scope="col">{t('agents')}</th></tr></thead>
-  <tbody>{ordered.map(member=><MemberRow key={member.person_id} roleRef={member===next?roleControl:undefined} company={company} member={member} hidden={hides(member)} agents={agents} allowed={allowed} self={member.person_id===userId} owner={owner} save={save}
+  <tbody>{ordered.map(member=><MemberRow key={member.person_id} roleRef={member===candidate?roleControl:undefined} company={company} member={member} hidden={hides(member)} agents={agents} allowed={allowed} self={member.person_id===userId} owner={owner} save={save}
    makeLink={linkFor(member)} made={setPasswordLink} change={changeFor(member)}/>)}</tbody>
   {/* An email invitation from before Invite links (#953), ended by the migration: its name, Role and why it is done. */}
   {!narrowed&&ended.length>0&&<Group cols={2} heading={t('settingsInviteEnded')}>{ended.map(invitation=>{const name=inviteeName(invitation.email); return <tr key={invitation.id}><th scope="row" colSpan={2}><span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(name)}</span><span className="od-field"><span className="ta-name"><bdi>{name}</bdi></span><span className="ta-role">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span></span></span></th></tr>;})}</Group>}
