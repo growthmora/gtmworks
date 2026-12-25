@@ -920,7 +920,7 @@ test('the files an Agent names in a team chat are a chip, and an image that open
   await page.reload();
   await expect(replyIn(page).locator('a.file-chip')).toHaveCount(0);
   await expect(replyIn(page)).toContainText('page.html');
-  expect((await page.request.get(href)).status()).toBe(503);
+  expect((await page.request.get(href,{failOnStatusCode:false})).status()).toBe(503);
  } finally { fake.settings.sandboxDown=false; }
  // The Agent's own message to a profile that is no Agent is one line, with the file it named under it.
  fake.settings.sessions.get(chatOf().id)!.messages.push({role:'assistant',content:'',finish_reason:'tool_calls',timestamp:Date.now()/1000,
