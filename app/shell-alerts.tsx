@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -8,7 +8,6 @@ import { named } from '@/lib/bidi';
 import { ShellIcon } from '@/components/shell-icon';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { alertKinds as kinds, alertSaid } from '@/lib/company-alert-words.mjs';
-import { refreshPush } from '@/addons/plan-board/public/page/push-client.js';
 import { noteWhen as when } from './plan-notes';
 
 // The Administrators' part of the bell (#4438, app/shell-bell.tsx): what stopped the Company's Agents and needs one of
@@ -23,7 +22,7 @@ type Alerts={alerts:CompanyAlert[],device:boolean|null};
 /** The open alerts of the Company named, read when asked and marked for this Administrator; null before the first answer,
  * and always null for a reader who is no Administrator (no `company`), for whom nothing is asked. `device`: whether a
  * browser of theirs is sent them with gtmworks closed, null while not known. */
-export function useCompanyAlerts(slug:string,company:string|undefined) {
+export function useCompanyAlerts(company:string|undefined) {
  const [alerts,setAlerts]=useState<CompanyAlert[]|null>(null);
  const [device,setDevice]=useState<boolean|null>(null);
  // An answer asked before a later one never takes its place: a slow read does not undo a mark (lib/read-order.ts).
@@ -34,14 +33,10 @@ export function useCompanyAlerts(slug:string,company:string|undefined) {
   setDevice(answered.device);
  },[]);
  // A read that failed leaves what is shown: an alert is taken away only by an answer that lacks it.
- // The first read in each Company also renews this browser when it has notifications on, as a page of the Plan board does: a Company
- // without the Plan board opens none.
- const renewed=useRef('');
  const read=useCallback(()=>{
   if(!company) return;
-  if(renewed.current!==slug) { renewed.current=slug; void refreshPush(`/c/${slug}/plan/addon/`); }
   reads.ask(async signal=>{ const response=await readRoute(`/api/company-alerts?company=${company}`,{signal}); return response.ok?await response.json() as Alerts:null; },lay);
- },[reads,lay,company,slug]);
+ },[reads,lay,company]);
  // The alerts of a Company left, or of a reader who is no Administrator any more, are not drawn.
  useEffect(()=>()=>{ reads.fence(); },[reads,company]);
  const act=async(body:{alert:string|null,read?:boolean,handled?:true})=>{

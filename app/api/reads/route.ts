@@ -8,6 +8,7 @@ import { GET as boards } from '@/app/api/board/every/route';
 import { GET as projects } from '@/app/api/projects/route';
 import { GET as labels } from '@/app/api/conversation-labels/route';
 import { GET as alerts } from '@/app/api/company-alerts/route';
+import { GET as mentions } from '@/app/api/team-chat-mentions/route';
 import { GET as parts } from '@/app/api/settings-parts/route';
 import { GET as conversations } from '@/app/api/conversations/route';
 import { GET as options } from '@/app/api/conversation-options/route';
@@ -24,7 +25,7 @@ import { GET as apps } from '@/app/api/company-apps/route';
 // The answer is a line for each read as it lands: `<which> <status> <its answer>`.
 const file='app/api/reads/route.ts';
 const routes:Record<string,(request:NextRequest)=>Promise<Response|undefined>>={
- '/api/board/every':boards,'/api/projects':projects,'/api/conversation-labels':labels,'/api/company-alerts':alerts,'/api/settings-parts':parts,
+ '/api/board/every':boards,'/api/projects':projects,'/api/conversation-labels':labels,'/api/company-alerts':alerts,'/api/team-chat-mentions':mentions,'/api/settings-parts':parts,
  '/api/conversations':conversations,'/api/conversation-options':options,'/api/agent-screen':screen,'/api/agent-routines':routines,'/api/agent-permissions':permissions,'/api/company-apps':apps,
 };
 // Reads answered one after another: each resumes a chat's session on the Engine (app/conversation/chat-options.tsx).

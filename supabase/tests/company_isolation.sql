@@ -21,7 +21,7 @@ insert into isolation_matrix(name) values
  ('held_agent_changes'),('hermes_agents'),
  ('invitation_agent_access'),('kanban_cards'),('lead_agent_requests'),('lead_agent_temperaments'),('lead_made_agents'),
  ('member_activity'),('member_agent_access'),('member_audit'),('member_invitations'),('member_notes'),('members'),
- ('note_runs'),('numbers_layouts'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_opens'),('team_chat_reactions'),('team_chat_stops'),('team_chat_writers'),
+ ('note_runs'),('numbers_layouts'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_mentions'),('team_chat_opens'),('team_chat_reactions'),('team_chat_stops'),('team_chat_writers'),
  ('unshared_profiles'),
  ('waiting_items'),
  ('whiteboards'),('whiteboard_items'),
@@ -56,6 +56,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- Good morning's lease (#182) names who holds it and until when.
  ('agent_morning_leases', $${"holder": "gen_random_uuid()", "until": "now() + interval '1 minute'"}$$),
  ('agent_profile_leftovers', $${"profile": "'ag-' || md5('isolation')"}$$),
+ -- Which of a message's mentions a person's is (#5084), counted from 0.
+ ('team_chat_mentions', $${"place": "0"}$$),
  ('unshared_profiles', $${"profile": "'ag-' || md5('isolation')"}$$),
  -- An entry a revoke took out (#166) names it and when.
  ('agent_permission_allowed', $${"entry": "'isolation'"}$$),

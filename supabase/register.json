@@ -147,6 +147,10 @@
    "group": "people",
    "why": "Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer."
   },
+  "team_chat_mentions": {
+   "group": "people",
+   "why": "Who mentioned whom in an Agent's team chat, and whether they saw it (#5084): the two people, the number the page draws the message by, which of the message's mentions it is and when the message was written; no text of the chat."
+  },
   "team_chat_opens": {
    "group": "people",
    "why": "When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat."

@@ -8877,6 +8877,21 @@ end $$;
 ALTER FUNCTION public.mark_hand_done(c uuid, conversation uuid, card bigint) OWNER TO postgres;
 
 --
+-- Name: mark_team_chat_mentions(uuid, boolean, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.mark_team_chat_mentions(c uuid, is_read boolean, agent uuid DEFAULT NULL::uuid, message bigint DEFAULT NULL::bigint) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.team_chat_mentions n set read_at=case when is_read then now() end
+  where n.company_id=c and n.person_id=auth.uid() and n.by_person<>n.person_id and (n.read_at is not null)<>is_read
+   and (mark_team_chat_mentions.agent is null or n.agent_id=mark_team_chat_mentions.agent and n.message_id=mark_team_chat_mentions.message);
+$$;
+
+ALTER FUNCTION public.mark_team_chat_mentions(c uuid, is_read boolean, agent uuid, message bigint) OWNER TO postgres;
+
+--
 -- Name: may_ask_lead_for_agents(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9191,6 +9206,25 @@ ALTER FUNCTION public.my_companies(as_roles text[]) OWNER TO postgres;
 COMMENT ON FUNCTION public.my_companies(as_roles text[]) IS 'The Companies the signed-in person is a Member of now, in one of these Roles when they are given: once a read, for a policy over many rows (#4809).';
 
 --
+-- Name: my_team_chat_mentions(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.my_team_chat_mentions(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ with mine as materialized (
+  select n.agent_id, h.name agent, n.message_id, n.by_person, p.name, n.message_at, n.read_at from public.team_chat_mentions n
+   join public.hermes_agents h on h.id=n.agent_id join public.people p on p.id=n.by_person
+   where n.company_id=c and n.person_id=auth.uid() and n.by_person<>n.person_id and public.can_see_agent(c,n.agent_id))
+ select jsonb_build_object('unread',(select count(*) from mine where read_at is null),
+  'mentions',coalesce((select jsonb_agg(jsonb_build_object('agent',l.agent_id,'agentName',l.agent,'message',l.message_id,'by',l.by_person,'name',l.name,'at',l.message_at,'read',l.read_at is not null) order by l.message_at desc, l.message_id)
+   from (select * from mine order by (read_at is null) desc, message_at desc limit 50) l),'[]'::jsonb));
+$$;
+
+ALTER FUNCTION public.my_team_chat_mentions(c uuid) OWNER TO postgres;
+
+--
 -- Name: name_provider(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9372,6 +9406,8 @@ begin
  insert into public.team_chat_opens(company_id, person_id, agent_id, opened_at)
   values (c, auth.uid(), open_team_chat.agent, least(coalesce(open_team_chat.seen, now()), now()))
   on conflict (person_id, agent_id) do update set opened_at=greatest(public.team_chat_opens.opened_at, excluded.opened_at);
+ update public.team_chat_mentions n set read_at=now()
+  where n.company_id=c and n.person_id=auth.uid() and n.agent_id=open_team_chat.agent and n.read_at is null and n.message_at<=least(coalesce(open_team_chat.seen, now()), now());
  return true;
 end $$;
 
@@ -14399,6 +14435,40 @@ $$;
 ALTER FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone, session text) OWNER TO postgres;
 
 --
+-- Name: team_chat_mention_browsers(uuid, uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_mention_browsers(c uuid, p uuid, agent uuid, writer uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select jsonb_build_object('slug',o.slug,'agent',a.name,'by',w.name,'browsers',s.browsers)
+ from public.members m join public.companies o on o.id=m.company_id join public.people w on w.id=writer
+  join public.hermes_agents a on a.company_id=m.company_id and a.id=team_chat_mention_browsers.agent
+  cross join lateral (select jsonb_agg(jsonb_build_object('person',b.person_id,'endpoint',b.endpoint,'p256dh',b.p256dh,'auth',b.auth,
+    'made',(extract(epoch from b.made_at)*1000000)::bigint::text) order by b.endpoint) browsers
+   from public.push_subscriptions b where b.company_id=m.company_id and b.person_id=m.person_id) s
+ where m.company_id=c and m.person_id=p and m.removed_at is null and s.browsers is not null and public.agent_visible_to(c,p,a.id);
+$$;
+
+ALTER FUNCTION public.team_chat_mention_browsers(c uuid, p uuid, agent uuid, writer uuid) OWNER TO postgres;
+
+--
+-- Name: team_chat_mentions_of(uuid, uuid, bigint[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_mentions_of(c uuid, agent uuid, messages bigint[]) RETURNS TABLE(message bigint, place smallint)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select n.message_id, n.place from public.team_chat_mentions n
+  where n.company_id=c and n.agent_id=team_chat_mentions_of.agent and n.person_id=auth.uid() and n.message_id=any(team_chat_mentions_of.messages)
+   and public.can_see_agent(c,team_chat_mentions_of.agent);
+$$;
+
+ALTER FUNCTION public.team_chat_mentions_of(c uuid, agent uuid, messages bigint[]) OWNER TO postgres;
+
+--
 -- Name: team_chat_opened(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14433,6 +14503,24 @@ CREATE FUNCTION public.team_chat_reactions_of(c uuid, agent uuid, messages bigin
 $$;
 
 ALTER FUNCTION public.team_chat_reactions_of(c uuid, agent uuid, messages bigint[], deliveries text[], since timestamp with time zone) OWNER TO postgres;
+
+--
+-- Name: team_chat_readers(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_readers(c uuid, agent uuid) RETURNS TABLE(person uuid, name text, username text, photo text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select p.id, p.name, p.username, p.photo from public.members m join public.people p on p.id=m.person_id
+  where m.company_id=c and m.removed_at is null
+   and exists(select 1 from public.hermes_agents h where h.id=team_chat_readers.agent and h.company_id=c)
+   and public.conversation_can_write(c) and public.can_see_agent(c,team_chat_readers.agent)
+   and public.agent_visible_to(c,m.person_id,team_chat_readers.agent)
+  order by p.name, p.id;
+$$;
+
+ALTER FUNCTION public.team_chat_readers(c uuid, agent uuid) OWNER TO postgres;
 
 --
 -- Name: team_chat_stops_since(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -15239,6 +15327,30 @@ begin
 end $_$;
 
 ALTER FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text, session text) OWNER TO postgres;
+
+--
+-- Name: write_team_chat_mentions(uuid, uuid, bigint, timestamp with time zone, uuid, uuid[], uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.write_team_chat_mentions(c uuid, agent uuid, message bigint, at timestamp with time zone, writer uuid, people uuid[], looking uuid[]) RETURNS SETOF uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ with written as (
+  insert into public.team_chat_mentions(company_id,agent_id,message_id,person_id,by_person,place,message_at,read_at)
+   select c, write_team_chat_mentions.agent, write_team_chat_mentions.message, n.person, writer, n.place-1, write_team_chat_mentions.at,
+     case when n.person=writer or n.person=any(looking)
+      or exists(select 1 from public.team_chat_opens o where o.person_id=n.person and o.agent_id=write_team_chat_mentions.agent and o.opened_at>=write_team_chat_mentions.at) then now() end
+    from unnest(people) with ordinality n(person,place)
+    where exists(select 1 from public.hermes_agents h where h.id=write_team_chat_mentions.agent and h.company_id=c)
+     and exists(select 1 from public.members m where m.company_id=c and m.person_id=n.person and m.removed_at is null)
+     and public.agent_visible_to(c,n.person,write_team_chat_mentions.agent)
+   on conflict on constraint team_chat_mentions_pkey do nothing
+   returning person_id, read_at)
+ select person_id from written where read_at is null;
+$$;
+
+ALTER FUNCTION public.write_team_chat_mentions(c uuid, agent uuid, message bigint, at timestamp with time zone, writer uuid, people uuid[], looking uuid[]) OWNER TO postgres;
 
 --
 -- Name: write_team_chat_reaction(uuid, uuid, uuid, bigint, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
@@ -17881,6 +17993,25 @@ ALTER TABLE public.team_chat_answers OWNER TO postgres;
 COMMENT ON COLUMN public.team_chat_answers.session_id IS 'The Bot Chat session the Engine took the answer in (#3122); empty for an answer kept before it was named.';
 
 --
+-- Name: team_chat_mentions; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.team_chat_mentions (
+    company_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    message_id bigint NOT NULL,
+    person_id uuid NOT NULL,
+    by_person uuid NOT NULL,
+    place smallint NOT NULL,
+    message_at timestamp with time zone NOT NULL,
+    read_at timestamp with time zone,
+    CONSTRAINT team_chat_mentions_message CHECK ((message_id >= 0)),
+    CONSTRAINT team_chat_mentions_place CHECK (((place >= 0) AND (place <= 19)))
+);
+
+ALTER TABLE public.team_chat_mentions OWNER TO postgres;
+
+--
 -- Name: team_chat_opens; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -19108,6 +19239,13 @@ ALTER TABLE ONLY public.team_chat_answers
     ADD CONSTRAINT team_chat_answers_pkey PRIMARY KEY (agent_id, session_id, prompt_id);
 
 --
+-- Name: team_chat_mentions team_chat_mentions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_mentions
+    ADD CONSTRAINT team_chat_mentions_pkey PRIMARY KEY (agent_id, message_id, person_id);
+
+--
 -- Name: team_chat_opens team_chat_opens_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19741,6 +19879,24 @@ CREATE INDEX sidebar_views_company ON public.sidebar_views USING btree (company_
 --
 
 CREATE INDEX team_chat_answers_agent ON public.team_chat_answers USING btree (company_id, agent_id, created_at);
+
+--
+-- Name: team_chat_mentions_agent; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX team_chat_mentions_agent ON public.team_chat_mentions USING btree (company_id, agent_id);
+
+--
+-- Name: team_chat_mentions_by; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX team_chat_mentions_by ON public.team_chat_mentions USING btree (by_person);
+
+--
+-- Name: team_chat_mentions_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX team_chat_mentions_person ON public.team_chat_mentions USING btree (person_id, company_id, message_at DESC);
 
 --
 -- Name: team_chat_opens_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -21645,6 +21801,34 @@ ALTER TABLE ONLY public.team_chat_answers
     ADD CONSTRAINT team_chat_answers_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
 
 --
+-- Name: team_chat_mentions team_chat_mentions_by_person_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_mentions
+    ADD CONSTRAINT team_chat_mentions_by_person_fkey FOREIGN KEY (by_person) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_mentions team_chat_mentions_company_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_mentions
+    ADD CONSTRAINT team_chat_mentions_company_id_agent_id_fkey FOREIGN KEY (company_id, agent_id) REFERENCES public.hermes_agents(company_id, id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_mentions team_chat_mentions_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_mentions
+    ADD CONSTRAINT team_chat_mentions_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_mentions team_chat_mentions_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_mentions
+    ADD CONSTRAINT team_chat_mentions_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: team_chat_opens team_chat_opens_company_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -22884,6 +23068,12 @@ ALTER TABLE public.team_chat_answers ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY team_chat_answers_read ON public.team_chat_answers FOR SELECT TO authenticated USING (public.can_see_agent(company_id, agent_id));
+
+--
+-- Name: team_chat_mentions; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.team_chat_mentions ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: team_chat_opens; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -25768,6 +25958,13 @@ REVOKE ALL ON FUNCTION public.mark_hand_done(c uuid, conversation uuid, card big
 GRANT ALL ON FUNCTION public.mark_hand_done(c uuid, conversation uuid, card bigint) TO authenticated;
 
 --
+-- Name: FUNCTION mark_team_chat_mentions(c uuid, is_read boolean, agent uuid, message bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.mark_team_chat_mentions(c uuid, is_read boolean, agent uuid, message bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.mark_team_chat_mentions(c uuid, is_read boolean, agent uuid, message bigint) TO authenticated;
+
+--
 -- Name: FUNCTION may_ask_lead_for_agents(c uuid, agent uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -25880,6 +26077,13 @@ GRANT ALL ON FUNCTION public.move_conversation_writer(conversation uuid, from_ro
 REVOKE ALL ON FUNCTION public.my_companies(as_roles text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_companies(as_roles text[]) TO authenticated;
 GRANT ALL ON FUNCTION public.my_companies(as_roles text[]) TO service_role;
+
+--
+-- Name: FUNCTION my_team_chat_mentions(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.my_team_chat_mentions(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_team_chat_mentions(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION name_provider(c uuid, provider text, account text, name text); Type: ACL; Schema: public; Owner: postgres
@@ -27415,6 +27619,20 @@ REVOKE ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since 
 GRANT ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone, session text) TO authenticated;
 
 --
+-- Name: FUNCTION team_chat_mention_browsers(c uuid, p uuid, agent uuid, writer uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_mention_browsers(c uuid, p uuid, agent uuid, writer uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_mention_browsers(c uuid, p uuid, agent uuid, writer uuid) TO service_role;
+
+--
+-- Name: FUNCTION team_chat_mentions_of(c uuid, agent uuid, messages bigint[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_mentions_of(c uuid, agent uuid, messages bigint[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_mentions_of(c uuid, agent uuid, messages bigint[]) TO authenticated;
+
+--
 -- Name: FUNCTION team_chat_opened(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -27427,6 +27645,13 @@ GRANT ALL ON FUNCTION public.team_chat_opened(c uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.team_chat_reactions_of(c uuid, agent uuid, messages bigint[], deliveries text[], since timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.team_chat_reactions_of(c uuid, agent uuid, messages bigint[], deliveries text[], since timestamp with time zone) TO authenticated;
+
+--
+-- Name: FUNCTION team_chat_readers(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_readers(c uuid, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_readers(c uuid, agent uuid) TO authenticated;
 
 --
 -- Name: FUNCTION team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
@@ -27654,6 +27879,13 @@ GRANT ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person u
 
 REVOKE ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text, session text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text, session text) TO service_role;
+
+--
+-- Name: FUNCTION write_team_chat_mentions(c uuid, agent uuid, message bigint, at timestamp with time zone, writer uuid, people uuid[], looking uuid[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.write_team_chat_mentions(c uuid, agent uuid, message bigint, at timestamp with time zone, writer uuid, people uuid[], looking uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.write_team_chat_mentions(c uuid, agent uuid, message bigint, at timestamp with time zone, writer uuid, people uuid[], looking uuid[]) TO service_role;
 
 --
 -- Name: FUNCTION write_team_chat_reaction(c uuid, agent uuid, person uuid, message bigint, reaction text, of_agent boolean); Type: ACL; Schema: public; Owner: postgres
@@ -28426,6 +28658,12 @@ GRANT UPDATE(updated_at) ON TABLE public.screen_notes TO service_role;
 
 GRANT SELECT ON TABLE public.team_chat_answers TO authenticated;
 GRANT ALL ON TABLE public.team_chat_answers TO service_role;
+
+--
+-- Name: TABLE team_chat_mentions; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT ALL ON TABLE public.team_chat_mentions TO service_role;
 
 --
 -- Name: TABLE team_chat_reactions; Type: ACL; Schema: public; Owner: postgres

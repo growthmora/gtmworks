@@ -1,7 +1,6 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from './supabase-config';
-import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import { isAside, type ConversationMessage, type MessageFile } from './conversations';
 import { pastedContent, referenceValue } from './attachments.mjs';
@@ -10,7 +9,7 @@ import { readReplyFile, servedFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
 import type { PageMessage } from './conversation-steps';
 import { namedMade } from './team-chat-made';
-import { attachedFiles, clean, handedOver, heldBesideIn, says, teamFiles, textOf, withEarlierFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
+import { attachedFiles, clean, handedOver, heldBesideIn, says, teamFiles, withEarlierFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -35,9 +34,11 @@ import { readVoiceNote, voiceNotes, withVoiceNotes } from './reply-voice-notes.m
 import { agentReaction, type Reaction } from './message-reactions.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
 import { followTeamRun } from './team-chat-told.mjs';
+import { mentionedIn, ownMentions, teamChatReaders } from './team-chat-mentions.mjs';
+import { atOf, deliveryOf, idOf, textOf } from './team-chat-message.mjs';
 import { markTeamChatMessage, teamChatAuthor, teamChatWordsJoin } from './team-chat-writer.mjs';
 import { withoutAttachedContext, withoutWorkCopies, withWorkCopies } from './team-chat-words.mjs';
-import { answered, isAgentsOwn, isSaid, marksOf, saidIn, withMarks, type Answered, type Told } from './team-chat-marks.mjs';
+import { answered, isAgentsOwn, isSaid, marksOf, saidIn, withMarks, type Answered, type Mentioned, type Told } from './team-chat-marks.mjs';
 import { giveReactionsBack, keepReaction, readReactions, takeReactions, type Reacted } from './team-chat-reactions';
 import { liveAskingOf } from './conversation-live.mjs';
 import { choicesFor, isBuild } from './asked-build.mjs';
@@ -75,7 +76,6 @@ const personHead=new RegExp(`^Message from (?!🤖)([^:\\n]{1,${teamChatHeadLimi
 // still never shown.
 const routineWrapper=/^\[Cronjob "(.{1,200}?)" output —[^\]\n]{0,400}\]\s*/;
 const routineFailure=/^⚠️ ?Cron '/u;
-const deliveryLike=/^[a-z0-9]{16,80}$/;
 // A message a Member sent with files (#2084): the Run's words open with one `@file:` line for each, then a blank line, then the
 // head (lib/engine/turns/team-files.mjs); the Engine keeps the lines and adds what it read of each file under its own heading
 // after the words (agent/context_references.py). The thread draws the lines as the message's files, each named by the name
@@ -94,22 +94,6 @@ const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
  });
  return {files,rest:withoutWorkCopies(withoutAttachedContext(raw.slice(lines[0].length),[...files.map(file=>file.ref),...links]),files.length)};
 };
-// The Engine's own marker on a stored user message, from the Run that submitted it (api_server.py): the message a person
-// sent names its delivery there as `bot:<delivery_id>`.
-export const deliveryOf=(message:SessionMessage)=>{
- const value=typeof message?.platform_message_id==='string'?/^bot:(.+)$/.exec(message.platform_message_id):null;
- return value&&deliveryLike.test(value[1])?value[1]:null;
-};
-const atOf=(message:{timestamp?:unknown})=>{
- const seconds=Number(message?.timestamp);
- return Number.isFinite(seconds)?new Date(seconds*1000).toISOString():new Date(0).toISOString();
-};
-// One stored message's own key, stable across reads and pages as the Conversation's is (lib/conversation-messages.ts).
-const idOf=(message:{message_uid?:unknown,id?:unknown,role?:unknown,timestamp?:unknown,content?:unknown})=>{
- const key=message?.message_uid??message?.id??`${message?.role}:${Number(message?.timestamp)||0}:${textOf(message?.content)}`;
- return Number.parseInt(createHash('sha1').update(String(key)).digest('hex').slice(0,10),16);
-};
-
 // What a page draws: the Agent's frame, the chat's messages as the Conversation thread draws them, whether a turn is
 // open (the last stored turn has no reply yet, so the Agent is writing it), and whether a page of older messages is
 // still to be read (`more`, from `nextOffset`).
@@ -259,14 +243,15 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     // A message an Outside assistant sent carries its name in the head after the Member's (#2137): drawn as the mark under it.
     const {assistant}=teamChatHeadOf(head[1]);
     // A press on a button of an Agent's page (#4565) carries its marker line after the head, said under it the same way.
-    // The message it answers and the reactions told with it (#5083) are lines after its words, never drawn as they travel.
-    const {words:said,to}=marksOf(rest.slice(head[0].length)); const press=assistant?null:pressOf(said);
+    // The message it answers, the reactions told with it (#5083) and the Members it mentions (#5084) are lines after its words,
+    // never drawn as they travel.
+    const {words:said,to,mentions}=marksOf(rest.slice(head[0].length)); const press=assistant?null:pressOf(said);
     // A Skill or a command run here (#4476) is stored as the Engine's instructions to the Agent: what its writer typed is drawn.
     const typed=asTyped(press?.text??said);
     const words=clean(press||assistant?typed:commandInvocationText(typed)??typed);
     const id=idOf(message); const files=attachedFiles(named,id,handed);
     // The Agent's own reaction to it (#4567), as the Engine keeps it on the message's row.
-    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...(to?{answers:{...to,quote:clean(asTyped(to.quote))}}:{}),...(endsSilent(context,from+at)?{silent:true as const}:{}),...agentReaction(message.display_metadata)}];
+    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...(to?{answers:{...to,quote:clean(asTyped(to.quote))}}:{}),...(mentions.length?{mentions:mentions.map(({name})=>({name:asTyped(name)}))}:{}),...(endsSilent(context,from+at)?{silent:true as const}:{}),...agentReaction(message.display_metadata)}];
    }
    // The news of a Task made in this chat (#4787): a line of what became of it, as in a private Conversation. One given to an
    // Agent the reader is not shown is left out, as the Task itself is (lib/team-chat-made.ts).
@@ -420,13 +405,15 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // chat's polls are seen to load it.
  const thread=await namedMade(db,{company,messages:await withSandboxState((has?draw(has):drawnOnce).thread,engine.files),seen:shown,writer:writable.data===true});
  const session=opened.session;
- const [withNames,reactions]=await Promise.all([
+ const [withNames,reactions,own]=await Promise.all([
   stoppedNames(db,{company,agent,session,messages:thread,older:read.more,newer:offset>0}).then(stopped=>answeredNames(db,{company,agent,session,messages:stopped,waits,older:read.more,newer:offset>0})),
-  readReactions(db,{company,agent,messages:thread.filter(isSaid).map(message=>message.id),deliveries,since:reactedSince})]);
- const own=new Set(read.messages.flatMap(message=>reactions?.own.has(deliveryOf(message)??'')?[idOf(message)]:[]));
+  readReactions(db,{company,agent,messages:thread.filter(isSaid).map(message=>message.id),deliveries,since:reactedSince}),
+  ownMentions(db,{company,agent,messages:thread.filter(message=>message.mentions).map(message=>message.id)})]);
+ const written=new Set(read.messages.flatMap(message=>reactions?.own.has(deliveryOf(message)??'')?[idOf(message)]:[]));
  // Nobody reacts to their own message, nor to one whose writer is not known yet: it may be their own.
- const messages=!reactions?withNames:withNames.map(message=>{
-  const on=reactions.of.get(message.id); const mayReact=isSaid(message)&&(message.author==='agent'||!!message.author_name&&!own.has(message.id));
+ const said=own.size?withNames.map(message=>own.has(message.id)?{...message,mentions:message.mentions?.map((one,at)=>at===own.get(message.id)?{...one,own:true as const}:one)}:message):withNames;
+ const messages=!reactions?said:said.map(message=>{
+  const on=reactions.of.get(message.id); const mayReact=isSaid(message)&&(message.author==='agent'||!!message.author_name&&!written.has(message.id));
   return mayReact||on?{...message,reaction:{...(mayReact?{row:message.id}:{}),mine:on?.mine??null,agent:message.reaction?.agent??null,others:on?.others??[]}}:message;
  });
  const inPage=new Set(messages.map(message=>message.id));
@@ -591,8 +578,10 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  * `answers` (#5083): the number of the message it answers. Who wrote that one and what it says are read in the chat here, never
  * taken from the page, and one the chat no longer holds is `answeredGone`. The reactions put on the Agent's messages since the last
  * message go with it, in one line (lib/team-chat-marks.mjs).
- * @returns {Promise<{state:'started',run:string,refs?:string[],engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'|'answeredGone'}>} */
-export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,pressed,answers,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,pressed?:string,answers?:number,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'|'answeredGone'}> {
+ * `mentions` (#5084): the Members it mentions, by id. Each must be a Member who may read this chat now, whose "@name" the words hold,
+ * else nothing goes (`mentionGone`). The Agent is told their names in one line, and they are told once the message is in the chat.
+ * @returns {Promise<{state:'started',run:string,refs?:string[],engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'|'answeredGone'|'mentionGone'}>} */
+export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,pressed,answers,mentions=[],files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,pressed?:string,answers?:number,mentions?:string[],files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'|'answeredGone'|'mentionGone'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
@@ -600,7 +589,10 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  const {data:writable,error}=await db.rpc('conversation_can_write',{c:company});
  if(error) return {state:'failed'};
  if(writable!==true) return {state:'notAllowed'};
- const {data:me}=await db.from('people').select('name').eq('id',person).maybeSingle<{name:string}>();
+ const [{data:me},readers]=await Promise.all([db.from('people').select('name').eq('id',person).maybeSingle<{name:string}>(),mentions.length?teamChatReaders(db,{company,agent}):[]]);
+ if(!readers) return {state:'failed'};
+ const named:Mentioned[]|null=mentionedIn(readers,{message,people:mentions});
+ if(!named) return {state:'mentionGone'};
  // An Administrator's message is marked before it is sent, so the turn it starts finds its right (#4607). A press never is: its
  // words are an Agent's (ADR 0086).
  const [opened,models]=await Promise.all([openChat(target.engine,{company,name:target.agent.name}),pressed?async()=>{}:markTeamChatMessage(db,{engine:target.engine,company,person,sendKey})]);
@@ -612,7 +604,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   to=answered(found.message);
  }
  // Beside words near the length the Engine takes with their author (lib/team-chat-writer.mjs) they wait for the next message.
- const told=message.length>wordsWithTold?[]:await toldReactions(db,target,{company,session:opened.session,key:sendKey});
+ const told=withMarks(message,{to:null,mentions:named,told:[]}).length>wordsWithTold?[]:await toldReactions(db,target,{company,session:opened.session,key:sendKey});
  const untold=()=>giveReactionsBack({company,agent,key:sendKey});
  // A send tried again with its key sends the same Run, its files staged once (lib/team-chat-sends.mjs).
  let kept:string[]|undefined; let without=false;
@@ -620,7 +612,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
   start:async({refs,paths})=>{
    if(refs.length) kept=refs;
-   const carry=(all:readonly Told[])=>{ const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${withMarks(message,{to,told:all})}`,paths))}`;
+   const carry=(all:readonly Told[])=>{ const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${withMarks(message,{to,mentions:named,told:all})}`,paths))}`;
     return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({profile:target.engine.profile,person,sendKey,input})}); };
    let run=await carry(told);
    // An earlier try whose answer was lost went before these reactions were put: asked as it went, the key answers its Run, and
@@ -630,8 +622,8 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
    return !files.length&&typeof run!=='string'&&run?.state==='keyConflict'?{state:'unknown'}:run;
   }}).catch(async error=>{ await untold(); throw error; }).finally(()=>{ void models(); });
  if(without||sent.state!=='started'&&sent.state!=='unresolved') await untold();
- // Told on their browsers when it is answered (#5081).
- if(sent.state==='started') followTeamRun({run:sent.run,company,agent,profile:target.engine.profile,person});
+ // Told on their browsers when it is answered (#5081), and the Members it mentions of it (#5084).
+ if(sent.state==='started') followTeamRun({run:sent.run,company,agent,profile:target.engine.profile,person,mentions});
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();

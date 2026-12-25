@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { tellServer } from '@/lib/beacon';
 import { lookEvery } from '@/lib/looking.mjs';
+import { messageParam } from '@/lib/team-chat-sought';
 
 // A chat with an Agent, private or a Team chat, as the notifications of its answers know it (#5081).
 
@@ -29,13 +30,18 @@ export function useLooking(chat:string) {
 }
 
 /** Pressing a notification of a chat brings a page that has it open to the front (addons/plan-board/public/sw.js), which tells it
- * here: `newest` takes the reader to the newest message, as the chat opens. */
+ * here: `newest` takes the reader to the newest message, as the chat opens. One of a mention names its message (#5084), which the
+ * address then does, as a link to it would (app/conversation/arrive.tsx). */
 export function useBroughtToNewest(newest:()=>void) {
  const go=useRef(newest);
  useEffect(()=>{ go.current=newest; });
  useEffect(()=>{
   const worker=navigator.serviceWorker; if(!worker) return;
-  const heard=(event:MessageEvent)=>{ if(event.data?.gtmworks==='newest') go.current(); };
+  const heard=(event:MessageEvent)=>{ 
+   if(event.data?.gtmworks!=='newest') return;
+   const {message}=event.data; if(typeof message!=='string'||!/^\d{1,16}$/.test(message)) return go.current();
+   const address=new URL(location.href); address.searchParams.set(messageParam,message); window.history.pushState(null,'',address);
+  };
   worker.addEventListener('message',heard);
   return ()=>worker.removeEventListener('message',heard);
  },[]);
