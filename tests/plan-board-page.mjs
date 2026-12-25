@@ -161,6 +161,7 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
     getSelection: () => ({ removeAllRanges: noop, addRange: noop, rangeCount: 0 }), execCommand: () => false,
   });
   const window = new Node('window');
+  const sockets = [];
   const storage = () => { const kept = new Map(); return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)), removeItem: key => kept.delete(key) }; };
   Object.assign(globalThis, {
     document, window: globalThis, Node, Element: Node, HTMLElement: Node, Text: Node, SVGElement: Node, Event: globalThis.Event,
@@ -174,7 +175,7 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
     MutationObserver: class { observe() {} disconnect() {} },
     localStorage: storage(), sessionStorage: storage(),
-    WebSocket: class { addEventListener() {} close() {} send() {} },
+    WebSocket: class extends Node { constructor(url) { super('socket'); this.url = String(url); sockets.push(this); } close() {} send() {} },
   });
   Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async () => {} }, language: documentElement.lang, languages: [documentElement.lang], userAgent: 'node', maxTouchPoints: 0, serviceWorker: undefined }, configurable: true });
   // The page's clock: a timer it sets runs for real, unless the test runs them (`advance`), so a page's long wait (a
@@ -241,6 +242,8 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
     /** Every request not yet answered whose method and path match. */
     open: (method, path) => sent.filter(one => !one.answered && one.method === method && (path instanceof RegExp ? path.test(one.path) : one.path === path)),
     sent,
+    /** Every socket the page opened, in order, by its `url`: the test says what comes on one by dispatching its event. */
+    sockets,
   };
 }
 /** Until the answers given are read and drawn: every promise the page chained on them, and the timers it set at once. */

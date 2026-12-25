@@ -1,4 +1,4 @@
-import { api, later } from './shared.js';
+import { api, later, readLimit } from './shared.js';
 import { refreshPush } from './push-client.js';
 import { readOrder } from './read-order.js';
 import { heardVersion } from './upgraded.js';
@@ -72,8 +72,8 @@ function connect() {
     clearTimeout(silence);
     if (over) return;
     setTimeout(async () => {
-      // The gate closed it for good (the session or the Role ended): no other is opened.
-      try { const me = await api('GET', 'me'); if (me.role !== document.body.dataset.role) return; }
+      // The gate closed it for good (the session or the Role ended): no other is opened. Never answered, it says nothing (#5166).
+      try { const me = await api('GET', 'me', undefined, false, {}, readLimit); if (me.role !== document.body.dataset.role) return; }
       catch (error) { if (error.status === 404 || error.status === 403) return; }
       connect();
     }, later(tries++));

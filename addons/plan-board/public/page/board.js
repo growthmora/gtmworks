@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, editRefusal, el, failedWith, later, notice, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, editRefusal, el, failedWith, later, notice, readLimit, say, t } from './shared.js';
 import { drain, letGo } from './changes.js';
 import { draw } from './lists.js';
 import { closeCard, foundOf, openCard } from './card.js';
@@ -123,12 +123,12 @@ const holdRedrawn = () => { const holds = redrawnRegions.map(name => hold(name))
  * one, a board answers as to a visitor, 404 unless it is public, which says nothing of it: it stays as it is, with what is
  * open and being written on it, and is read again until they are signed in. One the server knows is asked of once more,
  * as they may have signed in since that answer. Answers why it may be, the refusal met on the way (`signedOut` when the
- * session ended) or nothing refused, and null when it is not theirs.
+ * session ended) or nothing refused, and null when it is not theirs. A check never answered says nothing of it either.
  */
 const mayStillBeTheirs = async () => {
   const why = error => error.status === 404 || error.status === 403 ? null : error;
-  try { await api('GET', 'me'); } catch (error) { return why(error); }
-  return api('GET', `boards/${boardId}`).then(() => ({}), why);
+  try { await api('GET', 'me', undefined, false, {}, readLimit); } catch (error) { return why(error); }
+  return api('GET', `boards/${boardId}`, undefined, false, {}, readLimit).then(() => ({}), why);
 };
 export const load = () => {
   clearTimeout(readAgain);
@@ -144,7 +144,8 @@ export const load = () => {
   const done = holdRedrawn();
   const mine = boardReads.next();
   letGoForHello();
-  api('GET', `boards/${boardId}`).then(read => {
+  // No other read is asked while this one is open, so one never answered fails at the limit and is asked again (#5166).
+  api('GET', `boards/${boardId}`, undefined, false, {}, readLimit).then(read => {
     if (held.gone || boardReads.older(mine)) return;
     if (busy()) { held.stale = true; return; }
     // A write made on the page while the board was read may be missing from what was read: the page keeps its own
