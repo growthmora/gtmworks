@@ -202,6 +202,32 @@ function repeatedActs(source) {
   return found;
 }
 
+// What a locator reads off its element, waiting for one to be there as long as the test lasts.
+const readsOfOne = /^(textContent|innerText|innerHTML|getAttribute|inputValue|boundingBox|isChecked|isEnabled|isDisabled|isEditable)$/;
+/**
+ * The looks one file's text makes at an element that may not be there (#4772), each as it is written: `row.textContent().catch(() => null)`
+ * reads as a glance that answers null when there is no row, and it waits for the row instead, to the end of the test. A poll
+ * that looks so looks once, and what it does between two looks is never done (`update-ready.spec.ts` moved its page's
+ * clock there, and sat out a real minute). `allTextContents()` and `count()` answer at once; a `timeout` of its own is left.
+ * @param {ts.SourceFile} source @returns {string[]}
+ */
+function waitingGlances(source) {
+  /** @type {string[]} */
+  const found = [];
+  /** @param {ts.Node} node */
+  const visit = node => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'catch') {
+      const read = node.expression.expression;
+      if (ts.isCallExpression(read) && ts.isPropertyAccessExpression(read.expression) && readsOfOne.test(read.expression.name.text) && !read.arguments.some(given => /\btimeout\b/.test(given.getText(source)))) {
+        found.push(node.getText(source).replace(/\s+/g, ' '));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 /**
  * The fixed waits one file's text holds, each as it is written: a `waitForTimeout` call (Playwright's fixed wait),
  * a `setTimeout` given a delay inside a `new Promise` (a timer sleep), an awaited `setTimeout` (`node:timers/promises`), and
@@ -210,7 +236,7 @@ function repeatedActs(source) {
  * sleep, so `timers: false` leaves the timer sleeps out for it. A test's own wait for motion to end (`animationWaits`) is
  * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait; and so are a lock the
  * database holds for a time (`databaseSleeps`) and a one-time look at the page that expects something there (`onceLooks`),
- * and an act made again until it takes (`repeatedActs`).
+ * an act made again until it takes (`repeatedActs`), and a glance that waits for its element (`waitingGlances`).
  * @param {string} text @param {string} [file] @param {{ timers?: boolean }} [options] @returns {string[]}
  */
 export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
@@ -233,7 +259,7 @@ export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
   visit(source, false);
   // A component test's page is drawn by the test itself, and its looks have rules of their own (`vitest-browser`).
   const once = timers ? onceLooks(source).map(node => node.getText(source).replace(/\s+/g, ' ')) : [];
-  return [...found, ...countedLoops(source), ...animationWaits(source), ...databaseSleeps(source), ...repeatedActs(source), ...once];
+  return [...found, ...countedLoops(source), ...animationWaits(source), ...databaseSleeps(source), ...repeatedActs(source), ...(timers ? waitingGlances(source) : []), ...once];
 }
 
 /**

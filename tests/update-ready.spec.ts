@@ -88,21 +88,22 @@ const toastOf=(page:import('@playwright/test').Page)=>page.locator('.toast');
 // The page reads the update every few seconds while one runs: its clock is moved a quarter second at a time until the toast
 // shows, never a minute at once. The clock also flows with real time between the test's steps (paused, the page's own
 // reads never ended its update here), and on a busy machine a step takes a second or more, so the page itself notes, on
-// that clock, when each toast's words came, and the 8 seconds are counted from there.
-// It answers the time it moved the clock. A step of a second suits a toast whose 8 seconds are not measured after it.
-const toastShows=async(page:import('@playwright/test').Page,text:string,step=250)=>{
- let moved=0;
- await page.evaluate(()=>{
-  const kept=window as unknown as {toastsAt?:Record<string,number>}; if(kept.toastsAt) return; const at:Record<string,number>=kept.toastsAt={};
-  const note=()=>{ for(const toast of document.querySelectorAll('.toast')) at[toast.textContent??'']??=Date.now(); };
-  note(); new MutationObserver(note).observe(document.body,{childList:true,subtree:true,characterData:true});
- });
+// that clock, when the toast shown began its 8 seconds, and they are counted from there: a clock moved on before that frame
+// was drawn would begin them seven seconds late.
+// It notes from before the update starts, so no toast comes before it does.
+const noteToasts=(page:import('@playwright/test').Page)=>page.evaluate(eight=>{
+  const kept=window as unknown as {toastBegan?:{text:string,at:number|null}}, shown:{text:string,at:number|null}=kept.toastBegan={text:'',at:null};
+  new MutationObserver(()=>{ const text=document.querySelector('.toast')?.textContent??''; if(text!==shown.text) { shown.text=text; shown.at=null; } }).observe(document.body,{childList:true,subtree:true,characterData:true});
+  const start=window.setTimeout;
+  window.setTimeout=((run:TimerHandler,ms?:number,...given:unknown[])=>{ if(ms===eight) shown.at=Date.now(); return start(run,ms,...given); }) as typeof window.setTimeout;
+ },8000);
+// The look at the toast waits for none: `textContent` waited for one to come, so the clock was never moved (#4772).
+const toastShows=async(page:import('@playwright/test').Page,text:string)=>{
  await expect.poll(async()=>{
-  const shown=await toastOf(page).textContent().catch(()=>null)??'';
-  if(!shown.includes(text)) { await page.clock.runFor(step); moved+=step; }
+  const shown=(await toastOf(page).allTextContents()).join(' ');
+  if(!shown.includes(text)) await page.clock.runFor(250);
   return shown;
  },{timeout:90000,intervals:[20]}).toContain(text);
- return moved;
 };
 // The page's first read of the update: what it reads first is no turn (lib/update-progress.mjs, turnOf), so the update
 // changes only after it, as it does on a host, never before the page has seen the install idle.
@@ -110,9 +111,10 @@ const pageRead=(page:import('@playwright/test').Page)=>page.waitForResponse(resp
 // The install owner comes back to the tab: the page reads the update at once, as it does then, instead of the minute's beat.
 const cameBack=(page:import('@playwright/test').Page)=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>{
- const came=await page.evaluate(text=>Object.entries((window as unknown as {toastsAt:Record<string,number>}).toastsAt).findLast(([said])=>said.includes(text))![1],text);
+ let began:number|null=null;
+ await expect.poll(async()=>began=await page.evaluate(text=>{ const {toastBegan}=window as unknown as {toastBegan:{text:string,at:number|null}}; return toastBegan.text.includes(text)?toastBegan.at:null; },text),'the toast begins its 8 seconds').not.toBeNull();
  // The clock stands still at the seventh second, so the toast is looked at there however long the look takes.
- await page.clock.pauseAt(came+7000);
+ await page.clock.pauseAt(began!+7000);
  await expect(toastOf(page)).toContainText(text);
  await page.clock.runFor(1500);
  await page.clock.resume();
@@ -159,7 +161,7 @@ test('with a Conversation open, an update that starts, runs and ends never moves
  const composer=page.getByRole('textbox',{name:'Message'});
  await expect(composer).toBeVisible({timeout:30000});
  const before=await composer.boundingBox();
- await firstRead;
+ await firstRead; await noteToasts(page);
  // An automatic update starts on the host: the page reads it within the minute, or at once when the owner comes back to
  // the tab, and says so in a toast.
  await row(`state='updating', attempt=attempt+1, stage='start', stage_done=1, stage_total=3, stage_unit='engines', stage_at=now(), recovery=null, reason=null`);
@@ -186,10 +188,13 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  const firstRead=pageRead(page);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#btn-more')).toBeVisible();
- await firstRead;
+ await (await firstRead).finished(); await noteToasts(page);
  await row(`state='updating', attempt=attempt+1, stage='install', stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=null, reason=null`);
- // Here nobody comes back to the tab: the page's own read, once a minute while idle, finds the update within that minute.
- expect(await toastShows(page,'gtmworks is updating',1000)).toBeLessThanOrEqual(61000);
+ // Here nobody comes back to the tab: the page's own read, once a minute while idle, is asked as that minute passes on its clock.
+ const read=pageRead(page);
+ await page.clock.fastForward(60000);
+ await read;
+ await toastShows(page,'gtmworks is updating');
  // It fails, and stays on its new release's files for the updater to finish (#3411).
  await row(`state='failed', recovery='unconfirmed', reason='unfinished'`);
  await toastShows(page,'The update did not finish');
@@ -207,7 +212,8 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  await window.getByRole('button',{name:'Close'}).click();
  await expect(item).toHaveCount(0);
  await page.reload();
- await expect(page.locator('#btn-more')).toBeVisible();
- await expect(page.getByRole('button',{name:/^The update failed/})).toHaveCount(0);
+ // An update that did not finish keeps its item until it does (#3411), and the page that was read again shows it with no dot.
+ await expect(page.getByRole('button',{name:'The update failed',exact:true})).toBeVisible();
+ await expect(item).toHaveCount(0);
  await row(`state='idle', stage=null, recovery=null, reason=null`);
 });
