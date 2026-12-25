@@ -106,6 +106,7 @@ export function commandCalls(ctx) {
    if(name==='pause') return ok({output:arg.trim()==='off'?'▶️ Resumed — new work is accepted again.':'⏸️ Paused. New cron/kanban/gateway work is on hold; in-flight work finishes normally. Use `/pause off` to resume.'}),true;
    if(!state.commands.includes(name)) return ok({output:`Unknown command /${name} — nothing was sent. Did you mean /paste?\nType /help for the full list.`}),true;
    if(name==='skills'||name==='memory') { const review=pendingReview(chat,name,arg.split(/\s+/).filter(Boolean)); if(review!==null) return ok({output:review}),true; }
+   if(name==='loop') return ok({output:ctx.loopCommand(chat,arg)}),true;
    return ok({output:state.outputs.get(name)??''}),true;
   }],
   // A Skill (5.7) or a built-in that writes a message; any other built-in is not this method's (5.11).

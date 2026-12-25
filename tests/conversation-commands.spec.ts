@@ -279,3 +279,78 @@ test('a Manager reviews a held Skill with /skills and approves it: the Agent has
  await run(page,'/memory pending');
  await expect(noteOf(page,'/memory')).toContainText('No pending memory writes.',{timeout:20000});
 });
+
+// #4828: an Agent's new chat lists and runs the same, and its first message may be one.
+const newChat=async(page:Page,email:string,query='')=>{ await signIn(page,email,`/c/rs-learning/chat/${agent}${query}`); await expect(box(page)).toBeVisible({timeout:20000}); };
+const conversationsOf=async(person:string)=>(await laneRowsAsync(`select id from public.conversations where person_id='${person}' and agent_id='${agent}'`)).map(row=>row.id as string);
+
+test('in an Agent\'s new chat a Contributor sees its Skills and their Role\'s commands, and a Skill sent first starts the Conversation',async({page})=>{
+ test.setTimeout(120000);
+ await newChat(page,'reviewer@example.com');
+ await box(page).fill('/');
+ const shown=list(page);
+ await expect(shown.getByRole('option',{name:/\/launch-report/})).toBeVisible({timeout:20000});
+ await expect(shown.getByRole('option',{name:/\/plan$/})).toBeVisible();
+ // None above their Role, and none with nothing to act on in a chat with no message.
+ for(const name of ['/cron','/loop','/config','/model','/undo','/retry','/title']) await expect(shown.getByRole('option',{name:new RegExp(`${name}$`)})).toHaveCount(0);
+ // A Skill added to the Agent is in it the next time it opens, with no restart.
+ fake.settings.skills.get(profile)!.set('press-kit',skill('press-kit','Write the press kit','REPLY The press kit is written.'));
+ await box(page).fill('');
+ await box(page).fill('/press');
+ await expect(shown.getByRole('option',{name:/\/press-kit/})).toBeVisible({timeout:20000});
+ await box(page).press('Enter');
+ await expect(page.locator('.boxchips .rchip')).toHaveText('/press-kit');
+ await box(page).fill('for March');
+ await box(page).press('Enter');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText(/The press kit is written\./,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person] .bubble')).toHaveText(['/press-kit for March']);
+ // Run once, as the Skill, never sent as plain words.
+ expect(ran().filter(each=>each.includes('press-kit'))).toEqual(['command.dispatch press-kit for March']);
+});
+
+test('/bundles opened from the Learning tab\'s link says its answer in the new chat and leaves no Conversation; a refused one keeps its words',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.chat.outputs.set('bundles','No skill bundles installed.');
+ const before=await conversationsOf(contributor);
+ await newChat(page,'reviewer@example.com','?say=bundles');
+ await expect(box(page)).toHaveValue('/bundles',{timeout:20000});
+ await box(page).press('Escape');
+ await box(page).press('Enter');
+ await expect(noteOf(page,'/bundles')).toContainText('No skill bundles installed.',{timeout:20000});
+ await expect(noteOf(page,'/bundles')).toBeInViewport();
+ await expect(page).toHaveURL(new RegExp(`/chat/${agent}$`));
+ expect(ran().at(-1)).toBe('slash.exec bundles');
+ expect(await conversationsOf(contributor)).toEqual(before);
+ await run(page,'/cron list');
+ await expect(page.getByText('Only Managers and Administrators can run /cron.')).toBeVisible({timeout:20000});
+ await expect(box(page)).toHaveValue('/cron list');
+ await run(page,'/undo');
+ await expect(page.getByText('/undo has nothing to act on yet. Send a first message, then use it.')).toBeVisible({timeout:20000});
+ expect(ran().at(-1),'nothing refused reached the Engine').toBe('slash.exec bundles');
+ // The chat goes on: its first message starts the one Conversation, with the answer still above it.
+ await run(page,'REPLY Started.');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText(/Started\./,{timeout:20000});
+ await expect(noteOf(page,'/bundles')).toBeVisible();
+ expect(await conversationsOf(contributor)).toHaveLength(before.length+1);
+});
+
+test('the Routines tab\'s check-in, sent from the new chat, sets the loop on a Conversation of its own, which opens with what it answered',async({page})=>{
+ test.setTimeout(120000);
+ const before=await conversationsOf(manager);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
+ await newChat(page,'manager@example.com','?say=heartbeat');
+ await expect(box(page)).toHaveValue('/loop --later --forever ',{timeout:20000});
+ await run(page,'/loop --later --forever 1h check the inbox');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(noteOf(page,'/loop')).toContainText('Loop set',{timeout:20000});
+ // The Engine has begun no Turn there: the chat is empty, not one that could not be read.
+ await expect(page.locator('.convo-status')).toHaveCount(0);
+ expect(await conversationsOf(manager)).toHaveLength(before.length+1);
+ await page.reload();
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(page.locator('.convo-status')).toHaveCount(0);
+ await run(page,'/loop status');
+ await expect(noteOf(page,'/loop')).toContainText('check the inbox',{timeout:20000});
+});
