@@ -25,7 +25,8 @@ test.afterEach(() => { for (const chat of live()) fake.settings.chat.release(cha
 test.afterAll(async () => { await fake?.close(); });
 
 const send = async (page: Page, text: string) => { const box = page.getByLabel('Message', { exact: true }); await box.fill(text); await box.press('Enter'); };
-const card = (page: Page) => page.locator('[data-card=whiteboard]').last(); const node = (page: Page, title: string) => page.locator('.wb-node').filter({ has: page.locator('.wb-node__title').getByText(title, { exact: true }) });
+// A reply's card is there while it is written and once more as the reply is kept, so a press waits for the kept one.
+const card = (page: Page) => page.locator('[data-reply] [data-card=whiteboard]').last(); const node = (page: Page, title: string) => page.locator('.wb-node').filter({ has: page.locator('.wb-node__title').getByText(title, { exact: true }) });
 const ready = (page: Page) => expect(page.locator('.wb-flow[data-ready]')).toBeVisible({ timeout: 30000 });
 const ids = async (page: Page, board: string) => page.evaluate(async url => Object.fromEntries((await (await fetch(url)).json()).items.map((one: { id: string, data: { title?: string } }) => [one.data.title ?? '', one.id])) as Record<string, string>, `/api/whiteboards/${board}?company=${company}`);
 async function chat(page: Page, email = 'omar@example.com', person = omar) {
