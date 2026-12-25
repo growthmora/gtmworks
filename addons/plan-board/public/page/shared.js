@@ -140,6 +140,8 @@ export async function api(method, path, body, own = false, headers = {}, limit =
     if (writes && own) sent = asked;
     const answer = await asked;
     const read = await answer.json().catch(error => {
+      // A read refused is refused by its status, however its body ends: a board no longer the person's is never kept as unknown (#5166).
+      if (!writes && !answer.ok) return {};
       // Headers answered and the body cut short, by the limit or by the network (#3613, a 201 whose JSON never ended): a
       // write of the board's queue so answered is lost all the same, as it may have been saved, and its queue reads the
       // board again; a read given a limit fails (#5156). A body read whole that is empty or no JSON is read as nothing, as before; so is a cut one of a write
@@ -153,7 +155,7 @@ export async function api(method, path, body, own = false, headers = {}, limit =
     return read;
   } catch (error) {
     // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal; a read failed.
-    if (stop?.signal.aborted && !error?.lost) throw lost(error);
+    if (stop?.signal.aborted && !error?.lost && !error?.status) throw lost(error);
     throw error;
   } finally { clearTimeout(timer); if (writes) { writesOut--; toldOfWrites(); } }
 }

@@ -125,3 +125,16 @@ test('a socket that dropped is opened again when the checks before it are never 
   await pass(readLimit);
   assert.equal(opened(false).length, 2, 'the notifications\' socket is opened again');
 });
+
+test('a refusal whose body is cut or never ends is still that refusal: a board no longer the person\'s is taken off the page (#5166)', { timeout: 10000 }, async () => {
+  board.load();
+  reads()[0].answerHeaders(404);
+  await pass(readLimit);
+  page.open('GET', 'me').at(-1).answer({ role: at.role });
+  await drawn();
+  reads()[0].answerCut(404);
+  await drawn();
+  assert.ok(!textOf(canvas).includes('Live'), 'what was read of it is gone');
+  await pass(later(0));
+  assert.equal(reads().length, 0, 'and it is not read again');
+});
