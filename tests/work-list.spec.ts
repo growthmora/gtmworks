@@ -55,6 +55,12 @@ test('the list holds only what the person opened and may still see, a Viewer\'s 
   await expect(await viewer.listed()).toHaveText(['Stays', 'Private after', 'Deleted after', 'Archived after']);
   await done(owner.request, archived, 'archive'); await done(owner.request, unshared, 'private'); await done(owner.request, deleted, 'archive'); await done(owner.request, deleted, 'delete');
   await expect(await viewer.listed()).toHaveText(['Stays']); expect(theirs).toBeTruthy();
+  // The Plan's boards too: one closed and one made private leave the list, and one left open stays.
+  const [opens, closed, hidden] = [await plan(owner.request, 'Open plan'), await plan(owner.request, 'Closed plan'), await plan(owner.request, 'Hidden plan')];
+  for (const board of [opens, closed, hidden]) expect((await viewer.request.get(`${addon}/b/${board}`)).status()).toBe(200);
+  await expect(await viewer.listed()).toHaveText(['Hidden plan', 'Closed plan', 'Open plan', 'Stays']);
+  for (const [board, data] of [[closed, { closed: true }], [hidden, { visibility: 'private' }]] as const) expect((await owner.request.patch(`${addon}/api/boards/${board}`, { data })).status()).toBe(200);
+  await expect(await viewer.listed()).toHaveText(['Open plan', 'Stays']);
   // Another person signed in on the same browser: what this one opened is not theirs to be shown.
   await viewer.context.clearCookies(); await signIn(viewer.page, 'manager@example.com', chat);
   const answered = viewer.page.waitForResponse(answer => answer.url().includes('/recent-boards')); const names = await viewer.listed(); await answered; await expect(names).toHaveCount(0);

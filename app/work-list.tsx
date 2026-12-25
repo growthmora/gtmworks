@@ -24,9 +24,13 @@ const kinds={plan:{icon:'calendar',word:'workListPlanBoard'},whiteboard:{icon:'b
 // (`stopFor`), so that a person who only comes to press Work has nothing asked beside the board their press asks for.
 const stopFor=120, restFor=400, crossFor=250;
 
-type Read={boards?:unknown}|null;
-/** What an address answers, or null when it cannot be read in time: the places need nothing of it. */
-const read=(address:string,signal:AbortSignal):Promise<Read>=>fetch(address,{cache:'no-store',signal}).then(answer=>answer.ok?answer.json():null).catch(()=>null);
+type Read={boards?:unknown,clock:number}|null;
+/** What an address answers, or null when it cannot be read in time: the places need nothing of it. `clock`: how far the
+ * server's clock is ahead of this browser's, which a board opened here is put in order with the Plan's boards by. */
+const read=(address:string,signal:AbortSignal):Promise<Read>=>fetch(address,{cache:'no-store',signal}).then(async answer=>{
+ if(!answer.ok) return null;
+ return {...await answer.json(),clock:Date.parse(answer.headers.get('date')??'')-Date.now()||0};
+}).catch(()=>null);
 const listed=<T,>(answer:Read)=>Array.isArray(answer?.boards)?answer.boards as T[]:[];
 
 /** The boards the person opened last, the latest first: only those the Plan board and the whiteboards say are theirs to see now. */
@@ -37,7 +41,7 @@ async function boardsOpened({slug,company,person,plan}:Who,untitled:string,given
  return [
   ...listed<{id:string,name:string,viewedAt:string}>(plans).map(({id,name,viewedAt}):Board=>({id,kind:'plan',name,at:Date.parse(viewedAt),href:planAddress(slug,id)})),
   ...listed<{id:string,title:string|null,topic:string|null,archived:boolean}>(whiteboards).filter(one=>!one.archived&&mine.has(one.id))
-   .map(({id,title,topic}):Board=>({id,kind:'whiteboard',name:title??topic??untitled,at:mine.get(id)!,href:`/c/${slug}/work/whiteboards/${id}`})),
+   .map(({id,title,topic}):Board=>({id,kind:'whiteboard',name:title??topic??untitled,at:mine.get(id)!+(whiteboards?.clock??0),href:`/c/${slug}/work/whiteboards/${id}`})),
  ].sort((one,other)=>other.at-one.at).slice(0,boardsShown);
 }
 
@@ -76,6 +80,7 @@ export function WorkList({children,going,...who}:Who&{going?:string,children:(do
   if(open) timer.current=setTimeout(()=>{ if(!pop.current?.contains(document.activeElement)) setOpen(false); },crossFor);
  };
  const key=(event:KeyboardEvent<HTMLElement>)=>{
+  if(open&&event.key==='ArrowLeft') { event.preventDefault(); close(); link()?.focus(); return; }
   if(!onWork(event)||event.key!=='ArrowRight'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey) return;
   event.preventDefault(); clearTimeout(timer.current); if(!open) ask();
   flushSync(()=>setOpen(true)); if(pop.current) menuItems(pop.current)[0]?.focus();

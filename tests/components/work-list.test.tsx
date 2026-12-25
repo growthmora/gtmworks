@@ -109,12 +109,23 @@ test('a press as the pointer comes asks for no board beside its own, and one lat
  await work.click(); go(); await wait(600); await expect.element(list).not.toBeInTheDocument();
 });
 
+test('a browser whose clock is wrong puts a whiteboard opened here in its right place among the Plan boards', async () => {
+ opened(); const real = globalThis.fetch; const away = 20 * 60000;
+ // The server is 20 minutes ahead of this browser: its boards say so, and so does the hour of its answer.
+ answers.plans = () => ({ boards: [{ id: id(1), name: 'Launch plan', viewedAt: at(3 - 20) }, { id: id(2), name: long, viewedAt: at(30 - 20) }] });
+ vi.stubGlobal('fetch', async (input: string) => { const answer = await real(input); return new Response(await answer.text(), { headers: { date: new Date(Date.now() + away).toUTCString() } }); });
+ const { work } = await show(); await work.hover();
+ await expect.poll(items).toEqual(['Plan', 'Kanban', 'Whiteboards', 'Coffee shop', 'Launch plan', 'Untitled whiteboard', long]);
+});
+
 test('the right arrow opens it with its first item in focus, and the arrows, Home, End and Escape work as in the other menus', async () => {
  const { work } = await show(undefined, 'work/kanban'); const on = () => document.activeElement?.querySelector('.menu__t')?.textContent;
  (work.element() as HTMLElement).focus(); expect(asked).toEqual([]);
  await userEvent.keyboard('{ArrowRight}'); await expect.poll(on).toBe('Kanban');
  for (const [key, to] of [['{ArrowDown}', 'Whiteboards'], ['{ArrowDown}', 'Kanban'], ['{ArrowUp}', 'Whiteboards'], ['{Home}', 'Kanban'], ['{End}', 'Whiteboards']]) { await userEvent.keyboard(key); expect(on()).toBe(to); }
  await userEvent.keyboard('{Escape}');
+ expect(document.querySelector('.work-list')).toBeNull(); expect(document.activeElement).toBe(work.element());
+ await userEvent.keyboard('{ArrowRight}{ArrowDown}{ArrowLeft}');
  expect(document.querySelector('.work-list')).toBeNull(); expect(document.activeElement).toBe(work.element());
  await userEvent.keyboard('{ArrowRight}{Tab}');
  expect(document.querySelector('.work-list')).toBeNull();

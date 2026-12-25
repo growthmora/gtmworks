@@ -9,7 +9,7 @@ export const panelCookies={rest:'gw-panel',work:'gw-panel-work',details:'gw-deta
 /** The panels a person drags to a width (#4436, #5146), each with the cookie that keeps it, the property the stylesheets lay
  * it out by, how narrow and how wide its edge drags it, in px, and its own width until it is dragged. `side`: the side panel;
  * `details`: the Agent's details; `beside`: a whiteboard or a page the Agent made, beside the chat, which leaves the chat as
- * much as its own least and so has no most of its own; `dock`: Lead's dock. The least, the most and the own width are tokens
+ * much as its own least and so has no most of its own, and is three parts of five until dragged, so its `own` is only what its edge says before it is measured; `dock`: Lead's dock. The least, the most and the own width are tokens
  * (DESIGN.md), which app/shell/frame.css and app/conversation/turn-cards.css use. */
 export const panelParts={
  side:{cookie:'gw-panel-width',property:'--gw-panel-kept',least:248,most:420,own:300},

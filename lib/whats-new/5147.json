@@ -1,5 +1,5 @@
 {
  "issue": 5147,
  "date": "2026-12-25",
- "en": { "title": "Rest on Work to go straight to a board", "body": "Rest the pointer on Work in the side bar and a list opens with Plan, Kanban, Whiteboards and the boards you opened last, so you reach one with a single press from any page." }
+ "en": { "title": "Rest on Work to go straight to a Plan board or whiteboard", "body": "Rest the pointer on Work in the side bar and a list opens with Plan, Kanban, Whiteboards and the Plan boards and whiteboards you opened last, so you reach one with a single press from any page." }
 }
