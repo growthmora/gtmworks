@@ -181,8 +181,10 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // or a command that writes a message, starts the Conversation; one that answers words says them here and leaves none,
  // but where it left the Agent work there (a /loop), which the page goes to. Null: the words name no command, and go as a message.
  const runCommand=async(into:string,typed:string,sendKey:string,after:string):Promise<{sent:Sent}|null>=>{
+  const offline=navigator.onLine===false;
   const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:into,...(current?{agent:current.id}:{}),...inProject,text:typed,sendKey});
-  if(!answer) { if(!failure||failure==='commandUnknown') maybeBound.current=true; stay(); return {sent:failure??'conversationFailed'}; }
+  // No answer at all: the command may have run, and sent again under its key it runs no second time. A browser off its network sent nothing.
+  if(!answer) { const failed=failure??(offline?'conversationFailed':'commandUnknown'); if(failed==='commandUnknown') maybeBound.current=true; stay(); return {sent:failed}; }
   if(answer.state==='words') return null;
   if(answer.state==='refused') { stay(); return {sent:{blocked:t(refusalKey(answer.who),answer.name),name:answer.name}}; }
   if(answer.state==='started') {

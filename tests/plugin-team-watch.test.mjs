@@ -38,8 +38,22 @@ class Client:
         self.snapshot, self.since, self.events, self.asked = snapshot, since, asyncio.Queue(), []
         for frame in frames:
             self.events.put_nowait(frame)
-    async def rpc(self, method, **params):
+    async def rpc(self, method, *, _timeout=None, **params):
         self.asked.append([method, params])
+        if method == 'command.dispatch':
+            # The Engine's own answers (docs/engine-probes/team-chat-viewer.md, question 6): a Skill's message to send, a
+            # command's words, and a refusal of what it does not run on a Bot Chat.
+            if params['name'] == 'slow':
+                await asyncio.sleep(0.15)
+            if params['name'] == 'undo':
+                error = RuntimeError('unsupported_command')
+                error.code = 4001
+                raise error
+            if params['name'] == 'long':
+                return {'type': 'exec', 'output': 'x' * tw.FRAME_LIMIT}
+            if params['name'] == 'launch-report':
+                return {'type': 'skill', 'name': 'launch-report', 'message': 'التقرير', 'arg': params['arg'], 'timeout': _timeout}
+            return {'type': 'exec', 'output': params['name']}
         if method == 'session.resume':
             return self.snapshot
         if method == 'session.events.since':
@@ -189,6 +203,34 @@ async def main():
     out['answers'] = {'answers': {one['id']: one.get('result') if 'result' in one else [one['error']['code'], one['error']['message']] for one in socket.sent if 'id' in one},
                       'asked': [one for one in client.asked if one[0] in ('clarify.respond', 'approval.respond')]}
 
+    # A command or a Skill (#4476): the route's command runs it on the route's own chat, on a connection of its own, so a slow one holds
+    # up neither the chat's frames nor a Stop. A session, a method, a name that is none or words past the limit are refused
+    # before the Engine is asked.
+    client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 2, 'prompts': []}, since={'events': [], 'snapshot_required': True})
+    socket = Socket([{'id': 'slow', 'method': 'command', 'params': {'name': 'slow'}},
+                     {'id': 'stop', 'method': 'interrupt', 'params': {'execution_generation': 4}},
+                     {'id': 'skill', 'method': 'command', 'params': {'name': 'launch-report', 'arg': 'for week 2\nin Arabic'}},
+                     {'id': 'undo', 'method': 'command', 'params': {'name': 'undo', 'arg': ''}},
+                     {'id': 'long', 'method': 'command', 'params': {'name': 'long', 'arg': ''}},
+                     {'id': 'session', 'method': 'command', 'params': {'name': 'help', 'arg': '', 'session_id': 'local-another-chat'}},
+                     {'id': 'method', 'method': 'command', 'params': {'name': 'help', 'method': 'session.close'}},
+                     *[{'id': 'name%d' % at, 'method': 'command', 'params': {'name': name, 'arg': ''}} for at, name in enumerate(
+                         [None, 7, '', '/help', 'help me', 'help\n', '../help', '.help', 'a' * 129])],
+                     {'id': 'arg', 'method': 'command', 'params': {'name': 'help', 'arg': 7}},
+                     {'id': 'words', 'method': 'command', 'params': {'name': 'help', 'arg': 'x' * (tw.ARG_LIMIT + 1)}},
+                     {'id': 'none', 'method': 'command'}])
+    result = await run(socket, 'alpha', client, wait=0.6)
+    out['command'] = {'answers': {one['id']: one.get('result') if 'result' in one else [one['error']['code'], one['error']['message']] for one in socket.sent if 'id' in one},
+                      'order': [one['id'] for one in socket.sent if one.get('id') in ('slow', 'stop')],
+                      'asked': [one for one in client.asked if one[0] == 'command.dispatch'], 'log': result['log'], 'ended': result['ended']}
+
+    # A command whose own connection cannot be had is told as failed, and the watch goes on; one still running when the watch
+    # ends does not outlive it.
+    client = Client({'running': False})
+    socket = Socket([{'id': 'a', 'method': 'command', 'params': {'name': 'slow'}}])
+    result = await run(socket, 'alpha', client, wait=0.05)
+    out['command_left'] = {'log': result['log'], 'answers': [one for one in socket.sent if 'id' in one]}
+
     # A caller that sends what is no call at all is not answered and does not end the watch.
     client = Client({'running': False})
     socket = Socket()
@@ -234,7 +276,7 @@ test('a profile the Engine does not hold, one with no chat and a name that is no
 });
 
 test('any method a caller does not name is refused and nothing reaches the Engine beyond the attach',()=>{
- assert.deepEqual(out.calls.named,['approve','clarify','connection','interrupt'],'the Stop (#2082), the two answers (#2083) and a box left for later (#4561), each by the route\'s own name, never the Engine\'s');
+ assert.deepEqual(out.calls.named,['approve','clarify','command','connection','interrupt'],'the Stop (#2082), the two answers (#2083), a box left for later (#4561) and a command (#4476), each by the route\'s own name, never the Engine\'s');
  assert.equal(out.calls.answers.length,10);
  for(const [,code,message] of out.calls.answers) assert.deepEqual([code,message],[4004,'method_not_named']);
  assert.deepEqual(out.calls.results,[]);
@@ -263,6 +305,28 @@ test('a question and a Permission request are answered by the prompt\'s id and g
  for(const id of ['h','j']) assert.deepEqual(out.answers.answers[id],[4004,'choice'],id);
  // The longest answer a card sends, as one JSON list with every character escaped, reaches the Engine.
  assert.equal(out.answers.asked.filter(([,params])=>params.prompt_id==='p2').length,1);
+});
+
+test('a command runs on the route\'s own chat, on a connection of its own that holds up no Stop, and answers what the Engine answered',()=>{
+ const {answers,asked,order,log,ended}=out.command;
+ const chat={session_id:'local-chat-of-alpha'};
+ assert.deepEqual(asked,[['command.dispatch',{...chat,name:'slow',arg:''}],['command.dispatch',{...chat,name:'launch-report',arg:'for week 2\nin Arabic'}],
+  ['command.dispatch',{...chat,name:'undo',arg:''}],['command.dispatch',{...chat,name:'long',arg:''}]],'the chat is the route\'s own, and nothing refused reaches the Engine');
+ assert.deepEqual(answers.slow,{type:'exec',output:'slow'});
+ assert.deepEqual(order,['stop','slow'],'a slow command does not hold up a Stop');
+ assert.equal(answers.skill.message,'التقرير'); assert.ok(answers.skill.timeout>10,'the Engine is given longer than a plain call');
+ assert.deepEqual(answers.undo,[4001,'unsupported_command'],'the Engine\'s own refusal, by its code');
+ assert.deepEqual(answers.long,[4004,'too_long'],'an answer no frame carries is told, never dropped');
+ assert.equal(log.filter(each=>each==='connected').length,5,'the watch\'s connection, and one for each command run');
+ assert.equal(log.filter(each=>each==='closed').length,5); assert.equal(ended,false);
+});
+
+test('a command that names a session or a method, a malformed name, or words past the limit is refused before the Engine',()=>{
+ const {answers}=out.command;
+ for(const id of ['session','method']) assert.deepEqual(answers[id],[4004,'params'],id);
+ for(const id of [...Array.from({length:9},(_,at)=>`name${at}`),'none']) assert.deepEqual(answers[id],[4004,'name'],id);
+ for(const id of ['arg','words']) assert.deepEqual(answers[id],[4004,'arg'],id);
+ assert.deepEqual(out.command_left,{log:['connected','connected','closed','closed'],answers:[]},'a command still running ends with its watch');
 });
 
 test('what is no call is let go, and a gateway that drops ends the watch',()=>{

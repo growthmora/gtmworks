@@ -120,6 +120,8 @@ test('a refused command, one with nothing to act on, a failed one and a lost one
   await expect.poll(() => document.querySelector('.composer-area [role="alert"]')).not.toBeNull();
   await expect.element(box(screen)).toHaveValue('/plan a launch week');
  }
+ // The lost one says it may have run.
+ await expect.element(screen.getByText(/may have run/)).toBeVisible();
  expect(push).not.toHaveBeenCalled();
  await userEvent.keyboard('{Enter}');
  await expect.poll(() => push.mock.calls.length).toBe(1);

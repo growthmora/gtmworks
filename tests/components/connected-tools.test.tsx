@@ -1,9 +1,10 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ConnectedTools, type AgentToolItem } from '@/app/connected-tools';
 import { appsChanged, readApps, retestApp, useHeldApps } from '@/app/company-apps-read';
 import { AppsContext } from '@/app/apps-sheet-open';
 import type { AppItem } from '@/app/settings-apps-client';
+import { fakeClock, nextTask, untilDrawn } from './fake-clock';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -11,6 +12,7 @@ const { toast, signInToApp } = vi.hoisted(() => ({ toast: vi.fn(), signInToApp: 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/app/toast', () => ({ toast }));
 vi.mock('@/app/app-sign-in', () => ({ signInToApp }));
+afterEach(() => { vi.useRealTimers(); });
 
 // #204, design-reference: activityHTML's "Connected tools" and noToolsText, worded as the reference words them.
 const tools: AgentToolItem[] = [
@@ -494,7 +496,7 @@ test('after one good read, a read that fails keeps the last good list and is tri
  try {
   const first = await drawn({ tools: undefined, agent: 'ag-kept' });
   await expect.poll(() => rows(first).length).toBe(4);
-  first.unmount();
+  await first.unmount();
   failing = true;
   const again = await drawn({ tools: undefined, agent: 'ag-kept' });
   expect(rows(again).length, 'the last good list, at once').toBe(4);
@@ -504,3 +506,56 @@ test('after one good read, a read that fails keeps the last good list and is tri
  } finally { fetch.mockRestore(); }
 });
 
+
+// #5042: a read never answered (a phone changed network, a computer slept) left the section on its loading lines, or an App in
+// it on "Checking…", for good.
+/** Each read of the section, answered when the test says, whatever became of it. */
+const unanswered = () => {
+ const reads: { url: string, signal?: AbortSignal | null, answer: (response: Response) => void }[] = [];
+ const fetch = vi.spyOn(window, 'fetch').mockImplementation((input, init) => new Promise<Response>(answer => { reads.push({ url: String(input), signal: init?.signal, answer }); }));
+ return { reads, restore: () => fetch.mockRestore() };
+};
+
+test('a list that is never answered is given up on at its limit and asked again, and the first one\'s late answer changes nothing', async () => {
+ const { reads, restore } = unanswered(); fakeClock();
+ try {
+  const screen = await drawn({ tools: undefined, agent: 'ag-silent-list' });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(reads).toHaveLength(1);
+  // A slow Engine's answer is still waited for.
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(reads[0].signal?.aborted).toBe(false);
+  expect(screen.container.textContent).not.toContain('can’t be read');
+  await vi.advanceTimersByTimeAsync(5000);
+  await untilDrawn(() => !!screen.container.textContent?.includes('The apps can’t be read right now.'), 'the list that could not be read');
+  expect(reads[0].signal?.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(2010);
+  expect(reads).toHaveLength(2);
+  reads[1].answer(Response.json({ tools }));
+  await untilDrawn(() => rows(screen).length === 4, 'the second read\'s list');
+  reads[0].answer(Response.json({ tools: [] }));
+  for (let task = 0; task < 5; task++) await nextTask();
+  expect(rows(screen)).toHaveLength(4);
+  await screen.unmount();
+ } finally { restore(); }
+});
+
+test('an App whose test is never answered stops reading Checking… at its limit, and the other rows do not wait for it', async () => {
+ const { reads, restore } = unanswered(); fakeClock();
+ try {
+  const screen = await drawn({ tools: undefined, agent: 'ag-silent-test' });
+  const states = () => rows(screen).map(row => row[2]).join();
+  await vi.advanceTimersByTimeAsync(10);
+  reads[0].answer(Response.json({ tools: [{ ...tools[0], state: 'checking' }, { ...tools[2], state: 'checking' }] }));
+  await untilDrawn(() => reads.length === 3, 'the two tests');
+  // A slow App's answer is still taken.
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(states()).toBe('Checking…,Checking…');
+  reads.find(read => read.url.includes('&test=klaviyo'))!.answer(Response.json({ state: 'connected' }));
+  await untilDrawn(() => states() === 'Checking…,Connected', 'the App that answered');
+  await vi.advanceTimersByTimeAsync(5000);
+  await untilDrawn(() => states() === 'Couldn’t check,Connected', 'the App whose test was given up on');
+  expect(reads.find(read => read.url.includes('&test=canva'))!.signal?.aborted).toBe(true);
+  await screen.unmount();
+ } finally { restore(); }
+});

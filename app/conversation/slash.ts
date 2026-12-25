@@ -4,13 +4,14 @@ import type { RefusedFor } from '@/lib/engine-commands.mjs';
 import type { CommandNote, CommandSaid } from '@/lib/command-notes';
 
 // "/" of a chat's box, the same for a private Conversation (#1490) and an Agent's new chat, whose first message may be a
-// command (#4828): its route lists what the person may run there, completes what follows a command and runs one. `at`
-// names the chat to it.
+// command (#4828), both on app/api/conversation-commands; and for an Agent's Team chat (#4476, app/api/team-chat-commands).
+// Each route lists what the person may run there, completes what follows a command and runs one, and both answer in one
+// shape. `at` names the chat to its route.
 export const commandsRoute='/api/conversation-commands';
 export type SlashAt=Record<string,string>;
 
 /** The list "/" opens and what can follow a command (#1509), as the chat's route filters them for the person. */
-function slashSource(route:string,at:SlashAt):SlashSource {
+export function slashSource(route:string,at:SlashAt):SlashSource {
  return {complete:async typed=>{
   try {
    // In the body, never the address: the words are not sent yet.
@@ -46,7 +47,7 @@ export const isCommand=(typed:string)=>/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.te
 
 /** The line inside the box for a command the person may not run, by who may. */
 export const refusalKey=(who:RefusedFor)=>commandRefusals[who]??commandRefusals.hidden;
-const commandRefusals:Record<RefusedFor,string>={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden',fresh:'commandRefusedFresh'};
+const commandRefusals:Record<RefusedFor,string>={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden',team:'commandRefusedTeam',fresh:'commandRefusedFresh'};
 
 /** What a command answered (lib/conversation-commands.mjs, CommandRun). */
 export type CommandAnswer={state:'words'}|{state:'refused',name:string,who:RefusedFor}|{state:'output',name:string,output:string,began?:string}|{state:'prefill',name:string,text:string,turns?:number,notice?:string}

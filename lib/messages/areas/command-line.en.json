@@ -38,5 +38,6 @@
   "commandUndoNothing": "Nothing to undo.",
   "commandRetryNothing": "Nothing to retry.",
   "commandBusy": "Stop the reply first, then run {0} again.",
-  "commandRefusedFresh": "{0} has nothing to act on yet. Send a first message, then use it."
+  "commandRefusedFresh": "{0} has nothing to act on yet. Send a first message, then use it.",
+  "commandRefusedTeam": "{0} is not run in a team chat. Use it in a private conversation."
 }

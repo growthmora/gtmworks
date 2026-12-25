@@ -74,7 +74,7 @@ export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:st
 // another was branched from.
 // `rerun` (#1504): a person's own Conversation on the Engine's socket offers Regenerate under the latest reply and Edit
 // under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
-export function ConversationTurns({slug,company,record,writer,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
+export function ConversationTurns({slug,company,record,writer,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun,rerunning=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun,rerunning?:boolean}) {
  const {t}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const renamed=useAgentRenames();
  const {conversation:drawnConversation,messages:drawnMessages,pending,failed}=record;
@@ -144,6 +144,15 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  // the latest reply's alone, once it is done, and asks again for the person's last message; an edit of any message of the
  // person's goes on from its new words, a Turn still running stopped first.
  const [editing,setEditing]=useState<number|null>(null);
+ // A Regenerate writes the person's message on a row of its own, so the read that lands after it names it anew. An editor
+ // opened meanwhile, with what was typed in it, stays on that message: it is drawn as the same element, its words the same.
+ const [editedAs,setEditedAs]=useState<string|null>(null);
+ const editedNow=editing===null?undefined:drawn[messages.findIndex(message=>message.id===editing)]?.element;
+ if(editedNow!==undefined) { if(editedNow!==editedAs) setEditedAs(editedNow); }
+ else if(editing!==null) {
+  const anew=drawn.findIndex(item=>item.element===editedAs);
+  setEditing(anew<0?null:messages[anew].id);
+ }
  const lastSaid=messages.findLastIndex(message=>message.author==='person');
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
@@ -233,7 +242,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
    const fromThis=from&&message.author==='agent'&&message.id===from.reply?from:null;
    const props:TurnProps={
     message,slug,company,writer,details,names,showNames,agentName:conversation.agent_name,agentId:conversation.agent_id,face:conversation.face,conversationId:conversation.id,zone,
-    drawnKey:drawn[index].element,rise:rise(index),open:row.open===drawn[index].element,editing:editing===message.id,setEditing,
+    drawnKey:drawn[index].element,rise:rise(index),open:row.open===drawn[index].element,editing:editing===message.id,setEditing,rerunBusy:editing===message.id&&rerunning,
     latest:message.id===readable?.id||(message.id===newest&&!working),stepsOpened:landing.opened(message.id),regenerateFrom,later:laterAfter[index],
     reaction:reacting.shown(message.reaction),artifactKey:message.author==='agent'?beforeKeys[index]:undefined,
     knowledge:message.id===newest?knowledgeLine:'',relay:message.subagents?.length?relay:undefined,drawnCards,

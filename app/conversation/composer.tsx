@@ -5,6 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { MessageBox, postMessage, postMessageAnswer, sendAnswered, type BoxEditing, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent } from '@/app/conversation-composer';
 import { commandsRoute, isCommand, noteOf, refusalKey, runSlash, useConversationSlash, type CommandAnswer } from '@/app/conversation/slash';
 import { addCommandNote, type CommandSaid } from '@/lib/command-notes';
+import type { RefusedFor } from '@/lib/engine-commands.mjs';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
