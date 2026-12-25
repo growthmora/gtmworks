@@ -5,6 +5,7 @@ import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { useReadOpen } from '@/app/settled';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { withinLimit } from '@/lib/within-limit';
 import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
 import { StandingPermissions } from '@/app/standing-permissions';
 import type { MemoryNote } from '@/lib/engine.mjs';
@@ -31,9 +32,10 @@ export function usePart<T>(url:string,parse:(body:unknown)=>T|null,shared?:()=>P
  const [out,setOut]=useState(false);
  useEffect(()=>{
   const reads=readOrder(); let leave=()=>{}; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
-  const fetched=async(signal:AbortSignal)=>{ const response=await settingsReads(()=>readRoute(url,{signal}),signal);
+  // Its limit is counted from when the queue sends it, and frees its place there (#5031).
+  const fetched=(asked:AbortSignal)=>settingsReads(()=>withinLimit(asked,async signal=>{ const response=await readRoute(url,{signal});
    if(response.ok) return await response.json() as unknown;
-   await response.arrayBuffer().catch(()=>{}); return null; };
+   await response.arrayBuffer().catch(()=>{}); return null; }),asked);
   const ask=()=>{ setOut(true); leave=reads.ask(async signal=>{ const body=await (shared?shared():fetched(signal)); return body===null?null:parse(body); },
    value=>{ setOut(false); setRead({state:'found',value}); },{failed:()=>{ setOut(false); failed(); }}); };
   const failed=()=>{ setRead(was=>was.state==='found'?was:{state:'failed'}); timer=setTimeout(ask,againAfter[Math.min(tries++,againAfter.length-1)]); };
