@@ -26,6 +26,8 @@ await main(async()=>{
  const rows=async session=>{ const got=await must('read the session',manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${MAIN}&order=latest&limit=100`,{key:engine.key})); return (got.messages??got).toSorted((a,b)=>(a.id??0)-(b.id??0)); };
  const textOf=row=>typeof row.content==='string'?row.content:JSON.stringify(row.content??'');
  const sessionOf=async word=>{ for(let i=0;i<120;i+=1) { const hits=await must('search',manage(`/api/sessions/search?profile=${MAIN}&q=${encodeURIComponent(word)}&limit=20`,{key:engine.key})); for(const hit of hits.results??hits) if((await rows(hit.session_id)).some(row=>row.role==='user'&&textOf(row).includes(word))) return hit.session_id; await sleep(500); } return fail('find the message','no session holds it'); };
+ // What the first tool of a sub-agent answered it: its session is the one told the words without the call that sent it, and its answer comes in its own time.
+ const answerOf=async word=>{ for(let i=0;i<120;i+=1) { const hits=await must('search',manage(`/api/sessions/search?profile=${MAIN}&q=${encodeURIComponent(word)}&limit=20`,{key:engine.key})); for(const hit of hits.results??hits) { const all=await rows(hit.session_id); const got=all.find(row=>row.role==='tool'); if(got&&all.some(row=>row.role==='user'&&textOf(row).includes(word)&&!textOf(row).includes('delegate_task'))) return JSON.parse(textOf(got)); } await sleep(500); } return fail('find the sub-agent\'s answer','no session holds it'); };
  const told=async(page,lines,{before='Please.'}={})=>{
   const word=`w${randomUUID().slice(0,8)}`; await send(page,`${before}\n${lines.join('\n')}\nREPLY done ${word}`); await page.locator('.msg[data-author=agent]').filter({hasText:`done ${word}`}).last().waitFor({timeout:120000});
   // The reply is on the page before its turn is in the session.
@@ -71,7 +73,7 @@ await main(async()=>{
  const [back]=await told(omar,[tool('whiteboard_read',{board:teams.whiteboard})]); answer('B4 and the first again',back.success,true);
  // A sub-agent runs in the background, and its own first step comes once the Turn that sent it has ended.
  const part=`w${randomUUID().slice(0,8)}`; await told(omar,[`CALL delegate_task ${JSON.stringify({goal:`${tool('whiteboard_read',{board:teams.whiteboard})}\nREPLY child ${part}`,context:''})}`]);
- const child=JSON.parse(textOf((await rows(await sessionOf(part))).find(row=>row.role==='tool')??{content:'{}'})); answer('B4 a sub-agent left working after the turn: a private board is closed to it',child.reason,'whiteboardNotFound');
+ const child=await answerOf(part); answer('B4 a sub-agent left working after the turn: a private board is closed to it',child.reason,'whiteboardNotFound');
 
  // B5 a Run no person's message started, as a Routine, a board Task and another Agent's message are.
  const runs=async lines=>{ const session=`probe-${randomUUID()}`; const run=await startRun(MAIN,`${lines.join('\n')}\nREPLY done`,{session_id:session}); await waitRun(MAIN,run.run_id??run.id); return (await rows(session)).filter(row=>row.role==='tool').map(row=>JSON.parse(textOf(row))); };
