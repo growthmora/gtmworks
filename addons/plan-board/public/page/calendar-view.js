@@ -21,7 +21,7 @@ import { focusNext, viewBar, viewBarButton, viewClose, viewIcon, viewSelect, vie
 // a month with more than three shows three, and Show all. The screen is Trello's: its white panel, its 49 px bar, its
 // 206 px days and the Add under the day's pointer.
 /** What the Calendar shows: a month or a week, the day it is shown around, the day whose every card is shown, the day a card is being added on, and the month picker open. */
-Object.assign(held, { calendar: { mode: 'month', around: new Date(), expanded: null, adding: null, draft: '', addList: null, focusComposer: false, picking: null, scrollTop: 0 } });
+Object.assign(held, { calendar: { mode: 'month', around: new Date(), expanded: null, adding: null, draft: '', addList: null, focusComposer: false, picking: null, scrollTop: null } });
 /** How many entries a day of a month shows before "+ n more". */
 const shownInMonth = 3;
 /** The noon of a day, the time a card added on it is due. */
@@ -53,6 +53,7 @@ function step(by) {
   held.calendar.around = by === 0 ? new Date() : mode === 'month' ? new Date(around.getFullYear(), around.getMonth() + by, 1) : addDays(around, 7 * by);
   held.calendar.expanded = null;
   held.calendar.picking = null;
+  held.calendar.scrollTop = null;
   draw();
 }
 /** The month picked in the picker: the month shown, its first day the day the Calendar is shown around. */
@@ -60,6 +61,7 @@ function pickMonth(year, month) {
   held.calendar.around = year === held.calendar.around.getFullYear() && month === held.calendar.around.getMonth() ? held.calendar.around : new Date(year, month, 1);
   held.calendar.expanded = null;
   held.calendar.picking = null;
+  held.calendar.scrollTop = null;
   draw();
 }
 
@@ -253,6 +255,11 @@ function drawMonthPicker() {
     el('div', { class: 'month-picker-grid' }, months));
 }
 
+/** Where days not scrolled yet stand (#5200): on their first week, or on today's where that one is not whole on the screen. */
+function todaysWeek(scroll) {
+  const day = scroll.querySelector('.today:not(.other-month)')?.getBoundingClientRect(), box = scroll.getBoundingClientRect();
+  return day && day.bottom > box.bottom ? day.top - box.top : 0;
+}
 /** The board as a calendar. */
 export function drawCalendar() {
   const days = daysShown(), byDay = entriesByDay(), calendar = held.calendar;
@@ -284,7 +291,7 @@ export function drawCalendar() {
       viewBarButton(t('today'), () => step(0)),
       viewStep(t(calendar.mode === 'month' ? 'nextMonth' : 'nextWeek'), 'chevronRight', () => step(1)),
       el('span', { class: 'sep', 'aria-hidden': 'true' }),
-      viewSelect(t('calendarShows'), calendar.mode, [['month', t('calendarMonth')], ['week', t('calendarWeek')]], mode => { calendar.mode = mode; calendar.expanded = null; draw(); }),
+      viewSelect(t('calendarShows'), calendar.mode, [['month', t('calendarMonth')], ['week', t('calendarWeek')]], mode => { calendar.mode = mode; calendar.expanded = null; calendar.scrollTop = null; draw(); }),
       el('span', { class: 'grow' }),
       !visitor && held.board.features?.calendarSync ? viewBarButton(t('calendarLink'), () => showPanel('calendar')) : null,
       viewClose()),
@@ -294,6 +301,6 @@ export function drawCalendar() {
     !byDay.size ? el('div', { class: 'calendar-empty', role: 'status' }, el('p', { class: 'calendar-empty-title', text: t('calendarEmpty') })) : null,
     el('div', { class: 'calendar-scroll', onscroll: event => { calendar.scrollTop = event.target.scrollTop; } },
       el('ol', { class: 'calendar-days' }, cells)));
-  queueMicrotask(() => { const scroll = root.querySelector('.calendar-scroll'); if (scroll) scroll.scrollTop = calendar.scrollTop; });
+  queueMicrotask(() => { const scroll = root.querySelector('.calendar-scroll'); if (scroll) scroll.scrollTop = calendar.scrollTop ??= todaysWeek(scroll); });
   return root;
 }

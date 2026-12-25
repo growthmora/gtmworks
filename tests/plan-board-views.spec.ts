@@ -388,6 +388,63 @@ test(`a Member switches a board to the Table and Calendar views, sorts, moves an
  }
 });
 
+test("the Calendar opens on today's week and Today comes back to it, a scroll is kept, and no view of a board slides under its bar (#5200)",async({browser})=>{
+ const {context,page,request}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:'Late in the month'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  // The 28th by the browser's clock, whatever day the test runs on: its week is always below the first screen of its month.
+  const month=dayIn(0).slice(0,7), late=`${month}-28`;
+  for(const name of ['One','Two','Three','Four','Five']) expect((await call(request,'POST',`lists/${ideas}/cards`,{name,at:'end',due:`${late}T10:00:00.000Z`})).status).toBe(201);
+  await page.clock.setFixedTime(new Date(`${late}T10:00:00.000Z`));
+  await page.goto(`${frame}/b/${board}`);
+  const inner=page.frameLocator('iframe');
+  const slides=()=>inner.locator('html').evaluate(root=>root.scrollHeight-root.clientHeight);
+  for(const view of ['board','table','timeline','dashboard','calendar'] as const) { if(view!=='board') await showView(inner,en,view); expect(await slides(),view).toBe(0); }
+  const calendar=inner.locator('.calendar-view'), days=calendar.locator('.calendar-scroll');
+  const at=()=>days.evaluate(box=>Math.round(box.scrollTop));
+  // Whole: from its top to its foot inside the days' box.
+  const whole=(day:string)=>calendar.locator(`[data-day="${day}"]`).evaluate(cell=>{ const one=cell.getBoundingClientRect(), box=cell.closest('.calendar-scroll')!.getBoundingClientRect(); return one.top>=box.top-1&&one.bottom<=box.bottom+1; });
+  await expect.poll(()=>whole(late)).toBe(true);
+  expect(await at()).toBeGreaterThan(0);
+  // Scrolled away, the days stay there through a change of the board; Today comes back.
+  await days.evaluate(box=>{ box.scrollTop=40; });
+  await expect.poll(at).toBe(40);
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'Six',at:'end',due:`${month}-08T10:00:00.000Z`})).status).toBe(201);
+  await expect(calendar.locator(`[data-day="${month}-08"] .cal-card`)).toHaveText(['Six']);
+  expect(await at()).toBe(40);
+  await calendar.getByRole('button',{name:en.today}).click();
+  await expect.poll(()=>whole(late)).toBe(true);
+  // Another month opens at its first week, and Today comes back from it.
+  await calendar.getByRole('button',{name:en.nextMonth}).click();
+  await expect(calendar.locator(`[data-day="${month}-08"]`)).toHaveCount(0);
+  expect(await at()).toBe(0);
+  await calendar.getByRole('button',{name:en.today}).click();
+  await expect.poll(()=>whole(late)).toBe(true);
+  // A week in view from the top stays there, through a day opened whole above it too.
+  const early=`${month}-02`;
+  await page.clock.setFixedTime(new Date(`${early}T10:00:00.000Z`));
+  await page.reload();
+  await expect(calendar.locator(`[data-day="${early}"]`)).toHaveClass(/today/);
+  expect(await at()).toBe(0);
+  await days.evaluate(box=>{ box.scrollTop=box.scrollHeight; });
+  await expect.poll(at).toBeGreaterThan(0);
+  const low=await at();
+  await calendar.locator(`[data-day="${late}"]`).getByRole('button',{name:fill(en.showAllOnDay,5)}).click();
+  await expect(calendar.locator(`[data-day="${late}"] .cal-card`)).toHaveCount(5);
+  expect(await at()).toBe(low);
+  // The line said to a screen reader alone is seen whole where it is a notice, and the page is no taller for it.
+  const said=inner.locator('#status');
+  await page.route('**/addon/api/cards/**',route=>route.abort());
+  await calendar.locator(`[data-day="${late}"]`).getByRole('checkbox').first().click();
+  await expect(said).toHaveClass(/is-shown/);
+  const seen=(await said.boundingBox())!, box=(await page.locator('iframe').boundingBox())!;
+  expect(seen.width).toBeGreaterThan(80); expect(seen.height).toBeGreaterThan(20);
+  expect(seen.y).toBeGreaterThan(box.y); expect(seen.y+seen.height).toBeLessThan(box.y+200);
+  expect(await slides()).toBe(0);
+ } finally { await context.close(); }
+});
+
 test(`a Member changes a card's list, labels, members and due date from its row, and adds a list from the Add menu, and a Viewer's cells open nothing (#2453)`,async({browser})=>{
  const member=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');

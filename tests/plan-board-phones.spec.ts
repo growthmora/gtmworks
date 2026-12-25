@@ -317,7 +317,8 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   const days=calendar.locator('[data-day]'), count=await days.count();
   const last=days.nth((await days.nth(count-1).getAttribute('data-day'))===today?count-2:count-1);
   const lastDay=(await last.getAttribute('data-day'))!;
-  await inner.locator('#canvas').evaluate(element=>{ element.scrollTop=0; });
+  // From the month's top, which today's week is not always on (#5200).
+  for(const box of [inner.locator('#canvas'),calendar.locator('.calendar-scroll')]) await box.evaluate(element=>{ element.scrollTop=0; });
   await calendar.locator(`[data-day="${today}"] .cal-card`).scrollIntoViewIfNeeded();
   const height=page.viewportSize()!.height;
   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=edgeClear&&box.y+box.height<=height-edgeClear?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
