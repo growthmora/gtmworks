@@ -101,6 +101,14 @@ test('a press, Escape and scrolling close it, and a press on Work goes where it 
  await expect.element(list).not.toBeInTheDocument(); expect(pressed.hrefs.at(-1)).toBe('/c/nile/work/whiteboards');
 });
 
+test('a press as the pointer comes asks for no board beside its own, and one later drops what was asked', async () => {
+ opened(); const { work, screen, list } = await show();
+ await work.click(); await wait(300); expect(asked).toEqual([]); expect(pressed.hrefs).toEqual(['/c/nile/work']);
+ let go = () => {}; hold = new Promise(done => { go = done; });
+ await screen.getByRole('button', { name: 'On the page' }).hover(); await work.hover(); await expect.poll(() => asked.length).toBe(2);
+ await work.click(); go(); await wait(600); await expect.element(list).not.toBeInTheDocument();
+});
+
 test('the right arrow opens it with its first item in focus, and the arrows, Home, End and Escape work as in the other menus', async () => {
  const { work } = await show(undefined, 'work/kanban'); const on = () => document.activeElement?.querySelector('.menu__t')?.textContent;
  (work.element() as HTMLElement).focus(); expect(asked).toEqual([]);

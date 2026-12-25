@@ -19,18 +19,20 @@ type Board={id:string,kind:'plan'|'whiteboard',name:string,at:number,href:string
 const boardsShown=5;
 const kinds={plan:{icon:'calendar',word:'workListPlanBoard'},whiteboard:{icon:'branch',word:'workListWhiteboard'}} as const;
 // How long the pointer rests before the list opens, as before a Conversation's card (app/conversation-card.tsx), and how long
-// it may be on neither Work nor the list on its way from one to the other.
-const restFor=400, crossFor=250;
+// it may be on neither Work nor the list on its way from one to the other. The boards are asked for once it has stopped on Work
+// (`stopFor`), so that a person who only comes to press Work has nothing asked beside the board their press asks for.
+const stopFor=120, restFor=400, crossFor=250;
 
 type Read={boards?:unknown}|null;
 /** What an address answers, or null when it cannot be read in time: the places need nothing of it. */
-const read=(address:string):Promise<Read>=>fetch(address,{cache:'no-store',signal:AbortSignal.timeout(lastBoardPatience)}).then(answer=>answer.ok?answer.json():null).catch(()=>null);
+const read=(address:string,signal:AbortSignal):Promise<Read>=>fetch(address,{cache:'no-store',signal}).then(answer=>answer.ok?answer.json():null).catch(()=>null);
 const listed=<T,>(answer:Read)=>Array.isArray(answer?.boards)?answer.boards as T[]:[];
 
 /** The boards the person opened last, the latest first: only those the Plan board and the whiteboards say are theirs to see now. */
-async function boardsOpened({slug,company,person,plan}:Who,untitled:string):Promise<Board[]> {
+async function boardsOpened({slug,company,person,plan}:Who,untitled:string,given:AbortSignal):Promise<Board[]> {
  const mine=new Map(whiteboardsOpened(person,company).map(one=>[one.id,one.at]));
- const [plans,whiteboards]=await Promise.all([plan?read(`/c/${slug}/plan/addon${recentBoardsPath}?limit=${boardsShown}`):null,mine.size?read(`/api/whiteboards?company=${company}`):null]);
+ const signal=AbortSignal.any([given,AbortSignal.timeout(lastBoardPatience)]);
+ const [plans,whiteboards]=await Promise.all([plan?read(`/c/${slug}/plan/addon${recentBoardsPath}?limit=${boardsShown}`,signal):null,mine.size?read(`/api/whiteboards?company=${company}`,signal):null]);
  return [
   ...listed<{id:string,name:string,viewedAt:string}>(plans).map(({id,name,viewedAt}):Board=>({id,kind:'plan',name,at:Date.parse(viewedAt),href:planAddress(slug,id)})),
   ...listed<{id:string,title:string|null,topic:string|null,archived:boolean}>(whiteboards).filter(one=>!one.archived&&mine.has(one.id))
@@ -46,7 +48,7 @@ export function WorkList({children,going,...who}:Who&{going?:string,children:(do
  const {t}=useI18n(); const id=useId(); const {slug,plan}=who;
  const [open,setOpen]=useState(false); const [boards,setBoards]=useState<Board[]>([]);
  const box=useRef<HTMLDivElement>(null); const pop=useRef<HTMLDivElement>(null);
- const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const asking=useRef(false); const here=useRef(false);
+ const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const asking=useRef<AbortController|null>(null); const here=useRef(false);
  const link=()=>box.current?.querySelector<HTMLElement>('a')??null;
  const onWork=(event:{target:EventTarget})=>event.target instanceof Node&&!!link()?.contains(event.target);
  const close=()=>{ clearTimeout(timer.current); setOpen(false); };
@@ -54,15 +56,16 @@ export function WorkList({children,going,...who}:Who&{going?:string,children:(do
  // Asked as the person comes to Work, once, so the names are there by the time the list opens.
  const ask=()=>{
   if(asking.current) return;
-  asking.current=true; setBoards([]);
-  void boardsOpened(who,t('workListUntitled')).then(setBoards).finally(()=>{ asking.current=false; });
+  const mine=asking.current=new AbortController(); setBoards([]);
+  void boardsOpened(who,t('workListUntitled'),mine.signal).then(found=>{ if(asking.current!==mine) return; asking.current=null; setBoards(found); });
  };
+ const pressed=()=>{ asking.current?.abort(); asking.current=null; close(); };
  // A move and not the browser's word that the pointer entered, which it also gives of a page that opens under a pointer at
  // rest. Once it has come, only leaving lets it come again, so the list does not open anew after a press.
  const come=(event:PointerEvent)=>{
   if(here.current||event.pointerType==='touch'||event.buttons) return;
   here.current=true; clearTimeout(timer.current); if(open) return;
-  ask(); timer.current=setTimeout(()=>setOpen(true),restFor);
+  timer.current=setTimeout(()=>{ ask(); timer.current=setTimeout(()=>setOpen(true),restFor-stopFor); },stopFor);
  };
  const leave=(event:PointerEvent)=>{
   if(event.pointerType==='touch') return;
@@ -99,7 +102,7 @@ export function WorkList({children,going,...who}:Who&{going?:string,children:(do
  const chosen=(event:{detail:number})=>{ if(!event.detail) link()?.focus(); close(); };
  return <div ref={box} className="rail-menu" onPointerMove={come} onPointerLeave={leave} onKeyDown={key}
   // A press on Work is its link's: the list only gets out of its way.
-  onPointerDown={event=>{ if(onWork(event)) close(); }} onClick={event=>{ if(onWork(event)) close(); }}>
+  onPointerDown={event=>{ if(onWork(event)) pressed(); }} onClick={event=>{ if(onWork(event)) pressed(); }}>
   {children({'aria-haspopup':'menu','aria-expanded':open,'aria-controls':open?id:undefined})}
   {open&&<div ref={pop} className="menu more-menu__pop rail-pop work-list" id={id} role="menu" aria-label={t('work')} onKeyDown={event=>menuKeys(event,{shut:close,back:()=>{ close(); link()?.focus(); }})}>
    {workPlaces(slug,plan).map(({key,label,icon,link:to})=><Link key={key} className="menu__item" role="menuitem" {...to} title={key==='kanban'?going:undefined} onClick={chosen}><ShellIcon name={icon}/><span className="menu__t">{t(label)}</span></Link>)}
