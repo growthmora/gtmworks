@@ -1,5 +1,5 @@
 file: `components/chat-tabs.test.tsx`
-promise: Each chat opened on a computer is a tab, once, with the open one marked; a page that is no chat has no strip and loses no tab, and a phone has none (#5035).
+promise: Each chat opened on a computer is a tab, once, with the open one marked; a page with no tab of its own marks none and loses none, and a phone has no strip (#5035).
 promise: The keys work by their place on the keyboard, Arabic included, from the message box, which gets no letter of them, and are Command and Control on a Mac (#5035).
 promise: The tab's menu closes it, the others, those to the right and all, and reopens, and a right-click opens the ⋯ menu's own items, for a Viewer too; the closing key on a chat with no tab does nothing; Alt and an arrow move a tab, keep the focus on it and say its new place (#5035).
 promise: A tab wears the list's marks for working, waiting and finished, and opening it clears the unread one; a renamed chat is renamed on it, and one archived, deleted or hidden loses it with no error (#5035).
