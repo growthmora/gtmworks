@@ -4,6 +4,7 @@ import { engineServing } from './engine-records.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { passCard, sendBackCard } from '../lib/company-card-review.mjs';
+import { waitsOn } from '../lib/board-columns.mjs';
 import { commentLimit } from '../lib/company-card-talk.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 
@@ -46,6 +47,90 @@ test('a Card its Agent handed in waits on a review, with what the Agent handed i
   assert.equal(card.column,'review');
   assert.deepEqual(card.symbol,{kind:'review'});
   assert.deepEqual(card.review,{state:'requested',by:{agent:Ads},text:'Wrote the article, 1,850 words.',at:card.review.at});
+ } finally { await fake.close(); }
+});
+
+// A Card handed in whose two reviewing Agents died (#5018): the Engine gives up and blocks it.
+function reviewFailed(kanban,artifacts) {
+ const id=kanban.task({title:'Landing page',status:'ready',assignee:profileOf(ads)}).id;
+ kanban.dispatch();
+ kanban.requestReview(id,'Built the page.',artifacts);
+ for(let tries=0;tries<2;tries++) { kanban.claimReview(id); kanban.reviewerFails(id); }
+ return id;
+}
+
+test('a Card whose reviewing Agent failed twice is work handed in, and waits on whoever may decide it (#5018)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=reviewFailed(kanban);
+  assert.equal(kanban.tasks.find(task=>task.id===id).status,'blocked');
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.symbol,{kind:'reviewFailed'});
+  assert.equal(card.question,null);
+  assert.deepEqual(card.review,{state:'requested',by:{agent:Ads},text:'Built the page.',at:card.review.at});
+  const {cards}=await (await companyEngine(company,{reader:reader()})).board.read();
+  assert.equal(cards.find(found=>found.id===id).reviewFailed,true,'the board says it without the Card opened');
+  assert.deepEqual(waitsOn({...cards.find(found=>found.id===id),maker:omar},new Set([omar])),{writers:true});
+  // A Card whose own Agent failed is stopped, as before.
+  const own=kanban.task({title:'Newsletter',status:'blocked',assignee:profileOf(ads),consecutive_failures:2}).id;
+  assert.deepEqual((await readCompanyCard(reader(),{company,card:own})).card.symbol,{kind:'failed'});
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:own}),{state:'notInReview'});
+ } finally { await fake.close(); }
+});
+
+test('a person\'s Pass completes a Card whose reviewing Agent failed, and names them (#5018)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=reviewFailed(kanban);
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
+  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1).summary,'Built the page.\n\nPassed by Omar Abdo');
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual([card.column,card.symbol,card.review.by],['done',{kind:'passed'},{person:'Omar Abdo'}]);
+ } finally { await fake.close(); }
+});
+
+test('a person\'s Return sends a Card whose reviewing Agent failed back to the Agent that made it, by their name (#5018)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=reviewFailed(kanban);
+  assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'Use the new price.'}),{state:'sentBack'});
+  const task=kanban.tasks.find(found=>found.id===id);
+  assert.deepEqual([task.status,task.assignee],['running',profileOf(ads)]);
+  assert.match(kanban.prompts.at(-1).prompt,/Use the new price\./);
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.review,{state:'sentBack',by:{person:'Omar Abdo'},text:'Use the new price.',at:card.review.at});
+  assert.equal(card.comments.length,1);
+ } finally { await fake.close(); }
+});
+
+test('a reviewer the Engine starts as the return takes the Card out of its block is stopped, and the return stands (#5018)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=reviewFailed(kanban);
+  const status=kanban.status.bind(kanban); let met=false;
+  kanban.status=(task,to,fields)=>{ const done=status(task,to,fields); if(!met&&to==='ready') { met=true; kanban.claimReview(task); } return done; };
+  assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'Use the new price.'}),{state:'sentBack'});
+  assert.equal(met,true);
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual([card.review.state,card.review.by],['sentBack',{person:'Omar Abdo'}]);
+ } finally { await fake.close(); }
+});
+
+test('the files a handoff named are on the Card, one gtmworks cannot read by its name (#5018)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=reviewFailed(kanban,[`/work/${profileOf(ads)}/page.html`,'/somewhere/else/notes.html','/opt/data/kanban/attachments/copied.png']);
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.files.map(file=>[file.name,file.from,file.by,file.state==='unservable']),[['page.html','run',{agent:Ads},false],['notes.html','run',{agent:Ads},true]]);
+  // The same path handed in again as the Card completes is that one file.
+  kanban.status(id,'done',{summary:'Built the page.'});
+  kanban.event(id,'completed',{summary:'Built the page.',artifacts:[`/work/${profileOf(ads)}/page.html`]},kanban.runs.find(run=>run.task_id===id).id);
+  assert.equal((await readCompanyCard(reader(),{company,card:id})).card.files.filter(file=>file.name==='page.html').length,1);
  } finally { await fake.close(); }
 });
 

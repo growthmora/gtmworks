@@ -11,6 +11,7 @@ import { CardDescription } from './card-description';
 import { useKeptText } from './kept-text';
 import { movedByHand } from '@/lib/task-news';
 import { boardChoice, boardQuery } from './board-read';
+import { causeKey } from './card-talk';
 import './card-review.css';
 
 // A review on a Card (spec #831, #839; design-reference-card: cwCalloutHTML's review, cwSendBack, verStHTML): the callout
@@ -29,10 +30,10 @@ const Face=({by}:{by:Review['by']})=>!by?null:'person' in by
  ?<PersonFace name={by.person} size={28}/>
  :by.agent?<AgentFace agent={by.agent.id} size={28}/>:null;
 
-/** The callout of a Card that waits on a review, or the line saying who sent it back; null for any other Card. A kept
+/** The callout of a Card that waits on a review, one whose reviewing Agent failed with it (#5018, with why it failed), or the line saying who sent it back; null for any other Card. A kept
  * send-back reason opens its box by itself (#1746). */
 export function ReviewCallout({company,board=boardChoice(company),card,writer,person,c,sym,label,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,c:Say,
- sym:(kind:'review'|'sentBack')=>ReactNode,label:string,onDone:(answer:BoardAnswer)=>void}) {
+ sym:(kind:'review'|'reviewFailed'|'sentBack')=>ReactNode,label:string,onDone:(answer:BoardAnswer)=>void}) {
  const kept=useKeptText(person,`card:${card.id}:sendback`); const reason=kept.text;
  const [open,setOpen]=useState(kept.restored); const [empty,setEmpty]=useState(false);
  const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
@@ -44,7 +45,8 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
   <div className="cw-call__head">{sym('sentBack')}<span className="cw-call__face" title={nameOf(review.by,c)}><Face by={review.by}/></span>
    <div className="cw-call__body"><p className="cw-review__by">{c('cwSentBackBy',nameOf(review.by,c))}</p>{review.text&&<div className="cw-call__q cw-review__why" dir={ownDirection(review.text)}><CardDescription body={review.text} c={c}/></div>}</div></div>
  </section>;
- if(card.symbol?.kind!=='review'||card.archived) return null;
+ const waiting=card.symbol?.kind;
+ if(waiting!=='review'&&waiting!=='reviewFailed'||card.archived) return null;
  async function decide(action:'pass'|'sendBack') {
   if(busy) return;
   if(action==='sendBack'&&!reason.trim()) { setEmpty(true); document.getElementById('cw-reason')?.focus(); return; }
@@ -64,8 +66,9 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
  const cancel=()=>{ setOpen(false); setEmpty(false); kept.clear(); requestAnimationFrame(()=>document.querySelector<HTMLElement>('.cw-sendback')?.focus()); };
  const by=review?.state==='requested'?review.by:card.agent?{agent:card.agent}:null;
  return <section className="cw-call cw-call--wait" aria-label={label}>
-  <div className="cw-call__head">{sym('review')}{by&&<span className="cw-call__face" title={nameOf(by,c)}><Face by={by}/></span>}
-   <div className="cw-call__body">{review?.state==='requested'&&review.text?<div className="cw-call__q" dir={ownDirection(review.text)}><CardDescription body={review.text} c={c}/></div>:<p className="cw-call__q" dir="auto">{c('runReview')}</p>}</div></div>
+  <div className="cw-call__head">{sym(waiting)}{by&&<span className="cw-call__face" title={nameOf(by,c)}><Face by={by}/></span>}
+   <div className="cw-call__body">{review?.state==='requested'&&review.text?<div className="cw-call__q" dir={ownDirection(review.text)}><CardDescription body={review.text} c={c}/></div>:<p className="cw-call__q" dir="auto">{c('runReview')}</p>}
+    {waiting==='reviewFailed'&&<p className="cw-call__why">{c('cwReviewFailedWhy')} {c(causeKey[card.cause??'unknown'])}</p>}</div></div>
   {writer&&(open?<>
    <div className="cw-ans"><label className="sr-only" htmlFor="cw-reason">{c('cwReason')}</label>
     <textarea className="set-input set-textarea" id="cw-reason" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy} maxLength={commentLimit}

@@ -373,10 +373,10 @@ test('the copy archives idle Conversations as its new Company chose, never as th
 }));
 
 test('a Skill switched off on the Agent stays off on the copy', () => copied({
- about: { config: { skills: { disabled: ['old-tone', 'company-knowledge'], external_dirs: ['/opt/data/profiles/cs-company/skills'] } } },
+ about: { config: { skills: { disabled: ['old-tone', 'company-knowledge', 'sdlc-review'], external_dirs: ['/opt/data/profiles/cs-company/skills'] } } },
  files: [['skills/old-tone/SKILL.md', 'Off.'], ['skills/new-tone/SKILL.md', 'On.']],
 }, ({ exported, held, files }) => {
- assert.deepEqual(JSON.parse(filesOf(exported.body).get('gtmworks.json').toString()).skillsOff, ['old-tone'], 'a shared Skill is the Company\'s own');
+ assert.deepEqual(JSON.parse(filesOf(exported.body).get('gtmworks.json').toString()).skillsOff, ['old-tone'], 'a shared Skill is the Company\'s own, and the one the Engine\'s reviews need stays on (#5018)');
  assert.ok(files.has('skills/old-tone/SKILL.md'));
  assert.deepEqual(held.config.skills, { disabled: ['old-tone'], external_dirs: [`/opt/data/profiles/cs-${companyB.replaceAll('-', '')}/skills`] });
 }));

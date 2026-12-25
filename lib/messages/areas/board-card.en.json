@@ -18,6 +18,7 @@
   "symWorking": "Working on it now",
   "symQuestion": "Has a question",
   "symReview": "Needs review",
+  "symReviewFailed": "Handed in, its reviewing agent failed",
   "symFailed": "Stopped after 2 tries",
   "symStopped": "Stopped",
   "symScheduled": "Scheduled for later",
