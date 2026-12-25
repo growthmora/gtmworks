@@ -1,0 +1,8 @@
+{
+ "issue": 5174,
+ "date": "2026-12-25",
+ "en": {
+  "title": "The search box opens the name you typed",
+  "body": "Type an Agent's name and press Enter: it opens, even when messages that mention it are listed above. The word you looked for is marked in those messages too."
+ }
+}

@@ -573,6 +573,12 @@ test('a computer and a phone each keep whether the Agents are names or faces, an
  assert.deepEqual(toggleAgentNames(toggleAgentNames(both, false), true), start);
 });
 
+test('one Agent alone is never left behind "1 more" (#5174)', () => {
+ const some = count => Array.from({ length: count }, (_, at) => at);
+ assert.deepEqual(firstAgents(some(15), at => at !== 11), some(15));
+ assert.deepEqual(firstAgents(some(15), at => at !== 11 && at !== 3), some(15).filter(at => at !== 11 && at !== 3));
+});
+
 test('up to eight Agents all show; of more, six do, and every busy one whatever their number (#4436)', () => {
  const some = count => Array.from({ length: count }, (_, at) => at);
  assert.deepEqual(firstAgents(some(8), () => false), some(8));

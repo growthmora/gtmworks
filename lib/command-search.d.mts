@@ -7,3 +7,5 @@ export function boxEntries(who: { slug: string, role: string, writer: boolean, i
 export function keepRecent(kept: BoxEntry[], entry: BoxEntry): BoxEntry[];
 export function recentEntries(kept: unknown, pool: BoxEntry[]): BoxEntry[];
 export function workEntries(found: { slug: string, t: (key: string, ...values: unknown[]) => string, kanban?: { slug: string, name: string }[], tasks?: { id: string, title: string, board?: { slug: string, name: string } }[], planBoards?: { id: string, name: string }[], planCards?: { id: string, name: string, list?: { name: string }, board?: { name: string } }[], people?: { id: string, name: string, role: string }[] }): BoxEntry[];
+export function firstChoice<T extends { group: string, name: string }>(items: readonly T[], query: unknown): T | undefined;
+export function fromMatch(line: string, word: unknown): string;
