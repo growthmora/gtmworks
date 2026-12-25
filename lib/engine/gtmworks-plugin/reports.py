@@ -11,7 +11,8 @@ repository (repository.json, written from lib/repository.mjs):
 
 A new issue has the bug form's parts (.github/ISSUE_TEMPLATE/bug_report.yml): one without them is told them, which costs no
 chat a word until then, and the version that runs here is added as gtmworks's own server says it. Reading the repository is
-not checked, and neither is any other repository: its issues are the Agent's ordinary work. The Engine runs this hook for
+not checked, and neither is any other repository: its issues are the Agent's ordinary work, but for what starts a build of one
+(builds.py). The Engine runs this hook for
 every path to a tool: a model's own call, one through ``tool_call``, and one from a script (agent/tool_executor.py,
 model_tools.py).
 """

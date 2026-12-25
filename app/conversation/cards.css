@@ -159,6 +159,9 @@
 .gw .reply-card .pcmd__more { display: inline-flex; align-items: center; min-height: 28px; margin-top: 4px; padding: 0 6px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-2); cursor: pointer; }
 @media (hover: hover) { .gw .reply-card .pcmd__more:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 @media (max-width: 599px) { .gw .reply-card .pcmd__more { min-height: 44px; } }
+/* The issue a build an Agent asks for is of (#5027), as a link. */
+.gw .reply-card .permission__issue { display: inline-block; margin: -11px 0; padding: 11px 0; color: var(--gw-text-1); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.gw .reply-card .card__actions + .card__outcome { padding-top: 0; }
 /* The box that connects an App (#4561, app/conversation/app-box.tsx): the App's logo and name for its Agent, what it does, a
    key's field when it needs one, and its button. Connected, it is one row. */
 .gw .app-box__head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }

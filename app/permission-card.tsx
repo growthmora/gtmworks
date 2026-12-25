@@ -8,12 +8,16 @@
 // Closed: the Engine stopped waiting before an answer reached it. The Engine names no app, so the
 // tile is the reference's plain one; its words keep their own direction, and the card follows the interface's, as the
 // reference's approval card does. The reference's line under the title has no source in the Engine and is not drawn.
+// A build an Agent asks for (#5027, ADR 0089) says what will start in a sentence of the interface's own around the issue's name, with
+// the issue as a link in the command's place, and whom it waits for when this person may not allow it.
 // `permission-<id>` is where "Waiting on you" opens it (#165).
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AppTile } from '@/components/app-tile';
 import { useI18n } from '@/lib/i18n-client';
 import { ReaderTime } from '@/app/agent-made';
+import { named } from '@/lib/bidi';
+import { buildLink, type BuildAct } from '@/lib/asked-build.mjs';
 import type { PermissionChoice, ReplyCard } from '@/lib/conversations';
 
 type PermissionRequest=Extract<ReplyCard,{kind:'permission'}>;
@@ -26,6 +30,7 @@ const settling=900;
 // `session` (#1484): "For this conversation", offered on a Turn on the Engine's socket.
 const labels:Record<PermissionChoice,string>={deny:'permissionDeny',always:'permissionAlways',session:'permissionSession',once:'permissionOnce'};
 const outcomes:Record<PermissionChoice,string>={once:'permissionAllowedOnce',session:'permissionAllowedSession',always:'permissionAlwaysAllowed',deny:'permissionNotAllowed'};
+const buildAsks:Record<BuildAct,string>={label:'buildAskLabel',words:'buildAskWords',comment:'buildAskComment','sub-issue':'buildAskSubIssue',reopen:'buildAskReopen','coding-agent':'buildAskCodingAgent'};
 const plainTile={key:'',mark:'·'};
 
 export function PermissionCard({card,fresh,offered,decide}:{card:PermissionRequest,fresh:boolean,offered:PermissionChoice[],decide?:DecidePermission}) {
@@ -51,13 +56,17 @@ export function PermissionCard({card,fresh,offered,decide}:{card:PermissionReque
   if('state' in result) { setPressed(result); setJust(result.first&&result.state==='decided'); }
   else { setError(result.error==='conversationFailed'?'permissionFailed':result.error); busy.current=false; }
  };
- const title=card.description.trim()||t('permissionRunCommand');
- const command=card.command.trim();
+ const {build}=card;
+ const issue=build?[`${build.repository}#${build.number}`,build.title]:[];
+ const title=build?t(buildAsks[build.act],...issue):card.description.trim()||t('permissionRunCommand');
+ const command=build?'':card.command.trim();
  const folds=command.length>160||command.split('\n').length>3;
  const line=(icon:'check'|'x'|'clock',words:ReactNode)=><div className="card__outcome"><ShellIcon name={icon}/><span>{words}</span></div>;
  return <div id={`permission-${card.id}`} tabIndex={-1} className={`reply-card reply-card--permission${shown?' is-resolved':''}${just?' is-just':''}${fresh?' card-in':''}`} role="group" aria-label={t('permissionLabel',title)}>
   <div className="card__head"><AppTile app={plainTile} size="lg"/>
-   <div className="card__titles"><span className="card__title" dir="auto">{title}</span></div></div>
+   <div className="card__titles"><span className="card__title" dir={build?undefined:'auto'}>{build?named(t,buildAsks[build.act],...issue):title}</span></div></div>
+  {build&&<dl className="kv"><div className="kv__row"><dt>{t('buildIssue')}</dt><dd>
+   <a className="permission__issue" href={buildLink(build)} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer" aria-label={t('buildIssueOpen',issue[0])}><bdi dir="ltr">{issue[0]}</bdi></a></dd></div></dl>}
   {command&&<dl className="kv"><div className="kv__row"><dt>{t('permissionCommand')}</dt><dd>
    <div className={`pcmd${folds&&!all?' is-folded':''}`} id={codeId}><pre className="pcmd__code" dir="ltr"><code>{command}</code></pre></div>
    {folds&&<button type="button" className="pcmd__more" aria-expanded={all} aria-controls={codeId} onClick={()=>setAll(!all)}>{t(all?'permissionShowLess':'permissionShowAll')}</button>}
@@ -66,9 +75,9 @@ export function PermissionCard({card,fresh,offered,decide}:{card:PermissionReque
    // A Team chat's past request the Engine says was allowed, with no choice kept (#2834).
    :shown?.state==='allowed'?line('check',<>{t('permissionAllowed')} · <ReaderTime at={shown.at} orDay/></>)
    :shown?.state==='closed'?line('clock',t('permissionClosed'))
-   :decide&&offered.length?<div className="card__actions" aria-busy={pending?true:undefined}>{offered.map(choice=>
-    <button key={choice} type="button" className={`btn ${choice==='once'?'btn--primary':'btn--secondary'}`} disabled={!!pending} aria-busy={pending===choice||undefined} onClick={()=>void press(choice)}>{t(labels[choice])}</button>)}</div>
-   :line('clock',t('permissionWaitTeam'))}
+   :<>{decide&&offered.length>0&&<div className="card__actions" aria-busy={pending?true:undefined}>{offered.map(choice=>
+    <button key={choice} type="button" className={`btn ${choice==='once'?'btn--primary':'btn--secondary'}`} disabled={!!pending} aria-busy={pending===choice||undefined} onClick={()=>void press(choice)}>{t(labels[choice])}</button>)}</div>}
+    {build&&!offered.includes('once')?line('clock',t('buildWaitAdministrator')):!(decide&&offered.length)&&line('clock',t('permissionWaitTeam'))}</>}
   {error&&!shown&&<p className="permission__error" role="alert">{t(error)}</p>}
  </div>;
 }

@@ -211,5 +211,7 @@
   "logActAgentPluginRemoved": "took from {0} the plugin",
   "logActAgentPluginStopped": "switched off for {0}, since it didn’t run, the plugin",
   "logActBoardArchived": "archived the board",
-  "logActBoardEdited": "changed the settings of the board"
+  "logActBoardEdited": "changed the settings of the board",
+  "logActBuildAllowed": "allowed {0} to start or change a build",
+  "logActBuildRefused": "did not allow {0} to start or change a build"
 }
