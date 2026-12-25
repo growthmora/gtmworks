@@ -1142,7 +1142,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   skillTextRefusals:/** @type {Map<string,string|object>} */(new Map()),
   // The Engine's own Skills on a profile (#5072): the essential one on each, and the one reviews need on each profile the make
   // route seeded. A make whose seeding fails (`skillSeedFails`, the reason) answers ok with the reason in its `warnings` and
-  // gives neither. The install route gives back what the first profile, `default`, holds as `bundled`.
+  // gives neither. The install route gives back what the first profile, `default`, holds as `bundled`, but fails once for each
+  // name in `builtInFailsOnce`.
+  builtInFailsOnce:/** @type {Set<string>} */(new Set()),
   skillSeedFails:/** @type {string|null} */(null),builtInSkills:/** @type {Map<string,Set<string>>} */(new Map([['default',new Set(['hermes-agent','sdlc-review'])]])),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile's background review wrote, whose learning graph node says
@@ -4097,6 +4099,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const identifier=String(body?.identifier||'');
      return send(response,200,hubAction('install',identifier,()=>{
       const own=identifier.replace(/^NousResearch\/hermes-agent\/skills\//,'');
+      if(settings.builtInFailsOnce.delete(own)) return 1;
       if(settings.builtInSkills.get('default')?.has(own)) { settings.builtInSkills.set(scoped,new Set([...builtInOn(scoped),own])); return 0; }
       const one=settings.hubCatalogue.get(identifier);
       if(!one||one.policy==='block') return 1;

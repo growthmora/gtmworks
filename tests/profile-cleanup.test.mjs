@@ -627,11 +627,12 @@ test('an Agent there without the Engine\'s built-in Skills is given them once, a
   for(const name of [main,agent]) fake.settings.profiles.set(name,profile());
   fake.settings.builtInSkills.get('default')?.add('humanizer');
   fake.settings.builtInSkills.set(agent,new Set());
+  fake.settings.builtInFailsOnce.add('humanizer');
   const held=name=>[...fake.settings.builtInSkills.get(name)??[]];
   assert.equal((await cleanUpProfiles(database([agent],[main]))).skills,2);
   assert.deepEqual(held(agent),['humanizer','hermes-agent','sdlc-review'],'the one reviews need comes last, so a pass that stopped is taken up again');
   assert.deepEqual(held(main),['hermes-agent','sdlc-review'],'what else a seeded profile lacks was taken off it');
   assert.equal((await cleanUpProfiles(database([agent],[main]))).skills,0);
-  assert.equal(writes(fake,'POST','/api/skills/hub/install'),4,'a second start installs nothing');
+  assert.equal(writes(fake,'POST','/api/skills/hub/install'),5,'one that failed is asked once more, and a second start installs nothing');
  } finally { await fake.close(); }
 });

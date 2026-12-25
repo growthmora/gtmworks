@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { withinLimit } from '@/lib/within-limit';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentPlugin } from '@/lib/engine/agent-plugins.mjs';
@@ -15,9 +15,9 @@ type Read={state:'reading'|'found'|'failed'|'older',own:boolean,plugins:AgentPlu
 const nothing:Read={state:'reading',own:true,plugins:[]};
 // The server waits up to a minute for the Engine's gateway (`settleTime`, lib/engine/agent-plugins.mjs), so this waits a little longer.
 const answerWithin=75_000;
-// A change is proved in both Engine processes. When one stops answering, the server waits for it (`settleTime`), then for it to be
-// back and switch the plugin off, then for both to be rid of it (`back` and a last ask each): five minutes in all.
-const changeWithin=300_000;
+// A change is proved in both Engine processes: the switch, its two proofs and the keep have a minute each (`settleTime`), and an Engine
+// that stopped answering is waited for twice, to switch the plugin off and to be rid of it, two minutes each (`back` and a last ask).
+const changeWithin=500_000;
 async function fetchPlugins(company:string,agent:string,asked:AbortSignal):Promise<Read> {
  try {
   return await withinLimit(asked,async signal=>{
@@ -44,11 +44,7 @@ export function AgentPlugins({company,agent,name,owner}:{company:string,agent:st
   setBusy(plugin.name); setAsking(''); setSaid(null);
   let words=t('agentPluginsFailed');
   try {
-   const {ok,body}=await withinLimit(null,async signal=>{
-    const response=await fetch('/api/agent-plugins',{method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify({company,agent,plugin:plugin.name,action,...(action==='switch'?{on:!plugin.on}:{})})});
-    const body=await response.json().catch(cut=>{ if(response.ok) throw cut; return {}; }) as {state?:string,why?:string,said?:string,error?:string};
-    return {ok:response.ok,body};
-   },changeWithin);
+   const {ok,body}=await sendAct<{state:string,why:string,said:string,error:string}>('/api/agent-plugins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,plugin:plugin.name,action,...(action==='switch'?{on:!plugin.on}:{})})},changeWithin);
    words=ok?body.state==='off'&&body.why?t('agentPluginsStopped',body.why):'':body.error===agentsOlder?t('agentsOlder'):body.said||words;
   // No answer came: it may be done, which is said now, and the list read again says.
   } catch { words=t('agentPluginsLost'); setSaid({of:plugin.name,words}); }

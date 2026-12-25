@@ -226,7 +226,7 @@ const cut = () => new Response(new ReadableStream({ start: body => body.enqueue(
 const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent === name || one.getAttribute('aria-label') === name)!;
 for (const [part, drawnPart, limit, before, after, press, shown] of [
  ['webhooks', <AgentWebhooks key="part" company="co-1" agent="ag-1" owner/>, 75_000, { items: [hook] }, { items: [{ ...hook, enabled: false }] }, () => button('Turn off') ?? button('Turn on'), () => !!button('Turn on')],
- ['plugins', <AgentPlugins key="part" company="co-1" agent="ag-1" name="Lead" owner/>, 300_000, { own: true, plugins: [plugin] }, { own: true, plugins: [{ ...plugin, on: false }] },
+ ['plugins', <AgentPlugins key="part" company="co-1" agent="ag-1" name="Lead" owner/>, 500_000, { own: true, plugins: [plugin] }, { own: true, plugins: [{ ...plugin, on: false }] },
   () => document.querySelector<HTMLButtonElement>('[role="switch"]')!, () => document.querySelector('[role="switch"]')?.getAttribute('aria-checked') === 'false'],
  ['quick commands', <AgentQuickCommands key="part" company="co-1" agent="ag-1" owner/>, 60_000, { commands: [{ name: 'recap', target: '/plan recap' }, { name: 'weekly', target: '/plan week' }] }, { commands: [{ name: 'weekly', target: '/plan week' }] },
   () => button('Remove /weekly'), () => !says('/recap')],
@@ -269,8 +269,21 @@ test('a plugin whose Remove is never answered and that is gone from the list rea
  await untilDrawn(() => !!button('Remove it'), 'the question');
  button('Remove it').click();
  plugins = [];
- await vi.advanceTimersByTimeAsync(300_000);
+ await vi.advanceTimersByTimeAsync(500_000);
  await untilDrawn(() => !says('Field notes'), 'the list read again');
  await untilDrawn(() => document.activeElement?.textContent === 'Plugins', 'the focus');
  await screen.unmount();
+});
+
+// The install's proxy ends a request after a minute with a page of its own, while the server is still at the act.
+const proxyEnded = () => new Response('<html><h1>504 Gateway Time-out</h1></html>', { status: 504, headers: { 'Content-Type': 'text/html' } });
+test('an act the proxy ended while the server was still at it says it may be done, where a refusal of the app\'s own does not', async () => {
+ const { reads } = answers(() => Response.json({ commands: [{ name: 'recap', target: '/plan recap' }] }), proxyEnded);
+ const screen = await render(<AgentQuickCommands company="co-1" agent="ag-1" owner/>);
+ await screen.getByRole('button', { name: 'Remove /recap' }).click();
+ await expect.poll(alerts).toContain('this may be done');
+ await expect.poll(() => reads.count).toBe(2);
+ answers(() => Response.json({ commands: [] }), () => Response.json({ error: 'quickCommandsFailed' }, { status: 502 }));
+ await screen.getByRole('button', { name: 'Remove /recap' }).click();
+ await expect.poll(alerts).toContain('The Engine did not answer. Try again.');
 });

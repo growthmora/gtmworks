@@ -15,7 +15,7 @@
 // a byte is sent) and a new folder (POST /api/agent-files), in the folder open (#1263), as the reference's `add-file`
 // link offers.
 import { readOrder } from '@/lib/read-order';
-import { withinLimit } from '@/lib/within-limit';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
@@ -58,11 +58,6 @@ type Refused={at:string,lines:string[],older:boolean};
 // The server gives a write in the work sandbox two minutes (`libraryTime`, lib/engine/files.mjs), so an act has a little longer. A
 // file's bytes take their own time on top: a weak phone line's 32 KB a second, 32 bytes a millisecond.
 const actWithin=150_000; const uploadWithin=(bytes:number)=>actWithin+bytes/32;
-// An act's answer, a refusal's words included. It throws when none came within the time: the act may have been done (#5072).
-const answered=(url:string,init:RequestInit,within=actWithin)=>withinLimit(null,async signal=>{
- const response=await fetch(url,{...init,cache:'no-store',signal});
- return {ok:response.ok,error:response.ok?undefined:(await response.json().catch(()=>null) as {error?:string}|null)?.error};
-},within);
 const newest=(entries:LibraryRow[])=>{ const times=entries.filter(entry=>!entry.isFolder&&typeof entry.time==='string').map(entry=>entry.time as string).sort(); return times.at(-1)??null; };
 
 export function AgentLibrary({company,slug,agent,name}:{company:string,slug:string;agent:string;name:string}) {
@@ -131,8 +126,8 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   // An answer for a folder the reader has left changes nothing on the page but the toast of a delete done.
   const here=()=>!gone.current&&placeNow.current===at;
   try {
-   const {ok,error}=await answered('/api/agent-files',{method:'DELETE',headers:{'content-type':'application/json'},
-    body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name:file})});
+   const {ok,body:{error}}=await sendAct<{error:string}>('/api/agent-files',{method:'DELETE',headers:{'content-type':'application/json'},
+    body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name:file})},actWithin);
    // A file already gone (deleted from another tab, or by the Engine) is what the reader asked for: the folder is read
    // again rather than offering a retry that would fail the same way.
    if(ok) toast(t('agentLibraryDeleted',file));
@@ -170,7 +165,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    toast(t('agentLibraryUploading',file.name));
    try {
     const query=new URLSearchParams({company,agent,...(folder?{folder}:{}),name:file.name});
-    const {ok,error}=await answered(`/api/agent-files?${query}`,{method:'PUT',headers:{'content-type':'application/octet-stream'},body:file},uploadWithin(file.size));
+    const {ok,body:{error}}=await sendAct<{error:string}>(`/api/agent-files?${query}`,{method:'PUT',headers:{'content-type':'application/octet-stream'},body:file},uploadWithin(file.size));
     if(ok) { toast(t('agentLibraryUploaded',file.name)); continue; }
     // None of the rest can be taken either: said once.
     if(error===agentsOlder) { older=true; break; }
@@ -191,8 +186,8 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   if(!libraryName(wanted)) { setMaking({...making,error:'invalid'}); folderName.current?.focus(); return; }
   setMaking({...making,name:wanted,pending:true,error:null});
   try {
-   const {ok,error}=await answered('/api/agent-files',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({company,agent,root:'work',...(folder?{folder}:{}),name:wanted})});
+   const {ok,body:{error}}=await sendAct<{error:string}>('/api/agent-files',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({company,agent,root:'work',...(folder?{folder}:{}),name:wanted})},actWithin);
    if(ok) toast(t('agentLibraryFolderMade',wanted));
    if(!here()) { if(!ok) sayAway(t('agentLibraryFolderFailedAway',wanted)); return; }
    if(ok) { setMaking(null); setVersion(n=>n+1); newFolderButton.current?.focus(); return; }

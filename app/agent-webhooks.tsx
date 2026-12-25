@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { withinLimit } from '@/lib/within-limit';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -55,15 +55,11 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
   try { return await ask(body); } finally { acting.current=false; setBusy(false); }
  };
  const ask=async(body:Record<string,unknown>)=>{
-  const came=await withinLimit(null,async signal=>{
-   const response=await fetch('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify({company,agent,...body})});
-   const answer=await response.json().catch(cut=>{ if(response.ok) throw cut; return {}; }) as {error?:string,item?:Hook,secret?:string};
-   return {ok:response.ok,answer};
-  },actWithin).catch(()=>null);
+  const came=await sendAct<{error:string,item:Hook,secret:string}>('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})},actWithin).catch(()=>null);
   // No answer came: it may be done, so the list is read again and says.
   if(!came) { setError('webhooksLost'); await load(); return null; }
-  if(!came.ok) { setError(came.answer.error??'webhooksFailed'); return null; }
-  return came.answer;
+  if(!came.ok) { setError(came.body.error??'webhooksFailed'); return null; }
+  return came.body;
  };
  const create=async()=>{
   const key=form.name.trim().toLowerCase();
