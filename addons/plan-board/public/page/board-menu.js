@@ -293,8 +293,11 @@ async function toggleWatch() {
   const watching = !held.board.you.watching;
   held.board.you.watching = watching;
   drawBoardMenu();
-  try { await api('PUT', `boards/${boardId}/watch`, { watching }); }
-  catch (error) { held.board.you.watching = !watching; held.menuSaid = failedWith(error); drawBoardMenu(); }
+  // A write of the board as any other, so a read of the board asked before the press never takes it back (#4455).
+  // A refusal is said in the menu.
+  if (await write('PUT', `boards/${boardId}/watch`, { watching }, { answered: error => { held.menuSaid = failedWith(error); return true; } }) || !held.board) return;
+  if (held.board.you.watching === watching) held.board.you.watching = !watching;
+  drawBoardMenu();
 }
 
 // About this board: who made it and when, its Admins, and its description, which its Members and Admins change.

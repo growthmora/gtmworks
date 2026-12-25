@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { apart, treeReads, unorderedReads, waiting } from '../scripts/ordered-reads.mjs';
+import { apart, pageFiles, savedBeside, treeReads, unorderedReads, waiting } from '../scripts/ordered-reads.mjs';
 
 // The source of the "several reads" flaky shape (#4455, spec #2749): a screen that asks for its state more than once and
 // draws each answer as it lands goes back in time when an older answer lands last. Every such read goes through one order
@@ -61,6 +61,16 @@ test('no screen of the tree draws a read outside an order, but the ones still wa
     .map(({ file, line, reads }) => `${file}:${line}: ${reads.slice(0, 120)}: ask it through the screen's order (\`reads.ask\` of lib/read-order.ts, or \`useReads()\` of app/settled.tsx; page/read-order.js on the Plan board), so an older answer never replaces a newer one`);
   assert.deepEqual(more, []);
   assert.deepEqual(before.filter(file => !found.some(one => one.file === file)), [], 'every read of these is asked through an order: take them out of scripts/ordered-reads-waiting.json');
+});
+
+test('a change of the board the Plan board\'s page holds is saved by the board\'s own write, so no read on its way takes it back', () => {
+  const page = text => savedBeside(new Map([['page/star.js', text]])).map(({ file, line, reads }) => `${file}:${line} ${reads}`);
+  // #4455: the star was drawn on the board and saved beside its writes, and a read asked before the press drew it back.
+  assert.deepEqual(page("export function star() {\n held.board.you.starred = true;\n api('PUT', `boards/${id}/star`, {});\n}"), ['page/star.js:3 api(\'PUT\', `boards/${id}/star`)']);
+  assert.deepEqual(page("export function star() { held.board.you.starred = true; write('PUT', `boards/${id}/star`, {}); }"), []);
+  // A save that changes no part of the board held is nobody's to order.
+  assert.deepEqual(page("export function view() { held.view = 'table'; api('PUT', `boards/${id}/view`, {}); }"), []);
+  assert.deepEqual(savedBeside(pageFiles()).map(({ file, line, reads }) => `${file}:${line}: ${reads}: save it with \`write\` of page/board.js, which a read of the board on its way asks about`), []);
 });
 
 test('each read kept apart from the orders is still there, with its reason', () => {
