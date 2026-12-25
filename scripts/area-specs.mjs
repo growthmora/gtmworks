@@ -87,6 +87,8 @@ export const AREA_SPECS = {
   numbers: ['numbers*.spec.ts', CONTRAST_SPEC],
   board: ['board*.spec.ts', CONTRAST_SPEC],
   routines: ['routines*.spec.ts', CONTRAST_SPEC],
+  // The pages of Work with a folder of their own are the whiteboards' (#5050).
+  work: ['whiteboards*.spec.ts'],
 };
 
 /** Paths outside the app areas that browser spec files cover: shared components and the shared shell, each mapped to the
