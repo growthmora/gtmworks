@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { linkOf } from '@/lib/whiteboards/clean.mjs';
 import { write } from '@/lib/whiteboards/acts.mjs';
 import { say } from '../../words';
-import { chosenOf, type Action, type PanelProps } from '../action';
+import { chosenOf, onMap, type Action, type PanelProps } from '../action';
 import { Icon } from '../line-icon';
 import { useMap } from '../use-map';
 
@@ -30,6 +30,6 @@ function Details({ map, close }: PanelProps) {
 
 const holds = (view: Parameters<NonNullable<Action['off']>>[0]) => { const data = chosenOf(view)?.thing.data; return Boolean(data?.note || data?.link); };
 export const details: Action = {
- key: 'details', label: (view, words) => words(view.state.board.edits ? 'noteAndLink' : 'readNote'), shown: () => true, off: view => !view.chosen || !view.state.board.edits && !holds(view), Panel: Details,
+ key: 'details', label: (view, words) => words(view.state.board.edits ? 'noteAndLink' : 'readNote'), shown: onMap, off: view => !view.chosen || !view.state.board.edits && !holds(view), Panel: Details,
  icon: () => <Icon><path d="M5 6.5h14M5 11h14M5 15.5h6" /><path d="M14.5 18.5l4-4M15 14.5h3.5V18" /></Icon>,
 };

@@ -12,7 +12,9 @@ const closed = { signedOut: 4401, notFound: 4404 };
 
 export function useLive(map: BoardMap, board: string, gone: () => void) {
  useEffect(() => {
-  let socket: WebSocket | null = null; let timer: ReturnType<typeof setTimeout> | undefined; let tries = 0; let over = false;
+  let socket: WebSocket | null = null; let writing: string | null = null;
+  // An Agent leaves the node a person is writing in alone (#5051): the server is told which it is.
+  const says = (force = false) => { const now = map.get().editing; if ((force ? now : now !== writing) && socket?.readyState === WebSocket.OPEN) { writing = now; socket.send(JSON.stringify({ typing: now })); } }; let timer: ReturnType<typeof setTimeout> | undefined; let tries = 0; let over = false;
   const leave = () => { clearTimeout(timer); timer = undefined; const was = socket; socket = null; was?.close(); };
   const open = () => {
    leave(); if (over || document.visibilityState === 'hidden') return;
@@ -20,11 +22,11 @@ export function useLive(map: BoardMap, board: string, gone: () => void) {
    socket = own;
    own.addEventListener('message', event => {
     if (socket !== own || typeof event.data !== 'string') return;
-    let said: { changes?: Answer } | null = null; try { said = JSON.parse(event.data); } catch { return; }
-    tries = 0; if (said?.changes) map.receive(said.changes);
+    let said: { changes?: Answer, working?: string[] } | null = null; try { said = JSON.parse(event.data); } catch { return; }
+    tries = 0; if (said?.changes) { map.receive(said.changes); says(writing === null); } if (Array.isArray(said?.working)) map.working(said.working);
    });
    own.addEventListener('close', event => {
-    if (socket !== own) return; socket = null; if (over) return;
+    if (socket !== own) return; socket = null; writing = null; map.working([]); if (over) return;
     if (event.code === closed.notFound) { over = true; gone(); return; }
     // An ordinary request refreshes the session a socket cannot (lib/socket-person.mjs).
     if (event.code === closed.signedOut) void fetch('/api/whiteboards', { cache: 'no-store' }).catch(() => {});
@@ -33,7 +35,7 @@ export function useLive(map: BoardMap, board: string, gone: () => void) {
   };
   const seen = () => { if (document.visibilityState === 'hidden') { void map.flush(); leave(); } else open(); };
   const back = () => { tries = 0; void map.flush(); open(); };
-  document.addEventListener('visibilitychange', seen); window.addEventListener('online', back); open();
-  return () => { over = true; document.removeEventListener('visibilitychange', seen); window.removeEventListener('online', back); leave(); };
+  const quiet = map.subscribe(() => says()); document.addEventListener('visibilitychange', seen); window.addEventListener('online', back); open();
+  return () => { over = true; quiet(); document.removeEventListener('visibilitychange', seen); window.removeEventListener('online', back); leave(); };
  }, [map, board, gone]);
 }
