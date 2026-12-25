@@ -886,12 +886,12 @@ test('updater_until_read runs the updater again only while that Company waits as
   const dir = mkdtempSync(resolve(tmpdir(), 'updater-until-read-'));
   const lib = resolve('scripts/ci-install-lib.sh');
   // Each look writes the next of these as the file of who waits, and the last one again after that.
-  const run = (looks, { seconds = 180, status = 0 } = {}) => {
+  const run = (looks, { status = 0 } = {}) => {
     const cases = looks.map((lines, n) => `${n === looks.length - 1 ? '*' : n + 1}) printf '%s' '${lines}';;`).join(' ');
     return spawnSync('bash', ['-c', `set -eo pipefail; . "${lib}"; cd "${dir}"; n=0
 gtmworks() { [ "$*" = updater ] || exit 9; n=$((n+1)); case $n in ${cases} esac > .gtmworks-agents-waiting; return ${status}; }
 sleep() { SECONDS=$((SECONDS+$1)); }
-updater_until_read first ${seconds} > /dev/null || { echo "failed $n"; exit 0; }
+updater_until_read first > /dev/null || { echo "failed $n"; exit 0; }
 echo "$n"`], { encoding: 'utf8' }).stdout.trim();
   };
   const first = why => `first 1 0 none ${why}\n`;
@@ -902,7 +902,7 @@ echo "$n"`], { encoding: 'utf8' }).stdout.trim();
     assert.equal(run([first('failed')]), '1', 'a start that failed is not looked at again');
     assert.equal(run([first('backup')]), '1');
     assert.equal(run(['other 1 0 none working\n']), '1', 'another Company is not waited for');
-    assert.equal(run([first('unread')], { seconds: 20 }), '5', 'it stops at its bound');
+    assert.equal(run([first('unread')]), '37', 'it stops after three minutes, a look every five seconds');
     assert.equal(run([first('unread')], { status: 1 }), 'failed 1', 'an updater that fails fails at once');
   } finally {
     rmSync(dir, { recursive: true, force: true });
