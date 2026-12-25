@@ -26,6 +26,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Whose message the open Turns answer: on the main Agent, another person's waits, so the Administrator's mark on the session is never a running Turn's of someone else (#3903) | `turns/writer.mjs` |
 | What started a Turn, a person's own message, a press or the Engine itself, so the mark is only the first one's (ADR 0085, `docs/engine-probes/own-turn.md`) | `../gtmworks-plugin/presses.py` |
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
+| A build an Agent asks a person to start (#5027): the request known by its words, its issue, and who may allow it; the press kept in the Activity log | `lib/asked-build.mjs`, `lib/asked-build-log.mjs` |
 | The box for an Administrator's press, which connects an App (#4561) or installs a Skill (#4563) or a plugin (#4564): the Engine's connection card as a request the Turn waits on, and "Not now" | `turns/connections.mjs` |
 | The Skill a box offers, read from the card's row and from the session's step (#4563) | `skill-offers.mjs` |
 | The plugin a box offers, read the same way (#4564); its install, its switch and its proof in both processes of the Engine are `../agent-plugins.mjs` | `agent-plugin-offers.mjs` |

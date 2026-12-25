@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { test, expect, freshSeed, laneWaits, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { isolated } from '../addons/plan-board/public/page/note-words.js';
@@ -267,6 +267,42 @@ test('a notification left to be sent when its person turned its event off is not
   await expect.poll(()=>mails().filter(mail=>mail.text?.includes('Mail none')).length,{timeout:20000}).toBe(1);
  } finally {
   await Promise.all([admin.context.close(),member.context.close()]);
+ }
+});
+
+test('whoever writes many of a person\'s notifications at once takes them in one order, so two such writes never end each other (#4772)',async({browser})=>{
+ const person=people.manager, by={company,person,role:'member' as const};
+ const member=await signedIn(browser,'manager@example.com');
+ const board=(await call(member.request,'POST','boards',{name:'In one order'})).body.id as string;
+ // An install that sends email: these writes hand it none.
+ const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`,{mail:async()=>{}});
+ const choose=(frequency:string)=>query(`insert into plan_board.email_settings(company_id,person_id,frequency) values ('${company}','${person}','${frequency}')
+  on conflict (company_id,person_id) do update set frequency=excluded.frequency`);
+ try {
+  const writers:Record<string,{read?:boolean,write:(ids:number[])=>Promise<unknown>}>={
+   'mark all read':{write:()=>store.markAllNotes(by,{})},
+   'its Undo':{read:true,write:ids=>store.unmarkNotes(by,{ids})},
+   'an email sent':{write:ids=>store.mailed(company,ids)},
+   'emailed no more, in Settings':{write:()=>store.setEmailSettings(by,{frequency:'never'})},
+   // The pass clears what is no longer to be sent: they are, until the choice is saved with the oldest already held.
+   'the email pass':{write:async()=>{ await choose('never'); return store.mailDue({period:3600000}); }},
+  };
+  for(const [name,{read=false,write}] of Object.entries(writers)) await test.step(name,async()=>{
+   await query(`delete from plan_board.notifications where person_id='${person}'`);
+   await choose('periodically');
+   const ids=(await query(`insert into plan_board.notifications(company_id,person_id,board_id,kind,mail_pending,read_at)
+    select '${company}','${person}','${board}','addedToBoard',${!read},${read?'now()':'null'} from generate_series(1,3) returning id`)).split('\n').map(Number).sort((a,b)=>a-b);
+   // The oldest is written again, so it now lies last in the table: an order nobody asked for would take it last.
+   await query(`update plan_board.notifications set about='{"moved":true}',read_at=${read?'null':'now()'} where id=${ids[0]}`);
+   await query(`update plan_board.notifications set read_at=${read?'now()':'null'} where id=${ids[0]}`);
+   await laneWaits(`select 1 from plan_board.notifications where id=${ids[0]} for update`,()=>write(ids),
+    // It waits for the oldest and holds none of the others: refused at once otherwise.
+    run=>run(`select 1 from plan_board.notifications where id in (${ids.slice(1).join(',')}) for update nowait`));
+  });
+ } finally {
+  await store.end();
+  await query(`delete from plan_board.email_settings where person_id='${person}'`);
+  await member.context.close();
  }
 });
 
