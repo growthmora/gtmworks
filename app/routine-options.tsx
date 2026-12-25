@@ -8,6 +8,7 @@
 // database, and "Only when something is new" as another (`look`, #4204, routine-look.tsx). What may be chosen is read from
 // the Engine when the form opens (/api/agent-routines/choices).
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, useTransition } from 'react';
 import type { Routine, RoutineOptions } from '@/lib/engine.mjs';
 import type { RoutineChoices } from '@/lib/agent-routines.mjs';
@@ -72,8 +73,8 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
  // Whether it runs only when something is new (#4204), a change of its own beside the job's fields.
  const [look,setLook]=useState(()=>draftOf(routine.look??null));
  useEffect(()=>{
-  const leave=reads.ask<Choices>(()=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
-   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&body&&Array.isArray(body.models)?{state:'found' as const,...body}:{state:'unread' as const}; })
+  const leave=reads.ask<Choices>(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&body&&Array.isArray(body.models)?{state:'found' as const,...body}:{state:'unread' as const}; }))
    .catch(()=>({state:'unread' as const})),setChoices);
   document.getElementById(`${idPrefix}-runs`)?.focus();
   return leave;

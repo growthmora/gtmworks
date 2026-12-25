@@ -463,8 +463,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const [theirs,setTheirs]=useState<string|null>(null);
  const [choices,setChoices]=useState<Choices>({state:'loading'}); const [reads]=useState(readOrder);
  useEffect(()=>{
-  const leave=reads.ask<Choices>(()=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
-   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; })
+  const leave=reads.ask<Choices>(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; }))
    .catch(()=>({state:'unread' as const})),setChoices);
   document.getElementById(`${idPrefix}-name`)?.focus();
   return leave;

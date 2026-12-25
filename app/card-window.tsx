@@ -110,10 +110,10 @@ function useCard(company:string,id:string,board:string):Read&{reread:()=>void} {
 }
 
 const symbols:{[kind in CardSymbol['kind']]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|'mute'}}={
- working:{tone:'ok'},question:{icon:'ask',tone:'wait'},review:{icon:'needsReview',tone:'wait'},failed:{icon:'alert',tone:'bad'},stopped:{icon:'stop',tone:'mute'},scheduled:{icon:'clock',tone:'mute'},waits:{icon:'hourglass',tone:'mute'},
+ working:{tone:'ok'},question:{icon:'ask',tone:'wait'},review:{icon:'needsReview',tone:'wait'},reviewFailed:{icon:'needsReview',tone:'wait'},failed:{icon:'alert',tone:'bad'},stopped:{icon:'stop',tone:'mute'},scheduled:{icon:'clock',tone:'mute'},waits:{icon:'hourglass',tone:'mute'},
  sentBack:{icon:'sendBack',tone:'mute'},passed:{icon:'passed',tone:'ok'},
 };
-const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed'} as const;
+const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',reviewFailed:'symReviewFailed',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed'} as const;
 const runKey={running:'runRunning',done:'runDone',question:'runQuestion',review:'runReview',sentBack:'runSentBack',passed:'runPassed',failed:'runFailed',stopped:'runStopped',moved:'runMoved',limited:'runLimited',ended:'runEnded'} as const;
 const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',completed:'evCompleted',blocked:'evBlocked',madeWaiting:'evMadeWaiting',block_loop_detected:'evBlockLoop',unblocked:'evUnblocked',commented:'evCommented',
  review_requested:'evReviewRequested',passed:'evPassed',changes_requested:'evChangesRequested',review_reopened:'evReviewReopened',archived:'evArchived',restored:'evRestored',reclaimed:'evReclaimed',crashed:'evCrashed',
@@ -423,7 +423,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
      {card&&card.symbol&&<CardCallout key={`${card.id}:${writer}`} company={company} board={cardOn} card={card} writer={writer} roleChanged={roleChanged&&offered.answer} person={writer?me:''} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked} onLog={()=>pick('log')}/>}
-     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
+     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={kind=>sym({kind})} label={t(card.symbol?.kind==='reviewFailed'?'symReviewFailed':'symReview')} onDone={talked}/>}
     </div>
     {read.state!=='missing'&&side}
     <div className="cw-main">

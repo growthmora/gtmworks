@@ -1,13 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { DrawnParts, PartsReader, partUrl, useSettingsPart } from '@/app/settings-part-read';
+import { DrawnParts, PartsReader, partUrl, partsSaved, useSettingsPart } from '@/app/settings-part-read';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
+import { fakeClock, untilDrawn } from './fake-clock';
 import { readsApart } from './reads-apart';
 
 // #898: a part's kept read belongs to the signed-in reader who asked for it. Another person who signs in in the same tab
 // never sees it: not from the part still on screen, not from a read asked for the first person that lands after the
 // change, and not from the browser's kept copy afterwards.
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function Part({url}:{url:string}) {
  const read=useSettingsPart<{who:string}>(url,1,data=>typeof data?.who==='string');
@@ -293,4 +294,78 @@ test('a secondary part is asked only after the screen\'s other parts have read',
  release();
  await expect.poll(()=>asked.length).toBe(2);
  await screen.unmount();
+});
+
+// #5022: the oldest browser the app is built for (Firefox 120, package.json) has no `AbortSignal.any`.
+test('a part shows what the web process kept of it in a browser without `AbortSignal.any`',async()=>{
+ vi.spyOn(AbortSignal,'any').mockImplementation(()=>{ throw new TypeError('AbortSignal.any is not a function'); });
+ const answers=held({kept:{who:'web process'}});
+ const screen=await render(draw('person-a',partUrl('co-no-any','about',{agent:'a'})));
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('web process');
+ await expect.poll(()=>answers.length).toBe(1);
+ answers[0]('new read');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('new read');
+});
+
+// #5022: an Engine read never answered (a phone changed network, a computer slept) kept the part on "Reading…" for good, and
+// kept its place among the four the page opens at once.
+const said=(words:string)=>document.body.textContent?.includes(words)??false;
+test('a part whose Engine read is never answered asks again, and that read answered late changes nothing',async()=>{
+ fakeClock(); const answers=held({late:true});
+ const screen=await render(draw('person-a',partUrl('co-never','about',{agent:'a'})));
+ await vi.advanceTimersByTimeAsync(10);
+ await untilDrawn(()=>answers.length===1,'the first read');
+ // A slow Engine's answer is still waited for, and no second read is asked beside it.
+ await vi.advanceTimersByTimeAsync(55_000);
+ expect(answers).toHaveLength(1);
+ expect(said('reading')).toBe(true);
+ await vi.advanceTimersByTimeAsync(5000);
+ await untilDrawn(()=>said('failed'),'the read that failed');
+ await vi.advanceTimersByTimeAsync(3000);
+ await untilDrawn(()=>answers.length===2,'the second read');
+ answers[1]('second read');
+ await untilDrawn(()=>said('second read'),'the second read\'s answer');
+ answers[0]('first read, late');
+ await vi.advanceTimersByTimeAsync(100);
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('second read');
+});
+
+test('four reads never answered give their places to the parts behind them, and the limit is not counted while a read waits its turn',async()=>{
+ fakeClock(); const asked:string[]=[]; let answerLast=()=>{}; let last:AbortSignal|null|undefined;
+ vi.stubGlobal('fetch',readsApart((url,init)=>{
+  if(url.endsWith('&kept=1')) return new Response(JSON.stringify({kept:false}),{status:200});
+  asked.push(new URLSearchParams(url.split('?')[1]).get('agent')!);
+  return new Promise<Response>(resolve=>{ if(url.includes('agent=last')) { last=init?.signal; answerLast=()=>resolve(new Response(JSON.stringify({data:{who:'the last part'},readAt:Date.now()}),{status:200})); } });
+ }));
+ // Two rounds of four are never answered, so the ninth part waits its turn for two minutes, twice the limit.
+ const agents=['1','2','3','4','5','6','7','8','last'];
+ await render(<><PartsReader person="person-a"/>{agents.map(agent=><Part key={agent} url={partUrl('co-places','about',{agent})}/>)}</>);
+ await vi.advanceTimersByTimeAsync(10);
+ await untilDrawn(()=>asked.length===4,'the first four reads');
+ await vi.advanceTimersByTimeAsync(59_000);
+ expect(asked).toEqual(['1','2','3','4']);
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(()=>asked.length===8,'the next four reads');
+ await vi.advanceTimersByTimeAsync(60_000);
+ await untilDrawn(()=>asked.includes('last'),'the ninth read');
+ expect(last?.aborted).toBe(false);
+ await vi.advanceTimersByTimeAsync(30_000);
+ answerLast();
+ await untilDrawn(()=>said('the last part'),'the ninth part');
+});
+
+test('a read of a part still on its way when its Agent is saved is dropped and asked again, and another Agent\'s save leaves it alone (#4455)',async()=>{
+ const url=partUrl('co-saved','voice',{agent:'a'});
+ const answers=held({kept:{who:'as kept'}});
+ const screen=await render(draw('person-saved',url));
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('as kept');
+ await expect.poll(()=>answers.length).toBe(1);
+ partsSaved('co-saved','b');
+ partsSaved('co-saved','a');
+ await expect.poll(()=>answers.length,{message:'read again after its own Agent\'s save, once'}).toBe(2);
+ answers[1]('as saved');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('as saved');
+ // With no read on its way there is nothing older to drop, and nothing is asked again.
+ partsSaved('co-saved','a');
+ expect(answers.length).toBe(2);
 });

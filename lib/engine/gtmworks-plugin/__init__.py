@@ -121,7 +121,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1303,6 +1303,13 @@ def _handed_over(conversation_history=None, platform="", session_id="", **_kwarg
     return {"context": told} if told else None
 
 
+def _given_up(user_message=None, **_kwargs):
+    """The Agent answering the news of a Task the Engine gave up on is told that no retry will come (given_up.py)."""
+    words = presses._text(user_message)
+    told = presses.TASK_NEWS.match(words) and given_up.note(words)
+    return {"context": told} if told else None
+
+
 def _turn_ended(**kwargs) -> None:
     surface.ended(str(kwargs.get("session_id") or ""))
     servers.turn_ended(_home(), _turn(kwargs))
@@ -1531,6 +1538,8 @@ def register(ctx) -> None:
     ctx.register_hook("on_session_end", _turn_ended)
     # A file the last reply named that did not arrive is told to the Agent beside the person's next message (handed.py).
     ctx.register_hook("pre_llm_call", _handed_over)
+    # News that the Engine gave up on a Task promises no retry (#5018).
+    ctx.register_hook("pre_llm_call", _given_up)
     # A time zone written since the last read is the one each turn reads (#1245).
     ctx.register_hook("pre_llm_call", _clear_cached_time_zone)
     # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes. And each

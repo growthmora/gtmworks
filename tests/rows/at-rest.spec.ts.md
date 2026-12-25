@@ -12,3 +12,4 @@ decision: new (#4772)
 | `at-rest.spec.ts` "one step that follows what moves measures it at once, and the next measure waits again" | stays | New (#4772): `midway`, for a finger that follows a card while the board scrolls. |
 | `at-rest.spec.ts` "a spec whose subject is the motion › measures at once, mid-way" | stays | New (#4772): the one way out, for a spec about motion. |
 | `at-rest.spec.ts` "a press at a place the test measured goes to what it measured, though the page drew something in its old place meanwhile" | stays | New (#4772): the board drawn anew between the measure and the press (`kanban-card-edit.spec.ts`). |
+| `at-rest.spec.ts` "a press at a place the test measured scrolls to what it measured when its list cuts it off there, and only then" | stays | New (#4772): a card scrolled to, then its window made larger, was measured below the edge of its column (`kanban-card-edit.spec.ts`). |

@@ -6,6 +6,7 @@ import { noChange, readStore } from '@/lib/hydrated';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { partUrl } from './settings-part-read';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { withinLimit } from '@/lib/within-limit';
 
 // Every Agent's About is the Engine profile's description (#2104): one read for the screen, after it is drawn (ADR 0030),
 // shared by the sidebar, a chat, an Agent's details and Settings. A read that fails leaves every About out: gtmworks keeps
@@ -54,8 +55,9 @@ export function AgentAboutsProvider({company,person='',children}:{company:string
   reads.fence();
   const mine={of,at:0 as number|null}; last.current=mine;
   const land=(abouts:Record<string,string>|null)=>{ mine.at=abouts?Date.now():null; setHeld({reader,abouts:abouts??none}); };
-  reads.ask(signal=>settingsReads(()=>readRoute(partUrl(company,'abouts'),{signal})
-   .then(async response=>response.ok?await response.json() as {data?:Answer}:null),signal),
+  // Its limit is counted from when the queue sends it, and frees its place there (#5031).
+  reads.ask(until=>settingsReads(()=>withinLimit(until,signal=>readRoute(partUrl(company,'abouts'),{signal})
+   .then(async response=>response.ok?await response.json() as {data?:Answer}:null)),until),
    body=>land(body.data?.state==='found'?body.data.abouts:null),{failed:()=>land(null)});
  },[company,reader,pathname,search,asked,reads]);
  useEffect(()=>()=>{ reads.fence(); last.current=null; },[reads]);

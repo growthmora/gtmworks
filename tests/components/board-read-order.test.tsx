@@ -10,8 +10,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const company = '10000000-0000-0000-0000-000004200001';
 const boardWith = (column: string): Board => ({ cards: [{ id: 't_0a4c0002', title: 'Meta Ads', column, symbol: null, agent: null, comments: 0 }], main: null, lines: [], columns: [], manual: {} });
 
-function Shown({ held }: { held: (accept: (board: Board) => void) => void }) {
- const read = useBoard(company);
+function Shown({ held, of = company }: { held: (accept: (board: Board, at?: number) => void) => void, of?: string }) {
+ const read = useBoard(of);
  useEffect(() => { held(read.accept); }, [held, read.accept]);
  return <p data-shown>{read.board?.cards[0]?.column ?? ''}</p>;
 }
@@ -37,4 +37,32 @@ test('a read asked before a move and landing after its answer does not put the T
  expect(shown(), 'the older answer is not drawn').toBe('done');
  asked[2](boardWith('review'));
  await expect.poll(shown).toBe('review');
+});
+
+// #4455: a Task is given another to wait for and moved right after, and the first write's answer lands last. It was read
+// before the move was saved, so drawing it put the Task back where it was, under a toast that said it had moved.
+test('of two writes whose answers cross on their way, the board keeps the one read later, and reads once more (#4455)', async () => {
+ const asked: ((board: Board & { at: number }) => void)[] = [];
+ vi.stubGlobal('WebSocket', Socket);
+ vi.stubGlobal('fetch', () => new Promise<Response>(done => { asked.push(board => done(Response.json(board))); }));
+ let accept: (board: Board, at?: number) => void = () => {};
+ const held = (given: typeof accept) => { accept = given; };
+ const screen = await render(<Shown held={held} of="10000000-0000-0000-0000-000004455001"/>);
+ const shown = () => screen.container.querySelector('[data-shown]')?.textContent;
+ await expect.poll(() => asked.length).toBe(1);
+ asked[0]({ ...boardWith('todo'), at: 100 });
+ await expect.poll(shown).toBe('todo');
+ accept(boardWith('done'), 300);
+ await expect.poll(shown).toBe('done');
+ accept(boardWith('ready'), 200);
+ await expect.poll(() => asked.length, { message: 'the board is read again' }).toBe(2);
+ expect(shown(), 'the answer read before the move is not drawn').toBe('done');
+ // The same for a write's answer overtaken by a read the Engine's own change asked for.
+ asked[1]({ ...boardWith('review'), at: 400 });
+ await expect.poll(shown).toBe('review');
+ accept(boardWith('done'), 350);
+ await expect.poll(() => asked.length).toBe(3);
+ expect(shown(), 'an answer read before the read drawn now is not drawn').toBe('review');
+ accept(boardWith('done'), 500);
+ await expect.poll(shown, { message: 'an answer read later is drawn' }).toBe('done');
 });

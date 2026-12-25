@@ -9,13 +9,14 @@ import { fileURLToPath } from 'node:url';
 // (sandbox/work-shell). Here the reader of its pipe stands for sshd, which reads until every holder has let go.
 const shell = fileURLToPath(new URL('../sandbox/work-shell', import.meta.url));
 /** One command as sshd runs it, on pipes (which Node gives no child), read to the end of its output: that waits for
- * whoever holds it. @param {string} command @param {{input?:string,late?:number}} [options] */
-function session(command, { input = '', late = 0 } = {}) {
+ * whoever holds it. @param {string} command @param {{input?:string,late?:number,perl?:string[]}} [options] */
+function session(command, { input = '', late = 0, perl = [] } = {}) {
   const began = Date.now();
   const ran = spawnSync('python3', ['-c', `import json, subprocess, sys, time
-one = subprocess.Popen(['perl', sys.argv[1], '-c', sys.argv[2]], stdin=-1, stdout=-1, stderr=-1)
+one = subprocess.Popen(['perl', *sys.argv[3:], sys.argv[1], '-c', sys.argv[2]], stdin=-1, stdout=-1, stderr=-1)
 time.sleep(${late}); out, err = one.communicate(sys.stdin.buffer.read())
-print(json.dumps([out.decode(), err.decode(), one.returncode]))`, shell, command], { input, encoding: 'utf8', timeout: 30_000 });
+print(json.dumps([out.decode(), err.decode(), one.returncode]))`, shell, command, ...perl], { input, encoding: 'utf8', timeout: 30_000 });
+  assert.equal(ran.error, undefined, 'the session never ended');
   assert.equal(ran.stderr, '');
   const [out, err, status] = JSON.parse(ran.stdout);
   return { out, err, status, took: Date.now() - began };
@@ -33,6 +34,25 @@ test('a command is over when it ends, whatever it left running, which goes on', 
   assert.ok(!gone(pid));
 });
 
+// SIGCHLD comes for a command that stops itself too, and what it left in the shell's own pipe was never read: the shell
+// asked again without a pause, a whole CPU of the sandbox's, until the command went on (#5045).
+test('a command that stops itself costs its shell no CPU, and goes on to its own end', () => {
+  const ran = spawnSync('python3', ['-c', `import json, os, signal, subprocess, sys, time
+one = subprocess.Popen(['perl', sys.argv[1], '-c', 'echo $$; kill -STOP $$; echo on; echo told >&2; exit 4'], stdin=-1, stdout=-1, stderr=-1)
+command = int(one.stdout.readline())
+time.sleep(2)
+stat = lambda pid: open(f'/proc/{pid}/stat').read().rsplit(')', 1)[1].split()
+state, spent = stat(command)[0], sum(map(int, stat(one.pid)[11:13])) / os.sysconf('SC_CLK_TCK')
+os.kill(command, signal.SIGCONT)
+out, err = one.communicate()
+print(json.dumps([state, spent, out.decode(), err.decode(), one.returncode]))`, shell], { encoding: 'utf8', timeout: 30_000 });
+  assert.equal(ran.stderr, '');
+  const [state, spent, out, err, status] = JSON.parse(ran.stdout);
+  assert.equal(state, 'T');
+  assert.ok(spent < 0.2, `${spent} s of CPU in 2 s`);
+  assert.deepEqual([out, err, status], ['on\n', 'told\n', 4]);
+});
+
 test('every byte a command wrote arrives, on each of its outputs, however late it is read', t => {
   const numbers = Array.from({ length: 9000 }, (_, at) => `${at + 1}\n`).join('');
   const { out, err, status } = session('sleep 60 & echo $! >&2; seq 1 9000; exit 5', { late: 3 });
@@ -41,4 +61,22 @@ test('every byte a command wrote arrives, on each of its outputs, however late i
   assert.match(err, /^\d+\n$/);
   assert.equal(status, 5);
   assert.equal(session('cat; echo نعم >&2', { input: 'ما كُتب' }).out, 'ما كُتب');
+});
+
+// Perl runs a signal's handler between two of its steps. A command that ended just before the shell began to wait was never
+// noticed, and its session stayed open for as long as somebody waited for it (#5037). That moment is about a microsecond
+// long, so each wait here is made with the signal held back, which is what the shell sees of one that came in it.
+test('a command that ends just as the shell begins to wait for it is over too', () => {
+  const missed = `BEGIN { require POSIX; my $end = POSIX::SigSet->new(POSIX::SIGCHLD());
+    *CORE::GLOBAL::select = sub {
+      return CORE::select($_[0], $_[1], $_[2], $_[3]) if !defined $_[0];
+      POSIX::sigprocmask(POSIX::SIG_BLOCK(), $end);
+      my $said = CORE::select($_[0], $_[1], $_[2], $_[3]);
+      POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), $end);
+      return $said;
+    } } do shift @ARGV; die $@ if $@;`;
+  const { out, status, took } = session('echo ready; exec >&- 2>&-; sleep 0.3; exit 3', { perl: ['-e', missed] });
+  assert.equal(out, 'ready\n');
+  assert.equal(status, 3);
+  assert.ok(took < 5000, `${took} ms`);
 });
