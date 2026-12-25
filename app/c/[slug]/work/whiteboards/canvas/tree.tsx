@@ -12,6 +12,7 @@ import { stepTo } from './steps';
 import type { BoardMap, View } from './store';
 import { reading } from './store-loose';
 import { useBoardMap, useMap } from './use-map';
+import { workSaid } from './work-mark';
 
 // The map as a nested list (#5050): what a screen reader reads, and where the keyboard is. The one element that takes the
 // focus names the node chosen, so moving between nodes moves no focus, and Tab, which adds a child while one is chosen,
@@ -48,14 +49,14 @@ export function saidOf({ thing, ends }: Placed, nodes: View['nodes']): string {
 }
 
 function Item({ id, nodes, kids, picked, level, at = 1, of = 1 }: { id: string, nodes: View['nodes'], kids: View['kids'], picked: View['picked'], level: number, at?: number, of?: number }) {
- const node = nodes.get(id); if (!node) return null;
+ const node = nodes.get(id); const join = node?.thing.data.join as string | undefined; const work = useMap(view => join ? view.works.get(join) : undefined); if (!node) return null;
  const list = node.hides ? [] : kids.get(id) ?? [];
- return <div role="treeitem" id={`wb-item-${id}`} aria-level={level} aria-posinset={at} aria-setsize={of} aria-selected={picked.has(id)} aria-expanded={node.kids && node.parent ? !node.hides : undefined} aria-label={said(node)}>
+ return <div role="treeitem" id={`wb-item-${id}`} aria-level={level} aria-posinset={at} aria-setsize={of} aria-selected={picked.has(id)} aria-expanded={node.kids && node.parent ? !node.hides : undefined} aria-label={said(node, join && workSaid(join, work))}>
   {list.length > 0 && <div role="group">{list.map((kid, index) => <Item key={kid.id} id={kid.id} nodes={nodes} kids={kids} picked={picked} level={level + 1} at={index + 1} of={list.length} />)}</div>}
  </div>;
 }
-/** A node in words: its title, its note, its link, and how many nodes it hides. */
-const said = (node: Placed) => [node.thing.data.title || say(node.parent ? 'untitledNode' : 'centralTopic'), node.thing.data.note && say('hasNote', node.thing.data.note.slice(0, 300)), node.thing.data.link && say('hasLink', node.thing.data.link), node.hides && counted('hidesOne', 'hidesMany', node.hides)].filter(Boolean).join('. ');
+/** A node in words: its title, the work it is joined to, its note, its link, and how many nodes it hides. */
+const said = (node: Placed, work?: string) => [node.thing.data.title || say(node.parent ? 'untitledNode' : 'centralTopic'), work, node.thing.data.note && say('hasNote', node.thing.data.note.slice(0, 300)), node.thing.data.link && say('hasLink', node.thing.data.link), node.hides && counted('hidesOne', 'hidesMany', node.hides)].filter(Boolean).join('. ');
 
 const across = { moveLeft: 'left', moveRight: 'right' } as const;
 const nudges = { nudgeLeft: { x: -20, y: 0 }, nudgeRight: { x: 20, y: 0 }, nudgeUp: { x: 0, y: -20 }, nudgeDown: { x: 0, y: 20 }, sizeLeft: { x: -20, y: 0 }, sizeRight: { x: 20, y: 0 }, sizeUp: { x: 0, y: -20 }, sizeDown: { x: 0, y: 20 }, moveLeft: { x: -20, y: 0 }, moveRight: { x: 20, y: 0 }, moveUp: { x: 0, y: -20 }, moveDown: { x: 0, y: 20 } } as const;

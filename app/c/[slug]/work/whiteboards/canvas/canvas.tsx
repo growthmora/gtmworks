@@ -65,13 +65,13 @@ function openBoard(company: string, first: Answer, on: { gone: () => void }): Bo
 
 function Works() { useWorks(useBoardMap()); return null; }
 
-export default function Canvas({ company, slug, person, first, back }: { company: string, slug: string, person: string, first: Answer, back: string }) {
+export default function Canvas({ company, slug, person, first, back, gone: left }: { company: string, slug: string, person: string, first: Answer, back: string | null, gone?: () => void }) {
  const router = useRouter(); const box = useRef<HTMLElement>(null); const home = useRef<HTMLDivElement>(null);
  // The small map would lie over the map on a narrow screen: there it waits to be asked for.
- const [overview, setOverview] = useState(() => window.matchMedia('(min-width: 1180px)').matches);
+ const [overview, setOverview] = useState(() => back !== null && window.matchMedia('(min-width: 1180px)').matches);
  // A board the person may no longer see is drawn again as one that does not exist.
- const [{ map, paint }] = useState(() => ({ map: openBoard(company, first, { gone: () => router.refresh() }), paint: painter(() => document.querySelector<HTMLElement>('.wb')) }));
- const [place] = useState({ company, slug, person }); const [gone] = useState(() => () => router.refresh());
+ const [{ map, paint }] = useState(() => ({ map: openBoard(company, first, { gone: () => (left ?? (() => router.refresh()))() }), paint: painter(() => document.querySelector<HTMLElement>('.wb')) }));
+ const [place] = useState({ company, slug, person }); const [gone] = useState(() => () => (left ?? (() => router.refresh()))());
  useLive(map, first.board.id, gone);
  useEffect(() => {
   // The browser leaves the page with something unsaved: it is handed over now, and asked about when there is no connection
@@ -99,7 +99,7 @@ export default function Canvas({ company, slug, person, first, back }: { company
    <Bar className="wb-bar--place" actions={placeActions} label={say('placeTools')} />
    <Bar className="wb-bar--node" actions={nodeActions} label={say('nodeTools')} />
    <Offer /><Hint /><AgentHere />
-   <Zoom overview={overview} setOverview={setOverview} />
+   <Zoom box={box} overview={overview} setOverview={setOverview} />
   </section>
   <Works /><Making />
  </ReactFlowProvider></PainterContext></MapContext></PlaceContext>;

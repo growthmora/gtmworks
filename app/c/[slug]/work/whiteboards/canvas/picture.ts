@@ -51,6 +51,8 @@ async function stylesOf() {
  const loaded = [...document.fonts].filter(font => font.status === 'loaded'); const plain = (words: string) => words.replace(/["'\s]/g, '').toLowerCase(); const fonts: Promise<string>[] = [];
  const rulesOf = (rules: CSSRuleList, base: string): string => [...rules].map(rule => {
   if (rule instanceof CSSMediaRule) return window.matchMedia(rule.conditionText).matches ? rulesOf(rule.cssRules, base) : '';
+  // The bars alone go by the board's own width, and a picture has none.
+  if (rule instanceof CSSContainerRule) return '';
   if (!(rule instanceof CSSFontFaceRule)) return rule instanceof CSSImportRule && rule.styleSheet ? sheetOf(rule.styleSheet) : rule.cssText;
   const of = (name: string) => plain(rule.style.getPropertyValue(name)); const range = of('unicode-range');
   if (loaded.some(font => plain(font.family) === of('font-family') && plain(font.weight) === (of('font-weight') || 'normal') && plain(font.style) === (of('font-style') || 'normal') && (!range || plain(font.unicodeRange) === range))) {

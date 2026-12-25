@@ -16,6 +16,7 @@ import { agentVoice } from '../lib/engine/speech.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
 import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
+import { askedBy, isWhiteboardTool, whiteboardTool } from './fake-whiteboards.mjs';
 import { walkTip } from './fake-hermes-socket/sessions.mjs';
 import { originOf, readLaneClock } from './lane.mjs';
 // The pinned Engine's Kanban wake text (locales/en.yaml gateway.kanban.wake, gateway/kanban_watchers_notifier.py build_wake_text).
@@ -843,7 +844,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const heldStarts=[];
  const settings={version:'1.1.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,author?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
-  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
+  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string|((run:any)=>Promise<string>)}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
   // `writingHold` keeps a Run working after its reply's first word until `releaseWriting(run)`, so a page can come back
   // while the reply is surely still being written (#1284).
@@ -1863,11 +1864,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    watched?.step(step,call);
    found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:JSON.stringify(step.args??{})}}],finish_reason:'tool_calls',timestamp:at()});
    await wait(settings.livePace);
+   // A tool whose answer gtmworks gives, for the person the Team chat's message was sent by (#5051).
+   const result=typeof step.result==='function'?await step.result(run):step.result;
    stepped='done';
    if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
    if(!run.botChat) push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
-   watched?.stepDone(step,call);
-   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:step.result??'{"success": true}',timestamp:at()});
+   watched?.stepDone({...step,result},call);
+   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:result??'{"success": true}',timestamp:at()});
   }
   // #1384: a Run of an Agent mentioned on a Plan card, with its tools' grant.
   if(!run.stopped&&settings.planGrants.get(run.profile)?.has(run.sessionId)&&await planTurn(run,found)==='failed') {
@@ -4832,7 +4835,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    },
    // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
    // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
-   pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
+   // The whiteboard tools, on every Agent's profile, for the person whose message this Turn answers (#5051).
+   pluginTool:(name,args,{profile,stored,asked})=>isWhiteboardTool(name)?whiteboardTool(name,args??{},{address:settings.appAddress,key:settings.key,profile,turn:`${stored}:${asked?.id}`,by:askedBy({sessions:[stored],row:asked?.id,uid:asked?.message_uid,began:asked?.timestamp??0})}):name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
  });
  settings.chat=chat.state;
  // The plugin's watch route (#2081): attaches to the profile's own Bot Chat as a viewer, sends the state it attached with

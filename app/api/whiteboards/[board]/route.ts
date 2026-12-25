@@ -17,7 +17,7 @@ export async function GET(request: NextRequest, { params }: At) {
   const asked = await caller(request, request.nextUrl.searchParams.get('company'), (db, company, person) => routePermission(db, file, 'GET', company, person));
   if ('refused' in asked) return asked.refused;
   const read = await readBoard(asked.db, board, sinceOf(request.nextUrl.searchParams.get('since')));
-  return 'error' in read ? refused(read.error) : reply(read.answer);
+  return 'error' in read ? refused(read.error) : reply({ ...read.answer, person: asked.person });
  } catch (error) { return refused(error); }
 }
 export async function PATCH(request: NextRequest, { params }: At) {

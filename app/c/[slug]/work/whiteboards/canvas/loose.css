@@ -45,7 +45,7 @@
 .gw .wb-arrows { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 11000; }
 .gw .wb-arrows path { fill: none; stroke: var(--wb-c, var(--gw-text-2)); stroke-width: var(--wb-line); stroke-linecap: round; stroke-linejoin: round; }
 .gw .wb-arrows g[data-chosen] path { stroke-width: var(--wb-line-main); }
-.gw .wb-arrows .wb-arrow__press { stroke: transparent; stroke-width: 20px !important; pointer-events: stroke; cursor: pointer; }
+.gw .wb-arrows .wb-arrow__press { stroke: transparent; stroke-width: 20px !important; pointer-events: stroke; cursor: pointer; } .gw .wb-flow[data-tool] .wb-arrow__press { pointer-events: none; }
 .gw .wb-label { max-width: var(--wb-node-w); transform: translateY(-50%); padding: 2px 8px; border-radius: var(--gw-r-sm); background: var(--gw-bg-sunken); color: var(--wb-c, var(--gw-text-1)); font-size: var(--gw-fs-sm); line-height: 20px; }
 .gw .wb-label[data-bare] { padding: 0; pointer-events: none; } .gw .wb-label[data-chosen] { outline: 2px solid var(--gw-focus); }
 .gw .wb-label__words { overflow-wrap: anywhere; white-space: pre-wrap; } .gw .wb-label__words[data-empty] { opacity: .6; }
@@ -59,7 +59,7 @@
 .gw .wb-hand, .gw .wb-offer, .gw .wb-agent { top: 68px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding-inline-start: 14px; gap: 8px; color: var(--gw-text-1); }
 .gw .wb-btn[data-strong] { background: var(--gw-primary); color: var(--gw-on-primary); padding: 0 12px; }
 @media (hover: hover) { .gw .wb-btn[data-strong]:hover { background: var(--gw-primary); color: var(--gw-on-primary); } }
-.gw .wb-agent { padding-inline-start: 8px; } .gw .wb-agent > span { min-width: 0; overflow-wrap: anywhere; }
+.gw .wb-agent { padding-inline-start: 8px; } .gw .wb-agent .wb-btn[data-words] { padding-inline: 10px; } .gw .wb-agent > span { min-width: 0; overflow-wrap: anywhere; }
 .gw .wb-edges { display: flex; gap: 2px; } .gw .wb-choice:disabled { opacity: .45; cursor: default; }
 
 /* The Agent that put a thing there. */
@@ -75,8 +75,10 @@
 .gw .wb-work:not([data-state="found"]) { max-width: 220px; color: var(--gw-text-3); } .gw .wb-work:not([data-state="found"]) .wb-work__status { white-space: normal; }
 .gw .wb-worked { display: grid; gap: 4px; padding: 6px 10px; } .gw .wb-worked b { overflow-wrap: anywhere; font-weight: var(--gw-fw-medium); } .gw .wb-worked small { color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
 
-@media (max-width: 767px) {
+/* A Viewer is given no tool. */
+.gw .wb-bar:empty { display: none; }
+@container wb (max-width: 640px) {
   .gw .wb-bar--place { top: 60px; left: 8px; padding: 0; transform: none; } .gw .wb-bar--place .wb-act { position: relative; }
-  .gw .wb-hand, .gw .wb-offer, .gw .wb-agent { top: auto; bottom: 60px; left: 8px; right: 64px; max-width: none; transform: none; flex-wrap: wrap; padding: 4px 4px 4px 12px; }
+  .gw .wb-hand, .gw .wb-offer, .gw .wb-agent { top: auto; bottom: 112px; left: 8px; right: auto; max-width: calc(100% - 16px); transform: none; flex-wrap: wrap; padding: 4px 4px 4px 12px; }
   .gw .wb-act[data-roomy] { display: none; }
 }

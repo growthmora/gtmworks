@@ -8,7 +8,7 @@ const slack = 4;
  * press adds the thing under it to what is chosen, or takes it out. */
 export function Marquee() {
  const map = useBoardMap(); const flow = useReactFlow(); const tool = useMap(view => view.tool?.is === 'select'); const editing = useMap(view => view.editing); const [shift, setShift] = useState(false);
- const from = useRef<Point | null>(null); const [to, setTo] = useState<{ from: Point, to: Point } | null>(null); const home = useRef<HTMLDivElement>(null);
+ const from = useRef<Point | null>(null); const [to, setTo] = useState<{ from: Point, to: Point, edge: { left: number, top: number } } | null>(null);
  useEffect(() => {
   const key = (event: KeyboardEvent) => setShift(event.key === 'Shift' ? event.type === 'keydown' : event.shiftKey); const none = () => setShift(false);
   window.addEventListener('keydown', key); window.addEventListener('keyup', key); window.addEventListener('blur', none);
@@ -28,9 +28,8 @@ export function Marquee() {
   else { const under = chosen(start, start); const top = map.get().flow.filter(node => under.includes(node.id)).sort((a, b) => (b.zIndex ?? 0) - (a.zIndex ?? 0))[0]; if (top) map.toggle(top.id); else map.choose(null); }
   map.focus();
  };
- const edge = home.current?.getBoundingClientRect();
- return <div ref={home} className="wb-marquee" onPointerDown={event => { if (event.button) return; event.currentTarget.setPointerCapture(event.pointerId); from.current = at(event); setTo({ from: at(event), to: at(event) }); }}
-  onPointerMove={event => { if (from.current) setTo({ from: from.current, to: at(event) }); }} onPointerUp={end} onPointerCancel={() => { from.current = null; setTo(null); }}>
-  {to && edge && <i style={{ left: Math.min(to.from.x, to.to.x) - edge.left, top: Math.min(to.from.y, to.to.y) - edge.top, width: Math.abs(to.to.x - to.from.x), height: Math.abs(to.to.y - to.from.y) }} />}
+ return <div className="wb-marquee" onPointerDown={event => { if (event.button) return; event.currentTarget.setPointerCapture(event.pointerId); from.current = at(event); setTo({ from: at(event), to: at(event), edge: event.currentTarget.getBoundingClientRect() }); }}
+  onPointerMove={event => { if (from.current) setTo(now => now && { ...now, to: at(event) }); }} onPointerUp={end} onPointerCancel={() => { from.current = null; setTo(null); }}>
+  {to && <i style={{ left: Math.min(to.from.x, to.to.x) - to.edge.left, top: Math.min(to.from.y, to.to.y) - to.edge.top, width: Math.abs(to.to.x - to.from.x), height: Math.abs(to.to.y - to.from.y) }} />}
  </div>;
 }

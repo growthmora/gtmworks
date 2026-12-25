@@ -1,0 +1,95 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
+import { fakeHermes } from './fake-hermes.mjs';
+import { askedBy, whiteboardTool } from './fake-whiteboards.mjs';
+import { laneHermes } from './lane-hermes';
+import { webOriginOf } from './lane.mjs';
+import { signIn } from './sign-in';
+
+// #5051 (ADR 0092): an Agent draws and changes a whiteboard while the person watches, by gtmworks's own route and under the right
+// of whoever wrote the message. The fake Engine runs the tools (fake-whiteboards.mjs); the plugin's own code is
+// plugin-whiteboards.test.mjs's, and the run on the pinned Engine docs/engine-probes/whiteboards.md's.
+const company = '10000000-0000-0000-0000-000000000001'; const [omar, manager] = ['20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002'];
+const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const outline = '- Menu\n  - Coffee\n    - Beans\n    - Milk\n  - Bakery\n- Marketing\n  - حملة الافتتاح لطلبة الجامعة وسكان وسط البلد\n- Team\n  - Barista';
+let fake: Awaited<ReturnType<typeof fakeHermes>>;
+test.describe.configure({ mode: 'serial' });
+test.beforeAll(async ({}, testInfo) => {
+ freshSeed(testInfo); fake = await laneHermes(); fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
+ await laneRunAsync(`do $$ begin
+  update public.people set language='en' where id in ('${omar}','${manager}'); update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true) on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona',true,'${profile}'); end $$;`);
+});
+const live = () => [...fake.settings.chat.live.values()] as { live: string, stored: string, running: boolean }[];
+test.afterEach(() => { for (const chat of live()) fake.settings.chat.release(chat.live); fake.settings.liveSteps = () => []; });
+test.afterAll(async () => { await fake?.close(); });
+
+const send = async (page: Page, text: string) => { const box = page.getByLabel('Message', { exact: true }); await box.fill(text); await box.press('Enter'); };
+const card = (page: Page) => page.locator('[data-card=whiteboard]').last(); const node = (page: Page, title: string) => page.locator('.wb-node').filter({ has: page.locator('.wb-node__title').getByText(title, { exact: true }) });
+const ready = (page: Page) => expect(page.locator('.wb-flow[data-ready]')).toBeVisible({ timeout: 30000 });
+const ids = async (page: Page, board: string) => page.evaluate(async url => Object.fromEntries((await (await fetch(url)).json()).items.map((one: { id: string, data: { title?: string } }) => [one.data.title ?? '', one.id])) as Record<string, string>, `/api/whiteboards/${board}?company=${company}`);
+async function chat(page: Page, email = 'omar@example.com', person = omar) {
+ const conversation = randomUUID(); const session = `gtmworks-${randomUUID()}`; await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Mona','${session}')`);
+ fake.settings.sessions.set(session, { profile, messages: [] }); await signIn(page, email, `/c/rs-learning/conversations/${conversation}`); return session;
+}
+/** Asks for a board as a person does; what the tool is given comes with the words, for the fake Engine has no model. */
+const draw = async (page: Page, title: string) => { await send(page, `Draw me a strategy for a coffee shop\nCALL whiteboard_make ${JSON.stringify({ title, outline })}\nREPLY Here is your whiteboard.`); await expect(card(page)).toContainText(title, { timeout: 30000 }); return (await card(page).getByRole('link').getAttribute('href'))!.split('/').at(-1)!; };
+
+test('the board opens beside the chat; what the Agent adds arrives while the person writes to it and moves a node, and one press takes the turn back', async ({ page }, testInfo) => {
+ test.setTimeout(150000); await page.setViewportSize({ width: 1440, height: 900 }); const session = await chat(page); const board = await draw(page, 'Coffee shop');
+ await expect(card(page)).toContainText('only you'); expect(await laneRowsAsync(`select made_by,shared from public.whiteboards where id='${board}'`)).toEqual([{ made_by: omar, shared: false }]);
+ const at = page.url(); await card(page).getByRole('link', { name: 'Open' }).click(); await ready(page); expect(page.url()).toBe(at); const pane = page.getByRole('complementary', { name: 'Whiteboard' }); await expect(pane).toBeVisible();
+ // Three levels, and no node over another.
+ const boxes = await page.locator('.wb-node').evaluateAll(all => all.map(one => { const { x, y, width, height } = one.getBoundingClientRect(); return { x, y, r: x + width, b: y + height }; })); expect(boxes.length).toBe(10);
+ for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(a.r <= b.x || b.r <= a.x || a.b <= b.y || b.b <= a.y).toBe(true);
+
+ // The Agent works on: the person writes in a node of their own meanwhile, which it is refused, and the rest is done.
+ const named = await ids(page, board); await node(page, 'Bakery').dblclick(); await expect(page.getByRole('textbox', { name: 'Text of the node' })).toBeFocused(); await page.keyboard.press('End'); await page.keyboard.type(' and cakes');
+ const box = page.getByLabel('Message', { exact: true }); const acts = [{ do: 'add', to: 'root', title: 'Money', ref: 'money', color: 'pink' }, { do: 'add', to: 'money', title: 'Rent' }, { do: 'edit', id: named.Bakery, title: 'No bakery' }, { do: 'edit', id: named.Milk, title: 'Oat milk' }];
+ // Sent from outside the field, so the node stays open: the words go as another page of the person's would send them.
+ const turn = `${session}:other`; const other = await whiteboardTool('whiteboard_change', { board, acts }, { address: webOriginOf(), key: fake.settings.key, profile, turn, by: askedBy({ sessions: [session], author: `gtmworks:${omar}:${randomUUID()}`, began: Date.now() / 1000 }) });
+ expect(other.refused).toMatchObject([{ ask: 3, reason: 'beingWritten' }]);
+ await expect(node(page, 'Rent')).toBeVisible({ timeout: 5000 }); await expect(pane.locator('.wb-agent')).toContainText('Mona'); await expect(pane.locator('.wb-agent')).toContainText('is changing this whiteboard'); await expect(page.getByRole('textbox', { name: 'Text of the node' })).toHaveValue('Bakery and cakes');
+ await page.keyboard.press('Enter'); await expect(node(page, 'Bakery and cakes')).toBeVisible();
+
+ // A Turn that is still open: the message box is the person's, and so are the nodes.
+ await send(page, `And the opening\nCALL whiteboard_change ${JSON.stringify({ board, acts: [{ do: 'add', to: named.Marketing, title: 'Opening day' }, { do: 'add', to: named.Marketing, title: 'Flyers' }, { do: 'add', kind: 'note', title: 'Ask the bank' }] })}\nHOLD\nREPLY Added.`);
+ await expect(node(page, 'Opening day')).toBeVisible({ timeout: 20000 }); expect(live().some(one => one.stored === session && one.running)).toBe(true);
+ await box.fill('Make it shorter, please'); const team = (await node(page, 'Team').boundingBox())!; await page.mouse.move(team.x + 10, team.y + 10); await page.mouse.down(); await page.mouse.move(team.x + 40, team.y + 90, { steps: 6 }); await page.mouse.up(); await expect.poll(async () => (await node(page, 'Team').boundingBox())!.y).toBeGreaterThan(team.y + 30); await expect(box).toHaveValue('Make it shorter, please'); await box.fill('');
+ await page.screenshot({ path: testInfo.outputPath('board-beside-chat-1440.png') }); await testInfo.attach('board-beside-chat-1440', { path: testInfo.outputPath('board-beside-chat-1440.png'), contentType: 'image/png' });
+ fake.settings.chat.release(live().find(one => one.stored === session)!.live); await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Added.', { timeout: 20000 });
+
+ // Who added it, in the node's details; and one press takes back that turn alone, but for what a person changed since.
+ await node(page, 'Opening day').click(); await pane.getByRole('button', { name: 'Note and link' }).click(); await expect(pane.getByText(/^Added by .Mona.$/)).toBeVisible(); await page.keyboard.press('Escape');
+ await node(page, 'Flyers').dblclick(); await page.keyboard.press('Control+a'); await page.keyboard.type('Flyers in Arabic'); await page.keyboard.press('Enter'); await expect(pane.locator('.wb-state')).toHaveText('Saved');
+ const undo = pane.getByRole('button', { name: /^Undo what .?Mona.? did$/ }); await expect(undo).toBeVisible({ timeout: 15000 }); await undo.click();
+ await expect(node(page, 'Opening day')).toHaveCount(0); await expect(pane.getByText('Ask the bank')).toHaveCount(0); await expect(node(page, 'Flyers in Arabic')).toBeVisible(); await expect(page.getByText('Undone, but for 1 thing changed since')).toBeVisible(); await expect(node(page, 'Rent')).toBeVisible(); await expect(undo).toHaveCount(0);
+ await pane.getByRole('button', { name: 'Close' }).click(); await expect(pane).toHaveCount(0); await expect(page.locator('[data-card=whiteboard]').first().getByRole('link')).toBeFocused();
+});
+
+for (const [width, height] of [[900, 900], [390, 844]] as const) test(`at ${width} the card opens the board's own page, where nodes arrive without a reload and the turn is taken back`, async ({ browser }, testInfo) => {
+ test.setTimeout(120000); const phone = width === 390; const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, ...(phone ? { hasTouch: true, isMobile: true } : {}) }); const page = await context.newPage(); const session = await chat(page); const title = 'خطة افتتاح محل القهوة في وسط البلد مع كل ما يلزم من التجهيزات قبل أول أسبوع'; const board = await draw(page, title);
+ expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true); await page.screenshot({ path: testInfo.outputPath(`card-${width}.png`) }); await testInfo.attach(`card-${width}`, { path: testInfo.outputPath(`card-${width}.png`), contentType: 'image/png' });
+ await card(page).getByRole('link', { name: 'Open' }).click(); await expect(page).toHaveURL(new RegExp(`/work/whiteboards/${board}$`)); await ready(page); await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
+ const run = { address: webOriginOf(), key: fake.settings.key, profile, turn: `${session}:next`, by: askedBy({ sessions: [session], author: `gtmworks:${omar}:${randomUUID()}`, began: Date.now() / 1000 }) }; await whiteboardTool('whiteboard_change', { board, acts: [{ do: 'add', to: 'root', title: 'Money' }] }, run);
+ await expect(page.locator('[role=treeitem][aria-label="Money"]')).toHaveCount(1, { timeout: 5000 }); expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true); await expect(page.locator('.wb-agent')).toContainText('is changing this whiteboard');
+ const undo = page.getByRole('button', { name: /^Undo what .?Mona.? did$/ }); await expect(undo).toBeVisible({ timeout: 15000 }); const box = (await undo.boundingBox())!; expect(box.x + box.width).toBeLessThanOrEqual(width); if (phone) expect(box.height).toBeGreaterThanOrEqual(43.5);
+ await page.screenshot({ path: testInfo.outputPath(`agent-board-${width}.png`) }); await testInfo.attach(`agent-board-${width}`, { path: testInfo.outputPath(`agent-board-${width}.png`), contentType: 'image/png' }); await undo.click(); await expect(page.locator('[role=treeitem][aria-label="Money"]')).toHaveCount(0); await context.close();
+});
+
+test('in a Team chat the board is its writer\'s: they open it from the card, and another Member is told no more than that they cannot', async ({ page, browser }) => {
+ test.setTimeout(120000); await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', `/c/rs-learning/team/${lead}`);
+ const began = Date.now() / 1000; let board = '';
+ fake.settings.liveSteps = () => [{ tool: 'whiteboard_make', args: { title: 'Private plan of Omar', outline }, result: async (run: { author?: string, id: string }) => { const answer = await whiteboardTool('whiteboard_make', { title: 'Private plan of Omar', outline }, { address: webOriginOf(), key: fake.settings.key, profile, turn: run.id, by: askedBy({ sessions: ['bot'], author: run.author, began }) }); board = answer.whiteboard; return JSON.stringify(answer); } }];
+ await send(page, 'Draw me a strategy for a coffee shop'); await expect(card(page)).toContainText('Private plan of Omar', { timeout: 30000 }); expect(await laneRowsAsync(`select made_by,shared from public.whiteboards where id='${board}'`)).toEqual([{ made_by: omar, shared: false }]);
+ await card(page).getByRole('link', { name: 'Open' }).click(); await ready(page); await expect(node(page, 'Beans')).toBeVisible(); fake.settings.liveSteps = () => [];
+ const context = await browser.newContext(); const other = await context.newPage(); await signIn(other, 'manager@example.com', `/c/rs-learning/team/${lead}`); await expect(card(other)).toContainText('You cannot open this whiteboard, or it was deleted'); await expect(card(other)).not.toContainText('Private plan'); await expect(card(other).getByRole('link')).toHaveCount(0);
+ // Their own message opens it to the Agent no more than to them, whatever it says.
+ const claimed = await whiteboardTool('whiteboard_read', { board }, { address: webOriginOf(), key: fake.settings.key, profile, turn: 'next', by: askedBy({ sessions: ['bot'], author: `gtmworks:${manager}:${randomUUID()}`, began: Date.now() / 1000 }) }); expect(claimed).toMatchObject({ success: false, error: 'whiteboardNotFound' }); await context.close();
+});
+
+test('asked by a Viewer the Agent reads a shared board and changes none', async ({ page }) => {
+ const viewer = '20000000-0000-0000-0000-000000000004'; const by = (person: string) => ({ address: webOriginOf(), key: fake.settings.key, profile, turn: randomUUID(), by: askedBy({ sessions: ['bot'], author: `gtmworks:${person}:${randomUUID()}`, began: Date.now() / 1000 + 60 }) });
+ const made = await whiteboardTool('whiteboard_make', { title: 'Shared plan', outline }, by(omar)); await laneRunAsync(`update public.whiteboards set shared=true where id='${made.whiteboard}'`);
+ expect((await whiteboardTool('whiteboard_read', { board: made.whiteboard }, by(viewer))).outline).toContain('- Beans'); expect((await whiteboardTool('whiteboard_change', { board: made.whiteboard, acts: [{ do: 'rename', title: 'x' }] }, by(viewer))).success).toBe(false); expect((await whiteboardTool('whiteboard_make', { title: 'x', outline: '- y' }, by(viewer))).success).toBe(false); await page.close();
+});

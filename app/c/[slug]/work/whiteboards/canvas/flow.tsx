@@ -2,21 +2,21 @@ import { useEffect, useLayoutEffect, useRef, type MouseEvent as Press, type RefO
 import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow, type DimensionChange } from '@xyflow/react';
 import { inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
-import { around } from '@/lib/whiteboards/loose.mjs';
 import { prefersReducedMotion } from '@/lib/motion';
 import { drawings } from './kinds';
 import { Lines } from './lines';
 import { Marquee } from './marquee';
 import { lasts, type Painter } from './painter';
+import { allOf, edges, least, most } from './sight';
 import type { FlowNode, View } from './store';
 import { useBoardMap, useMap } from './use-map';
 
 // The canvas (#5050): React Flow pans, zooms and says where a node is being dragged. What a drag means is decided here: a
 // node carries its whole branch, the node under the pointer is marked as where it would hang, and a branch never drops into itself.
 // With a tool in the hand (#5052) a press puts a thing down or joins two.
-const least = 0.1; const most = 2; const readable = 0.6;
-/** How near the pointer has to be to a node to drop on it, and what the bars over the map take of its edges. */
-const near = 8; const edge = { x: 24, top: 64, bottom: 80 };
+const readable = 0.6;
+/** How near the pointer has to be to a node to drop on it. */
+const near = 8;
 const mark = (node: FlowNode) => node.data.node.color ? `var(--wb-${node.data.node.color})` : 'var(--gw-text-2)';
 const pointOf = (event: Press | MouseEvent | TouchEvent | Touched) => 'touches' in event ? event.touches[0] ?? event.changedTouches[0] : event;
 
@@ -49,14 +49,12 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
  // A board opens with all of it in sight, or, when that would be too small to read, on its central topic with the branches beside it.
  useEffect(() => {
   const home = box.current; if (!ready || !home) return;
-  const view = map.get(); const all = [...view.nodes.values()]; const width = home.clientWidth; const height = home.clientHeight;
-  const sight = around(all); const from = { x: sight.x, y: sight.y }; const to = { x: sight.x + sight.w, y: sight.y + sight.h };
-  const wide = width - edge.x * 2; const high = height - edge.top - edge.bottom; const whole = Math.min(1, wide / (to.x - from.x), high / (to.y - from.y));
-  if (whole >= readable) { void flow.setViewport({ x: edge.x + wide / 2 - (from.x + to.x) / 2 * whole - view.shift.x * whole, y: edge.top + high / 2 - (from.y + to.y) / 2 * whole - view.shift.y * whole, zoom: whole }); }
+  const view = map.get(); const all = [...view.nodes.values()]; const whole = allOf(view, home); const edge = edges(view.state.board.edits);
+  if (whole.zoom >= readable) void flow.setViewport(whole);
   else {
-   const root = view.nodes.get(view.state.board.root) as Placed; const zoom = readable; const sides = new Set(all.filter(node => node.depth === 1).map(node => node.side)); const half = root.w / 2 * zoom;
-   const x = sides.size > 1 || !sides.size ? width / 2 : sides.has('right') ? edge.x + half : width - edge.x - half;
-   void flow.setViewport({ x: x - view.shift.x * zoom, y: edge.top + high / 2 - view.shift.y * zoom, zoom });
+   const root = view.nodes.get(view.state.board.root) as Placed; const zoom = readable; const sides = new Set(all.filter(node => node.depth === 1).map(node => node.side)); const half = root.w / 2 * zoom; const width = home.clientWidth;
+   const x = sides.size > 1 || !sides.size ? width / 2 : sides.has('right') ? edge.left + half : width - edge.right - half;
+   void flow.setViewport({ x: x - view.shift.x * zoom, y: edge.top + (home.clientHeight - edge.top - edge.bottom) / 2 - view.shift.y * zoom, zoom });
   }
   // A new board opens with its central topic ready to write in.
   if (view.state.board.edits && view.state.things.size === 1 && !view.state.things.get(view.state.board.root)?.data.title) map.edit(view.state.board.root);
@@ -65,8 +63,8 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
  // The node a person goes to is brought into sight when it is out of it.
  useEffect(() => {
   const home = box.current; const view = map.get(); const node = chosen && view.nodes.get(chosen); if (!home || !ready || !node || moving.current) return;
-  const { x, y, zoom } = flow.getViewport(); const left = (node.x + view.shift.x) * zoom + x; const top = (node.y + view.shift.y) * zoom + y; const right = left + node.w * zoom; const bottom = top + node.h * zoom;
-  const by = { x: left < edge.x ? edge.x - left : right > home.clientWidth - edge.x ? Math.max(home.clientWidth - edge.x - right, edge.x - left) : 0, y: top < edge.top ? edge.top - top : bottom > home.clientHeight - edge.bottom ? home.clientHeight - edge.bottom - bottom : 0 };
+  const { x, y, zoom } = flow.getViewport(); const edge = edges(view.state.board.edits); const left = (node.x + view.shift.x) * zoom + x; const top = (node.y + view.shift.y) * zoom + y; const right = left + node.w * zoom; const bottom = top + node.h * zoom;
+  const by = { x: left < edge.left ? edge.left - left : right > home.clientWidth - edge.right ? Math.max(home.clientWidth - edge.right - right, edge.left - left) : 0, y: top < edge.top ? edge.top - top : bottom > home.clientHeight - edge.bottom ? home.clientHeight - edge.bottom - bottom : 0 };
   if (by.x || by.y) void flow.setViewport({ x: x + by.x, y: y + by.y, zoom }, { duration: prefersReducedMotion() ? 0 : lasts });
  }, [chosen, laid, ready, map, flow, box]);
 

@@ -214,9 +214,5 @@
  "aboutThing": "Who added it",
  "addedBy": "Added by {0}",
  "anAgent": "An Agent",
- "dismiss": "Dismiss",
- "beside": "Whiteboard beside the chat",
- "openBeside": "Open the whiteboard",
- "cardDrew": "Whiteboard",
- "refusedLarge": "That image is larger than 20 MB."
+ "dismiss": "Dismiss"
 }
