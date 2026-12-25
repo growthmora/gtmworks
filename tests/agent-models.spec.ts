@@ -47,17 +47,17 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 const language=(sql:string)=>laneRunAsync(sql);
 const openModels=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=models');
-// "Give a key" opens the field; a click before React has hydrated does nothing, so it is repeated until the field opens.
-const openKeyField=(row:Locator)=>expect(async()=>{
+// "Give a key" opens the field, unless it is open already.
+const openKeyField=async(row:Locator)=>{
  if(!await row.locator('#mdl-key-anthropic-value').count()) await row.getByRole('button',{name:'Give a key'}).click();
- await expect(row.locator('#mdl-key-anthropic-value')).toBeVisible({timeout:2000});
-}).toPass({timeout:30000});
+ await expect(row.locator('#mdl-key-anthropic-value')).toBeVisible();
+};
 
 test('the Owner gives a provider key and the Engine holds it; the page never draws it', async({page})=>{
  await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await openModels(page,'omar@example.com');
  // A provider with no key is connected from the list's last row, Add an account, a dialog with a grid of logos (#617, #2705).
- await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(page.locator('.pv-add')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await page.locator('#pv-row-add').click(); await expect(page.locator('.pv-add')).toBeVisible();
  await page.locator('#pv-add-key-anthropic').click();
  const row=page.locator('#mdl-key-row-anthropic');
  await expect(row.locator('#mdl-key-anthropic-state')).toHaveText('No key yet');
@@ -128,10 +128,8 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
  await signIn(page,'omar@example.com',`/c/rs-learning/agents/${lead}/settings`);
  const models=page.getByRole('radiogroup',{name:/Lead/});
  await expect(models).toBeVisible();
- await expect(async()=>{
-  await models.getByRole('radio',{name:/^openai\/gpt-5\.5/}).click();
-  await expect.poll(()=>heldAt(co),{timeout:3000}).toBe('openrouter/openai/gpt-5.5');
- }).toPass({timeout:30000});
+ await models.getByRole('radio',{name:/^openai\/gpt-5\.5/}).click();
+ await expect.poll(()=>heldAt(co),{timeout:30000}).toBe('openrouter/openai/gpt-5.5');
  expect(await storedChoices()).toEqual({writer:'-',lead:'-'});
  // Lead now runs on what the Writer runs on; the default applied again writes over both, naming them first.
  await page.goto('/c/rs-learning/settings?section=models');
@@ -194,7 +192,7 @@ test('every provider and subscription shows its logo from the install', async({p
  // What is not connected yet, in Add an account behind the list's last row (#617, #2705): each subscription and provider a
  // tile with its mark beside its name (the mark is the name's picture, so it is not read out again).
  const add=page.locator('.pv-add');
- await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(add).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await page.locator('#pv-row-add').click(); await expect(add).toBeVisible();
  const tiles=add.locator('.pv-add__tile');
  await expect(tiles.first()).toBeVisible();
  for(const tile of await tiles.all()) {

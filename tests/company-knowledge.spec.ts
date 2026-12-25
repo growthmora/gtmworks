@@ -43,11 +43,10 @@ test.beforeAll(async({browser},testInfo)=>{
  } finally { await page.close(); }
 });
 test.afterAll(async()=>{ await fake?.close(); });
-// Edit does nothing until the page has hydrated, so the click is repeated until the text field opens.
-const openEditor=(part:Locator)=>expect(async()=>{
+const openEditor=async(part:Locator)=>{
  if(!await part.locator('#know-edit').count()) await part.locator('#know-edit-btn').click();
- await expect(part.locator('#know-edit')).toBeVisible({timeout:2000});
-}).toPass({timeout:30000});
+ await expect(part.locator('#know-edit')).toBeVisible();
+};
 // The knowledge box keeps its own 300px over the shared multi-line box's floor, whichever stylesheet loads first (#1454).
 const tallEditor=async(part:Locator)=>expect((await part.locator('#know-edit').boundingBox())?.height??0).toBeGreaterThanOrEqual(300);
 
@@ -177,8 +176,8 @@ test('after a move inside Settings at their own address, a save puts the focus b
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=knowledge');
  const overlay=page.getByRole('main',{name:'Settings'});
- // A press made before the page has its script does nothing, so it is made again until the move is drawn.
- await expect(async()=>{ await overlay.locator('#know-tab-decisions').click(); await expect(page).toHaveURL(/part=decisions$/,{timeout:2000}); }).toPass({timeout:30000});
+ await overlay.locator('#know-tab-decisions').click();
+ await expect(page).toHaveURL(/part=decisions$/);
  const part=overlay.locator('.know-page');
  const field=part.getByLabel('Edit “Decisions”');
  await openEditor(part);

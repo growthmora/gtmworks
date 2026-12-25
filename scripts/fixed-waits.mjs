@@ -173,6 +173,33 @@ function databaseSleeps(source) {
   return found;
 }
 
+// What a person does to a page, on a locator, the page's keyboard or its mouse.
+const acts = /^(click|dblclick|dblClick|tap|press|pressSequentially|type|fill|check|uncheck|setChecked|selectOption|hover|dragTo|down)$/;
+/**
+ * The acts one file's text makes again until they take (#4772), each as it is written: a press, a word typed or a hover inside
+ * `expect.poll(…)`, `expect(async () => …).toPass()` or `vi.waitFor(…)`. Each was written before an act waited for its
+ * target to be wired (tests/wired.ts); since then a second press hides one the page lost, or undoes the first (#4887).
+ * @param {ts.SourceFile} source @returns {string[]}
+ */
+function repeatedActs(source) {
+  /** @type {string[]} */
+  const found = [];
+  /** @param {ts.Node} node @returns {boolean} */
+  const does = node => (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && acts.test(node.expression.name.text)) || !!ts.forEachChild(node, does);
+  /** @param {ts.Node} node */
+  const visit = node => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const { name, expression: host } = node.expression;
+      const again = (name.text === 'poll' && host.getText(source) === 'expect') || (name.text === 'waitFor' && host.getText(source) === 'vi') ? node.arguments[0]
+        : name.text === 'toPass' && ts.isCallExpression(host) ? host.arguments[0] : undefined;
+      if (again && does(again)) found.push(node.getText(source).replace(/\s+/g, ' '));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 /**
  * The fixed waits one file's text holds, each as it is written: a `waitForTimeout` call (Playwright's fixed wait),
  * a `setTimeout` given a delay inside a `new Promise` (a timer sleep), an awaited `setTimeout` (`node:timers/promises`), and
@@ -180,7 +207,8 @@ function databaseSleeps(source) {
  * and one neither in a promise nor awaited waits for nothing. A component test moves a fake clock on and holds no timer
  * sleep, so `timers: false` leaves the timer sleeps out for it. A test's own wait for motion to end (`animationWaits`) is
  * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait; and so are a lock the
- * database holds for a time (`databaseSleeps`) and a one-time look at the page that expects something there (`onceLooks`).
+ * database holds for a time (`databaseSleeps`) and a one-time look at the page that expects something there (`onceLooks`),
+ * and an act made again until it takes (`repeatedActs`).
  * @param {string} text @param {string} [file] @param {{ timers?: boolean }} [options] @returns {string[]}
  */
 export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
@@ -203,7 +231,7 @@ export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
   visit(source, false);
   // A component test's page is drawn by the test itself, and its looks have rules of their own (`vitest-browser`).
   const once = timers ? onceLooks(source).map(node => node.getText(source).replace(/\s+/g, ' ')) : [];
-  return [...found, ...countedLoops(source), ...animationWaits(source), ...databaseSleeps(source), ...once];
+  return [...found, ...countedLoops(source), ...animationWaits(source), ...databaseSleeps(source), ...repeatedActs(source), ...once];
 }
 
 /** Every browser test file and helper: each tracked .ts file under tests/ but the component tests, which fake timers. */
@@ -234,13 +262,21 @@ export function linesOf(text, waits) {
   });
 }
 
+/** The files whose one act made again is what they mean, each with why. */
+export const ACTED_AGAIN = new Map([
+  ['tests/sign-in.ts', 'the auth service limits how often one address signs in, and a refused sign-in is asked again as the allowance refills'],
+  ['tests/role-check.spec.ts', 'a walk that presses every control of the shell, whatever it opens: a page or a dialog a press brought late closes the drawer it opens next'],
+]);
+
 /** @returns {string[]} each fixed wait of the browser and component tests, as `file:line: the wait` */
 export function treeWaits() {
   /** @type {string[]} */
   const waits = [];
   for (const [files, options] of /** @type {const} */ ([[browserTestFiles(), {}], [componentTestFiles(), { timers: false }]])) {
     for (const file of files) {
-      const text = readFileSync(file, 'utf8'), found = fixedWaits(text, file, options), lines = linesOf(text, found);
+      const text = readFileSync(file, 'utf8'), found = fixedWaits(text, file, options);
+      if (ACTED_AGAIN.has(file)) for (const act of repeatedActs(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)).slice(0, 1)) found.splice(found.indexOf(act), 1);
+      const lines = linesOf(text, found);
       waits.push(...found.map((wait, at) => `${file}:${lines[at]}: ${wait}`));
     }
   }

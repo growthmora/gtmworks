@@ -120,12 +120,10 @@ test('a line made in Settings is in the board\'s filter at once',async({page})=>
  await page.keyboard.press('Escape');
  await page.goto('/c/rs-learning/settings?section=lines');
  const overlay=page.locator('.sov');
- await expect(async()=>{
-  await overlay.locator('#bl-name').fill('Offline courses');
-  await overlay.locator('#bl-description').fill('Workshops in Cairo.');
-  await overlay.locator('#bl-add').click();
-  await expect(overlay.locator('#bl-offline-courses')).toBeVisible({timeout:3000});
- }).toPass({timeout:30000});
+ await overlay.locator('#bl-name').fill('Offline courses');
+ await overlay.locator('#bl-description').fill('Workshops in Cairo.');
+ await overlay.locator('#bl-add').click();
+ await expect(overlay.locator('#bl-offline-courses')).toBeVisible({timeout:30000});
  await page.goto(board);
  await filterButton(page).click();
  await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','RS Learning','Offline courses','Whole company','Spring launchnot a line']);
