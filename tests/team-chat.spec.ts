@@ -1139,7 +1139,8 @@ test('a Manager\'s command is refused to a Contributor who types or posts it by 
  await expect(second.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await expect(second.locator('.team-body')).not.toContainText('say 4476');
  expect(runsIn().length).toBe(runs);
- expect(JSON.stringify(fake.settings.sessions.get(chatOf().id)?.messages)).not.toContain('4476');
+ // The words, not the number alone: a message's random delivery id can hold it.
+ expect(JSON.stringify(fake.settings.sessions.get(chatOf().id)?.messages)).not.toContain('say 4476');
  const tables=(await laneRowsAsync<{name:string}>(`select format('%I.%I',schemaname,tablename) as name from pg_tables where schemaname='public'`)).map(row=>row.name);
  expect(tables.length).toBeGreaterThan(10);
  const held=await laneRowsAsync(tables.map(table=>`select '${table}' as name from ${table} each where each::text like '%say 4476%'`).join(' union all '));
