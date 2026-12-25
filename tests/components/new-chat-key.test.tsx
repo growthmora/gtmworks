@@ -90,6 +90,13 @@ for (const [field, element] of [['a field', <input key="f" aria-label="field"/>]
  expect(push).not.toHaveBeenCalled();
 });
 
+// #5176: with the menu of a board's filter open, "new" typed for an Agent's name left the board for a new chat.
+test('"N" typed in an open menu is the menu\'s, and does nothing to the page', async () => {
+ const screen = await render(<><NewChatKey href={chat}/><div role="menu" aria-label="Assignee"><button type="button" role="menuitemradio" aria-checked="false">Everyone</button></div></>);
+ pressN(screen.getByRole('menuitemradio').element());
+ expect(push).not.toHaveBeenCalled();
+});
+
 for (const held of ['ctrlKey', 'altKey', 'metaKey'] as const) test(`"N" with ${held.replace('Key', '')} held does nothing`, async () => {
  await render(<NewChatKey href={chat}/>);
  pressN(document.body, { [held]: true });

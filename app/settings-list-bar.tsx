@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { listView, type ListFilter, type ListSort } from '@/lib/settings-list.mjs';
+import { walkMenu } from '@/lib/menu-keys';
 
 // The one search, sort and filter bar of Settings' long lists (#3427; Hermes Desktop's catalogue filter bar is its
 // model): Members, Agents, Apps, the models of a picker, Skills, Routines and Business lines draw it over their rows,
@@ -19,7 +20,6 @@ type BarFilter<T>=ListFilter<T>&{label:string};
 export type BarSpec<T>={id:string,label:string,placeholder?:string,text:(item:T)=>string,sorts:BarSort<T>[],filters?:BarFilter<T>[]};
 
 const items='[role="menuitemradio"]';
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 
 function ListMenu({id,name,value,choices,icon,on,choose}:{id:string,name:string,value:string,choices:{key:string,label:string}[],icon:'sort'|'filter',on:boolean,choose:(key:string)=>void}) {
  const [open,setOpen]=useState(false); const menuId=useId();
@@ -34,10 +34,7 @@ function ListMenu({id,name,value,choices,icon,on,choose}:{id:string,name:string,
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); return; }
   if(event.key==='Tab') { setOpen(false); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>(items)];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+  walkMenu(event,items);
  };
  const chosen=choices.find(choice=>choice.key===value)??choices[0];
  const named=`${name}: ${chosen.label}`;

@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { menuPlace } from '@/lib/menu-place.mjs';
+import { walkMenu } from '@/lib/menu-keys';
 
 // `note`: one quiet line under the label; `off`: shown but not chosen, its note saying why; `apart`: a line before it
 // (#1479; design-reference-conversation: the row's menu).
@@ -9,21 +10,14 @@ import { menuPlace } from '@/lib/menu-place.mjs';
 // `icon`: one of the shell's by its name, or a screen's own drawing; `keys`: the keys that do the same, shown at the end (#5148).
 export type MoreMenuItem={key:string,icon:ShellIconName|ReactElement,keys?:string,label:string,run:()=>void,note?:string,off?:boolean,apart?:boolean,danger?:boolean};
 
-// Where each arrow key, Home and End move the focus, from item `index` of `count` (as the account menu's do). `across`
-// adds the sideways arrows, for a menu with a row of swatches (a project's colours).
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
-const acrossMoves:typeof moves={...moves,ArrowRight:moves.ArrowDown,ArrowLeft:moves.ArrowUp};
-
 /** The items of an open menu, in order. */
 export const menuItems=(menu:HTMLElement)=>[...menu.querySelectorAll<HTMLElement>(itemSelector)];
-/** The keys of an open menu: `back` closes it and gives the focus back (Escape), `shut` closes it alone (Tab moves on). */
+/** The keys of an open menu: `back` closes it and gives the focus back (Escape), `shut` closes it alone (Tab moves on), and
+ * the rest walk its items (lib/menu-keys). `across` adds the sideways arrows, for a menu with a row of swatches (a project's colours). */
 export function menuKeys(event:KeyboardEvent<HTMLElement>,{shut,back,across=false}:{shut:()=>void,back:()=>void,across?:boolean}) {
  if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); back(); return; }
  if(event.key==='Tab') { shut(); return; }
- const move=(across?acrossMoves:moves)[event.key]; if(!move) return;
- event.preventDefault();
- const list=menuItems(event.currentTarget);
- list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+ walkMenu(event,itemSelector,across);
 }
 
 export type Box={top:number,bottom:number,left:number,right:number};
