@@ -50,9 +50,12 @@ test('the Turn a command starts is sent with the read of the switched-on Provide
    send:async(_connection,send)=>{ sent.push(send); return {state:'unreachable'}; },
   },()=>runConversationCommand(db,service,{company,person,conversation:randomUUID(),agent,text:'/plan a launch week',sendKey:randomUUID()}));
   assert.equal(sent.length,1,JSON.stringify(answer));
-  tables.length=0;
-  assert.equal(typeof sent[0].offered,'function');
-  await sent[0].offered();
-  assert.ok(tables.includes('provider_order'),'which Providers are switched on is read');
+  // What they offer, and whether the session's own Provider is switched off (#4996).
+  for(const read of ['offered','off']) {
+   tables.length=0;
+   assert.equal(typeof sent[0].offer?.[read],'function');
+   await sent[0].offer[read]('openrouter');
+   assert.ok(tables.includes('provider_order'),`which Providers are switched on is read by ${read}`);
+  }
  } finally { forgetTurns(); await fake.close(); }
 });

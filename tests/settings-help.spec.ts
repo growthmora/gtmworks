@@ -23,7 +23,7 @@ async function expectConcise(page: Page, catalogue: Record<string, string>) {
  await expect(overlay.locator('.talk-tip')).toHaveCount(0);
  for (const key of help) await expect(overlay.getByText(catalogue[key], { exact: true }), key).toBeHidden();
  // Each row has its name and at most one short grey line.
- for (const row of await overlay.locator('.panel-row').all()) expect(await row.locator(':scope > .panel-row__text > .panel-row__d').count()).toBeLessThanOrEqual(1);
+ for (const row of await overlay.locator('.panel-row').all()) await expect.poll(() => row.locator(':scope > .panel-row__text > .panel-row__d').count()).toBeLessThanOrEqual(1);
 }
 const shown = (info: Locator) => info.locator('.info__pop');
 

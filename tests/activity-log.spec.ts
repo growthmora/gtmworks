@@ -23,19 +23,18 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
  await page.keyboard.press('Escape');
  const rows=page.locator('.lgp-body .lg-row');
  await expect(rows.first()).toBeVisible();
+ await expect.poll(()=>rows.count()).toBeGreaterThan(5);
  const everyone=await rows.count();
- expect(everyone).toBeGreaterThan(5);
  await expect(page.locator('.lg-forever')).toHaveText(t('logForever'));
 
  // One person: only their own rows remain, and the address carries the filter.
  await page.locator('#lg-who').selectOption(`p:${writer}`);
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=p%3A${writer}$`));
- await expect(rows.first()).toBeVisible();
- const names=await page.locator('.lgp-body .lg-row .lg-name').allInnerTexts();
- expect(names.length).toBeGreaterThan(0);
- expect(names.length).toBeLessThan(everyone);
- expect(new Set(names).size).toBe(1);
- await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',names.length)));
+ // The address turns before the rows do: the log still shows everyone's until the filtered page is drawn.
+ const names=page.locator('.lgp-body .lg-row .lg-name');
+ await expect.poll(async()=>new Set(await names.allInnerTexts()).size).toBe(1);
+ await expect.poll(()=>names.count()).toBeLessThan(everyone);
+ await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',await names.count())));
 
  // A filter no row matches, on a log that has rows: the page reads the Company's whole log, so it says nothing
  // matches and its own link offers everything back (review of #279: the page, not the component, picks the note).
