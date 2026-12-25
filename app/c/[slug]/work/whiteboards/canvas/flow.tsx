@@ -8,7 +8,7 @@ import { drawings } from './kinds';
 import { Lines } from './lines';
 import { Marquee } from './marquee';
 import { lasts, type Painter } from './painter';
-import { allOf, edges, least, most } from './sight';
+import { allOf, centred, edges, least, leaveSight, middleOf, most, sightLeft, sizeOf } from './sight';
 import type { FlowNode, View } from './store';
 import { useBoardMap, useMap } from './use-map';
 
@@ -48,11 +48,13 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
  const putDown = (event: Press) => { const held = map.get().tool; if (held?.is !== 'put') return false; const at = pressed(event);
   if (held.kind === 'image') { map.tool(null); pickImages(map, at); } else map.put(held.kind, at, held.data); return true; };
 
- // A board opens with all of it in sight, or, when that would be too small to read, on its central topic with the branches beside it.
+ // A board opened again in this window is where it was left, in this window alone (#5171, ./sight.ts). Else it opens with all of it in sight, or, when that would be too small to read, on its central topic with the branches beside it.
  useEffect(() => {
   const home = box.current; if (!ready || !home) return;
   const view = map.get(); const all = [...view.nodes.values()]; const whole = allOf(view, home); const edge = edges(view.state.board.edits);
-  if (whole.zoom >= readable) void flow.setViewport(whole);
+  const left = sightLeft(view.state.board.id);
+  if (left) void flow.setViewport(centred(left, view, home));
+  else if (whole.zoom >= readable) void flow.setViewport(whole);
   else {
    const root = view.nodes.get(view.state.board.root) as Placed; const zoom = readable; const sides = new Set(all.filter(node => node.depth === 1).map(node => node.side)); const half = root.w / 2 * zoom; const width = home.clientWidth;
    const x = sides.size > 1 || !sides.size ? width / 2 : sides.has('right') ? edge.left + half : width - edge.right - half;
@@ -60,6 +62,15 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
   }
   // A new board opens with its central topic ready to write in.
   if (view.state.board.edits && view.state.things.size === 1 && !view.state.things.get(view.state.board.root)?.data.title) map.edit(view.state.board.root);
+ }, [ready, map, flow, box]);
+
+ // Where it is left: what is in the middle of it and how near, kept as the board closes and as the page goes. Measured as
+ // the canvas last stood: by the time it goes, the page's head may be gone already and the canvas taller.
+ useLayoutEffect(() => {
+  const home = box.current; if (!ready || !home) return;
+  let size = sizeOf(home); const watch = new ResizeObserver(() => { if (home.clientWidth) size = sizeOf(home); }); watch.observe(home);
+  const leave = () => leaveSight(map.get().state.board.id, middleOf(flow.getViewport(), map.get(), size));
+  window.addEventListener('pagehide', leave); return () => { watch.disconnect(); window.removeEventListener('pagehide', leave); leave(); };
  }, [ready, map, flow, box]);
 
  // A board made wider or narrower keeps its zoom and what is in the middle of it (#5146).

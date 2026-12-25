@@ -3,10 +3,11 @@ import { useSyncExternalStore, type ComponentProps, type MouseEvent } from 'reac
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { ChatTabs } from '@/app/chat-tabs';
-import { newChatTab } from '@/app/chat-tabs-store';
+import { newChatTab, pressTabKey } from '@/app/chat-tabs-store';
 import { SidebarLive } from '@/app/sidebar-live';
 import { ShellPlace } from '@/app/shell-place';
 import { setPageBeingOpened } from '@/lib/page-opening';
+import { planOpenEvent, setPlanBoardShown } from '@/lib/plan-board-open';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -23,7 +24,7 @@ vi.mock('next/navigation', () => {
  return { usePathname: () => useHref().split('?')[0], useSearchParams: () => new URLSearchParams(useHref().split('?')[1]), useSelectedLayoutSegments: () => useHref().split('?')[0].split('/').slice(3),
   useRouter: () => ({ push: at.go, replace: at.go, refresh: vi.fn(), prefetch: vi.fn() }) };
 });
-vi.mock('@/lib/link', () => ({ default: ({ onClick, ...props }: ComponentProps<'a'>) => <a {...props} onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); at.go(props.href!); }}/> }));
+vi.mock('@/lib/link', () => ({ default: ({ onClick, open, ...props }: ComponentProps<'a'> & { open?: () => Promise<string | null> }) => <a {...props} onClick={async (event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); const to = open ? await open() : props.href!; if (to) at.go(to); }}/> }));
 
 const agents = [{ id: 'a5035000-0000-4000-8000-000000000001', name: 'Lead', is_default: true }, { id: 'a5035000-0000-4000-8000-000000000002', name: 'Ads', is_default: false }];
 const [lead, ads] = agents.map(agent => agent.id);
@@ -32,24 +33,25 @@ const chat = (n: number, more: Partial<SidebarChat> = {}): SidebarChat => ({ id:
 const conversation = (n: number) => `/c/acme/conversations/${id(n)}`;
 
 // What the server says when the side panel's poll asks: the list, and of each tab asked for.
-let server: { chats: SidebarChat[], tabs: Record<string, SidebarChat | null>, asked: string[], team?: Record<string, string> };
+let server: { chats: SidebarChat[], tabs: Record<string, SidebarChat | null>, asked: string[], team?: Record<string, string>, boards: Record<string, string | null> };
 beforeEach(async () => {
  localStorage.clear(); await page.viewport(1440, 900); at.go('/c/acme/chat');
- server = { chats: [chat(1), chat(2), chat(3)], tabs: {}, asked: [] };
+ server = { chats: [chat(1), chat(2), chat(3)], tabs: {}, asked: [], boards: {} };
  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-  server.asked.push(url); const tabs = new URL(url, 'http://app').searchParams.get('tabs')?.split(',') ?? [];
-  return new Response(JSON.stringify({ agents: { [lead]: 'idle', [ads]: 'idle' }, chats: server.chats, team: server.team, ...(tabs.length ? { tabs: Object.fromEntries(tabs.map(tab => [tab, server.tabs[tab] ?? server.chats.find(one => one.id === tab) ?? null])) } : {}) }));
+  server.asked.push(url); const { searchParams } = new URL(url, 'http://app'), tabs = searchParams.get('tabs')?.split(',') ?? [], boards = searchParams.get('boards')?.split(',') ?? [];
+  return new Response(JSON.stringify({ agents: { [lead]: 'idle', [ads]: 'idle' }, chats: server.chats, team: server.team, ...(tabs.length ? { tabs: Object.fromEntries(tabs.map(tab => [tab, server.tabs[tab] ?? server.chats.find(one => one.id === tab) ?? null])) } : {}), ...(boards.length ? { boards: Object.fromEntries(boards.flatMap(board => board in server.boards ? [[board, server.boards[board]]] : [])) } : {}) }));
  }));
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setPageBeingOpened(null); });
 
 // Each test is a person of their own, as the browser keeps each person's tabs apart.
 let people = 0;
-const show = async ({ person = `p-${++people}`, writer = true, team = {}, box = false }: { person?: string, writer?: boolean, team?: Record<string, string>, box?: boolean } = {}) => {
- const screen = await render(<div className="gw"><SidebarLive company="co-1" person={person} agents={[lead, ads]} states={{ [lead]: 'idle', [ads]: 'idle' }}><ShellPlace lead={lead} chatAgents={{}}>
-  <ChatTabs slug="acme" company="co-1" person={person} agents={agents} lead={lead} chats={server.chats} team={team} writer={writer}/>{box && <textarea aria-label="Message"/>}
- </ShellPlace></SidebarLive></div>);
- return { ...screen, person, tabs: () => [...screen.container.querySelectorAll('.chat-tab')].map(tab => `${tab.classList.contains('is-current') ? '*' : ''}${tab.querySelector('.chat-tab__t')!.textContent}`) };
+const show = async ({ person = `p-${++people}`, writer = true, team = {}, box = false, plan = true, open = false }: { person?: string, writer?: boolean, team?: Record<string, string>, box?: boolean, plan?: boolean, open?: boolean } = {}) => {
+ const drawn = (plan: boolean) => <div className="gw"><SidebarLive company="co-1" person={person} agents={[lead, ads]} states={{ [lead]: 'idle', [ads]: 'idle' }}><ShellPlace lead={lead} chatAgents={{}}>
+  <ChatTabs slug="acme" company="co-1" person={person} agents={agents} lead={lead} chats={server.chats} team={team} writer={writer} plan={plan} open={open}/>{box && <textarea aria-label="Message"/>}
+ </ShellPlace></SidebarLive></div>;
+ const screen = await render(drawn(plan));
+ return { ...screen, person, turn: (on: boolean) => screen.rerender(drawn(on)), tabs: () => [...screen.container.querySelectorAll('.chat-tab')].map(tab => `${tab.classList.contains('is-current') ? '*' : ''}${tab.querySelector('.chat-tab__t')!.textContent}`) };
 };
 const poll = async () => { await vi.advanceTimersByTimeAsync(5000); };
 const openAll = async (tabs: () => string[]) => { for (const n of [1, 2, 3]) { at.go(conversation(n)); await expect.poll(tabs).toContain(`*Chat ${n}`); } };
@@ -61,10 +63,10 @@ test('each chat opened is a tab, once; the open one is marked, and its Agent\'s 
  at.go(`/c/acme/team/${ads}`); await expect.poll(tabs).toEqual(['New chat', 'Chat 1', '*Ads · Team']);
  at.go(conversation(1)); await expect.poll(tabs).toEqual(['New chat', '*Chat 1', 'Ads · Team']);
  await expect.element(getByRole('link', { name: 'Chat 1' })).toHaveAttribute('aria-current', 'page');
- // "+" goes to the empty new chat already open, and a page that is no chat has no strip and loses no tab.
+ // "+" goes to the empty new chat already open, and a page with no tab of its own has the strip with none marked (#5171).
  await userEvent.click(getByRole('link', { name: 'New chat' }).last()); expect(at.get()).toBe('/c/acme/chat');
  await expect.poll(tabs).toEqual(['*New chat', 'Chat 1', 'Ads · Team']);
- at.go('/c/acme/work'); await expect.poll(tabs).toEqual([]); expect(document.querySelector('.chat-tabs')).toBeNull();
+ at.go('/c/acme/agents'); await expect.poll(tabs).toEqual(['New chat', 'Chat 1', 'Ads · Team']); expect(document.querySelector('.chat-tabs [aria-current]')).toBeNull();
  at.go(conversation(1)); await expect.poll(tabs).toEqual(['New chat', '*Chat 1', 'Ads · Team']);
 });
 
@@ -104,14 +106,14 @@ test('the menu closes the others, those to the right and all, and closing the la
  await menuOf('Chat 1', 'Close'); await expect.poll(tabs).toEqual(['*New chat']); expect(at.get()).toBe('/c/acme/chat');
  at.go(conversation(2)); await expect.poll(tabs).toHaveLength(2);
  // The strip's own ⋯ is the open tab's.
- await userEvent.click(getByRole('button', { name: 'More for open chats' })); await userEvent.click(getByRole('menuitem', { name: 'Close all' })); await expect.poll(tabs).toEqual(['*New chat']);
+ await userEvent.click(getByRole('button', { name: 'More for open tabs' })); await userEvent.click(getByRole('menuitem', { name: 'Close all' })); await expect.poll(tabs).toEqual(['*New chat']);
 });
 
 test('a right-click on the open tab opens the ⋯ menu\'s own items, for a Viewer too (ADR 0053)', async () => {
  for (const writer of [true, false]) {
   at.go(conversation(1)); const { tabs, getByRole, container, unmount } = await show({ writer }); await expect.poll(tabs).toEqual(['*Chat 1']);
   const items = async () => { await expect.element(getByRole('menu')).toBeVisible(); const all = [...container.querySelectorAll('[role="menuitem"]')].map(item => item.textContent); await userEvent.keyboard('{Escape}'); await expect.poll(() => container.querySelector('[role="menu"]')).toBeNull(); return all; };
-  await userEvent.click(getByRole('button', { name: 'More for open chats' })); const dots = await items();
+  await userEvent.click(getByRole('button', { name: 'More for open tabs' })); const dots = await items();
   await userEvent.click(container.querySelector('.chat-tab')!, { button: 'right' }); expect(await items()).toEqual(dots); expect(dots).toHaveLength(7);
   await unmount();
  }
@@ -156,7 +158,7 @@ test('a chat renamed is renamed on its tab, one outside the list has its title f
  expect(new URL(server.asked.at(-1)!, 'http://app').searchParams.get('tabs')!.split(',').sort()).toEqual([id(1), id(2), id(3)]);
  expect(at.get(), 'the page itself is left to say so').toBe(conversation(3));
  // It is not reopened either, and brought back while it is on screen (an Undo) it has its tab again.
- await userEvent.click(getByRole('button', { name: 'More for open chats' })); await expect.element(getByRole('menuitem', { name: 'Reopen closed tab' })).toBeDisabled(); await userEvent.keyboard('{Escape}');
+ await userEvent.click(getByRole('button', { name: 'More for open tabs' })); await expect.element(getByRole('menuitem', { name: 'Reopen closed tab' })).toBeDisabled(); await userEvent.keyboard('{Escape}');
  server.tabs = { [id(2)]: chat(2), [id(3)]: chat(3) };
  await poll(); await expect.poll(tabs).toEqual(['New chat', 'Launch week', 'Chat 2', '*Chat 3']);
 });
@@ -203,7 +205,7 @@ test('a browser that refuses to store keeps the tabs for this visit', async () =
 test('reopening opens the chat it brings back, though another window has closed one more that is not heard of yet', async () => {
  const { tabs, person, getByRole } = await show(); await openAll(tabs); await userEvent.click(getByRole('button', { name: 'Close Chat 1' })); await expect.poll(tabs).toHaveLength(3);
  const key = `gtmworks.chat-tabs.${person}.co-1`, silent = JSON.parse(localStorage[key]); silent.tabs = silent.tabs.filter((tab: { key: string }) => !tab.key.endsWith(id(2))); silent.closed.push({ key: `conversations/${id(2)}`, at: 1 }); localStorage[key] = JSON.stringify(silent);
- await userEvent.click(getByRole('button', { name: 'More for open chats' })); await userEvent.click(getByRole('menuitem', { name: 'Reopen closed tab' }));
+ await userEvent.click(getByRole('button', { name: 'More for open tabs' })); await userEvent.click(getByRole('menuitem', { name: 'Reopen closed tab' }));
  await expect.poll(tabs).toEqual(['New chat', '*Chat 2', 'Chat 3']);
 });
 
@@ -223,4 +225,89 @@ test('a phone has no strip and keeps no tab, and a Viewer has no "+"', async () 
  await page.viewport(1440, 900);
  const viewer = await show({ writer: false }); await expect.poll(viewer.tabs).toEqual(['*Chat 1']);
  expect(viewer.container.querySelector('.chat-tabs > a')).toBeNull();
+});
+
+// #5171: a Plan board, a Kanban board and a whiteboard are tabs beside the chats, and the strip stays above every page.
+const board = (n: number) => `b5171000-0000-4000-8000-00000000000${n}`;
+const planBoard = `plan/b/${board(1)}`, map = `work/whiteboards/${board(2)}`, launch = 'work/kanban?board=launch';
+const named = { [planBoard]: 'Spring plan', [launch]: 'Launch', 'work/kanban?board=ads': 'Ads tasks', [map]: '' };
+// The Kanban page goes from board to board by its address alone, as Next hears of it.
+const followed = () => vi.spyOn(history, 'pushState').mockImplementation((_state, _title, url) => at.go(String(url)));
+const openBoards = async (tabs: () => string[]) => { for (const [key, name] of [[planBoard, 'Spring plan'], [launch, 'Launch'], [map, 'Untitled whiteboard']]) { at.go(`/c/acme/${key}`); await expect.poll(tabs).toContain(`*${name}`); } };
+
+test('each kind of board opened is a tab beside the chats, once, with its kind\'s icon and its kind said; what is open on it is its own, and a page with no tab keeps the strip', async () => {
+ server.boards = named; const { tabs, getByRole, container } = await show(); await expect.poll(tabs).toEqual(['*New chat']); await openBoards(tabs);
+ expect(tabs()).toEqual(['New chat', 'Spring plan', 'Launch', '*Untitled whiteboard']);
+ at.go(`/c/acme/work/kanban?card=t_1&board=launch`); await expect.poll(tabs).toEqual(['New chat', 'Spring plan', '*Launch', 'Untitled whiteboard']);
+ await expect.element(getByRole('link', { name: 'Spring plan Plan board' })).toHaveAttribute('title', 'Spring plan'); await expect.element(getByRole('link', { name: 'Launch Kanban board' })).toBeVisible(); await expect.element(getByRole('link', { name: 'Untitled whiteboard Whiteboard' })).toBeVisible();
+ expect([...container.querySelectorAll('.chat-tab')].map(tab => tab.querySelectorAll(':scope > a > .gw-icon').length)).toEqual([0, 1, 1, 1]);
+ // The places and the lists of boards have none: from each of them a press goes back.
+ for (const place of ['agents', 'approvals', 'numbers', 'settings', 'plan', 'work/whiteboards', 'work/kanban?list=1']) { at.go(`/c/acme/${place}`); await expect.poll(tabs).toEqual(['New chat', 'Spring plan', 'Launch', 'Untitled whiteboard']); }
+ const pushed = followed(); await userEvent.click(getByRole('link', { name: 'Launch Kanban board' })); pushed.mockRestore(); await expect.poll(at.get).toBe(`/c/acme/${launch}`); await expect.poll(tabs).toContain('*Launch');
+ await userEvent.click(getByRole('link', { name: 'New chat', exact: true }).first()); await expect.poll(tabs).toContain('*New chat');
+});
+
+test('a Plan card\'s page is its board\'s once the page inside says so, and the strip has its place until then', async () => {
+ server.boards = named; at.go(`/c/acme/plan/c/${board(9)}`); const { tabs, container } = await show();
+ expect(container.querySelector('.chat-tabs')).not.toBeNull(); expect(tabs()).toEqual([]);
+ setPlanBoardShown(board(1)); await expect.poll(tabs).toEqual(['*Spring plan']);
+ // Gone from board to board inside the frame, the router's address stays.
+ server.boards = { ...named, [`plan/b/${board(3)}`]: 'Autumn plan' }; setPlanBoardShown(board(3)); await expect.poll(tabs).toEqual(['Spring plan', '*Autumn plan']);
+ setPlanBoardShown(null); await expect.poll(tabs).toEqual(['Spring plan', 'Autumn plan']);
+ setPlanBoardShown(undefined);
+});
+
+test('closing the last tab on a board goes to its kind\'s list, with no strip there, and reopening brings the board back', async () => {
+ server.boards = named; const { tabs, container } = await show(); const press = (code: string, shiftKey = false) => document.body.dispatchEvent(new KeyboardEvent('keydown', { code, altKey: true, shiftKey, bubbles: true, cancelable: true }));
+ await expect.poll(tabs).toEqual(['*New chat']); at.go('/c/acme/agents'); await userEvent.click(container.querySelector('.chat-tab__x')!); await expect.poll(() => container.querySelector('.chat-tabs')).toBeNull(); expect(at.get()).toBe('/c/acme/agents');
+ const pushed = followed();
+ for (const [key, name, list] of [[planBoard, 'Spring plan', 'plan'], [launch, 'Launch', 'work/kanban?list=1'], [map, 'Untitled whiteboard', 'work/whiteboards']]) {
+  at.go(`/c/acme/${key}`); await expect.poll(tabs).toEqual([`*${name}`]); press('KeyW'); await expect.poll(at.get).toBe(`/c/acme/${list}`); await expect.poll(() => container.querySelector('.chat-tabs')).toBeNull();
+  press('KeyT', true); await expect.poll(tabs).toEqual([`*${name}`]); expect(at.get()).toBe(`/c/acme/${key}`); press('KeyW'); await expect.poll(tabs).toEqual([]);
+ }
+ expect(pushed, 'the Kanban page goes there itself').toHaveBeenCalled(); pushed.mockRestore();
+});
+
+test('a board renamed is renamed on its tab, one closed or gone loses it and says its name no more, and a read that fails takes none away', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ server.boards = named; const { tabs, person, container } = await show(); await expect.poll(tabs).toEqual(['*New chat']); await openBoards(tabs); at.go('/c/acme/agents');
+ server.boards = { [planBoard]: 'Summer plan', [map]: 'Launch map' }; await poll(); await expect.poll(tabs).toEqual(['New chat', 'Summer plan', 'Launch', 'Launch map']);
+ server.boards = { [planBoard]: null }; await poll(); await expect.poll(tabs).toEqual(['New chat', 'Launch', 'Launch map']); expect(container.innerHTML).not.toContain('Summer plan');
+ expect(localStorage[`gtmworks.chat-tabs.${person}.co-1`], 'addresses alone are kept').not.toMatch(/Launch|map|Summer/);
+});
+
+test('with the Plan board off its tabs are not drawn nor reopened, and they are back when it is on', async () => {
+ server.boards = named; const { tabs, turn, getByRole } = await show(); await expect.poll(tabs).toEqual(['*New chat']); await openBoards(tabs);
+ await turn(false); await expect.poll(tabs).toEqual(['New chat', 'Launch', '*Untitled whiteboard']);
+ await userEvent.click(getByRole('button', { name: 'More for open tabs' })); await expect.element(getByRole('menuitem', { name: 'Reopen closed tab' })).toBeDisabled(); await userEvent.keyboard('{Escape}');
+ await turn(true); await expect.poll(tabs).toEqual(['New chat', 'Spring plan', 'Launch', '*Untitled whiteboard']);
+});
+
+test('on a page with no tab the strip\'s place is there from the first frame where the server was told of tabs, and names on their way leave it as it is', async () => {
+ server.boards = named; const first = await show(); await expect.poll(first.tabs).toEqual(['*New chat']); await openBoards(first.tabs); expect(document.cookie).not.toContain('gw-tabs'); await first.unmount();
+ at.go('/c/acme/agents'); server.boards = {}; const again = await show({ person: first.person, open: true }); const height = () => again.container.querySelector('.chat-tabs')!.getBoundingClientRect().height;
+ const before = height(); await expect.poll(again.tabs).toEqual(['New chat', 'Plan board', 'Kanban board', 'Whiteboard']); expect(height()).toBe(before);
+ await again.unmount(); const none = await show({ open: false }); expect(none.container.querySelector('.chat-tabs')).toBeNull();
+});
+
+test('a key pressed in the Plan board\'s frame is the strip\'s, and a name being typed is left as a press leaves it', async () => {
+ server.boards = named; const { tabs, getByRole } = await show({ box: true }); await expect.poll(tabs).toEqual(['*New chat']); await openBoards(tabs);
+ const frame = document.body.appendChild(document.createElement('iframe')); const inside = frame.contentWindow!; inside.document.body.innerHTML = '<input value="Name">'; const input = inside.document.querySelector('input')!; let left = 0; input.addEventListener('blur', () => { left++; });
+ try {
+  inside.addEventListener('keydown', pressTabKey, true); let heard = 0; inside.document.addEventListener('keydown', () => { heard++; }); input.focus();
+  const event = new (inside as Window & typeof globalThis).KeyboardEvent('keydown', { code: 'BracketLeft', key: 'ج', altKey: true, bubbles: true, cancelable: true, view: inside }); input.dispatchEvent(event);
+  expect([event.defaultPrevented, heard, input.value]).toEqual([true, 0, 'Name']); await expect.poll(tabs).toContain('*Launch'); expect(left).toBe(1);
+  await userEvent.click(getByRole('textbox', { name: 'Message' })); document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code: 'BracketLeft', altKey: true, bubbles: true, cancelable: true })); await expect.poll(tabs).toContain('*Spring plan'); expect(document.activeElement).toBe(document.body);
+ } finally { frame.remove(); }
+});
+
+test('a tab pressed while another page is on its way is the router\'s to open, though the page still on screen could go there itself', async () => {
+ const other = `plan/b/${board(3)}`; server.boards = { ...named, [other]: 'Autumn plan' }; const { tabs } = await show(); await expect.poll(tabs).toEqual(['*New chat']);
+ for (const [key, name] of [[other, 'Autumn plan'], [planBoard, 'Spring plan']]) { at.go(`/c/acme/${key}`); await expect.poll(tabs).toContain(`*${name}`); }
+ // The Plan board's frame takes each address asked of it.
+ const inside = vi.fn((event: Event) => event.preventDefault()); window.addEventListener(planOpenEvent, inside); const went = vi.spyOn(at, 'go'); const back = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'BracketLeft', altKey: true, bubbles: true, cancelable: true }));
+ try {
+  back(); expect([inside.mock.calls.length, went.mock.calls.length]).toEqual([1, 0]);
+  setPageBeingOpened('/c/acme/work/kanban'); await new Promise(done => setTimeout(done, 50)); back(); await expect.poll(() => went.mock.calls).toEqual([[`/c/acme/${other}`]]); expect(inside).toHaveBeenCalledTimes(1);
+ } finally { window.removeEventListener(planOpenEvent, inside); went.mockRestore(); }
 });

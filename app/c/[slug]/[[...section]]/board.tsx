@@ -11,6 +11,7 @@ import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { BoardPager, columnsInSight, columnsOf, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
+import { boardAddress, cardAddress } from '@/lib/card-address';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
 import { canDrop, columnText, handMoves, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
@@ -95,10 +96,16 @@ const columnAbout:Record<string,string>={triage:'boardAboutTriage',todo:'boardAb
 export default function Board({company,name,slug,writer,manager=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,manager?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
  const {t}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const read=useBoard(company); const board=useBoardChoice(company);
- // A link to a Card on another board names that board (#3338): the board page goes there before it draws, and the card
- // opens on it. The switcher's fallback from a board deleted elsewhere wins: the window follows the board the page read.
- const askedBoard=boardSlugOf(useSearchParams().get('board')??'');
+ // The address names the board (#5171), so each has a tab and a link of its own, and Back goes to the one before: the page goes
+ // there before it draws, and a card in the address opens on it (#3338). The switcher's fallback from a board deleted elsewhere wins: the
+ // window follows the board the page read. An address that names none is given the board chosen last, once the router hears of it
+ // (it does from the page's own script on), but for the list of the boards (`list`), which is of none.
+ const asked=useSearchParams(); const askedBoard=boardSlugOf(asked.get('board')??''), listing=asked.has('list'); const hydrated=useHydrated();
  useLayoutEffect(()=>{ if(askedBoard&&askedBoard!==boardChoice(company)) chooseBoard(company,askedBoard); },[company,askedBoard]);
+ useLayoutEffect(()=>{
+  if(!hydrated||askedBoard||listing) return;
+  const named=new URLSearchParams(location.search); named.set('board',boardChoice(company)); history.replaceState(null,'',`${location.pathname}?${named}`);
+ },[company,hydrated,askedBoard,listing]);
  // The window reads and writes the board the page read has, named by the address only once they agree: never another one.
  const cardOn=askedBoard===board?askedBoard:undefined;
  // What the board starts from until the person chooses otherwise is the Engine's own (#4908; its GET /config, read with the
@@ -112,7 +119,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // Its button is held until then too, as the board's filters are (#62): a press before the script has it does nothing.
  // The column whose "+" opened New task (null when the top button did), and the element the keyboard goes back to.
  const [making,setMaking]=useState<{column?:string}|null>(creating&&writer?{}:null); const formFrom=useRef<HTMLElement|null>(null);
- const hydrated=useHydrated(); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null); const shownNext=useRef<string|null>(null);
+ const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null); const shownNext=useRef<string|null>(null);
  const cards=read.board?.cards??null; const main=read.board?.main??null; const lines=read.board?.lines??[];
  // The Engine's workflow, as its own read carries it: the columns, their order, their labels and the manual moves.
  const workflow=read.board?.columns?{columns:read.board.columns,manual:read.board.manual??{},archived:'archived'}:null;
@@ -183,26 +190,30 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    else { const answer=await response?.json().catch(()=>null) as {error?:unknown}|null; toast(t(answer?.error==='boardGone'?'boardNudgeMissing':'boardNudgeFailed'),{icon:'x'}); }
   } finally { nudging.current.delete(pressed); }
  };
- const base=`/c/${slug}/work`; const boardPath=`${base}/kanban`;
  // A Task opens over the board at its own address (#835), which reloads, survives sign-in and is a link to share; opening
  // and closing it only change the address, so the board stays as it was read. A history entry it adds carries no state of
  // its own: Next.js's router takes one with its own state for its own navigation and would not follow the address.
- const opened=useSearchParams().get('card'); const open=isTaskId(opened)?opened:null;
- const cardHref=(id:string)=>`${boardPath}?card=${encodeURIComponent(id)}`;
+ const opened=asked.get('card'); const open=isTaskId(opened)?opened:null;
+ const cardHref=(id:string)=>cardAddress(slug,id,board);
  // Each Task opened from here is one step of the browser's history, so Back closes it; closing goes back over every step
  // the window took (a Task it waits for, opened from it), to the board as it was. A Task a link opened on load has no
  // step to go back over: closing it puts the board's own address in its place.
  const steps=useRef(0);
  useEffect(()=>{ const moved=()=>{ steps.current=new URLSearchParams(location.search).has('card')?Math.max(0,steps.current-1):0; };
   window.addEventListener('popstate',moved); return ()=>window.removeEventListener('popstate',moved); },[]);
+ // With no card open, or on another board, there is no step to go back over.
+ useEffect(()=>{ if(!open) steps.current=0; },[open]); useEffect(()=>{ steps.current=0; },[board]);
  const showCard=(id:string)=>{ history.pushState(null,'',cardHref(id)); steps.current+=1; };
  const openCard=(event:MouseEvent<HTMLAnchorElement>,id:string)=>{
   // Shift or Ctrl with a press chooses a Task of the board instead of opening it, as the Engine's own page does (#2160); an archived
   // Task's link keeps its own modified clicks.
   if(writer&&(event.shiftKey||event.ctrlKey||event.metaKey)&&drawn.some(card=>card.id===id)) { event.preventDefault(); if(event.shiftKey) range(id); else toggle(id); return; }
   if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(id); };
+ // Another board: a step of its own, with no Task open, as the one beside the board left is not on this one (#3821). A board that is gone
+ // is stepped over: its address is not one to come back to. The page sent there by it (`keeps`) looks for the address's Task there.
+ const goTo=(to:string,{gone=false,keeps=false}={})=>{ const address=keeps&&open?cardAddress(slug,open,to):boardAddress(slug,to); if(gone) history.replaceState(null,'',address); else history.pushState(null,'',address); };
  const closeCard=()=>{ const id=open;
-  if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',boardPath);
+  if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',boardAddress(slug,board));
   if(id) requestAnimationFrame(()=>taskLink(id)?.focus()); };
  const columnName=(column:string)=>columnText(workflow,column);
  // What a column means, in its name's tooltip and under a press (#4908); Triage says whether the Orchestrator works on it by itself.
@@ -313,7 +324,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   if(id) requestAnimationFrame(()=>intoView(document.querySelector(`.board-cols [data-card="${CSS.escape(id)}"]`)??document.querySelector(`.board-cols [data-column="${CSS.escape(column??'')}"]`))); };
  const newTask=writer&&making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} person={me} column={making.column} columnName={making.column&&madeIn.has(making.column)?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
    tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); shownNext.current=answer.made; }} onOpen={showCard}
-   onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus({preventScroll:!!shownNext.current}); formFrom.current=null; showMade(); }}/></Suspense>;
+   onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardAddress(slug,board)); (formFrom.current??opener.current)?.focus({preventScroll:!!shownNext.current}); formFrom.current=null; showMade(); }}/></Suspense>;
  // A person removed from the Company while the board is open (#3403): the read says they are no Member, and the board
  // says so, with the way to the Companies they still have, in place of the board it last read and its tools.
  if(read.state==='gone') return <div className="work-root"><div className="board-view">
@@ -333,7 +344,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   <HeadTools>
   <div className="board-tools">
    <span className="bt-lead">
-    <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)} onSwitch={()=>{ if(open) closeCard(); }}/>
+    <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)} onSwitch={goTo} listing={listing} listed={()=>history.replaceState(null,'',boardAddress(slug,boardChoice(company)))}/>
     <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={t('boardDocs')}><ShellIcon name="help"/></a>
    </span>
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/><span className="bt-summary__t">{t('boardReadOnly')}</span></span>}
@@ -354,7 +365,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} aria-keyshortcuts="T" disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({}); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>
   </HeadTools>
-  <BoardTabs company={company} choice={board} choose={to=>{ if(to===board) return; if(open) closeCard(); chooseBoard(company,to); }}/>
+  <BoardTabs company={company} choice={board} choose={to=>{ if(to===board) return; chooseBoard(company,to); goTo(to); }}/>
   {writer&&!showArchived&&selected.size>0&&<BulkBar company={company} count={selected.size} moves={chosenMoves} columnName={columnName} busy={bulk.busy}
    onMove={to=>void act(bulk.move([...selected],to))} onComplete={summary=>void act(bulk.move([...selected],'done',{summary}))}
    onArchive={()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())})}

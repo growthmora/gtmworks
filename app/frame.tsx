@@ -68,7 +68,7 @@ const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
 /**
  * `sidebar`: the context panel's content, and on a phone the drawer's. `rail` and `tabbar` hold the places beside it and
  * on a phone below; `top` the top bar; `drawerTop` and `drawerFoot` what the drawer adds on a phone, the rail's places and
- * the person; `tabs` the open chats' strip above a chat (#5035); `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it.
+ * the person; `tabs` the strip of open chats and boards above every page (#5035, #5171); `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it.
  */
 export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerTop,drawerFoot,kept={rest:true,work:false},children}:{sidebar:ReactNode,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,tabs?:ReactNode,agentStrip?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
  const {t}=useI18n();

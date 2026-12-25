@@ -6,6 +6,11 @@
 // app/details-panel.tsx writes it.
 export const panelCookies={rest:'gw-panel',work:'gw-panel-work',details:'gw-details'} as const;
 
+/** Whether a person has tabs open above the page (#5171), by the person's id, for the Company's own pages: the tabs are the browser's
+ * alone (app/chat-tabs-store.ts), and the server draws the strip's place from it on a page that is neither a chat nor a board, so nothing
+ * moves as they are read. */
+export const tabsCookie='gw-tabs';
+
 /** The panels a person drags to a width (#4436, #5146), each with the cookie that keeps it, the property the stylesheets lay
  * it out by, how narrow and how wide its edge drags it, in px, and its own width until it is dragged. `side`: the side panel;
  * `details`: the Agent's details; `beside`: a whiteboard or a page the Agent made, beside the chat, which leaves the chat as

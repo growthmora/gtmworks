@@ -20,5 +20,6 @@
   "quickHelpTabNew": "New chat",
   "quickHelpTabClose": "Close the tab",
   "quickHelpTabReopen": "Reopen the last closed tab",
-  "quickHelpTabStep": "Next or previous tab"
+  "quickHelpTabStep": "Next or previous tab",
+  "quickHelpTabs": "Chats and boards you open are tabs above every page."
 }

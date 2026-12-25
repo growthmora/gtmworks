@@ -28,11 +28,12 @@ const fieldsOf=(board:Board):Fields=>({description:board.description??'',icon:bo
 const slugOf=(name:string)=>name.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64);
 
 // `plan`: the Plan board's address where the Company has the Add-on on; the list ends with where work for a Member goes
-// (#2984, wish #3075; in the new layout the switcher's last line, #3705).
-export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=null}:{company:string,manage:boolean,onChanged?:()=>void,plan?:string|null,onSwitch?:()=>void}) {
+// (#2984, wish #3075; in the new layout the switcher's last line, #3705). `onSwitch`: the address goes to the board chosen. `listing`: the
+// address is the boards' list (#5171), where the last board's tab was closed, so it is open until a board is chosen or it is closed, which `listed` tells.
+export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=null,listing=false,listed}:{company:string,manage:boolean,onChanged?:()=>void,plan?:string|null,onSwitch?:(board:string,how?:{gone?:boolean,keeps?:boolean})=>void,listing?:boolean,listed?:()=>void}) {
  const {t}=useI18n();
  const choice=useBoardChoice(company);
- const [open,setOpen]=useState(false); const [boards,setBoards]=useState<Board[]|null>(null); const [failed,setFailed]=useState(false);
+ const [opened,setOpen]=useState(false); const open=opened||listing; const [boards,setBoards]=useState<Board[]|null>(null); const [readFor,setReadFor]=useState(''); const [failed,setFailed]=useState(false);
  const [mode,setMode]=useState<Mode>('list'); const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
  const [name,setName]=useState(''); const [slug,setSlug]=useState(''); const [target,setTarget]=useState<Board|null>(null); const [file,setFile]=useState<File|null>(null);
  const [touchedSlug,setTouchedSlug]=useState(false); const [fields,setFields]=useState<Fields>(noFields); const [openNow,setOpenNow]=useState(true);
@@ -48,7 +49,7 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
    // The answer is read whole either way, so a refused read leaves no response open behind it (as app/board-read.ts does).
    .then(async response=>{ const body=await response.json().catch(()=>null) as Partial<BoardList>|null; return response.ok&&Array.isArray(body?.boards)?{...body,boards:body.boards}:null; }));
   if(taken) setFailed(!taken.answer);
-  if(taken?.answer) { setBoards(taken.answer.boards); setProjects(taken.answer.projects??[]); tellBoards(company,taken.answer); }
+  if(taken?.answer) { setBoards(taken.answer.boards); setReadFor(choice); setProjects(taken.answer.projects??[]); tellBoards(company,taken.answer); }
  }
  // The list is read as the page draws, so the tool row names the chosen board before the dialog is ever opened, and the
  // fallback below can put a board deleted elsewhere back to the default board on the load itself. It is read again when
@@ -60,16 +61,19 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
   return ()=>clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the list is read on the page's draw, when the chosen board changes and when the dialog opens
  },[open,company,choice]);
- // A chosen board the Engine no longer has (deleted elsewhere, or a stale address) falls back to the default board.
+ const switched=useRef(onSwitch); useEffect(()=>{ switched.current=onSwitch; });
+ // A chosen board the Engine no longer has (deleted elsewhere, or a stale address) falls back to the default board. The list read since
+ // it was chosen says so: one read before does not name a board another window made (#5171).
  useEffect(()=>{
-  if(!boards||!boards.length) return;
+  if(!boards||!boards.length||readFor!==choice) return;
   if(boards.some(board=>board.slug===choice)) return;
-  chooseBoard(company,boards.find(board=>board.slug==='default')?.slug??boards[0].slug);
- },[boards,choice,company]);
+  const next=boards.find(board=>board.slug==='default')?.slug??boards[0].slug;
+  chooseBoard(company,next); if(!listing) switched.current?.(next,{gone:true,keeps:true});
+ },[boards,readFor,choice,company,listing]);
  // The person went to another board: a Task open beside the board they left closes, as it is not on this one (#3821).
- const choose=(slug:string)=>{ if(slug!==choice) onSwitch?.(); chooseBoard(company,slug); };
+ const choose=(slug:string,gone=false)=>{ if(slug===choice) return; chooseBoard(company,slug); onSwitch?.(slug,{gone}); };
  useLayoutEffect(()=>{ if(open&&mode!=='list') first.current?.focus(); },[open,mode]);
- const close=()=>{ setOpen(false); setMode('list'); setSaid(''); setName(''); setSlug(''); setTarget(null); setFile(null); setTouchedSlug(false); setCame(null); opener.current?.focus(); };
+ const close=()=>{ if(listing) listed?.(); setOpen(false); setMode('list'); setSaid(''); setName(''); setSlug(''); setTarget(null); setFile(null); setTouchedSlug(false); setCame(null); opener.current?.focus(); };
  const again=async()=>{ reads.fence(); await readList(); onChanged?.(); };
  // A list that could not be read again still keeps the board just made, so the fallback above does not put the old board back.
  const keep=(made:Board)=>setBoards(now=>now?.some(board=>board.slug===made.slug)?now:[...(now??[]),made]);
@@ -108,7 +112,7 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
   if(!gone) return;
   if(pins.includes(target.slug)) pinnedBoards.write(company,pins.filter(pin=>pin!==target.slug));
   await again(); reset();
-  if(target.slug===choice) choose('default');
+  if(target.slug===choice) choose('default',true);
   toast(t('boardArchivedNow',target.name),{icon:'archive'});
  }
  const pin=(board:Board)=>pinnedBoards.write(company,pins.includes(board.slug)?pins.filter(one=>one!==board.slug):[...pins,board.slug]);

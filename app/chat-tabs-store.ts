@@ -1,14 +1,15 @@
 'use client';
+import { tabsCookie } from '@/lib/panel-cookies';
 import { becomeTab, loseTabs, noTabs, openTab, readTabs, type ChatTab, type ChatTabs } from '@/lib/chat-tabs.mjs';
 
-// A person's chat tabs in one Company (#5035, lib/chat-tabs.mjs), kept in this browser under that person's and that Company's
-// own key, so another person signed in here finds none of them; what is kept is addresses, never a chat's title or words. The
+// A person's tabs, of chats and of boards (#5171), in one Company (#5035, lib/chat-tabs.mjs), kept in this browser under that person's and that Company's
+// own key, so another person signed in here finds none of them; what is kept is addresses, never a chat's title or words, nor a board's name. The
 // windows of one browser share the list: each change is made over what is stored at that moment, and the others hear of it, so none
 // wipes another's. A chat on screen here whose tab another window closed keeps it here until the person leaves it.
 
 /** `here`: the tab of the page on screen, once a chat just started has its address too; null on a page that is no chat. */
-/** `waiting`: chats opened whose tab waits until this page is told they are the person's to open. */
-export type ShownTabs=ChatTabs&{here:string|null,waiting:ChatTab[]};
+/** `waiting`: chats and boards opened whose tab waits until this page is told they are the person's to open. `read`: whether this browser's list was read. */
+export type ShownTabs=ChatTabs&{here:string|null,waiting:ChatTab[],read:boolean};
 type Store={
  get:()=>ShownTabs,subscribe:(listener:()=>void)=>()=>void,change:(make:(state:ChatTabs)=>ChatTabs)=>void,
  /** The page on screen, whose tab waits if it has none. `settle` opens the tabs that waited, or lets them go. */
@@ -18,7 +19,7 @@ type Store={
  becomes:(key:string,into:ChatTab,left:boolean)=>void,
 };
 
-export const nothingShown:ShownTabs={...noTabs,here:null,waiting:[]};
+export const nothingShown:ShownTabs={...noTabs,here:null,waiting:[],read:false};
 const stores=new Map<string,Store>();
 let onScreen:Store|null=null;
 
@@ -35,7 +36,7 @@ function made(name:string):Store {
   if(held&&kept.tabs.some(tab=>tab.key===held!.tab.key)) held=null; };
  const holds=(state:ChatTabs)=>held&&!state.tabs.some(tab=>tab.key===held!.tab.key)?{...state,tabs:state.tabs.toSpliced(held.at,0,held.tab)}:state;
  const at=()=>became&&became.from===here?became.to:here;
- const draw=()=>{ shown={...holds(kept),here:at(),waiting}; };
+ const draw=()=>{ shown={...holds(kept),here:at(),waiting,read:true}; };
  const tell=()=>{ draw(); listeners.forEach(listener=>listener()); };
  const self:Store={get:()=>shown,
   subscribe(listener) {
@@ -94,3 +95,13 @@ export function newChatTab():{becomes:(conversation:string,agent:string,left:boo
  const store=onScreen, key=store?.get().here;
  return store&&key?{becomes:(conversation,agent,left)=>store.becomes(key,{key:`conversations/${conversation}`,agent},left)}:null;
 }
+
+// The strip's keys, pressed with the focus inside the Plan board's frame too (#5171), whose page hears its own keys alone: the frame
+// (plan-frame.tsx) hands each one on to the strip on screen, before the page inside takes it.
+let press:((event:KeyboardEvent)=>void)|null=null;
+export const pressTabKey=(event:KeyboardEvent)=>press?.(event);
+/** The strip on screen takes the keys, until what it answers is called. */
+export function takeTabKeys(strip:(event:KeyboardEvent)=>void) { press=strip; document.addEventListener('keydown',strip,true); return ()=>{ if(press===strip) press=null; document.removeEventListener('keydown',strip,true); }; }
+
+/** Keeps whether any tab is drawn for the server's next first frame (lib/panel-cookies.ts). */
+export const keepTabsDrawn=(slug:string,person:string|null)=>{ document.cookie=`${tabsCookie}=${person??''}; path=/c/${slug}; max-age=${person?31536000:0}; samesite=lax`; };

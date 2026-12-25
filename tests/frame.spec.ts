@@ -101,7 +101,7 @@ test('an old Card\'s address leads to the board, and a settings page\'s trail le
  await expect(page.locator('.content .empty')).toHaveText("No skills yet");
  // An old board's Card page leads to the board (#846), and its Work settings are gone with it.
  await page.goto('/c/rs-learning/work/board/1');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
  await page.goto('/c/rs-learning/settings/work');
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
  // The old Members page is Settings › Members (#1351): its address opens there.
@@ -284,7 +284,7 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
   await idle(page);
   await page.keyboard.press('KeyN');
   await idle(page);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
  } finally {
   await laneRunAsync(`delete from public.conversations where id='${conversation}'`);
   await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`);

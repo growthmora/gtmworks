@@ -23,8 +23,8 @@ export const clickPath: Step[] = [
   // The board is the Engine's own Kanban board (spec #831): a Card opens over it in the Card window (#835), whose own
   // 280ms rise is its allowance, and its 190ms leave runs before the board is shown again. The Card is the one
   // navigation.spec.ts puts on the lane's fake Engine, at a fixed id.
-  { name: 'open sheet', link: `#board-cols .kcard[data-card="${measuredCard}"] a`, path: '/work/kanban', search: `?card=${measuredCard}`, content: '.cw[open]', motion: { shown: 0, settled: 280 } },
-  { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
+  { name: 'open sheet', link: `#board-cols .kcard[data-card="${measuredCard}"] a`, path: '/work/kanban', search: `?card=${measuredCard}&board=default`, content: '.cw[open]', motion: { shown: 0, settled: 280 } },
+  { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '?board=default', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
   // The Inbox opens from the rail's Inbox; Activity log from the rail's More.
   { name: 'inbox', link: '.shell-rail a[href$="/approvals"]', path: '/approvals', content: '.waiting-view', motion: opensPage },
   { name: 'activity log', open: '#btn-more', link: '.shell-rail [role="menu"] a[href$="/log"]', path: '/log', content: '.log-page', motion: opensPage },

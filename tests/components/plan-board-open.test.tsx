@@ -2,11 +2,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { WorkTabs } from '@/app/work-tabs';
 import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
-import { goToWork, openOnBoard } from '@/lib/plan-board-open';
+import { goToWork, openOnBoard, usePlanBoardShown } from '@/lib/plan-board-open';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 
+const at = vi.hoisted(() => ({ path: '/c/acme/work/kanban', search: '' }));
 const router = vi.hoisted(() => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/acme/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => at.path, useSearchParams: () => new URLSearchParams(at.search) }));
 vi.mock('@/app/shell-bell', () => ({ ShellBell: () => null }));
 
 // #4547: a press of the Plan tab, as of the rail's Work, asks which board the person viewed last as it is made, so a board
@@ -15,7 +16,7 @@ const boardA = '70000000-0000-4000-8000-00000000000a', boardB = '70000000-0000-4
 const last = vi.fn<(url: string) => Promise<Response>>();
 const says = (board: string | null) => last.mockResolvedValueOnce(Response.json({ board }));
 beforeEach(() => { vi.stubGlobal('fetch', last); });
-afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); setPageBeingOpened(null); });
+afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); setPageBeingOpened(null); at.path = '/c/acme/work/kanban'; at.search = ''; });
 
 test('each press opens the board viewed last by then, and prepares no page before it', async () => {
  const screen = await render(<WorkTabs slug="acme" plan/>);
@@ -121,4 +122,15 @@ test('a card or comment opened again goes to it wherever the page inside is, and
  expect(inside()).toBe(`${shown}?filter=complete:yes#comment-${comment}`);
  // Another Company's board is the router's to open.
  expect(openOnBoard('/c/birch/plan')).toBe(false);
+});
+
+// #5171: gone back to from another page, the router draws the board it opened last at the address the page inside had gone on to.
+test('the page inside starts at the address in the address bar, and the board it goes to is told from the press', async () => {
+ at.path = `/c/acme/plan/b/${boardB}`; at.search = 'filter=mine';
+ function Shown() { return <output>{String(usePlanBoardShown())}</output>; }
+ const screen = await render(<><Shown/><PlanBoardFrame title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={`/b/${boardA}`}/></>);
+ const inside = () => { const { pathname, search } = document.querySelector('iframe')!.contentWindow!.location; return `${pathname}${search}`; };
+ await expect.poll(inside).toBe(`/c/acme/plan/addon/b/${boardB}?filter=mine`);
+ expect(openOnBoard(`/c/acme/plan/b/${boardA}`)).toBe(true); await expect.element(screen.getByRole('status')).toHaveTextContent(boardA);
+ await screen.rerender(<Shown/>); await expect.element(screen.getByRole('status')).toHaveTextContent('undefined');
 });

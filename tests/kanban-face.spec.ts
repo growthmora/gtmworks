@@ -135,7 +135,7 @@ test('the attention strip lists the Tasks the Engine flags, and its title opens 
  // A long list scrolls inside the strip, never pushing the columns out of the page.
  expect(await page.locator('.attn__list').evaluate(list=>getComputedStyle(list).overflowY)).toBe('auto');
  await row.getByRole('button',{name:'Open Launch the December course'}).click();
- await expect(page).toHaveURL(new RegExp(`\\?card=${cards.parent}$`));
+ await expect(page).toHaveURL(new RegExp(`\\?card=${cards.parent}&board=default$`));
  await expect(page.getByRole('dialog')).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -1,9 +1,11 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { pressTabKey } from '@/app/chat-tabs-store';
 import { openSearchBox } from '@/app/command-search';
 import { ShellBell } from '@/app/shell-bell';
 import { writesAre } from '@/app/session-lost';
-import { planOpenEvent } from '@/lib/plan-board-open';
+import { planOpenEvent, setPlanBoardShown } from '@/lib/plan-board-open';
 import { useI18n } from '@/lib/i18n-client';
 import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
@@ -69,6 +71,12 @@ async function saveRest(event:Event) {
 }
 export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell,signedOut=false}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string},signedOut?:boolean}) {
  const inside=useRef<HTMLIFrameElement>(null);
+ // Come back to from another page of gtmworks (Back, #5171), the router draws the page it opened last, `page`, at the address the frame has
+ // followed the page inside to since: the address is where the person was, and the page inside starts there.
+ const path=usePathname(), search=useSearchParams();
+ const [start]=useState(()=>{ const at=path.startsWith(`${frame}/`)||path===frame?path.slice(frame.length):null;
+  return {page,from:at===null||at===page.split('?')[0]?page:`${at}${search.size?`?${search}`:''}`}; });
+ const first=page===start.page?start.from:page;
  // A Guest's page has no Shell to say whom it was drawn for (app/sidebar-live.tsx), and the board's writes go through this page.
  const guest=soloBell?.person;
  useLayoutEffect(()=>guest?writesAre(guest):undefined,[guest]);
@@ -79,14 +87,15 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  // Whether the page inside shows an open card (its address /c/<card>, #1372): on a phone the card covers the screen from its
  // top edge to the tab bar, as the approved layout's does (#3810), so gtmworks's own head row is not drawn above it
  // (plan-frame.css).
- const [card,setCard]=useState(()=>!alone&&cardAt(page));
+ const [card,setCard]=useState(()=>!alone&&cardAt(first));
  // A public board's card read signed out at a comment's address (#5010): a visitor reads no comments (#1644), so a line over
  // the card offers sign-in, which comes back to the same address, for as long as the page inside is at it.
  const {t}=useI18n();
- const [pageShown,setPageShown]=useState(page);
+ const [pageShown,setPageShown]=useState(first);
  const offersSignIn=signedOut&&commentAt(pageShown)!==null;
  const cardWatch=useRef<MutationObserver|null>(null);
  useEffect(()=>()=>cardWatch.current?.disconnect(),[]);
+ useEffect(()=>()=>setPlanBoardShown(undefined),[]);
  const unheard=useRef<Record<string,unknown>|null>(null);
  const choicesNow=useRef(choices);
  useEffect(()=>{ choicesNow.current=choices; },[choices]);
@@ -116,6 +125,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
    const inner=now.pathname.slice(addon.length);
    setBoard(!alone&&drawsHead(at));
    setCard(!alone&&showsCard(at));
+   // The board on screen, with a card open or not: gtmworks's strip of tabs marks it (#5171).
+   if(!alone) setPlanBoardShown(at.document.getElementById('board')?.dataset.board??null);
    const outside=`${inner.replace(/^\/$/,'')}${outsideOf(now.search,now.hash)}`, address=`${frame}${outside}`;
    setPageShown(outside);
    if(address!==`${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state,'',address);
@@ -127,6 +138,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   cardWatch.current?.observe(at.document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
   // A page that changes its own address without loading again (an open Plan card, #1372) says so, and the frame follows.
   at.addEventListener('planboard:address',follow);
+  // The strip's keys, pressed in the page inside, before it takes them (#5171).
+  if(!alone) at.addEventListener('keydown',pressTabKey,true);
   const focused=document.activeElement;
   if(!focused||focused===document.body||focused===inside.current) at.focus();
  },[frame,addon,alone]);
@@ -165,6 +178,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
     const shown=at.location.pathname.replace(/\/$/,'')===to.pathname.replace(/\/$/,'');
     if(shown&&!to.search) to.search=at.location.search;
     if(!shown||to.hash||to.search!==at.location.search) at.location.assign(to.href);
+    // Its tab is marked from the press.
+    const board=/^\/b\/([^/?#]+)/.exec(address.slice(frame.length))?.[1]; if(board||address===frame) setPlanBoardShown(board??null);
     event.preventDefault();
    } catch { /* not readable: the router opens it */ }
   };
@@ -178,6 +193,6 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  return <main className={`plan-board-frame h-full min-h-0${soloBell||offersSignIn?' has-head':''}`} data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
   {soloBell&&<header className="gw m-top solo-bell"><span className="m-title">{title}</span><div className="m-top-end"><div className="top-bell"><ShellBell slug={soloBell.slug} plan={soloBell.plan} preferences="here"/></div></div></header>}
   {offersSignIn&&<p className="gw comment-sign-in"><a href={`/sign-in?next=${encodeURIComponent(`${frame}${pageShown}`)}`}>{t('planCommentSignIn')}</a></p>}
-  <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${insideOf(page)}`} onLoad={loaded} className="block h-full w-full border-0"/>
+  <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${insideOf(first)}`} onLoad={loaded} className="block h-full w-full border-0"/>
  </main>;
 }
