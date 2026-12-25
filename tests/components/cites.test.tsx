@@ -24,7 +24,7 @@ const plan = 'ابدأ بـ Google Ads ثم راجع النتائج.\n\n| Channe
 const chat = [person(1, 'What is the plan?'), agent(2, plan), person(3, 'And after that?'), agent(4, 'Then we measure for a week.')];
 
 type Sent = { message: string, sendKey: string };
-async function open({ messages = chat, writer = true, older = [] as ConversationMessage[], refuse = () => false }: { messages?: ConversationMessage[], writer?: boolean, older?: ConversationMessage[], refuse?: () => boolean } = {}) {
+async function open({ messages = chat, writer = true, older = [] as ConversationMessage[], refuse = () => false, id = 'ag-1' }: { id?: string, messages?: ConversationMessage[], writer?: boolean, older?: ConversationMessage[], refuse?: () => boolean } = {}) {
  const sent: Sent[] = [];
  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
   if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: () => {} }));
@@ -34,8 +34,8 @@ async function open({ messages = chat, writer = true, older = [] as Conversation
   return Response.json({});
  }));
  const screen = await render(<div className="gw" style={{ height: 700, display: 'flex' }}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer={writer} writing={false} more={older.length > 0} nextOffset={30}
-   record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
+  <TeamChat slug="rs-learning" company="co-1" agent={{ id, name: 'Mona' }} personName="Laila" writer={writer} writing={false} more={older.length > 0} nextOffset={30}
+   record={{ conversation: { id, agent_id: id, agent_name: 'Mona', face: id }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
  drawn.push(screen);
  Object.assign(screen.container.querySelector<HTMLElement>('.transcript')!.style, { height: '360px', overflowY: 'auto', flex: 'none' });
  return { screen, sent };
@@ -80,6 +80,13 @@ test('the bar is shown for words of one reply alone, and Escape or an empty sele
  expect(bar()).toBeNull();
  reply.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));
  await expect.poll(bar).not.toBeNull();
+ // A finger's selection is read while it is held: its handles are moved with it down.
+ document.getSelection()!.removeAllRanges();
+ await expect.poll(bar).toBeNull();
+ reply.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+ await select('for a week');
+ await expect.poll(bar).not.toBeNull();
+ reply.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
  // A person's own words, and words of two messages.
  await select('What is the plan?');
  await expect.poll(bar).toBeNull();
@@ -126,12 +133,12 @@ test('a selection over 8,000 characters shows Cite off and says why', async () =
 });
 
 test('mixed words, a table, a list and code are quoted as they were selected, with no word of the page\'s own', async () => {
- const { screen, sent } = await open();
+ const { sent } = await open();
  await cite('ابدأ', 'النتائج');
  await userEvent.keyboard('{Enter}');
  await cite('Channel', 'run(a);');
- await userEvent.keyboard('{Enter}');
- await message(screen).click(); await userEvent.keyboard('{Enter}');
+ // Cmd+Enter, a Mac's own, sends as Ctrl+Enter does.
+ await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
  await expect.poll(() => sent.length).toBe(1);
  const { words, cites } = citesOf(sent[0].message);
  expect(words).toBe('');
@@ -175,7 +182,7 @@ test('a cite is removed from its tile, and quotes that take the message past its
  await expect.poll(() => citesOf(sent[0]?.message).cites.length).toBe(2);
 });
 
-test('an unsent cite and its comment come back after a reload, and a refused message keeps them and is sent again the same', async () => {
+test('an unsent cite and its comment come back after a reload and after another chat, and a refused message keeps them and is sent again the same', async () => {
  let first = true;
  const refuse = () => { const now = first; first = false; return now; };
  await open();
@@ -183,6 +190,10 @@ test('an unsent cite and its comment come back after a reload, and a refused mes
  // Not saved yet: what was written is kept all the same.
  await userEvent.keyboard('Is it?');
  await frames();
+ for (const one of drawn.splice(0)) await one.unmount();
+ // Another chat holds none of them.
+ await open({ id: 'ag-2' }); await frames();
+ expect(tiles()).toEqual([]);
  for (const one of drawn.splice(0)) await one.unmount();
  const { screen, sent } = await open({ refuse });
  await expect.poll(tiles).toEqual([['second point', 'Is it?']]);
