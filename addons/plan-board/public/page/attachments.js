@@ -1,6 +1,6 @@
 import { readOrder } from './read-order.js';
 import { drawPopoverAct } from './acts.js';
-import { api, boardPage, canChange, cutShort, el, failedWith, notice, say, t } from './shared.js';
+import { api, boardPage, canChange, cutShort, el, failedWith, notice, say, t, writeIn } from './shared.js';
 import { current, write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
 import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
@@ -90,7 +90,7 @@ export function drawAttachments(card) {
         held.board?.you?.mayComment ? el('button', { type: 'button', class: 'act', 'data-focus': `comment-${attachment.id}`, 'aria-label': t('commentOnAttachment', attachment.name),
           title: t('commentOnAttachment', attachment.name), text: t('commentAct'), onclick: () => commentAbout(attachment.url ? `[${attachment.name.replace(/[[\]]/g, '')}](${attachment.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})` : `**${attachment.name.replace(/\*/g, '')}**`) }) : null,
         canChange ? el('button', { type: 'button', class: 'act', 'data-focus': `edit-${attachment.id}`, 'aria-label': t('editAttachment', attachment.name), title: t('editAttachment', attachment.name), text: '✎',
-          onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, drawn: attachment.name, deleting: false }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }) : null,
+          onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, drawn: attachment.name, deleting: false }; drawCard(); writeIn(cardWindow.querySelector('.popover input')); } }) : null,
         canChange ? el('button', { type: 'button', class: 'act danger', 'data-focus': `delete-${attachment.id}`, 'aria-label': t('deleteAttachment', attachment.name), title: t('deleteAttachment', attachment.name), text: '×',
           onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: true }; drawCard(); cardWindow.querySelector('.popover .danger')?.focus(); } }) : null));
   };
