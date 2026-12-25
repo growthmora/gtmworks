@@ -46,6 +46,9 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   end and a line between two groups. A panel opened from it is the bar's own, just under what it is about.
 - **A joined node** (#5053) says its work under its title: a mark for a Task or a card, the status in words, the name of
   whoever has it and how many more do. The status is never a colour alone.
+- **Turn into Tasks** (#5149) is New Task's own dialog, wider, with a row for each node set in by its depth: a tick, the title, the
+  Agent, and two buttons that move it. What a row waits for, or why it is not made, is said in words under its title. On a phone
+  the Agent goes under the title and everything pressed is 44 px.
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.

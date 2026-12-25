@@ -15,6 +15,7 @@ import { titled } from '@/addons/plan-board/public/titled.mjs';
 import { menuPlace } from '@/lib/menu-place.mjs';
 import { BoardNotMember } from '@/app/board-not-member';
 import '@/app/new-card.css';
+import { walkMenu } from '@/lib/menu-keys';
 
 // New Task (spec #2118, #2157; Hermes's own create form, kanban/dashboard dist/index.js InlineCreate): a person who may
 // write presses "+" on a column or New task, and gives a Task every option Hermes's form has: a title, a description, an Agent or none
@@ -37,7 +38,6 @@ export type MadeBoard={made:string,waits?:true,cards?:BoardCard[],main?:{id:stri
 const short=(title:string)=>title.length>50?`${title.slice(0,49)}…`:title;
 // Each choice says in its own name what it does, with no line under it (#4457): the workspace that is deleted, what empty means.
 type Choices={agents:{id:string,name:string}[]};
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
 
 // `column` is the column whose "+" opened it, and `columnName` its label in the reader's language; neither is given when
@@ -138,10 +138,7 @@ export default function NewCard({company,person='',start,column='',columnName=''
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpened(''); opener.current?.focus(); return; }
   if(event.key==='Tab') { setOpened(''); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+  walkMenu(event,'[role="menuitemradio"]');
  };
  const item=(value:string,label:ReactNode,lead:ReactNode)=><button key={value||'none'} type="button" className="menu__item" role="menuitemradio"
   aria-checked={assignee===value} onClick={()=>choose(value)}>{lead}<span className="menu__t">{label}</span>{assignee===value&&<ShellIcon name="check"/>}</button>;

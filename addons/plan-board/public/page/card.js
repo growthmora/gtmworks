@@ -29,6 +29,7 @@ import { drawMirror } from './card-mirror.js';
 import { drawCardMenu } from './card-menu.js';
 import { takeFiles } from './card-drop.js';
 import { cardSize, sizeButton } from './card-size.js';
+import { boardInert, underHead } from './card-beside.js';
 import { drawCell, endCell } from './table-cells.js';
 import { drawIn } from './draw-in.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
@@ -84,7 +85,7 @@ export function openCard(id, { push = true, replace = false } = {}) {
   const another = held.opened !== id || held.quick || Boolean(held.cell);
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
   held.cell = null; held.opened = id; held.popover = null; held.popoverFrom = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
-  if (another) { startHistory(id); held.opening++; }
+  if (another) { startHistory(id); held.opening++; held.describing = null; }
   // Opened anew, the card is the latest of the person's recent cards (#2451), which the search box offers: only a note,
   // so a failure to write it changes nothing on the page.
   if (another && !visitor) api('POST', `cards/${id}/viewed`).catch(() => {});
@@ -236,18 +237,6 @@ export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpo
 // it after; its window says so as it is drawn.
 region('card', () => cardWindow.querySelector('.card-window'));
 
-/**
- * While a card is open the board behind it is inert: no pointer, focus or reader reaches it. Share opened over the card
- * from its comment's @ list (#2940, sharing.js showShare) is not behind it. The side peek and Open full on a computer leave
- * the board's head row usable (#3810): a press in it closes the card first, as a press on the board does, so what the head
- * opens stands where the card was, and the head keeps the keyboard.
- */
-// A Table cell's editor (table-cells.js, .cell-host) keeps the whole board behind it, head included (#3810's review).
-const wide = matchMedia('(min-width: 750px)'), sidePeekOpen = () => Boolean(cardWindow.querySelector(':scope > .card-back:not(.cell-host)')) && wide.matches;
-// A window widened or narrowed with the card open frees or holds the head again, and the peek stands under it.
-wide.addEventListener('change', () => { if (!held.opened || cardWindow.hidden) return; boardInert(true); cardWindow.style.setProperty('--card-top', `${Math.max(0, document.querySelector('.board-head')?.getBoundingClientRect().bottom ?? 0)}px`); });
-export const boardInert = on => { const head = on && sidePeekOpen(); for (const child of boardPage.children) if (child !== cardWindow && !child.matches('.share-blanket.over-card')) child.inert = on && !(head && child.matches('.board-head')); };
-document.addEventListener('click', event => { if (!held.opened || held.quick || held.cell || !sidePeekOpen() || !event.target.closest?.('.board-head')) return; const pressed = event.target.closest('button, a[href], [tabindex]'); closeCard(); pressed?.focus(); }, true);
 export function drawCard() {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
   if (held.fingerHeld) { held.drawWaits = []; holdUntilDrawn('card'); return; }
@@ -282,13 +271,12 @@ export function drawCard() {
   const put = (box, typingIn = null, typedAt = null) => {
     // Every window says what the card's reads are, whichever drew it (the card's back, a mirror's or the quick editor, #2890).
     if (box.classList?.contains('card-window')) box.setAttribute('aria-busy', busyOf('card'));
-    // The peek slides in when a card is opened anew, not at each redraw of the same card (#3703, work-card.css).
-    if (!drawn) box.classList?.add('is-arriving');
+    // The peek slides in when a card is opened anew, not at each redraw of the same card, nor as another card takes its place (#3703, #5170).
+    if (!drawn && !cardWindow.querySelector(':scope > .card-back:not(.cell-host)')) box.classList?.add('is-arriving');
     box = drawIn(cardWindow, box);
     cardWindow.classList.remove('is-cell'); cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
-    // The side peek and Open full stand under the board's head row, which stays in view (#3703, work-card.css).
-    cardWindow.style.setProperty('--card-top', `${Math.max(0, document.querySelector('.board-head')?.getBoundingClientRect().bottom ?? 0)}px`);
+    underHead();
     boardInert(true);
     const main = box.querySelector('.card-main'), side = box.querySelector('.card-side');
     if (main) main.scrollTop = mainScroll;

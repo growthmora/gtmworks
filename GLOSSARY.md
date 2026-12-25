@@ -241,7 +241,7 @@ Whatever is placed on a Whiteboard outside its mind map: a sticky note, a shape,
 _Avoid_: object, element, widget, card
 
 **Joined / مربوط**:
-A node of a Whiteboard that became a Task or a Plan card, or was given the address of one. The node keeps only which one it is; its title, status and people are read live, by the reader's own right. Deleting either leaves the other.
+A node of a Whiteboard that became a Task or a Plan card, or was given the address of one. The node keeps only which one it is; its title, status and people are read live, by the reader's own right. Deleting either leaves the other. A branch turned into Tasks joins each of its ends to one, and the order between them is the Tasks' own (ADR 0093).
 _Avoid_: linked (a node's link is an address on the web), synced, converted
 
 **Add-on / إضافة**:

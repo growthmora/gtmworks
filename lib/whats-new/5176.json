@@ -1,0 +1,8 @@
+{
+ "issue": 5176,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Type a name in an open menu",
+  "body": "With a menu open, such as a task's Agent or the board's filters, type the first letters of a name and the menu goes to it. Those letters no longer open a new chat or a new task by accident."
+ }
+}
