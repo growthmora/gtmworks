@@ -29,6 +29,8 @@
 div.composer { padding: var(--pb-space-sm) var(--pb-space-sm) 0; }
 .add-list.composer { padding: var(--pb-space-sm); }
 .composer textarea { box-shadow: var(--pb-shadow-card); border-color: transparent; }
+/* The people and labels a title's @ and # offer (#5153): in the composer itself, so a list's foot never cuts them off. */
+.composer .suggestions { position: static; width: 100%; margin: 0; }
 .composer .close { border: 0; background: none; font-size: var(--pb-fs-xl); line-height: 1; padding: 0 var(--pb-space-sm); color: var(--pb-text-3); }
 
 /* The list menu (#1380): its acts, then a panel per act with its Back button. */
