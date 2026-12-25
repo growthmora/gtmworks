@@ -17,7 +17,8 @@ import { useBoardMap, useMap } from './use-map';
 
 /** What a spot is: the things a menu there is about, none for the empty board; null where the board has no menu. */
 function whatIs({ target, point, finger }: Spot, { picked, editing }: View): ReadonlySet<string> | null {
- if (!point) return target.closest('.wb-tree') ? picked : null;
+ // A key asks for it wherever the focus is, but on a link and in what a button opened.
+ if (!point) return target.closest('a, [role="dialog"]') ? null : picked;
  // A finger on a corner pulls it.
  if (finger && target.closest('.wb-corner')) return null;
  // Under the box that is drawn round several.

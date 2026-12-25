@@ -80,6 +80,15 @@ test('the keyboard opens the chosen node\'s menu beside it, and the empty board\
  await userEvent.keyboard('{Escape}'); expect(picked()).toEqual([]); await userEvent.keyboard('{Shift>}{F10}{/Shift}'); await shown(); expect(inMenu()).toContain('Sticky note'); await userEvent.keyboard('{Escape}'); await none(); expect(document.activeElement).toBe(tree());
 });
 
+test('with the focus on a button of a bar the key opens the menu too, and gives the focus back to the board', async () => {
+ await open(); await userEvent.click(element(1)); await userEvent.click(page.getByRole('button', { name: 'Zoom in' })); const view = document.querySelector<HTMLElement>('.react-flow__viewport')!; let was = ''; await expect.poll(() => { const still = was === view.style.transform && !was.endsWith('scale(1)'); was = view.style.transform; return still; }).toBe(true); await userEvent.keyboard('{Shift>}{F10}{/Shift}'); await shown(); expect(inMenu()).toEqual(inBar());
+});
+
+test('Ctrl and a press on a node, a right-click on a Mac, drags nothing', async () => {
+ await open(); const one = element(3); const at = middle(one); const was = one.style.transform; const says = { bubbles: true, cancelable: true, view: window, ctrlKey: true };
+ one.dispatchEvent(new MouseEvent('mousedown', { ...says, clientX: at.x, clientY: at.y })); for (const by of [20, 60]) window.dispatchEvent(new MouseEvent('mousemove', { ...says, clientX: at.x + by, clientY: at.y + by })); await new Promise(next => requestAnimationFrame(next)); window.dispatchEvent(new MouseEvent('mouseup', says)); expect(one.style.transform).toBe(was); expect(sent).toEqual([]);
+});
+
 test('the empty board\'s menu puts things, chooses all, undoes, tidies and shows it all; what it puts lands at the point pressed', async () => {
  await open(); right(pane(), empty); await shown();
  expect(inMenu()).toEqual(['Sticky note', 'Shapes', 'Text', 'Frame', 'Image', 'Select all', 'Undo (off)', 'Redo (off)', 'Tidy up (off)', 'Fit to screen']);

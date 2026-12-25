@@ -71,6 +71,8 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
  }, [chosen, laid, ready, map, flow, box]);
 
  return <ReactFlow<FlowNode> className="wb-flow" nodes={nodes} nodeTypes={drawings} minZoom={least} maxZoom={most} data-ready={ready || undefined}
+  // Ctrl and a press is a right-click on a Mac and one more chosen elsewhere: never a drag.
+  onMouseDownCapture={event => { if (event.ctrlKey) event.stopPropagation(); }}
   onNodesChange={changes => { for (const change of changes.getByType('dimensions')) sizes.current.set(change.id, change); later(); }}
   onNodeClick={(event, node) => {
    if (putDown(event)) return; if (tool?.is === 'join') { map.joinTo(node.id); map.focus(); return; }

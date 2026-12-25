@@ -166,8 +166,9 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
   const drift=(event:PointerEvent)=>{ if(from&&Math.hypot(event.clientX-from.x,event.clientY-from.y)>wander) stop(); };
   // The lift of a long press is not a press of the link under the finger.
   const lift=(event:MouseEvent)=>{ if(held) { held=false; event.preventDefault(); event.stopPropagation(); } };
-  // The finger that opened the menu no longer drags what is under it.
-  const still=(event:TouchEvent)=>{ if(held) event.stopPropagation(); };
+  // The finger that opened the menu no longer drags what is under it; where the screen says what a spot is, one that only
+  // trembles while it rests does not either.
+  const still=(event:TouchEvent)=>{ if(held||from&&says.current) event.stopPropagation(); };
   element.addEventListener('touchmove',still,{capture:true,passive:true});
   element.addEventListener('contextmenu',context); element.addEventListener('keydown',pressed);
   element.addEventListener('pointerdown',press); element.addEventListener('pointermove',drift);
