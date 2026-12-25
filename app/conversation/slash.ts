@@ -11,6 +11,8 @@ import type { CommandNote, CommandSaid } from '@/lib/command-notes';
 export const commandsRoute='/api/conversation-commands';
 export type SlashAt=Record<string,string>;
 
+// How long an open list waits before it asks again: after an answer that nothing changed, and after none.
+const askAgain=1000; const askAgainFailed=4000;
 /** One answer of the route's list: the list, null when it cannot be read, or `same` for an open list that did not change. */
 async function readList(route:string,at:SlashAt,signal?:AbortSignal):Promise<SlashList|'same'|null> {
  const response=await fetch(`${route}?${new URLSearchParams(at)}`,{cache:'no-store',signal});
@@ -32,11 +34,14 @@ export function slashSource(route:string,at:SlashAt):SlashSource {
  },read:async()=>{
   try { const read=await readList(route,at); return read==='same'?null:read; } catch { return null; }
  },changed:async(since,signal)=>{
-  // The server holds each request until the list changed, for under a minute.
-  for(;;) {
-   const read=await withinLimit(signal,within=>readList(route,{...at,since},within));
-   if(read!=='same') return read;
+  // The server holds each request until the list changed, for under a minute. One that gave what it holds to another process
+  // answers at once, and one that failed is asked again too, so the next always waits a moment.
+  while(!signal.aborted) {
+   const read=await withinLimit(signal,within=>readList(route,{...at,since},within)).catch(()=>null);
+   if(read&&read!=='same') return read;
+   await new Promise(resolve=>setTimeout(resolve,read?askAgain:askAgainFailed));
   }
+  return null;
  }};
 }
 

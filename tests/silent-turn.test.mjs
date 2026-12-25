@@ -50,6 +50,11 @@ for(const [chat,{person,read}] of Object.entries(chats)) {
   assert.ok(!JSON.stringify(read([person('Thanks!'),...react('NO_REPLY'),reply('Any time.')])).includes('NO_REPLY'));
  });
 
+ test(`${chat}: looking the reaction's tool up first leaves no reply either`,()=>{
+  const shown=read([person('Thanks!'),...step('tool_search',{query:'react'}),...step('tool_describe',{name:'gtmworks_react'}),...react(),reply('NO_REPLY')]);
+  assert.deepEqual(told(shown),[['person','Thanks!']]); assert.equal(shown[0].silent,true);
+ });
+
  test(`${chat}: the next Turn, a normal reply and a message with no reply yet are drawn as before`,()=>{
   const shown=read([person('Thanks!'),...react(),reply('NO_REPLY'),person('What is NO_REPLY?'),reply('NO_REPLY is what I send when I only react.'),person('And now?')]);
   assert.deepEqual(told(shown),[['person','Thanks!'],['person','What is NO_REPLY?'],['agent','NO_REPLY is what I send when I only react.'],['person','And now?']]);

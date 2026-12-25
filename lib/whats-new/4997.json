@@ -1,5 +1,5 @@
 {
  "issue": 4997,
  "date": "2026-12-25",
- "en": { "title": "An agent offers to hand work to another agent", "body": "Ask an agent in your private conversation whether it told another agent, and it now offers to make a card for that agent, says what the card would ask, and makes it only when you say yes. The card carries only what you approved, never your conversation." }
+ "en": { "title": "An agent offers to hand work to another agent", "body": "Ask an agent in your private conversation whether it told another agent, and it now offers to make a task for that agent, which it makes only when you say yes, with only what you approved on it." }
 }

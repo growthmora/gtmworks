@@ -12,7 +12,7 @@ test('a whole reply that is a marker is silence, however it is dressed',()=>{
  }
 });
 
-test('a marker inside a sentence, a text past 64 letters, and no words at all are not silence',()=>{
+test('a marker inside a sentence, a text past 64 characters, and no words at all are not silence',()=>{
  for(const text of ['I answered NO_REPLY to it','NO_REPLY because you only said thanks','No reply came from the vendor','',' ','NO','…',`NO_REPLY${'!'.repeat(60)}`]) {
   assert.equal(isSilence(text),false,JSON.stringify(text));
   assert.equal(spokenReply(text),text,JSON.stringify(text));

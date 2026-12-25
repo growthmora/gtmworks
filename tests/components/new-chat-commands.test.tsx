@@ -167,8 +167,11 @@ test('a list still open gets a Skill just added, keeps the entry marked, and wai
  await userEvent.keyboard('{ArrowDown}');
  const chosen = marked();
  // Nothing changed for as long as the server holds a wait: the page asks again, and the list stays as it is.
+ const answered = performance.now();
  moved!('same');
- await expect.poll(() => waits).toEqual(['v1', 'v1']);
+ await expect.poll(() => waits, { timeout: 5000 }).toEqual(['v1', 'v1']);
+ // Never in a loop, however fast the answers come.
+ expect(performance.now() - answered).toBeGreaterThan(900);
  moved!({ version: 'v2', skills: ['/aaa-new', '/weekly-recap'] });
  await expect.element(option(screen, /\/aaa-new/)).toBeVisible();
  expect(marked()).toBe(chosen);

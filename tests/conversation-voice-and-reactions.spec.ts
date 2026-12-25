@@ -191,7 +191,7 @@ const reactAlone='CALL tool_call {"name":"gtmworks_react","arguments":{"emoji":"
 /** Keeps every text the page draws outside what a person wrote, from now on: the marker in any of it, for however short a time. */
 const watchForMarker=(page:Page)=>page.evaluate(()=>{
  const seen:string[]=[]; (window as unknown as {markers:string[]}).markers=seen;
- const look=()=>{ for(const each of document.querySelectorAll('main *')) if(!each.childElementCount&&!each.closest('.msg[data-author=person],textarea')&&/NO_?R/.test(each.textContent??'')) seen.push(each.textContent!); };
+ const look=()=>{ for(const each of document.querySelectorAll('main *')) if(!each.childElementCount&&!each.closest('.msg[data-author=person],textarea')&&/^\W*NO_?$|NO_?R/.test(each.textContent??'')) seen.push(each.textContent!); };
  look(); new MutationObserver(look).observe(document.body,{subtree:true,childList:true,characterData:true});
 });
 const markers=(page:Page)=>page.evaluate(()=>(window as unknown as {markers:string[]}).markers);

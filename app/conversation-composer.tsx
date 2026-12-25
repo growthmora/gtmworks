@@ -133,7 +133,7 @@ export type SlashList={commands:SlashEntry[],skills:SlashEntry[],version?:string
 // the words up to the caret, as gtmworks filtered it for the person's Role; `from` is where a picked one takes their place.
 type CommandArgument={text:string,description:string};
 // `changed` (#5068): the list again once the Engine says its Skills or commands are others than those of `since`, the
-// `version` of the list drawn; null when it cannot be read. Asked only while the list is open.
+// `version` of the list drawn, asked again until it answers; null once let go. Asked only while the list is open.
 export type SlashSource={read:()=>Promise<SlashList|null>,changed?:(since:string,signal:AbortSignal)=>Promise<SlashList|null>,complete?:(typed:string)=>Promise<{items:CommandArgument[],from:number}|null>};
 // "@" in a private Conversation (#1501; design-reference-conversation: 2-commands-skills-search, "“@” and references"):
 // the files, folders and images of one folder of the Agent's own work folder, and its tools, read from gtmworks each time

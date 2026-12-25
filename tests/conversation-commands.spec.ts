@@ -113,6 +113,8 @@ test('/plan reads as the person typed it, before and after a reload, never as th
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(1,{timeout:20000});
  await page.reload();
  await expect(mine).toHaveText(['/plan the launch week'],{timeout:20000});
+ // Nor is the chat named by it, in the list, its tab or its header: only the fake's own reply repeats those words.
+ await expect(page.locator(':text("plan mode"):not(.msg *)')).toHaveCount(0);
 });
 
 test('a command typed by hand that the Role does not allow says who can run it, and Send stays off until it is removed',async({page})=>{
