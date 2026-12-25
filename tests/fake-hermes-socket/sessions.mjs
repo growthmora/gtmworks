@@ -89,6 +89,9 @@ export function sessionsOf(ctx) {
   dropOnCommand:false,
   // The next this many commands.catalog are refused, as an Engine that cannot list its commands (#1918).
   failCatalog:0,
+  // The next commands.catalog answers the catalogue the Engine had, its Skills these names, and rebuilds it behind that
+  // answer: every socket is told `skills.changed` once it has (line 5.4, #5068).
+  oldCatalog:/** @type {string[]|null} */(null),
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
   // and new after a restart, when every live session's numbering starts again.
   epoch:hex(12),rows:0,

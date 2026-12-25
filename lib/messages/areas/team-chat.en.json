@@ -54,5 +54,6 @@
   "teamChatReacted": "{0}, {1}: {2}",
   "teamChatReactedYou": "You",
   "teamChatReactFailed": "Your reaction was not saved. Try again.",
-  "teamChatReactGone": "That message is no longer in this chat, so your reaction was not saved."
+  "teamChatReactGone": "That message is no longer in this chat, so your reaction was not saved.",
+  "teamChatFindingUnread": "The earlier messages could not be read."
 }

@@ -18,6 +18,7 @@ import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
 import { ChatSay } from '@/app/conversation/request-box';
 import { CitePlace } from '@/app/conversation/cites';
+import { ArriveAtMessage } from '@/app/conversation/arrive';
 import { PageTalkPlace, type PageTalk } from '@/app/agent-made-page';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle, type Sent } from '@/app/conversation-composer';
@@ -445,13 +446,13 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   <div className="chat">
    <HeadPill panel={details?panel:undefined} agent={agentName} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agentName)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agentName} shown={t('teamChatPrivate')}/>}/>
    <div className="team-body">
-    <CitePlace box={transcript} older={earlier} hasOlder={more} reading={older} follow={followEnd} cite={writer?cite:undefined}><div className="transcript" ref={transcript} onScroll={scrolled}>
+    <CitePlace box={transcript} older={earlier} hasOlder={more} reading={older} follow={followEnd} newest={async()=>(await syncRef.current())?.messages.map(message=>message.id)??null} cite={writer?cite:undefined}><div className="transcript" ref={transcript} onScroll={scrolled}>
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
       <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card,asks:live.asking.some(one=>!one.settled)}} names team={writer?{answer,keep}:undefined} details={!!details}/></ChatSay></PageTalkPlace>
      </div>
-    </div></CitePlace>
+    </div><ArriveAtMessage/></CitePlace>
     <div className="composer-area">
      {unread&&<p className="note convo-status" role="alert" data-outcome="unread">{t('teamChatUnread')} <button type="button" className="link-btn" onClick={()=>void sync()}>{t('tryAgain')}</button></p>}
      {writing&&!live.working&&<WorkingLine view={null} writing agent={agentName} face={agent.id} c={c} cb={cb}/>}

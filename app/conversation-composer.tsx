@@ -131,11 +131,13 @@ type Command={command:string,label:string,agent?:string};
 // the list opens (`SlashSource`), already filtered by the person's Role, so a Skill added to the Agent is there with no
 // restart and nothing the person may not run reaches the page. Each name begins with "/".
 type SlashEntry={name:string,description:string,usage?:number};
-export type SlashList={commands:SlashEntry[],skills:SlashEntry[]};
+export type SlashList={commands:SlashEntry[],skills:SlashEntry[],version?:string};
 // `complete` (#1509, A38): what can follow the command typed at the start of the message, the Engine's own completion of
 // the words up to the caret, as gtmworks filtered it for the person's Role; `from` is where a picked one takes their place.
 type CommandArgument={text:string,description:string};
-export type SlashSource={read:()=>Promise<SlashList|null>,complete?:(typed:string)=>Promise<{items:CommandArgument[],from:number}|null>};
+// `changed` (#5068): the list again once the Engine says its Skills or commands are others than those of `since`, the
+// `version` of the list drawn, asked again until it answers; null once let go. Asked only while the list is open.
+export type SlashSource={read:()=>Promise<SlashList|null>,changed?:(since:string,signal:AbortSignal)=>Promise<SlashList|null>,complete?:(typed:string)=>Promise<{items:CommandArgument[],from:number}|null>};
 // "@" in a private Conversation (#1501; design-reference-conversation: 2-commands-skills-search, "“@” and references"):
 // the files, folders and images of one folder of the Agent's own work folder, and its tools, read from gtmworks each time
 // "@" opens on a folder (`ReferenceSource`), and a link typed after the "@". A reference picked is a chip at the box's
@@ -675,7 +677,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  }
  // design-reference: updatePop. The list follows the token under the caret; a space after it or a query nothing matches
  // closes it, and opening it closes the "+" menu.
- function updateList(value:string,at:number,known=slashList,knownReferences=referenceList) {
+ // `kept`: a list drawn again under the person's hand keeps the entry they marked (#5068).
+ function updateList(value:string,at:number,known=slashList,knownReferences=referenceList,kept=false) {
   const plain=tokenAtCaret(value,at);
   // In a private Conversation "@" references (#1501): its token may hold a folder's path or an address.
   const atReference=referenceSource&&plain?.type!=='/'?referenceAtCaret(value,at):null;
@@ -728,8 +731,22 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const absent=!!mention&&token.type==='@'&&typed!=='';
   const ready=absent&&!items.length?mention.ready?.find(role=>startsWords(`${role.name} ${role.words??''}`,typed)):undefined;
   if(!items.length&&!ready&&!absent&&!engine) { setList(null); return; }
-  setPlusOpen(false); setList({token,items:ready?[{kind:'ready',insert:'',ready:{id:ready.id,name:ready.name}}]:items,index:0,...absent&&!items.length?{none:typed}:{}});
+  setPlusOpen(false);
+  setList(current=>{
+   const marked=kept?current?.items[current.index]?.insert:undefined;
+   return {token,items:ready?[{kind:'ready',insert:'',ready:{id:ready.id,name:ready.name}}]:items,index:marked?Math.max(0,items.findIndex(item=>item.insert===marked)):0,...absent&&!items.length?{none:typed}:{}};
+  });
  }
+ // While "/" is open its list is drawn again once the Engine says a Skill or a command was added, changed or went (#5068): the
+ // Engine may answer the first opening with the catalogue it had before a Skill just added.
+ const drawSlash=useRef<(fresh:SlashList)=>void>(()=>{});
+ useEffect(()=>{ drawSlash.current=fresh=>{ setSlashList(fresh); const box=field.current; if(box) updateList(box.value,box.selectionStart??box.value.length,fresh,referenceList,true); }; });
+ const slashOpen=list?.token.type==='/'; const slashVersion=slashList?.version;
+ useEffect(()=>{
+  if(!slashOpen||!slashVersion||!slash?.changed) return;
+  const {changed}=slash;
+  return slashReads.ask(signal=>changed(slashVersion,signal),fresh=>drawSlash.current(fresh));
+ },[slashOpen,slashVersion,slash,slashReads]);
  // What can follow the command at the start of the message (#1509; design-reference-conversation: "Arguments"): once
  // its name and a space are typed, the words up to the caret are completed by the Engine, as gtmworks filters it for
  // the person's Role; the list opens on what it offers, and a picked one takes the place of the words typed after the

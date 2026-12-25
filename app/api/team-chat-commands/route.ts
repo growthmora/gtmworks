@@ -8,7 +8,7 @@ import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 
 // "/" in an Agent's Team chat (#4476, ADR 0090), as app/api/conversation-commands is for a private Conversation. GET: the
-// commands and Skills this Member may run there (lib/team-chat-commands.ts). POST: a message that begins with "/", run when it
+// commands and Skills this Member may run there (lib/team-chat-commands.ts), with `since` as that route takes it. POST: a message that begins with "/", run when it
 // names one of them, refused with who can run it, or answered `words`, which the page then sends as a message; or, with
 // `intent: 'complete'`, what can follow the command typed, with nothing run. The words go in the body, never the address. The
 // page names the Agent and what was typed; the chat and the Engine's method are the server's.
@@ -20,14 +20,15 @@ export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return refuse('signedOut',401);
-  const params=request.nextUrl.searchParams; const company=params.get('company'); const agent=params.get('agent');
-  if(!isUuid(company)||!isUuid(agent)) return refuse('teamChatCommandFailed',400);
+  const params=request.nextUrl.searchParams; const company=params.get('company'); const agent=params.get('agent'); const since=params.get('since');
+  if(!isUuid(company)||!isUuid(agent)||since!==null&&!isUuid(since)) return refuse('teamChatCommandFailed',400);
   const allowed=await routePermission(db,file,'GET',company,user.id);
   if(allowed==='failed') return refuse('teamChatCommandsUnread',503);
   if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
-  const listed=await teamChatCommands(db,{company,agent,person:user.id});
+  const listed=await teamChatCommands(db,{company,agent,person:user.id},since?{since,signal:request.signal}:undefined);
+  if(listed.state==='same') return new NextResponse(null,{status:204,headers:{'Cache-Control':'no-store'}});
   if(listed.state!=='listed') return refuse(listed.error,listed.status);
-  return reply({commands:listed.commands.map(({name,description})=>({name,description})),skills:listed.skills,plugins:listed.plugins});
+  return reply({commands:listed.commands.map(({name,description})=>({name,description})),skills:listed.skills,plugins:listed.plugins,version:listed.version});
  } catch { return refuse('teamChatCommandsUnread',500); }
 }
 

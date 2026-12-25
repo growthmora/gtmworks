@@ -323,6 +323,8 @@ test('a Member who may write gives an open Task to an Agent or to nobody from it
  await expect(sheet).toBeVisible();
  // A Task an Agent is working now asks first (#4908): Cancel keeps its Agent, and a yes stops it and gives the Task away.
  Object.assign(task,{status:'running',claim_lock:'host:1'});
+ kanban.event(task.id,'claimed',null);
+ await expect(sheet.getByRole('button',{name:'Stop Ads'}),'the open Task hears it began').toBeVisible();
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await menu.getByRole('menuitemradio',{name:'No one'}).click();
  const question=sheet.getByRole('group',{name:'An Agent is working on it. Stop it and leave the task to no one?'});

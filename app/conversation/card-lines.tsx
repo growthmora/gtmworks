@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -54,8 +55,8 @@ export function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepS
  const [reads]=useState(readOrder); const [state,setState]=useState<'waiting'|'connecting'|'connected'|'taken'>('waiting'); const [error,setError]=useState('');
  const name=appByKey(signIn.app)?.name??signIn.app;
  useEffect(()=>{
-  return reads.ask(()=>fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(signIn.agent.id)}`,{cache:'no-store'})
-   .then(response=>response.ok?response.json():null),body=>{
+  return reads.ask(asked=>withinLimit(asked,signal=>fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(signIn.agent.id)}`,{cache:'no-store',signal})
+   .then(response=>response.ok?response.json():null)),body=>{
     if(!Array.isArray(body.tools)) return;
     const tool=(body.tools as {key:string,state:string}[]).find(one=>one.key===signIn.app);
     // A read that finds the App with the Agent again (given again from its page, or a read before it that answered from a

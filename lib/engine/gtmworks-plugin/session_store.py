@@ -98,11 +98,17 @@ class Store:
         from persistence.conversation.sessions import SessionWindow
         return [run.as_cron_row() for run in self._held.sessions.list_cron_job_runs(job, SessionWindow(limit=limit, offset=offset))]
 
-    def search(self, words: str, *, roles, limit: int, offset: int = 0) -> list[dict]:
-        """The messages these words are in, best first."""
-        fields = ("session_id", "role", "snippet")
-        found = self._held.search.search_messages(words, role_filter=roles, limit=limit, offset=offset, fields=fields)
-        return [{"session_id": str(hit.session_id), "role": hit.role, "snippet": hit.snippet} for hit in found]
+    def search(self, words: str, *, roles, limit: int, offset: int = 0, sessions=None) -> list[dict]:
+        """The messages these words are in, best first: of the whole profile, or of the sessions named alone."""
+        fields = ("id", "session_id", "role", "snippet")
+        found = self._held.search.search_messages(words, role_filter=roles, limit=limit, offset=offset, fields=fields, session_ids=sessions)
+        return [{"id": int(hit.message_id), "session_id": str(hit.session_id), "role": hit.role, "snippet": hit.snippet} for hit in found]
+
+    def message(self, session_id: str, row: int) -> dict | None:
+        """One message by its row, of the session or its compression ancestors, whole, as a page shows it; None for one no page
+        shows."""
+        found = self._held.messages.read_display_message(session_id, row, include_lineage=True)
+        return None if found is None else found.as_wire_row()
 
     def say_stopped(self, session_id: str, row: int) -> bool:
         """The mark Hermes puts on a Turn stopped in the middle of a reply, on this row; whether it is an active row of the

@@ -268,7 +268,7 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
 });
 
 /** The Turn the fake Engine holds for a stored session, released when the test says so. */
-const held = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored?: string }) => chat.stored === session);
+const held = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored?: string, live: string }) => chat.stored === session && fake.settings.chat.held.has(chat.live));
 const turnsOf = async (conversation: string) => await read(`select action,via,actor_id,body,details from public.company_log where source='outside_assistant' and details->>'conversation'='${conversation}' order by id`) as Array<{ action: string; via: string; actor_id: string; body: string | null; details: Record<string, unknown> }>;
 /** The stored session of a Conversation once the Engine opened it. */
 const sessionOf = async (conversation: string) => {

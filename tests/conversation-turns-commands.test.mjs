@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { backgroundOf, completeCommand, followTurns, openTurn, openTurns, readAgents, readCommands, runCommand, runSide, sendTurn, stoppableTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { backgroundOf, commandsMoved, completeCommand, followTurns, openTurn, openTurns, readAgents, readCommands, runCommand, runSide, sendTurn, stoppableTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). "/"
@@ -32,6 +32,34 @@ test('the commands and Skills of a Conversation are read from its session, a Ski
  fake.settings.skills.get(PROFILE).set('brand-voice-check','---\nname: brand-voice-check\ndescription: Check copy\n---\n');
  const after=await readCommands(connection,{conversation});
  assert.deepEqual(after.catalogue.skills.map(skill=>skill.name),['/launch-report','/brand-voice-check']);
+});
+
+// #5068: the Engine may answer the catalogue it had before a Skill was added and rebuild it behind that answer (line 5.4). A
+// list still open waits for the Engine's word that it changed, and is read again then.
+test('a list opened on the catalogue from before a Skill was added is told once the Engine has the new one, and once only',async()=>{
+ fake.settings.skills.set(PROFILE,new Map([['launch-report','---\nname: launch-report\n---\n']]));
+ const conversation=randomUUID(); const page=new AbortController();
+ fake.settings.skills.get(PROFILE).set('brand-voice-check','---\nname: brand-voice-check\n---\n');
+ fake.settings.chat.oldCatalog=['launch-report'];
+ const opened=await readCommands(connection,{conversation});
+ assert.deepEqual(opened.catalogue.skills.map(skill=>skill.name),['/launch-report']);
+ assert.equal(await commandsMoved(connection,{since:opened.version,signal:page.signal,wait:5000}),true);
+ const again=await readCommands(connection,{conversation});
+ assert.deepEqual(again.catalogue.skills.map(skill=>skill.name),['/launch-report','/brand-voice-check']);
+ // Asked late, a change already told is answered at once; the new list has none to tell.
+ assert.equal(await commandsMoved(connection,{since:opened.version,signal:page.signal,wait:5000}),true);
+ assert.equal(await commandsMoved(connection,{since:again.version,signal:page.signal,wait:50}),false);
+ // A closed list ends its wait at once.
+ const waiting=commandsMoved(connection,{since:again.version,signal:page.signal,wait:60000}); page.abort();
+ assert.equal(await waiting,false);
+});
+
+test('a list open while the Engine\'s socket drops is read again, as a change may have gone unheard',async()=>{
+ const {version}=await readCommands(connection,{conversation:null});
+ const waiting=commandsMoved(connection,{since:version,signal:new AbortController().signal,wait:5000});
+ await until(()=>fake.settings.chat.sockets.size,'the socket');
+ for(const socket of fake.settings.chat.sockets) socket.terminate();
+ assert.equal(await waiting,true);
 });
 
 test('a Skill run gives the message its Turn sends, a built-in its words, and the Engine\'s refusal its own words',async()=>{

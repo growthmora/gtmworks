@@ -29,7 +29,8 @@ export const recordedCatalogue=JSON.parse(readFileSync('docs/engine-probes/conve
 export const knownCommands=recordedCatalogue.commands.map(command=>command.name.slice(1));
 // The built-ins that write a message the client sends as its next turn (_SLASH_BUILTINS' `send`, lines 5.12): slash.exec
 // answers them as command.dispatch does. Read in code: /queue with no prompt is refused with its usage.
-export const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${arg}`,queue:arg=>arg,learn:arg=>`Learn a reusable skill from: ${arg}`,moa:arg=>arg};
+// /plan and /learn write the Engine's own prompts, the same on every session (agent/plan_prompt.py, agent/learn_prompt.py; #5068).
+export const sendingCommands={plan:arg=>planMessage(arg),queue:arg=>arg,learn:arg=>learnMessage(arg),moa:arg=>arg};
 // The notice a built-in's `send` comes with (line 17.17: /moa's model for this one turn).
 export const sendingNotices={moa:'MoA one-shot queued with preset default; previous model will be restored after this turn.'};
 // The slash worker's progress line before a /skills answer (lines 17.25 to 17.34), and the write-approval review's words

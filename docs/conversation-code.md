@@ -34,11 +34,12 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Sub-agents (#1488) | `subagents.mjs` |
 | The beat the live read writes while a Turn is silent, so the gateway's 60 s read timeout never cuts it (#2512; the page skips it in `app/conversation/engine-run.ts`) | `lib/live-beat.mjs` |
 | An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts`, `lib/outside-assistant-reply.mjs` (the reply of one Turn from a page of messages) |
-| Commands and Skills "/" offers, and one run (#1490) | `turns/commands.mjs` |
+| Commands and Skills "/" offers, and one run (#1490); an open list told once the Engine says they changed (`commandsMoved`, #5068), which the socket hears (`turns/socket.mjs`) | `turns/commands.mjs` |
 | Side tasks: /btw, /bg and /agents (#1502) | `side.mjs` |
 | References: a file or an image staged with "@", and the toolsets "@" offers (#1501); a session that may hold an image staged for no message, cleared before its next submit (#1761) | `references.mjs` |
 | Reactions on a message (#1492) | `reactions.mjs` |
 | An Agent's own reaction on a person's message (#4567): put on the message's row by gtmworks's plugin (`gtmworks-plugin/reactions.py`), told to the pages by the tool's end (`reacted`), which read the session again | `events.mjs` |
+| An Agent's sign that it has nothing to say (`NO_REPLY`, #4679): the Engine's interactive rule, for a stored reply and for one still being written, apart from a Routine's `isSilentReply`; the live read holds what may still be one (`turns/events.mjs`) | `lib/silent-reply.mjs` |
 | Branch into a new session (#1491) | `branch.mjs` |
 | Regenerate and edit: the session cut before a message and the words sent again (#1504) | `rerun.mjs` |
 | Import of a Claude Code or Codex log (#1498) | `import.mjs` |
@@ -78,6 +79,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); each file a Member sent, by the `@file:` line of its stored message, the one way to a file of `attachments/` (`attachedFiles`, #4534); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, its message found by its number however old (`findSessionMessage`, `gtmworks-plugin/session_reads.py` `find`, #4414), behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
 | A Turn's voice notes, for a private Conversation and a Team chat (#4567): read from the rows of the plugin's tool (`gtmworks-plugin/voice_note.py`) with the words each says, their sounds opened by the row's key | `lib/reply-voice-notes.mjs` |
 | The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/reply-file-answer.mjs` |
+| A Turn that ended with nothing to say, and whether it left other work to draw, for both kinds of chat (#4679) | `lib/silent-turn.ts` |
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
@@ -129,6 +131,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The files a message carries (`app/reply-files.tsx`), each with its size or why it cannot be opened (`app/reply-file-chip.tsx`, #4549); the ways a reply may write one (`lib/media-tags.mjs`); what the Agent is told of one that did not arrive (`gtmworks-plugin/handed.py`) | | `files.css` |
 | The files under a person's message in both kinds of chat: an image as a thumbnail of itself from the press of Send, first from the browser's own copy (`lib/sent-images.ts`), then the stored one, by its name when neither can be drawn (#4534) | `sent-files.tsx` | `files.css` |
 | Cites (#5034), in both kinds of chat: the bar over words selected in a reply, a sent cite's card and the way back to its words (`cites.tsx`, over the words as they are drawn, `cite-words.ts`); a cite's tile in the message box and its comment's field (`cite-tile.tsx`). A cite travels as lines at the end of the person's message, which `lib/cites.mjs` writes and reads back for everything that shows a message's words: its bubble, Copy, an edit, a title, a row, a search result, the rail and an Outside assistant | `cites.tsx`, `cite-words.ts`, `cite-tile.tsx` | `cites.css` |
+| A Team chat opened at one of its messages (#5082), as a result of the search box asks by its address (`?message=`): gone to and lit by the cites' own way (`useGoTo`, `cites.tsx`), with the words searched for from `lib/team-chat-sought.ts` | `arrive.tsx` | `cites.css` |
 | A message of a Team chat answered (#5083): the box's one answer and its tile, and the line over a sent message that goes to the one it answers by `cites.tsx`'s own way (`useGoTo`). It travels as lines at the end of the message, with the line that tells the Agent of the reactions, which `lib/team-chat-marks.mjs` writes and reads back for everything that shows a message's words; the server alone fills it in, from the message's number (`sendTeamChat` in `lib/team-chat.ts`) | `answers.tsx` | `cites.css` |
 | The Members' reactions under a Team chat's message, by name (#5083): the chips (the picker is `app/message-reactions.tsx`'s), the rows gtmworks keeps, read with the page and told to the Agent with the next message (`lib/team-chat-reactions.ts`, `reactInTeamChat` in `lib/team-chat.ts`, `app/api/team-chat-react/route.ts`) | `team-reactions.tsx` | `message-actions.css` |
 | The images, videos and sounds an Agent made, drawn in its reply itself, from its own or the Company's shared folder; read by the Conversation's file route, which answers a `Range` (`app/reply-media.tsx`, #2481) | | `files.css` |
@@ -140,7 +143,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499), and how they are sent, once however often the answer is lost (#4235) | `steer-in.tsx`, `steer-send.ts` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
 | The message box's "/" and "@" lists and the chips a pick leaves in it, in every box | `app/conversation-composer.tsx` | `box-menus.css` |
-| "/" of a chat's box and its server, for a private Conversation, an Agent's new chat, whose first message may be a command (#4828), and a Team chat alike (#4476): the list, what can follow a command, one run, the line it leaves, and the line for a refused one | `slash.ts` | |
+| "/" of a chat's box and its server, for a private Conversation, an Agent's new chat, whose first message may be a command (#4828), and a Team chat alike (#4476): the list, the list again while it is open and changed (#5068), what can follow a command, one run, the line it leaves, and the line for a refused one | `slash.ts` | |
 | A Conversation's context gauge and own options, drawn in its Agent's Activity Conversations section (#3707, #4042): model, fast mode, show reasoning, Plan first, and its context count, each read once its row is on the screen, one at a time | `app/agent-conversations.tsx`, `chat-options.tsx` | `chat-options.css` |
 | A chat opened from an Agent's Learning tab with /refine, /learn or /bundles written in its box (`?say=`, #3707) | `app/said-command.ts`, `lib/said-command.mjs` | |
 | The queue above the box: its panel, a row's ⋯ menu (which a right-click on the row opens too, #2534), and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
@@ -189,6 +192,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A Team chat send with files tried again, at once or after its staging was lost (#2084) | `team-chat-sends.test.mjs` |
 | A Team chat message's words drawn without the Engine's blocks (#2084) | `team-chat-words.test.mjs` |
 | Cites: how one travels and is read back; the bar, the comment, the box and the card; both chats on a whole stack with what the Engine was sent (#5034) | `cites.test.mjs`, `components/cites.test.tsx`, `cites.spec.ts` |
+| Words said in a Team chat found by the search box, and the chat opened at the message (#5082) | `team-chat-search.test.mjs`, `components/team-chat-arrive.test.tsx`, `team-chat-search.spec.ts` |
 | A Team chat's message answered, and reacted to (#5083): the form it travels in; the server's send, read and refusals; the table; the page; two Members and a Viewer on a whole stack | `team-chat-marks.test.mjs`, `team-chat-reactions.test.mjs`, `supabase/tests/team_chat_reactions.sql`, `components/team-chat-answers.test.tsx`, `team-chat-answers.spec.ts` |
 | A Team chat Run that ended with no reply tied to the message it delivered, never the chat's newest (#3250) | `team-chat-failed-turn.test.mjs` |
 | The files a Team chat's messages name and the ones a Member sent with them, drawn and served to whoever may read it (#4445, #4534) | `team-chat-files.test.mjs` |
@@ -209,6 +213,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |
 | The Agent's work and the served model | `conversation-turns-served.test.mjs` |
 | Reactions, branch and import | `conversation-turns-react-branch-import.test.mjs` |
+| A Turn that ends with nothing to say (#4679) | `silent-reply.test.mjs`, `conversation-turns-silent.test.mjs`, `silent-turn.test.mjs`, `conversation-voice-and-reactions.spec.ts` |
 | Regenerate and edit | `conversation-turns-rerun.test.mjs` |
 | A session's rows written again in the middle of a Turn (#4477) | `conversation-turns-rows.test.mjs` |
 | The shelf: background processes, the goal, the to-do list | `conversation-turns-shelf.test.mjs` |

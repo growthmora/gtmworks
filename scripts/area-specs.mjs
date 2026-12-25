@@ -323,6 +323,8 @@ export const NO_BROWSER_SPECS = [
   'lib/shared-skills.mjs',
   'lib/side-job-names.mjs',
   'lib/side-jobs.mjs',
+  'lib/silent-reply.mjs',
+  'lib/silent-turn.ts',
   'lib/socket-person.mjs',
   'lib/step-detail.mjs',
   'lib/step-words.mjs',

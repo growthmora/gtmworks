@@ -37,10 +37,11 @@ TITLE = "Bot Chat"
 CALL_TIME = 15
 
 
-def chat_in(db, internal=()):
-    """The id of the Bot Chat in a profile's own store, or None when the Engine's roster is to say."""
+def chat_in(db, internal=(), *, archived=False):
+    """The id of the Bot Chat in a profile's own store, or None when the Engine's roster is to say. `archived`: one archived too,
+    which a page comes to by the profile's own list when the roster names none (lib/engine/bot-chat.mjs listedChat)."""
     row = db.titled(TITLE) or {}
-    if row.get("archived") or str(row.get("source") or "").strip().lower() in internal:
+    if row.get("archived") and not archived or str(row.get("source") or "").strip().lower() in internal:
         return None
     return str(row.get("id") or "") or None
 

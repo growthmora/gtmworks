@@ -92,7 +92,8 @@ names = [
     say('ask-bold', hi, ('assistant', '**Which one first?**')), say('ask-bracket', hi, ('assistant', 'Ready (shall I send it?)')),
     say('ask-parts', hi, ('assistant', [{'type': 'text', 'text': 'Is it right?'}])),
     say('ask-said', hi, ('assistant', 'Which one? The second.')), say('ask-answered', hi, ('assistant', 'Which one?'), ('user', 'The second')),
-    say('ask-noted', hi, ('assistant', 'Which one?'), ('user', 'a nudge', 'hidden')), say('ask-silent', hi)]
+    say('ask-noted', hi, ('assistant', 'Which one?'), ('user', 'a nudge', 'hidden')), say('ask-silent', hi),
+    say('ask-reacted', hi, ('assistant', 'Which one?'), ('user', 'The second, thanks'), ('assistant', 'NO_REPLY')), say('ask-closed', hi, ('assistant', 'Shall I send it?\\n\\nNO_REPLY'))]
 db.create_session('ask-long', 'tui'); at('ask-long')
 db.append_messages_batch('ask-long', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 40} for n in range(1500)] + [{'role': 'assistant', 'content': 'Shall I go on?'}])
 say('ask-carried', hi, ('assistant', 'Working on it.'))
@@ -104,6 +105,7 @@ print(json.dumps(names))
  const last=body=>manage('/api/plugins/gtmworks/session-words',{method:'POST',body:{profile:PROFILE,...body}});
  const told=await must('the last words',last({sessions:[...asked,'no-such-session']}));
  for(const name of asked.filter(name=>!name.startsWith('ask-more'))) answer(`${line+1}`,`${name.slice(4)}: it ended with a question nobody answered`,told.sessions[name]?.asks);
+ for(const name of ['ask-reacted','ask-closed']) answer(`${line+1}`,`${name.slice(4)}: its last words, past the Agent's sign that it has nothing to say`,told.sessions[name]?.words);
  answer(`${line+2}`,'a session the store does not hold is told of',Object.hasOwn(told.sessions,'no-such-session'));
  const before=(await must('the list',manage(`/api/plugins/gtmworks/session-list?profile=${PROFILE}`))).mark;
  await must('again',last({sessions:asked}));
@@ -112,7 +114,7 @@ print(json.dumps(names))
 import importlib.util
 spec = importlib.util.spec_from_file_location('session_reads', '/opt/hermes/plugins/gtmworks/session_reads.py')
 reads = importlib.util.module_from_spec(spec); spec.loader.exec_module(reads)
-print(json.dumps([row[3] for row in db.rows('EXPLAIN QUERY PLAN ' + reads.LAST, ('ask-long',))]))
+print(json.dumps([row[3] for row in db.rows('EXPLAIN QUERY PLAN ' + reads.LAST, ('ask-long', 2 ** 63 - 1))]))
 `);
  answer(`${line+4}`,'how SQLite reads the last words',plans.join('; '));
  // The one line two runs do not share.

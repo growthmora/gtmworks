@@ -5,6 +5,7 @@ import { stepsBetween } from './engine/handle.mjs';
 import type { SessionMessage } from './engine.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { isStopRow } from './stopped-turn';
+import { silentRow } from './silent-turn';
 import { clean, textOf } from './team-chat-files';
 
 // The Steps an Agent's reply in a Team chat keeps once it lands (#4530): the calls its Turn made, read from the Bot Chat's own
@@ -19,6 +20,13 @@ export const madeCall=(message?:SessionMessage)=>message?.role==='assistant'&&(m
 // delegation's result, gtmworks's wake. What the Engine hides and its own notes start none, as the Steps' own read has it.
 const startsTurn=(message:SessionMessage)=>message?.role==='user'&&message.display_kind!=='hidden'&&!engineNote(message);
 const isReply=(message?:SessionMessage)=>isStopRow(message)||message?.role==='assistant'&&!madeCall(message)&&!!clean(textOf(message.content));
+
+/** Whether the Turn the person's message at `at` of `rows` started ended with the Agent having nothing to say (#4679). */
+export function endsSilent(rows:SessionMessage[],at:number):boolean {
+ let last:SessionMessage|undefined;
+ for(const message of rows.slice(at+1)) { if(startsTurn(message)) break; if(isReply(message)) last=message; }
+ return silentRow(last);
+}
 
 /** The rows on the way to the reply at `at` of `rows`, after the reply before it. */
 export function rowsBefore(rows:SessionMessage[],at:number):SessionMessage[] {

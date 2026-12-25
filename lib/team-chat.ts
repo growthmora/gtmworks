@@ -24,11 +24,13 @@ import { kanbanNotices } from './kanban-notice.mjs';
 import { pressMark, pressOf } from './page-press.mjs';
 import { commandInvocationText } from './skill-invocation.mjs';
 import { asTyped, asWords, referencesIn } from './reference-text.mjs';
+import { spokenReply } from './silent-reply.mjs';
+import { leftWork, silentRow } from './silent-turn';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
-import { callsBefore, madeCall, replySteps, rowsBefore } from './team-chat-steps';
+import { callsBefore, endsSilent, madeCall, replySteps, rowsBefore } from './team-chat-steps';
 import { readVoiceNote, voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
 import { agentReaction, type Reaction } from './message-reactions.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
@@ -94,7 +96,7 @@ const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
 };
 // The Engine's own marker on a stored user message, from the Run that submitted it (api_server.py): the message a person
 // sent names its delivery there as `bot:<delivery_id>`.
-const deliveryOf=(message:SessionMessage)=>{
+export const deliveryOf=(message:SessionMessage)=>{
  const value=typeof message?.platform_message_id==='string'?/^bot:(.+)$/.exec(message.platform_message_id):null;
  return value&&deliveryLike.test(value[1])?value[1]:null;
 };
@@ -122,7 +124,7 @@ export type TeamChatPage={state:'found',agent:{id:string,name:string},session:st
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
  * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). The name is read through the row
  * (team_chat_writer_names), so a Member who left the Company keeps it over what they wrote (#1028). @param {Database} db */
-async function writerNames(db:Database,{company,agent,deliveries}:{company:string,agent:string,deliveries:string[]}) {
+export async function writerNames(db:Database,{company,agent,deliveries}:{company:string,agent:string,deliveries:string[]}) {
  if(!deliveries.length) return new Map<string,string>();
  const {data,error}=await db.rpc('team_chat_writer_names',{c:company,agent,deliveries});
  if(error||!Array.isArray(data)) return new Map<string,string>();
@@ -264,7 +266,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     const words=clean(press||assistant?typed:commandInvocationText(typed)??typed);
     const id=idOf(message); const files=attachedFiles(named,id,handed);
     // The Agent's own reaction to it (#4567), as the Engine keeps it on the message's row.
-    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...(to?{answers:{...to,quote:clean(asTyped(to.quote))}}:{}),...agentReaction(message.display_metadata)}];
+    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...(to?{answers:{...to,quote:clean(asTyped(to.quote))}}:{}),...(endsSilent(context,from+at)?{silent:true as const}:{}),...agentReaction(message.display_metadata)}];
    }
    // The news of a Task made in this chat (#4787): a line of what became of it, as in a private Conversation. One given to an
    // Agent the reader is not shown is left out, as the Task itself is (lib/team-chat-made.ts).
@@ -290,9 +292,11 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   }
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
   if(message?.role==='assistant'&&!madeCall(message)) {
-   const id=idOf(message); const said=textOf(message?.content);
+   const id=idOf(message); const said=spokenReply(textOf(message?.content));
    const reply=withSpoken(withEarlierFiles(handedOver(said,id,handed.profile,handed),callsBefore(context,from+at).map(call=>({id:idOf(call),text:textOf(call.content)})),handed,said),from+at);
-   return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...replySteps(context,from+at)}]:[];
+   const steps=replySteps(context,from+at);
+   // A reply that only says there is nothing to say is none (#4679); what else its Turn did is still drawn.
+   return says(reply)||silentRow(message)&&leftWork(steps)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...steps}]:[];
   }
   return [];
  }
@@ -343,7 +347,7 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
  if(!own) return null;
  const id=idOf(own);
  const at=messages.findIndex(message=>message.id===id);
- if(at<0) return null;
+ if(at<0||messages[at].silent) return null;
  for(const later of messages.slice(at+1)) {
   // A person's message, or a Routine's result or failure, begins another Turn: what follows answers that one, not this.
   if(later.author==='person'||later.kind==='routine'||later.kind==='routineFailed') break;
@@ -433,7 +437,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
   // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
-  writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,read.messages),
+  writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))&&!silentRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,read.messages),
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false},
   reacted:reactions&&{at:reactions.at,older:[...reactions.of].filter(([id])=>!inPage.has(id))}};
 }
@@ -555,9 +559,9 @@ export async function readTeamChatFile(db:Database,{company,agent,file,look}:{co
  if(writer.state!=='found') return {state:writer.state==='failed'?'notNow':'missing'};
  return readReplyFile(writer.engine,named.path,company,{look});
 }
-type Shown=NonNullable<Awaited<ReturnType<typeof seenAgents>>>;
+export type Shown=NonNullable<Awaited<ReturnType<typeof seenAgents>>>;
 // The other Agents the reader is shown, by profile.
-const otherAgents=(shown:Shown,agent:string):Agents=>new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==agent?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
+export const otherAgents=(shown:Shown,agent:string):Agents=>new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==agent?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
 /** An Agent the reader is shown, by its profile, with its Engine (agentEngine). */
 const targetOfProfile=(db:Database,company:string,shown:Shown,profile:string)=>agentEngine(db,{company,agent:shown.find(each=>each.profile===profile)?.agent});
 
