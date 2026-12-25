@@ -19,6 +19,31 @@ const records=new Map();
  * when it does not answer. One not in it has nothing made and nothing switched off.
  * @type {Map<string,{profile:string|null,profiles:string[],space:string|null,order:object[]}|null>} */
 export const modelAccess=new Map();
+/** The rows of who is still to be told in a Team chat (#5132, lib/team-chat-told.mjs), as the database keeps them: a row read has its
+ * Agent's profile from `agentProfiles`. `away`: how many requests on them are still to fail. @type {{rows:any[],away:number}} */
+export const awaited={rows:[],away:0};
+/** @type {Map<string,string>} */
+export const agentProfiles=new Map();
+/** Whether a row is one the address's filters ask for, of those lib/team-chat-told.mjs asks by. @param {any} row @param {URLSearchParams} asked */
+const matches=(row,asked)=>[...asked].every(([column,filter])=>{
+ const [,op,value]=/^(eq|lt|is|not\.cs)\.(.*)$/s.exec(filter)??[];
+ if(!op||!(column in row)) return true;
+ if(op==='eq') return String(row[column])===value;
+ if(op==='lt') return Date.parse(row[column])<Date.parse(value);
+ if(op==='is') return row[column]===null;
+ return !row[column].includes(JSON.parse(value.slice(1,-1)));
+});
+/** @param {string} method @param {URLSearchParams} asked @param {any} body @returns {any[]} */
+function awaitedRows(method,asked,body) {
+ if(method==='POST') {
+  const there=awaited.rows.some(row=>row.agent_id===body.agent_id&&row.run_id===body.run_id); if(!there) awaited.rows.push(body);
+  return [];
+ }
+ const found=awaited.rows.filter(row=>matches(row,asked));
+ if(method==='DELETE') awaited.rows=awaited.rows.filter(row=>!found.includes(row));
+ if(method==='PATCH') for(const row of found) Object.assign(row,body);
+ return found.map(row=>({...row,hermes_agents:{profile:agentProfiles.get(row.agent_id)??null}}));
+}
 let reads=0;
 /** The database functions called since the file started, in order. @type {{name:string,args:any}[]} */
 export const rpcsAsked=[];
@@ -39,6 +64,14 @@ const server=createServer((request,response)=>{
    if(url.pathname.endsWith('/conversation_writer_may_send')) { response.writeHead(200,{'Content-Type':'application/json'}); response.end('true'); }
    else if(url.pathname.endsWith('/company_model_access')) { response.writeHead(200,{'Content-Type':'application/json'}); const {c}=JSON.parse(raw); response.end(JSON.stringify(modelAccess.has(c)?modelAccess.get(c):{profile:null,profiles:[],space:null,order:[]})); }
    else send([]);
+  });
+  return;
+ }
+ if(url.pathname==='/rest/v1/team_chat_awaited') {
+  let raw=''; request.on('data',chunk=>{ raw+=chunk; });
+  request.on('end',()=>{
+   if(awaited.away>0) { awaited.away--; response.writeHead(500,{'Content-Type':'application/json'}); response.end('{"message":"down"}'); return; }
+   send(awaitedRows(request.method??'GET',url.searchParams,raw?JSON.parse(raw):null));
   });
   return;
  }

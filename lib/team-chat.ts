@@ -623,7 +623,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   }}).catch(async error=>{ await untold(); throw error; }).finally(()=>{ void models(); });
  if(without||sent.state!=='started'&&sent.state!=='unresolved') await untold();
  // Told on their browsers when it is answered (#5081), and the Members it mentions of it (#5084).
- if(sent.state==='started') followTeamRun({run:sent.run,company,agent,profile:target.engine.profile,person,mentions});
+ if(sent.state==='started') await followTeamRun({run:sent.run,company,agent,profile:target.engine.profile,person,mentions});
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();

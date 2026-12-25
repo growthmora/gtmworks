@@ -147,6 +147,10 @@
    "group": "people",
    "why": "Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer."
   },
+  "team_chat_awaited": {
+   "group": "people",
+   "why": "Who is still to be told of which message of an Agent's team chat (#5132): its writer, the Members it mentions, the Engine's ids of its Run, its send and the requests told already, and since when; no text of the chat, and the row goes once everyone is told."
+  },
   "team_chat_mentions": {
    "group": "people",
    "why": "Who mentioned whom in an Agent's team chat, and whether they saw it (#5084): the two people, the number the page draws the message by, which of the message's mentions it is and when the message was written; no text of the chat."

@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { engineServing, modelAccess, rpcsAsked } from './engine-records.mjs';
+import { agentProfiles, awaited, engineServing, modelAccess, rpcsAsked } from './engine-records.mjs';
 import { ownerKey, ownerKeyHeader, privateHeader } from '../lib/open-turns-read.mjs';
 import { carried, later, notCarried, packRecord, underWay, unpackRecord } from '../lib/engine/turns/handover.mjs';
 import { newChat } from '../lib/engine/turns/chats.mjs';
@@ -317,7 +317,7 @@ test('a Turn that changes hands is told once to the person whose message it answ
   // The chat a page shows as the Turn changes hands is still shown: its next word comes only later.
   await act(a,'looking',{person,chat:seenThere.conversation,tab:'t',at:1,looking:true});
   // On a profile of its own, so no other test's Bot Chat is here before it.
-  const theirs=`ag-${randomUUID().replaceAll('-','')}`; fake.settings.profiles.set(theirs,{...fake.settings.profiles.get(profile)});
+  const theirs=`ag-${randomUUID().replaceAll('-','')}`; fake.settings.profiles.set(theirs,{...fake.settings.profiles.get(profile)}); agentProfiles.set(agent,theirs);
   const team=await act(a,'team',{company,agent,profile:theirs,person:other,text:'asks first',key:randomUUID()});
   await until(()=>toldBy(a).length===1,'the Team chat to be told that it waits');
   assert.equal(await takeOver(b,a),'took');
@@ -335,6 +335,23 @@ test('a Turn that changes hands is told once to the person whose message it answ
   const there=toldBy(b); assert.equal(there.length,2);
   assert.deepEqual(there.find(one=>one.conversation),{company,agent,person,conversation:on.conversation,what:'answered'});
   assert.deepEqual(there.find(one=>!one.conversation),{company,agent,person:other,what:'answered'});
+ } finally { fake.settings.approvals=approvals; }
+});
+
+test('a Team chat\'s message on its way as the process that took over dies is told once, by the one that holds again (#5132)',async()=>{
+ const a=await web('owner'), b=await web('page'); const person=randomUUID();
+ const {approvals}=fake.settings; fake.settings.approvals=(/** @type {string} */ text)=>text.includes('asks first')?[{command:'publish',description:'Publish'}]:[];
+ try {
+  const theirs=`ag-${randomUUID().replaceAll('-','')}`; fake.settings.profiles.set(theirs,{...fake.settings.profiles.get(profile)}); agentProfiles.set(agent,theirs);
+  assert.equal(await takeOver(b,a),'took');
+  const team=await act(b,'team',{company,agent,profile:theirs,person,text:'asks first',key:randomUUID()});
+  await until(()=>toldBy(b).length===1,'the person to be told that it waits');
+  await fetch(`${b.at}/kill`).catch(()=>{});
+  await until(async()=>(await seen(a)).phase==='holder','the first process to hold again');
+  Object.assign(fake.settings.runs.find((/** @type {any} */ run)=>run.id===team.run).approvals[0],{settled:'answered',choice:'once'});
+  await until(()=>toldBy(a).length,'the answer to be told');
+  await until(()=>!awaited.rows.length,'nobody left to tell');
+  assert.deepEqual([...toldBy(b),...toldBy(a)],['waits','answered'].map(what=>({company,agent,person,what})));
  } finally { fake.settings.approvals=approvals; }
 });
 

@@ -17,6 +17,9 @@ export async function register() {
     if (holdsState()) {
       const { resumeTurnsAtStart } = await import('./lib/conversation-turns-resume.mjs');
       resumeTurnsAtStart();
+      // And whose message in a Team chat is still to be answered, from its rows (#5132).
+      const { takeKeptRuns } = await import('./lib/team-chat-told.mjs');
+      takeKeptRuns();
     }
     // What every page's sidebar shows of the Agents' Conversations is read now, not by the first page someone opens (#4510).
     const { readListsAtStart } = await import('./lib/lists-at-start');
