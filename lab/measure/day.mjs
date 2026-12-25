@@ -52,20 +52,20 @@ const tasks={
   await walk.key('Send','Enter',page.getByText(/^Reply to|Say Sunday/).last());
  },
  'Turn a request into a Task, then review what came back':async walk=>{
-  const title=`Pause carousel B, ${Date.now()%100000}`;
+  let title;
   await walk.press('The conversation',side(/^Last week's ad spend/),page.getByText('Pause the weaker carousel'));
-  walk.carry('remember: what the answer advised, while the Task is written elsewhere');
+  // An answer pasted as a new Task is its title and its description (#5167): copied, it need not be remembered or typed again.
+  await walk.press('Copy the answer',copyOf(page));
+  walk.carry('copy: the answer, to the clipboard');
   await walk.press('Work',page.getByRole('link',{name:/^Work/}).first(),()=>page.waitForURL(/\/(work|plan)/).then(()=>board().getByRole('link',{name:'Kanban'}).waitFor()));
   await walk.press('Kanban',board().getByRole('link',{name:'Kanban'}),page.getByRole('button',{name:'New task'}));
   await walk.press('New task',page.getByRole('button',{name:'New task'}),page.getByRole('dialog',{name:'New task'}).getByRole('textbox',{name:'Title'}));
   const made=page.getByRole('dialog',{name:'New task'});
-  await walk.type(made.getByRole('textbox',{name:'Title'}),title);
-  await walk.press('Description',made.getByRole('textbox',{name:'Description'}));
-  await walk.type(made.getByRole('textbox',{name:'Description'}),'Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video. Then wait five days before changing the budget again.',{again:true});
-  walk.carry('retype: the advice, into the Task’s description');
+  await walk.key('Paste','Control+V',made.getByRole('textbox',{name:'Description'}));
+  title=(await made.getByRole('textbox',{name:'Title'}).inputValue()).slice(0,40);
   await walk.press('Agent',made.getByRole('button',{name:/^Agent:/}),page.getByRole('option',{name:/Ads Analyst/}).or(page.getByRole('menuitemradio',{name:/Ads Analyst/})).or(page.getByRole('menuitem',{name:/Ads Analyst/})));
   await walk.press('Ads Analyst',page.getByRole('option',{name:/Ads Analyst/}).or(page.getByRole('menuitemradio',{name:/Ads Analyst/})).or(page.getByRole('menuitem',{name:/Ads Analyst/})));
-  await walk.press('Add task',made.getByRole('button',{name:'Add task'}),page.getByRole('article',{name:title}));
+  await walk.press('Add task',made.getByRole('button',{name:'Add task'}),page.getByRole('article').filter({hasText:title}).first());
   await walk.press('Inbox, when it is handed in',page.getByRole('link',{name:/^Inbox/}),page.getByText('Email sequence: autumn roast launch'));
   await walk.press('The handed-in Task',page.getByRole('link',{name:/Email sequence: autumn roast launch/}).or(page.getByRole('button',{name:/Email sequence: autumn roast launch/})),page.getByRole('button',{name:'Send back'}));
   walk.carry('remember: what is wrong with the work, while the reason is written over it');
