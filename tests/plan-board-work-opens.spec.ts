@@ -116,6 +116,8 @@ for(const width of sizes) {
    // So does the Plan tab the Plan board's own pages draw.
    await inner.getByRole('navigation',{name:en.workTabsName}).getByRole('link',{name:en.workTabPlan}).click();
    await expect(page).toHaveURL(`${frame}/b/${b}`);
+   // B is drawn, so it was asked for before A below: the board asked for last is the one Work opens.
+   await drawn(inner);
    // And Work in the search box, whichever board an address led to before.
    await view(request,a);
    await page.goto(`/c/${slug}/numbers`);

@@ -9,7 +9,12 @@ request can be raised from inside the tool's own handler. But on the pinned Engi
 the generation, so it neither sees nor answers the request (#1139). This is so for every approval in a Conversation,
 not only a plugin's.
 
-Measured on 2026-12-01 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
+**Measured again on 2026-12-25 on Hermes v1.1.0 for #5027** (ADR 0089, section 7): the same request in each kind of chat and Run and
+in each approvals mode, and gtmworks's own check of what starts a build over it. A1 to A10 answered as below. The Engine's gate
+alone does not hold a build: with approvals off, and in a Routine set to run risky steps, it lets the call through with nobody
+asked, so the plugin refuses there itself.
+
+First measured on 2026-12-01 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, unmodified, on a throwaway Engine whose network has no route out. Nothing of
 production was touched.
 
@@ -43,7 +48,7 @@ A row whose rule is "Recorded" is a question asked as "what happens": its answer
 | --- | --- |
 | A1 | **Yes.** The Run reads `waiting_for_approval`; its `pending_controls` hold `{kind: approval, prompt_id, execution_generation, command: "<probe_guarded> (plugin approval rule)", description: "Remove the Agent probe-analyst for good: its memory, Skills, Routines, keys and every Conversation with it?", choices: [once, deny, session, always]}`. The tool has not run. |
 | A2 | **Yes, since #1139.** `readRun` gives the Run a `permission` from its `pending_controls`. When this was first measured it read the record's `approval`, which this record does not have. |
-| A3 | **No.** `permitRun` answers `unreachable`: its body `{choice, request_id}` gets 400 `invalid_params`. |
+| A3 | **No.** `permitRun` answers `unreachable`: its body `{choice, request_id}` gets 400 `invalid_params`. gtmworks answers a Turn's request on the Engine's socket since #1511. |
 | A4 | **Yes, it ran**, with the Engine's own body `{request_id, execution_generation, choice: once}`: 200 `resolved`, and the tool's answer `{"ran": true, …}`. |
 | A5 | **It did not run** on `deny`: "BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it, …". |
 | A6 | **Asked again.** After `always`, the next call parked again: the gate remembers `plugin_rule:<rule key>`, and the hook gives each call a new one. |
@@ -100,7 +105,46 @@ The lines of `sh docs/engine-probes/team-tools/run.sh` (all four parts on one En
 
 # 6. At each Engine pin bump
 
-Run `sh docs/engine-probes/team-tools/run.sh approval` again. What #1136 would lean on: the `pre_tool_call` hook's
+Run `sh docs/engine-probes/team-tools/run.sh approval` and `sh docs/engine-probes/team-tools/run.sh asked` again. What a build's
+press leans on is in section 7. What #1136 would lean on: the `pre_tool_call` hook's
 `approve` directive and its `rule_key` (`hermes_cli/plugins.py`, `_resolve_block_from_details`), the Run record's
 `pending_controls` and the approval route's body (`gateway/platforms/api_server_authority_runs.py`), and the gate's
 time limit refusing an action nobody answered.
+
+# 7. Who is asked, and where: the press before a build (#5027)
+
+Measured on 2026-12-25 on `nousresearch/hermes-agent:v1.1.0@sha256:33935c28…`, the pinned image, with
+`sh docs/engine-probes/team-tools/run.sh asked` (about two minutes). A private Conversation is opened and answered with gtmworks's own
+socket holder (`lib/engine/turns.mjs`), the Team chat with gtmworks's own watch (`turns/watch.mjs`). The probes' hook writes what
+the Engine says of the turn it runs in. B is the Engine's gate with the probes' tool; G is gtmworks's check
+(`lib/engine/gtmworks-plugin/builds.py`) over a stand-in for GitHub's App, named `our-work`, that answers as GitHub's server does.
+
+| # | Where | What the Engine did |
+| --- | --- | --- |
+| B1 | A private Conversation | Asked. The request carries `plugin_rule:<rule key>`. The Agent's platform is `tui`. |
+| B2 | `approvals.mode` | `smart`, `manual`: asked. **`off`: not asked, and it ran.** A word the Engine does not know: asked, read as `manual`. |
+| B3 | `/approvals preapproved` | **Not asked**: refused at once, in the Engine's words. |
+| B4 | `/yolo` on the chat's socket | Says it is on, and the request was asked all the same. gtmworks lists it as a locked command. |
+| B5 | A sub-agent | Runs in the background, and its hook ran (platform `subagent`), but the chat's Turn had ended: **no request reached the chat**. |
+| B6 | A script (`execute_code`) | It reaches the Engine's own few tools only: a plugin's or an App's tool is refused before the hook. |
+| B7 | A Routine | `cron_mode: approve`: **it ran with nobody asked**. `deny`: blocked. Platform `cron`. |
+| B8 | A Team chat with a Member there | Asked, and `once` and `deny` reached the tool. Platform `desktop`. **The prompt carries no rule key**: command, description and choices alone. |
+| G1 | An issue with no label is changed | Goes, nobody asked. |
+| G2, G5 | The label is put on it | Asked. Not on the issue after `deny`; on it after `once`. |
+| G3, G4 | The same with approvals off, or `preapproved` | Refused, the setting named. Nobody asked. |
+| G6 | Its words are changed once it has the label | Asked; unchanged after `deny`. |
+| G7 | What the Agent is told | Its lines on asking for a build are in the prompt of the chat's Agent. |
+| G8 | A Routine set to run risky steps | Refused; the issue unchanged. |
+| G9 | The same change from a Team chat | Asked; changed after `once`. |
+
+What gtmworks does with it, where the spec (#4917) said otherwise:
+
+- **A build is known by the words of its request, not its rule key** (B8): a mark, the issue and its title, on three lines, which
+  arrive whole in both kinds of chat (`lib/asked-build.mjs`).
+- **A sub-agent's call is refused**, and told to hand the asking back to the Agent in the chat (B5).
+- **A script cannot make the call at all** (B6), so nothing more was built for it; the check would hold it if a release lets one.
+
+What it leans on, checked at each bump: the running Agent's `platform` (`agent/subagent_lifecycle.py
+get_active_subagent_parent`), `approval/gate.py` `_unattended_contexts` and `_bypass_honoured`, `approval/context.py`
+`_get_approval_mode` and `_get_approval_config`, `approval/preapproved.py` `is_active`, the App tools' names
+(`tools/mcp/schema.py mcp_prefixed_tool_name`) and their entries in `tools/registry.py`.

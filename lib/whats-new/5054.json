@@ -1,0 +1,5 @@
+{
+ "issue": 5054,
+ "date": "2026-12-25",
+ "en": { "title": "More of an Agent's page no longer loads forever after a lost connection", "body": "When your phone changes network or your computer sleeps while they load, an Agent's webhooks, plugins, quick commands, Library and file previews now say they could not be read instead of loading for good." }
+}

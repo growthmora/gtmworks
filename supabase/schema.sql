@@ -7417,6 +7417,38 @@ $$;
 ALTER FUNCTION public.log_agent_action(action text) OWNER TO postgres;
 
 --
+-- Name: log_agent_build(uuid, uuid, uuid, boolean, text, bigint, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare named text;
+begin
+ if person is null or allowed is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null
+   and m.role in ('owner','manager','contributor')) then raise exception 'agentBuildNotAllowed' using errcode='42501'; end if;
+ select a.name into named from public.hermes_agents a where a.id=agent and a.company_id=c;
+ if named is null or change is null or repository is null or repository !~ '^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$'
+  or number is null or number<1 then raise exception 'agentBuildUnknown' using errcode='22023'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,person,public.log_actor_kind(c,person),(select p.name from public.people p where p.id=person),'agent',agent,
+   case when allowed then 'agent_build_allowed' else 'agent_build_refused' end,
+   jsonb_strip_nulls(jsonb_build_object('agent_name',named,'build',jsonb_build_object('repository',repository,'number',number,'title',left(btrim(coalesce(title,'')),256)),
+    'private',case when teller is not null then true end,'teller',teller,'change',change)),
+   'agent_build',nextval('public.agent_log_ids'),now())
+  on conflict do nothing;
+end $_$;
+
+ALTER FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) IS 'One Activity row of a person''s press on a build an Agent asked for: who allowed or refused it, the repository, the issue''s number and its title (#5027); the server''s alone.';
+
+--
 -- Name: log_agent_event(uuid, uuid, text, uuid, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -16060,7 +16092,7 @@ CREATE TABLE public.company_log (
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text, 'kanban_cards'::text, 'board_task'::text]))),
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text, 'kanban_cards'::text, 'board_task'::text, 'agent_build'::text]))),
     CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text]))),
     CONSTRAINT company_log_via_check CHECK (((via IS NULL) OR ((via = btrim(via)) AND ((char_length(via) >= 1) AND (char_length(via) <= 100)) AND (via !~ '[[:cntrl:]]'::text))))
 );
@@ -18864,6 +18896,12 @@ CREATE INDEX company_links_company ON public.company_links USING btree (company_
 --
 
 CREATE INDEX company_log_agent_act ON public.company_log USING btree (company_id, ((details ->> 'act'::text))) WHERE ((source = 'hermes_agent_audit'::text) AND (details ? 'act'::text));
+
+--
+-- Name: company_log_agent_build_change; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX company_log_agent_build_change ON public.company_log USING btree (((details ->> 'change'::text))) WHERE (source = 'agent_build'::text);
 
 --
 -- Name: company_log_board_orchestration_change; Type: INDEX; Schema: public; Owner: postgres
@@ -24687,6 +24725,13 @@ REVOKE ALL ON FUNCTION public.log_addon(c uuid, addon text, act text, extra json
 --
 
 REVOKE ALL ON FUNCTION public.log_agent_action(action text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) TO service_role;
 
 --
 -- Name: FUNCTION log_agent_event(c uuid, actor uuid, actor_name text, agent uuid, act text, details jsonb); Type: ACL; Schema: public; Owner: postgres

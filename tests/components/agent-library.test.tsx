@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { AgentLibrary } from '@/app/agent-library';
 import { detailsTabs } from '@/app/agent-details-tabs';
 import { i18n } from '@/lib/i18n.mjs';
+import { fakeClock, untilDrawn } from './fake-clock';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
@@ -40,7 +41,7 @@ const folders = (read: Record<string, Row[] | null>, images: Row[] | null = [], 
  }));
  return asked;
 };
-afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); toast.mockClear(); });
 
 const drawn = () => render(<>
  <div className="gw"><div className="details is-open">
@@ -285,4 +286,43 @@ test('an upload that fails after the reader opened another folder, or another ta
   expect(toast.mock.lastCall?.[1]).toMatchObject({ icon: 'alert' });
   if (away === 'folder') await screen.unmount();
  }
+});
+
+// #5054: a list that is never answered (a phone changed network, a computer slept) held the Library with nothing drawn for good.
+/** The Library's reads, each answered from `work` but those of `never`, which get no answer. */
+const heldLists = (never: string) => {
+ const reads: { list: string, signal?: AbortSignal | null }[] = [];
+ vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+  const query = new URL(input, 'http://localhost').searchParams; const list = `${query.get('root')}:${query.get('folder') ?? ''}`;
+  reads.push({ list, signal: init?.signal });
+  return list === never ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ entries: query.get('root') === 'work' ? work[query.get('folder') ?? ''] : [] }));
+ });
+ return reads;
+};
+const says = (words: string) => document.body.textContent?.includes(words) ?? false;
+test('a Library whose folder is never answered says it could not be read, and Try again reads it', async () => {
+ heldLists('work:'); fakeClock();
+ const screen = await drawn();
+ await vi.advanceTimersByTimeAsync(59_000);
+ expect(says('The Library can’t be read right now.'), 'a slow answer is still waited for').toBe(false);
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => says('The Library can’t be read right now.'), 'the Library that could not be read');
+ heldLists('none');
+ document.querySelector<HTMLButtonElement>('.lib-empty button')!.click();
+ await untilDrawn(() => says('brief.md'), 'the Library');
+ await screen.unmount();
+});
+test('generated images whose list is never answered do not hold the work folder\'s files, and a read of a Library that was left is cancelled', async () => {
+ const reads = heldLists('images:'); fakeClock();
+ const screen = await drawn();
+ await vi.advanceTimersByTimeAsync(60_000);
+ await untilDrawn(() => says('brief.md'), 'the work folder\'s files');
+ expect(says('The Library can’t be read right now.')).toBe(false);
+ await screen.unmount();
+ const left = await drawn();
+ await untilDrawn(() => reads.length === 6, 'the lists of a Library drawn again');
+ const out = reads.slice(3).find(read => read.list === 'images:')!;
+ expect(out.signal?.aborted).toBe(false);
+ await left.unmount();
+ expect(out.signal?.aborted).toBe(true);
 });

@@ -1,0 +1,23 @@
+{
+  "cite": "Cite",
+  "citeBar": "Selected words",
+  "citeTooLong": "Too long to cite. Select up to {0} characters.",
+  "citeTile": "Cited: {0}. Add a comment",
+  "citeTileCommented": "Cited: {0}. Comment: {1}",
+  "citeNoComment": "Add a comment",
+  "citeEdit": "Comment on the cited words",
+  "citeComment": "Comment (optional)",
+  "citeCommentFor": "What should {0} do with this? (optional)",
+  "citeSave": "Save",
+  "citeRemove": "Remove cite",
+  "citeRemoveNamed": "Remove the cite: {0}",
+  "citeList": "Cited words",
+  "citeGo": "Go to these words in the reply",
+  "citeLooking": "Finding the words…",
+  "citeGone": "That reply is no longer in this chat.",
+  "citeChanged": "That reply no longer says these words.",
+  "citeUnread": "The earlier messages could not be read. Press again to retry.",
+  "commandWithCite": "A command cannot be sent with a cite.",
+  "commandRemoveCites": "Remove the cites",
+  "commandRemoveAttached": "Remove the attachments and cites"
+}

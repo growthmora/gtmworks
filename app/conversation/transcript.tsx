@@ -23,6 +23,7 @@ import { useConversationRecord } from '@/app/conversation/record';
 import { useConversationText } from '@/app/conversation/text';
 import type { Steer } from '@/app/conversation/composer';
 import { TranscriptMoves } from '@/app/conversation-moves';
+import { CitePlace } from '@/app/conversation/cites';
 import { toast } from '@/app/toast';
 import { AgentsOlder } from '@/app/agents-older';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
@@ -54,7 +55,7 @@ const emptyPage={messages:[],nextOffset:0,hasMore:false};
 // `limited` (#2520): when the limit a provider ended the last Turn on resets, when it is a day or more away and its retry waits
 // for the person's press, so a page opened after it says so as the page that saw it end did.
 export function EngineLoaded({initial,team,open=false,limited,owner=false,first}:{initial:ConversationRecord,team:boolean,open?:boolean,limited?:string,owner?:boolean,first?:Promise<EngineRead>}) {
- const {slug,agent,company,conversation,writer,person,personName,suggest,live:store,store:chat,chatRead}=useView();
+ const {slug,agent,company,conversation,writer,person,personName,suggest,cite,live:store,store:chat,chatRead}=useView();
  const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial,filing:chat.filing,me:person?{id:person,name:personName??''}:undefined});
  const {c}=useConversationText(); const {t}=useI18n();
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
@@ -441,7 +442,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  };
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(placeholder) return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
- return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={scrolled}><div className="transcript__col">
+ return <CitePlace box={box} older={older} hasOlder={engine.hasMore} reading={engine.older} follow={followEnd} cite={writer?cite:undefined}><TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={scrolled}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name} narrow/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
@@ -454,5 +455,5 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&engine.needsNewer?<p className="note convo-status" data-outcome="older"><AgentsOlder company={company} onUpdated={engine.refresh}/></p>:engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
- </div></div></TranscriptMoves>;
+ </div></div></TranscriptMoves></CitePlace>;
 }

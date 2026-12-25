@@ -18,6 +18,7 @@ import { useLiveHeld } from '@/app/live-voice';
 import { toast } from '@/app/toast';
 import { QueuePanel } from '@/app/conversation/queue';
 import { ShelfPanel } from '@/app/conversation/shelf';
+import { citesOf } from '@/lib/cites.mjs';
 import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
@@ -92,7 +93,7 @@ async function runCommand(body:{company:string,conversation:string,agent?:string
   return {failure:null,answer:await response.json() as CommandAnswer};
  } catch { return {failure:'conversationFailed',answer:null}; }
 }
-const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
+const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person').map(message=>citesOf(message.body).words).filter(words=>words.trim()).reverse();
 // `steer` (#1499): the words sent into the Turn the page follows while it runs; a failure is the line the box shows.
 // `retry` (#1509): Regenerate on the person's last message, as typed /retry runs it ('nothing': none to run again;
 // 'busy': one sent here the Engine has not written yet); `undone`: the session lost turns to /undo, so the page reads it again.
@@ -287,24 +288,26 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} escStops={!record?.asking} history={history} anyFile agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
    editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:(words:string)=>steer.steer!(words)}:undefined} slash={slash} references={references} linkChats={conversation.id} send={async(message,sendKey,files,_after,links,chats,saidByChat=false):Promise<Sent>=>{
    const typed=message.trim();
+   // A message with cites (#5034) goes as one with a file does: at once, never as the edit of a queued one, an answer or a command.
+   const attached=files.length>0||links.length>0||chats.length>0||citesOf(message).cites.length>0;
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
    // another tab sent meanwhile is queued again as these words. What the chat says by itself (an App that finished
    // connecting) is a message of its own, never the edit's words nor an answer to the Turn's question (#4650).
    if(editing&&!saidByChat) {
     // A queued message is words alone: a file, a link or a linked Conversation added while editing is not dropped
     // quietly, Save is refused with the line.
-    if(files.length||links.length||chats.length) return 'queueSaveFiles';
+    if(attached) return 'queueSaveFiles';
     const {id,aside}=editing; setEditing(null);
     change(queue=>queue.entries.some(each=>each.id===id)?queueActs.edit(queue,id,typed):queueActs.add(queue,typed));
     return {fill:aside};
    }
    // While the Turn waits on its question, the box's words answer it (#138): Send keeps its name, never queued. A typed
    // session command is never the answer to a question (#1509): it does what its button does.
-   if(steer?.answer&&!saidByChat&&!files.length&&!links.length&&!chats.length&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
+   if(steer?.answer&&!saidByChat&&!attached&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
    // One with files or links, and a command, goes to the Engine as before. It waits under the box's send key (#3696): the
    // same message sent again after its answer was lost keeps its first key, so its hand-off replays the Turn it started.
-   const canWait=!!queueing&&!!typed&&!files.length&&!links.length&&!chats.length&&!isCommand(typed);
+   const canWait=!!queueing&&!!typed&&!attached&&!isCommand(typed);
    const wait=()=>{
     const id=crypto.randomUUID();
     change(queue=>queueActs.add(queue,typed,id,sendKey));
@@ -312,7 +315,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    };
    if(canWait&&(queueing.busy||queue.entries.length>0)) return wait();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
-   if(!files.length&&!links.length&&!chats.length&&isCommand(typed)) {
+   if(!attached&&isCommand(typed)) {
     const after=record?.messages.at(-1)?.id??null;
     const session=queueing?sessionCommand(typed):null;
     if(session) {

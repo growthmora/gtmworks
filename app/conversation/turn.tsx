@@ -14,6 +14,8 @@ import { AgentBubble } from '@/app/agent-reply';
 import { referenceIcons } from '@/app/conversation-composer';
 import { headQuote } from '@/lib/page-press.mjs';
 import { leadingReferences } from '@/lib/reference-text.mjs';
+import { citesOf, readableCites } from '@/lib/cites.mjs';
+import { CiteCards } from '@/app/conversation/cites';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
@@ -137,7 +139,9 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
       showed them (design-reference-conversation: "above the bubble in a sent message"). */}
   {/* A spot of an Agent's page the message is about (#4565) is quoted above its words, inside their bubble. */}
-  {(()=>{ const {references,words}=leadingReferences(message.body); const quoted=headQuote(words); return <>
+  {/* The words of the Agent's replies it answers (#5034) are cards over it, with what the person said of each. */}
+  {(()=>{ const {words:own,cites}=citesOf(message.body); const {references,words}=leadingReferences(own); const quoted=headQuote(words); return <>
+   <CiteCards cites={cites}/>
    {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>tap(event,drawnKey)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
    {editing&&rerun?<EditBox c={c} message={message} time={clock} agent={agentName} later={later} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
    :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}>{quoted?<><blockquote className="bubble__quote" dir="auto">{quoted.quote}</blockquote><Words text={quoted.words}/></>:<Words text={words}/>}</Bubble>}
@@ -150,7 +154,7 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   {/* The Agent's own reaction to the person's message (#1492), with its face. */}
   <ReactionRow reaction={message.reaction} agent={agentName} face={face} c={c}/>
   {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
-  {!!message.body.trim()&&!message.posting&&!editing&&<MessageActions user text={message.body} c={c} say={setSaid} open={open}
+  {!!message.body.trim()&&!message.posting&&!editing&&<MessageActions user text={readableCites(message.body)} c={c} say={setSaid} open={open}
    label={showNames&&message.author_name?c('messageActsTheirs',message.author_name,clock):c('messageActsYours',clock)}>
    {editable&&<EditButton c={c} message={message.id} open={()=>setEditing(message.id)}/>}</MessageActions>}
   {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
