@@ -128,12 +128,13 @@ test('ten tabs open ask the server for no more than one does: the same open stre
  const watched=async()=>{
   const asked:string[]=[], out=new Set<object>(), sockets=new Set<object>(); const stays=new Set<string>();
   const path=(url:string)=>new URL(url).pathname;
-  // Counted from the new page's own document on: a read the reload cuts short may never be said to have ended (4 of 31 tries), and
-  // it is the page before's.
-  const on=(request:{url:()=>string,isNavigationRequest:()=>boolean,frame:()=>object})=>{ if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) { out.clear(); asked.length=0; } out.add(request); asked.push(path(request.url())); }, off=(request:object)=>{ out.delete(request); };
+  const on=(request:{url:()=>string})=>{ out.add(request); asked.push(path(request.url())); }, off=(request:object)=>{ out.delete(request); };
   const socket=(one:{url:()=>string,on:(event:'close',then:()=>void)=>unknown})=>{ sockets.add(one); one.on('close',()=>sockets.delete(one)); };
   page.on('request',on); page.on('requestfinished',off); page.on('requestfailed',off); page.on('websocket',socket);
-  await page.reload(); await expect(page.getByRole('button',{name:'Stop Lead'})).toBeVisible({timeout:20000});
+  // Counted from the moment the new page takes the old one's place: until then the old one goes on reading, and the browser never says
+  // that those reads ended (155 of 155, and none of the new page's 340).
+  const replaced=page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()).then(()=>{ out.clear(); sockets.clear(); asked.length=0; });
+  await page.reload(); await replaced; await expect(page.getByRole('button',{name:'Stop Lead'})).toBeVisible({timeout:20000});
   const polls=()=>asked.filter(one=>one==='/api/sidebar').length;
   // The page's own first reads are over by its second poll.
   await expect.poll(polls,{timeout:20000}).toBeGreaterThanOrEqual(2);
