@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent as Press, type RefObject, type TouchEvent as Touched } from 'react';
-import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow } from '@xyflow/react';
+import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow, type DimensionChange } from '@xyflow/react';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
 import { prefersReducedMotion } from '@/lib/motion';
 import { drawings } from './kinds';
@@ -21,10 +21,14 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
  const start = useRef<{ x: number, y: number } | null>(null); const moving = useRef(false);
  useLayoutEffect(() => { paint.aim(map.get()); }, [paint, map, laid, ready]);
  useEffect(() => () => paint.end(), [paint]);
+ // The sizes are told while the browser lays the page out: the map is arranged by them in the next frame, not inside it.
+ const sizes = useRef(new Map<string, DimensionChange>()); const frame = useRef(0);
+ const later = () => { frame.current ||= requestAnimationFrame(() => { frame.current = 0; const now = [...sizes.current.values()]; sizes.current.clear(); map.measured(now); }); };
+ useEffect(() => () => { cancelAnimationFrame(frame.current); frame.current = 0; }, []);
  // The map is shown once its letters are here: words measured in another font would move it as it opens.
  useEffect(() => {
-  let over = false; let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { void Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 800))]).then(() => { if (!over) frame = requestAnimationFrame(() => map.settle()); }); }); });
-  return () => { over = true; cancelAnimationFrame(frame); };
+  let over = false; let next = requestAnimationFrame(() => { next = requestAnimationFrame(() => { void Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 800))]).then(() => { if (!over) next = requestAnimationFrame(() => map.settle()); }); }); });
+  return () => { over = true; cancelAnimationFrame(next); };
  }, [map]);
 
  // A board opens with all of it in sight, or, when that would be too small to read, on its central topic with the branches beside it.
@@ -51,8 +55,8 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
   if (by.x || by.y) void flow.setViewport({ x: x + by.x, y: y + by.y, zoom }, { duration: prefersReducedMotion() ? 0 : 180 });
  }, [chosen, laid, ready, map, flow, box]);
 
- return <ReactFlow<FlowNode> className="wb-flow" nodes={nodes} nodeTypes={drawings} minZoom={least} maxZoom={most} data-ready={ready || undefined} aria-hidden="true" role="presentation"
-  onNodesChange={changes => map.measured(changes.getByType('dimensions'))}
+ return <ReactFlow<FlowNode> className="wb-flow" nodes={nodes} nodeTypes={drawings} minZoom={least} maxZoom={most} data-ready={ready || undefined}
+  onNodesChange={changes => { for (const change of changes.getByType('dimensions')) sizes.current.set(change.id, change); later(); }}
   onNodeClick={(_, node) => { map.choose(node.id); if (map.get().editing !== node.id) map.focus(); }} onNodeDoubleClick={(_, node) => map.edit(node.id)} onPaneClick={() => { map.choose(null); map.focus(); }}
   onNodeDragStart={(_, node) => { moving.current = true; map.dragStart(node.id); start.current = map.get().flow.find(one => one.id === node.id)?.position ?? node.position; paint.hold(map.get().dragging); }}
   onNodeDrag={(event, node) => {

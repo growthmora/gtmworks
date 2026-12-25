@@ -1,5 +1,5 @@
 import type { Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const addChild: Action = {
  key: 'child', keys: 'Tab', words: true, label: (_, say) => say('addChild'), off: view => !view.chosen, run: map => map.addChild(),

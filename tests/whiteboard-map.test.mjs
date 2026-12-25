@@ -129,6 +129,12 @@ test('a board whose central topic is Arabic starts to the left and stays the way
   assert.equal(growsOf(play(state, acts.write('root', { title: 'Plan' }))), 'left');
 });
 
+test('a map set to grow both ways is shared so its two sides are nearly as tall, its branches in their order', () => {
+  const leaves = (/** @type {string} */ name, /** @type {number} */ count) => Object.fromEntries(Array.from({ length: count }, (_, index) => [`${name}${index}`, {}]));
+  const wide = grown({ a: leaves('a', 6), b: leaves('b', 2), c: leaves('c', 2), d: {} }); const nodes = at(play(wide, acts.grow(wide, 'both')));
+  assert.deepEqual(['a', 'b', 'c', 'd'].map(id => named(nodes, id).side), ['right', 'left', 'left', 'left']);
+});
+
 test('each main branch has its own colour and a branch wears its main branch\'s', () => {
   const state = grown(Object.fromEntries(colors.map((_, index) => [`m${index}`, { [`k${index}`]: {} }]))); const nodes = at(state);
   assert.equal(new Set(colors.map((_, index) => named(nodes, `m${index}`).color)).size, colors.length);

@@ -29,8 +29,12 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
  const listeners = new Set<() => void>(); const sizes = new Map<string, Size>(); const folds = new Map<string, boolean>();
  let done: { deed: Deed, stretch: number }[] = []; let undone: Deed[] = [];
  // One stretch of writing is one act to take back, the node it was made with among it.
- let stretch = 0; let fresh: string | null = null; let ended = false; let over = false; let home = () => {}; let settled = false;
- const sync = boardSync({ first, send, read, refused, wait, changed: () => draw() });
+ let stretch = 0; let fresh: string | null = null; let ended = false; let acting = false; let over = false; let home = () => {}; let settled = false;
+ // What the map was last held by, for the sizes that come a moment after a node is drawn.
+ let kept: string | undefined;
+ const sync = boardSync({ first, send, read, refused, wait, changed: () => { if (!acting) draw(); } });
+ // An act is drawn once, by who did it, who knows what stays where it is.
+ const commit = (list: Act[]) => { acting = true; try { sync.commit(list); } finally { acting = false; } };
  const mayEdit = () => sync.view().board.edits;
  // A reader folds for themselves alone; a person who may change the board folds it for everyone.
  const folded = (thing: Thing) => mayEdit() ? thing.data.folded === true : folds.get(thing.id) ?? thing.data.folded === true;
@@ -56,6 +60,7 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
   const has = (id: string | null) => id && next.nodes.has(id) ? id : null;
   const chosen = has(now.chosen); const editing = has(now.editing);
   const anchor = (hold ? [hold] : [editing, chosen, near]).find(id => id && view.nodes.has(id) && next.nodes.has(id));
+  if (!hold || hold !== kept) kept = anchor ?? undefined;
   let { shift } = view;
   if (anchor) { const was = held(view.nodes.get(anchor) as Placed); const is = held(next.nodes.get(anchor) as Placed); if (was.x !== is.x || was.y !== is.y) shift = { x: shift.x + was.x - is.x, y: shift.y + was.y - is.y }; }
   set({ ...more, state, ...next, shift, flow: flowOf(next.nodes, shift), chosen, editing, saving: sync.saving(), undo: done.length > 0, redo: undone.length > 0, ready: view.ready || settled && [...next.nodes.keys()].every(id => sizes.has(id)) });
@@ -66,9 +71,9 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
  function act(list: Act[], { choose, edit: write, joins = false, hold }: Then = {}) {
   if (!mayEdit()) return false;
   if (!list.length) return false;
-  const before = sync.view(); const near = view.chosen; let deed: Deed;
-  sync.commit(list);
-  deed = deedOf(before, sync.view(), list);
+  const before = sync.view(); const near = view.chosen;
+  commit(list);
+  let deed: Deed = deedOf(before, sync.view(), list);
   // Which way the board grows is settled by its first node, and stays settled when that node is taken back.
   if (joins) deed = { ...deed, board: null };
   const last = done[done.length - 1];
@@ -84,7 +89,7 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
   get: () => view,
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   act,
-  choose(id: string | null) { if (view.editing && view.editing !== id) map.finish(); if (view.chosen !== id) set({ chosen: id }); },
+  choose(id: string | null) { if (view.editing && view.editing !== id) map.finish(); if (view.chosen !== id) { kept = undefined; set({ chosen: id }); } },
   /** Opens a node to write in. `typed`: by a letter, which takes the place of the words that are there. */
   edit(id: string | null = view.chosen, typed = false) { if (!mayEdit() || !nodeIs(id) || view.editing === id) return; map.finish(); stretch += 1; fresh = null; over = typed; set({ chosen: id, editing: id }); },
   typesOver: () => over,
@@ -144,7 +149,7 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
     const { width: w, height: h } = change.dimensions; const was = sizes.get(change.id);
     if (w && h && (was?.w !== w || was.h !== h)) { sizes.set(change.id, { w, h }); changed = true; }
    }
-   if (changed) draw(view.state.board.root);
+   if (changed) draw(view.state.board.root, {}, view.editing ? undefined : kept);
   },
   dragStart(id: string) { map.finish(); set({ chosen: id, dragging: new Set(branchOf(view.kids, id)) }); },
   dragOver(target: string | null) { if (view.target !== target) set({ target }); },
@@ -161,7 +166,7 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
  };
  function turn(list: Act[], keep: (deed: Deed) => void) {
   if (!list.length) { draw(); return; }
-  const before = sync.view(); const near = view.chosen; sync.commit(list); keep(deedOf(before, sync.view(), list));
+  const before = sync.view(); const near = view.chosen; commit(list); keep(deedOf(before, sync.view(), list));
   // The person is shown what came back or changed.
   const seen = list.flatMap(one => one.op === 'put' || one.op === 'patch' ? [one.id] : []); const things = sync.view().things;
   // A node that goes back to where it was is seen to go: the map is held by the central topic, not by it.

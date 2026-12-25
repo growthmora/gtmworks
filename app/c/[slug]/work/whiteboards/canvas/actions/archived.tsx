@@ -1,5 +1,5 @@
 import type { Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const archived: Action = {
  key: 'restore', words: true, label: (_, say) => say('restore'), shown: view => view.state.board.restores, run: map => void map.whole('restore'),

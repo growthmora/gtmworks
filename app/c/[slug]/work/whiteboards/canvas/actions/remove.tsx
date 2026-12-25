@@ -1,5 +1,5 @@
 import { chosenOf, type Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const remove: Action = {
  key: 'remove', keys: 'Delete', label: (view, say) => say(chosenOf(view)?.kids ? 'removeBranch' : 'removeNode'), off: view => !chosenOf(view)?.parent, run: map => map.remove(),

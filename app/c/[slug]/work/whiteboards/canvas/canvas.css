@@ -8,7 +8,8 @@
 /* ---------- the canvas ---------- */
 .gw .wb .wb-flow { position: absolute; inset: 0; --xy-background-color: transparent; --xy-background-pattern-color: var(--gw-border-2); --xy-attribution-background-color: transparent; }
 .gw .wb .wb-flow:not([data-ready]) :is(.react-flow__viewport, .react-flow__minimap) { opacity: 0; }
-.gw .wb .react-flow__node { width: max-content; cursor: pointer; }
+/* A node is always as large as its words: the canvas writes a guessed size on one it has not measured yet. */
+.gw .wb .react-flow__node { width: max-content !important; height: auto !important; cursor: pointer; }
 .gw .wb .react-flow__node.draggable { cursor: grab; }
 .gw .wb .react-flow__node.dragging { cursor: grabbing; z-index: 5 !important; }
 .gw .wb .react-flow__attribution { padding: 2px 6px; font-size: var(--gw-fs-2xs); }

@@ -212,6 +212,14 @@ _Avoid_: Task, مهمة, Card, بطاقة, ticket
 A column of a Plan board, named and ordered by the people who use it; a Plan card is in exactly one. Lists are not statuses: what each means is the team's own.
 _Avoid_: column, status, stage
 
+**Whiteboard / وايت بورد**:
+A place in Work where people of a Company build a mind map together: one central topic, and nodes branching out from it. Whoever makes one is its maker; it is private to them until they share it with the Company, and then every Member reads it and whoever may make a Task changes it. It belongs to gtmworks itself, not to an Add-on (ADR 0090). Nothing on it is work yet: a Task is on a Kanban board, a Plan card on a Plan board.
+_Avoid_: Plan board, Kanban board, canvas, diagram, a board on its own where two kinds could be meant
+
+**Node / عقدة**:
+One idea on a Whiteboard: a title, an optional longer note, an optional link and a colour, hanging under another node or under the central topic, which is the one node with nothing above it. A node with everything under it is a branch; the nodes right under the central topic are the main branches.
+_Avoid_: Card, Task, item, bubble, topic (except the central topic)
+
 **Add-on / إضافة**:
 A package that a gtmworks user installs or not, with its own version, adding a whole feature for people to gtmworks, such as the Plan board. An Administrator installs it from gtmworks's official catalogue on the Add-ons page and turns it on for their Company; people reach it inside gtmworks, signed in as they already are (ADR 0045). It is not gtmworks's plugin (ADR 0039), and not a Skill from the Skills hub.
 _Avoid_: plugin, Power-Up, extension, app, module

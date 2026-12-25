@@ -3,7 +3,7 @@ import { linkOf } from '@/lib/whiteboards/clean.mjs';
 import { write } from '@/lib/whiteboards/acts.mjs';
 import { say } from '../../words';
 import { chosenOf, type Action, type PanelProps } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 import { useMap } from '../use-map';
 
 /** A node's longer note and its link: written here, read here by a person who may not change the board. */

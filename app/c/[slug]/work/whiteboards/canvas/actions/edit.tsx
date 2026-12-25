@@ -1,5 +1,5 @@
 import type { Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const edit: Action = {
  key: 'edit', keys: 'F2', label: (_, say) => say('editNode'), off: view => !view.chosen, run: map => map.edit(),

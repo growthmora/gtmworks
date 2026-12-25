@@ -87,6 +87,7 @@
  "moveOut": "Out of its branch",
  "moveUnder": "Move under",
  "pickNode": "Pick a node",
+ "altKey": "Alt {0}",
  "nudgeHint": "Alt, Shift and an arrow key move the branch a little.",
  "removeNode": "Delete node",
  "removeBranch": "Delete branch",

@@ -2,7 +2,7 @@ import { hang, inward, outward, step } from '@/lib/whiteboards/acts.mjs';
 import type { Act } from '@/lib/whiteboards/doc.mjs';
 import { say } from '../../words';
 import { chosenOf, type Action, type PanelProps } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 import { useMap } from '../use-map';
 
 /** Everything a drag does, without one: among the nodes beside it, in and out of a branch, and under any other node. */
@@ -14,7 +14,7 @@ function Moves({ map, close }: PanelProps) {
  const own = new Set<string>([node.id]); const names: { id: string, title: string, depth: number }[] = [];
  for (const other of view.nodes.values()) { if (other.parent && own.has(other.parent)) own.add(other.id); else if (!own.has(other.id) && other.id !== node.parent) names.push({ id: other.id, title: other.thing.data.title ?? '', depth: other.depth }); }
  return <div className="wb-form">
-  <div className="wb-ways">{ways.map(([key, arrow, acts]) => <button key={key} type="button" className="btn btn--secondary" disabled={!acts.length} onClick={() => go(acts)}>{say(key)}<kbd>Alt {arrow}</kbd></button>)}</div>
+  <div className="wb-ways">{ways.map(([key, arrow, acts]) => <button key={key} type="button" className="btn btn--secondary" disabled={!acts.length} onClick={() => go(acts)}>{say(key)}<kbd>{say('altKey', arrow)}</kbd></button>)}</div>
   <label className="wb-field"><span>{say('moveUnder')}</span><select value="" onChange={event => { map.act(hang(view.state, node.id, event.target.value), { hold: event.target.value }); close(); }}>
    <option value="" disabled>{say('pickNode')}</option>{names.map(({ id, title, depth }) => <option key={id} value={id}>{'\u00a0\u00a0'.repeat(depth)}{title || say(depth ? 'untitledNode' : 'centralTopic')}</option>)}
   </select></label>

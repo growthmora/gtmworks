@@ -1,5 +1,5 @@
 import type { Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const redo: Action = {
  key: 'redo', keys: 'Ctrl Shift Z', label: (_, say) => say('redo'), off: view => !view.redo, run: map => map.redo(),

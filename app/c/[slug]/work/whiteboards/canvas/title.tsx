@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Link from '@/lib/link';
 import { directionOf } from '@/lib/bidi';
 import { say } from '../words';
-import { Icon } from './icon';
+import { Icon } from './line-icon';
 import { useBoardMap, useMap } from './use-map';
 
 /** The board's name, written over in place, whose it is, and whether what was done on it is saved. */

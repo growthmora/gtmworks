@@ -1,5 +1,5 @@
 import { chosenOf, type Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const addBeside: Action = {
  key: 'beside', keys: 'Enter', words: true, label: (_, say) => say('addBeside'), off: view => !chosenOf(view)?.parent, run: map => map.addBeside(),

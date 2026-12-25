@@ -1,7 +1,7 @@
 import { useReactFlow, useViewport } from '@xyflow/react';
 import { prefersReducedMotion } from '@/lib/motion';
 import { say } from '../words';
-import { Icon } from './icon';
+import { Icon } from './line-icon';
 
 /** Nearer, further, the whole map, and the small map of all of it. */
 export function Zoom({ overview, setOverview }: { overview: boolean, setOverview: (on: boolean) => void }) {

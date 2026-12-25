@@ -1,5 +1,5 @@
 import type { Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const undo: Action = {
  key: 'undo', keys: 'Ctrl Z', label: (_, say) => say('undo'), off: view => !view.undo, run: map => map.undo(),

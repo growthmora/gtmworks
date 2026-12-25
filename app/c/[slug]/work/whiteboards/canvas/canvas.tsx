@@ -57,11 +57,12 @@ export default function Canvas({ company, first, back }: { company: string, firs
  const [gone] = useState(() => () => router.refresh());
  useLive(map, first.board.id, gone);
  useEffect(() => {
-  // The page is going with something unsaved: it is handed over now, and asked about when there is no connection to do it.
+  // The browser leaves the page with something unsaved: it is handed over now, and asked about when there is no connection
+  // to do it. Another page of gtmworks opened over this one leaves the saving to finish by itself.
   const leaving = () => { const acts = map.left(); if (acts.length) void fetch(`/api/whiteboards/${first.board.id}`, { method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, acts: acts.slice(0, 200), since: map.since() }) }).catch(() => {}); };
   const ask = (event: BeforeUnloadEvent) => { if (map.get().saving === 'offline') event.preventDefault(); };
   window.addEventListener('pagehide', leaving); window.addEventListener('beforeunload', ask);
-  return () => { window.removeEventListener('pagehide', leaving); window.removeEventListener('beforeunload', ask); map.finish(); leaving(); };
+  return () => { window.removeEventListener('pagehide', leaving); window.removeEventListener('beforeunload', ask); map.finish(); void map.flush(); };
  }, [map, company, first.board.id]);
  // Undo and Redo answer wherever the focus is on the page, but in a field, whose own they are.
  const keys = (event: KeyboardEvent<HTMLElement>) => {

@@ -1,6 +1,6 @@
 import { tidy as tidied } from '@/lib/whiteboards/acts.mjs';
 import type { Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const tidy: Action = {
  key: 'tidy', label: (_, say) => say('tidy'), off: view => ![...view.nodes.values()].some(node => node.pinned), run: map => { const { state, nodes } = map.get(); map.act(tidied(state, nodes), { hold: state.board.root }); },

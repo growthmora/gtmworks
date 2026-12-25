@@ -1,5 +1,5 @@
 import { chosenOf, type Action } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 
 export const fold: Action = {
  key: 'fold', keys: 'Space', label: (view, say) => say(chosenOf(view)?.hides ? 'unfold' : 'fold'), shown: () => true, off: view => { const node = chosenOf(view); return !node?.parent || !node.kids; }, run: map => map.fold(),

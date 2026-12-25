@@ -40,6 +40,8 @@ export const apart = {
   'app/conversation/composer.tsx#slashSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
   'app/conversation/composer.tsx#referenceSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
   'app/conversation/turn.tsx#stepLoader': 'one finished Step\'s detail, which never changes, kept by the Step it is of',
+  'app/c/[slug]/work/whiteboards/canvas/canvas.tsx: openBoard(': 'an open whiteboard\'s answers go to its store, which files each by the number its board gave the change and takes none older (lib/whiteboards/sync.mjs, ADR 0090)',
+  'app/c/[slug]/work/whiteboards/canvas/use-live.ts: fetch(\'/api/whiteboards\'': 'an ordinary request that refreshes the sign-in before the socket opens again; nothing is drawn from it',
   'addons/plan-board/public/page/board.js#mayStillBeTheirs': 'asks only whether a board that answered 404 may still be the person\'s',
   'addons/plan-board/public/page/live.js#dropped': 'asks only whether the person and the board are still there, before the socket opens again',
   'addons/plan-board/public/page/notes-live.js#connect': 'asks only whether the person is still who they were, before the socket opens again',

@@ -2,7 +2,7 @@ import { grow as growTo } from '@/lib/whiteboards/acts.mjs';
 import { growsOf } from '@/lib/whiteboards/layout.mjs';
 import { say } from '../../words';
 import type { Action, PanelProps } from '../action';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 import { useMap } from '../use-map';
 
 const ways = [['right', 'growsRight'], ['left', 'growsLeft'], ['both', 'growsBoth']] as const;

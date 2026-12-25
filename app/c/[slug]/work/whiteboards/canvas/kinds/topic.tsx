@@ -2,7 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type Clipboar
 import type { NodeProps } from '@xyflow/react';
 import { directionOf } from '@/lib/bidi';
 import { say } from '../../words';
-import { Icon } from '../icon';
+import { Icon } from '../line-icon';
 import type { FlowNode } from '../store';
 import { PainterContext, useBoardMap, useMap } from '../use-map';
 
