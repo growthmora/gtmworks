@@ -1,4 +1,4 @@
-import { commandArguments, recordedCatalogue, sendingCommands, sendingNotices, skillsProgress, skillMessage } from './words.mjs';
+import { botChatRefuses, commandArguments, planMessage, learnMessage, recordedCatalogue, runsWhileWorking, sendingCommands, sendingNotices, skillsProgress, skillMessage } from './words.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the
 // commands and Skills of a session (#1490, the probe's section 5): the catalogue, completion, and a command run.
@@ -30,7 +30,27 @@ export function commandsOf(ctx) {
   state.pendingSkills.delete(target);
   return `${skillsProgress}Approved 1 skills write(s).`;
  }
- return {pendingReview};
+ // A command or a Skill on a Bot Chat (#4476, docs/engine-probes/team-chat-viewer.md question 6): one method runs a Skill, a
+ // plugin's command and a built-in alike. A built-in the gateway keeps for its own clients is `unsupported_command`, and most
+ // others say in words that they do not run while a turn does.
+ /** @param {any} call @param {boolean} running */
+ function botChatCommand({ws,params,ok,fail},running) {
+  const profile=[...engine.botChats()].find(([,chat])=>chat.id===params.session_id)?.[0]??'';
+  const name=String(params.name??'').toLowerCase(); const arg=typeof params.arg==='string'?params.arg:'';
+  state.ran.push({method:'command.dispatch',name,arg,chat:params.session_id});
+  if(state.dropOnCommand) { state.dropOnCommand=false; ws.terminate(); return true; }
+  const skill=engine.skillsOf(profile).find((/** @type {string} */ each)=>each.toLowerCase()===name);
+  if(skill&&!state.commands.includes(name)) {
+   state.skillUsage.set(skill,(state.skillUsage.get(skill)??0)+1);
+   return ok({type:'skill',message:skillMessage(skill,engine.skillContent?.(profile,skill)??'',arg),name:skill,display:`/${skill}${arg?` ${arg}`:''}`}),true;
+  }
+  if(!state.commands.includes(name)||botChatRefuses.includes(name)) return fail(4001,'unsupported_command'),true;
+  if(running&&!runsWhileWorking.includes(name)) return ok({type:'exec',output:`⏳ Agent is running — \`/${name}\` can't run mid-turn. Wait for the current response or \`/stop\` first.`}),true;
+  if(name==='plan') return ok({type:'send',message:planMessage(arg)}),true;
+  if(name==='learn') return ok({type:'send',message:learnMessage(arg)}),true;
+  return ok({type:'exec',output:state.outputs.get(name)??''}),true;
+ }
+ return {pendingReview,botChatCommand};
 }
 
 /**

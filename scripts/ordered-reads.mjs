@@ -37,7 +37,7 @@ export const apart = {
   'app/conversation/engine-page.ts: read(': 'handed to the Conversation\'s store with the number the store gave the read (conversation-store.ts, ADR 0063)',
   'app/conversation/engine-run.ts: fetch(`/api/conversation-live?': 'the live stream, held open one at a time, whose lines the store files by their send\'s key (ADR 0063, point 4)',
   'app/turn-cards.tsx: fetch(`/api/conversation-live?': 'the sub-agents\' live stream, held open one at a time, whose lines come in their own order',
-  'app/conversation/composer.tsx#slashSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
+  'app/conversation/slash.ts#slashSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
   'app/conversation/composer.tsx#referenceSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
   'app/conversation/turn.tsx#stepLoader': 'one finished Step\'s detail, which never changes, kept by the Step it is of',
   'addons/plan-board/public/page/board.js#mayStillBeTheirs': 'asks only whether a board that answered 404 may still be the person\'s',
