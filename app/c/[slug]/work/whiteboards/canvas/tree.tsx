@@ -26,7 +26,7 @@ export function Tree({ home }: { home: RefObject<HTMLDivElement | null> }) {
   if (run(map, command)) event.preventDefault();
  };
  const cut = (event: ClipboardEvent) => { if (copyEvent(map, event) && edits) takeAway(map); }; const board = useMap(view => view.nodes); const rest = reading(board); const tops = rest.filter(one => !one.within);
- return <div ref={home} className="wb-tree" role="tree" tabIndex={0} aria-multiselectable="true" aria-label={say('mapTree')} aria-describedby="wb-keys" aria-activedescendant={chosen ? `wb-item-${chosen}` : undefined} onKeyDown={keys} onCopy={event => { copyEvent(map, event); }} onCut={cut} onPaste={event => { pasteEvent(map, event); }}>
+ return <div ref={home} className="wb-tree" role="tree" data-more-focus tabIndex={0} aria-multiselectable="true" aria-label={say('mapTree')} aria-describedby="wb-keys" aria-activedescendant={chosen ? `wb-item-${chosen}` : undefined} onKeyDown={keys} onCopy={event => { copyEvent(map, event); }} onCut={cut} onPaste={event => { pasteEvent(map, event); }}>
   <Item id={root} nodes={nodes} kids={kids} picked={picked} level={1} />
   {tops.map(one => <Thing key={one.id} id={one.id} rest={rest} nodes={nodes} picked={picked} level={1} />)}
   <p id="wb-keys" hidden>{say(edits ? 'keysHelp' : 'keysHelpRead')}</p>

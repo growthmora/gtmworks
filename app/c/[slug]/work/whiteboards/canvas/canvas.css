@@ -113,6 +113,11 @@
 .gw .wb-choice[aria-pressed="true"] { background: var(--gw-bg-active); }
 @media (hover: hover) { .gw .wb-choice:hover { background: var(--gw-bg-hover); } }
 
+/* Opened from the right-click menu (./menu.tsx): in the page's top layer, beside what it is about. */
+.gw .wb-menu { display: contents; } .gw .wb-menu .menu { min-width: 220px; } .gw .wb-menu .wb-swatch { flex: none; margin: 0 1px; }
+.gw .wb-menu .menu__item[aria-disabled="true"] { opacity: .5; cursor: default; }
+.gw .wb-panel--here { position: fixed; inset: auto; margin: 0; width: max-content; max-width: calc(100vw - 16px); border: 0; color: var(--gw-text-1); overflow-y: auto; }
+
 /* Not wide enough for the words: the icons alone. */
 @container wb (max-width: 940px) { .gw .wb-bar .wb-btn__words { display: none; } .gw .wb-btn[data-words] { padding: 0 6px; } .gw .wb-by { display: none; } }
 /* A phone: the name over the tools, the node's tools along the bottom, each a finger wide. */

@@ -103,8 +103,8 @@
  "company": "The Company",
  "companyNote": "Every Member reads it. Whoever can make a Task can change it.",
  "mapTree": "Mind map",
- "keysHelp": "Arrow keys move between nodes. Tab adds a child, Enter a sibling. Type or press F2 to edit, Delete to remove, Space to fold. Alt with an arrow key moves the node. Escape lets Tab leave the map. With nothing chosen, N adds a sticky note, S a shape, T text, F a frame and A an arrow. Page Down and Page Up go through everything on the board. Shift with an arrow key resizes a shape or a note.",
- "keysHelpRead": "Arrow keys move between nodes. Space folds or opens a branch. Escape lets go of the node. Page Down and Page Up go through everything on the board.",
+ "keysHelp": "Arrow keys move between nodes. Tab adds a child, Enter a sibling. Type or press F2 to edit, Delete to remove, Space to fold. Alt with an arrow key moves the node. Escape lets Tab leave the map. With nothing chosen, N adds a sticky note, S a shape, T text, F a frame and A an arrow. Page Down and Page Up go through everything on the board. Shift with an arrow key resizes a shape or a note. Shift with F10 opens the menu of what is chosen, or of the whiteboard.",
+ "keysHelpRead": "Arrow keys move between nodes. Space folds or opens a branch. Escape lets go of the node. Page Down and Page Up go through everything on the board. Shift with F10 opens the menu.",
  "hasNote": "Note: {0}",
  "hasLink": "Link: {0}",
  "hidesOne": "Folded, hides {0} node",
@@ -214,5 +214,9 @@
  "aboutThing": "Who added it",
  "addedBy": "Added by {0}",
  "anAgent": "An Agent",
- "dismiss": "Dismiss"
+ "dismiss": "Dismiss",
+ "paste": "Paste",
+ "selectAll": "Select all",
+ "thingMenu": "What can be done with it",
+ "boardMenu": "What can be done here"
 }

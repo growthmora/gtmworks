@@ -19,6 +19,7 @@ import { Hint } from './hint';
 import { putImages } from './images';
 import { commandOf } from './keys';
 import { Making } from './making';
+import { Menu } from './menu';
 import { Offer } from './offer';
 import { painter } from './painter';
 import { boardMap, type BoardMap, type Whole } from './store';
@@ -100,6 +101,7 @@ export default function Canvas({ company, slug, person, first, back, gone: left 
    <Bar className="wb-bar--node" actions={nodeActions} label={say('nodeTools')} />
    <Offer /><Hint /><AgentHere />
    <Zoom box={box} overview={overview} setOverview={setOverview} />
+   <Menu />
   </section>
   <Works /><Making />
  </ReactFlowProvider></PainterContext></MapContext></PlaceContext>;
