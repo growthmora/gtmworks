@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, boardPage, el, moveOf, notice, putBack, qrCode, say, t } from './shared.js';
+import { api, boardPage, el, moveOf, notice, putBack, qrCode, say, t, writeIn } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { current, currentList, listOf, write } from './board.js';
 import { draw } from './lists.js';
@@ -70,8 +70,8 @@ export function drawPopover(card, list) {
       shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {},
         el('label', {}, el('input', { type: 'checkbox', 'data-focus': `label-${label.id}`, checked: card.labels.includes(label.id), onchange: () => toggleLabel(card, label) }), chip(label, { 'aria-hidden': 'true' }),
           el('span', { class: 'visually-hidden', text: labelText(label) })),
-        label.id.startsWith('pending-') ? null : el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), onclick: () => { held.editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }, icon('pencil'))))) : el('p', { class: 'empty', text: t('noMatches') }),
-      el('button', { type: 'button', class: 'wide', text: t('createLabel'), onclick: () => { held.editing = { id: null, name: held.search.trim(), colour: 'green' }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }),
+        label.id.startsWith('pending-') ? null : el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), onclick: () => { held.editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); writeIn(cardWindow.querySelector('.popover input')); } }, icon('pencil'))))) : el('p', { class: 'empty', text: t('noMatches') }),
+      el('button', { type: 'button', class: 'wide', text: t('createLabel'), onclick: () => { held.editing = { id: null, name: held.search.trim(), colour: 'green' }; drawCard(); writeIn(cardWindow.querySelector('.popover input')); } }),
       colourBlindSwitch());
   }
   if (held.popover === 'labels' && held.editing) {

@@ -1514,7 +1514,9 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await labels.getByRole('searchbox',{name:en.searchLabels}).fill('vid');
   await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(1);
   await labels.getByRole('button',{name:fill(en.editLabel,'Video')}).click();
-  await open.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Videos');
+  // Its name is chosen whole, so the new one is typed over it (#5218).
+  await expect(open.getByRole('textbox',{name:en.labelTitle,exact:true})).toBeFocused();
+  await open.getByRole('textbox',{name:en.labelTitle,exact:true}).pressSequentially('Videos');
   await open.getByRole('radio',{name:fill(en.shadeSubtle,en.huePink)}).click();
   await open.getByRole('button',{name:en.save}).click();
   await expect(labels.getByRole('checkbox',{name:'Videos'})).toBeChecked();

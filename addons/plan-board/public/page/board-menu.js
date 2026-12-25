@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, notice, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, notice, say, t, writeIn } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
@@ -139,7 +139,7 @@ function openBoardMenu(panelName) {
   morePanels.find(one => one.name === panelName)?.open?.();
   drawBoardMenu();
   // A panel still loading its contents has none to focus: its Back button is, so Escape still reaches the drawer.
-  (drawer.querySelector('.panel-body input, .panel-body textarea, .panel-body .menu-item, .panel-body button') || document.getElementById('board-menu-back'))?.focus();
+  writeIn(drawer.querySelector('.panel-body input, .panel-body textarea, .panel-body .menu-item, .panel-body button') || document.getElementById('board-menu-back'));
 }
 /** The menu stands under the ⋯ that opened it, its end at the button's end, inside the window (design-reference-layout's
  * board menu, `align: 'end'`); on a phone it is the window's width (work-menus.css). */
@@ -284,13 +284,13 @@ function drawLabels(body) {
   const search = el('input', { type: 'search', id: 'board-labels-search', value: labelSearch, placeholder: t('searchLabels'), 'aria-label': t('searchLabels'), dir: 'auto' });
   search.addEventListener('input', () => { labelSearch = search.value; drawBoardMenu(); });
   const shown = held.board.labels.filter(label => holds(labelText(label), labelSearch));
-  const edit = label => { labelEditing = { id: label.id, name: label.name, colour: label.colour }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); };
+  const edit = label => { labelEditing = { id: label.id, name: label.name, colour: label.colour }; drawBoardMenu(); writeIn(drawer.querySelector('.panel-body input')); };
   body.append(...[search,
     shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {}, chip(label),
       canChange && !label.id.startsWith('pending-') ? el('button', { type: 'button', class: 'edit', id: `edit-label-${label.id}`, 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => edit(label) }) : null)))
       : el('p', { class: 'empty', text: held.board.labels.length ? t('noMatches') : t('noLabels') }),
     canChange ? el('button', { type: 'button', class: 'wide', id: 'create-label', text: t('createLabel'), onclick: () => {
-      labelEditing = { id: null, name: labelSearch.trim(), colour: 'green' }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); } }) : null,
+      labelEditing = { id: null, name: labelSearch.trim(), colour: 'green' }; drawBoardMenu(); writeIn(drawer.querySelector('.panel-body input')); } }) : null,
     colourBlindSwitch()].filter(Boolean));
 }
 async function toggleWatch() {
