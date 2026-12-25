@@ -1,0 +1,8 @@
+{
+ "issue": 5200,
+ "date": "2026-12-25",
+ "en": {
+  "title": "The Calendar opens on this week",
+  "body": "Late in the month, a plan board's calendar opens on today's week instead of the month's first, and Today brings you back to it. A board's page no longer slides under its bar."
+ }
+}

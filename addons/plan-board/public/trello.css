@@ -9,8 +9,9 @@ body:has(#board) { padding: 0; min-height: 100dvh; color: var(--pb-list-fg); }
 body:has(#board) > main#board { height: calc(100dvh - var(--pb-topbar-h)); }
 /* A visitor has no top bar: the board is the page. */
 body:has(#board):not(:has(> .top-bar)) > main#board { height: 100dvh; }
-/* The status line and the shortcut hint keep their words for the page and a screen reader, but take no room of the board. */
-body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The status line and the shortcut hint keep their words for the page and a screen reader, but take no room of the board:
+   at the page's top, since below the board they made the page taller than its window (#5200). */
+body:has(#board) > .status, body:has(#board) > .hint { position: absolute; inset-block-start: 0; margin: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ───────── the top bar: 48 px, padding 8, gap 8 ───────── */
 .top-bar { height: var(--pb-topbar-h); padding: 8px; margin: 0; display: flex; align-items: center; gap: 8px; flex: none;
