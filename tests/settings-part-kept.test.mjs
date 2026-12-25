@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { appsWithin, dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead } from '../lib/settings-part-kept.mjs';
+import { appsWithin, dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead, keptTest, keptTestRead } from '../lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '../lib/diagnostics.mjs';
 
 // The web process's last good read of a Settings part (#2477, ADR 0030 point 4): kept per Company, reader and the Agents
@@ -199,4 +199,20 @@ test('every part the settings-parts route reads has its section in the one table
   assert.equal(sectionOfPart('keys'), 'models');
   assert.equal(sectionOfPart('constructor'), null);
   assert.equal(sectionOfPart(null), null);
+});
+
+test('a test that begins in the very millisecond a write ended is kept, and one a write overtook is not (#4455)', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  forgetKept(); dropEngine(engine);
+  assert.equal(await keptTest(engine, 'p|canva', async () => 'attention', { keep: () => true }), 'attention');
+  assert.equal(keptTestRead(engine, 'p|canva'), 'attention', 'it began after the write, by order and not by the clock');
+  /** @type {(answer: string) => void} */
+  let answer = () => {};
+  dropEngine(engine);
+  const overtaken = keptTest(engine, 'p|canva', () => new Promise(resolve => { answer = resolve; }), { keep: () => true });
+  dropEngine(engine);
+  t.mock.timers.setTime(2_000_000); answer('attention');
+  assert.equal(await overtaken, 'attention');
+  assert.equal(keptTestRead(engine, 'p|canva'), null);
+  forgetKept();
 });
