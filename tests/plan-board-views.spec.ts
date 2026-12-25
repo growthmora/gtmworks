@@ -413,6 +413,11 @@ test("the Calendar opens on today's week and Today comes back to it, a scroll is
   expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'Six',at:'end',due:`${month}-08T10:00:00.000Z`})).status).toBe(201);
   await expect(calendar.locator(`[data-day="${month}-08"] .cal-card`)).toHaveText(['Six']);
   expect(await at()).toBe(40);
+  // Moved to a day with nothing on it, the card is there with no "Show fewer" under it.
+  const six=(day:string)=>calendar.locator(`[data-day="${month}-${day}"]`).getByRole('button',{name:fill(en.openCard,'Six')});
+  await six('08').press('Alt+ArrowDown');
+  await expect(six('15')).toBeFocused();
+  await expect(calendar.getByRole('button',{name:en.fewerOnDay})).toHaveCount(0);
   await calendar.getByRole('button',{name:en.today}).click();
   await expect.poll(()=>whole(late)).toBe(true);
   // Another month opens at its first week, and Today comes back from it.

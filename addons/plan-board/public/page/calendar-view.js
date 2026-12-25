@@ -277,7 +277,7 @@ export function drawCalendar() {
         el('span', { class: 'cal-number', 'aria-current': key === today ? 'date' : undefined, text: dayNumber })),
       entries.length ? el('ul', { class: 'day-entries' }, drawn.map(drawEntry)) : null,
       !all ? el('button', { type: 'button', class: 'day-more', 'data-key': `more-${key}`, text: t('showAllOnDay', String(entries.length)), onclick: () => { calendar.expanded = key; draw(); } })
-        : calendar.expanded === key && calendar.mode === 'month' ? el('button', { type: 'button', class: 'day-more', 'data-key': `more-${key}`, text: t('fewerOnDay'), onclick: () => { calendar.expanded = null; draw(); } }) : null,
+        : calendar.expanded === key && calendar.mode === 'month' && entries.length > shownInMonth ? el('button', { type: 'button', class: 'day-more', 'data-key': `more-${key}`, text: t('fewerOnDay'), onclick: () => { calendar.expanded = null; draw(); } }) : null,
       adds && el('button', { type: 'button', class: 'day-add', 'data-key': `add-${key}`, 'aria-label': t('addOnDay', fullDay(at)), title: t('addOnDay', fullDay(at)),
         onclick: () => { calendar.adding = key; calendar.draft = ''; calendar.focusComposer = true; draw(); } }, viewIcon('plus'), el('span', { text: t('viewAdd') })),
       calendar.adding === key && adds ? drawComposer(key) : null);
