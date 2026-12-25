@@ -28,6 +28,11 @@ export function nextHttpFallback(error: unknown) {
   return typeof digest === 'string' && digest.startsWith('NEXT_HTTP_ERROR_FALLBACK;');
 }
 
+let late = 0;
+/** While a part that is known for it is open (a whiteboard beside a chat, #5051), the browser's word that a size is told a frame
+ * later, which it gives as an error, is no fault of the page's. Anywhere else it is reported: there it can be a real loop. */
+export function sizesToldLate() { late++; return () => { late--; }; }
+
 // The listeners are attached when this module first runs in the browser, not in an effect: effects wait for hydration,
 // which comes after the page load event, so an error thrown in the first moments of a page would be lost. What was
 // thrown before even this module ran was kept by the page's inline script (lib/early-errors.ts).
@@ -40,6 +45,7 @@ if (typeof window !== 'undefined' && !(window as unknown as Record<string, unkno
     // Next's onRecoverableError hands every such error to reportError, its router's own included, so it reaches the window
     // as uncaught. It is marked handled here, so the browser does not log it as uncaught and nothing is sent.
     if (nextHttpFallback(event.error)) { event.preventDefault(); return; }
+    if (late && !event.error && event.message.startsWith('ResizeObserver loop')) { event.preventDefault(); return; }
     reportClientError('page', event.error ?? event.message);
   });
   window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => reportClientError('promise', event.reason));

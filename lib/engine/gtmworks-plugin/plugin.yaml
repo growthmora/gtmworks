@@ -27,6 +27,10 @@ provides_tools:
   - plan_update_checklist_item
   - plan_delete_checklist_item
   - plan_attach_file_to_card
+  - whiteboard_list
+  - whiteboard_read
+  - whiteboard_make
+  - whiteboard_change
   - gtmworks_read_zip
   - gtmworks_voice_note
   - gtmworks_listen

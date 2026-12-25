@@ -621,7 +621,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   start:async({refs,paths})=>{
    if(refs.length) kept=refs;
    const carry=(all:readonly Told[])=>{ const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${withMarks(message,{to,told:all})}`,paths))}`;
-    return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({profile:target.engine.profile,person,sendKey,input})}); };
+    return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({person,sendKey,input})}); };
    let run=await carry(told);
    // An earlier try whose answer was lost went before these reactions were put: asked as it went, the key answers its Run, and
    // they wait for the next message.
@@ -754,7 +754,7 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   else if(card.multiple&&new Set(given.choice).size===given.choice.length) { const picked=given.choice.map(index=>card.choices[index]); answer=picked.some(pick=>pick===undefined)?undefined:picked; }
   if(answer===undefined||typeof answer==='string'&&!answer.trim()) return {state:'invalid'};
   // The words answer inside the Turn: one an Administrator's message began on the main Agent keeps no right after another's.
-  if(!await teamChatWordsJoin(db,{engine:target.engine,company})) return {state:'unreachable'};
+  if(!await teamChatWordsJoin(db,{engine:target.engine,company,person})) return {state:'unreachable'};
  }
  
  const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice,may:mayAnswer}:{}),by:async(session:string|null)=>{

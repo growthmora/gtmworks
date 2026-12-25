@@ -33,7 +33,8 @@ This records what a whiteboard is built on and where it lives. It stands beside
    kind changes no board that is there. What a kind holds is one file in `lib/whiteboards/kinds/`, how it is drawn one in the
    page's `canvas/kinds/`, each button one in `canvas/actions/`, each named on one list.
 6. **One place on the server changes a board**: `applyChange` in `lib/whiteboards/server.mjs`, which ends in
-   `public.whiteboard_apply`. The right is checked there, for the page now and for an Agent's tools next.
+   `public.whiteboard_apply`. The right is checked there, for the page and for an Agent's tools
+   ([ADR 0092](0092-an-agent-draws-a-whiteboard-by-the-right-of-the-person-it-answers.md)).
 7. **Two people at once: the last saved word stands, thing by thing.** A change is a short list of acts on single things, each
    numbered by its board, so people in different nodes both keep their work and an open page asks only for what came after the
    number it holds.

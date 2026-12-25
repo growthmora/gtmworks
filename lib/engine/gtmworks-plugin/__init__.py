@@ -123,7 +123,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, waiting, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, waiting, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1580,6 +1580,8 @@ def register(ctx) -> None:
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).
     board.register(ctx)
+    # Any Agent draws and changes whiteboards for the person whose message it answers (#5051, whiteboards.py, askers.py).
+    whiteboards.register(ctx)
     # Any Agent may be given a ZIP in a private Conversation (#3534): its text, read for the Turn it came with (zips.py).
     ctx.register_tool(name=zips.TOOL, toolset="gtmworks", schema=zips.SCHEMA, handler=read_zip, description=zips.SCHEMA["description"])
     # Any Agent may answer with a voice note and react to a person's message (#4567): Hermes's own speech and reaction,

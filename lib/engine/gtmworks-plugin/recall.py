@@ -62,6 +62,18 @@ def chain(store, session_id: str) -> list[str]:
     return found
 
 
+def goes_on_from(session_id: str) -> list[str]:
+    """``chain``, in the store of the Agent this runs in; the session alone when that cannot be read."""
+    from hermes_constants import get_hermes_home
+    from persistence_assembly import open_persistence_reader
+    try:
+        with open_persistence_reader(get_hermes_home()) as store:
+            return chain(store, session_id) or [session_id]
+    except Exception:  # noqa: BLE001 - a chat's earlier parts are not known, and nobody's message is found by them
+        logger.warning("gtmworks: a session's earlier parts were not read", exc_info=True)
+        return [session_id]
+
+
 def ask(profile: str, sessions: list[str], target: str) -> dict | None:
     """What gtmworks says may be read in this chat: ``own`` and ``others``, or ``None`` when the target is no Agent its person
     sees. Raises when gtmworks did not answer."""

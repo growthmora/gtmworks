@@ -20,6 +20,7 @@ import { keepPlanBoardFiles } from '../lib/plan-board-files.mjs';
 import { keepPlanBoardMentions } from '../lib/plan-board-mentions.mjs';
 import { keepPlanBoardActs } from '../lib/plan-board-acts.mjs';
 import { keepScreenNotePictures } from '../lib/screen-note-pictures.mjs';
+import { emptyDeletedBoards } from '../lib/whiteboards/image-drops.mjs';
 import { startErrorReporting, reportWorkerError, clearWorkerError } from '../lib/error-reporting.mjs';
 import { workerPassLine } from '../lib/test-hooks.mjs';
 // Opt-in (ADR 0052): without SENTRY_DSN nothing of the reporter is imported or called.
@@ -133,4 +134,6 @@ await Promise.all([
  loop('Plan board acts',()=>keepPlanBoardActs(db),2000),
  // Screen notes' pictures: those thirty days after a note went live or closed are dropped, their words kept, and those
  // a deleted note, account or Company let go of leave the private bucket (#4104, ADR 0077, lib/screen-note-pictures.mjs).
- loop('Screen note pictures',()=>keepScreenNotePictures(db),5000)]);
+ loop('Screen note pictures',()=>keepScreenNotePictures(db),5000),
+ // The images of a whiteboard deleted for good leave the private bucket (#5052, ADR 0092, lib/whiteboards/image-drops.mjs).
+ loop('Whiteboard images',()=>emptyDeletedBoards(db),15000)]);
