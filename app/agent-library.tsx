@@ -15,6 +15,7 @@
 // a byte is sent) and a new folder (POST /api/agent-files), in the folder open (#1263), as the reference's `add-file`
 // link offers.
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
@@ -87,16 +88,17 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // are never one read. The Library's own root is the work root with no folder open.
  const key=`${root}:${folder}`; const atRoot=root==='work'&&!folder; const inside=!atRoot;
  useEffect(()=>{
-  const ask=(at:Root,within:string)=>{
+  // Each list has a limit of its own, so a generated folder never answered does not take the work folder's files with it (#5054).
+  const ask=(at:Root,within:string,asked:AbortSignal)=>{
    const query=`&root=${at}${within?`&folder=${encodeURIComponent(within)}`:''}`;
-   return fetch(`/api/agent-files?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${query}`,{cache:'no-store'})
-    .then(response=>response.ok?response.json():null)
+   return withinLimit(asked,signal=>fetch(`/api/agent-files?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${query}`,{cache:'no-store',signal})
+    .then(response=>response.ok?response.json():null))
     .then(body=>Array.isArray(body?.entries)?body.entries as LibraryRow[]:null)
     .catch(()=>null);
   };
   // The Library's own root reads every root at once: each generated folder is a row of the same list, with the count
   // and the newest day its own listing gives it.
-  return reads.ask(()=>Promise.all([ask(root,folder),atRoot?Promise.all(generatedRoots.map(at=>ask(at,''))):Promise.resolve(null)]),([entries,lists])=>{
+  return reads.ask(signal=>Promise.all([ask(root,folder,signal),atRoot?Promise.all(generatedRoots.map(at=>ask(at,'',signal))):Promise.resolve(null)]),([entries,lists])=>{
     const generated=lists?Object.fromEntries(generatedRoots.map((at,n)=>[at,lists[n]])) as GeneratedRead:null;
     setRead(entries?{key,state:'found',entries,generated}:{key,state:'failed'}); });
  },[company,agent,root,folder,key,atRoot,version,reads]);
