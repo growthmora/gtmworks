@@ -181,6 +181,30 @@ test('arguments are offered only after the command at the start, from where its 
  assert.deepEqual(argumentsFor('owner','/skills ap',catalogue,{items:[{text:'approve',description:''},{text:'approve',description:''},{text:'two words',description:''}],from:8}).map(item=>item.text),['approve']);
 });
 
+// #4828: a chat with no message sent yet has nothing for these to act on, so "/" leaves them out there, and one typed by
+// hand says so; the Role still answers first, and everything else is offered as in any Conversation.
+const needMessages=['/undo','/retry','/steer','/queue','/title','/history','/refine'];
+test('a new chat lists and runs what its Role allows but the commands with nothing to act on there', () => {
+ const fresh={fresh:true};
+ for(const role of roles) {
+  const everywhere=commandsFor(role,catalogue); const there=commandsFor(role,catalogue,fresh);
+  assert.deepEqual(there.commands.map(each=>each.name),everywhere.commands.map(each=>each.name).filter(name=>!needMessages.includes(name)),role);
+  assert.deepEqual([there.skills,there.plugins],[everywhere.skills,everywhere.plugins]);
+ }
+ for(const name of needMessages) {
+  assert.deepEqual(typedCommand('contributor',`${name} words`,catalogue,fresh),{kind:'refused',name,who:'fresh'});
+  assert.deepEqual(typedCommand('viewer',name,catalogue,fresh),{kind:'refused',name,who:'writer'});
+  assert.equal(typedCommand('contributor',`${name} words`,catalogue).kind,'command',`${name} in a Conversation`);
+ }
+ // An alias is the command it names, a quick command's alias included.
+ assert.equal(typedCommand('contributor','/q later',catalogue,fresh).who,'fresh');
+ const quick={...catalogue,quick:['/again'],quickAliases:{'/again':'/retry'}};
+ assert.deepEqual(typedCommand('contributor','/again',quick,fresh),{kind:'refused',name:'/retry',who:'fresh'});
+ assert.ok(!commandsFor('contributor',quick,fresh).commands.some(each=>each.name==='/again'));
+ for(const typed of ['/plan a launch','/goal ship it','/btw a question','/bundles','/learn this']) assert.equal(typedCommand('contributor',typed,catalogue,fresh).kind,'command',typed);
+ assert.deepEqual(argumentsFor('contributor','/title ',catalogue,{items:[{text:'name',description:''}],from:7},fresh),[]);
+});
+
 // #4476 (ADR 0090): "/" in a Team chat, which the whole team reads, is the same gate by Role, less what does not fit a chat
 // several people share, each with its reason beside its Role.
 const inTeam={team:true};

@@ -17,15 +17,22 @@ const { mentions: mentionsBox } = globalThis.planBoardMarkdown;
 /**
  * The Agents picked for the person (#1384), which the @ list offers: read once, when a comment box is first opened
  * (#3492), so a board's open sends nothing it does not draw; none for a visitor. A read that failed is asked again by the
- * next box opened.
+ * next box opened. `waiting`: the open lists drawn before the Agents came, each offered again with them (#4455).
  */
-let offeredAgents = [], agentsAsked = false;
+let offeredAgents = [], agentsAsked = false, agentsRead = false;
+const waiting = new Set();
 /** The Agents the @ list offers, as last read. */
 export const agentsOffered = () => offeredAgents;
-function offerAgents() {
-  if (visiting || agentsAsked) return;
+function offerAgents(again) {
+  if (visiting) return;
+  if (!agentsRead) waiting.add(again);
+  if (agentsAsked) return;
   agentsAsked = true;
-  readOrder().ask(() => api('GET', 'me/agents'), read => { offeredAgents = Array.isArray(read) ? read : []; }, () => { agentsAsked = false; });
+  readOrder().ask(() => api('GET', 'me/agents'), read => {
+    offeredAgents = Array.isArray(read) ? read : []; agentsRead = true;
+    for (const offer of waiting) offer();
+    waiting.clear();
+  }, () => { agentsAsked = false; });
 }
 /**
  * A box to write a comment in: Markdown with a formatting bar, and @ offering the board's members and the Agents picked
@@ -34,7 +41,7 @@ function offerAgents() {
  * when the board does not (#4452). `place`: where a new comment's words are kept past the page (kept-words.js).
  */
 export function commentEditor({ body = '', label, save, saved, cancel, left, known = [], place = '' }) {
-  offerAgents();
+  offerAgents(() => { if (!people.hidden) offerMore(); });
   const kept = place ? keptWords(place) : null;
   const mentioned = mentionsBox(key => key.startsWith('agent:') ? offeredAgents.find(one => `agent:${one.id}` === key)?.name ?? t('anAgent')
     : /^(card|board):/.test(key) ? linkName(key) : personNamed(key)?.name ?? known.find(one => one.id === key)?.name ?? personOf(key).name);
@@ -68,7 +75,7 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     if (query !== null && query.trim() && links.query !== query.trim()) {
       links = { query: query.trim(), found: [] };
       const asking = links;
-      linksFound(query).then(found => { if (found && links === asking) { asking.found = found; if (document.activeElement === area) offer(); } });
+      linksFound(query).then(found => { if (found && links === asking) { asking.found = found; if (document.activeElement === area) offerMore(); } });
     }
     // @card and @board (#3703, TRELLO-GAPS b/card): every other person on the card, or on the board, mentioned at once.
     const groups = query === null ? [] : ['card', 'board'].filter(group => group.startsWith(query.trim()) && everyoneOn(group).length)
@@ -91,6 +98,13 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     one.share ? [icon('share'), el('span', { text: one.name })] : one.group ? [icon('people'), el('bdi', { text: one.name }), el('span', { class: 'muted', text: ` ${one.said}` })] : one.kind ? linkOption(one) : [one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: calledApart(one) }),
       one.agent ? el('span', { class: 'muted', text: ` ${t('agentLabel')}` }) : null])));
     if (offered.length) { area.setAttribute('aria-activedescendant', `${listId}-${active}`); showOptions(people, active); } else area.removeAttribute('aria-activedescendant');
+  };
+  /** Offers again with what a read brought, the line chosen before still the one Enter takes, wherever it now stands. */
+  const offerMore = () => {
+    const chosen = offered[active]?.id;
+    offer();
+    const at = offered.findIndex(one => one.id === chosen);
+    if (at >= 0 && at !== active) { active = at; offer(); }
   };
   const pick = person => {
     // The last line opens the board's Share over the open card, leaving what is typed as it is; closed, Share gives the

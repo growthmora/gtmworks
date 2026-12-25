@@ -1,4 +1,4 @@
-import { test as base, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { nowhere, watchApi, watchOutside } from './offline.mjs';
 import { measureAtRest, measureInMotion } from './at-rest';
 import { actBeforeWired, actWhenWired } from './wired';
@@ -115,6 +115,21 @@ const watchDuplicateIds = (context: BrowserContext) => {
   const close = context.close.bind(context);
   context.close = async (...args: Parameters<BrowserContext['close']>) => { await readDuplicateIds(context); return close(...args); };
 };
+
+// A call a test makes itself that the server fails to answer (a 5xx) fails the test at that call, naming it. Some 300 calls
+// that only set a test up never read their answer, so a fault of the server's (a deadlock the database ended, answered 503)
+// showed lines later as a count that did not match, passed on the retry and was taken for the test's (#4772). A test whose
+// subject is such an answer says so in the call, with Playwright's own `failOnStatusCode: false`.
+const serverFaultsAreSaid = (api: APIRequestContext) => {
+  const call = api.fetch.bind(api);
+  api.fetch = async (...args: Parameters<APIRequestContext['fetch']>) => {
+    const answer = await call(...args);
+    if (answer.status() < 500 || args[1]?.failOnStatusCode === false) return answer;
+    const body = (await answer.text().catch(() => '')).slice(0, 300);
+    throw new Error(`${args[1]?.method ?? 'GET'} ${new URL(answer.url()).pathname} answered ${answer.status()}: ${body || 'nothing'}. The server failed to answer a call the test made: its own log says why. A test that expects this answer passes failOnStatusCode: false (tests/offline-browser.ts)`);
+  };
+};
+const watchContextApi = (context: BrowserContext) => serverFaultsAreSaid(context.request);
 const duplicateNamed = ({ id, count, url }: DuplicateId) => `id "${id}" on ${count} elements at ${url}`;
 
 export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void; clientErrors: { expect: (...errors: ExpectedClientError[]) => void }; actBeforeWired: boolean; wiredActs: void; measureInMotion: boolean; restingMeasures: void }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
@@ -136,6 +151,7 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     browser.on('context', actWhenWired);
     browser.on('context', measureAtRest);
     browser.on('context', watchWrites);
+    browser.on('context', watchContextApi);
     await use(browser);
     browser.off('context', watch);
     browser.off('context', watchErrors);
@@ -143,6 +159,7 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     browser.off('context', actWhenWired);
     browser.off('context', measureAtRest);
     browser.off('context', watchWrites);
+    browser.off('context', watchContextApi);
   }, { scope: 'worker' }],
   // Every act of a test waits until the control it acts on is wired (tests/wired.ts, #3226). A spec whose subject is a press
   // made before then, its page's scripts held on purpose, turns that off with `test.use({ actBeforeWired: true })`.
@@ -163,6 +180,7 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
   // The test's own API client runs in this process, where the node guard refuses an outside call; this names it.
   request: [async ({ request }, use) => {
     watchApi(request, note);
+    serverFaultsAreSaid(request);
     await use(request);
   }, { scope: 'test' }],
   outsideRequests: [async ({}, use, testInfo) => {

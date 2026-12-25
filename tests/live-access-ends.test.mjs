@@ -8,6 +8,7 @@ import { sessionEnded } from '../lib/cookie-session.mjs';
 import { signedInPeople as screenPeople } from '../lib/screen-stream.mjs';
 import { signedInPeople as boardPeople } from '../lib/board-stream.mjs';
 import { signedInPeople as wakePeople } from '../lib/wake-stream.mjs';
+import { signedInPeople as whiteboardPeople } from '../lib/whiteboards/stream.mjs';
 import { whileAllowed } from '../lib/team-chat-live.mjs';
 import { untilMoved } from '../lib/holding.mjs';
 
@@ -86,4 +87,13 @@ test('an open wake word asks whether the session has ended and whether the Conve
  assert.equal(await wakePeople.access(at({role:{data:{role:'viewer'},error:null}})),'none');
  assert.equal(await wakePeople.access(at({role:unread})),null);
  assert.equal(await wakePeople.access(at({row:unread})),null);
+});
+
+test('an open whiteboard asks whether the session has ended, and a read that fails ends nothing',async()=>{
+ const at=(session,expiresAt=Date.now()+60_000)=>({person:reader,expiresAt,db:{rpc:async()=>session}});
+ const still={data:{id:reader},error:null};
+ assert.equal(await whiteboardPeople.ended(at({data:null,error:null})),true);
+ assert.equal(await whiteboardPeople.ended(at(still,Date.now()-1)),true);
+ assert.equal(await whiteboardPeople.ended(at(still)),false);
+ assert.equal(await whiteboardPeople.ended(at({data:null,error:{message:'timeout'}})),false);
 });

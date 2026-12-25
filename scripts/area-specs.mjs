@@ -15,7 +15,8 @@
 // a shared component maps to the screen area whose specs drive it, and a shared-shell file selects the cross-screen set
 // (`shell` in AREA_SPECS), from this map (#3941). The text contrast spec runs beside the specs of every area whose screen it
 // measures (`CONTRAST_SPEC`, #3958), and the layout walk beside those of every change that can alter what a screen draws
-// (`DRAWS`, #4272). A spec file named after a changed file runs too, whatever its area (`specsNamed`, #4182). Every tracked source file under app/, components/, addons/<name>/ and
+// (`DRAWS`, #4272). The first run and fresh install journeys run on a change to any file the app is made of, whatever its name
+// (`JOURNEY_SPECS`, #5096). A spec file named after a changed file runs too, whatever its area (`specsNamed`, #4182). Every tracked source file under app/, components/, addons/<name>/ and
 // lib/ maps to an area or is listed in NO_BROWSER_SPECS here, which tests/area-specs.test.mjs checks (#3941).
 //
 //   node scripts/area-specs.mjs plan [<repeated>]
@@ -29,6 +30,7 @@
 import { appendFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { browserSpecs, plannedSeconds, shardTimes } from './browser-shards.mjs';
+import { appSource } from './ci-areas.mjs';
 import { smokeSpecs } from './smoke.mjs';
 
 /** The browser specs tests/smoke.json names, read beside the map so the shared shell runs the smoke set too (#3941). */
@@ -44,6 +46,11 @@ const CONTRAST_SPEC = 'contrast.spec.ts';
  * words and `public/` files. */
 const WALK_SPEC = 'layout-walk.spec.ts';
 const DRAWS = /^(?:(?:app|components|lib)\/.*\.(?:tsx|css)|lib\/messages\/.*\.json|addons\/[^/]+\/(?:(?:public|messages)\/.*|(?:[\w-]+-)?pages\.mjs))$/;
+
+/** The first run and fresh install journeys (the `first-run` project of playwright.config.ts, which runs them after every
+ * other spec). They set up an install and walk the app, so a change to any file it is made of (`appSource`,
+ * scripts/ci-areas.mjs) runs them, on top of the budget: it never leaves them out, and they take no other spec's room (#5096). */
+export const JOURNEY_SPECS = ['first-run.spec.ts', 'first-owner.spec.ts', 'fresh-install-journey.spec.ts'];
 
 /** The specs that open every screen, chosen before any other when a change is past the budget (#4272). */
 const FIRST_SPECS = [WALK_SPEC, 'role-check.spec.ts'];
@@ -80,6 +87,8 @@ export const AREA_SPECS = {
   numbers: ['numbers*.spec.ts', CONTRAST_SPEC],
   board: ['board*.spec.ts', CONTRAST_SPEC],
   routines: ['routines*.spec.ts', CONTRAST_SPEC],
+  // The pages of Work with a folder of their own are the whiteboards' (#5050).
+  work: ['whiteboards*.spec.ts'],
 };
 
 /** Paths outside the app areas that browser spec files cover: shared components and the shared shell, each mapped to the
@@ -99,7 +108,7 @@ export const COMPONENT_AREAS = {
 /** The shared shell's files (#3941): every screen draws them, so a change runs the cross-screen set. */
 const SHARED_SHELL = /^(?:app\/shell(?:\/.*|\.tsx|\.css|-[\w-]+\.tsx)|app\/(?:frame|layout|page-frame)\.tsx|app\/(?:tokens|globals)\.css|lib\/design-tokens\.mjs)$/;
 
-/** Tracked source files under app/, components/, addons/<name>/ and lib/ that no browser spec drives; a new source path must
+/** Tracked source files under app/, components/, addons/<name>/ and lib/ that no browser spec drives but the journeys; a new source path must
  * map to an area, share its first word with a spec file's name (specsNamed) or be listed here (tests/area-specs.test.mjs, #3941). */
 export const NO_BROWSER_SPECS = [
   'lib/addable-people.mjs',
@@ -210,6 +219,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/cards.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',
   'lib/engine/gtmworks-plugin/voice_note.py',
+  'lib/engine/gtmworks-plugin/waiting.py',
   'lib/engine/gtmworks-plugin/webhooks.py',
   'lib/engine/gtmworks-plugin/work_faults.py',
   'lib/engine/gtmworks-plugin/writers.py',
@@ -421,6 +431,12 @@ const SPEC_NAMES = {
   'lib/in-parts.mjs': 'kanban',
   // The browsers a person's notifications go to (#4439).
   'lib/push-devices.mjs': 'plan-board-notifications',
+  // That an Agent answered, told to the person who wrote (#5081).
+  'lib/agent-answer-push.mjs': 'agent-answers',
+  'lib/looking.mjs': 'agent-answers',
+  'lib/team-chat-told.mjs': 'agent-answers',
+  'app/chat-told.ts': 'agent-answers',
+  'lib/beacon.ts': 'agent-answers',
   'lib/lists-at-start.ts': 'sidebar',
   'lib/session-words.ts': 'sidebar',
   'lib/together.mjs': 'connected-tools',
@@ -432,6 +448,8 @@ const SPEC_NAMES = {
   'lib/sent-images.ts': 'team-chat',
   // A compaction's summary folded into a message, drawn by a Team chat and a private Conversation (#4624).
   'lib/compaction-carrier.mjs': 'team-chat',
+  // A message's words as one plain line: an answered message's line and the Agent's previews (#5083).
+  'lib/plain-line.mjs': 'team-chat',
   // The door every send and live read passes (#4494); the takeover itself is measured alone (tests/takeover.spec.ts).
   'lib/holding': 'conversation',
   'lib/takeover.mjs': 'conversation',
@@ -473,11 +491,13 @@ export function specsOf(area, specs) {
 /**
  * The spec files a change runs, `{ run, left }`, both as `tests/<name>` in file order. `run` is every spec of the areas the
  * change touches (the app's folders and the ones its paths name, a deleted folder's included), every spec named after a file it
- * touches (specsNamed), and the layout walk when it can alter what a screen draws, but the `repeated` ones, which the `specs`
+ * touches (specsNamed), the layout walk when it can alter what a screen draws, and the journeys when it touches a file the app
+ * is made of (JOURNEY_SPECS), but the `repeated` ones, which the `specs`
  * stage runs ten times. When they plan past `budget` seconds on `lanes` lanes, `run` takes FIRST_SPECS, then the ones that share
  * two words or more with a changed file, then the areas' own, then the rest, in each the shortest first and each one that still
  * fits, so a long file never keeps the others out (#4272); `left` holds the ones that do not fit, which the full suite runs after the
- * merge. One spec always runs, however long. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
+ * merge. One spec always runs, however long, and the journeys always do, beside the
+ * budget; an empty list, a change nobody could read, runs the journeys. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
  */
 export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = browserSpecs(), times = shardTimes(), budget = BUDGET_SECONDS, lanes = LANES } = {}) {
   const skip = new Set(repeated);
@@ -492,7 +512,9 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
   }
   for (const path of paths) for (const [spec, shared] of specsNamed(path, specs)) add(spec, shared);
   if (paths.some(path => DRAWS.test(path)) && specs.includes(WALK_SPEC)) add(WALK_SPEC, 1.5);
-  const all = [...near.keys()].filter(spec => !skip.has(`tests/${spec}`)).sort();
+  const kept = spec => !skip.has(`tests/${spec}`);
+  const journeys = JOURNEY_SPECS.filter(spec => specs.includes(spec) && kept(spec) && (near.has(spec) || !paths.length || paths.some(appSource)));
+  const all = [...near.keys()].filter(spec => kept(spec) && !journeys.includes(spec)).sort();
   const planned = files => plannedSeconds(files, times, lanes);
   let run = all;
   if (planned(all) > budget) {
@@ -506,11 +528,11 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
       for (const spec of order) if (!run.includes(spec) && planned([...run, spec]) <= budget) run.push(spec);
     }
     if (!run.length) run = order.slice(0, 1);
-    run.sort();
   }
-  const kept = new Set(run);
-  const runners = Math.min(Math.ceil(planned(run) / RUNNER_SECONDS), run.length);
-  return { runners, run: run.map(spec => `tests/${spec}`), left: all.filter(spec => !kept.has(spec)).map(spec => `tests/${spec}`) };
+  const left = all.filter(spec => !run.includes(spec));
+  run = [...run, ...journeys].sort();
+  const runners = Math.min(Math.ceil(planned(run) / RUNNER_SECONDS), run.length, Math.ceil(budget / RUNNER_SECONDS));
+  return { runners, run: run.map(spec => `tests/${spec}`), left: left.map(spec => `tests/${spec}`) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

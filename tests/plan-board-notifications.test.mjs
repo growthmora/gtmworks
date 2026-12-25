@@ -219,7 +219,7 @@ function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0,subscri
  };
  const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ if(refusals>0) { refusals--; throw new Error('the browser did not store it'); } shown.push({title,options}); },
   pushManager:{getSubscription:async()=>held,subscribe}},
-  clients:{matchAll:async()=>[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
+  clients:{matchAll:async()=>own.tabs??[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
  new Function('self','fetch',readFileSync('addons/plan-board/public/sw.js','utf8'))(self,fetch);
  /** A push brought, and everything it waits for. */
  const push=async data=>{ const waits=[]; listeners.push({data:data===undefined?null:{json:()=>data},waitUntil:promise=>waits.push(promise)}); await Promise.all(waits); };
@@ -250,6 +250,31 @@ test('the service worker shows a pushed notification to the person it is for, si
  await Promise.all(waits);
  assert.ok(closed);
  assert.deepEqual(worker.opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+});
+
+test('an Agent\'s answer is told anew over the chat\'s last one, and its press goes to the tab that has the chat open, else to a new one (#5081)',async()=>{
+ const chat='10000000-0000-4000-8000-00000000000c', page=`https://gtm.example/c/rs-learning/conversations/${chat}`;
+ const told={title:'Lead',body:'Answered you',open:`/c/rs-learning/conversations/${chat}`,tag:`chat-${chat}`,lang:'en',for:sara,neutral:'An Agent has news'};
+ const press=async tabs=>{
+  const worker=aWorker(sara,{tabs}); await worker.push(told);
+  assert.deepEqual(worker.shown,[{title:'Lead',options:{body:'Answered you',tag:`chat-${chat}`,renotify:true,lang:'en',dir:'auto',data:{url:page}}}]);
+  const waits=[]; worker.listeners.notificationclick({notification:{close:()=>{},data:worker.shown[0].options.data},waitUntil:promise=>waits.push(promise)});
+  await Promise.all(waits);
+  return worker.opened;
+ };
+ const tab=url=>{ const seen={url,did:[],postMessage:message=>seen.did.push(message),focus:async()=>{ seen.did.push('focus'); }}; return seen; };
+ const elsewhere=tab('https://gtm.example/c/rs-learning/home');
+ assert.deepEqual(await press([elsewhere]),[page]);
+ // A message's place in the address is the same chat still.
+ for(const url of [page,`${page}?message=7#m7`]) {
+  const open=tab(url);
+  assert.deepEqual(await press([elsewhere,open]),[]);
+  assert.deepEqual(open.did,[{gtmworks:'newest'},'focus']);
+ }
+ assert.deepEqual(elsewhere.did,[]);
+ // On a browser someone else is signed in to: a line that names nobody.
+ const locked=aWorker(other); await locked.push(told);
+ assert.deepEqual(locked.shown,[{title:'An Agent has news',options:{body:'',tag:'agent',lang:'en',dir:'auto',data:{url:page}}}]);
 });
 
 test('an alert is shown as written to its Administrator alone, and opens the page of the Company that puts it right (#4439)',async()=>{

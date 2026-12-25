@@ -1,0 +1,8 @@
+{
+ "issue": 5083,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Reply to one message in a team chat, and react to it",
+  "body": "Under any message of an agent’s team chat, press Reply to answer that one, so everyone and the agent see which you mean, or React to put one of six reactions with your name."
+ }
+}

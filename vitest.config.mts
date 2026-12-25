@@ -20,7 +20,7 @@ export default defineConfig({
   // arguments would stop a test's rerender from reaching the screen under it, so only the app's files are compiled.
   plugins: [react(), babel({ parallel: true, presets: [reactCompilerPreset()], exclude: [/[\\/]node_modules[\\/]/, /\0rolldown\/runtime\.js/, /[\\/]tests[\\/]/] })],
   // Prebundled up front so Vite never reloads a running test to add it.
-  optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react', 'mermaid'] },
+  optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react', 'mermaid', '@xyflow/react'] },
   // A client screen can load a server action (New's picked Agent, #769): Next replaces it with a reference, Vite follows
   // it to server code that imports `server-only`. Next's own empty stub lets the scan through, so it never gives up on
   // prebundling and reloads a running test.

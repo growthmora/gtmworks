@@ -60,6 +60,7 @@ test('in the Work page the board\'s head is the page\'s one row: the Plan and Ka
   const tabs=inner.getByRole('navigation',{name:en.workTabsName});
   await expect(tabs.getByRole('link',{name:en.workTabPlan})).toHaveAttribute('aria-current','page');
   await expect(tabs.getByRole('link',{name:en.workTabKanban})).toHaveAttribute('href',/\/c\/rs-learning\/work\/kanban$/);
+  await expect(tabs.getByRole('link',{name:en.workTabWhiteboards})).toHaveAttribute('href',/\/c\/rs-learning\/work\/whiteboards$/);
   // gtmworks's own head row is not drawn above the board, and the Add-on's own top bar is not drawn inside it.
   await expect(page.locator('.frame-head')).toBeHidden();
   await expect(inner.locator('.top-bar')).toBeHidden();
@@ -277,7 +278,7 @@ test('a phone pages the board\'s lists from chips under the head',async({browser
   // gtmworks's head row with its own tabs is not drawn: the tabs are drawn once (#3849).
   const tabs=inner.getByRole('navigation',{name:en.workTabsName});
   await expect(tabs.getByRole('link',{name:en.workTabPlan})).toHaveAttribute('aria-current','page');
-  for(const name of [en.workTabPlan,en.workTabKanban]){
+  for(const name of [en.workTabPlan,en.workTabKanban,en.workTabWhiteboards]){
    const tab=await tabs.getByRole('link',{name}).boundingBox();
    expect(Math.min(tab!.width,tab!.height),`the ${name} tab is a finger's 44 px`).toBeGreaterThanOrEqual(44);
   }

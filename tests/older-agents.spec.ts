@@ -56,7 +56,8 @@ const asks=():Asked[]=>[
  {name:'the Agents\' version',method:'GET',path:`/api/agents-older?${of()}`},
 ];
 const ask=async(page:Page,{method,path,body}:Asked)=>{
- const said=await page.request.fetch(path,{method,...(body?{data:body,headers:{'Content-Type':'application/json'}}:{})});
+ // What each answers is what is compared, a failure included.
+ const said=await page.request.fetch(path,{method,failOnStatusCode:false,...(body?{data:body,headers:{'Content-Type':'application/json'}}:{})});
  return {status:said.status(),body:await said.text()};
 };
 // A Role's refusal is the same answer, word for word; whatever else gave nothing (no such quick command) still gives nothing.

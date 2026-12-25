@@ -142,7 +142,7 @@
 .gw .att__txt { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
 .gw .att__n { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); }
 .gw .att__m { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw .att__m > span { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
+.gw .att__m > :is(span, bdi) { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
 .gw .att__m > .gw-icon { flex: none; width: 12px; height: 12px; }
 .gw .att.is-nopv .att__m { color: var(--gw-text-2); }
 .gw .att__x {

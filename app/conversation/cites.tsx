@@ -1,6 +1,6 @@
 'use client';
 // Cites in the transcript (#5034), a private Conversation's and a Team chat's alike: the bar over words selected in an
-// Agent's reply, the card of each cite over the message that carries it, and the way from a card back to its words. The
+// Agent's reply, the card of each cite over the message that carries it, and the way from a card back to its words, and to any message by its number (#5083, ./answers.tsx). The
 // tile and its comment are the box's (./cite-tile.tsx); how a cite travels in a message is lib/cites.mjs.
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,16 +12,18 @@ import { citedRanges, replyBubble, selectedIn, type Selected } from './cite-word
 
 type Outcome='there'|'gone'|'changed'|'unread'|'left';
 type Transcript={box:RefObject<HTMLDivElement|null>,older:()=>Promise<boolean>,hasOlder:boolean,reading:boolean,follow?:(atEnd:boolean)=>void};
-const Go=createContext<((cite:Cite)=>Promise<Outcome>)|null>(null);
+const Go=createContext<{cite:(cite:Cite)=>Promise<Outcome>,message:(id:number)=>Promise<Outcome>}|null>(null);
+/** The way to a message of the transcript by its number, an older page read at a time (#5083). */
+export const useGoTo=()=>use(Go)?.message;
 
 // How long the words stay lit, and how often the transcript is looked at while an older page someone else asked for lands.
 const litFor=2400, lookEvery=100;
 const drawn=()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
 
 let putOut:(()=>void)|undefined;
-function light(bubble:HTMLElement,ranges:Range[]) {
+function light(bubble:HTMLElement,ranges:Range[]=[]) {
  putOut?.();
- const marks=typeof Highlight==='undefined'?undefined:CSS.highlights;
+ const marks=typeof Highlight==='undefined'||!ranges.length?undefined:CSS.highlights;
  if(marks) marks.set('gw-cited',new Highlight(...ranges));
  // The bubble says so too: the only sign where the browser cannot light words alone.
  bubble.dataset.cited=marks?'words':'';
@@ -36,20 +38,19 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
  useLayoutEffect(()=>{ latest.current={box,older,hasOlder,reading,follow}; });
  const press=useRef(0);
  useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
- // The reply is looked for among the messages drawn, an older page read at a time while there is one.
- const go=async(cited:Cite):Promise<Outcome>=>{
+ // A message is looked for among those drawn, an older page read at a time while there is one. `show` lights it and gives what took
+ // the light, or null when the message is there and what was asked of it is not.
+ const go=async(find:(view:HTMLElement)=>HTMLElement|null,show:(view:HTMLElement,found:HTMLElement)=>HTMLElement|null):Promise<Outcome>=>{
   const mine=++press.current;
   for(;;) {
    const view=latest.current.box.current; if(!view||mine!==press.current) return 'left';
-   const bubble=replyBubble(view,cited.reply);
-   if(bubble) {
-    const ranges=citedRanges(bubble,cited);
-    if(!ranges) return 'changed';
-    latest.current.follow?.(false);
-    scrollToQuote(view,ranges[0]); light(bubble,ranges);
-    // The keyboard goes with them, until it leaves the reply.
-    bubble.tabIndex=-1; bubble.focus({preventScroll:true});
-    bubble.addEventListener('blur',()=>bubble.removeAttribute('tabindex'),{once:true});
+   const found=find(view);
+   if(found) {
+    const lit=show(view,found);
+    if(!lit) return 'changed';
+    // The keyboard goes with it, until it leaves the message.
+    lit.tabIndex=-1; lit.focus({preventScroll:true});
+    lit.addEventListener('blur',()=>lit.removeAttribute('tabindex'),{once:true});
     return 'there';
    }
    if(latest.current.reading) { await new Promise(done=>setTimeout(done,lookEvery)); continue; }
@@ -58,7 +59,17 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
    await drawn();
   }
  };
- return <Go value={go}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
+ const ways={
+  cite:(cited:Cite)=>go(view=>replyBubble(view,cited.reply),(view,bubble)=>{
+   const ranges=citedRanges(bubble,cited); if(!ranges) return null;
+   latest.current.follow?.(false); scrollToQuote(view,ranges[0]); light(bubble,ranges);
+   return bubble;
+  }),
+  message:(id:number)=>go(view=>view.querySelector<HTMLElement>(`li:is([data-prompt="${id}"],[data-reply="${id}"])`),(view,message)=>{
+   latest.current.follow?.(false); bringUp(view,message.getBoundingClientRect().top); light(message);
+   return message;
+  })};
+ return <Go value={ways}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
 }
 
 // A quote is brought to the upper part of the transcript, under the head and the line that keeps a prompt in view; one drawn past
@@ -66,7 +77,10 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
 function scrollToQuote(view:HTMLElement,range:Range) {
  const inside=range.startContainer.parentElement?.closest<HTMLElement>('.table-wrap,pre');
  if(inside) { const at=range.getBoundingClientRect(), frame=inside.getBoundingClientRect(); if(at.left<frame.left||at.left>frame.right-24) inside.scrollLeft+=at.left-frame.left-24; }
- const top=view.scrollTop+range.getBoundingClientRect().top-view.getBoundingClientRect().top-Math.max(view.clientHeight*0.25,parseFloat(getComputedStyle(view).paddingTop)+48);
+ bringUp(view,range.getBoundingClientRect().top);
+}
+function bringUp(view:HTMLElement,at:number) {
+ const top=view.scrollTop+at-view.getBoundingClientRect().top-Math.max(view.clientHeight*0.25,parseFloat(getComputedStyle(view).paddingTop)+48);
  view.scrollTo({top:Math.max(0,top),behavior:prefersReducedMotion()?'auto':'smooth'});
 }
 
@@ -147,7 +161,7 @@ function CiteCard({cite}:{cite:Cite}) {
  const press=async()=>{
   if(busy) return;
   setBusy(true); setWent(null);
-  const answer=await go(cite).catch(()=>'unread' as const);
+  const answer=await go.cite(cite).catch(()=>'unread' as const);
   setBusy(false); setWent(answer==='there'||answer==='left'?null:answer);
  };
  return <><button type="button" className="cite" title={t('citeGo')} aria-busy={busy||undefined} onClick={()=>void press()}>{words}<span className="sr-only">{t('citeGo')}</span></button>
