@@ -1,5 +1,5 @@
 {
  "issue": 5021,
  "date": "2026-12-25",
- "en": { "title": "A Routine's row in Settings no longer stays on “Running…” after a lost connection", "body": "When your phone changes network or your computer sleeps while a Routine runs, its row reads the run again until it ends, and a last result or earlier runs that could not be read say so, so you can ask again." }
+ "en": { "title": "A Routine's row in Settings no longer stays on “Running…” after a lost connection", "body": "When your phone changes network or your computer sleeps while a Routine runs, its row now reads the run again and shows when it ends. A last result or earlier runs that could not be read say so, so you can ask again." }
 }
