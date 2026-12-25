@@ -3,7 +3,7 @@ import { api, boardPage, cutShort, el, notice, t } from './shared.js';
 import { afterBoardRead, boardId, refresh } from './board.js';
 import { agentFace, calledApart, initials, withPhoto } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
-import { drawBoardMenu } from './board-menu.js';
+import { drawBoardMenu, drawNextStep } from './board-menu.js';
 import { held } from './state.js';
 import { roleWord, visibilityWord } from './activity-words.js';
 
@@ -78,13 +78,16 @@ function drawAsk() {
   if (me.member || !people) return;
   askButton.disabled = people.you.asked;
   askButton.textContent = t(people.you.asked ? 'askedToJoin' : 'askToJoin');
+  drawNextStep();
 }
 async function askToJoin() {
   askButton.disabled = true;
-  try { await api('POST', `boards/${boardId}/requests`); if (people) people.you.asked = true; askButton.textContent = t('askedToJoin'); }
+  try { await api('POST', `boards/${boardId}/requests`); askButton.textContent = t('askedToJoin'); if (people) { people.you.asked = true; drawAsk(); } }
   catch (error) { askButton.disabled = false; notice(refusal(error)); }
 }
-function openShare() {
+/** Share, at the name to invite; or, with `requests`, at the requests to join (#5189). */
+function openShare(requests = false) {
+  if (requests) tab = 'requests';
   shareOpen = true;
   head.classList.add('share-open');
   shareButton.setAttribute('aria-expanded', 'true');
@@ -93,7 +96,7 @@ function openShare() {
   drawShare();
   // The dialog has the focus from the moment it is drawn, before the members are read (#2460).
   share.querySelector('#share-title')?.focus();
-  readPeople().then(() => share.querySelector('#invite-who')?.focus());
+  readPeople().then(() => share.querySelector(requests ? '#tab-requests' : '#invite-who')?.focus());
 }
 // Where the focus goes back to when Share closes, if not its button: the open card's comment it was opened from (#2940).
 let returnTo = null;
@@ -319,4 +322,12 @@ export function start() {
   // Whether a person not on the board asked to join it already is read once the board is (#3492): the Ask to join
   // button is drawn as it is until then, and the board's first Plan card waits for none of it.
   if (!visiting && !me.member) afterBoardRead(() => readPeople());
+  // The notification of a request to join opens `b/<board>?requests` (note-path.js, #5189): Share, at the requests, for the
+  // board's Admin. It leaves the address at once, so a reload does not open it again.
+  const query = new URLSearchParams(location.search);
+  if (query.has('requests')) {
+    query.delete('requests');
+    history.replaceState(history.state, '', `${location.pathname}${query.size ? `?${query}` : ''}${location.hash}`);
+    if (isAdmin) afterBoardRead(() => { if (!shareOpen) openShare(true); });
+  }
 }

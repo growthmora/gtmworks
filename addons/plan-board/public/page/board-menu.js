@@ -91,15 +91,19 @@ const nextStep = el('p', { class: 'next-step', id: 'next-step', hidden: true });
 const drawer = el('aside', { class: 'board-menu', id: 'board-menu', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'board-menu-title', hidden: true });
 const closedBanner = el('div', { class: 'closed-banner', id: 'closed-banner', role: 'status', hidden: true });
 
+/** The next step, said unless something else says it: a closed board's banner, or the request to join already made (#5189). */
+export function drawNextStep() {
+  nextStep.hidden = canChange || closed || Boolean(people?.you.asked);
+  if (!nextStep.hidden) { nextStep.textContent = editRefusal(); if (!nextStep.isConnected) tools.after(nextStep); }
+}
+
 /** What is drawn from the board's read beside its lists: its name, star, join button, closed banner and open drawer. */
 export function drawHead() {
   if (!held.board) return;
   drawBoardTitle();
   drawFacepile();
   watchEye.hidden = !held.board.you?.watching;
-  // A closed board's banner says it already.
-  nextStep.hidden = canChange || closed;
-  if (!nextStep.hidden) { nextStep.textContent = editRefusal(); if (!nextStep.isConnected) tools.after(nextStep); }
+  drawNextStep();
   starButton.setAttribute('aria-pressed', String(Boolean(held.board.you?.starred)));
   starButton.setAttribute('aria-label', t(held.board.you?.starred ? 'unstarBoard' : 'starBoard'));
   starButton.title = t(held.board.you?.starred ? 'unstarBoard' : 'starBoard');
