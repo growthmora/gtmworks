@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { sectionOfPart } from '@/lib/settings-part-sections.mjs';
 import { read as readRoute } from '@/lib/together.mjs';
+import { withinLimit } from '@/lib/within-limit';
 import { useReadOpen } from './settled';
 
 // One part of Settings that the Engine backs (ADR 0030, #791, #898), read by the browser after its section is drawn
@@ -85,14 +86,16 @@ export function partsSaved(company:string,agent:string) {
  for(const key of [...kept.keys()]) if(ofAgent(key)) kept.delete(key);
  for(const part of drawnNow) if(ofAgent(part.url)) part.saved();
 }
-const readOf=(url:string,signal:AbortSignal)=>readRoute(url,{signal}).then(response=>response.ok?response.json() as Promise<Asked>:null);
+// A read never answered is over at its limit (lib/within-limit.ts, #5022): it fails as any other does, so its part asks again
+// and its place in the queue is free. The limit is counted from when the queue sends the read, never while it waits its turn.
+const readOf=(url:string,signal:AbortSignal,limit?:number)=>withinLimit(signal,until=>readRoute(url,{signal:until}).then(response=>response.ok?response.json() as Promise<Asked>:null),limit);
 function share(url:string,round:string,behind:boolean,since:number) {
  const asked=since>0&&url.startsWith(settingsPartsPath)?`${url}&since=${since}`:url;
  return shareAsk(`${keyOf(url)}#${round}`,signal=>(behind?refreshReads:settingsReads)(()=>readOf(asked,signal),signal));
 }
 // What the web process last read of a part, asked once for every place that shows the part (#4320): a list whose every row
 // shows one part asked it once a row, and the Engine's reads waited for the last of them.
-const shareKept=(url:string)=>shareAsk(`${keyOf(url)}#kept`,signal=>readOf(`${url}&kept=1`,AbortSignal.any([signal,AbortSignal.timeout(2000)])));
+const shareKept=(url:string)=>shareAsk(`${keyOf(url)}#kept`,signal=>readOf(`${url}&kept=1`,signal,2000));
 
 const settingsPartsPath='/api/settings-parts?';
 export const partUrl=(company:string,part:string,with_:Record<string,string|undefined>={})=>`${settingsPartsPath}${new URLSearchParams({company,part,...Object.fromEntries(Object.entries(with_).filter((entry):entry is [string,string]=>typeof entry[1]==='string'))})}`;
