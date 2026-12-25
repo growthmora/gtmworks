@@ -29,8 +29,9 @@ export const toolStatesWaiting:ReadonlySet<AgentToolItem['state']>=new Set(['wai
 export const settledState=(tool:AgentToolItem,tested:Record<string,AgentToolItem['state']>):AgentToolItem['state']=>tool.state==='checking'?tested[tool.key]??'checking':tool.state;
 
 // One App's own test (#770): the state it answers, or undefined when its request failed, was refused, or was never answered
-// (lib/within-limit.ts, #5042). The limit is past the server's own time for it: ten seconds, and up to forty more behind an
-// App that hangs (`appTestTimes`, lib/engine/apps.mjs), so a slow App's answer is still taken.
+// (lib/within-limit.ts, #5042). The limit is past the server's own time for one test: ten seconds, and up to fifty behind
+// one App that hangs (`appTestTimes`, lib/engine/apps.mjs), so a slow App's answer is still taken; one behind more of them reads
+// `unchecked`, as the install's proxy, which waits no longer, already made it.
 const testStates:ReadonlySet<unknown>=new Set<AgentToolItem['state']>(['connected','waiting','attention','unchecked']);
 const testApp=(company:string,agent:string,key:string,asked:AbortSignal):Promise<AgentToolItem['state']|undefined>=>
  withinLimit(asked,signal=>fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store',signal})
