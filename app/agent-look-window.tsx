@@ -116,25 +116,30 @@ function AgentLookWindow({agent,inSettings=false,onClose}:{agent:Agent,inSetting
  </dialog>;
 }
 
-// The control that opens the window, for the Owner alone: the window is open until it closes, and then the keyboard
+// The control that opens the window, for the Owner alone, and only while the Agent's look is in hand: with none (the read
+// of the looks failed) the window has nothing to show, so there is no control (#5127). The window is open until it closes, and then the keyboard
 // goes back to the control. `wait` lets a pressed face hop before the window covers it.
 function LookOpener({agent,inSettings=false,wait=false,className,id,children}:{agent:Agent,inSettings?:boolean,wait?:boolean,className:string,id?:string,children:ReactNode}) {
  const {t}=useI18n();
  const changer=useLookChanger();
+ const kept=useKeptLook(agent.id);
  const [open,setOpen]=useState(false);
  const opener=useRef<HTMLButtonElement>(null);
  const back=useRef(false);
  useEffect(()=>{ if(!open&&back.current) { back.current=false; opener.current?.focus(); } },[open]);
- if(!changer) return null;
+ if(!changer||!kept) return null;
  return <><button ref={opener} type="button" className={className} id={id} aria-haspopup="dialog" aria-label={t('lookTitle',agent.name)}
   onClick={()=>{ if(wait&&!prefersReducedMotion()) window.setTimeout(()=>setOpen(true),160); else setOpen(true); }}>{children}</button>
   {open&&<AgentLookWindow agent={agent} inSettings={inSettings} onClose={()=>{ back.current=true; setOpen(false); }}/>}</>;
 }
 
 // The big face in the Agent's details (agent-look.html: dpHTML): for the Owner a button with the pencil that hops and
-// then opens the window; for every other Role the face alone, which only hops when pressed.
+// then opens the window; for every other Role, and while its look could not be read, the face alone, which only hops when
+// pressed.
 export function DetailsFace({agent,children}:{agent:Agent,children:ReactNode}) {
- if(!useLookChanger()) return <>{children}</>;
+ const changer=useLookChanger();
+ const kept=useKeptLook(agent.id);
+ if(!changer||!kept) return <>{children}</>;
  return <LookOpener agent={agent} wait className="face-btn dp-face" id="dp-look">{children}<span className="lk-pen" aria-hidden="true"><ShellIcon name="pencil"/></span></LookOpener>;
 }
 
@@ -153,6 +158,6 @@ export function LookRow({agent}:{agent:Agent}) {
  const words=kept&&shown?t('lookWords',t(lookPicked(kept)?'lookCustom':'lookAutomatic'),t(lookValueKey('colour',shown.colour)),t(lookValueKey('temperament',shown.temperament))):null;
  return <li className="panel-row" id="set-look"><AgentFace agent={agent.id} size={32}/>
   <span className="panel-row__text"><span className="panel-row__t">{t('lookRow')}</span>{words&&<span className="panel-row__d" id="set-look-val">{words}</span>}</span>
-  {kept&&<LookOpener agent={agent} inSettings className="btn btn--secondary btn--sm lk-hit">{t('lookChange')}</LookOpener>}
+  <LookOpener agent={agent} inSettings className="btn btn--secondary btn--sm lk-hit">{t('lookChange')}</LookOpener>
  </li>;
 }
