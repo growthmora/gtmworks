@@ -61,7 +61,7 @@ A new Contributor, an Administrator of a Company with sixteen Agents, and somebo
 | 11 | Ask one of sixteen Agents, by its name | 4 or more → **3** | 2 | 1.3 → 1.5 | 0 | nothing now; before, the search box highlighted a message, not the Agent whose name was typed |
 | 12 | Give a Task to one of sixteen Agents, by the keyboard | 9 → **7** | 2 | 1.1 → **0.9** | 0 | nothing now; before, the menu was walked with the arrows |
 | 13 | Invite a teammate, with a Role and every Agent | **19** | 1 | 2.7 | 0 | one switch for each Agent: question 1 |
-| 14 | Move six cards of a campaign a week later | 37 → **32** | 8 | 4.5 | **120 letters** | each card's two dates are read, counted a week on, and typed |
+| 14 | Move six cards of a campaign a week later | 37 → **32** (the 37 is counted, not walked: 5 presses only closed the card before) | 8 | 4.5 | **120 letters** | each card's two dates are read, counted a week on, and typed |
 | 15 | Start a stopped Task again | 4 | 2 | 1.5 | 0 | nothing |
 | 16 | A Contributor's first day: find the work, tick a step, ask | 7 | 3 | 1.7 | 0 | nothing |
 | 17 | Answer a comment from the bell | 4 | 1 | 3.4 | 0 | the bell is read 1.5 s after a page opens, on purpose, so that the page comes first |
@@ -88,7 +88,7 @@ On their way, each merged by its checks:
 
 | Pull request | What a person gains |
 |---|---|
-| [#5191](https://github.com/growthmora/gtmworks/pull/5191) (#5189) | Asking to join a board: the Administrator's notification opens the request itself (4 presses to 2, and Approve), and the asker's open page lets them work once approved. Before, it stayed read-only until they reloaded it. |
+| [#5191](https://github.com/growthmora/gtmworks/pull/5191) (#5189) | Asking to join a board: the Administrator's notification opens the request itself (5 presses to 3), and the asker's open page lets them work once approved. Before, it stayed read-only until they reloaded it. |
 | [#5195](https://github.com/growthmora/gtmworks/pull/5195) (#5193) | A correction of my own #5175: a word in the middle of a Task's title no longer takes Enter from the message that was looked for. Measuring task 4 again showed it. |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
@@ -100,7 +100,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 1. **All Agents at once, for a new teammate (task 13).** Fifteen of the nineteen presses are one switch for each Agent. A switch "All Agents" at the top of the list would make it five. It is a new control on a familiar screen, so it waits for your word.
 2. **The Calendar under an open card.** The board's lists now have room at their end, so any of them can be scrolled out from under the card. The Calendar has no such room: Friday and Saturday stay under it at 1440 wide. Narrowing the Calendar while a card is open would show the whole week, and would redraw it at each card opened. Do you want that?
 
-3. **A card given to somebody who is not on its board.** On a board the whole Company sees, a card's Members list offers everyone, under the words "Board members". Whoever is picked is told, opens the card, and can neither tick a step nor write a comment: "An Admin can let you comment." To work on their own card they ask to join, and an Administrator approves: 5 presses by two people (7 before #5191), and the wait between them. A copied board does the same to everyone on its cards but the person who copied it. My suggestion: when the person giving the card may add people to the board, giving the card adds them as a Member, and the list says so beside each name that is not on it yet. It changes who may write on a board, so it is yours to say.
+3. **A card given to somebody who is not on its board.** On a board the whole Company sees, a card's Members list offers everyone, under the words "Board members". Whoever is picked is told, opens the card, and can neither tick a step nor write a comment: "An Admin can let you comment." To work on their own card they ask to join, and an Administrator approves: 4 presses by two people (6 before #5191), and the wait between them. A copied board does the same to everyone on its cards but the person who copied it. My suggestion: when the person giving the card may add people to the board, giving the card adds them as a Member, and the list says so beside each name that is not on it yet. It changes who may write on a board, so it is yours to say.
 
 **Left:**
 
