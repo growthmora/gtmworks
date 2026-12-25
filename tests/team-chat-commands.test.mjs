@@ -36,7 +36,8 @@ test.beforeEach(()=>{
  };
 });
 const engine={
- turns:{commands:async asked=>(assert.deepEqual(asked,{conversation:null}),world.catalogue==='read'?{state:'read',catalogue:{commands:pinned.commands,aliases:pinned.aliases,skills:world.skills,plugins:world.plugins}}:{state:'unreachable'}),
+ turns:{commands:async asked=>(assert.deepEqual(asked,{conversation:null}),world.catalogue==='read'?{state:'read',catalogue:{commands:pinned.commands,aliases:pinned.aliases,skills:world.skills,plugins:world.plugins},version:'v1'}:{state:'unreachable'}),
+  commandsMoved:async asked=>world.moved(asked),
   complete:async()=>({state:'read',items:[{text:'list',description:''},{text:'pause',description:''}],from:11})},
  teamChat:{command:async run=>{ world.asked.push(run); return world.answer(run); }},
 };
@@ -132,4 +133,20 @@ test('a plugin\'s command under a Skill\'s name is not told as one that only bui
  assert.equal((await run('/plan the week',key)).error,'teamChatMaybeSent'); assert.equal((await run('/plan the week',key)).error,'teamChatMaybeSent');
  up=true; assert.equal((await run('/plan the week',key)).run,'run-2'); assert.equal((await run('/plan the week',key)).run,'run-2');
  assert.deepEqual(tried,Array(3).fill([planMessage('the week, 1'),key])); assert.equal(world.asked.length,1);
+});
+
+test('a list still open in the Team chat is answered once the Agent\'s Skills changed, with the Member\'s Role read again then',async()=>{
+ const open={since:'v1',signal:new AbortController().signal}; const waits=[];
+ world.moved=async asked=>{ waits.push(asked); return false; };
+ assert.deepEqual(await teamChatCommands(db,at,open),{state:'same'});
+ world.moved=async()=>{ world.skills.push({name:'/brand-voice-check',description:'Check copy',usage:0}); return true; };
+ const listed=await teamChatCommands(db,at,open);
+ assert.deepEqual([listed.version,names(listed.skills)],['v1',['/launch-report','/brand-voice-check']]);
+ // Made a Viewer while it waited: nothing is listed.
+ world.moved=async()=>{ world.role='viewer'; return true; };
+ assert.deepEqual(names((await teamChatCommands(db,at,open)).skills),[]);
+ // A Viewer waits for nothing.
+ world.moved=async()=>assert.fail('waited');
+ assert.deepEqual(names((await teamChatCommands(db,at,open)).skills),[]);
+ assert.deepEqual(waits,[open]);
 });

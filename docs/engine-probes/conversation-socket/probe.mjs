@@ -422,6 +422,12 @@ await main(async()=>{
  const catalogAfter=await approving.must('commands.catalog',{session_id:listed.session_id});
  const slashAfter=await approving.must('complete.slash',{session_id:listed.session_id,text:'/probe-socket'});
  answer('5.4','a Skill added on the management listener, with no restart',`commands.catalog ${JSON.stringify(catalogAfter).includes(skill)?'lists it':'does not list it'} (skill_count ${catalogAfter.skill_count}); complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
+ // #5068: the catalogue is rebuilt behind that answer, and the Engine then tells every socket so.
+ const toldBefore=approving.events.filter(event=>event.type==='skills.changed').length; const askedAt=Date.now();
+ for(let i=0;i<400&&approving.events.filter(event=>event.type==='skills.changed').length===toldBefore&&!JSON.stringify(catalogAfter).includes(skill);i++) await sleep(100);
+ const told=approving.events.filter(event=>event.type==='skills.changed').slice(toldBefore);
+ const catalogTold=await approving.must('commands.catalog',{session_id:listed.session_id});
+ answer('5.4a','behind that answer, the same socket hears',`${told.length?`skills.changed, session_id ${JSON.stringify(told[0].session_id??null)}, payload ${JSON.stringify(told[0].payload??null)}, within ${Date.now()-askedAt<5000?'5':'40'} s`:'no skills.changed'}; the next commands.catalog ${JSON.stringify(catalogTold).includes(skill)?'lists it':'does not list it'}`);
  const ranSkill=await approving.call('slash.exec',{session_id:listed.session_id,command:`/${skill}`});
  answer('5.5','slash.exec of the Skill answers',ranSkill.error?`error ${ranSkill.error.code}: ${short(ranSkill.error.message).slice(0,120)}`:short(JSON.stringify(ranSkill.result)).slice(0,140));
  // #1490: the whole catalogue of built-in commands, kept as commands.json beside this probe, which

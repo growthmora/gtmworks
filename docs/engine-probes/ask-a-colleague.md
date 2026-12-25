@@ -20,6 +20,11 @@ private Conversation the way is a Card (ADR 0037). `kanban_create` subscribes th
 | A5 | A result that has the main Agent call a team tool, while the Administrator's mark is live? | Refused: the Turn is nobody's message (`presses.py`). |
 | A6 | The same call in the Administrator's next message? | It reads the team. |
 | A7 | A Card made in the Team chat? | Its news comes back there too, and the Agent answers it, in the gateway's own words with no writer: `[kanban] Task <card> completed.`, its title, and its assignee by profile. |
+| A8 | Asked "did you tell <Agent>?" in a private Conversation (#4997)? | The model is asked with the rule that it offers a Card by name and makes nothing yet; the Turn that offers one leaves no Card on the board. |
+| A9 | Told "yes, hand it over"? | One Card, for that Agent. A message the person wrote earlier in the Conversation is not on it, and its worker is never asked with it. |
+
+A8 and A9 were measured on 2026-12-25 on the same image. The fake model says and calls what the probe writes for it, so they show
+what the rule reaches, and what a Turn and a Card carry, not that a real model keeps the rule.
 
 What the change leans on: the `pre_tool_call` hook's `modify` and `block`, `hermes_cli.profiles` `list_profiles` with each
 one's `display_name`, the `user_message` of `pre_llm_call`, and the words of `_format_kanban_event_text`, which

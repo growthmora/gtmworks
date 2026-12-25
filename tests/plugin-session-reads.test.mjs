@@ -117,23 +117,31 @@ session('carried-on', ('user', '[CONTEXT COMPACTION] what was said'), ('assistan
 session('helped', ask, ('assistant', 'It is done.'))
 session('helped-sub', ask, ('assistant', 'Which file?'), source='subagent', parent='helped')
 session('silent', ask)
+session('reacted', ask, ('assistant', 'Which one first?'), ('user', 'The second, thanks'), ('assistant', 'NO_REPLY'))
+session('reacted-only', ask, ('assistant', 'NO_REPLY'))
+session('closed-silent', ask, ('assistant', 'Shall I send it?\n\nNO_REPLY'))
+session('reacted-twice', ask, ('assistant', 'It is live.'), ('user', 'Thanks'), ('assistant', 'NO_REPLY'), ('user', 'Great'), ('assistant', 'NO_REPLY'))
 session('long', *[('user' if n % 2 == 0 else 'assistant', f'Line {n}.') for n in range(1500)], ('assistant', 'Shall I go on?' + ' ' * 2))
 session('wordy', ask, ('assistant', 'word ' * 2000 + 'ready?'))
 names = [r[0] for r in conn.execute("SELECT id FROM sessions WHERE id NOT IN ('carried-on', 'helped-sub')")]
 # The Engine's own display read of a row it folded a summary into: the words the row holds in display_content.
 def project(rows, **how):
     return [{**row, 'display_content': row['content'].split(']\n', 1)[1].split('\n\n[END', 1)[0]} if str(row['content']).startswith('[PRIOR CONTEXT') else row for row in rows]
-out = {'read': reads.last_words(db, names + ['nobody'], project)}
+# The Engine's own rule, whose two functions the route hands over (gateway/response_filters.py), in the one marker used here.
+class Silence:
+    is_intentional_silence_response = staticmethod(lambda text: text.strip() == 'NO_REPLY')
+    strip_trailing_silence_marker = staticmethod(lambda text: text.rstrip().removesuffix('\nNO_REPLY').rstrip() if text.rstrip().endswith('\nNO_REPLY') else text)
+out = {'read': reads.last_words(db, names + ['nobody'], project, Silence)}
 conn.set_trace_callback(ran.append)
-reads.last_words(db, ['long'], project)
+reads.last_words(db, ['long'], project, Silence)
 conn.set_trace_callback(None)
 steps = [0]
 def tick():
     steps[0] += 1
 conn.set_progress_handler(tick, 1)
-reads.last_words(db, ['long'], project)
+reads.last_words(db, ['long'], project, Silence)
 long_steps, steps[0] = steps[0], 0
-reads.last_words(db, ['english'], project)
+reads.last_words(db, ['english'], project, Silence)
 out['steps'] = [long_steps, steps[0]]
 conn.set_progress_handler(None, 0)
 out['plan'] = [row['detail'] for sql in ran if 'messages' in sql for row in conn.execute('EXPLAIN QUERY PLAN ' + sql)]
@@ -160,7 +168,7 @@ for name, sid, asked in (('rows_none', 'rewritten', []), ('rows_flag', 'rewritte
         out[name] = 'ValueError'
 for name, asked in (('named', ['a b']), ('many', ['english'] * 201), ('text', 'english')):
     try:
-        reads.last_words(db, asked, project); out[name] = 'accepted'
+        reads.last_words(db, asked, project, Silence); out[name] = 'accepted'
     except ValueError:
         out[name] = 'ValueError'
 # #4624: the Engine's display read takes the kind off a row it folded a summary into; the plugin keeps the row's own.
@@ -187,7 +195,9 @@ test('the plugin says which sessions ended with a question nobody answered, and 
   worked:false,rewound:false,failed:false,parts:true,
   // Read where the next Turn is written: past a compression, never in a sub-agent's session.
   carried:true,helped:false,
-  silent:false,long:true,wordy:true});
+  silent:false,long:true,wordy:true,
+  // #4679: a reply that says it has nothing to say is looked past, to the words before it, which the person answered.
+  reacted:false,'reacted-only':false,'closed-silent':true,'reacted-twice':false});
  assert.deepEqual(out.shown.map(row=>({...row,how:undefined})),[{carrier:1,display_content:'live',display_kind:'process_complete'},{carrier:1,display_content:'live'},{carrier:1,display_content:'live'},{display_kind:'hidden'},{role:'user'}].map(row=>({...row,how:undefined})));
  assert.deepEqual(out.shown[0].how,{home:'h'});
  assert.equal('nobody' in out.read,false,'a session the store does not hold is left out');
@@ -197,6 +207,10 @@ test('the plugin says which sessions ended with a question nobody answered, and 
  assert.equal(out.read.parts.words,'Here is the picture. Is it right?');
  assert.equal(out.read.failed.words,'','a failed Turn\'s own line is the Engine\'s, not the Agent\'s');
  assert.equal(out.read.silent.words,'');
+ assert.equal(out.read.reacted.words,'Which one first?');
+ assert.equal(out.read['reacted-only'].words,'');
+ assert.equal(out.read['closed-silent'].words,'Shall I send it?');
+ assert.equal(out.read['reacted-twice'].words,'It is live.');
  assert.equal(out.read.wordy.words.length,400,'an excerpt, never the whole message');
  assert.deepEqual(out.writes,[],'read-only');
  assert.ok(out.plan.length&&out.plan.every((/** @type {string} */ step)=>!/^SCAN|TEMP B-TREE/.test(step)),`by the index, with no scan and no sort: ${out.plan.join('; ')}`);

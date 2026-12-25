@@ -163,3 +163,18 @@ test('a new chat lists no command with nothing to act on, says so of one typed, 
   assert.ok((await conversationCommands(db,at(conversation))).commands.some(each=>each.name==='/title'));
  });
 });
+
+test('a new chat\'s open list gets a Skill the Engine\'s first answer lacked, with no second opening', async () => {
+ await newChat(async({fake,state,db,at,profile})=>{
+  const place=at(randomUUID()); const signal=new AbortController().signal;
+  fake.settings.skills.set(profile,new Map([['launch-report','---\nname: launch-report\n---\n'],['brand-voice-check','---\nname: brand-voice-check\n---\n']]));
+  state.oldCatalog=['launch-report'];
+  const opened=await conversationCommands(db,place);
+  assert.deepEqual(opened.skills.map(each=>each.name),['/launch-report']);
+  const told=await conversationCommands(db,place,{since:opened.version,signal});
+  assert.deepEqual(told.skills.map(each=>each.name),['/launch-report','/brand-voice-check']);
+  // Nothing changed since, and the page left: nothing is listed again.
+  const left=new AbortController(); const waiting=conversationCommands(db,place,{since:told.version,signal:left.signal}); left.abort();
+  assert.deepEqual(await waiting,{state:'same'});
+ });
+});

@@ -60,19 +60,22 @@ async function openRun(db:PersonDb,found:Owned):Promise<string|undefined> {
  * as the browser's page reads them. With `of` (the Turn that ended: its Run and the row of the message it took), the reply of
  * that Turn alone, found by the person's message it answered; `unbound` when that message is not in the page, so no reply can
  * be told to be that Turn's. Without it, the newest reply. Null when the Conversation cannot be read now. */
-async function latestReply(db:PersonDb,found:Owned,of?:{run:string,row?:number,uid?:string}):Promise<{reply:{body:string,files:ReturnType<typeof filesOf>}|null,stopped:boolean,cut:boolean,unbound?:true,awaiting?:true}|null> {
+async function latestReply(db:PersonDb,found:Owned,of?:{run:string,row?:number,uid?:string}):Promise<{reply:{body:string,files:ReturnType<typeof filesOf>}|null,stopped:boolean,cut:boolean,unbound?:true,awaiting?:true,silent?:true}|null> {
  const read=await conversationMessagesPage(db,found.company_id,found,{offset:0,limit:20}).catch(()=>null);
  if(!read) return null;
  const none={reply:null,stopped:false,cut:false};
  if(read.state==='none') return none;
  if(read.state!=='found') return null;
- const {turn,stopped,cut,unbound,awaiting}=replyOfTurn(read.messages,of);
+ const {turn,stopped,cut,unbound,awaiting,silent}=replyOfTurn(read.messages,of);
  if(unbound) return {...none,unbound:true};
- if(!turn.length) return none;
+ if(!turn.length) return {...none,...(silent?{silent}:{})};
  const body=[...turn].reverse().find(message=>message.body.trim())?.body??'';
  const files=turn.flatMap(message=>filesOf(found.id,message.files));
  return {reply:{body,files},stopped,cut,...(awaiting?{awaiting}:{})};
 }
+
+// What the Agent's sign that it had nothing to say means to the assistant (#4679).
+const silentNote='The Agent finished with nothing to add in words; it may have reacted to the message instead.';
 
 // The request a Turn waits on its person for, as the assistant answers it: a question's parts with their choices in the
 // order a pick names them, or a Permission request's command and the choices this person's Role may send.
@@ -168,10 +171,11 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
       const own=outcome==='done'||read.stopped||read.cut;
       const retry='retry' in line&&line.retry?line.retry:null;
       // The run and the outcome tell one Turn: the awaited one when its answer came, the Engine's own Turn when that did not finish.
-      return {state:'ended' as const,run:outcome==='done'?awaited?.run??line.run:line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...(read.unbound?{note:'The reply could not be matched to this Turn: call read_messages for it.'}:{}),
+      return {state:'ended' as const,run:outcome==='done'?awaited?.run??line.run:line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...(read.unbound?{note:'The reply could not be matched to this Turn: call read_messages for it.'}:read.silent?{note:silentNote}:{}),
        ...('cause' in line&&line.cause?{cause:line.cause}:{}),...(retry?{retry}:{}),
        ...(retry?{next:'The Agent has its own retry scheduled: call wait_for_reply to follow it. Do not send the message again.'}:outcome==='done'?{}:{next:'The Turn did not finish. Call send_message to ask again.'})};
      }
+     if(read.silent) return {state:'ended' as const,outcome:'done' as const,note:silentNote};
      return read.reply?{state:'ended' as const,outcome:read.stopped?'stopped':read.cut?'interrupted':'done',reply:read.reply}:{state:'idle' as const,next:'No Turn is running and the Agent has not answered. Call send_message to give it work.'};
     }
     // The Engine could not be followed: told, not waited on. A stream closed with no end is held to the limit, so a client told to

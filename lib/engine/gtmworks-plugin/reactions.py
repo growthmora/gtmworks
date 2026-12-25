@@ -28,7 +28,8 @@ SCHEMA = {
     "description": ("React to a person's message in this chat with one emoji, where a person would: thanks, a plan you "
                     "agree with, a job done. Now and then, never on every message. Never write about the reaction: it "
                     f"shows on their message. One of {' '.join(EMOJIS)}. Another replaces yours; an empty text takes it "
-                    "back."),
+                    "back. When the reaction is your whole answer, as to a thanks, end your turn with exactly NO_REPLY and "
+                    "nothing else: the chat shows the reaction alone. Never when they asked you for something."),
     "parameters": {
         "type": "object",
         "properties": {
