@@ -1,6 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 import { test, expect, freshSeed, laneRowsAsync } from './fresh-seed';
 import { signIn } from './sign-in';
+import { expectDarkContrast } from './contrast';
 
 // #5050 (ADR 0090): a whiteboard whole in the browser, two people and the database for real. What each key does on the map is
 // tests/components/whiteboard-map.test.tsx's, and what the database refuses is supabase/tests/whiteboards.sql's.
@@ -131,6 +132,15 @@ test('on a phone a map is read, moved by touch, and built from buttons a finger 
  const first = await still(page, 'First'); await swipe({ x: 60, y: 300 }, { x: 0, y: 80 }); const moved = await still(page, 'First'); expect(Math.abs(moved.y - first.y - 80)).toBeLessThan(12);
  await swipe(moved.at, { x: 20, y: -90 }); await expect(page.getByRole('button', { name: 'Tidy up' })).not.toHaveAttribute('aria-disabled', 'true');
  await nodeOf(page, 'First').tap(); await page.getByRole('button', { name: 'Delete node' }).tap(); expect(await items(page)).toEqual(['Phone', '·Second too']);
+});
+
+test('the words of a filled map and of the list keep 4.5:1 on every colour, at 1440, 900 and 390', async ({ page }) => {
+ await signIn(page, 'manager@example.com', list); await make(page); await page.keyboard.type('Colours'); await page.keyboard.press('Enter');
+ // Nine main branches: each of the eight colours, and the first again.
+ await page.evaluate(text => { const data = new DataTransfer(); data.setData('text/plain', text); document.querySelector('[role="tree"]')?.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })); }, Array.from({ length: 9 }, (_, index) => `Branch ${index}\n  Under ${index}`).join('\n'));
+ await expect(page.locator('.wb-node')).toHaveCount(19); expect(new Set(await page.locator('.wb-node[data-depth="1"]').evaluateAll(all => all.map(one => (one as HTMLElement).dataset.color)))).toHaveProperty('size', 8);
+ for (const width of [1440, 900, 390]) { await page.setViewportSize({ width, height: 844 }); await expectDarkContrast(page); }
+ await saved(page); await page.getByRole('link', { name: 'All whiteboards' }).click(); await expect(page.locator('.wbl-row').first()).toBeVisible(); await expectDarkContrast(page);
 });
 
 test('the canvas is loaded by an open whiteboard and by no other page', async ({ page }) => {

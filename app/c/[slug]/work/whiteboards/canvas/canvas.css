@@ -26,14 +26,13 @@
 
 /* ---------- a node: the central topic, a main branch, and what is under it ---------- */
 .gw .wb-node {
-  position: relative; display: flex; align-items: center; gap: 8px; min-width: 44px; max-width: var(--wb-node-w); padding: 7px 12px; border-radius: var(--gw-r-md);
+  position: relative; display: flex; align-items: center; gap: 8px; min-width: 44px; box-sizing: border-box; max-width: var(--wb-node-w); padding: 6px 11px; border: 1px solid color-mix(in srgb, var(--wb-c, var(--gw-text-3)) 38%, transparent); border-radius: var(--gw-r-md);
   background: color-mix(in srgb, var(--wb-c, var(--gw-text-3)) 16%, var(--gw-bg-pane)); color: var(--gw-text-1); font-size: var(--gw-fs-sm); line-height: 20px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wb-c, var(--gw-text-3)) 38%, transparent); transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .wb-node[data-depth="1"] { max-width: var(--wb-main-w); padding: 9px 16px; border-radius: var(--gw-r-lg); background: var(--wb-c, var(--gw-text-2)); box-shadow: none; color: var(--wb-ink); font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); line-height: 22px; }
-.gw .wb-node[data-depth="0"] { max-width: var(--wb-root-w); padding: 14px 24px; border-radius: var(--gw-r-full); background: var(--wb-c, var(--gw-text-1)); box-shadow: 0 0 0 6px color-mix(in srgb, var(--wb-c, var(--gw-text-1)) 14%, transparent); color: var(--wb-ink); font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 26px; }
+.gw .wb-node[data-depth="1"] { max-width: var(--wb-main-w); padding: 9px 16px; border: 0; border-radius: var(--gw-r-lg); background: var(--wb-c, var(--gw-text-2)); color: var(--wb-ink); font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); line-height: 22px; }
+.gw .wb-node[data-depth="0"] { max-width: var(--wb-root-w); padding: 14px 24px; border: 6px solid color-mix(in srgb, var(--wb-c, var(--gw-text-1)) 14%, transparent); border-radius: var(--gw-r-full); background: var(--wb-c, var(--gw-text-1)) padding-box; color: var(--wb-ink); font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 26px; }
 .gw .wb-node[data-chosen] { outline: 2px solid var(--gw-focus); outline-offset: 3px; }
-.gw .wb-node[data-depth="0"][data-chosen] { outline-offset: 8px; }
 .gw .wb-node[data-target] { outline: 2px dashed var(--gw-focus); outline-offset: 5px; }
 .gw .wb-node[data-dragged] { opacity: .8; }
 .gw .wb-node__title { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; text-align: start; }
@@ -52,7 +51,7 @@
    always when it says how many nodes it hides. */
 .gw .wb-fold { position: absolute; top: 50%; left: 100%; display: grid; place-items: center; min-width: 20px; height: 20px; margin-top: -10px; padding: 0; border: 0; background: transparent; color: var(--gw-text-1); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 1; cursor: pointer; opacity: 0; transition: opacity var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .wb-node[data-side="left"] .wb-fold { left: auto; right: 100%; }
-.gw .wb-fold span { display: grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--gw-r-full); background: var(--gw-bg-pop); box-shadow: inset 0 0 0 1.5px var(--wb-c, var(--gw-text-3)); }
+.gw .wb-fold span { display: grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 3.5px; border-radius: var(--gw-r-full); border: 1.5px solid var(--wb-c, var(--gw-text-3)); background: var(--gw-bg-pop); }
 .gw .wb-fold[data-shut], .gw .wb-node[data-chosen] .wb-fold { opacity: 1; }
 .gw .wb-fold::before { content: ""; position: absolute; inset: -12px; }
 @media (hover: hover) { .gw .react-flow__node:hover .wb-fold { opacity: 1; } .gw .wb-fold::before { inset: -4px; } }
@@ -76,7 +75,7 @@
 .gw .wb-btn:is([aria-expanded="true"], [aria-pressed="true"]) { background: var(--gw-bg-active); color: var(--gw-text-1); }
 .gw .wb-btn[data-act="remove"]:not([aria-disabled="true"]) { color: var(--gw-danger-text); }
 @media (hover: hover) { .gw .wb-btn:not([aria-disabled="true"]):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
-.gw .wb-swatch { width: 16px; height: 16px; border-radius: var(--gw-r-full); background: var(--wb-c, transparent); box-shadow: inset 0 0 0 1.5px var(--wb-c, currentColor); }
+.gw .wb-swatch { box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid var(--wb-c, currentColor); border-radius: var(--gw-r-full); background: var(--wb-c, transparent); }
 .gw .wb-name__title { min-width: 0; margin: 0; overflow: hidden; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 24px; letter-spacing: normal; }
 .gw .wb-name__title > :is(button, span) { display: block; max-width: 100%; padding: 4px 6px; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: inherit; font: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gw .wb-name__title > button { cursor: text; }
@@ -105,7 +104,7 @@
 .gw .wb-ways .btn { justify-content: space-between; min-height: 36px; border-radius: var(--gw-r-md); text-align: start; white-space: normal; } .gw .wb-ways kbd { flex: none; color: var(--gw-text-3); font: inherit; font-size: var(--gw-fs-2xs); }
 .gw .wb-colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; justify-items: center; }
 .gw .wb-color { width: 36px; height: 36px; padding: 0; border: 6px solid transparent; border-radius: var(--gw-r-full); background: var(--wb-c) padding-box; cursor: pointer; }
-.gw .wb-color[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--gw-text-1); }
+.gw .wb-color[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid var(--gw-text-1); }
 .gw .wb-color--none { grid-column: 1 / -1; width: 100%; height: 32px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-hover); color: var(--gw-text-1); font: inherit; }
 .gw .wb-choices { display: grid; gap: 2px; min-width: 240px; }
 .gw .wb-choice { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 36px; padding: 6px 10px; border: 0; border-radius: var(--gw-r-md); background: transparent; color: var(--gw-text-1); font: inherit; text-align: start; cursor: pointer; }

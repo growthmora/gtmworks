@@ -10,4 +10,5 @@ decision: new (#5050)
 | `whiteboards.spec.ts` "a board is renamed, duplicated, found, archived with Undo, restored, and deleted for good only once archived, after asking" | stays | The list through its routes: the row's menu, Arabic search, Undo, and the question before a delete the database allows only once archived. |
 | `whiteboards.spec.ts` "a Viewer reads a shared board and changes nothing, and every Member has the tab" | stays | The Work tab for a Member, and a Viewer's page and its refused request. |
 | `whiteboards.spec.ts` "on a phone a map is read, moved by touch, and built from buttons a finger wide" | stays | At 390 x 844 with touch: every button measured, the map moved by a finger and a node by one, no page wider than the screen. |
+| `whiteboards.spec.ts` "the words of a filled map and of the list keep 4.5:1 on every colour, at 1440, 900 and 390" | stays | Each of the eight colours with the words on it and beside it, read from the styles the browser draws with. |
 | `whiteboards.spec.ts` "the canvas is loaded by an open whiteboard and by no other page" | stays | The scripts Chats, Kanban, Plan and the list load, read for the canvas library. |
