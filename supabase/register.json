@@ -151,6 +151,10 @@
    "group": "people",
    "why": "When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat."
   },
+  "team_chat_reactions": {
+   "group": "people",
+   "why": "Who reacted to which message of an Agent's team chat, and with which of the six (#5083): the Member, the number the page draws the message by, whether the Agent wrote it, and the send key of the message it was told with; no text of the chat."
+  },
   "team_chat_stops": {
    "group": "people",
    "why": "Who stopped a Turn of an Agent's team chat (#2082): the Member, the Turn's execution generation and the Engine's id of the Bot Chat session it was stopped in (#3122), and no text of the chat."

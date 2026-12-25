@@ -29,14 +29,17 @@ import { AgentMadeToast, ReaderTime, clockOf } from '@/app/agent-made';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
 import { MessageActions } from '@/app/message-actions';
-import { ReactionRow } from '@/app/message-reactions';
+import { ReactButton, ReactionRow } from '@/app/message-reactions';
+import { TeamReactions } from '@/app/conversation/team-reactions';
+import { AnswerCard } from '@/app/conversation/answers';
+import { isSaid, saidIn } from '@/lib/team-chat-marks.mjs';
 import { ReplyCard } from '@/app/reply-card';
 import { CompactedLine, FilesChanged, SubagentCard, withRelay } from '@/app/turn-cards';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Arrival } from '@/lib/arrivals';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { CardLine, RoutineLine, SignInLine } from '@/app/conversation/card-lines';
-import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable } from '@/app/conversation/reply-row';
+import { AnswerButton, BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable } from '@/app/conversation/reply-row';
 import { useConversationText } from '@/app/conversation/text';
 import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
 import { SteerTag } from '@/app/conversation/steer-in';
@@ -92,6 +95,8 @@ export type TurnProps={
  tap:(event:MouseEvent<HTMLElement>,key:string)=>void,
  onReact:(reaction:MessageReaction,mine:Reaction|null)=>void,
  askBranch:(message:ConversationMessage)=>void,
+ // Puts a Team chat's message in the box as the one it answers (#5083); absent where the reader writes nothing.
+ onAnswer?:(message:ConversationMessage)=>void,
  setSaid:(words:string)=>void,rerun?:Rerun,
  rises:(item:Arrival)=>boolean,
  sendAgain:(id:number)=>void,canSendAgain:boolean,sendAgainBusy:boolean,
@@ -105,12 +110,15 @@ const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:n
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
-export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
+export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,onAnswer,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
  const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId);
  const faceOf=(size:number,agent?:string,name=agentName)=><span aria-hidden="true"><AgentFace agent={agent||face} name={name} size={size}/></span>;
  const reactable=writer&&message.reaction?.row!==undefined;
+ const answer=onAnswer&&isSaid(message)&&!!saidIn(message)?()=>onAnswer(message):undefined;
+ // A Team chat's reactions are the Members' by name (#5083); a private Conversation's are its person's and its Agent's.
+ const reactionsOf=(agent:string,own:string,remove?:()=>void)=>reaction?.others?<TeamReactions reaction={reaction} agent={agent} face={own} c={c}/>:<ReactionRow reaction={reaction} agent={agent} face={own} c={c} remove={remove}/>;
  const editable=writer&&!!rerun&&message.row!==undefined&&!message.kind&&!message.posting;
  const readable=readAloudable(message);
  const regenerate=regenerateFrom&&rerun?()=>{ setSaid(c('messageRerunningSay',message.author_name)); rerun.regenerate(regenerateFrom); }:undefined;
@@ -139,6 +147,8 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
       showed them (design-reference-conversation: "above the bubble in a sent message"). */}
   {/* A spot of an Agent's page the message is about (#4565) is quoted above its words, inside their bubble. */}
+  {/* The message of the Team chat it answers (#5083) is a line over it, with who wrote that one. */}
+  {message.answers&&<AnswerCard to={message.answers} agent={agentName}/>}
   {/* The words of the Agent's replies it answers (#5034) are cards over it, with what the person said of each. */}
   {(()=>{ const {words:own,cites}=citesOf(message.body); const {references,words}=leadingReferences(own); const quoted=headQuote(words); return <>
    <CiteCards cites={cites}/>
@@ -152,11 +162,13 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   {/* A press on a button of an Agent's page (#4565): the words are the button's. */}
   {message.pressed&&<span className="msg-via" data-pressed={message.pressed}>{t('pagePressed',message.pressed)}</span>}
   {/* The Agent's own reaction to the person's message (#1492), with its face. */}
-  <ReactionRow reaction={message.reaction} agent={agentName} face={face} c={c}/>
-  {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
-  {!!message.body.trim()&&!message.posting&&!editing&&<MessageActions user text={readableCites(message.body)} c={c} say={setSaid} open={open}
+  {reactionsOf(agentName,face)}
+  {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named, with Reply and React
+      (#5083). One of files alone has no words to tap on a phone, so its row stays. */}
+  {(!!message.body.trim()||!!answer||reactable)&&!message.posting&&!editing&&<MessageActions user text={readableCites(message.body)} c={c} say={setSaid} open={open||!message.body.trim()}
    label={showNames&&message.author_name?c('messageActsTheirs',message.author_name,clock):c('messageActsYours',clock)}>
-   {editable&&<EditButton c={c} message={message.id} open={()=>setEditing(message.id)}/>}</MessageActions>}
+   {editable&&<EditButton c={c} message={message.id} open={()=>setEditing(message.id)}/>}{answer&&<AnswerButton run={answer}/>}
+   {reactable&&<ReactButton mine={reaction?.mine??null} label={t('teamChatReactTo',message.author_name||t('teamChatMember'),clock)} c={c} choose={mine=>onReact(message.reaction!,mine)}/>}</MessageActions>}
   {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
   {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
   {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
@@ -190,14 +202,13 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
     {message.subagents?.map(sub=><SubagentCard key={sub.id} sub={relay?withRelay(sub,relay):sub} agent={message.author_name} face={message.face||face} c={c} cb={cb}/>)}
     {!!message.changed?.length&&<FilesChanged files={message.changed} href={fileHref} c={c} t={t}/>}</div>}
    {/* The reactions on the reply (#1492): its person's own, which they take off by pressing it, and its Agent's. */}
-   <ReactionRow reaction={reaction} agent={message.author_name} face={message.face||face} c={c}
-    remove={reactable?()=>onReact(message.reaction!,null):undefined}/>
+   {reactionsOf(message.author_name,message.face||face,reactable?()=>onReact(message.reaction!,null):undefined)}
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
        parts, Read aloud after them in a person's own Conversation (#1482), React where its reply can take one (#1492), and
        ⋯ with Branch (#1491). */}
-   {(!!message.body.trim()||!!message.parts?.length||reactable||!!regenerate)&&<ReplyActions message={message} readable={writer&&readable} c={c} say={setSaid}
+   {(!!message.body.trim()||!!message.parts?.length||reactable||!!answer||!!regenerate)&&<ReplyActions message={message} readable={writer&&readable} c={c} say={setSaid}
     latest={latest} open={open} label={c('messageActsReply',message.author_name,clock)}
-    regenerate={regenerate}
+    regenerate={regenerate} answer={answer}
     react={reactable?{mine:reaction?.mine??null,label:c('messageReactTo',message.author_name,clock),choose:mine=>onReact(message.reaction!,mine)}:undefined}
     branch={canBranch&&branchable(message)?{label:c('conversationMoreForReply',message.author_name,clock),run:()=>askBranch(message)}:undefined}/>}
    {/* The reply another of its person's Conversations was branched from (#1491; design: .bnote): one quiet line. */}

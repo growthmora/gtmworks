@@ -22,7 +22,7 @@ import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { CommandLine } from '@/app/conversation/command-line';
 import { BackgroundEndNote, LimitLine, NoConnectionLine, RetryLine, StopNote } from '@/app/conversation/notes';
 import { useOpenRow, branchable } from '@/app/conversation/reply-row';
-import { useReactions } from '@/app/message-reactions';
+import { useReactions, type KeepReaction } from '@/app/message-reactions';
 import { useSubagentRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome, refusalCause } from '@/lib/model-causes';
@@ -74,7 +74,9 @@ export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:st
 // another was branched from.
 // `rerun` (#1504): a person's own Conversation on the Engine's socket offers Regenerate under the latest reply and Edit
 // under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
-export function ConversationTurns({slug,company,record,writer,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun,rerunning=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun,rerunning?:boolean}) {
+// `team` (#5083): what a Team chat's messages offer whoever writes in it: to be answered, and to be reacted to by its own route.
+export type TeamActs={answer:(message:ConversationMessage)=>void,keep:KeepReaction};
+export function ConversationTurns({slug,company,record,writer,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun,rerunning=false,team}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun,rerunning?:boolean,team?:TeamActs}) {
  const {t}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const renamed=useAgentRenames();
  const {conversation:drawnConversation,messages:drawnMessages,pending,failed}=record;
@@ -138,7 +140,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  // Phone); the keyboard reaches the row by focus, so the tap has no key of its own.
  const row=useOpenRow();
  // Reactions on a reply (#1492): the person's choice is drawn at once; a refused one says why on the polite line.
- const reacting=useReactions({company,conversation:conversation.id,failed:error=>setSaid(t(error))});
+ const reacting=useReactions({company,conversation:conversation.id,failed:error=>setSaid(t(error)),keep:team?.keep});
  useEffect(()=>{ reacting.settle(messages); },[messages]); // eslint-disable-line react-hooks/exhaustive-deps
  // Regenerate and edit (#1504): only someone who may write here, on a message the Engine names by its row. Regenerate is
  // the latest reply's alone, once it is done, and asks again for the person's last message; an edit of any message of the
@@ -249,7 +251,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
     canBranch:writer&&!!branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest),
     branchMadeAt,
     fromConversation:fromThis?.conversation,fromTitle:fromThis?.title,fromAt:fromThis?.at,
-    tap:onTap,onReact,askBranch,setSaid,rerun,rises,sendAgain,
+    tap:onTap,onReact,askBranch,onAnswer:team?.answer,setSaid,rerun,rises,sendAgain,
     // Whether it can be sent again is a value, so the turn is drawn again as it changes; the refs are for presses alone (#4350).
     canSendAgain:!!message.unsent&&!!engineLive?.sendAgain?.of(message.id),
     sendAgainBusy:message.unsent?!!engineLive?.sendAgain?.busy:false,

@@ -115,10 +115,10 @@ test('a plugin\'s request a person refused says what was refused from its call: 
  const asked=(id,name,args,seconds)=>[call(id,name,args,seconds),result(id,name,refused,seconds+1)];
  const session=[
   person('start the builds',0),
-  ...asked('g1','mcp__github__issue_write',{owner:'growthmora',repo:'site',issue_number:12,labels:['ready']},5),
-  ...asked('g2','mcp__github__issue_write',{parent_owner:'growthmora',parent_repo:'site',parent_issue_number:'7',title:'New'},10),
+  ...asked('g1','mcp__github__issue_write',{owner:'acme',repo:'site',issue_number:812,labels:['ready']},5),
+  ...asked('g2','mcp__github__issue_write',{parent_owner:'acme',parent_repo:'site',parent_issue_number:'807',title:'New'},10),
   // The Engine's bridge carries the call inside its own (#1453).
-  ...asked('g3','tool_call',{name:'mcp__github__add_issue_comment',arguments:{owner:'growthmora',repo:'site',issue_number:13}},15),
+  ...asked('g3','tool_call',{name:'mcp__github__add_issue_comment',arguments:{owner:'acme',repo:'site',issue_number:813}},15),
   ...asked('m1','mcp__meta_page__publish',{message:'hi'},20),
   ...asked('o1','mcp__our_shop__sell',{owner:'a\nb',repo:'c',issue_number:1},25),
   ...asked('t1','terminal',{command:'rm -rf /work/old'},30),
@@ -126,9 +126,9 @@ test('a plugin\'s request a person refused says what was refused from its call: 
  ];
  const {messages}=read(session);
  assert.deepEqual(shown(messages).slice(1,-1),[
-  'permission GitHub: growthmora/site#12: decided deny',
-  'permission GitHub: growthmora/site#7: decided deny',
-  'permission GitHub: growthmora/site#13: decided deny',
+  'permission GitHub: acme/site#812: decided deny',
+  'permission GitHub: acme/site#807: decided deny',
+  'permission GitHub: acme/site#813: decided deny',
   'permission Meta Page: decided deny',
   'permission our_shop: decided deny',
   'permission (no reason): decided deny',
