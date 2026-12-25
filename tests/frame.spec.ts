@@ -321,3 +321,36 @@ test('the panel title and Lead\'s dock sit where the approved layout puts them, 
   await expect.poll(()=>box('.lead-dock')).toEqual({x:0,y:0,width:390,height:844});
  } finally { await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`); }
 });
+
+// The top bar with a long name on the main Agent (#5111): the search box keeps its words, the name gives way, and no part
+// of the bar is drawn over another, on the narrow desktop and on the wide one.
+test('a long Agent name leaves the top bar\'s search box its words, and nothing in the bar overlaps',async({page})=>{
+ const rs='10000000-0000-0000-0000-000000000001', agent=randomUUID(), name='Seasonal Campaigns and Partnerships Planning Lead for the Region';
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${randomUUID()}','${name}',true,'co-${rs.replaceAll('-','')}')`);
+ try {
+  await page.setViewportSize({width:900,height:900});
+  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+  for(const width of [900,1440]) {
+   await page.setViewportSize({width,height:900});
+   await expect(page.locator('.top-lead')).toContainText(name);
+   await expect(page.locator('.top-bell .bell-btn')).toBeVisible();
+   const faults=()=>page.locator('.shell-top').evaluate(bar=>{
+    const found:string[]=[], label=(el:Element)=>el.getAttribute('aria-label')??el.textContent?.trim()??el.className;
+    const shown=(el:Element)=>el.getClientRects().length>0;
+    const pairs=(parts:Element[],within:DOMRect,where:string)=>parts.forEach((part,i)=>{
+     const a=part.getBoundingClientRect();
+     if(a.left<within.left-1||a.right>within.right+1) found.push(`${label(part)} leaves ${where}`);
+     for(const other of parts.slice(i+1)) { const b=other.getBoundingClientRect(); if(a.left<b.right-1&&b.left<a.right-1) found.push(`${label(part)} overlaps ${label(other)}`); }
+    });
+    const parts=[...bar.querySelectorAll('.shell-word, button')].filter(shown);
+    pairs(parts,bar.getBoundingClientRect(),'the bar');
+    for(const button of parts) pairs([...button.children].filter(shown),button.getBoundingClientRect(),label(button));
+    const words=bar.querySelector('.top-search__t')!;
+    if(words.scrollWidth>words.clientWidth) found.push(`the search box shows ${words.clientWidth}px of its words' ${words.scrollWidth}px`);
+    return found;
+   });
+   await expect.poll(faults,`the top bar at ${width}px`).toEqual([]);
+   await page.locator('.shell-top').screenshot({path:test.info().outputPath(`top-bar-${width}.png`)});
+  }
+ } finally { await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`); }
+});

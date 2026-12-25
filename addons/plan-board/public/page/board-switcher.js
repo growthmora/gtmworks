@@ -1,6 +1,6 @@
 import { readOrder } from './read-order.js';
 import { api, el, failedWith, notice, t } from './shared.js';
-import { boardId } from './board.js';
+import { boardId, write } from './board.js';
 import { held } from './state.js';
 import { visibilityWord } from './activity-words.js';
 import { icon } from './plan-icons.js';
@@ -23,21 +23,28 @@ let switcherBoards = null, switcherOpener = null;
 const nameButton = () => document.getElementById('switcher-button');
 /** The boards the person viewed lately, and their Company's name, read with the boards (#2598). */
 let switcherRecent = [], switcherCompany = '';
-// The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
-// save is answered lists it last, unstarred (#2056, #2177).
+// The stars' saves, which the switcher waits for: a star is drawn at the press, and a boards read made before its save is
+// answered lists it last, unstarred (#2056, #2177).
 let starSave = Promise.resolve();
+/**
+ * A board's star saved. This board's own is a write of the board as any other (board.js `write`), so a read of the board
+ * asked before the press never takes it back (#4455); another board's is no part of this board, and its save goes on its own.
+ * It writes no activity (`changes: 0`). @returns {Promise<unknown>} null when it was refused, which is said
+ */
+function saveStar(id, starred) {
+  const path = `boards/${id}/star`, before = starSave;
+  const save = id === boardId ? write('PUT', path, { starred }, { changes: 0 })
+    : before.then(() => api('PUT', path, { starred })).catch(error => { notice(failedWith(error)); return null; });
+  starSave = Promise.all([before, save]).then(() => {});
+  return save;
+}
 export async function toggleStar() {
   if (!held.board) return;
   const starred = !held.board.you.starred;
   held.board.you.starred = starred;
   drawHead();
-  starSave = starSave.then(() => api('PUT', `boards/${boardId}/star`, { starred }))
-    .catch(error => {
-      // The board may have been read again and let go while the save was on its way: the rollback is the head's alone.
-      if (held.board?.you) { held.board.you.starred = !starred; drawHead(); }
-      notice(failedWith(error));
-    });
-  await starSave;
+  // The board may have been read again and let go while the save was on its way, and a later press is a newer choice.
+  if (!await saveStar(boardId, starred) && held.board?.you.starred === starred) { held.board.you.starred = !starred; drawHead(); }
 }
 /**
  * The switcher opened, or closed when it is open. Its search has the focus at once, so what is typed while the boards are
@@ -158,17 +165,13 @@ async function toggleSwitcherStar(board) {
   board.starred = starred;
   if (current) { held.board.you.starred = starred; drawHead(); }
   drawBoards();
-  const save = starSave.then(() => api('PUT', `boards/${board.id}/star`, { starred }));
-  starSave = save.catch(() => {});
-  try { await save; }
-  catch (error) {
+  if (!await saveStar(board.id, starred)) {
     // A later press of the same star is a newer choice and stays; this one puts both copies back when it is still last.
     if (board.starred === starred) {
       board.starred = was;
-      if (current) { held.board.you.starred = before; drawHead(); }
+      if (current && held.board) { held.board.you.starred = before; drawHead(); }
       drawBoards();
     }
-    notice(failedWith(error));
     return;
   }
   // A list asked before the star was saved, by the switcher as it opened, never takes the star back.
