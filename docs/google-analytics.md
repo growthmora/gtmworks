@@ -31,8 +31,8 @@ In gtmworks, open Apps, pick **Google Analytics**. The card is filled in:
 | --- | --- |
 | Name | `google-analytics` |
 | How it connects | A command in the work sandbox |
-| Command | `/usr/local/bin/uvx` |
-| Arguments | `analytics-mcp==1.1.0` |
+| Command | `env` |
+| Arguments | `UV_PYTHON_PREFERENCE=only-system`, `/usr/local/bin/uvx`, `analytics-mcp==1.1.0`, one per line |
 | Keys | `GOOGLE_APPLICATION_CREDENTIALS`, as a file |
 
 Paste the whole JSON file's content beside `GOOGLE_APPLICATION_CREDENTIALS`; "Pass as a file path" is already on, so the
@@ -43,4 +43,5 @@ on the property.
 
 A Google Analytics added before this card started the sandbox's own `uvx` starts `/home/pn/.local/bin/uvx`, and goes on
 working while that file is there. A backup does not hold it: if the App stops answering after a restore, remove it and
-add it again.
+add it again. Do the same with one added before the card had `UV_PYTHON_PREFERENCE=only-system`: it runs on whatever Python an
+Agent's work downloads in the sandbox, not on the sandbox's own.

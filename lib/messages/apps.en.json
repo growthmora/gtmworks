@@ -327,6 +327,7 @@
  "toolsListed": "Tools it lists",
  "toolsNone": "The server listed no tools.",
  "toolsFailed": "The server did not answer.",
+ "toolsUnreached": "The server lists its tools but could not read from its service.",
  "add": "Add",
  "adding": "Adding…",
  "remove": "Remove",

@@ -838,6 +838,8 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
    {tools&&<section className="apps-sec" id="own-tools-sec" tabIndex={-1} aria-labelledby="own-tools-h"><h4 className="apps-sec__h" id="own-tools-h">{say('toolsListed')} <span className="num muted">{tools.length}</span></h4>
     <div className="panel-card">{tools.length?<ul className="own-tools">{tools.map(tool=><li key={tool}><code>{tool}</code></li>)}</ul>
      :<p className="panel-empty">{tested?.state==='connected'?say('toolsNone'):say('toolsFailed')}<Why said={tested?.reason??''}/></p>}
+     {/* A server that runs and cannot reach the service it is for lists its tools all the same (#5145). */}
+     {tools.length>0&&tested?.state!=='connected'&&<p className="set-err" id="own-test-unreached">{say('toolsUnreached')}<Why said={tested?.reason??''}/></p>}
      {/* Agents it did not answer for the same reason share one line (#4458). */}
      {[...new Set(failed.map(failure=>failure.reason))].map(reason=>{ const alike=failed.filter(failure=>failure.reason===reason);
       return <p key={reason} className="set-err" id={`own-test-fail-${alike[0].agent}`}>{named(say('testFailedFor'),alike.map(failure=>nameOf(failure.agent)).join(say('namesSep')))}<Why said={reason}/></p>; })}</div></section>}

@@ -938,10 +938,10 @@ test('Odoo, Google Analytics and Meta Page open the command card filled in, and 
   const cases = [
     { key: 'odoo', name: 'Odoo', guide: `https://github.com/${repository}/blob/main/docs/odoo.md`,
       command: 'env',
-      args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/usr/local/bin/uvx', 'mcp-server-odoo==0.9.0'],
+      args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', 'UV_PYTHON_PREFERENCE=only-system', '/usr/local/bin/uvx', 'mcp-server-odoo==0.9.0'],
       keys: [{ name: 'ODOO_API_KEY', file: false }], values: ['odoo-api-key'] },
     { key: 'google-analytics', name: 'Google Analytics', guide: `https://github.com/${repository}/blob/main/docs/google-analytics.md`,
-      command: '/usr/local/bin/uvx', args: ['analytics-mcp==1.1.0'],
+      command: 'env', args: ['UV_PYTHON_PREFERENCE=only-system', '/usr/local/bin/uvx', 'analytics-mcp==1.1.0'],
       keys: [{ name: 'GOOGLE_APPLICATION_CREDENTIALS', file: true }], values: ['{"type":"service_account"}'] },
     { key: 'meta-page', name: 'Meta Page', guide: `https://github.com/${repository}/blob/main/docs/meta-page.md`,
       command: 'env',
@@ -1017,6 +1017,20 @@ test('the own-tool card shows the Engine’s own reason under the line when the 
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.getElementById(`own-result-${lead}`)?.querySelector('[dir="auto"]')?.textContent).toBe(reason);
   expect(document.getElementById(`own-result-${lead}`)?.textContent).toContain('Lead: added, but it didn’t answer the engine');
+});
+
+// #5145: a server with no way to its own service lists its tools all the same, and the Test does not pass for that.
+test('a Test of a server that cannot reach its service shows its tools, and says that it could not read', async () => {
+  const reason = 'Cannot connect to Odoo: the host name does not resolve';
+  answers([200, { key: 'my-crm', state: 'attention', tools: ['search_records'], reason }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByText('search_records')).toBeVisible();
+  await expect.poll(() => document.getElementById('own-test-unreached')?.textContent).toBe(`${text.toolsUnreached}${reason}`);
+  expect(document.body.textContent).not.toContain(text.toolsFailed);
 });
 
 // #947: a Test over several Agents keeps the tools a connected one listed, and shows each one that did not answer with
