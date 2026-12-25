@@ -180,6 +180,22 @@ function waitInFrames(frame: Frame) {
   prototype.dragAndDrop = async function (this: Frame, source: string, target: string, options?: ActOptions) {
     return drag.call(this, source, target, await beforeAct(this, 'dragAndDrop', [source, target], options));
   };
+  {
+    const expects = prototype._expect as (this: Frame, expression: string, options: Record<string, unknown>) => Promise<{ matches: boolean }>;
+    if (typeof expects !== 'function') throw new Error('no _expect');
+    prototype._expect = async function (this: Frame, expression: string, options: Record<string, unknown>) {
+      const at = new Error().stack ?? '';
+      const answer = await expects.call(this, expression, options);
+      const not = !!options.isNot, gone = (expression === 'to.have.count' && options.expectedNumber === 0 && !not) || (expression === 'to.be.hidden' && !not) || (expression === 'to.be.visible' && not) || (expression === 'to.be.attached' && not) || (expression === 'to.be.detached' && !not);
+      if (gone && answer.matches !== not) {
+        await new Promise(done => setTimeout(done, 800));
+        const again = await expects.call(this, expression, { ...options, timeout: 1 }).then(one => one.matches !== not, () => null);
+        const line = /tests\/[\w./-]+\.spec\.ts:\d+/.exec(at)?.[0] ?? at.split('\n').slice(2, 9).join(' < ');
+if (again !== true) console.log(`ABSENT ${again === false ? 'BACK' : 'LOST'} | ${line} | ${expression} | ${String(options.selector).slice(0, 200)}`);
+      }
+      return answer;
+    };
+  }
   prototype[installed] = true;
 }
 
