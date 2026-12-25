@@ -505,5 +505,5 @@
   .gw .board-view .bsw__pick { min-height: 48px; }
 }
 
-/* The tooltips of a face's badges sit above the title link that covers the card, so hovering one reaches it (#2156). */
-.gw .kcard .kt-warn, .gw .kcard .kt-pri, .gw .kcard .kt-prog, .gw .kcard .kt-links, .gw .kcard .kt-comments, .gw .kcard .kt-age { position: relative; z-index: 1; }
+/* The tooltips of a face's badges sit above the title link that covers the card, so hovering one reaches it (#2156); a press on one goes to that link (app/board-card.tsx, #5185). */
+.gw .kcard .kt-warn, .gw .kcard .kt-pri, .gw .kcard .kt-prog, .gw .kcard .kt-links, .gw .kcard .kt-comments, .gw .kcard .kt-age { position: relative; z-index: 1; cursor: pointer; }
