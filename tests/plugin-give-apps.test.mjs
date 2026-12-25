@@ -82,6 +82,8 @@ def ask_in(home, names):
 module.servers.ask_in = ask_in
 module.acts.add = lambda tool, session, person, profile, name, setting, **values: recorded.append([tool, session, person, profile, name, setting, values.get('new'), values.get('old')])
 
+# Each call is in a Turn a person's own message started (ADR 0085, tests/plugin-own-turn.test.mjs).
+module.presses.started = lambda session: module.presses.PERSON
 module.marks.read = lambda session: None
 unmarked = json.loads(module.give_apps({'agent': 'Analyst', 'app': 'all'}, session_id='s'))
 untouched = yaml.safe_load((analyst / 'config.yaml').read_text())

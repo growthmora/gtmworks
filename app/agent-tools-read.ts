@@ -6,6 +6,7 @@
 // page in Settings (app/settings-agent-tools.tsx) both read through here, so the states are the one Connect apps computes
 // (lib/company-apps.mjs) and never a second classification.
 import { readOrder, type ReadOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useReadOpen } from './settled';
@@ -27,11 +28,14 @@ export const toolStatesWaiting:ReadonlySet<AgentToolItem['state']>=new Set(['wai
 // asks no test, `checking` says only that the state is not known (#4835).
 export const settledState=(tool:AgentToolItem,tested:Record<string,AgentToolItem['state']>):AgentToolItem['state']=>tool.state==='checking'?tested[tool.key]??'checking':tool.state;
 
-// One App's own test (#770): the state it answers, or undefined when its request failed or was refused.
+// One App's own test (#770): the state it answers, or undefined when its request failed, was refused, or was never answered
+// (lib/within-limit.ts, #5042). The limit is past the server's own time for one test: ten seconds, and up to fifty behind
+// one App that hangs (`appTestTimes`, lib/engine/apps.mjs), so a slow App's answer is still taken; one behind more of them reads
+// `unchecked`, as the install's proxy, which waits no longer, already made it.
 const testStates:ReadonlySet<unknown>=new Set<AgentToolItem['state']>(['connected','waiting','attention','unchecked']);
-const testApp=(company:string,agent:string,key:string):Promise<AgentToolItem['state']|undefined>=>
- fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store'})
-  .then(response=>response.ok?response.json():null).then(body=>testStates.has(body?.state)?body.state:undefined).catch(()=>undefined);
+const testApp=(company:string,agent:string,key:string,asked:AbortSignal):Promise<AgentToolItem['state']|undefined>=>
+ withinLimit(asked,signal=>fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store',signal})
+  .then(response=>response.ok?response.json():null)).then(body=>testStates.has(body?.state)?body.state:undefined).catch(()=>undefined);
 
 // `given` is a list the caller already holds, which is then never read. undefined is a list still being read, null one
 // that cannot be read. `reload` reads again (an App was signed in to elsewhere).
@@ -41,7 +45,7 @@ const testApp=(company:string,agent:string,key:string):Promise<AgentToolItem['st
 // no "Checking…" for an App that stays `checking` (#3927, #4835).
 export function useAgentToolsRead({company,agent,given,only,tests=true}:{company:string,agent:string,given?:AgentToolItem[]|null,only?:readonly string[],tests?:boolean}) {
  // Until the read lands the list is undefined, or the last good list this browser read for the Agent in the last minute
- // (#770); a failed read keeps that list and is tried again, more slowly each time, and with none is null, still tried again.
+ // (#770); a failed read, one never answered included (#5042), keeps that list and is tried again, more slowly each time, and with none is null, still tried again.
  const [read,setRead]=useState<AgentToolItem[]|null|undefined>(()=>keptOf(`${company}:${agent}`)); const [asked,setAsked]=useState(0);
  // The list's reads in their order, and each App's own tests in one of their own (lib/read-order.ts): a list read again asks a
  // failed App's test while the one before may still be out.
@@ -52,7 +56,7 @@ export function useAgentToolsRead({company,agent,given,only,tests=true}:{company
  const failed=useRef(new Set<string>());
  const test=useCallback(async(key:string,until:AbortSignal)=>{
   const order=testOrders.get(key)??readOrder(); testOrders.set(key,order);
-  return order.take(()=>testApp(company,agent,key),until);
+  return order.take(asked=>testApp(company,agent,key,asked),until);
  },[company,agent,testOrders]);
  const settle=useCallback((key:string,state:AgentToolItem['state']|undefined)=>{
   if(state) failed.current.delete(key); else failed.current.add(key);
@@ -65,8 +69,8 @@ export function useAgentToolsRead({company,agent,given,only,tests=true}:{company
  useEffect(()=>{
   if(given!==undefined) return;
   const left=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let failures=0;
-  const ask=()=>{ setOut(true); void reads.take(()=>readRoute(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`)
-   .then(response=>response.ok?response.json():null).then(body=>Array.isArray(body?.tools)?body.tools as AgentToolItem[]:null),left.signal)
+  const ask=()=>{ setOut(true); void reads.take(until=>withinLimit(until,signal=>readRoute(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{signal})
+   .then(response=>response.ok?response.json():null)).then(body=>Array.isArray(body?.tools)?body.tools as AgentToolItem[]:null),left.signal)
    .then(async taken=>{
     if(!taken) return;
     const tools=taken.answer;

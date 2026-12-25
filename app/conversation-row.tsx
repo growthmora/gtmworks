@@ -34,6 +34,11 @@ function timeAhead(t:Translate,value:string,now:Date,inside=false):string {
 }
 /** "Snoozed until tomorrow, 9:00 AM", as the message after a snooze and a row's card say it. */
 export const snoozedUntil=(t:Translate,value:string,now:Date)=>t('sbRowSnoozedUntil',timeAhead(t,value,now,true));
+/** How a chat stands as its icon alone, its word kept for a screen reader: a tab's room (#5035). */
+export function StandingMark({stands}:{stands:Standing}) {
+ const {t}=useI18n();
+ return stands&&<span className={`thread-end thread-end--${stands}`} data-stands={stands} title={t(marks[stands].word)}><ShellIcon name={marks[stands].icon}/><span className="sr-only">{t(marks[stands].word)}</span></span>;
+}
 // Its Agent finished its whole to-do list (#1508, B12): the row says that much of it.
 const wholeList=(chat:Chat,stands:Standing)=>stands==='finished'&&!!chat.tasksDone;
 

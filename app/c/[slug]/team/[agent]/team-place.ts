@@ -8,7 +8,8 @@ const near=40;
  * where they are, whoever writes meanwhile, and on the same turn when the messages before it are read above. A message the
  * Member sends takes them to the end. `oldest`: the oldest message drawn; `rows`: what is drawn under it, another string for each
  * change; `sent`: how many of the Member's own messages wait to be stored; `gone`: the chat is not drawn. Answers the
- * transcript's element (`box`), its scroll (`scrolled`) and what an older page's read calls before it draws it (`hold`). */
+ * transcript's element (`box`), its scroll (`scrolled`), what an older page's read calls before it draws it (`hold`), and whether to stay at the end
+ * (`followEnd`), which going to a cite's words says (#5034). */
 export function useTeamPlace({oldest,rows,sent,gone}:{oldest:number|undefined,rows:string,sent:number,gone:boolean}) {
  const box=useRef<HTMLDivElement>(null); const atEnd=useRef(true); const held=useRef<Held|null>(null); const was=useRef(sent);
  // The sizes last seen: a scroll is judged by them, never by one that changed since and is not followed yet. The chat grown
@@ -36,5 +37,6 @@ export function useTeamPlace({oldest,rows,sent,gone}:{oldest:number|undefined,ro
  },[gone]);
  const scrolled=useCallback(()=>{ const view=box.current; if(view) atEnd.current=view.scrollTop+Math.max(view.clientHeight,seen.current.client)>=seen.current.height-near; },[]);
  const hold=useCallback(()=>{ if(box.current) held.current=placeIn(box.current,oldest); },[oldest]);
- return {box,scrolled,hold};
+ const followEnd=useCallback((end:boolean)=>{ atEnd.current=end; },[]);
+ return {box,scrolled,hold,followEnd};
 }

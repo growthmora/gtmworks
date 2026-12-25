@@ -11,6 +11,8 @@ Omar's decisions of 2026-12-04 (vault decisions 0127, 0128 and 0129, a grill of 
 - item 3 of [ADR 0031](0031-one-way-to-the-engine-and-one-run-lifecycle.md), "the worker alone follows and closes", where it covers a Conversation;
 - the option [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) rejected "for now": sending a chat turn the way Hermes Desktop does, over `/api/ws`.
 
+Amended by #4476 (2026-12-25): the Team chat has "/" too, run on its Bot Chat through gtmworks's plugin; item 8 stands for the rest ([ADR 0090](0090-slash-in-a-team-chat-runs-on-its-bot-chat-and-leaves-out-what-does-not-fit-a-shared-chat.md)).
+
 A Card's Run, a Routine's Run and a Team chat turn stay as they are. The one transport and the one handle of ADR 0031 stay.
 
 Built by spec #1460: every Company's private Conversations run on the socket since #1511, which removed the per-Company switch and the Run code of private Conversations.

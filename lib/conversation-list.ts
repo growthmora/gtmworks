@@ -160,7 +160,7 @@ export async function listedSessions(db:Database,company:string,agent:string,ses
 // Administrator's All conversations read (`all`) reads every row of the Company instead: the database's read policy lets
 // them see each, and the row's own person names whom it belongs to. Null when a page could not be read.
 const rowPage=1000;
-async function rowsOf(db:Database,company:string,person:string,all=false):Promise<Row[]|null> {
+async function rowsOf(db:Database,company:string,person:string,all=false,among?:string[]):Promise<Row[]|null> {
  if(!all) {
   const given=await companyPageReads(db,company);
   if(given&&given.person===person) return given.conversations.map(row=>({...row,person_id:person}));
@@ -169,6 +169,7 @@ async function rowsOf(db:Database,company:string,person:string,all=false):Promis
  for(let from=0;;from+=rowPage) {
   let query=db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,person_id,created_at,last_message_at,pinned_at,read_at,snoozed_at,snoozed_until').eq('company_id',company).not('agent_id','is',null);
   if(!all) query=query.eq('person_id',person);
+  if(among) query=query.in('id',among);
   const {data,error}=await query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1);
   if(error) return null;
   rows.push(...(data||[]) as Row[]);
@@ -180,10 +181,11 @@ async function rowsOf(db:Database,company:string,person:string,all=false):Promis
 // per Agent from the Engine, newest activity first. A Conversation of an Agent they no longer see, or whose Agent is
 // gone, is none of theirs to list; one whose session the Engine's list no longer holds is gone. An Agent whose sessions
 // have never been read (its Engine down since the server started) has its Conversations drawn from their rows. Null when
-// the rows could not be read: the lists then keep what they show.
-export async function personConversations(db:Database,company:string,t:Translate,{now=Date.now(),person,all=false}:{now?:number,person:string,all?:boolean}):Promise<PersonConversation[]|null> {
+// the rows could not be read: the lists then keep what they show. `all`: everyone's, as far as the reader may read them; `among`: of
+// those, only the ones with these ids.
+export async function personConversations(db:Database,company:string,t:Translate,{now=Date.now(),person,all=false,among}:{now?:number,person:string,all?:boolean,among?:string[]}):Promise<PersonConversation[]|null> {
  const [data,seen,engine]=await Promise.all([
-  rowsOf(db,company,person,all),
+  rowsOf(db,company,person,all,among),
   seenAgents(db,company),
   companyEngine(company).catch(()=>null),
  ]);

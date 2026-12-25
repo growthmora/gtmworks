@@ -1,0 +1,155 @@
+'use client';
+// Cites in the transcript (#5034), a private Conversation's and a Team chat's alike: the bar over words selected in an
+// Agent's reply, the card of each cite over the message that carries it, and the way from a card back to its words. The
+// tile and its comment are the box's (./cite-tile.tsx); how a cite travels in a message is lib/cites.mjs.
+import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon } from '@/components/shell-icon';
+import { maxCited, type Cite } from '@/lib/cites.mjs';
+import { prefersReducedMotion } from '@/lib/motion';
+import { citedRanges, replyBubble, selectedIn, type Selected } from './cite-words';
+
+type Outcome='there'|'gone'|'changed'|'unread'|'left';
+type Transcript={box:RefObject<HTMLDivElement|null>,older:()=>Promise<boolean>,hasOlder:boolean,reading:boolean,follow?:(atEnd:boolean)=>void};
+const Go=createContext<((cite:Cite)=>Promise<Outcome>)|null>(null);
+
+// How long the words stay lit, and how often the transcript is looked at while an older page someone else asked for lands.
+const litFor=2400, lookEvery=100;
+const drawn=()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+
+let putOut:(()=>void)|undefined;
+function light(bubble:HTMLElement,ranges:Range[]) {
+ putOut?.();
+ const marks=typeof Highlight==='undefined'?undefined:CSS.highlights;
+ if(marks) marks.set('gw-cited',new Highlight(...ranges));
+ // The bubble says so too: the only sign where the browser cannot light words alone.
+ bubble.dataset.cited=marks?'words':'';
+ const timer=setTimeout(()=>putOut?.(),litFor);
+ putOut=()=>{ clearTimeout(timer); marks?.delete('gw-cited'); delete bubble.dataset.cited; putOut=undefined; };
+}
+
+/** Around a chat's transcript: `cite` puts the selected words in the person's box, absent for a reader who writes nothing here.
+ * `older` reads the messages before the oldest (`hasOlder`; `reading`: one is on its way), as the transcript's own way up does. */
+export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Transcript&{cite?:(cite:Selected)=>void,children:ReactNode}) {
+ const latest=useRef<Transcript>({box,older,hasOlder,reading,follow});
+ useLayoutEffect(()=>{ latest.current={box,older,hasOlder,reading,follow}; });
+ const press=useRef(0);
+ useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
+ // The reply is looked for among the messages drawn, an older page read at a time while there is one.
+ const go=async(cited:Cite):Promise<Outcome>=>{
+  const mine=++press.current;
+  for(;;) {
+   const view=latest.current.box.current; if(!view||mine!==press.current) return 'left';
+   const bubble=replyBubble(view,cited.reply);
+   if(bubble) {
+    const ranges=citedRanges(bubble,cited);
+    if(!ranges) return 'changed';
+    latest.current.follow?.(false);
+    scrollToQuote(view,ranges[0]); light(bubble,ranges);
+    // The keyboard goes with them, until it leaves the reply.
+    bubble.tabIndex=-1; bubble.focus({preventScroll:true});
+    bubble.addEventListener('blur',()=>bubble.removeAttribute('tabindex'),{once:true});
+    return 'there';
+   }
+   if(latest.current.reading) { await new Promise(done=>setTimeout(done,lookEvery)); continue; }
+   if(!latest.current.hasOlder) return 'gone';
+   if(!await latest.current.older()&&!latest.current.reading) return mine===press.current?'unread':'left';
+   await drawn();
+  }
+ };
+ return <Go value={go}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
+}
+
+// A quote is brought to the upper part of the transcript, under the head and the line that keeps a prompt in view; one drawn past
+// the edge of a wide table or a line of code is brought into it.
+function scrollToQuote(view:HTMLElement,range:Range) {
+ const inside=range.startContainer.parentElement?.closest<HTMLElement>('.table-wrap,pre');
+ if(inside) { const at=range.getBoundingClientRect(), frame=inside.getBoundingClientRect(); if(at.left<frame.left||at.left>frame.right-24) inside.scrollLeft+=at.left-frame.left-24; }
+ const top=view.scrollTop+range.getBoundingClientRect().top-view.getBoundingClientRect().top-Math.max(view.clientHeight*0.25,parseFloat(getComputedStyle(view).paddingTop)+48);
+ view.scrollTo({top:Math.max(0,top),behavior:prefersReducedMotion()?'auto':'smooth'});
+}
+
+// The bar by the words selected: over them for a mouse or the keyboard, under them where a finger's own menu is over them.
+// It waits for the pointer to let go, follows the words as the chat scrolls, and goes with the selection or with Escape,
+// which leaves the words selected.
+function CiteBar({box,cite}:{box:RefObject<HTMLDivElement|null>,cite:(cite:Selected)=>void}) {
+ const {t}=useI18n();
+ const [shown,setShown]=useState<{cite:Selected,range:Range}|null>(null);
+ const bar=useRef<HTMLDivElement>(null); const pressed=useRef(false);
+ useEffect(()=>{
+  let held=false, frame=0; let last:unknown[]=[];
+  const read=()=>{
+   frame=0; if(held||pressed.current) return;
+   const selection=document.getSelection(); const view=box.current;
+   const now=[selection?.anchorNode,selection?.anchorOffset,selection?.focusNode,selection?.focusOffset];
+   // The same selection says nothing new: it was read already, or Escape closed its bar.
+   if(now.every((each,at)=>each===last[at])) return;
+   last=now; setShown(view?selectedIn(view,selection):null);
+  };
+  const soon=()=>{ if(!frame) frame=requestAnimationFrame(read); };
+  const down=(event:PointerEvent)=>{ if(event.pointerType==='mouse'&&!bar.current?.contains(event.target as Node)) held=true; };
+  const up=()=>{ held=false; soon(); };
+  const key=(event:KeyboardEvent)=>{
+   if(!bar.current) return;
+   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setShown(null); }
+   // The bar is drawn over the page, so the keyboard is led to it.
+   else if(event.key==='Tab'&&!event.shiftKey&&!bar.current.contains(document.activeElement)) { const button=bar.current.querySelector<HTMLButtonElement>('button:not(:disabled)'); if(button) { event.preventDefault(); button.focus(); } }
+  };
+  document.addEventListener('selectionchange',soon); document.addEventListener('pointerdown',down,true);
+  document.addEventListener('pointerup',up,true); document.addEventListener('pointercancel',up,true);
+  window.addEventListener('keydown',key,true);
+  return ()=>{
+   cancelAnimationFrame(frame);
+   document.removeEventListener('selectionchange',soon); document.removeEventListener('pointerdown',down,true);
+   document.removeEventListener('pointerup',up,true); document.removeEventListener('pointercancel',up,true);
+   window.removeEventListener('keydown',key,true);
+  };
+ },[box]);
+ useLayoutEffect(()=>{
+  const own=bar.current, view=box.current; if(!shown||!own||!view) return;
+  const place=()=>{
+   const words=shown.range.getBoundingClientRect(), frame=view.getBoundingClientRect();
+   const head=frame.top+(parseFloat(getComputedStyle(view).paddingTop)||0);
+   const {width,height}=own.getBoundingClientRect(); const finger=matchMedia('(pointer: coarse)').matches; const gap=finger?28:8;
+   const over=words.top-height-gap; const under=words.bottom+gap;
+   const top=finger?(under+height<=frame.bottom?under:over):(over>=head-24?over:under);
+   own.style.top=`${Math.min(Math.max(top,head-24),frame.bottom-height-8)}px`;
+   own.style.left=`${Math.min(Math.max(words.left+words.width/2-width/2,frame.left+8),frame.right-width-8)}px`;
+   own.style.visibility=!shown.range.startContainer.isConnected||words.bottom<frame.top||words.top>frame.bottom?'hidden':'';
+  };
+  place();
+  view.addEventListener('scroll',place,{passive:true}); window.addEventListener('resize',place);
+  return ()=>{ view.removeEventListener('scroll',place); window.removeEventListener('resize',place); };
+ },[shown,box]);
+ if(!shown) return null;
+ const tooLong=shown.cite.quote.length>maxCited;
+ // A press on the bar never lets go of the words before it is a press on the button.
+ return createPortal(<div className="gw" style={{display:'contents'}}><div ref={bar} className="cite-bar" role="toolbar" aria-label={t('citeBar')}
+  onPointerDown={()=>{ pressed.current=true; addEventListener('pointerup',()=>setTimeout(()=>{ pressed.current=false; }),{once:true}); }} onMouseDown={event=>event.preventDefault()}>
+  <button type="button" className="cite-bar__b" disabled={tooLong} aria-describedby={tooLong?'cite-long':undefined} onClick={()=>{ setShown(null); document.getSelection()?.removeAllRanges(); cite(shown.cite); }}><ShellIcon name="quote"/>{t('cite')}</button>
+  {tooLong&&<span id="cite-long" className="cite-bar__m" role="status">{t('citeTooLong',new Intl.NumberFormat('en').format(maxCited))}</span>}
+ </div></div>,document.body);
+}
+
+/** The cites of a sent message, each a card over its words: the quote and the person's comment. Pressed, it goes to the words. */
+export function CiteCards({cites}:{cites:readonly Cite[]}) {
+ const {t}=useI18n();
+ return cites.length?<ul className="cites" aria-label={t('citeList')}>{cites.map((cite,at)=><li key={at}><CiteCard cite={cite}/></li>)}</ul>:null;
+}
+const wentWords={gone:'citeGone',changed:'citeChanged',unread:'citeUnread'} as const;
+function CiteCard({cite}:{cite:Cite}) {
+ const {t}=useI18n(); const go=use(Go);
+ const [busy,setBusy]=useState(false); const [went,setWent]=useState<keyof typeof wentWords|null>(null);
+ const words=<><span className="cite__q"><ShellIcon name="quote"/><bdi className="cite__w" dir="auto">{cite.quote}</bdi></span>
+  {cite.comment&&<bdi className="cite__c" dir="auto">{cite.comment}</bdi>}</>;
+ if(!go) return <div className="cite">{words}</div>;
+ const press=async()=>{
+  if(busy) return;
+  setBusy(true); setWent(null);
+  const answer=await go(cite).catch(()=>'unread' as const);
+  setBusy(false); setWent(answer==='there'||answer==='left'?null:answer);
+ };
+ return <><button type="button" className="cite" title={t('citeGo')} aria-busy={busy||undefined} onClick={()=>void press()}>{words}<span className="sr-only">{t('citeGo')}</span></button>
+  <p className="cite__m" role="status">{busy?t('citeLooking'):went&&t(wentWords[went])}</p></>;
+}

@@ -1,0 +1,13 @@
+{
+  "chatTabs": "Open chats",
+  "chatTabsClose": "Close",
+  "chatTabsCloseOne": "Close {0}",
+  "chatTabsCloseOthers": "Close others",
+  "chatTabsCloseRight": "Close to the right",
+  "chatTabsCloseAll": "Close all",
+  "chatTabsReopen": "Reopen closed tab",
+  "chatTabsBrowserTab": "Open in a browser tab",
+  "chatTabsMore": "More for open chats",
+  "chatTabsMoved": "{0} is now tab {1} of {2}",
+  "chatTabsTeam": "{0} · Team"
+}
