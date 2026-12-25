@@ -324,8 +324,9 @@ test('a queued message the Engine took whose answer was lost is asked again unde
  await page.reload();
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(replies(page)).toHaveText([/first answer/,/taken once/],{timeout:30000});
- await expect(panel(page)).toHaveCount(0);
+ // The page draws the message as queued while it asks again, so the panel is looked for after the ask: before it, none is drawn yet.
  await expect.poll(()=>asks.length,{timeout:30000}).toBeGreaterThan(0);
+ await expect(panel(page)).toHaveCount(0);
  expect(asks.map(body=>body.sendKey)).toEqual(asks.map(()=>handOffs.key));
  expect(asks.map(body=>body.again)).toEqual(asks.map(()=>true));
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY taken once']);
