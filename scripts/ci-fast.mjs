@@ -9,8 +9,9 @@ import { rules } from './ci-classify.mjs';
 export const nodeTests = (step, share, files) => `node --import ./tests/offline.mjs --test ${share}--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/${step}-failures.jsonl" ${files}`;
 
 // The fast layer (#258, spec #255 D1): the static checks, the node tests and the component tests, run at the same time
-// as one command that CI, an agent and a person run alike. Each step keeps its own output and result, so a red step is
-// shown whole and the others stay green. Each step's output is also written to $LEDGER/<step>.log as it runs.
+// as one command that CI, an agent and a person run alike; only `networkTests` below wait for the component tests.
+// Each step keeps its own output and result, so a red step is shown whole and the others stay green. Each step's output
+// is also written to $LEDGER/<step>.log as it runs.
 // The steps share the runner's four cores: one that `yields` runs at a lower CPU priority, so the one-thread checks
 // (lint, types) keep a core each and the test runners, which spread over every core, fill what is left.
 export const steps = [
@@ -42,6 +43,19 @@ export const steps = [
   // at its limit still ran (#3690).
   { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} --reporter=json --outputFile.json="$LEDGER/components.json" --reporter=./scripts/vitest-unfinished.mjs --includeTaskLocation', yields: true },
 ];
+
+// The node tests that make and remove a Docker network. Chromium drops the requests it has pending when a network interface
+// comes or goes, so one of these beside the component tests failed whole files of them ("Failed to fetch dynamically
+// imported module", net::ERR_NETWORK_CHANGED, #5075), the more the busier the machine, as more requests are then pending.
+export const networkTests = ['gateway-headers', 'gateway-outside-assistant', 'lane-gateway', 'pair-gateway'];
+/** The steps of a run of both the node and the component tests: `networkTests` leave the node step for one of their own,
+ * after the component tests. Any other run, CI's among them (its node tests have runners of their own), is as it was. */
+export const splitNetworkTests = (list, skip = []) => {
+  if (!['node', 'components'].every(name => !skip.includes(name) && list.some(step => step.name === name))) return list;
+  const others = `'tests/**/!(${networkTests.join('|')}).test.mjs'`;
+  return [...list.map(step => (step.name === 'node' ? { ...step, command: step.command.replace("'tests/**/*.test.mjs'", others) } : step)),
+    { name: 'node-networks', command: nodeTests('node-networks', '', networkTests.map(name => `'tests/${name}.test.mjs'`).join(' ')), yields: true, after: 'components' }];
+};
 
 // The rules the repository holds its own files to: a test's row, a file's area, a list that only shrinks, an ADR's number,
 // a file's length. Each reads the checkout and nothing else. They were behind most first runs a good pull request failed
@@ -88,7 +102,7 @@ const namedFailures = (folder, name, github) => {
 const seconds = started => ((Date.now() - started) / 1000).toFixed(1);
 
 /**
- * Runs the `gate` steps, then, when they passed, every other step at once; when one failed the others are skipped. Prints each step's output when it ends. A step still running `limit` ms after the run began is stopped and red. Resolves to [{ name, result }] in step order.
+ * Runs the `gate` steps, then, when they passed, every other step at once, but one with `after` once the step it names has ended; when one failed the others are skipped. Prints each step's output when it ends. A step still running `limit` ms after the run began is stopped and red. Resolves to [{ name, result }] in step order.
  */
 export async function run(list, { skip = [], env = process.env, write = text => process.stdout.write(text), limit = stepLimit } = {}) {
   const github = env.GITHUB_ACTIONS === 'true';
@@ -102,7 +116,8 @@ export async function run(list, { skip = [], env = process.env, write = text => 
     // A red step's output waits for the end, so the job's last lines are the failure (scripts/ci-classify.mjs reads them).
     else failed.push((infrastructure(output) ? '0' : '1') + (github ? `::error title=fast ${name}::${name} failed (exit ${code}); its output is in the log below\n` : '') + `${header}\n${text}${env.LEDGER ? namedFailures(env.LEDGER, name, github) : ''}`);
   };
-  const stop = () => { for (const child of running) try { process.kill(-child.pid, 'SIGTERM'); } catch {} };
+  let stopped = false;
+  const stop = () => { stopped = true; for (const child of running) try { process.kill(-child.pid, 'SIGTERM'); } catch {} };
   process.once('SIGINT', stop).once('SIGTERM', stop);
   const start = ({ name, command, yields }) => {
     if (skip.includes(name)) return { name, result: 'skipped' };
@@ -150,8 +165,15 @@ export async function run(list, { skip = [], env = process.env, write = text => 
   };
   const gates = new Map(list.filter(step => step.gate).map(step => [step.name, start(step)]));
   const open = Promise.all(gates.values()).then(done => done.every(({ result }) => result === 'success' || result === 'skipped'));
-  const results = await Promise.all(list.map(step => gates.get(step.name)
-    ?? open.then(passed => (passed ? start(step) : { name: step.name, result: 'skipped' }))));
+  const outcomes = new Map();
+  const begin = async step => {
+    // This wait also lets every step be listed below before one looks for the step it comes after.
+    if (!await open) return { name: step.name, result: 'skipped' };
+    await outcomes.get(step.after);
+    return stopped ? { name: step.name, result: 'cancelled' } : start(step);
+  };
+  for (const step of list) outcomes.set(step.name, gates.get(step.name) ?? begin(step));
+  const results = await Promise.all(list.map(step => outcomes.get(step.name)));
   process.off('SIGINT', stop).off('SIGTERM', stop);
   write(results.map(({ name, result }) => `fast ${name}: ${result}\n`).join(''));
   // Infrastructure-looking failures first, so a real one, if any, is what the job ends on.
@@ -171,7 +193,7 @@ async function main(argv) {
   const unknown = [...values.skip, ...(values.only ?? [])].filter(name => !steps.some(step => step.name === name));
   if (unknown.length) throw new Error(`no such step: ${unknown.join(', ')}`);
   mkdirSync(ledger, { recursive: true });
-  const list = values.tree ? treeSteps : choose(steps, values.only);
+  const list = values.tree ? treeSteps : splitNetworkTests(choose(steps, values.only), values.skip);
   const results = await run(list, { skip: values.skip, env: { ...process.env, LEDGER: ledger } });
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputLine(results)}\n`);
   // Each step's result beside its log, so `Full suite after merge` knows which red steps its named tests account for (#3633).

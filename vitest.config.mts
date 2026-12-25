@@ -6,6 +6,7 @@ import { playwright } from '@vitest/browser-playwright';
 // nothing answers (`nowhere`), and each outside address it tried is named.
 import { nowhere, watchOutside } from './tests/offline.mjs';
 import { readWhatsNew } from './lib/whats-new.mjs';
+import { watchModules } from './scripts/vitest-modules.mjs';
 
 // Outside requests each test browser session made (a session has its own context and runs its files one at a time), read
 // and emptied by tests/components/offline-setup.ts after each test.
@@ -38,6 +39,7 @@ export default defineConfig({
           const hosts: string[] = [];
           outside.set(context, hosts);
           watchOutside(context, host => hosts.push(host));
+          watchModules(context);
         },
         // One round trip to the page first: Playwright delivers a page's events in order, so each request it had started
         // by then has been named.
