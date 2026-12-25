@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { DrawnParts, PartsReader, partUrl, useSettingsPart } from '@/app/settings-part-read';
+import { DrawnParts, PartsReader, partUrl, partsSaved, useSettingsPart } from '@/app/settings-part-read';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { fakeClock, untilDrawn } from './fake-clock';
 import { readsApart } from './reads-apart';
@@ -352,4 +352,20 @@ test('four reads never answered give their places to the parts behind them, and 
  await vi.advanceTimersByTimeAsync(30_000);
  answerLast();
  await untilDrawn(()=>said('the last part'),'the ninth part');
+});
+
+test('a read of a part still on its way when its Agent is saved is dropped and asked again, and another Agent\'s save leaves it alone (#4455)',async()=>{
+ const url=partUrl('co-saved','voice',{agent:'a'});
+ const answers=held({kept:{who:'as kept'}});
+ const screen=await render(draw('person-saved',url));
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('as kept');
+ await expect.poll(()=>answers.length).toBe(1);
+ partsSaved('co-saved','b');
+ partsSaved('co-saved','a');
+ await expect.poll(()=>answers.length,{message:'read again after its own Agent\'s save, once'}).toBe(2);
+ answers[1]('as saved');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('as saved');
+ // With no read on its way there is nothing older to drop, and nothing is asked again.
+ partsSaved('co-saved','a');
+ expect(answers.length).toBe(2);
 });

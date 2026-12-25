@@ -1,0 +1,5 @@
+{
+ "issue": 5041,
+ "date": "2026-12-25",
+ "en": { "title": "Refreshing a Provider's usage no longer stays busy after a lost connection", "body": "When your phone changes network or your computer sleeps while Settings › Providers asks for usage again, it keeps the last usage it read and you can press Refresh again, with no need to reload the page." }
+}
