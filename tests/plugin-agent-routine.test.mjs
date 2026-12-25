@@ -160,6 +160,8 @@ def jobs(home):
     return json.loads(store.read_text())['jobs'] if store.exists() else []
 
 out = {}
+# Each call is in a Turn a person's own message started (ADR 0085, tests/plugin-own-turn.test.mjs).
+module.presses.started = lambda session: module.presses.PERSON
 module.marks.read = lambda session: None
 out['unmarked'] = json.loads(module.add_routine({'agent': 'Writer', **weekly}, session_id='s'))
 module.marks.read = lambda session: {'person': 'member-1', 'until': 9e9, 'tools': ['connections']}
