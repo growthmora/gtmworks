@@ -45,7 +45,8 @@ export function offerNames(area) {
   };
   const close = () => { offered = []; chosen = -1; draw(); };
   const offer = () => {
-    const word = /(?:^|\s)([@#])(\S{0,40})$/.exec(area.value.slice(0, area.selectionStart));
+    // In the title only: the lines under it are the card's description (../titled.mjs).
+    const word = /^.*?(?<!\S)([@#])(\S{0,40})$/.exec(area.value.slice(0, area.selectionStart).trimStart());
     if (!word) return close();
     const typed = word[2];
     mark = word[1];
