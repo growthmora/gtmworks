@@ -45,6 +45,17 @@ export type EveryBoardRead={cards:BoardCard[]|undefined,at?:number,archivedDone?
 // change reported while a read is on its way reads again once that read has answered.
 const againAfter=[3000,10000,30000];
 const slowRead=30000;
+// A read never answered (a phone changes network, a computer sleeps in the middle of it) is over at its limit and counts as
+// one that failed, its answer's body included, so it is asked again (#5015). The limit is as long as the install's proxy
+// waits for the server (nginx's default, scripts/install-nginx.conf), so a slow board is still read.
+const answerWithin=60000;
+export async function withinLimit<T>(signal:AbortSignal,read:(signal:AbortSignal)=>Promise<T>):Promise<T> {
+ // One controller for both ends: `AbortSignal.any` came in Firefox 124, after the oldest this app is built for (package.json).
+ const over=new AbortController();
+ const ended=new Promise<never>((_,late)=>over.signal.addEventListener('abort',()=>late(over.signal.reason),{once:true}));
+ const timer=setTimeout(()=>over.abort(),answerWithin); signal.addEventListener('abort',()=>over.abort(),{once:true});
+ try { return await Promise.race([read(over.signal),ended]); } finally { clearTimeout(timer); }
+}
 // The stream opened: the board is read again only when the read it has, or the one on its way, began before the moment the
 // server names, as a change may have come between them (lib/board-stream.mjs, #4510). `answered` takes when a read that is
 // drawn began, and says whether it began too early for a stream that opened meanwhile.
@@ -133,10 +144,10 @@ function start(company:string,board:string,reader:Reader) {
   if(stopped) return;
   if(asking) { stale=true; return; }
   asking=true; stale=false;
-  void reader.reads.take(signal=>fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`,{cache:'no-store',signal})
+  void reader.reads.take(until=>withinLimit(until,signal=>fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`,{cache:'no-store',signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
    .then(async response=>{ const body=await response.json().catch(()=>null) as Answer|null;
-    return response.ok?body:response.status===404&&body?.error==='boardNotFound'?gone:null; }),controller.signal)
+    return response.ok?body:response.status===404&&body?.error==='boardNotFound'?gone:null; })),controller.signal)
    .then(taken=>{
     asking=false;
     if(stopped) return;
@@ -272,8 +283,8 @@ function startEvery(company:string,reader:EveryReader) {
   if(stopped) return;
   if(asking) { stale=true; return; }
   asking=true; stale=false; week=onNumbers()||[...reader.listeners.values()].includes(true); 
-  void reader.reads.take(signal=>readRoute(`/api/board/every?company=${encodeURIComponent(company)}${week?'&week=1':''}`,{signal})
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {at?:unknown,cards?:unknown,archivedDone?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; }),controller.signal)
+  void reader.reads.take(until=>withinLimit(until,signal=>readRoute(`/api/board/every?company=${encodeURIComponent(company)}${week?'&week=1':''}`,{signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {at?:unknown,cards?:unknown,archivedDone?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; })),controller.signal)
    .then(taken=>{
     asking=false;
     if(stopped) return;
