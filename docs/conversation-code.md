@@ -119,7 +119,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The reader's place: held while an older page is read, or kept at the transcript's end as it grows (`useReaderPlace`) | `scroll-place.ts` | |
 | That the chat is on this person's screen, said to the server while it is so its answer is told to none of their browsers, and a pressed notification's way to the newest message; a Team chat's page uses it too (#5081, `lib/looking.mjs`, `lib/agent-answer-push.mjs`) | `app/chat-told.ts` | |
 | The person's words asked again: Try again on a message left with no reply, with its images, and Send again on one not sent, each press's send key (`useAskAgain`) | `ask-again.ts` | |
-| A reply's row: its face, its actions and where it was branched from; its ⋯ menu, which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
+| A reply's row: its face, its actions and where it was branched from; its ⋯ menu (Branch, and Hand to an Agent, #5150, whose window is `app/hand-over.tsx`), which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
 | Regenerate and edit: their buttons, the editor in a message's place, the cut drawn while it runs (#1504) | `rerun.tsx` | `message-actions.css` |
 | A reply drawn as Markdown, and a long message folded (`app/reply-markdown.tsx`) | | `reply.css` |
 | A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`); the Company knowledge line, the first row of the newest reply's steps fold (`StepsList`'s `knowledge`, passed by `turns.tsx`, #2476) | | `steps.css` |

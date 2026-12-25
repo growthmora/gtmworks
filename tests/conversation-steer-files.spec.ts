@@ -159,7 +159,7 @@ test('a steer let go by Stop gives back its words and its files',async({page})=>
 test('a message the Engine queued waits once after the reply in progress, on every page, until its own Turn begins',async({page,context})=>{
  test.setTimeout(180000);
  const conversation=await working(page,'Write the ad copy.\nDELAY 30\nCALL skills_list {}\nHOLD\nREPLY The copy.');
- await attach(page,sheet); await expect(tiles(page)).toHaveCount(1);
+ await attach(page,{...sheet,name:'queued.csv'}); await expect(tiles(page)).toHaveCount(1);
  await box(page).fill('And read this sheet\nDELAY 30\nREPLY Read.'); await box(page).press('Enter');
  // The Engine wrote its row at accept, before the running Turn's later rows.
  await expect.poll(async()=>(await rowsOf(conversation)).map(row=>row.display_metadata?._queued_prompt===true),{timeout:20000}).toEqual([false,true]);
@@ -167,7 +167,7 @@ test('a message the Engine queued waits once after the reply in progress, on eve
  const drawn=async(on:Page)=>{
   await expect.poll(()=>thread(on),{timeout:30000}).toEqual(waits);
   await expect(on.locator('.msg.is-queued')).toContainText('It’ll read this after the current reply');
-  await expect(on.locator('.msg.is-queued .file-chip')).toHaveText('week1.csv');
+  await expect(on.locator('.msg.is-queued .file-chip')).toHaveText('queued.csv');
  };
  await drawn(page);
  await letGo(conversation);

@@ -1,0 +1,20 @@
+/* "Hand to an Agent" (#5150, app/hand-over.tsx): the confirmation's window (archive-confirm.css) with the thing's words, the
+   Agent, and one button for each way, its line under its name. */
+.gw.modal.hand-over { width: min(600px, calc(100vw - 32px)); }
+.gw.modal.hand-over .modal__body { display: grid; align-content: start; gap: var(--s4); }
+.gw.modal.hand-over .set-textarea { display: block; height: auto; min-height: 60px; line-height: 1.6; resize: vertical; }
+.hand-over .hand-over__from { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); margin-top: 4px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.hand-over .hand-over__from bdi { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gw-text-1); }
+.hand-over .hand-over__note { margin-top: 6px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.hand-over .hand-over__where { font-size: var(--gw-fs-base); line-height: 1.5; }
+.hand-over .hand-over__failed { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-danger-text); }
+.hand-over .hand-over__ways { display: grid; gap: var(--s2); }
+.hand-over .hand-over__way { display: grid; grid-template-columns: 16px 1fr; gap: 2px var(--s3); align-items: center; min-height: 56px; padding: 8px 12px; border: 0; border-radius: var(--gw-r-sm); box-shadow: var(--gw-ring-strong); background: transparent; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); text-align: start; cursor: pointer; }
+.hand-over .hand-over__way .gw-icon { width: 16px; height: 16px; }
+.hand-over .hand-over__way b { font-weight: var(--gw-fw-semibold); }
+.hand-over .hand-over__way small { grid-column: 2; font-size: var(--gw-fs-sm); line-height: 1.45; color: var(--gw-text-2); }
+.hand-over .hand-over__way:disabled { opacity: .5; cursor: default; }
+@media (hover: hover) { .hand-over .hand-over__way:not(:disabled):hover { background: var(--gw-bg-hover); } }
+.hand-over .hand-over__answer { padding: var(--s3) var(--s4); border-radius: var(--gw-r-md); background: var(--gw-bg-tertiary); }
+.hand-over .hand-over__answer h3 { margin: 0 0 4px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }
+.hand-over .hand-over__answer p { font-size: var(--gw-fs-base); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

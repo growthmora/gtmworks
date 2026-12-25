@@ -9,7 +9,7 @@ import { PrivateLine } from '@/app/private-line';
 import { sameSentWords } from '@/lib/reference-text.mjs';
 import { rowInRead, sameMessage } from '@/lib/conversation-same-message.mjs';
 import { notOwnSends } from './own-sends';
-import { holdsWords, queuedApart, waitingOnce } from './queued-rows';
+import { holdsWords, queuedApart, useQueuedRead, waitingOnce } from './queued-rows';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere, sentTurn, takeSent } from '@/lib/sending';
 import { handImagesOver, steerKey } from '@/lib/sent-images';
@@ -140,7 +140,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const turnOpen=run.following||run.working;
  const {page:readPage,queued}=useMemo(()=>queuedApart(engine.page,turnOpen),[engine.page,turnOpen]);
  const openTurn=run.view?.run;
- useEffect(()=>{ if(queued.length) void engine.refresh(); },[openTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+ useQueuedRead(engine.refresh,queued.length>0,openTurn);
  const people=(readPage?.messages??[]).filter(message=>message.author==='person');
  const drawnSent=record.messages.filter(message=>message.kind==='sending');
  if(drawnSent.some(message=>!before.has(message.id))) {

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { ConversationMessage } from '@/lib/conversations';
 
@@ -21,15 +22,22 @@ export function queuedApart<Page extends {messages:ConversationMessage[]}>(page:
  return page&&queued.length?{page:{...page,messages:page.messages.filter(message=>!message.queued)},queued}:{page,queued};
 }
 
-/** What waits, each message once: a queued row whose every word a drawn send holds is those sends; any other is drawn, and
- * the sends whose words are in it are not. */
+/** What waits, each message once: a queued row whose every word some drawn sends hold is those sends, unless it names files
+ * they do not know (another page's send is told by its words alone); any other is drawn, and the sends whose words are in it
+ * are not. */
 export function waitingOnce(queued:readonly ConversationMessage[],sends:readonly ConversationMessage[]):ConversationMessage[] {
  let drawn=[...sends];
  const rows=queued.flatMap(row=>{
-  const whole=drawn.some((_,from)=>drawn.some((_last,to)=>to>=from&&sameSentWords(row.body,drawn.slice(from,to+1).map(send=>send.body).join('\n\n'))));
-  if(whole) return [];
+  const held=drawn.flatMap((_,from)=>drawn.flatMap((_last,to)=>{ const span=drawn.slice(from,to+1); return span.length&&sameSentWords(row.body,span.map(send=>send.body).join('\n\n'))?[span]:[]; }))[0];
+  if(held&&(!row.files?.length||held.some(send=>send.files?.length))) { drawn=drawn.map(send=>held.includes(send)?{...send,behind:true as const}:send); return []; }
   drawn=drawn.filter(send=>!holdsWords(row.body,send.body));
   return [{...row,kind:'sending' as const,behind:true as const}];
  });
  return [...rows,...drawn].sort((one,two)=>one.created_at.localeCompare(two.created_at));
+}
+
+/** Reads the session again as the open Turn changes while something `waits`: the Engine then writes it as that Turn's own. */
+export function useQueuedRead(read:()=>unknown,waits:boolean,openTurn:string|undefined) {
+ const now=useRef({read,waits}); useEffect(()=>{ now.current={read,waits}; });
+ useEffect(()=>{ if(now.current.waits) void now.current.read(); },[openTurn]);
 }

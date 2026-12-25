@@ -5,11 +5,12 @@ import { keepFocusIn } from './card-keys.js';
 import { held } from './state.js';
 import { drawFront } from './lists.js';
 import { closeOpenMenu } from './list-menu.js';
+import { handCard, handsOver } from './hand-over.js';
 
 // The quick editor (#1378, spec #1365 story 34): opened from a card front's edit button, or E on the front with focus or
 // under the pointer, by a Member. It stands over the card's front, dimming the board as Trello does (#2352), with the
 // card's name to change, saved by Save or Enter, and the card's commonest acts beside it: open the card, its labels,
-// members, cover and dates, move, copy, copy its link, mirror and archive. Each act is the open card's own popover, drawn
+// members, cover and dates, move, copy, copy its link, mirror, hand to an Agent (#5150) and archive. Each act is the open card's own popover, drawn
 // in the editor (card-popovers.js), so a card changes the same way from either. It has no address of its own: Escape, a
 // press outside it or Save closes it, and leaves the board's address as it was.
 /** Whether the open card is shown as its quick editor, and the name typed in it, kept while the board is drawn again. */
@@ -70,6 +71,7 @@ export function drawQuick(card, list) {
     !mirror && act('copy', t('copyAction')),
     el('button', { type: 'button', 'data-focus': 'quick-link', text: t('copyLink'), onclick: copyLink }),
     !mirror && act('mirror', t('mirrorAction')),
+    handsOver && el('button', { type: 'button', 'data-focus': 'quick-hand-over', 'aria-haspopup': 'dialog', text: t('handOverCard'), onclick: () => handCard(card) }),
     el('button', { type: 'button', 'data-focus': 'quick-archive', text: t('archiveCard'), onclick: archive }));
   const box = el('section', { class: 'card-window quick-editor', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('quickEditor', card.name ?? ''), tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => quickKeys(event) },
