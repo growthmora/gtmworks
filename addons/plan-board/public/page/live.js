@@ -1,4 +1,4 @@
-import { api, later, pageId, say, t } from './shared.js';
+import { api, later, pageId, readLimit, say, t } from './shared.js';
 import { boardGone, boardId, heardFrom, load, noHello, refresh } from './board.js';
 import { received } from './changes.js';
 import { role, visiting } from './who.js';
@@ -73,7 +73,8 @@ function connect() {
 /**
  * The socket closed. The gate closes it when the person's Role, membership or session ends, and then says so when
  * asked who they are (the missing page, or another Role): the page stays as it is, its socket closed. Otherwise it
- * was dropped, and another is opened, at once and then less often while none opens.
+ * was dropped, and another is opened, at once and then less often while none opens. A question never answered is let go
+ * at `readLimit` and says nothing, so another socket is opened all the same (#5166).
  */
 async function dropped() {
   if (over) return stayClosed();
@@ -82,11 +83,11 @@ async function dropped() {
   noHello();
   if (!held.board && !held.loading) load();
   let me = null;
-  try { me = await api('GET', 'me'); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }
+  try { me = await api('GET', 'me', undefined, false, {}, readLimit); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }
   if (me && me.role !== companyRole) return stayClosed();
   // A board deleted meanwhile has no socket to open again.
   if (me) {
-    try { await api('GET', `boards/${boardId}/activity?before=1`); } catch (error) {
+    try { await api('GET', `boards/${boardId}/activity?before=1`, undefined, false, {}, readLimit); } catch (error) {
       if (error.status === 404) { say(t('boardMissing')); boardGone(); return stayClosed(); }
     }
   }

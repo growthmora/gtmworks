@@ -12,6 +12,7 @@ const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'mem
 const board = await page.module('board');
 const { canvas, later, readLimit } = await page.module('shared');
 const { busyOf } = await page.module('settled');
+const live = await page.module('live');
 const behind = 'Couldn’t read the board again. Still trying.';
 const reads = () => page.open('GET', 'boards/b1');
 const holding = (name, lastChange) => ({ id: 'b1', name: 'Plan', closed: false, lastChange, lists: [{ id: 'l1', name, position: 16384, cards: [] }], archivedLists: [], archivedCards: [], labels: [], people: [], features: {}, settings: {}, customFields: [] });
@@ -34,9 +35,13 @@ const readAgain = async (name, lastChange) => {
   assert.equal(reads().length, 0, 'no other read is asked');
 };
 
-board.load();
-reads()[0].answer(holding('Doing', 1));
-await drawn();
+test('the board\'s first read never answered is let go at the limit and asked again by itself (#5166)', { timeout: 10000 }, async () => {
+  board.load();
+  await pass(readLimit);
+  assert.equal(reads().length, 0, 'the read is let go');
+  assert.ok(textOf(canvas).includes('Couldn’t load this.'));
+  await readAgain('Doing', 1);
+});
 
 test('a read of the board never answered is let go at the limit, said, and asked again by itself (#5166)', { timeout: 10000 }, async () => {
   board.load();
@@ -86,4 +91,37 @@ test('a board answered 404 whose checks are never answered is read again, never 
   assert.equal(reads().length, 0, 'the second check is let go');
   assert.ok(said().includes(behind));
   await readAgain('Published', 6);
+});
+
+test('a socket that dropped is opened again when the checks before it are never answered (#5166)', { timeout: 10000 }, async () => {
+  /** The board's own sockets, or the notifications', which name no board. */
+  const opened = (ofBoard = true) => page.sockets.filter(socket => new URL(socket.url).searchParams.has('board') === ofBoard);
+  const mine = () => page.open('GET', 'me');
+  live.start();
+  reads()[0].answer(holding('Live', 7));
+  await drawn();
+  assert.equal(opened().length, 1);
+  // Who the person is, never answered.
+  opened()[0].dispatchEvent(new Event('close'));
+  await drawn();
+  assert.equal(mine().length, 1);
+  await pass(readLimit);
+  await pass(later(0));
+  assert.equal(opened().length, 2, 'another socket is opened');
+  // They are known, and whether the board is still there is never answered.
+  opened()[1].dispatchEvent(new Event('close'));
+  await drawn();
+  mine()[0].answer({ role: at.role });
+  await drawn();
+  assert.equal(page.open('GET', 'boards/b1/activity?before=1').length, 1);
+  await pass(readLimit);
+  await pass(later(1));
+  assert.equal(opened().length, 3, 'and another');
+  // The notifications' own socket asks who they are too.
+  assert.equal(opened(false).length, 1);
+  opened(false)[0].dispatchEvent(new Event('close'));
+  await pass(later(0));
+  assert.equal(mine().length, 1);
+  await pass(readLimit);
+  assert.equal(opened(false).length, 2, 'the notifications\' socket is opened again');
 });
