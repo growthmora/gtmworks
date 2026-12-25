@@ -10,5 +10,5 @@ export async function whiteboardsReader(slug: string, path: string) {
  if (reader.removed) redirect(removedHref(reader.removed));
  const { company, role } = reader; if (!company || !role) notFound();
  const plan = planBoardRuns() && await db.rpc('addons_on', { c: company.id }).then(({ data }) => Array.isArray(data) && data.includes('plan-board'), () => false);
- return { db, company, role, plan };
+ return { db, company, role, plan, person: reader.user.id };
 }

@@ -100,7 +100,7 @@ function ActivityLine({view,senderAbove=false,writing,thinking=false,wait='',wor
 // `details` (#1475): what each call of the open Turn opens to, by its `call`, as its live read sent it; the call made now
 // (a Turn on the socket names its calls) is drawn running at the end of the list, so it opens to its arguments and fills in its answer once it ends.
 // `thought` (#1487): a socket Turn's thinking so far, above its Steps, live while the model reasons now (`thinking`).
-export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinking=false,before,details,children}:{view:LiveRun|null,agent:string,face:string,c:StepsText,cb:StepsBidiText,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,children?:ReactNode}) {
+export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinking=false,before,details,boards,children}:{view:LiveRun|null,agent:string,face:string,c:StepsText,cb:StepsBidiText,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,boards?:ReactNode,children?:ReactNode}) {
  // Its face is 24px and alive, in the state the chat's head and the sidebar show (#700): thinking until the Run's first
  // step, working after it. Past replies are 20px and still.
  const state=useAgentState(face,'working');
@@ -114,6 +114,6 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinki
    opening={details?{live:step=>step.call?details.get(step.call):undefined,since:running?.since,until:view?.until}:undefined}/>}
   {/* Drawn as Markdown as it is written (#1474), whole (#4169). */}
   {!!written&&<AgentBubble text={written} c={c} writing before={before}/>}
-  {children}
+  {boards}{children}
  </li>;
 }

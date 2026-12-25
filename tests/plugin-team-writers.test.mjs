@@ -122,9 +122,8 @@ test('in a Team chat only the turn an Administrator\'s own message started may u
  } finally { rmSync(folder,{recursive:true,force:true}); }
 });
 
-test('a message names its writer to the Engine only in the main Agent\'s chat, the same on every try, and never one too long for it', () => {
- const main=`co-${'c'.repeat(32)}`, message={profile:main,person:'2000000A-0000-0000-0000-000000000001',sendKey:'30000000-0000-0000-0000-00000000000B',input:'Message from Omar: hello'};
+test('a Team chat\'s message names its writer to the Engine, the same on every try, and never one too long for it', () => {
+ const message={person:'2000000A-0000-0000-0000-000000000001',sendKey:'30000000-0000-0000-0000-00000000000B',input:'Message from Omar: hello'};
  assert.deepEqual(teamChatAuthor(message),{id:'gtmworks:2000000a-0000-0000-0000-000000000001:30000000-0000-0000-0000-00000000000b'});
- assert.equal(teamChatAuthor({...message,profile:`ag-${'a'.repeat(32)}`}),undefined);
  assert.equal(teamChatAuthor({...message,input:'x'.repeat(16001)}),undefined);
 });

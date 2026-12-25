@@ -574,6 +574,14 @@
    "group": "people",
    "why": "Each thing on a whiteboard by its kind: where it hangs, its place when a person put it there by hand, its words, note, link and colour, and the change that wrote it last (#5050, ADR 0091)."
   },
+  "whiteboard_agent_changes": {
+   "group": "people",
+   "why": "The changes Agents made to people's whiteboards: the key that makes each happen once and its turn, and for a board's last turn alone what each thing was before it, so a person takes the turn back in one press (#5051, ADR 0092). The Engine knows the tool call, never what was on the board."
+  },
+  "whiteboard_image_drops": {
+   "group": "people",
+   "why": "Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092)."
+  },
   "screen_notes": {
    "group": "people",
    "why": "Screen notes a Member left about gtmworks itself: the words, what they pointed at, page, viewport, version, errors, picture, who said it, who approved it, what became of it and when (#4104, ADR 0077)."
@@ -634,6 +642,10 @@
   "Agent key waits": {
    "kind": "pushes to the Engine",
    "does": "Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057)."
+  },
+  "Whiteboard images": {
+   "kind": "checks and corrects",
+   "does": "Empties the private bucket's folder of each whiteboard deleted for good (#5052)."
   },
   "Screen note pictures": {
    "kind": "checks and corrects",

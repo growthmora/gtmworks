@@ -4,7 +4,7 @@ A board's own answer cannot say of every Task what it waits for, who parked it, 
 (lib/engine/board.mjs ``readBoard``, lib/company-board.mjs ``shownWithoutAgent``), so each such Task was read by itself:
 ``GET /tasks/{id}``, a call, a database opened and the Engine's settings read for each, on every page a person opened.
 
-Each answer is the part of that route's own that those reads take, under its own names: the task's title and status, its events,
+Each answer is the part of that route's own that those reads take, under its own names: the task's title, status and Agent, its events,
 its Runs, and the Tasks it is linked to. No description, comment, attachment, diagnosis or summary is in it. It leans on ``hermes_cli.kanban_db_connect``
 ``connect`` and ``hermes_cli.kanban_db``'s ``init_db``, ``board_exists``, ``read_board_metadata``, ``get_task``,
 ``list_events``, ``list_runs``, ``parent_ids`` and ``child_ids``, as the route does.
@@ -83,7 +83,7 @@ def whole(board: str, tasks, kanban=None):
                 continue
             links = {"parents": db.parent_ids(conn, task_id), "children": db.child_ids(conn, task_id)}
             linked = [one for one in (other(conn, each) for each in dict.fromkeys([*links["parents"], *links["children"]])) if one]
-            told[task_id] = {"task": {"id": task.id, "title": task.title, "status": task.status}, "links": links,
+            told[task_id] = {"task": {"id": task.id, "title": task.title, "status": task.status, "assignee": task.assignee}, "links": links,
                              "link_tasks": [{"id": one.id, "title": one.title, "status": one.status} for one in linked],
                              "events": [asdict(one) for one in db.list_events(conn, task_id)],
                              "runs": [{name: getattr(one, name) for name in RUN} for one in db.list_runs(conn, task_id)]}

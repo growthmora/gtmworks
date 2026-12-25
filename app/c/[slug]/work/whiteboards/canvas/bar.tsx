@@ -22,9 +22,9 @@ function Button({ action, open, setOpen }: { action: Action, open: boolean, setO
  const label = action.label(view, say);
  // A panel that closes, and an act that wrote nowhere, give the keyboard back to the map.
  const close = () => { setOpen(false); map.focus(); };
- return <div className="wb-act">
-  <button ref={button} type="button" className="wb-btn" data-act={action.key} data-words={action.words || undefined} aria-label={label} title={action.keys ? say('withKey', label, action.keys) : label} aria-disabled={off || undefined} aria-expanded={Panel ? showing : undefined} aria-controls={Panel && showing ? panel : undefined}
-   onClick={() => { if (off) return; if (Panel) setOpen(!open); else { setOpen(false); action.run?.(map); if (!map.get().editing) map.focus(); } }}>{action.icon(view)}{action.words && <span className="wb-btn__words">{label}</span>}</button>
+ return <div className="wb-act" data-roomy={action.roomy?.(view) || undefined}>
+  <button ref={button} type="button" className="wb-btn" data-act={action.key} data-words={action.words || undefined} aria-label={label} title={action.keys ? say('withKey', label, action.keys) : label} aria-pressed={action.pressed?.(view)} aria-disabled={off || undefined} aria-expanded={Panel ? showing : undefined} aria-controls={Panel && showing ? panel : undefined}
+   onClick={event => { if (off) return; if (Panel) setOpen(!open); else { setOpen(false); action.run?.(map, event.detail === 0); if (!map.get().editing) map.focus(); } }}>{action.icon(view)}{action.words && <span className="wb-btn__words">{label}</span>}</button>
   {Panel && showing && <div ref={inside} id={panel} className="wb-panel" role="dialog" aria-label={label} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); button.current?.focus(); } }}><Panel key={view.chosen} map={map} close={close} /></div>}
  </div>;
 }
