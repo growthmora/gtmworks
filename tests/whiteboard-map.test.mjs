@@ -4,6 +4,7 @@ import { branches, branchOf, opened, play, squeeze, take } from '../lib/whiteboa
 import { deedOf, joined, reverse } from '../lib/whiteboards/undo.mjs';
 import { arrange, gaps, growsOf, lineOf } from '../lib/whiteboards/layout.mjs';
 import * as acts from '../lib/whiteboards/acts.mjs';
+import { noteOver } from '../lib/whiteboards/kinds/topic.mjs';
 import { listed } from '../lib/whiteboards/paste.mjs';
 import { kindOf, kinds } from '../lib/whiteboards/kinds.mjs';
 import { colors } from '../lib/whiteboards/colors.mjs';
@@ -194,6 +195,10 @@ test('lines that begin with > under a branch are its details, with their lines, 
   assert.deepEqual(say(listed('- a\n- b\n  > of b\n- c\n  > of c', 2)), [['a', null], ['b', 'of b']]);
   // With no branch above, the words are the list's own: a quoted list is that list, and one long line is kept whole.
   assert.deepEqual(say(listed('> - One\n>   - Two\n- Three\n  > of three')), [['One', null, [['Two', null]]], ['Three', 'of three']]);
+  // A blank line between two of them is a blank line of the details.
+  assert.deepEqual(say(listed('- a\n\n  > لماذا\n\n\n  > two\n  > three\n- b\n  > of b')), [['a', 'لماذا\n\ntwo\nthree'], ['b', 'of b']]);
+  // What is too long is counted by what is to be taken off its end, in letters and in the database's bytes.
+  assert.deepEqual(['ض'.repeat(10_000), 'ض'.repeat(10_002), ' a ', '👍'.repeat(7_500), '👍'.repeat(7_501), '👍'.repeat(20_000)].map(noteOver), [0, 2, 0, 0, 1, 12_500]);
   assert.deepEqual(say(listed('  > alone\n- One')), [['alone', null], ['One', null]]);
   const long = 'كلام '.repeat(300).trim(); const [whole] = listed(`> ${long}`); assert.equal(whole.note, long);
   // The details come on the board with the node, under the central topic and deeper.

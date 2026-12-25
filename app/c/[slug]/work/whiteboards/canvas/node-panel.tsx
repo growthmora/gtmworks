@@ -3,12 +3,13 @@ import { CardDescription } from '@/app/card-description';
 import { useKeptText } from '@/app/kept-text';
 import { toast } from '@/app/toast';
 import { directionOf } from '@/lib/bidi';
+import { readDraft } from '@/lib/unsent-draft';
 import { tickTodo } from '@/lib/card-description.mjs';
 import { write } from '@/lib/whiteboards/acts.mjs';
 import { linkOf } from '@/lib/whiteboards/clean.mjs';
 import type { Thing } from '@/lib/whiteboards/doc.mjs';
 import { joinRead } from '@/lib/whiteboards/joins.mjs';
-import { noteOver } from '@/lib/whiteboards/kinds/topic.mjs';
+import { longestNote, noteOver } from '@/lib/whiteboards/kinds/topic.mjs';
 import { counted, say, type Say } from '../words';
 import { AddedBy } from './actions/about';
 import { Icon } from './line-icon';
@@ -21,14 +22,17 @@ import { workSaid } from './work-mark';
 const titleOf = (thing: Thing, root: string) => String(thing.data.title ?? '') || say(thing.id === root ? 'centralTopic' : 'untitledNode');
 const words = (key: string) => say(key as Parameters<Say>[0]);
 
+/** Where a person's unsaved words for a node are kept in their browser. */
+const placeOf = (board: string, node: string, field: 'details' | 'link') => `whiteboard:${board}:${node}:${field}`;
+
 export function NodePanel() {
- const map = useBoardMap(); const thing = useMap(view => view.opened ? view.state.things.get(view.opened) ?? null : null); const last = useRef<Thing | null>(null);
+ const map = useBoardMap(); const { person } = useBoard(); const thing = useMap(view => view.opened ? view.state.things.get(view.opened) ?? null : null); const last = useRef<Thing | null>(null);
  useEffect(() => {
   const was = last.current; last.current = thing; if (!was || thing) return;
-  const { state } = map.get(); if (!state.things.has(was.id)) toast(say('nodeGone', titleOf(was, state.board.root)), { icon: 'x', inTurn: true });
+  const { state } = map.get(); if (!state.things.has(was.id)) toast(say((['details', 'link'] as const).some(field => readDraft(person, placeOf(state.board.id, was.id, field))) ? 'nodeGoneWriting' : 'nodeGone', titleOf(was, state.board.root)), { icon: 'x', inTurn: true });
   // The keyboard was in it: it goes back to the map, and from anywhere else it is not taken.
   if (!document.activeElement || document.activeElement === document.body) map.focus();
- }, [map, thing]);
+ }, [map, person, thing]);
  return <><p className="wb-told" role="status">{thing && <Told key={thing.id} thing={thing} />}</p>{thing && <Panel thing={thing} />}</>;
 }
 /** Which node is open, said once as it opens and not at every letter of its title. */
@@ -60,31 +64,33 @@ function Panel({ thing }: { thing: Thing }) {
 function Go({ thing, root }: { thing: Thing, root: string }) { const map = useBoardMap(); const title = titleOf(thing, root); return <button type="button" className="wb-side__go" title={title} dir={directionOf(title, 'ltr')} onClick={() => map.open(thing.id)}><span>{title}</span></button>; }
 
 /** What a person is writing over a word of the node: kept in their browser until they are done, so a reload, a lost connection or
- * another node chosen by accident takes nothing. `behind`: somebody else changed it since they began. */
+ * another node chosen by accident takes nothing. `behind`: somebody else changed it since they began. `busy`: they are at it now,
+ * and not only reading over a field that came back with the words kept. */
 function useWriting(node: string, field: 'details' | 'link', now: string) {
- const map = useBoardMap(); const { person } = useBoard(); const [place] = useState(() => `whiteboard:${map.get().state.board.id}:${node}:${field}`); const kept = useKeptText(person, place);
+ const map = useBoardMap(); const { person } = useBoard(); const [place] = useState(() => placeOf(map.get().state.board.id, node, field)); const kept = useKeptText(person, place);
  const [writing, setWriting] = useState(() => kept.restored ? { from: kept.from ?? '', text: kept.text } : null);
+ const [busy, setBusy] = useState(false);
  // Not touched yet, the field follows what the node says.
  if (writing && writing.text === writing.from && writing.from !== now) setWriting({ from: now, text: now });
  return {
-  text: writing?.text ?? null, behind: Boolean(writing && writing.from !== now && writing.text !== now),
-  start: () => setWriting({ from: now, text: now }),
+  text: writing?.text ?? null, busy: Boolean(writing) && busy, at: () => setBusy(true), behind: Boolean(writing && writing.from !== now && writing.text !== now),
+  start: () => { setBusy(true); setWriting({ from: now, text: now }); },
   change: (text: string) => { const from = writing?.from ?? now; setWriting({ from, text }); if (text === from) kept.clear(); else kept.write(text, from); },
-  end: () => { setWriting(null); kept.clear(); },
+  end: () => { setBusy(false); setWriting(null); kept.clear(); },
  };
 }
 
 /** The keyboard to what takes the place of the control pressed, in the same part of the panel. */
-const goTo = (from: Element, to: string) => { const part = from.closest('section'); requestAnimationFrame(() => part?.querySelector<HTMLElement>(to)?.focus()); };
+const focusIn = (from: Element, to: string) => { const part = from.closest('section'); requestAnimationFrame(() => part?.querySelector<HTMLElement>(to)?.focus()); };
 /** A node's details and its link, read or written. */
 function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
  const map = useBoardMap(); const note = String(thing.data.note ?? ''); const goes = String(thing.data.link ?? '');
  const details = useWriting(thing.id, 'details', note); const link = useWriting(thing.id, 'link', goes);
- const [wrong, setWrong] = useState(false); const noting = edits && (details.text !== null || link.text !== null);
+ const [wrong, setWrong] = useState(false); const noting = edits && (details.busy || link.busy);
  // An Agent leaves the node alone while a person writes in it, and not while they only read it.
  useEffect(() => { if (!noting) return; map.noting(thing.id); return () => map.noting(null); }, [map, noting, thing.id]);
  const over = details.text === null ? 0 : noteOver(details.text);
- const leave = (of: typeof details) => (at: Element) => { of.end(); setWrong(false); goTo(at, '[data-pen]'); };
+ const leave = (of: typeof details) => (at: Element) => { of.end(); setWrong(false); focusIn(at, '[data-pen]'); };
  const saveNote = (at: Element) => { if (over || details.text === null) return; const text = details.text.trim() ? details.text : ''; if (text === note || map.act(write(thing.id, { note: text || null }))) leave(details)(at); };
  const saveLink = (at: Element) => { if (link.text === null) return; const to = link.text.trim() ? linkOf(link.text) : ''; if (to === null) { setWrong(true); return; } if (to === goes || map.act(write(thing.id, { link: to || null }))) leave(link)(at); };
  const keys = (save: (at: Element) => void, cancel: (at: Element) => void, enter = false) => (event: KeyboardEvent) => {
@@ -94,12 +100,12 @@ function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
  const tick = (index: number, text: string, done: boolean) => { const next = tickTodo(note, index, text, done); if (next === null) toast(say('todoChanged'), { icon: 'x' }); else map.act(write(thing.id, { note: next })); };
  const acts = (save: (at: Element) => void, cancel: (at: Element) => void) => <div className="wb-side__acts"><button type="button" className="btn btn--secondary" onClick={event => cancel(event.currentTarget)}>{say('cancel')}</button><button type="button" className="btn btn--primary" onClick={event => save(event.currentTarget)}>{say('done')}</button></div>;
  const changed = (now: string) => <p className="wb-side__behind" role="alert">{say(now ? 'detailsChanged' : 'detailsEmptied')}</p>;
- const pen = (label: string, start: () => void) => <button type="button" className="btn btn--secondary" data-pen onClick={event => { start(); goTo(event.currentTarget, 'textarea, input'); }}>{label}</button>;
+ const pen = (label: string, start: () => void) => <button type="button" className="btn btn--secondary" data-pen onClick={event => { start(); focusIn(event.currentTarget, 'textarea, input'); }}>{label}</button>;
  return <>
   <section aria-labelledby="wb-side-details"><h3 id="wb-side-details">{say('details')}</h3>
    {edits && details.text !== null ? <div className="wb-side__write">
-    <textarea dir="auto" rows={10} value={details.text} aria-labelledby="wb-side-details" aria-describedby={over ? 'wb-side-long' : 'wb-side-hint'} aria-invalid={over > 0 || undefined} onChange={event => details.change(event.target.value)} onKeyDown={keys(saveNote, leave(details))} />
-    {over > 0 ? <p id="wb-side-long" className="wb-wrong" role="alert">{say('detailsLong', over.toLocaleString('en'))}</p> : <p id="wb-side-hint" className="wb-hint">{say('detailsHint')}</p>}
+    <textarea onFocus={details.at} dir="auto" rows={10} value={details.text} aria-labelledby="wb-side-details" aria-describedby={over ? 'wb-side-long' : 'wb-side-hint'} aria-invalid={over > 0 || undefined} onChange={event => details.change(event.target.value)} onKeyDown={keys(saveNote, leave(details))} />
+    {over > 0 ? <p id="wb-side-long" className="wb-wrong" role="alert">{say('detailsLong', over.toLocaleString('en'), longestNote.toLocaleString('en'))}</p> : <p id="wb-side-hint" className="wb-hint">{say('detailsHint')}</p>}
     {details.behind && <>{changed(note)}{note && <div className="wb-side__now"><CardDescription body={note} c={words} /></div>}</>}
     {acts(saveNote, leave(details))}
    </div> : <>
@@ -109,7 +115,7 @@ function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
   </section>
   {(goes || edits) && <section aria-labelledby="wb-side-link"><h3 id="wb-side-link">{say('link')}</h3>
    {edits && link.text !== null ? <div className="wb-side__write">
-    <input dir="ltr" inputMode="url" autoComplete="off" spellCheck={false} value={link.text} placeholder={say('linkPlaceholder')} aria-labelledby="wb-side-link" aria-invalid={wrong || undefined} aria-describedby={wrong ? 'wb-side-wrong' : undefined} onChange={event => { link.change(event.target.value); setWrong(false); }} onKeyDown={keys(saveLink, leave(link), true)} />
+    <input onFocus={link.at} dir="ltr" inputMode="url" autoComplete="off" spellCheck={false} value={link.text} placeholder={say('linkPlaceholder')} aria-labelledby="wb-side-link" aria-invalid={wrong || undefined} aria-describedby={wrong ? 'wb-side-wrong' : undefined} onChange={event => { link.change(event.target.value); setWrong(false); }} onKeyDown={keys(saveLink, leave(link), true)} />
     {wrong && <p id="wb-side-wrong" className="wb-wrong" role="alert">{say('linkWrong')}</p>}
     {link.behind && <>{changed(goes)}{goes && <p className="wb-side__now" dir="ltr">{goes}</p>}</>}
     {acts(saveLink, leave(link))}

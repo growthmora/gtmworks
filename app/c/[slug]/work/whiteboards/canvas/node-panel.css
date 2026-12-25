@@ -16,7 +16,7 @@
 .gw .wb-side__head li:not(:last-child)::after { content: "/" / ""; }
 .gw .wb-side__go { display: block; min-width: 0; max-width: 100%; min-height: 28px; padding: 4px 8px; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: var(--gw-text-2); font: inherit; text-align: start; cursor: pointer; }
 .gw .wb-side__head .wb-side__go span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gw .wb-side__kids .wb-side__go { width: calc(100% + 16px); margin-inline: -8px; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .wb-side__kids .wb-side__go { width: calc(100% + 16px); max-width: none; margin-inline: -8px; color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .wb-side__x { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: var(--gw-text-2); cursor: pointer; }
 .gw .wb-side__x .gw-icon { width: 18px; height: 18px; }
 @media (hover: hover) { .gw :is(.wb-side__go, .wb-side__x):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
@@ -25,7 +25,7 @@
 .gw .wb-side__title { margin: 0; font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-semibold); line-height: 1.4; letter-spacing: normal; overflow-wrap: anywhere; }
 .gw .wb-side__title[data-empty] { color: var(--gw-text-3); }
 .gw .wb-side section { display: grid; justify-items: start; gap: 8px; min-width: 0; }
-.gw .wb-side h3 { margin: 0; color: var(--gw-text-3); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium); line-height: 1.5; letter-spacing: normal; }
+.gw .wb-side h3 { margin: 0; color: var(--gw-text-2); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1.5; letter-spacing: normal; }
 .gw .wb-side section > :is(.wb-side__details, .wb-side__write, .wb-side__work, .wb-side__kids) { justify-self: stretch; min-width: 0; }
 .gw .wb-side__write { display: grid; gap: 8px; }
 .gw .wb-side__write :is(textarea, input) { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-input); box-shadow: var(--gw-ring-control); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); line-height: 1.7; }
@@ -51,5 +51,7 @@
   .gw:has(.wb-side) :is(.m-top, .frame-head) { display: none; }
   .gw .wb-side__head { padding: 4px; } .gw .wb-side__body { padding: 16px 16px 24px; }
   .gw .wb-side__x { width: 44px; height: 44px; } .gw .wb-side :is(.wb-side__go, .btn, input, .de-more, .wb-side__link a) { min-height: 44px; min-width: 44px; } .gw .wb-side__link a { display: inline-flex; align-items: center; }
+  /* A link among words is as tall to a finger, and its lines stand where they did. */
+  .gw .wb-side .de-a { padding-block: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .gw .wb-side { animation: none; } .gw .wb-beside > .wb { transition: none !important; } }

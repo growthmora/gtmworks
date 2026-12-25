@@ -60,7 +60,7 @@ test('a single press still chooses and a double press still writes the title; th
 test('it shows where the node is, its details, link, work, what is under it and who added it, in that order, each way pressed', async () => {
  await open(); await userEvent.click(element(1)); await button('Open').click(); await showing('Prices'); const words = panel()!.textContent!;
  const order = ['Plan', 'Prices', 'Details', 'ask Nour', 'Link', 'https://example.com/', '2 nodes under it', 'Monthly', 'أسعار سنوية', 'Added by']; let from = 0; for (const one of order) { const at = words.indexOf(one, from); expect(at, one).toBeGreaterThanOrEqual(from); from = at + 1; }
- await button('Monthly').click(); await showing('Monthly'); expect([...panel()!.querySelectorAll('nav li')].map(one => one.textContent)).toEqual(['Plan', 'Prices']); await expect.poll(() => document.activeElement).toBe(panel()); expect(document.querySelector('[role="treeitem"][aria-selected="true"]')?.ariaLabel).toContain('Monthly');
+ (button('Monthly').element() as HTMLElement).focus(); await press('{Enter}'); await showing('Monthly'); expect([...panel()!.querySelectorAll('nav li')].map(one => one.textContent)).toEqual(['Plan', 'Prices']); await expect.poll(() => document.activeElement).toBe(panel()); expect(document.querySelector('[role="treeitem"][aria-selected="true"]')?.ariaLabel).toContain('Monthly');
  await expect.element(button('Add details')).toBeVisible(); await panel()!.querySelectorAll<HTMLElement>('nav button')[0].click(); await showing('Plan'); expect(panel()!.querySelector('nav')).toBeNull(); await expect.element(button('Add details')).toBeVisible();
 });
 
@@ -73,7 +73,7 @@ test('the details are drawn from their Markdown, each line in its own direction;
 });
 
 test('with it open the map is narrower, another node is chosen into it with the keyboard left on the map, and the chosen one is in sight', async () => {
- await open(); await userEvent.click(element(4)); await button('Open').click(); await showing('Launch'); await expect.poll(() => panel()!.getAnimations().length).toBe(0); const map = document.querySelector('.wb')!.getBoundingClientRect(); const side = panel()!.getBoundingClientRect(); expect(side.width).toBe(600); expect(Math.abs(map.right - side.left)).toBeLessThan(1);
+ await open(); await userEvent.click(element(4)); await button('Open').click(); await showing('Launch'); await expect.poll(() => Math.abs(document.querySelector('.wb')!.getBoundingClientRect().right - panel()!.getBoundingClientRect().left)).toBeLessThan(1); const map = document.querySelector('.wb')!.getBoundingClientRect(); const side = panel()!.getBoundingClientRect(); expect(side.width).toBe(600);
  const clear = (n: number) => expect.poll(() => { const box = element(n).getBoundingClientRect(); return box.left >= map.left && box.right <= side.left && box.top >= map.top && box.bottom <= map.bottom; }).toBe(true); await clear(4);
  for (const n of [2, 1, 3]) { element(n).click(); await showing(items[n].data.title as string); expect(document.activeElement).toBe(tree()); await clear(n); }
  const view = document.querySelector<HTMLElement>('.react-flow__viewport')!; const was = view.style.transform; document.querySelector('.react-flow__pane')!.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true, clientX: 300, clientY: 600 })); await expect.poll(() => view.style.transform).not.toBe(was);
@@ -83,7 +83,7 @@ test('with it open the map is narrower, another node is chosen into it with the 
 });
 
 test('a to-do ticked and details written are each one change and one Undo, from the panel too', async () => {
- await open(); await userEvent.click(element(1)); await button('Open').click(); await page.getByRole('checkbox', { name: 'ask Nour' }).click(); await expect.poll(() => server.sent.length).toBe(1);
+ await open(); await userEvent.click(element(1)); await button('Open').click(); (page.getByRole('checkbox', { name: 'ask Nour' }).element() as HTMLElement).focus(); await press(' '); await expect.poll(() => server.sent.length).toBe(1);
  expect(server.sent).toEqual([[change(1, { note: details.replace('- [ ] ask Nour', '- [x] ask Nour') })]]); await press('{Control>}z{/Control}'); await expect.poll(() => server.data(1)?.note).toBe(details); await expect.element(page.getByRole('checkbox', { name: 'ask Nour' })).toHaveAttribute('aria-checked', 'false');
  await button('Edit details').click(); await expect.poll(() => document.activeElement?.tagName).toBe('TEXTAREA'); expect((document.activeElement as HTMLTextAreaElement).value).toBe(details); await field().fill('Shorter'); await press('{Control>}{Enter}{/Control}'); await expect.poll(() => server.data(1)?.note).toBe('Shorter'); await expect.poll(() => document.activeElement?.textContent).toBe('Edit details');
  await press('{Control>}z{/Control}'); await expect.poll(() => server.data(1)?.note).toBe(details); await button('Edit details').click(); await field().fill('Never'); await press('{Escape}'); await expect.element(button('Edit details')).toBeVisible(); expect(title(), 'Escape in the field leaves the field alone').toBe('Prices'); expect(server.data(1)?.note).toBe(details); expect(localStorage.getItem('gtmworks:unsent') ?? '').not.toContain('Never');
@@ -92,6 +92,8 @@ test('a to-do ticked and details written are each one change and one Undo, from 
 test('an Agent is held off only while a person writes: read, the details change as they come', async () => {
  await open(); await userEvent.click(element(1)); await button('Open').click(); await showing('Prices'); expect(typing()).toBeNull(); server.other([change(1, { note: 'From the Agent' })]); await expect.poll(() => panel()!.querySelector('.de')?.textContent).toBe('From the Agent');
  await button('Edit details').click(); await expect.poll(typing).toBe(id(1)); await button('Cancel').click(); await expect.poll(typing).toBeNull(); await button('Edit link').click(); await expect.poll(typing).toBe(id(1)); await press('{Escape}'); await expect.poll(typing).toBeNull(); expect(server.sent).toEqual([]);
+ // Words kept from before open their field again, which holds nobody off until the person is at it.
+ await button('Edit details').click(); await field().fill('half'); element(4).click(); await showing('Launch'); await expect.poll(typing).toBeNull(); const said = sockets.at(-1)!.said.length; element(1).click(); await showing('Prices'); await expect.element(field()).toHaveValue('half'); server.other([change(1, { note: 'Agent again' })]); await expect.element(page.getByRole('alert')).toBeVisible(); expect(sockets.at(-1)!.said.slice(said).some(one => one.includes(id(1)))).toBe(false); await field().click(); await expect.poll(typing).toBe(id(1)); await expect.element(field()).toHaveValue('half');
 });
 
 test('words being written are kept when another node is chosen and when the page is loaded again', async () => {
@@ -121,16 +123,22 @@ test('a Viewer reads all of it and is given nothing that changes it', async () =
 test('deleting the open node, here or by somebody else, closes the panel and says so', async () => {
  await open(); await userEvent.click(element(2)); await button('Open').click(); await showing('Monthly'); server.other([{ op: 'remove', ids: [id(2)] }]); await showing(null); await expect.element(page.getByText('“Monthly” was deleted, so its details closed.')).toBeVisible(); await expect.poll(() => document.activeElement).toBe(tree());
  await userEvent.click(element(4)); await button('Open').click(); await showing('Launch'); element(4).click(); await press('{Delete}'); await showing(null); await expect.element(page.getByText('“Launch” was deleted, so its details closed.')).toBeVisible();
+ // Words not saved yet are said to be kept, and are there when the node is put back.
+ const was = items[3]; await userEvent.click(element(3)); await button('Open').click(); await button('Edit details').click(); await field().fill('not saved'); server.other([{ op: 'remove', ids: [id(3)] }]); await showing(null); await expect.element(page.getByText('What you were writing is kept in this browser', { exact: false })).toBeVisible();
+ server.other([{ op: 'put', id: was.id, kind: 'topic', parent: was.parent, rank: 3, x: null, y: null, data: was.data }]); await expect.poll(() => element(3)).not.toBeNull(); await userEvent.click(element(3)); await button('Open').click(); await expect.element(field()).toHaveValue('not saved');
 });
 
-test('a node in a folded branch is opened from the one it is under, with the one that hides it chosen on the map', async () => {
+test('a node in a folded branch is opened from the one it is under, with the one that hides it chosen on the map, and a press on that one shows it', async () => {
  await open(); await userEvent.click(element(1)); await press(' '); await expect.poll(() => element(2)).toBeNull(); await button('Open').click(); await button('Monthly').click(); await showing('Monthly'); expect(document.querySelector('[role="treeitem"][aria-selected="true"]')?.ariaLabel).toContain('Prices');
+ element(1).querySelector<HTMLElement>('.wb-node__title')!.click(); await showing('Prices');
 });
 
 test('a pasted list brings the details of its branches, in as many nodes as without them', async () => {
  await open(); element(4).click(); await expect.poll(() => document.querySelector('[role="treeitem"][aria-selected="true"]')?.ariaLabel).toBe('Launch'); const text = '- Flyers\n  > # لماذا\n  > - [ ] اسأل المطبعة\n  > - [x] price\n  - Paper\n- Radio'; const data = new DataTransfer(); data.setData('text/plain', text); tree().dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
  await expect.poll(() => server.sent.flat().map(one => one.op === 'put' ? [one.data.title, one.data.note ?? null] : null)).toEqual([['Flyers', '# لماذا\n- [ ] اسأل المطبعة\n- [x] price'], ['Paper', null], ['Radio', null]]);
  await button('Open').click(); await showing('Flyers'); await expect.element(page.getByRole('checkbox', { name: 'اسأل المطبعة' })).toHaveAttribute('aria-checked', 'false');
+ // Details no node can hold are not cut: nothing is pasted, and it is said.
+ server.sent.length = 0; const over = new DataTransfer(); over.setData('text/plain', `- Long\n  > ${'ض'.repeat(10_002)}`); tree().focus(); tree().dispatchEvent(new ClipboardEvent('paste', { clipboardData: over, bubbles: true, cancelable: true })); await expect.element(page.getByText('Nothing was pasted: the details under “Long” are 2 characters too long. A node holds 10,000.')).toBeVisible(); expect(server.sent).toEqual([]);
 });
 
 test('on a narrow board it lies over the whole map, which is out of the keyboard\'s way until it closes', async () => {

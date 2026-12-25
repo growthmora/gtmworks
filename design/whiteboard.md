@@ -53,7 +53,9 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   half the board and a little; the map keeps the rest and its bars. On a board under 800 px, one beside a chat among them, it
   covers the map, and on a phone the whole screen above the tab bar, as a Task's window does. From the top: the nodes over it, its title, details, link, work, what is under it,
   and who added it. Details look as a card's description does. It slides in, but not with reduced motion.
-- **A node that has details** says so by a mark after its title, a button that opens it. Its words are never drawn on the map.
+- **A node that has details** says so by a mark after its title, a button that opens it. On a phone it is
+  44 px tall and no wider than the room beside the title: a tap on a title, however short, chooses the node. Its
+  words are never drawn on the map.
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.
