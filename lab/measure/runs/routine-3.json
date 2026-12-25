@@ -1,0 +1,26 @@
+[
+ {
+  "n": 7,
+  "name": "Read what four Routines made overnight, and go on from one",
+  "presses": 8,
+  "typed": 26,
+  "again": 0,
+  "pages": 3,
+  "waited": 1.7,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "More · 74 ms",
+   "Routines · 407 ms",
+   "Weekly ad spend check · 97 ms",
+   "Weekly shot list · 84 ms",
+   "Newsletter draft · 78 ms",
+   "Search ranking check · 72 ms",
+   "Ask about it · 359 ms",
+   "Send · 508 ms"
+  ]
+ }
+]

@@ -1,0 +1,39 @@
+[
+ {
+  "n": 5,
+  "name": "Plan one piece of work on a board: who, when, label, three steps",
+  "presses": 17,
+  "typed": 40,
+  "again": 0,
+  "pages": 4,
+  "waited": 2.2,
+  "longest": {
+   "at": "Plan board",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Plan board · 350 ms",
+   "The board · 340 ms",
+   "Add a card · 192 ms",
+   "types “Barista video 106 @lay”",
+   "Layla · 6 ms",
+   "Social · 4 ms",
+   "Add it and open it · 146 ms",
+   "No dates yet. · 321 ms",
+   "Next month · 74 ms",
+   "The day · 73 ms",
+   "Save the date · 76 ms",
+   "Checklist · 192 ms",
+   "Add the checklist · 83 ms",
+   "types “Script”",
+   "Step Script · 42 ms",
+   "types “Shoot”",
+   "Step Shoot · 33 ms",
+   "types “Cut”",
+   "Step Cut · 78 ms",
+   "Close the item · 17 ms",
+   "Close the card · 176 ms"
+  ]
+ }
+]

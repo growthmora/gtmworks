@@ -87,11 +87,11 @@ const tasks={
   await walk.press('The board',board().getByRole('region',{name:/boards/}).getByRole('link',{name:'Autumn Campaign'}),board().getByRole('button',{name:/Add a card/}));
   const name=`Barista video ${Date.now()%1000}`; const card=board().getByRole('dialog',{name}); const pop=title=>board().getByRole('dialog',{name:title,exact:true});
   await walk.press('Add a card',board().getByRole('list',{name:'Lists'}).getByRole('listitem',{name:'Design'}).getByRole('button',{name:/Add a card/}),board().getByRole('textbox',{name:'Card title'}));
-  await walk.type(board().getByRole('textbox',{name:'Card title'}),name); await walk.key('Add it','Enter',board().getByRole('listitem',{name:`Open the card ${name}`}));
-  await walk.press('The card',board().getByRole('listitem',{name:`Open the card ${name}`}),card);
-  await walk.press('Members',card.getByRole('button',{name:'Members',exact:true}),pop('Members')); await walk.press('Layla',pop('Members').getByRole('button',{name:'Layla Haddad'}),card.getByRole('button',{name:/Remove Layla/}));
-  await walk.press('Labels',card.getByRole('button',{name:'Add labels'}),pop('Labels')); await walk.press('Social',pop('Labels').getByRole('checkbox',{name:'Social'}),card.getByRole('listitem').filter({hasText:/^Social$/}));
-  await walk.press('Add',card.getByRole('button',{name:'Add',exact:true}),pop('Add to card')); await walk.press('Dates',pop('Add to card').getByRole('button',{name:'Dates'}),pop('Dates'));
+  // Since #5153: @ and # in the title, Shift+Enter opens the new card, and "No dates yet." opens Dates.
+  const title=board().getByRole('textbox',{name:'Card title'});
+  await walk.type(title,`${name} @lay`); await walk.key('Layla','Enter'); await title.pressSequentially('#soc'); walk.typed+=4; await walk.key('Social','Enter');
+  await walk.key('Add it and open it','Shift+Enter',card);
+  await walk.press('No dates yet.',card.getByRole('button',{name:'No dates yet.'}),pop('Dates'));
   await walk.press('Next month',pop('Dates').getByRole('button',{name:'Next month'})); await walk.press('The day',pop('Dates').getByRole('button',{name:/January 14/})); await walk.press('Save the date',pop('Dates').getByRole('button',{name:'Save'}),card.getByText(/Jan 14/));
   await walk.press('Checklist',card.getByRole('button',{name:'Checklist',exact:true}),pop('Add checklist')); await walk.press('Add the checklist',pop('Add checklist').getByRole('button',{name:'Add',exact:true}),card.getByRole('textbox',{name:/item/i}));
   for(const step of ['Script','Shoot','Cut']) { await walk.type(card.getByRole('textbox',{name:/item/i}),step); await walk.key(`Step ${step}`,'Enter',card.getByRole('checkbox',{name:step})); }
@@ -109,15 +109,11 @@ const tasks={
  'Read what four Routines made overnight, and go on from one':async walk=>{
   await more(walk,'Routines',page.getByRole('button',{name:'Weekly ad spend check',exact:true}));
   for(const routine of routines) {
-   await walk.press(routine,page.getByRole('button',{name:routine,exact:true}),page.getByRole('button',{name:`Show the last result of “${routine}”`}));
-   await walk.press('Last result',page.getByRole('button',{name:`Show the last result of “${routine}”`}),page.getByRole('listitem').filter({hasText:routine}).getByText('Here is what ran overnight.'));
+   // Since #5155 the row opens on its last result, and a result leads to a chat about it.
+   await walk.press(routine,page.getByRole('button',{name:routine,exact:true}),page.getByRole('listitem').filter({hasText:routine}).getByText('Here is what ran overnight.'));
   }
-  walk.presses++; await page.getByText('Here is what ran overnight.').first().evaluate(node=>getSelection().selectAllChildren(node)); walk.steps.push('marks the result with the mouse'); await walk.key('Copy','Control+C');
-  walk.carry('copy: the result, by marking it'); walk.carry('retype: which Routine it came from');
-  await walk.press('Chats',page.getByRole('link',{name:'Chats',exact:true}).first(),side('New private conversation with Ads Analyst'));
-  await walk.press('New private conversation with Ads Analyst',side('New private conversation with Ads Analyst'),()=>page.waitForURL(/\/chat\//).then(()=>box.waitFor()));
-  await box.click(); walk.presses+=0; await walk.type(box,'From your weekly ad spend check: ',{again:true}); await box.press('End'); await walk.key('Paste','Control+V');
-  await page.keyboard.type(' Why did the first ad drop?'); walk.typed+=27; await walk.key('Send','Enter',page.getByText(/^Reply to/).last());
+  await walk.press('Ask about it',page.getByRole('listitem').filter({hasText:routines[0]}).getByRole('link',{name:'Ask about it'}),()=>page.waitForURL(/\/chat\//).then(()=>page.waitForFunction(()=>document.activeElement?.value?.startsWith('From your Routine'))));
+  await page.keyboard.type('Why did the first ad drop?'); walk.typed+=26; await walk.key('Send','Enter',page.getByText(/^Reply to/).last());
  },
  'Have an Agent do something every week':async walk=>{
   await more(walk,'Routines',page.getByRole('button',{name:'Add a routine'}));

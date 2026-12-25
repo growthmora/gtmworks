@@ -26,9 +26,9 @@ middle one.
 | 2 | Correct an Agent while it works, then one passage of its answer | 6 | 2 | 1.1 | 0 | nothing |
 | 3 | Turn a request into a Task, then review what came back | 12 | 4 | 3.2 | 131 letters | remember: what the answer advised, while the Task is written elsewhere; retype: the advice, into the Task’s description; remember: what is wrong with the work, while the reason is written over it |
 | 4 | Find what an Agent said last week, and go on from it | 3 | 1 | 0.8 | 0 | remember: a word that was in it |
-| 5 | Plan one piece of work on a board: who, when, label, three steps | 21 | 4 | 2.6 | 0 | nothing |
+| 5 | Plan one piece of work on a board: who, when, label, three steps | 20 → **17** | 4 | 2.6 → **2.0** | 0 | nothing |
 | 6 | Answer what waits on you: a question and a piece of work | 6 | 1 | 1.6 | 0 | nothing |
-| 7 | Read what four Routines made overnight, and go on from one | 16 | 4 | 3.9 | 33 letters | copy: the result, by marking it; retype: which Routine it came from |
+| 7 | Read what four Routines made overnight, and go on from one | 16 → **8** | 4 → **3** | 3.9 → **1.8** | 33 letters → **0** | nothing |
 | 8 | Have an Agent do something every week | 8 | 1 | 0.6 | 0 | nothing |
 | 9 | Use a file an Agent made in another Agent’s chat | 8 | 3 | 2.3 | 0 | copy: the file’s words; a picture or a PDF must be downloaded and attached again |
 | 10 | Hand an answer to a teammate and ask for their word on it | 7 | 2 | 1.2 | 0 | copy: the answer, to the clipboard; retype: which conversation it came from |
@@ -42,16 +42,22 @@ How to read it:
   paste it. Those are 1, 7, 9 and 10. Task 3 is the same, retyped.
 - **A person can also ask the Agent to do the carrying.** One that is a member of a board can write the card itself, and any Agent can make a Task.
   That is one message and the Agent's own time. The local Engine has no model, so that way is not in the table.
-- **Task 5 is the dearest.** A card's people, label, date and checklist each open a box of their own. The board has keys
-  for them (D, L, M and -), which replace a click with a key, so the count stays the same.
-- **Task 7 is second.** What a Routine wrote in the night is in Settings, two presses for each Routine, and the page of a run ends there: there
-  is no way on from it, not even Copy.
+- **An arrow is before and now.** "Now" is measured on the branch of the pull request named in section 3, three runs.
+- **Task 5 was the dearest.** A card's people, label, date and checklist each opened a box of their own. The first table said 21
+  presses; 20 is right, since Shift+Enter in the composer already added a card and opened it, and the walk had missed that.
+- **Task 7 was second.** What a Routine wrote in the night was in Settings, two presses for each Routine, and the page of a run ended there:
+  there was no way on from it, not even Copy.
 
 Run it again: `bash lab/measure/up.sh <repository>` for a clean start (45 s), then `bash lab/measure/run.sh <repository> <name>`.
 
 ## 3. What merged
 
-Nothing yet: this page was pushed before the first change.
+Nothing has merged yet. On their way, each a pull request that merges by its checks:
+
+| Pull request | What a person gains | Measured |
+|---|---|---|
+| [#5159](https://github.com/growthmora/gtmworks/pull/5159) (#5153) | In a new Plan card's title, `@` puts a person on the card and `#` a label, as it is typed. "No dates yet." opens the dates and Enter saves them. A list pasted into a checklist becomes an item for each line. | Task 5: 20 presses to 17 |
+| [#5163](https://github.com/growthmora/gtmworks/pull/5163) (#5155) | A Routine opens on what it last made. "Ask about it" takes the result to a new chat with its Agent, quoted and not sent. | Task 7: 16 presses to 8, 33 letters typed again to none |
 
 ## 4. What was left, and questions
 
