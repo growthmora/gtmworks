@@ -1,12 +1,14 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { BellAlerts, BellNoDevice, useCompanyAlerts, type CompanyAlert } from './shell-alerts';
 import { toast } from './toast';
 import { settingsHref } from '@/lib/settings-sections.mjs';
+import { opensHere } from '@/lib/opens-here';
+import { openOnBoard } from '@/lib/plan-board-open';
 import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNotesRead, pageSize, type Note, type NoteWords as Words } from './plan-notes';
 
 // The bell of the top bar (#3706, #4131; design-reference-layout/system/shell.js topbar() and pops.bell, app/r8-pages.js 18,
@@ -164,6 +166,8 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
 
  const groups=notes&&words?groupsOf(notes):null;
  const opens=(note:Note)=>noteHref(slug,plan!,note);
+ /** A notification pressed: the Plan board on screen goes to it itself, and the link opens it from any other page (#5009). */
+ const press=(event:MouseEvent<HTMLAnchorElement>,note:Note)=>{ if(opensHere(event,event.currentTarget)&&openOnBoard(opens(note))) event.preventDefault(); setOpen(false); };
  return <div className="bell-place">
   <button ref={button} type="button" className="top-btn bell-btn" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?id:undefined}
    aria-label={waiting?t('bellUnread',String(waiting)):t('bellLabel')} title={t('bellLabel')} onClick={()=>{ setChoosing(false); setOpen(!open); }}>
@@ -193,7 +197,7 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
       const markName=group.card?cardName:group.board.name;
       return <li key={group.key} className="bell-group" data-group={group.card?.id??group.board.id}>
        <div className="bell-group__head">
-        <Link className="bell-group__t" href={opens(group.notes[0])} onClick={()=>{ setOpen(false); if(unread) void markAll(group,true); }}>
+        <Link className="bell-group__t" href={opens(group.notes[0])} onClick={event=>{ press(event,group.notes[0]); if(unread) void markAll(group,true); }}>
          <bdi dir="auto">{name}</bdi>{group.card&&<span className="bell-group__b"> · <bdi dir="auto">{group.board.name}</bdi></span>}
         </Link>
         {left>0&&<button type="button" className="bell-icon-btn" aria-label={t(group.card?'bellMarkCard':'bellMarkBoard',markName)} title={t(group.card?'bellMarkCard':'bellMarkBoard',markName)} onClick={()=>void markAll(group)}><ShellIcon name="readAll"/></button>}
@@ -203,7 +207,7 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
         const due=typeof note.about?.due==='string'?dueFormat(note.about.due,locale):'';
         return <li key={note.id} className={`bell-note${note.read?'':' is-unread'}`} data-note={note.id} data-kind={note.kind}>
          <span className="bell-note__face" aria-hidden="true">{noteFace(note)}</span>
-         <Link className="bell-note__t" href={opens(note)} onClick={()=>{ setOpen(false); if(!note.read) void mark(note,true); }}>
+         <Link className="bell-note__t" href={opens(note)} onClick={event=>{ press(event,note); if(!note.read) void mark(note,true); }}>
           <span className="bell-note__said">{words!.said(note)}</span>
           {quote&&<span className="bell-note__quote"><bdi dir="auto">{quote}</bdi></span>}
           {due&&<span className="bell-note__due">{t('bellDue',due)}</span>}
