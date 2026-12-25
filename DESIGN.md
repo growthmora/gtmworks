@@ -239,6 +239,8 @@ spacing:
   gw-sidebar-w: 300px
   gw-details-w: 320px
   gw-details-least-w: 264px
+  gw-details-most-w: 480px
+  gw-beside-least-w: 360px
   gw-chat-col: 720px
   gw-head-h: 44px
   gw-strip-w: 48px
@@ -249,6 +251,8 @@ spacing:
   gw-drawer-w: 344px
   gw-top-h: 40px
   gw-dock-w: 360px
+  gw-dock-least-w: 320px
+  gw-dock-most-w: 640px
   gw-peek-w: 600px
   gw-row: 28px
   gw-row-lg: 32px
@@ -512,6 +516,8 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 ### Navigation
 
 - **Side panel's width** (#4436; `app/shell/frame.css`, `app/panel-edge.tsx`): `gw-panel-wide-w` (300px) from a 1280px window up and `gw-panel-w` (248px) below. Its edge, a named separator, drags it from 248px to `gw-panel-most-w` (420px), moves it 8px with an arrow key (32px with Shift) and to an end with Home and End; a double-click returns it. The width is kept on the device and drawn by the server, so a reload does not move it. A narrower window shows the panel narrower than it was dragged, never under 248px, so the chat keeps 320px. The Agent's details beside a chat take what is left between `gw-details-least-w` (264px) and `gw-details-w` (320px), so at 1440px the chat keeps its 720px column. On a phone the panel is a drawer, the smaller of `gw-drawer-w` (344px) and 88% of the screen.
+- **What stands at the end of a page is dragged too** (#5146; `app/panel-edge.tsx`, `lib/panel-cookies.ts`): the same edge, with the same look, keys and double-click, at the panel's start, so it grows as the edge goes left. The Agent's details go from `gw-details-least-w` (264px) to `gw-details-most-w` (480px) and leave the chat 320px. A whiteboard or a made page beside the chat takes three parts of five until it is dragged, with at least `gw-beside-least-w` (360px) for it and for the chat; a board keeps its zoom and what is in its middle. Lead's dock goes from `gw-dock-least-w` (320px) to `gw-dock-most-w` (640px), 360px (`gw-dock-w`) until dragged, over the page, which does not move. Each keeps its own width on the device. Where a panel covers the chat, and on a phone, it has no edge.
+- **Work's list** (#5147; `app/work-list.tsx`, `app/shell/frame.css`): the pointer resting 400ms on the rail's Work opens a 260px menu beside the rail, level with Work: Plan, Kanban and Whiteboards, then under a line up to five boards the person opened last, Plan boards and whiteboards together, each with its kind's icon and its name on one line, cut with an ellipsis, the whole name in its tooltip. The places show at once and never move as the boards arrive. It covers neither Work nor its number, takes no focus by itself, and closes on leaving, a press, Escape and scrolling; the right arrow on Work opens it for the keyboard. A touch screen has none.
 - **The top bar's room** (#5111; `app/shell/frame.css`): the search box is never narrower than its words and its key. A long name on the main Agent's button gives way first, cut with an ellipsis, the whole name in its tooltip and in the button's accessible name.
 - **The Agent's details, shown and hidden** (#4548; `app/shell-top.tsx`, `app/details-panel.tsx`): one button, the last in the top bar, 16px from its end, on every chat whose Agent has details and on no other page. It mirrors the button that folds the side panel: 28px, the same icon turned round, lit while the panel is open, and the same press on the same point hides it and brings it back. The face of the Agent whose chat is open, marked as the current one in the strip, does the same, and so does the chat's title; any other face opens that Agent's card. From 1024px up the panel stands beside the chat and has no X; from 768px to 1023px it covers the chat and closes with its X, Escape or a press outside. A phone has no top bar: the button is the last in the chat's head, and the panel keeps its X, 44px each. The panel's own head holds the Agent's settings, its page and, for a writer where the chat gives no other way, a new private chat.
 - **Side panel's Agents** (#4436; `app/shell/agents.css`, `app/sidebar-chats.tsx`): an Agent is one 28px line (44px on a phone): its face at 20px (24px on a phone), its name, and `Main` where it is so. Its state is the mark on the face, the tooltip and the accessible name, never a line of its own. The pen shows under the pointer and the focus, and always on a touch screen. `New agent` is the head's +, for the Owner. The head's chevron turns the names into one line of faces, 24px, and back; a phone starts with the faces, 40px with the name under each, in a line that swipes, and each of a computer and a phone keeps the person's choice. Of more than 8 Agents 6 show, with every one that waits, works or has something new, then the number more; which ones show holds still while the pointer or the keyboard is on the list.

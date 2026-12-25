@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { dockFrameName } from '@/lib/early-frame';
 import { useShellFrame } from './frame';
+import { PanelEdge } from './panel-edge';
 import { useShellPlace } from './shell-place';
 
 // Lead's dock (#3701; design-reference-layout/system/shell.js dock(), CRITIQUE Fix 8): the main Agent beside any page,
@@ -42,7 +43,7 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
   let at=src; try { const there=frame.current?.contentWindow?.location; if(there&&there.pathname.startsWith(`/c/${slug}/`)) at=`${there.pathname}${there.search}`; } catch { /* the frame left the app: its first page */ }
   setDock(false,true); router.push(at);
  };
- return <aside ref={box} className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} role={covers?'dialog':undefined} aria-modal={covers||undefined} data-section={place.section}>
+ return <aside ref={box} id="lead-dock" className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} role={covers?'dialog':undefined} aria-modal={covers||undefined} data-section={place.section}>
   <div className="dock-head">
    {face}<span className="dock-who"><span className="dock-name">{name}</span></span>
    <div className="dock-seg" role="group" aria-label={t('dockWhoReads')}>
@@ -55,5 +56,6 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
   <iframe ref={frame} key={shown} className="dock-frame" name={dockFrameName} src={src} title={t(shown==='team'?'dockTeamFrame':'dockPrivateFrame',name)}/>
   {/* A Viewer's own chat says that they only read. */}
   {!viewer&&<p className="dock-foot" role="note">{t(shown==='team'?'dockTeamFoot':'dockPrivateFoot',name)}</p>}
+  <PanelEdge part="dock" controls="lead-dock"/>
  </aside>;
 }

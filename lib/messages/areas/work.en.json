@@ -2,5 +2,9 @@
   "workTabs": "Work",
   "workPlan": "Plan",
   "workKanban": "Kanban",
-  "workWhiteboards": "Whiteboards"
+  "workWhiteboards": "Whiteboards",
+  "workListBoards": "Opened lately",
+  "workListPlanBoard": "Plan board",
+  "workListWhiteboard": "Whiteboard",
+  "workListUntitled": "Untitled whiteboard"
 }

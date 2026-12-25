@@ -16,6 +16,7 @@ import { useAgentState } from '@/app/sidebar-live';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { DetailsPanel } from '@/app/details-panel';
+import { PanelEdge } from '@/app/panel-edge';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
@@ -77,6 +78,7 @@ function DetailsShell({panel,label,start,children}:{panel:DetailsPanel,label:str
     <button ref={close} type="button" className="circle-btn dp-close" aria-label={t('chatCloseDetails')} onClick={done}><ShellIcon name="x"/></button>
    </div>
    <div className="dp-scroll">{children}</div>
+   <PanelEdge part="details" controls="details"/>
   </aside>
  </>;
 }

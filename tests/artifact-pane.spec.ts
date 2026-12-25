@@ -107,7 +107,7 @@ test('on a phone what an Agent made fills the screen, and closing it gives the c
  await open.click({timeout:30000});
  const pane=page.getByRole('dialog',{name:'Week 2 plan'});
  await expect(inside(page).getByRole('heading',{name:'Monday and Tuesday'})).toBeVisible();
- expect(await pane.boundingBox()).toEqual({x:0,y:0,width:390,height:844});
+ expect(await pane.boundingBox()).toEqual({x:0,y:0,width:390,height:844}); await expect(pane).toHaveCSS('position','fixed');
  // Every control takes a finger, and nothing is wider than the screen.
  for(const button of await pane.locator('header .circle-btn').all()) { const size=(await button.boundingBox())!; expect(Math.min(size.width,size.height)).toBeGreaterThanOrEqual(44); expect(size.x+size.width).toBeLessThanOrEqual(390); }
  await page.keyboard.press('Escape');

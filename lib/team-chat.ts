@@ -9,7 +9,7 @@ import { readReplyFile, servedFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
 import type { PageMessage } from './conversation-steps';
 import { namedMade } from './team-chat-made';
-import { attachedFiles, clean, handedOver, heldBesideIn, says, teamFiles, withEarlierFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
+import { attachedFiles, clean, handedOver, heldBesideIn, teamFiles, withEarlierFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -39,7 +39,8 @@ import { mentionedIn, ownMentions, teamChatReaders } from './team-chat-mentions.
 import { atOf, deliveryOf, idOf, textOf } from './team-chat-message.mjs';
 import { markTeamChatMessage, teamChatAuthor, teamChatWordsJoin } from './team-chat-writer.mjs';
 import { withoutAttachedContext, withoutWorkCopies, withWorkCopies } from './team-chat-words.mjs';
-import { answered, isAgentsOwn, isSaid, marksOf, saidIn, withMarks, type Answered, type Mentioned, type Told } from './team-chat-marks.mjs';
+import { answered, isAgentsOwn, isSaid, marksOf, saidIn, says, withMarks, type Answered, type Mentioned, type Told } from './team-chat-marks.mjs';
+import { earlierLeast, wordsIn } from './team-chat-earlier.mjs';
 import { giveReactionsBack, keepReaction, readReactions, takeReactions, type Reacted } from './team-chat-reactions';
 import { liveAskingOf } from './conversation-live.mjs';
 import { choicesFor, isBuild } from './asked-build.mjs';
@@ -390,7 +391,10 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const heldRun=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
  const first=opened.page;
  if(!first) readAt=new Date().toISOString();
- const read=await target.engine.botChat.read(opened.session,{offset,limit:50,first});
+ // An older page reaches back until it draws enough messages, however many calls stand between them (#5142); the newest, which an
+ // open chat reads every few seconds, stays the newest rows.
+ const enough=(rows:SessionMessage[],from:number)=>wordsIn(drawn({messages:rows.slice(from),context:rows,from,newest:false,names:new Map(),agentName:row.name,agents:otherAgents(shown,row.id),waits:new Map(),files:teamFiles(target.engine.profile)}))>=earlierLeast;
+ const read=await target.engine.botChat.read(opened.session,{offset,limit:50,first,...(offset>0?{enough}:{})});
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
  const {engine}=target; const names=await writerNames(db,{company,agent,deliveries});

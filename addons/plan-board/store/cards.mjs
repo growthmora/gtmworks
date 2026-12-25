@@ -334,17 +334,19 @@ export const cardsStore=({inCompany})=>({
   /**
    * A new Plan card in an open list (addOne, above), in a transaction of its own; added on the board's Map view
    * (#1389), with its location (store/map.mjs), while the board has the Map on; with the people and labels its title named
-   * in the composer (#5153), each put on it as one pressed on the open card is.
-   * @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown,due?:unknown,location?:unknown,members?:unknown,labels?:unknown}} body
+   * in the composer (#5153), each put on it as one pressed on the open card is; and with the description of an answer
+   * pasted as a card (#5164).
+   * @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown,due?:unknown,location?:unknown,members?:unknown,labels?:unknown,description?:unknown}} body
    */
   addCard:(by,listId,body)=>inCompany(by,async db=>{
    const people=namedOn(body.members,'personInvalid'), labels=namedOn(body.labels,'labelInvalid');
    const made=await addOne(db,by,listId,body);
-   if(!people.length&&!labels.length) return made;
+   if(!people.length&&!labels.length&&!body.description) return made;
    for(const person of people) await memberOn(db,by,made.id,{person});
    for(const label of labels) await labelOn(db,by,made.id,{label});
+   if(body.description) await changeOne(db,by,made.id,{description:body.description});
    // Each is a change of its own on the board, beside the card's (the page counts them, page/board.js write).
-   return {...await cardRead(db,made.id),...(made.spreadOut&&{spreadOut:made.spreadOut}),entries:1+people.length+labels.length};
+   return {...await cardRead(db,made.id),...(made.spreadOut&&{spreadOut:made.spreadOut}),entries:1+people.length+labels.length+(body.description?1:0)};
   }),
 
   /**

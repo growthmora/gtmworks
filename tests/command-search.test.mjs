@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boxEntries, workEntries, findInBox, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
+import { boxEntries, workEntries, findInBox, firstChoice, fromMatch, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
 import { i18n, messages } from '../lib/i18n.mjs';
 
 const entry = (group, name) => ({ group, id: `${group}:${name}`, name });
@@ -234,4 +234,23 @@ test('Members, the people page, is found by "people", "team" and "members"', () 
   for (const word of ['people', 'team', 'members'])
    assert.deepEqual(findInBox(entries, word).items.filter(item => item.id === 'setting:members').map(item => item.name), ['Members'], `${role}: ${word}`);
  }
+});
+
+test('the row highlighted first is the name typed whole, else the first name, and a message only where no name is (#5174)', () => {
+ const items = [{ group: 'conversations', name: 'Copywriter brief for July' }, { group: 'messages', name: 'Weekly plan' }, { group: 'views', name: 'Copywriter' }, { group: 'settings', name: 'Copywriter’s tools and skills' }];
+ assert.equal(firstChoice(items, ' copywriter ')?.group, 'views');
+ assert.equal(firstChoice(items, 'copy')?.group, 'conversations');
+ assert.equal(firstChoice(items.slice(1), 'copy')?.group, 'views');
+ assert.equal(firstChoice(items.slice(1, 2), 'copy')?.group, 'messages');
+ assert.equal(firstChoice([{ group: 'messages', name: 'أحمد' }, { group: 'people', name: 'أحمد' }], 'احمد')?.group, 'people');
+ assert.equal(firstChoice([], 'copy'), undefined);
+});
+
+test('a message\'s words begin near the one looked for when it stands far into them (#5174)', () => {
+ const far = 'We should first agree on the budget, the dates and who is in the room, then film the video on Sunday.';
+ assert.equal(fromMatch(far, 'video'), '…is in the room, then film the video on Sunday.');
+ assert.equal(fromMatch('Film the video on Sunday.', 'video'), 'Film the video on Sunday.');
+ assert.equal(fromMatch(far, 'poster'), far);
+ // Arabic, after its article: the row begins with a whole word.
+ assert.equal(fromMatch('اتفقنا على الميزانية والمواعيد ومن يحضر الاجتماع ثم نصور الفيديو يوم الأحد', 'فيديو'), '…ومن يحضر الاجتماع ثم نصور الفيديو يوم الأحد');
 });

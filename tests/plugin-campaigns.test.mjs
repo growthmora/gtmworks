@@ -271,8 +271,8 @@ test('every campaign of the picked accounts is read, archived ones too, and thos
  const out=said();
  assert.deepEqual(out.before,[{state:'no_app'},{state:'pick'},{state:'pick'}]);
  const {rows,...rest}=out.campaigns;
- assert.deepEqual(rows,[{campaign:winter,spend:[egp('851.15'),usd('9.5')]},{campaign:'Summer',spend:[egp('10')]},{campaign:'Two of a name',spend:[egp('14.5')]},
-  {campaign:'Quiet',spend:[egp('0')]},{campaign:'Archived',spend:[egp('20')]},{campaign:'summer',spend:[egp('6')]}],'letter for letter: another case is another campaign');
+ assert.deepEqual(rows,[{campaign:winter,ids:['c1','c9'],spend:[egp('851.15'),usd('9.5')]},{campaign:'Summer',ids:['c2'],spend:[egp('10')]},{campaign:'Two of a name',ids:['c3','c4','c7'],spend:[egp('14.5')]},
+  {campaign:'Quiet',ids:['c5'],spend:[egp('0')]},{campaign:'Archived',ids:['c6'],spend:[egp('20')]},{campaign:'summer',ids:['c8'],spend:[egp('6')]}],'letter for letter: another case is another campaign');
  assert.deepEqual(rest,{state:'read',app:'meta-ads',since:'2026-12-16',until:'2026-12-22',at:1000000,other:[egp('0.75')]});
  const gone=[{field:'effective_status',operator:'IN',value:['ARCHIVED','DELETED']}];
  assert.deepEqual(out.asked,[[null,null],[null,'3'],[gone,null]],'every page, and the archived ones asked for');

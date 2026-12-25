@@ -92,6 +92,33 @@ test('the edge drags the panel, the width stays after a reload with no jump, and
  expect(await width(page,'#sidebar')).toBe(300);
 });
 
+test('the edges of the Agent\'s details and of Lead\'s dock drag them over the page in the dock, and a reload draws the widths kept with no jump (#5146)',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com',chat);
+ await listed(page);
+ const drag=async(name:string,by:number)=>{ const box=(await page.getByRole('separator',{name}).boundingBox())!; const x=box.x+4; await page.mouse.move(x,400); await page.mouse.down(); await page.mouse.move(x+by-150,400,{steps:4}); await page.mouse.move(x+by+200,400,{steps:4}); await page.mouse.move(x+by,400,{steps:4}); await page.mouse.up(); };
+ const own=await width(page,'#details');
+ await drag('Agent details width',-100);
+ await expect(page.getByRole('separator',{name:'Agent details width'})).toHaveAttribute('aria-valuenow',String(own+100));
+ const before=(await page.locator('.shell').boundingBox())!;
+ await page.keyboard.press('Control+j');
+ await expect(page.frameLocator('.dock-frame').locator('.composer__input')).toBeVisible({timeout:30000});
+ // Back over the dock's own chat, which would take the pointer.
+ await drag('Dock width',-180);
+ await expect(page.getByRole('separator',{name:'Dock width'})).toHaveAttribute('aria-valuenow','540');
+ expect(await page.locator('.shell').boundingBox()).toEqual(before);
+ await page.addInitScript(()=>{ const seen:Record<string,number[]>={}; Object.assign(window,{__widths:seen}); const look=()=>{ for(const id of ['details','lead-dock']) { const wide=document.getElementById(id)?.offsetWidth; if(wide&&!seen[id]?.includes(wide)) (seen[id]??=[]).push(wide); } requestAnimationFrame(look); }; look(); });
+ await page.reload(); await listed(page);
+ await page.keyboard.press('Control+j');
+ await expect(page.getByRole('separator',{name:'Dock width'})).toHaveAttribute('aria-valuenow','540');
+ expect(await page.evaluate(()=>(window as unknown as {__widths:unknown}).__widths)).toEqual({details:[own+100],'lead-dock':[540]});
+ await page.getByRole('separator',{name:'Dock width'}).dblclick();
+ await expect.poll(()=>width(page,'#lead-dock')).toBe(360);
+ await page.keyboard.press('Control+j');
+ await page.getByRole('separator',{name:'Agent details width'}).dblclick();
+ await expect.poll(()=>width(page,'#details')).toBe(own);
+});
+
 test.describe('on a phone',()=>{
  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
  test('the menu opens on the Conversations: faces that swipe, Leave a note beside Settings, and two rows whole, three on a tall one',async({page})=>{

@@ -12,6 +12,7 @@ import { held } from './state.js';
 import { clearFilter, filterMine, openFilter, shown } from './filter.js';
 import { focusSearch } from './search.js';
 import { keyOf } from '../key-of.mjs';
+import { titled } from '../titled.mjs';
 
 /** When this area starts: with the board's own parts, after the card keys, which take theirs first (../../areas.mjs pageAreas). */
 export const starts = { when: 'board', after: ['card-keys'] };
@@ -219,8 +220,9 @@ function pasted(event) {
     } else asAnyone('POST', `cards/${card.card}/copy`, () => ({ name: card.name, board: boardId, ...end(), keep: ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers', 'fields'] }), t('cardPasted'));
     return;
   }
-  // Text or a link copied elsewhere: a card named by it, its lines joined, at the end of the list.
-  asAnyone('POST', `lists/${list.id}/cards`, { name: text.replace(/\s*[\r\n]+\s*/g, ' ').slice(0, 16384), at: 'end' }, t('cardPasted'));
+  // Text or a link copied elsewhere: a card named by its first line, the rest its description (#5164), at the end of the list.
+  const { name, description } = titled(text);
+  asAnyone('POST', `lists/${list.id}/cards`, { name: name.slice(0, 16384), at: 'end', ...description && { description } }, t('cardPasted'));
 }
 
 /** The keys of the whole board, and the card keys for the card front with focus or under the pointer. */

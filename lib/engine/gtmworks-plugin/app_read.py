@@ -2,8 +2,8 @@
 
 The App's connection lives in the gateway's process, so a read is a route on the gateway's own listener, added with the
 Engine's ``register_platform_handler`` and calling the App through ``ctx.call_mcp`` (docs/engine-probes/app-read.md). Each
-App's own reads are a module of their own: ad_spend.py (Meta Ads), sales.py (Odoo) and odoo_records.py (Odoo, for a
-Routine's look, #4204, whose routes are routine_looks.py's).
+App's own reads are a module of their own: ad_spend.py (Meta Ads), sales.py (Odoo), visits.py (Google Analytics, #5160) and
+odoo_records.py (Odoo, for a Routine's look, #4204, whose routes are routine_looks.py's).
 
 A request names ``company``, the Company's main profile, and ``profiles``, its Agents' profiles, both named by gtmworks,
 which alone knows whose they are and which Role may ask (app/api/numbers). It may name ``zone``, its reader's time zone, whose
@@ -27,7 +27,7 @@ import logging
 import re
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, time as clock_time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -36,6 +36,7 @@ from zoneinfo import ZoneInfo
 READS = {
     "meta-ads": ("ads_get_ad_accounts", "ads_get_ad_entities"),
     "odoo": ("aggregate_records", "get_fields", "search_records", "list_models"),
+    "google-analytics": ("get_account_summaries", "run_report"),
 }
 DAYS = (7, 30)
 # A reading is given again for this long before the App is asked again.
@@ -68,8 +69,9 @@ class Refused(Exception):
     """A read gtmworks will not make: a tool that is not in READS, or one a module's own rules refuse."""
 
 
-def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
-    """One allowed read tool's answer as an object. `call(server, tool, arguments)` is the Engine's ``call_mcp``."""
+def read_tool(call, server: str, tool: str, arguments: dict, shape: type = dict):
+    """One allowed read tool's answer, an object or, with `shape`, a list. `call(server, tool, arguments)` is the Engine's
+    ``call_mcp``."""
     if tool not in READS.get(server, ()):
         raise Refused(f"{server}/{tool}")
     try:
@@ -89,7 +91,7 @@ def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
                 body = json.loads(body)
             except ValueError:
                 continue
-        if isinstance(body, dict):
+        if isinstance(body, shape):
             return body
     raise Unread("shape")
 
@@ -123,6 +125,14 @@ def days_in(span: dict) -> list[str]:
     """Every day of a period, both ends included."""
     since, until = date.fromisoformat(span["since"]), date.fromisoformat(span["until"])
     return [(since + timedelta(days=after)).isoformat() for after in range((until - since).days + 1)]
+
+
+def other_days(name: str | None, here, span: dict) -> bool:
+    """Whether days cut in the time zone called `name` are not the days cut in `here`."""
+    def cut(zone) -> list[float]:
+        days = [date.fromisoformat(day) for day in days_in(span)]
+        return [datetime.combine(day, clock_time(), zone).timestamp() for day in [*days, days[-1] + timedelta(days=1)]]
+    return name is None or cut(ZoneInfo(name)) != cut(here)
 
 
 def by_day(rows: list | None, whole: bool, span: dict) -> list | None:
@@ -198,6 +208,15 @@ class Company:
         except Exception as error:
             raise Unread(type(error).__name__) from error
 
+    def _through_any(self, first: str, read) -> dict:
+        """`read(call, profile)` through the sign-in of `first`, then through the others, with whose it was."""
+        for profile in sorted(self.holders, key=lambda name: name != first):
+            try:
+                return {**self._through(profile, lambda call: read(call, profile)), "profile": profile}  # noqa: B023
+            except Unread as unread:
+                logger.info("gtmworks: %s could not be read through %s: %s %s", self.APP, profile, unread, unread.said or "")
+        raise Unread("app")
+
     @contextlib.contextmanager
     def _alone(self, what: str = ""):
         """Two people who open the page together ask the App once: the second is given what the first read. The charts and
@@ -218,6 +237,11 @@ class Company:
         if row and (row[0] > asked or not fresh and asked - row[0] < KEPT_FOR):
             return {**json.loads(row[1]), "at": row[0]}
         return None
+
+    def _kept_own(self, key: str, asked: float, fresh: bool = False) -> dict | None:
+        """A reading is the sign-in's that made it: with the App off for that Agent since, it is not given again."""
+        kept = self._kept(key, asked, fresh)
+        return kept if kept and kept.get("profile") in self.holders else None
 
     def _keep(self, key: str, said: dict) -> dict:
         at = self.clock()

@@ -15,8 +15,11 @@ export const homeRoutes=[
  }],
  // Switch boards' Recent boards and Your Workspaces (#2598): the boards the person viewed lately that they still read, as
  // Home reads them (store/home.mjs recent), and their Company's name as the gate names it, for its Workspace's heading.
- ['GET',/^\/api\/me\/recent-boards$/,async(store,by,_,request)=>[200,{
-  company:companyNameOf(String(request.headers[gateHeaders.companyName]??'')),boards:await store.recent(by)}]],
+ // gtmworks's rail asks it for as many as its list beside Work shows (#5147, app/work-list.tsx): `limit`, 1 to 9; and it draws them only for the `person` they are of.
+ ['GET',/^\/api\/me\/recent-boards$/,async(store,by,_,request)=>{
+  const limit=/^[1-9]$/.exec(new URL(request.url??'/','http://plan-board').searchParams.get('limit')??'')?.[0];
+  return [200,{person:by.person,company:companyNameOf(String(request.headers[gateHeaders.companyName]??'')),boards:await store.recent(by,limit?{limit:Number(limit)}:{})}];
+ }],
  // The board Work opens (#4547): the one they viewed last that is still theirs to open, or null (store/home.mjs lastBoard).
  ['GET',/^\/api\/me\/last-board$/,async(store,by)=>[200,{board:await store.lastBoard(by)}]],
  // The person's own name, username and whether they have a photo, for the header's account menu (#2451, #3420).

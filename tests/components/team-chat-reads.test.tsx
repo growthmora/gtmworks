@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -15,56 +14,120 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
-// #4455 (ADR 0063): a Team chat reads its newest page on a timer and its older pages on a press, and the two answers land in any
-// order. The newest page that no longer meets the page drawn takes its place whole (a whole page was missed while the tab was
-// hidden); an older page asked from the page that stood there before never joins it, or the transcript has a hole.
+// #4455 (ADR 0063): a Team chat reads its newest page on a timer and its older pages by itself (#5142: these chats are too short to scroll), and the two
+// answers land in any order. The newest page that no longer meets the page drawn, nor do the few pages before it (#5161), takes its place whole (the
+// tab was hidden for long); an older page asked from the page that stood there before never joins it, or the transcript has a hole.
 const messages = (from: number, to: number): ConversationMessage[] => Array.from({ length: to - from + 1 }, (_, n) => ({ id: from + n, author: 'person', author_name: 'Laila', body: `Message ${from + n}.`, created_at: '2026-12-24T09:00:00.000Z' }));
 const answer = (list: ConversationMessage[], more: boolean) => ({ messages: list, writing: false, failedMessage: null, more, runEnd: null, nextOffset: list.length });
 const drawn = () => [...document.querySelectorAll('.transcript .turn')].map(turn => Number(/Message (\d+)\./.exec(turn.textContent ?? '')?.[1]));
-const chat = (more: boolean) => <div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
+const chat = (more: boolean, from = 51) => <div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={more} nextOffset={10}
-  record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: messages(51, 60), usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>;
+  record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: from > 60 ? [] : messages(from, 60), usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>;
 const newestPage = '/api/team-chat?company=co-1&agent=ag-1';
+// The reads of the newest page: an older page's address begins as theirs does.
+const newestOf = (held: ReturnType<typeof holdReads>) => held.of(newestPage).filter(one => !one.url.includes('&offset='));
+const firstNewest = async (held: ReturnType<typeof holdReads>) => { await expect.poll(() => newestOf(held).length).toBeGreaterThan(0); return newestOf(held)[0]; };
+const olderAnswer = (list: ConversationMessage[], more: boolean) => ({ ...answer(list, more), nextOffset: 10 + list.length });
+// The three pages before a newest page of 201 to 210, none of which reaches the messages drawn (#5161): `nth` is the first one's place among the reads of its offset.
+const neverMet = async (held: ReturnType<typeof holdReads>, nth: number) => {
+ await (await held.nth('&offset=10', nth)).answer({ ...answer(messages(191, 200), true), nextOffset: 110 });
+ await (await held.nth('&offset=110', 1)).answer({ ...answer(messages(181, 190), true), nextOffset: 120 });
+ await (await held.nth('&offset=120', 1)).answer({ ...answer(messages(171, 180), true), nextOffset: 130 });
+};
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, n) => from + n);
 
 test.for([['last', true], ['first', false]] as const)('a page of older messages asked before a newer window took the page\'s place leaves no hole, landing %s', async ([, late]) => {
  const held = holdReads();
  await render(chat(true));
- const newest = await held.nth(newestPage, 1);
- const button = page.getByRole('button', { name: 'Load earlier messages' });
- await button.click();
+ const newest = await firstNewest(held);
  const older = await held.nth('&offset=10', 1);
  if (late) {
   newest.answer(answer(messages(201, 210), true));
+  await neverMet(held, 2);
   await expect.poll(drawn).toEqual(range(201, 210));
-  older.answer(answer(messages(41, 50), true));
+  older.answer(olderAnswer(messages(41, 50), true));
  } else {
-  older.answer(answer(messages(41, 50), true));
+  older.answer(olderAnswer(messages(41, 50), true));
   await expect.poll(drawn).toEqual(range(41, 60));
   newest.answer(answer(messages(201, 210), true));
+  await neverMet(held, 2);
  }
  await expect.poll(drawn).toEqual(range(201, 210));
  // The way back is read from the window drawn now, and joins it.
- await button.click();
- (await held.nth('&offset=10', 2)).answer(answer(messages(191, 200), false));
+ (await held.nth('&offset=10', 3)).answer(olderAnswer(messages(191, 200), false));
  await expect.poll(drawn).toEqual(range(191, 210));
 });
 
+// #5161: one Turn of more than fifty rows pushes the last message seen off the newest page, and its reply alone took the transcript's place.
+test('a reply after a Turn longer than a page is laid under the transcript, with the question it answers', async () => {
+ const held = holdReads();
+ await render(chat(false, 31));
+ await (await firstNewest(held)).answer(answer(messages(62, 62), true));
+ const back = await held.nth('&offset=1', 1);
+ expect(drawn(), 'nothing goes while the page before is read').toEqual(range(31, 60));
+ await back.answer({ ...answer(messages(59, 61), true), nextOffset: 90 });
+ await expect.poll(drawn).toEqual(range(31, 62));
+});
+
+test('a page before the newest that could not be read leaves the transcript, and the next read lays both', async () => {
+ fakeClock(); const held = holdReads();
+ await render(chat(false, 31));
+ await vi.advanceTimersByTimeAsync(0);
+ await newestOf(held)[0].answer(answer(messages(62, 62), true));
+ held.of('&offset=1')[0].fail();
+ await vi.advanceTimersByTimeAsync(0);
+ expect(drawn()).toEqual(range(31, 60));
+ await vi.advanceTimersByTimeAsync(5000);
+ await newestOf(held)[1].answer(answer(messages(62, 62), true));
+ await held.of('&offset=1')[1].answer({ ...answer(messages(59, 61), true), nextOffset: 90 });
+ await untilDrawn(() => drawn().at(-1) === 62, 'the reply');
+ expect(drawn()).toEqual(range(31, 62));
+});
+
+test('a chat opened in the middle of a long Turn keeps the history it loaded when the reply lands', async () => {
+ const held = holdReads();
+ await render(chat(true, 61));
+ const newest = await firstNewest(held);
+ await (await held.nth('&offset=10', 1)).answer({ ...answer(messages(31, 60), false), nextOffset: 90 });
+ await expect.poll(drawn).toEqual(range(31, 60));
+ await newest.answer(answer(messages(62, 62), true));
+ await (await held.nth('&offset=1', 2)).answer({ ...answer(messages(59, 61), true), nextOffset: 90 });
+ await expect.poll(drawn).toEqual(range(31, 62));
+});
+
+test('pages before the newest that can never be read do not keep a reply off the page', async () => {
+ fakeClock(); const held = holdReads();
+ await render(chat(false, 31));
+ await vi.advanceTimersByTimeAsync(0);
+ for (const n of [0, 1, 2]) {
+  await newestOf(held)[n].answer(answer(messages(62, 62), true));
+  held.of('&offset=1')[n].fail();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(drawn()).toEqual(range(31, 60));
+  await vi.advanceTimersByTimeAsync(5000);
+ }
+ await newestOf(held)[3].answer(answer(messages(62, 62), true));
+ await untilDrawn(() => drawn().join() === '62', 'the reply');
+ expect(document.querySelector('[data-outcome="unread"]')).toBeNull();
+});
+
 // #5017: an older page whose answer never comes kept the button on its loading words until a reload.
-test('a page of older messages that is never answered says so, and a second press loads it', async () => {
+test('a page of older messages that is never answered says so, and a press loads it', async () => {
  fakeClock(); const held = holdReads(); const older = () => held.of('&offset=10');
  await render(chat(true));
  const button = () => document.querySelector<HTMLButtonElement>('.transcript .note .link-btn')!;
- button().click();
- await untilDrawn(() => button().disabled, 'that the older page is loading');
+ const loading = () => button().getAttribute('aria-disabled') === 'true';
+ await untilDrawn(() => older().length === 1 && loading(), 'that the older page is loading');
  // A slow answer may still come.
  await vi.advanceTimersByTimeAsync(19999);
- expect(button().disabled).toBe(true);
+ expect(loading()).toBe(true);
  await vi.advanceTimersByTimeAsync(1);
  await untilDrawn(() => document.querySelector('.transcript .note')!.textContent!.includes('That did not load.'), 'that the older page could not be loaded');
- expect(button().disabled).toBe(false);
+ expect(loading()).toBe(false);
+ await vi.advanceTimersByTimeAsync(20000);
+ expect(older(), 'not asked for again by itself').toHaveLength(1);
  button().click();
- await untilDrawn(() => older().length === 2, 'the second press');
+ await untilDrawn(() => older().length === 2, 'the press');
  await older()[1].answer(answer(messages(41, 50), false));
  await untilDrawn(() => drawn()[0] === 41, 'the older page');
  expect(drawn()).toEqual(range(41, 60));
@@ -75,16 +138,15 @@ test('a browser with no AbortSignal.any reads what arrived in an open chat, and 
  vi.spyOn(AbortSignal, 'any').mockImplementation(() => { throw new TypeError('AbortSignal.any is not a function'); });
  const held = holdReads();
  await render(chat(true));
- await (await held.nth(newestPage, 1)).answer(answer(messages(51, 61), true));
+ await (await firstNewest(held)).answer(answer(messages(51, 61), true));
  await expect.poll(drawn).toEqual(range(51, 61));
- await page.getByRole('button', { name: 'Load earlier messages' }).click();
  await (await held.nth('&offset=10', 1)).answer(answer(messages(41, 50), false));
  await expect.poll(drawn).toEqual(range(41, 61));
 });
 
 // #5012: a request whose answer never comes (a phone changed network, a computer slept) held the chat's next read for good.
 test('a read that is never answered does not hold the next, and changes nothing when it answers late', async () => {
- fakeClock(); const held = holdReads(); const asked = () => held.of(newestPage).length;
+ fakeClock(); const held = holdReads(); const asked = () => newestOf(held).length;
  await render(chat(false));
  await vi.advanceTimersByTimeAsync(0);
  expect(asked()).toBe(1);
@@ -93,11 +155,11 @@ test('a read that is never answered does not hold the next, and changes nothing 
  expect(asked()).toBe(1);
  await vi.advanceTimersByTimeAsync(1);
  expect(asked()).toBe(2);
- const [first, second] = held.of(newestPage);
- await second.answer(answer(messages(201, 210), true));
- await untilDrawn(() => drawn()[0] === 201, 'the second read');
- await first.answer(answer(messages(61, 70), true));
- expect(drawn()).toEqual(range(201, 210));
+ const [first, second] = newestOf(held);
+ await second.answer(answer(messages(60, 70), true));
+ await untilDrawn(() => drawn().at(-1) === 70, 'the second read');
+ await first.answer(answer(messages(51, 61), false));
+ expect(drawn()).toEqual(range(51, 70));
  // Answers come again: the next read is asked once, five seconds after the last one drawn.
  await vi.advanceTimersByTimeAsync(4999);
  expect(asked()).toBe(2);

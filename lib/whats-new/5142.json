@@ -1,0 +1,5 @@
+{
+ "issue": 5142,
+ "date": "2026-12-25",
+ "en": { "title": "A team chat's earlier messages load as you scroll up", "body": "Scroll up in a team chat and the earlier messages are there with no button to press, several at a time and sooner, while you stay on the message you were reading." }
+}

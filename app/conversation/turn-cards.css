@@ -139,10 +139,11 @@
   .gw .bubble--md { width: auto; padding: 12px 14px; }
 }
 /* What the Agent made, large (app/artifact-pane.tsx, #4562): beside the chat in the details' place, or over the screen. */
-.gw .convo:has(> .made) { grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr); }
-.gw .made { display: grid; outline: none; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--gw-bg-chrome); border-inline-start: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-size: var(--gw-fs-sm); }
+/* Three parts of five, or as wide as the person dragged it (#5146), with at least 360px left for each. */
+.gw .convo:has(> .made) { grid-template-columns: minmax(0, 1fr) clamp(var(--gw-beside-least-w), var(--gw-beside-kept, 60%), max(var(--gw-beside-least-w), 100% - var(--gw-beside-least-w))); }
+.gw .made { position: relative; display: grid; outline: none; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--gw-bg-chrome); border-inline-start: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-size: var(--gw-fs-sm); }
 .gw .made--over:not([open]) { display: none; }
-.gw .made--over { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
+.gw .made--over { position: fixed; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
 .gw .made__head { display: flex; align-items: center; gap: 8px; min-height: var(--gw-head-h); padding: 8px 12px 8px 16px; border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .made__titles { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
 .gw .made__t { min-width: 0; margin: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); }

@@ -14,7 +14,7 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { goToWork, openOnBoard } from '@/lib/plan-board-open';
-import { boxEntries, findInBox, keepRecent, matchSpan, perGroup, recentEntries, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
+import { boxEntries, findInBox, firstChoice, fromMatch, keepRecent, matchSpan, perGroup, recentEntries, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
 import { PersonFace } from './person-face';
 // The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
 // and handed in, so this client module imports no server code. A hit inside messages (#1551) comes back as the
@@ -175,12 +175,12 @@ export function CommandSearch(who:Who) {
   const named=new Set(found.items.filter(entry=>entry.group==='conversations').map(entry=>entry.id));
   const own=(answered?.items??[]).flatMap((hit):BoxEntry[]=>{
    const chat=byId.get(hit.id); if(!chat||named.has(`conversation:${chat.id}`)) return [];
-   return [{group:'messages',id:`conversation:${chat.id}`,name:chat.title,line:hit.snippet,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at}];
+   return [{group:'messages',id:`conversation:${chat.id}`,name:chat.title,line:fromMatch(hit.snippet,found.words[0]),href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at}];
   }).slice(0,perGroup);
   // After them the Team chats' (#5082), as many as the server chose, each a message with who said it, under today's name of its Agent.
   const team=(answered?.team??[]).flatMap((hit):BoxEntry[]=>{
    const agent=agents.find(one=>one.id===hit.agent);
-   return agent?[{group:'messages',id:`team-message:${hit.agent}:${hit.message}`,name:agent.name,line:hit.snippet,said:{who:hit.who||t('teamChatMember'),message:hit.message},href:`/c/${slug}/team/${hit.agent}?${messageParam}=${hit.message}`,face:hit.agent,at:hit.at}]:[];
+   return agent?[{group:'messages',id:`team-message:${hit.agent}:${hit.message}`,name:agent.name,line:fromMatch(hit.snippet,found.words[0]),said:{who:hit.who||t('teamChatMember'),message:hit.message},href:`/c/${slug}/team/${hit.agent}?${messageParam}=${hit.message}`,face:hit.agent,at:hit.at}]:[];
   });
   return [...own,...team];
  },[answered,conversations,found,slug,agents,t]);
@@ -193,7 +193,10 @@ export function CommandSearch(who:Who) {
  },[wanted,found,messageEntries]);
  const recent=useMemo(()=>recentEntries(kept,entries),[kept,entries]);
  const items=wanted?groups.flatMap(({items:shown})=>shown):recent;
- const current=Math.max(0,items.findIndex(entry=>entry.id===selected));
+ // The row highlighted holds until the words change or the person moves, though a slower read puts rows above it (#5174).
+ const choice=wanted&&!items.some(entry=>entry.id===selected)?firstChoice(items,wanted):undefined;
+ if(choice) setSelected(choice.id);
+ const current=Math.max(0,items.findIndex(entry=>entry.id===(choice?.id??selected)));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
  // On the Settings page (#3812) and an Agent's own page (#4130) every way out asks the Agent's draft first, which keeps
@@ -243,8 +246,8 @@ export function CommandSearch(who:Who) {
   onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(entry.id); }} onClick={()=>go(entry)}>
   <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:entry.person?<PersonFace person={entry.person} name={entry.name}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
   {entry.said?<span className="pal__t"><span className="pal__said"><bdi dir="auto">{entry.name}</bdi> <span className="pal__kind">{t('teamChat')}</span></span>
-   <span className="pal__d pal__said"><bdi dir="auto" className="pal__who">{entry.said.who}</bdi><span>: </span><bdi dir="auto">{line}</bdi></span></span>
-  :<span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>}
+   <span className="pal__d pal__said"><bdi dir="auto" className="pal__who">{entry.said.who}</bdi><span>: </span><bdi dir="auto"><Marked name={line??''} words={found.words}/></bdi></span></span>
+  :<span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{entry.group==='messages'?<Marked name={line} words={found.words}/>:line}</span>:null}</span>}
   {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{entry.said&&when(entry)?.yesterday?t('yesterday'):when(entry)?.time}</time>}
   <span className="pal__go wide-only" aria-hidden="true"><kbd className="kbd">↵</kbd></span>
  </div>;
