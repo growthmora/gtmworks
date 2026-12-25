@@ -33,11 +33,12 @@ SAID = ["user", "assistant"]
 MOST_SAID = 20
 SAID_PAGE = 50
 SAID_WALKED = 400
-# How much of one message is told: past it the message is told cut short.
-SAID_WORDS = 20000
+# How many characters of messages one ask is answered, past its first. A message is told whole: cut short it could lose the words
+# found in it, or a mark the page's own drawing reads it by.
+SAID_WORDS = 400000
 # What is told of it: what draws it, and neither the Agent's thinking nor a provider's own copy of the words.
 SAID_FIELDS = ("id", "message_uid", "role", "content", "timestamp", "finish_reason", "platform_message_id", "display_kind",
-               "display_metadata", "compacted", "display_content", "absorbed_message_uids", "cut")
+               "display_metadata", "compacted", "display_content", "absorbed_message_uids")
 # What stands before the words of a stored user row of a Team chat (lib/team-chat.ts personHead, routineWrapper;
 # lib/engine/bot-chat.mjs agentHead, noticeHead): the lines of the files sent with it, then who wrote. A row that opens in no
 # such way is the Engine's own, and a word in the opening is nobody's.
@@ -150,28 +151,13 @@ def _said_words(row) -> str:
     return content[opening.end():] if opening else ""
 
 
-def _cut(content):
-    """A message's content with no words past the first `SAID_WORDS`, of one written in parts too."""
-    if isinstance(content, str):
-        return content[:SAID_WORDS]
-    if not isinstance(content, list):
-        return content
-    left, parts = SAID_WORDS, []
-    for part in content:
-        if isinstance(part, dict) and isinstance(part.get("text"), str):
-            part = {**part, "text": part["text"][:left]}
-            left -= len(part["text"])
-        parts.append(part)
-    return parts
-
-
 def said(db, text: str, chat: str, *, most: int = MOST_SAID, page: int = SAID_PAGE, walked: int = SAID_WALKED) -> list:
     """The best hits in one Team chat, those before its compressions among them, each with the Engine's snippet and the message
-    it is in, `most` at most."""
+    it is in, `most` at most and `SAID_WORDS` of them."""
     landed = db.landing(chat)
     sessions = db.lineage(landed)
     for query in spellings(text):
-        found, offset = [], 0
+        found, offset, told = [], 0, 0
         while offset < walked and len(found) < most:
             read = db.search(query, roles=SAID, limit=page, offset=offset, sessions=sessions)
             for hit in read:
@@ -181,9 +167,9 @@ def said(db, text: str, chat: str, *, most: int = MOST_SAID, page: int = SAID_PA
                 words, snippet = _said_words(row).casefold(), hit.get("snippet") or ""
                 if not any(one.casefold() in words for one in MARKED.findall(snippet)):
                     continue
-                content = _cut(row.get("content"))
-                if content != row.get("content"):
-                    row = {**row, "content": content, "cut": True}
+                told += len(words)
+                if found and told > SAID_WORDS:
+                    return found
                 found.append({"snippet": snippet, "row": row})
                 if len(found) == most:
                     break

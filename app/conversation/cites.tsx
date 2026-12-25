@@ -12,10 +12,10 @@ import { citedRanges, messageBubble, replyBubble, selectedIn, typedRanges, type 
 
 type Outcome='there'|'gone'|'changed'|'unread'|'left';
 type Transcript={box:RefObject<HTMLDivElement|null>,older:()=>Promise<boolean>,hasOlder:boolean,reading:boolean,follow?:(atEnd:boolean)=>void};
-type Place={cite:(cite:Cite)=>Promise<Outcome>,message:(id:number,typed:string)=>Promise<Outcome>};
+type Place={cite:(cite:Cite)=>Promise<Outcome>,message:(id:number,typed:string,wanted:()=>boolean)=>Promise<Outcome>};
 const Go=createContext<Place|null>(null);
 /** Goes to a message of the chat round it by its number, reading the earlier ones first, and lights it: the words `typed` where it
- * says them, with the message round them (#5082). */
+ * says them, with the message round them (#5082). Once it is no longer `wanted` it goes nowhere. */
 export const useGoToMessage=()=>use(Go)?.message;
 
 // How long the words stay lit, and how often the transcript is looked at while an older page someone else asked for lands.
@@ -35,7 +35,7 @@ function light(bubble:HTMLElement,ranges:Range[],whole=false) {
 
 /** Around a chat's transcript: `cite` puts the selected words in the person's box, absent for a reader who writes nothing here.
  * `older` reads the messages before the oldest (`hasOlder`; `reading`: one is on its way), as the transcript's own way up does;
- * `newest` those said since the page last read them, asked first for a message sought that is not drawn. */
+ * `newest` those said since the page last read them, asked first for a message sought that is not drawn, and answers nothing when they could not be read. */
 export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,children}:Transcript&{newest?:()=>Promise<unknown>,cite?:(cite:Selected)=>void,children:ReactNode}) {
  const latest=useRef<Transcript>({box,older,hasOlder,reading,follow});
  useLayoutEffect(()=>{ latest.current={box,older,hasOlder,reading,follow}; });
@@ -43,11 +43,12 @@ export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,childre
  useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
  // The message is looked for among those drawn, an older page read at a time while there is one. `lit`: the words of it to light,
  // null when it no longer says them.
- const go=async(find:(view:HTMLElement)=>HTMLElement|null,lit:(bubble:HTMLElement)=>Range[]|null,message=false):Promise<Outcome>=>{
+ const go=async(find:(view:HTMLElement)=>HTMLElement|null,lit:(bubble:HTMLElement)=>Range[]|null,message=false,wanted=()=>true):Promise<Outcome>=>{
   const mine=++press.current;
-  if(message&&newest&&box.current&&!find(box.current)) { await newest().catch(()=>null); await drawn(); }
+  let unread=false;
+  if(message&&newest&&box.current&&!find(box.current)) { unread=!await newest().catch(()=>null); await drawn(); }
   for(;;) {
-   const view=latest.current.box.current; if(!view||mine!==press.current) return 'left';
+   const view=latest.current.box.current; if(!view||mine!==press.current||!wanted()) return 'left';
    const bubble=find(view);
    if(bubble) {
     const ranges=lit(bubble);
@@ -60,12 +61,12 @@ export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,childre
     return 'there';
    }
    if(latest.current.reading) { await new Promise(done=>setTimeout(done,lookEvery)); continue; }
-   if(!latest.current.hasOlder) return 'gone';
+   if(!latest.current.hasOlder) return unread?'unread':'gone';
    if(!await latest.current.older()&&!latest.current.reading) return mine===press.current?'unread':'left';
    await drawn();
   }
  };
- return <Go value={{cite:cited=>go(view=>replyBubble(view,cited.reply),bubble=>citedRanges(bubble,cited)),message:(id,typed)=>go(view=>messageBubble(view,id),bubble=>typedRanges(bubble,typed),true)}}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
+ return <Go value={{cite:cited=>go(view=>replyBubble(view,cited.reply),bubble=>citedRanges(bubble,cited)),message:(id,typed,wanted)=>go(view=>messageBubble(view,id),bubble=>typedRanges(bubble,typed),true,wanted)}}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
 }
 
 const wholeOf=(bubble:HTMLElement)=>{ const range=document.createRange(); range.selectNodeContents(bubble); return range; };

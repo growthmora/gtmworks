@@ -29,12 +29,17 @@ export function saidAround(body:string,matched:string[]):string|null {
  const starting=(word:string)=>new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`,'giu');
  const places=matched.flatMap(word=>[...line.matchAll(starting(word))].map(found=>({word,place:found.index}))).sort((a,b)=>a.place-b.place);
  if(!places.length) return null;
- const near=(from:number)=>new Set(places.flatMap(({word,place})=>place>=from&&place<from+whole-before?[word]:[])).size;
- const {place}=places.reduce((best,one)=>near(one.place)>near(best.place)?one:best);
+ // The first place with the most different words after it in what is shown: one pass, however often a long message says them.
+ let place=places[0].place, most=0, last=0; const held=new Map<string,number>();
+ for(const {word,place:from} of places) {
+  for(;last<places.length&&places[last].place<from+whole-before;last++) held.set(places[last].word,(held.get(places[last].word)??0)+1);
+  if(held.size>most) { most=held.size; place=from; }
+  if(held.get(word)===1) held.delete(word); else held.set(word,held.get(word)!-1);
+ }
  // Cut between two words where there is a space near enough to cut at.
  const opening=place<=before?0:line.indexOf(' ',place-before)+1; const from=place>before&&(!opening||opening>place)?place:opening;
- const closing=line.lastIndexOf(' ',from+whole); const last=from+whole>=line.length?line.length:closing>place?closing:from+whole;
- return `${from>0?'…':''}${line.slice(from,last)}${last<line.length?'…':''}`.toWellFormed();
+ const closing=line.lastIndexOf(' ',from+whole); const end=from+whole>=line.length?line.length:closing>place?closing:from+whole;
+ return `${from>0?'…':''}${line.slice(from,end)}${end<line.length?'…':''}`.toWellFormed();
 }
 
 /** The messages found in the Team chats of the Agents the reader is shown (`shown`, read as them), four of a chat at most, one of
@@ -48,13 +53,14 @@ export async function teamChatHits(db:Database,{company,shown,reads}:{company:st
   const read=reads.get(agent.profile);
   if(read?.state!=='found') { failed=true; return []; }
   if(!read.said) { older=true; return []; }
+  if(read.said==='unread') { failed=true; return []; }
   const seen=new Set<number>();
-  const hits=read.said.flatMap(({message,matched,snippet})=>{
+  const hits=read.said.flatMap(({message,matched})=>{
    // Whose words they are is what the page draws: a line of the Engine's, a Task's news or a summary, is nobody's.
    const said=drawn({messages:[message],context:[message],from:0,newest:false,names:new Map(),agentName:agent.name,agents:otherAgents(shown,agent.agent),waits:new Map(),files:teamFiles(agent.profile!)})
     .find(one=>one.author!=='engine');
    if(!said||seen.has(said.id)) return [];
-   const around=saidAround(said.author==='person'?citesOf(said.body).words:plainLine(said.body),matched)??(message.cut===true&&said.author==='agent'?snippet:null);
+   const around=saidAround(said.author==='person'?citesOf(said.body).words:plainLine(said.body),matched);
    if(!around) return [];
    seen.add(said.id);
    return [{agent:agent.agent,message:said.id,who:said.author_name??'',at:said.created_at,snippet:around,delivery:said.author==='person'?deliveryOf(message):null}];

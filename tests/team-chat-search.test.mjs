@@ -113,6 +113,14 @@ test('a tool\'s output, a call, the Engine\'s own notes, a file\'s name and a ci
  assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],failed:false});
 }));
 
+test('the words at the end of the longest message are found, and no words the page takes out of a reply are shown',withFake(async fake=>{
+ chat(fake,lead,[said(`${'x'.repeat(19994)} heron`)]);
+ assert.deepEqual(lines(await ask(fake,'heron')),[['Lead','Mona Adel','…heron']]);
+ // A reply that says them only where its page draws nothing is no result: the Engine's own snippet is never shown.
+ chat(fake,lead,[reply(`Done.\n\nMEDIA:/work/a/heron.pdf\n\n${'far '.repeat(6000)}`)]);
+ assert.deepEqual((await ask(fake,'heron')).team,[]);
+}));
+
 test('up to four messages of a chat, one of each chat in turn, eight in all',withFake(async fake=>{
  const third=agent(3,'Third');
  for(const one of [lead,reach,third]) chat(fake,one,Array.from({length:6},(_,n)=>reply(`heron ${one.name} ${n}`)));
@@ -130,6 +138,11 @@ test('one Agent whose Engine does not answer, or a plugin from before this, leav
  const partly=await ask(fake,'heron',{conversations});
  assert.deepEqual([partly.items.map(item=>item.id),lines(partly),partly.failed],[['own'],[['Lead','Mona Adel','the heron plan']],true]);
  fake.settings.sessionSearchFails.clear();
+ // A Team chat alone that cannot be searched takes nothing from the person's own Conversations with that Agent.
+ fake.settings.chatSearchFails=true;
+ const own=await ask(fake,'heron',{conversations});
+ assert.deepEqual([own.items.map(item=>item.id),own.team,own.failed,own.older],[['own'],[],true,undefined]);
+ fake.settings.chatSearchFails=false;
  // A plugin that takes no notice of a Team chat finds the person's own as it did, and that is no failed read.
  fake.settings.chatSearchGone=true; fake.settings.earlierPlugin={revision:'0123456789ab',lacks:[]}; forgetOlderPlugins();
  const earlier=await ask(fake,'heron',{conversations});
@@ -161,6 +174,10 @@ test('the words round a match are one line, cut between words, where most of the
  assert.match(saidAround(`heron ${'x '.repeat(200)}the heron launch`,['heron','launch']),/^….*the heron launch$/);
  assert.equal(saidAround('حملة الإعلانات الجديدة',['الإعلانات']),'حملة الإعلانات الجديدة');
  assert.match(saidAround(`${'x'.repeat(500)}-heron${'y'.repeat(500)}`,['heron']),/^…heron/);
+ // The first of the places as good as each other, and a word said again counts once.
+ assert.match(saidAround(`one heron ${'x '.repeat(200)}heron heron heron ${'x '.repeat(200)}`,['heron']),/^one heron/);
+ // A message that says them ten thousand times is cut in one pass.
+ const from=performance.now(); assert.match(saidAround('a '.repeat(10000),['a']),/^a a .*…$/); assert.ok(performance.now()-from<500);
  // Inside another word, or nowhere: nothing to show.
  assert.equal(saidAround('the herons and sheron',['heron']),'the herons and sheron');
  assert.equal(saidAround('sheron',['heron']),null);

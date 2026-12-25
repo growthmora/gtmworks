@@ -40,6 +40,7 @@ import asyncio
 import hmac
 import importlib
 import json
+import logging
 import os
 import pathlib
 import re
@@ -925,19 +926,29 @@ def sessions_searched(asked: SessionSearch):
 
     from persistence.conversation.sessions import INTERNAL_LISTING_SOURCES
 
-    def found(db):
-        hits = session_search.find(db, asked.q, asked.sessions, limit=asked.limit) if asked.sessions else []
-        chat = teamchat.chat_in(db, INTERNAL_LISTING_SOURCES) if asked.chat else None
-        return hits, session_search.said(db, asked.q, chat) if chat else []
+    def said_in_chat(db):
+        chat = teamchat.chat_in(db, INTERNAL_LISTING_SOURCES, archived=True)
+        said = session_search.said(db, asked.q, chat) if chat else []
+        if not said:
+            return []
+        from hermes_cli.web_routers import sessions as engine_sessions
+        shown = session_reads.shown(engine_sessions._project_for_display, [one["row"] for one in said],
+                                    home=engine_sessions._history_profile_home(asked.profile), inline_images=False)
+        told = [{name: each[name] for name in session_search.SAID_FIELDS if each.get(name) is not None} for each in shown]
+        return [{"snippet": one["snippet"], "message": each} for one, each in zip(said, told, strict=True)]
 
-    hits, said = session_store.read(asked.profile, found)
-    if not asked.chat:
-        return {"hits": hits}
-    from hermes_cli.web_routers import sessions as engine_sessions
-    shown = session_reads.shown(engine_sessions._project_for_display, [one["row"] for one in said],
-                                home=engine_sessions._history_profile_home(asked.profile), inline_images=False) if said else []
-    told = [{name: each[name] for name in session_search.SAID_FIELDS if each.get(name) is not None} for each in shown]
-    return {"hits": hits, "said": [{"snippet": one["snippet"], "message": each} for one, each in zip(said, told, strict=True)]}
+    def found(db):
+        answer = {"hits": session_search.find(db, asked.q, asked.sessions, limit=asked.limit) if asked.sessions else []}
+        if asked.chat:
+            # A Team chat that cannot be searched is told so (null), and takes nothing from the person's own hits.
+            try:
+                answer["said"] = said_in_chat(db)
+            except Exception as failed:  # noqa: BLE001
+                logging.getLogger(__name__).warning("a Team chat could not be searched: %s", type(failed).__name__)
+                answer["said"] = None
+        return answer
+
+    return session_store.read(asked.profile, found)
 
 
 @router.post("/reads")

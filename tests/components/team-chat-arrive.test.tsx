@@ -26,26 +26,26 @@ afterEach(async () => { for (const one of drawn.splice(0)) await one.unmount(); 
 // #5082: a result of the search box opens the Team chat at its message, in the way a cite goes to its words (#5034).
 const message = (id: number): ConversationMessage => ({ id, author: id % 2 ? 'agent' : 'person', author_name: id % 2 ? 'Mona' : 'Karim', body: id === 41 ? `A long answer.\n\n${'More of it. '.repeat(400)}\n\nThe **heron** plan is ready.` : `Message ${id}`, created_at: new Date(1_790_000_000_000 + id * 60_000).toISOString() });
 const from = (first: number, count: number) => Array.from({ length: count }, (_, at) => message(first + at));
-async function open(query: string, newest = from(100, 30)) {
- const read: number[] = []; let refuses = false, held: Promise<void> | undefined, now = newest;
+async function open(query: string, newest = from(100, 30), earlier = true) {
+ const read: number[] = []; let refuses = false, unread = false, held: Promise<void> | undefined, now = newest;
  vi.spyOn(window.history, 'replaceState').mockImplementation((...given) => { replaceState.apply(window.history, given); const message = new URLSearchParams(location.search).get('message'); place.query = message === null ? '' : `message=${message}`; for (const listener of place.listeners) listener(); });
  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
   if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: () => {} }));
   const offset = Number(/offset=(\d+)/.exec(url)?.[1] ?? 0);
   if (offset) { read.push(offset); await held; if (refuses) return Response.json({}, { status: 502 }); return Response.json({ messages: from(100 - offset, 30), more: offset < 90, nextOffset: offset + 30 }); }
-  if (url.startsWith('/api/team-chat')) return Response.json({ messages: now, writing: false, failedMessage: null, more: true, runEnd: null, nextOffset: 30 });
+  if (url.startsWith('/api/team-chat')) return unread ? Response.json({}, { status: 502 }) : Response.json({ messages: now, writing: false, failedMessage: null, more: earlier, runEnd: null, nextOffset: 30 });
   return Response.json({});
  }));
  asks(query);
  const screen = await render(<div className="gw" style={{ height: 600, display: 'flex' }}><ToastHost/><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more nextOffset={30}
+  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={earlier} nextOffset={30}
    record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: newest, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
  drawn.push(screen);
  const view = screen.container.querySelector<HTMLElement>('.transcript')!;
  Object.assign(view.style, { height: '400px', overflowY: 'auto', flex: 'none' });
  const bubble = (id: number) => view.querySelector<HTMLElement>(`[data-prompt="${id}"] .bubble, [data-reply="${id}"] .bubble`);
  const inView = (element: Element | Range) => { const at = element.getBoundingClientRect(), frame = view.getBoundingClientRect(); return at.top >= frame.top && at.top < frame.bottom; };
- return { screen, view, bubble, inView, read, refuse: (yes: boolean) => { refuses = yes; }, hold: (until: Promise<void>) => { held = until; }, lands: (...more: ConversationMessage[]) => { now = [...now, ...more]; } };
+ return { screen, view, bubble, inView, read, refuse: (yes: boolean) => { refuses = yes; }, refuseNewest: (yes: boolean) => { unread = yes; }, hold: (until: Promise<void>) => { held = until; }, lands: (...more: ConversationMessage[]) => { now = [...now, ...more]; } };
 }
 const lit = () => [...(CSS.highlights.get('gw-cited') ?? [])].map(range => String(range));
 
@@ -101,6 +101,34 @@ test('a message said since the page last read the chat is gone to, and one of fi
  expect(chat.read, 'nothing earlier is read for it').toEqual([]);
  asks('message=132');
  await expect.poll(() => chat.view.querySelector<HTMLElement>('li [data-cited=""], li[data-cited=""]')?.closest('li')?.dataset.prompt).toBe('132');
+});
+
+test('a newer message whose read fails is not called gone, and Try again finds it', async () => {
+ const chat = await open('', from(100, 30), false);
+ chat.lands(message(130)); chat.refuseNewest(true);
+ asks('message=130');
+ const said = chat.screen.getByRole('status').filter({ hasText: en.teamChatFindingUnread });
+ await expect.element(said).toBeVisible();
+ expect(chat.screen.getByText(en.teamChatMessageGone).query()).toBeNull();
+ chat.refuseNewest(false);
+ await said.getByRole('button', { name: 'Try again' }).click();
+ await expect.poll(() => chat.bubble(130)?.dataset.cited).toBe('');
+});
+
+test('Back while a message is looked for lets it go: the chat stays where it is', async () => {
+ const chat = await open('');
+ const { promise, resolve } = Promise.withResolvers<void>();
+ chat.hold(promise);
+ asks('message=71');
+ await expect.element(chat.screen.getByText(en.teamChatFinding)).toBeInTheDocument();
+ await expect.poll(() => chat.read).toEqual([30]);
+ asks('');
+ await expect.element(chat.screen.getByText(en.teamChatFinding)).not.toBeInTheDocument();
+ resolve();
+ await expect.poll(() => chat.bubble(71)).not.toBeNull();
+ await new Promise(done => setTimeout(done, 300));
+ expect(chat.bubble(71)!.dataset.cited).toBeUndefined();
+ expect(chat.inView(chat.bubble(71)!)).toBe(false);
 });
 
 test('a cite pressed while a message is looked for goes to its words, and nothing says it is still looking', async () => {

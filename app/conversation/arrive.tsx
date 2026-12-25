@@ -12,9 +12,12 @@ import { useGoToMessage } from './cites';
 export function ArriveAtMessage() {
  const {t}=useI18n(); const go=useGoToMessage(); const asked=useSearchParams()?.get(messageParam)??null;
  const [state,setState]=useState<'finding'|'unread'|null>(null); const asks=useRef(0);
- const seek=async(id:string)=>{
-  const mine=++asks.current; setState('finding');
-  const found=/^\d{1,16}$/.test(id)?await go?.(Number(id),soughtWords(Number(id))).catch(()=>'unread' as const):'gone';
+ const seek=async(id:string|null)=>{
+  const mine=++asks.current;
+  // The address names none, by Back: one still looked for is let go.
+  if(id===null) return setState(null);
+  setState('finding');
+  const found=/^\d{1,16}$/.test(id)?await go?.(Number(id),soughtWords(Number(id)),()=>mine===asks.current).catch(()=>'unread' as const):'gone';
   // Another message was asked for since: this one says nothing more. A cite pressed meanwhile (`left`) ends it as an arrival does.
   if(!found||mine!==asks.current) return;
   setState(found==='unread'?'unread':null);
@@ -24,6 +27,6 @@ export function ArriveAtMessage() {
   if(found!=='unread'&&address.searchParams.get(messageParam)===id) { address.searchParams.delete(messageParam); window.history.replaceState(window.history.state,'',address); }
  };
  const latest=useRef(seek); useEffect(()=>{ latest.current=seek; });
- useEffect(()=>{ if(asked!==null) void latest.current(asked); },[asked]);
- return state&&<p className="note arrive" role="status">{state==='finding'?t('teamChatFinding'):<>{t('teamChatFindingUnread')} <button type="button" className="link-btn" onClick={()=>void seek(asked??'')}>{t('tryAgain')}</button></>}</p>;
+ useEffect(()=>{ void latest.current(asked); },[asked]);
+ return state&&<p className="note arrive" role="status">{state==='finding'?t('teamChatFinding'):<>{t('teamChatFindingUnread')} <button type="button" className="link-btn" onClick={()=>void seek(asked)}>{t('tryAgain')}</button></>}</p>;
 }
