@@ -12,7 +12,7 @@
   "heldPlaces": "gtmworks tells every Agent what its chats can show.",
   "heldUnasked": "No Agent's tools or settings are added or changed without a person.",
   "heldLimits": "A goal stops after 20 turns and a sub-agent after 250 steps, for every Agent.",
-  "heldCompaction": "A long Conversation is shortened by a summary gtmworks can read, for every Agent.",
+  "heldCompaction": "A long Conversation is shortened by a summary gtmworks can read, started before it is needed and given time to finish, for every Agent.",
   "heldQuestion": "A question an Agent asks waits an hour for its person.",
   "heldChats": "Every Agent’s private Conversations run in one place, set for the whole install."
 }

@@ -111,12 +111,17 @@ goals:
   max_turns: 20
 delegation:
   max_iterations: 250
-# A conversation is made shorter the way it was before v1.1.0: Hermes writes the summary itself, when it is needed. The two
-# ways that release turned on keep a ChatGPT account's history at OpenAI in a form no one can read, where gtmworks reads the
-# summary's own rows (lib/compaction-carrier.mjs), and write each summary ahead of time, one that may never be used.
+# How a long conversation is made shorter (#5221). Hermes writes the summary itself: the way v1.1.0 turned on keeps a ChatGPT
+# account's history at OpenAI in a form no one can read, where gtmworks reads the summary's own rows
+# (lib/compaction-carrier.mjs). It writes it in the background, from within 12% of the trigger, so the Turn goes on meanwhile, and
+# a compaction that comes first waits for that one: written only when needed, 18 summaries of one main Agent held its Turns
+# about 140 minutes in 20 hours. 10 of them were cut at Hermes's limit of 600 seconds, where a prompt of the most the Engine sends
+# (about 230,000 characters) needs more at the 49 tokens a second measured, so a summary has 900
+# (docs/engine-probes/prepared-summary.md).
 compression:
   codex_responses_native: false
-  prepare_ahead: false
+  prepare_ahead: true
+  context_total_ceiling_seconds: 900
 # Hermes does not propose scheduled work of its own (v1.1): its card for that is one no chat of gtmworks draws, and an Agent
 # makes a Routine when a person asks. Its card for each Routine an Agent makes, and the few tools it gives one made with none
 # named, are no setting: the plugin answers the first (gtmworks-plugin/granted.py) and gives the Routine the tools it had

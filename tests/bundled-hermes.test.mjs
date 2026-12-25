@@ -145,7 +145,9 @@ test('an Engine publishes no host port, joins its install network and its work n
   dashboard:{sessions:'legacy'},
   cron:{proactive:false},security:{allow_lazy_installs:false},
   // What v1.1.0 raised or turned on at the Company's cost stays as it was.
-  goals:{max_turns:20},delegation:{max_iterations:250},compression:{codex_responses_native:false,prepare_ahead:false},
+  goals:{max_turns:20},delegation:{max_iterations:250},
+  // #5221: a summary is written in the background before it is needed, by Hermes itself, and one still being written is not cut.
+  compression:{codex_responses_native:false,prepare_ahead:true,context_total_ceiling_seconds:900},
   // ADR 0082: no chat is told it is a terminal; the words are the plugin's (tests/plugin-surface.test.mjs).
   platform_hints:managed.platform_hints,
   platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},
