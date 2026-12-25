@@ -78,7 +78,7 @@ function treeOf(commit,folder) {
  * the look its own script asks for (routine_looks.py). @param {string} folder */
 export function pluginRoutes(folder) {
  const dashboard=[...readFileSync(join(folder,'dashboard/plugin_api.py'),'utf8').matchAll(/^@router\.(get|post|put|delete|websocket)\("([^"]+)"\)/gm)].map(([,method,path])=>`${method.toUpperCase()} ${path}`);
- const gateway=readdirSync(folder).filter(file=>file.endsWith('.py')).flatMap(file=>[...readFileSync(join(folder,file),'utf8').matchAll(/"(\/gtmworks\/[a-z/-]+)"/g)].map(([,path])=>`POST ${path}`));
+ const gateway=readdirSync(folder).filter(file=>file.endsWith('.py')).flatMap(file=>{ const text=readFileSync(join(folder,file),'utf8'); return [...text.matchAll(/"(\/gtmworks\/[a-z/-]+)"/g)].map(([,path])=>`${text.includes('router.add_get(PATH')?'GET':'POST'} ${path}`); });
  return [...dashboard,...gateway].filter(route=>route!=='POST /gtmworks/routine-look');
 }
 /** The plugin without one route, as a plugin from before it. @param {string} folder @param {string} route */

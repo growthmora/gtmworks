@@ -26,5 +26,7 @@
   "buildIssue": "Issue",
   "buildIssueOpen": "Open {0} on GitHub",
   "buildWaitAdministrator": "Waiting for an Administrator to allow it",
-  "buildNotAllowed": "Only an Administrator can allow this, once each time."
+  "buildNotAllowed": "Only an Administrator can allow this, once each time.",
+  "permissionCall": "Details",
+  "permissionCut": "Part of this request is not shown here."
 }

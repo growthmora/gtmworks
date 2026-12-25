@@ -8,6 +8,8 @@
 // Closed: the Engine stopped waiting before an answer reached it. The Engine names no app, so the
 // tile is the reference's plain one; its words keep their own direction, and the card follows the interface's, as the
 // reference's approval card does. The reference's line under the title has no source in the Engine and is not drawn.
+// A tool's call a rule holds (#5144) is titled by its App and tool, with every argument on a line of its own in the command's place;
+// when only the Engine's cut text is known, a line under it says so.
 // A build an Agent asks for (#5027, ADR 0089) says what will start in a sentence of the interface's own around the issue's name, with
 // the issue as a link in the command's place, and whom it waits for when this person may not allow it.
 // `permission-<id>` is where "Waiting on you" opens it (#165).
@@ -67,9 +69,10 @@ export function PermissionCard({card,fresh,offered,decide}:{card:PermissionReque
    <div className="card__titles"><span className="card__title" dir={build?undefined:'auto'}>{build?named(t,buildAsks[build.act],...issue):title}</span></div></div>
   {build&&<dl className="kv"><div className="kv__row"><dt>{t('buildIssue')}</dt><dd>
    <a className="permission__issue" href={buildLink(build)} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer" aria-label={t('buildIssueOpen',issue[0])}><bdi dir="ltr">{issue[0]}</bdi></a></dd></div></dl>}
-  {command&&<dl className="kv"><div className="kv__row"><dt>{t('permissionCommand')}</dt><dd>
+  {command&&<dl className="kv"><div className="kv__row"><dt>{t(card.tool?'permissionCall':'permissionCommand')}</dt><dd>
    <div className={`pcmd${folds&&!all?' is-folded':''}`} id={codeId}><pre className="pcmd__code" dir="ltr"><code>{command}</code></pre></div>
    {folds&&<button type="button" className="pcmd__more" aria-expanded={all} aria-controls={codeId} onClick={()=>setAll(!all)}>{t(all?'permissionShowLess':'permissionShowAll')}</button>}
+   {card.cut&&<p className="pcmd__cut">{t('permissionCut')}</p>}
   </dd></div></dl>}
   {shown?.state==='decided'?line(shown.choice==='deny'?'x':'check',<>{t(outcomes[shown.choice])} · <ReaderTime at={shown.at} orDay/></>)
    // A Team chat's past request the Engine says was allowed, with no choice kept (#2834).

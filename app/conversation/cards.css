@@ -157,6 +157,8 @@
 .gw .reply-card .pcmd.is-folded { max-height: 232px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
 .gw .reply-card .pcmd__code { margin: 0; padding: 8px 10px; border-radius: var(--gw-r-xs); background: var(--gw-bg-subtle); font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: left; unicode-bidi: plaintext; }
 .gw .reply-card .pcmd__more { display: inline-flex; align-items: center; min-height: 28px; margin-top: 4px; padding: 0 6px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-2); cursor: pointer; }
+/* The Engine's own text of a call that stops before its end (#5144). */
+.gw .reply-card .pcmd__cut { margin: 6px 0 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 @media (hover: hover) { .gw .reply-card .pcmd__more:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 @media (max-width: 599px) { .gw .reply-card .pcmd__more { min-height: 44px; } }
 /* The issue a build an Agent asks for is of (#5027), as a link. */
