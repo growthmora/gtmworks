@@ -2229,11 +2229,8 @@ test('the board menu takes every press inside its own edge, opening under the bo
   await call(page.request,'PATCH',`cards/${card}`,{archived:true});
   await page.goto(`${frame}/b/${made}`);
   await expect(board.locator('#visibility-button')).toBeVisible();
-  // A press the page took before its scripts were all there opens nothing: the menu is pressed again until Archived items is in it.
-  await expect(async()=>{
-   if(!await board.locator('#board-menu').isVisible()) await board.getByRole('button',{name:en.boardMenu,exact:true}).click({timeout:3000});
-   await board.getByRole('button',{name:en.archivedItems,exact:true}).click({timeout:3000});
-  }).toPass({timeout:20000});
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
   await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
   // Inside the Work page the board's head is the page's one row (#3702): the drawer opens under it, so none of the head's
   // controls lies under it, and a press just inside its edge, level with its top, is the drawer's.
