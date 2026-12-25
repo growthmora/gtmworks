@@ -71,7 +71,7 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
   chooseBoard(company,next); if(!listing) switched.current?.(next,{gone:true,keeps:true});
  },[boards,readFor,choice,company,listing]);
  // The person went to another board: a Task open beside the board they left closes, as it is not on this one (#3821).
- const choose=(slug:string,gone=false)=>{ if(slug===choice) return; chooseBoard(company,slug); onSwitch?.(slug,{gone}); };
+ const choose=(slug:string,gone=false)=>{ if(slug===choice) return; chooseBoard(company,slug); if(!gone||!listing) onSwitch?.(slug,{gone}); };
  useLayoutEffect(()=>{ if(open&&mode!=='list') first.current?.focus(); },[open,mode]);
  const close=()=>{ if(listing) listed?.(); setOpen(false); setMode('list'); setSaid(''); setName(''); setSlug(''); setTarget(null); setFile(null); setTouchedSlug(false); setCame(null); opener.current?.focus(); };
  const again=async()=>{ reads.fence(); await readList(); onChanged?.(); };

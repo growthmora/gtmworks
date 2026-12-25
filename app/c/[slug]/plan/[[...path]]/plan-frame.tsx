@@ -72,11 +72,12 @@ async function saveRest(event:Event) {
 export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell,signedOut=false}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string},signedOut?:boolean}) {
  const inside=useRef<HTMLIFrameElement>(null);
  // Come back to from another page of gtmworks (Back, #5171), the router draws the page it opened last, `page`, at the address the frame has
- // followed the page inside to since: the address is where the person was, and the page inside starts there.
+ // followed the page inside to since: the address is where the person was, its filter included, and the page inside starts there.
  const path=usePathname(), search=useSearchParams();
- const [start]=useState(()=>{ const at=path.startsWith(`${frame}/`)||path===frame?path.slice(frame.length):null;
-  return {page,from:at===null||at===page.split('?')[0]?page:`${at}${search.size?`?${search}`:''}`}; });
- const first=page===start.page?start.from:page;
+ const startOf=()=>{ const [at,asked='']=page.split('?'), now=path.startsWith(`${frame}/`)||path===frame?path.slice(frame.length):null;
+  return {page,from:now===null||now===at&&String(search)===String(new URLSearchParams(asked))?page:`${now}${search.size?`?${search}`:''}`}; };
+ const [start,setStart]=useState(startOf); if(start.page!==page) setStart(startOf());
+ const first=start.from;
  // A Guest's page has no Shell to say whom it was drawn for (app/sidebar-live.tsx), and the board's writes go through this page.
  const guest=soloBell?.person;
  useLayoutEffect(()=>guest?writesAre(guest):undefined,[guest]);

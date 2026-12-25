@@ -21,7 +21,7 @@ const patched: Act[][] = []; const asked: Asked[] = [];
 /** What the server does with the next request for a Task: answers, keeps the answer back, refuses, or waits to be told. */
 let how: (node: string, tries: number) => Response | 'make' | 'lose' | Promise<'make'> = () => 'make';
 class Socket extends EventTarget { static OPEN = 1; readyState = 1; close() {} send() {} }
-beforeEach(async () => { patched.length = 0; asked.length = 0; how = () => 'make'; vi.stubGlobal('WebSocket', Socket); await page.viewport(1280, 900); });
+beforeEach(async () => { sessionStorage.clear(); patched.length = 0; asked.length = 0; how = () => 'make'; vi.stubGlobal('WebSocket', Socket); await page.viewport(1280, 900); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 async function open(items = branch, { may = true, edits = true } = {}) {

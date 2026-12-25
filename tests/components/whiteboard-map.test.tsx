@@ -36,7 +36,7 @@ function serverOf(first: Answer) {
   },
  };
 }
-beforeEach(async () => { sockets = []; vi.stubGlobal('WebSocket', Socket); await page.viewport(1280, 800); });
+beforeEach(async () => { sessionStorage.clear(); sockets = []; vi.stubGlobal('WebSocket', Socket); await page.viewport(1280, 800); });
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 async function open(first = boardOf(filled)) {

@@ -131,6 +131,8 @@ test('the page inside starts at the address in the address bar, and the board it
  const screen = await render(<><Shown/><PlanBoardFrame title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={`/b/${boardA}`}/></>);
  const inside = () => { const { pathname, search } = document.querySelector('iframe')!.contentWindow!.location; return `${pathname}${search}`; };
  await expect.poll(inside).toBe(`/c/acme/plan/addon/b/${boardB}?filter=mine`);
- expect(openOnBoard(`/c/acme/plan/b/${boardA}`)).toBe(true); await expect.element(screen.getByRole('status')).toHaveTextContent(boardA);
+ // The same board under a filter set since is under it still.
+ at.path = `/c/acme/plan/b/${boardA}`; await screen.rerender(<><Shown/><PlanBoardFrame key="back" title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={`/b/${boardA}`}/></>); await expect.poll(inside).toBe(`/c/acme/plan/addon/b/${boardA}?filter=mine`);
+ expect(openOnBoard(`/c/acme/plan/b/${boardB}`)).toBe(true); await expect.element(screen.getByRole('status')).toHaveTextContent(boardB);
  await screen.rerender(<Shown/>); await expect.element(screen.getByRole('status')).toHaveTextContent('undefined');
 });

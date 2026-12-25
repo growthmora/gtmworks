@@ -117,3 +117,9 @@ test('the board chosen, the boards\' list closed, and a board that is gone each 
  // Archived elsewhere: the next read of the boards says so, and the default board takes its place with the address's Task kept.
  boards=boards.slice(0,1); await screen.unmount(); await render(<Page/>); await expect.poll(()=>went.mock.lastCall).toEqual(['default',{gone:true,keeps:true}]); expect(boardChoice(company)).toBe('default');
 });
+
+test('a board archived from the boards\' list leaves the list open and the address the list\'s', async () => {
+ const went=vi.fn(); chooseBoard(company,'launch'); await render(<div className="gw"><div className="board-view"><BoardSwitcher company={company} manage onSwitch={went} listing listed={vi.fn()}/></div></div>);
+ await page.getByRole('button',{name:'Archive “Launch”'}).click(); await page.getByRole('alertdialog').getByRole('button',{name:'Archive',exact:true}).click();
+ await expect.poll(()=>boardChoice(company)).toBe('default'); await expect.element(page.getByRole('button',{name:'New board'})).toBeVisible(); expect(went).not.toHaveBeenCalled();
+});

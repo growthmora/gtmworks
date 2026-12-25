@@ -193,7 +193,8 @@ export default async function Shell({company,companies,personId,personName,role,
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
  const strip=slug&&agents.length?<AgentStrip slug={slug} owner={owner} writer={writer} team={team??{}} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))}/>:null;
  const notes=company&&slug?<ScreenNotesMount slug={slug} company={company.id} person={personId} admin={owner} agent={leadAgent?.id??null} version={process.env.GTMWORKS_VERSION||'source'}/>:null;
- const tabs=company?.id?<ChatTabs slug={company.slug} company={company.id} person={personId} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))} lead={lead} chats={chats} team={team??{}} writer={writer} plan={work!=='work/kanban'} open={kept.tabs}/>:null;
+ // A failed read of the Add-ons hides no Plan board's tab (#5171).
+ const tabs=company?.id?<ChatTabs slug={company.slug} company={company.id} person={personId} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))} lead={lead} chats={chats} team={team??{}} writer={writer} plan={work!=='work/kanban'||addonsReadAt===null&&planBoardRuns()} hadTabs={kept.tabs}/>:null;
  const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}<PageOpen/></>;
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work,alertsOf:owner?company?.id:undefined,mentionsOf:company?.id};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).

@@ -39,16 +39,16 @@ const plainPress=(event:MouseEvent)=>!event.metaKey&&!event.ctrlKey&&!event.shif
 const boardKinds={plan:{icon:'calendar',word:'workListPlanBoard'},kanban:{icon:'board',word:'kanbanBoard'},whiteboard:{icon:'branch',word:'workListWhiteboard'}} as const;
 const tabDrag='application/x-gtmworks-chat-tab';
 
-type Company={slug:string,company:string,person:string,agents:readonly Agent[],lead?:string,chats:SidebarChat[]|null,team:Record<string,string>,writer:boolean,plan?:boolean,open?:boolean};
+type Company={slug:string,company:string,person:string,agents:readonly Agent[],lead?:string,chats:SidebarChat[]|null,team:Record<string,string>,writer:boolean,plan?:boolean,hadTabs?:boolean};
 
-/** `plan`: whether the Company has the Plan board on; `open`: whether the server was told of tabs (lib/panel-cookies.ts). */
+/** `plan`: whether the Company has the Plan board on; `hadTabs`: whether the server was told of tabs (lib/panel-cookies.ts). */
 export function ChatTabs(props:Company) {
  // No strip on a phone, nor inside Lead's dock, whose frame shows its one chat: neither adds a tab.
  const narrow=useNarrow(), dock=useSyncExternalStore(noChange,inDockFrame,()=>false);
  return narrow||dock?null:<Strip {...props}/>;
 }
 
-function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,writer,plan=false,open:told=false}:Company) {
+function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,writer,plan=false,hadTabs=false}:Company) {
  const {t}=useI18n(); const router=useRouter(); const menuId=useId(); const mac=useMac();
  const store=chatTabs(person,company);
  const {tabs:kept,closed:keptClosed,here:shown,waiting,read}=useSyncExternalStore(store.subscribe,store.get,()=>nothingShown);
@@ -113,7 +113,7 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  // A board opened from the page that shows its kind already: the Plan board's page inside goes there itself (lib/plan-board-open), and
  // the Kanban page changes its address alone, as its own switcher does. Not while another page is on its way: it is the router's to give up.
  const leaving=opening!==null&&opening!==path;
- const inPlace=(key:string)=>!leaving&&(onPlan?/^plan\b/.test(key):onKanban&&key.startsWith('work/kanban?'));
+ const inPlace=(key:string)=>!leaving&&(onPlan?key==='plan'||tabBoard(key)?.kind==='plan':onKanban&&key.startsWith('work/kanban?'));
  const goHere=(key:string)=>{
   if(!inPlace(key)) return false;
   if(onPlan) return openOnBoard(hrefOf(key));
@@ -157,7 +157,7 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  const titleOf=(tab:ChatTab)=>boardTitle(tab)||(tabConversation(tab.key)?chatOf(tab.key)?.title||nameOf(tab.agent)
   :isNewChat(tab.key)?t(tab.key.endsWith('?new=agent')?'newAgent':'newChat'):t('chatTabsTeam',nameOf(agentOf(tab))));
  // A page that is neither a chat nor a board has no strip while no tab is open; until this browser's list is read, it has what the server was told.
- const drawn=!!own||comes||(read?tabs.length>0:told);
+ const drawn=!!own||comes||(read?tabs.length>0:hadTabs);
  // The open tab stays in view: when it changes, when the titles beside it are read, and when the window is made narrower.
  const titles=tabs.map(titleOf).join('\n');
  useLayoutEffect(()=>{ linkOf(current)?.parentElement?.scrollIntoView({block:'nearest',inline:'nearest'}); },[current,titles]);

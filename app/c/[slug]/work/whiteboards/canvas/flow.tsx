@@ -21,7 +21,8 @@ const near = 8;
 const mark = (node: FlowNode) => node.data.node.color ? `var(--wb-${node.data.node.color})` : 'var(--gw-text-2)';
 const pointOf = (event: Press | MouseEvent | TouchEvent | Touched) => 'touches' in event ? event.touches[0] ?? event.changedTouches[0] : event;
 
-export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<HTMLElement | null>, overview: boolean }) {
+/** `own`: the board is a page with a tab, which comes back where it was left; beside a chat and on a phone it opens whole each time. */
+export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefObject<HTMLElement | null>, overview: boolean, own: boolean }) {
  const map = useBoardMap(); const flow = useReactFlow<FlowNode>(); const nodes = useMap(view => view.flow); const ready = useMap(view => view.ready); const chosen = useMap(view => view.chosen); const laid = useMap(view => view.nodes);
  const tool = useMap(view => view.tool); const pointer = useRef<{ x: number, y: number } | null>(null);
  const start = useRef<{ x: number, y: number } | null>(null); const moving = useRef(false);
@@ -52,7 +53,7 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
  useEffect(() => {
   const home = box.current; if (!ready || !home) return;
   const view = map.get(); const all = [...view.nodes.values()]; const whole = allOf(view, home); const edge = edges(view.state.board.edits);
-  const left = sightLeft(view.state.board.id);
+  const left = own && sightLeft(view.state.board.id);
   if (left) void flow.setViewport(centred(left, view, home));
   else if (whole.zoom >= readable) void flow.setViewport(whole);
   else {
@@ -62,16 +63,16 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
   }
   // A new board opens with its central topic ready to write in.
   if (view.state.board.edits && view.state.things.size === 1 && !view.state.things.get(view.state.board.root)?.data.title) map.edit(view.state.board.root);
- }, [ready, map, flow, box]);
+ }, [ready, map, flow, box, own]);
 
  // Where it is left: what is in the middle of it and how near, kept as the board closes and as the page goes. Measured as
  // the canvas last stood: by the time it goes, the page's head may be gone already and the canvas taller.
  useLayoutEffect(() => {
-  const home = box.current; if (!ready || !home) return;
+  const home = box.current; if (!own || !ready || !home) return;
   let size = sizeOf(home); const watch = new ResizeObserver(() => { if (home.clientWidth) size = sizeOf(home); }); watch.observe(home);
   const leave = () => leaveSight(map.get().state.board.id, middleOf(flow.getViewport(), map.get(), size));
   window.addEventListener('pagehide', leave); return () => { watch.disconnect(); window.removeEventListener('pagehide', leave); leave(); };
- }, [ready, map, flow, box]);
+ }, [ready, map, flow, box, own]);
 
  // A board made wider or narrower keeps its zoom and what is in the middle of it (#5146).
  useEffect(() => {

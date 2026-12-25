@@ -87,7 +87,8 @@ test('a board is made, three levels are built by keyboard, a branch is dragged, 
  await page.getByRole('button', { name: 'Shared', exact: true }).click(); await page.getByRole('button', { name: /^Only you/ }).click();
  await expect(other.locator('.wb')).toHaveCount(0, { timeout: 15000 }); await expect(missing).toBeVisible();
  // The board has its own address: Back and Forward go between it and the list.
- await page.getByRole('link', { name: 'All whiteboards' }).click(); await expect(page.getByRole('link', { name: 'Launch' })).toBeVisible(); await page.goBack(); await ready(page); await expect(page).toHaveURL(new RegExp(`${path}$`)); await page.goForward(); await expect(page.getByRole('link', { name: 'Launch' })).toBeVisible();
+ const listed = page.getByRole('main').getByRole('link', { name: 'Launch' });
+ await page.getByRole('link', { name: 'All whiteboards' }).click(); await expect(listed).toBeVisible(); await page.goBack(); await ready(page); await expect(page).toHaveURL(new RegExp(`${path}$`)); await page.goForward(); await expect(listed).toBeVisible();
 });
 
 test('a board is renamed, duplicated, found, archived with Undo, restored, and deleted for good only once archived, after asking', async ({ page }) => {

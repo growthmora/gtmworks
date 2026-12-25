@@ -18,7 +18,7 @@ const items = [put(0, 'topic', { title: 'Plan' }), put(1, 'topic', { title: 'Bra
 const answer = (more: Partial<Answer['board']> = {}): Answer => ({ board: { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'A person', edits: true, restores: false, ...more }, items });
 const sent: Act[][] = [];
 class Socket extends EventTarget { static OPEN = 1; readyState = 1; close() {} send() {} }
-beforeEach(async () => { sent.length = 0; vi.stubGlobal('WebSocket', Socket); await page.viewport(1280, 800); });
+beforeEach(async () => { sessionStorage.clear(); sent.length = 0; vi.stubGlobal('WebSocket', Socket); await page.viewport(1280, 800); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 async function open(first = answer()) {

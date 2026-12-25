@@ -48,7 +48,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setPageBeingOpened(
 let people = 0;
 const show = async ({ person = `p-${++people}`, writer = true, team = {}, box = false, plan = true, open = false }: { person?: string, writer?: boolean, team?: Record<string, string>, box?: boolean, plan?: boolean, open?: boolean } = {}) => {
  const drawn = (plan: boolean) => <div className="gw"><SidebarLive company="co-1" person={person} agents={[lead, ads]} states={{ [lead]: 'idle', [ads]: 'idle' }}><ShellPlace lead={lead} chatAgents={{}}>
-  <ChatTabs slug="acme" company="co-1" person={person} agents={agents} lead={lead} chats={server.chats} team={team} writer={writer} plan={plan} open={open}/>{box && <textarea aria-label="Message"/>}
+  <ChatTabs slug="acme" company="co-1" person={person} agents={agents} lead={lead} chats={server.chats} team={team} writer={writer} plan={plan} hadTabs={open}/>{box && <textarea aria-label="Message"/>}
  </ShellPlace></SidebarLive></div>;
  const screen = await render(drawn(plan));
  return { ...screen, person, turn: (on: boolean) => screen.rerender(drawn(on)), tabs: () => [...screen.container.querySelectorAll('.chat-tab')].map(tab => `${tab.classList.contains('is-current') ? '*' : ''}${tab.querySelector('.chat-tab__t')!.textContent}`) };
