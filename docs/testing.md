@@ -517,8 +517,9 @@ hours, applied: on 2026-12-05 a hung `fast` job of a push to `main` held every l
 concurrency group, each cancelled before a job started, and a hung job in a group of the merge queue would hold every
 pull request behind it as long (#1635). A job that reaches its ceiling ends as cancelled, and `check` is red.
 `tests/ci-budgets.test.mjs` fails when a job has no limit, or a job of the full check has one under the ceiling. Each
-limit is written in `.github/workflows/ci.yml` and nowhere else. Inside `fast`, `scripts/ci-fast.mjs` has a limit of
-its own that ends before the job's: a step still running then is stopped and red, and the job's log lists
+limit is written in `.github/workflows/ci.yml` and nowhere else. No step of the full check has a limit but each job's
+first checkout (#5113): one that hangs ends as a failure there and is tried again, so its limit cancels no job.
+Inside `fast`, `scripts/ci-fast.mjs` has a limit of its own that ends before the job's: a step still running then is stopped and red, and the job's log lists
 the processes still running under it, so a hung test file is named, which the six-hour run's log could not do, since
 a step's output is printed when it ends. The listing and the kill cover that step's session, a process that moved to a
 process group of its own included; a child that started a new session of its own is neither listed nor stopped, and on a

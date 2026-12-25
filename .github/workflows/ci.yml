@@ -1953,7 +1953,7 @@ jobs:
       # checkout is tried once more after a wait of a minute or more, with a random part as every area checks out in the
       # same minute, as a cut-short image download is downloaded again (#3305); the second one's failure fails the job.
       # A checkout that hangs is no failure until a limit of its own ends it: on run 51739443079 `git fetch` was silent
-      # until the job's 30 minutes were gone, and no second try came (#5113). A checkout takes about 15 seconds at most.
+      # until the job's 30 minutes were gone, and no second try came (#5113). A checkout takes under 20 seconds.
       - id: checkout
         continue-on-error: true
         timeout-minutes: 2
