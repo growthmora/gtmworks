@@ -107,6 +107,16 @@ const isDocument = path => !path.startsWith('public/') && (path.startsWith('desi
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
 export const inArea = (suite, path) => Object.values(suites[suite]).some(patterns => patterns.some(pattern => pattern.test(path)));
 
+/** A file a screen or route can load. */
+const screenSource = path => !isDocument(path) && /^(app|components|lib|addons)\//.test(path);
+
+/**
+ * Whether a file is one the app is made of, so a change to it can break first run or a fresh install (#5096): what a screen or
+ * route can load, the worker, what the app serves and is built and started from, and the database it is set up on.
+ * @param {string} path
+ */
+export const appSource = path => screenSource(path) || (/^(public|worker|supabase\/migrations)\/|^(server\.js|(proxy|instrumentation)\.ts|(next|postcss)\.config\.mjs|(package(-lock)?|tsconfig)\.json|scripts\/web(-[\w-]+\.mjs|\.sh))$/.test(path) && !path.endsWith('.verify.sql'));
+
 /**
  * Whether a pull request's change can break the cloud walk (`npm run cloud:verify`), which opens the app's main pages one
  * after another: the app's screens and routes, what they are built from, the Add-ons it passes through, and the walk's own
@@ -114,7 +124,7 @@ export const inArea = (suite, path) => Object.values(suites[suite]).some(pattern
  * empty or unreadable list walks.
  * @param {string[]} paths
  */
-export const cloudWalk = paths => !paths.length || paths.some(path => !isDocument(path) && /^(app|components|lib|addons)\/|^scripts\/cloud-/.test(path));
+export const cloudWalk = paths => !paths.length || paths.some(path => screenSource(path) || /^scripts\/cloud-/.test(path));
 
 /**
  * Whether a change can break the app on an Engine that still runs the plugin of the main build before it (#4491,

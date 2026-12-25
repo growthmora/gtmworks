@@ -58,7 +58,12 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
   const came=await sendAct<{error:string,item:Hook,secret:string}>('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})},actWithin).catch(()=>null);
   // No answer came: it may be done, so the list is read again and says.
   if(!came) { setError('webhooksLost'); await load(); return null; }
-  if(!came.ok) { setError(came.body.error??'webhooksFailed'); return null; }
+  if(!came.ok) {
+   setError(came.body.error??'webhooksFailed');
+   // Somebody else deleted it (#5090): the list read again no longer shows it.
+   if(came.body.error==='webhooksGone') await load();
+   return null;
+  }
   return came.body;
  };
  const create=async()=>{
