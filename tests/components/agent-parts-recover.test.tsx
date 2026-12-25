@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { AgentWebhooks } from '@/app/agent-webhooks';
+import { AgentPlugins } from '@/app/agent-plugins';
 import { AgentQuickCommands } from '@/app/agent-quick-commands';
 import { AgentRoutines } from '@/app/agent-routines';
 import { AgentMemoryPart } from '@/app/agent-details-parts';
@@ -158,4 +159,48 @@ test('an Agent\'s Routines whose read is never answered say so, and what the pag
  reads[2].answer(Response.json({ routines: [failed] }));
  await untilDrawn(() => says('Weekly report'), 'the Routine that failed');
  await needs.unmount();
+});
+
+// #5054: the same for the parts that read the Agent's webhooks, plugins and quick commands. A plugins' read waits for the
+// Engine's gateway for up to a minute on the server, so it has longer.
+for (const [part, drawnPart, unread, limit, found, shown] of [
+ ['webhooks', <AgentWebhooks key="part" company="co-1" agent="ag-1" owner/>, 'The webhooks can’t be read now.', 60_000, { items: [hook] }, 'new-lead'],
+ ['plugins', <AgentPlugins key="part" company="co-1" agent="ag-1" name="Lead" owner/>, 'The plugins can’t be read now.', 75_000,
+  { own: true, plugins: [{ name: 'notes', key: 'notes', title: 'Field notes', description: '', version: '1', tier: 'official', maintainer: '', on: true, why: '', trying: false, missing: [] }] }, 'Field notes'],
+ ['quick commands', <AgentQuickCommands key="part" company="co-1" agent="ag-1" owner/>, 'The quick commands can’t be read now.', 60_000, { commands: [{ name: 'recap', target: '/plan recap' }] }, '/recap'],
+] as const) test(`${part} whose read is never answered say so, are read again by Try again, and a read is cancelled once its part is left`, async () => {
+ const reads = held(); fakeClock();
+ const screen = await render(drawnPart);
+ await untilDrawn(() => reads.length === 1, 'the read');
+ await vi.advanceTimersByTimeAsync(limit - 1000);
+ expect(says(unread), 'a slow answer is still waited for').toBe(false);
+ expect(reads[0].signal?.aborted).toBe(false);
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => says(unread), 'the part that could not be read');
+ expect(reads[0].signal?.aborted).toBe(true);
+ const again = () => [...document.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find(button => button.textContent === 'Try again')!;
+ again().click();
+ await untilDrawn(() => reads.length === 2, 'the read asked again');
+ // Its answer stops before its body ends.
+ reads[1].answer(new Response(new ReadableStream({ start: body => body.enqueue(new TextEncoder().encode('{"')) })));
+ await vi.advanceTimersByTimeAsync(limit);
+ await untilDrawn(() => says(unread), 'the part that could not be read again');
+ again().click();
+ await untilDrawn(() => reads.length === 3, 'the third read');
+ reads[2].answer(Response.json(found));
+ await untilDrawn(() => says(shown), 'the part');
+ expect(says(unread)).toBe(false);
+ await screen.unmount();
+ const left = await render(drawnPart);
+ await untilDrawn(() => reads.length === 4, 'the read of a part drawn again');
+ await left.unmount();
+ expect(reads[3].signal?.aborted, 'the first read of a part that was left').toBe(true);
+ const failed = await render(drawnPart);
+ await untilDrawn(() => reads.length === 5, 'the read');
+ reads[4].answer(new Response('{}', { status: 502 }));
+ await untilDrawn(() => says(unread), 'the part that could not be read');
+ again().click();
+ await untilDrawn(() => reads.length === 6, 'the read asked again');
+ await failed.unmount();
+ expect(reads[5].signal?.aborted, 'the read asked again of a part that was left').toBe(true);
 });

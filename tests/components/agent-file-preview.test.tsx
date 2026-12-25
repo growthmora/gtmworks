@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { AgentLibrary } from '@/app/agent-library';
-import { fakeClock } from './fake-clock';
+import { FilePreview } from '@/app/agent-file-preview';
+import { fakeClock, untilDrawn } from './fake-clock';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
@@ -279,4 +280,28 @@ test('a file whose work sandbox is stopped says so in the preview, and still off
  await open(screen, 'kept.md');
  await expect.element(screen.getByText('This Company’s work sandbox is not running. The install owner can start it from the server.')).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'Download' })).toBeVisible();
+});
+
+// #5054: a read that is never answered (a phone changed network, a computer slept) held the dialog empty for good. The
+// server may take over a minute for a workbook (its folder listed, then a minute for its bytes), so it is waited for longer.
+test('a file whose read is never answered says it can’t be read and still offers Download, and one closed first is cancelled', async () => {
+ const signals: (AbortSignal | null | undefined)[] = [];
+ vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => { signals.push(init?.signal); return new Promise<Response>(() => {}); });
+ fakeClock();
+ const file = <FilePreview name="brief.md" read="/api/agent-files/preview?name=brief.md" download="/brief.md" sub={null} readOnly="Read only" onClosed={() => {}}/>;
+ const unread = () => document.querySelector('.pv-note')?.textContent === 'This file can’t be read right now, but you can download it.';
+ const screen = await render(file);
+ await untilDrawn(() => signals.length === 1, 'the read');
+ await vi.advanceTimersByTimeAsync(89_000);
+ expect(unread(), 'a slow answer is still waited for').toBe(false);
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(unread, 'the file that could not be read');
+ expect(signals[0]?.aborted).toBe(true);
+ expect(document.querySelector('.modal__foot a')?.getAttribute('href')).toBe('/brief.md');
+ await screen.unmount();
+ const left = await render(file);
+ await untilDrawn(() => signals.length === 2, 'the read of a file opened again');
+ expect(signals[1]?.aborted).toBe(false);
+ await left.unmount();
+ expect(signals[1]?.aborted).toBe(true);
 });
