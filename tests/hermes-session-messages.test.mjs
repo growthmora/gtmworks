@@ -6,6 +6,7 @@ import { findSessionMessage, readSessionMessages, readSessionRecord, readSession
 import { readPersonImage } from '../lib/engine/files.mjs';
 import { runMessages } from '../lib/plan-board-run.mjs';
 import { madeIn } from '../lib/made-agents.mjs';
+import { taskTitle, wantsTitle } from '../lib/kanban-notice.mjs';
 
 // #875 on the fake Engine server, whose management listener serves a session's messages as the pinned release does
 // (hermes_cli/web_routers/sessions.py get_session_messages): the last 50 messages of a Conversation's session are read
@@ -119,6 +120,24 @@ test('a page whose first turn starts on the page before asks the Engine for that
    assert.equal(pagesAsked(fake)-before,asked,`at ${offset}: the page, the one before and, on an older page, the one after`);
    assert.ok(read.state==='found'&&read.messages[0].role!=='user'&&read.prefix.some(message=>message.role==='user'),'the turn\'s start is held');
   }
+ } finally { await fake.close(); }
+});
+
+// #5142 review: what a page draws from the rows before its first turn, or before a summary the Engine wrote into the middle of it, is
+// read as it was when every page climbed ten.
+test('a turn compacted on its way is read back to its start, and a Task\'s news to the call that titled it',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const work=(/** @type {number} */ from,/** @type {number} */ count)=>Array.from({length:count},(_,at)=>result(from+at,`call_${from+at}`,'terminal','ok'));
+  const summary=user(100,'[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted for this session.',{display_kind:'hidden'});
+  fake.settings.sessions.set('session-midway',{profile,messages:[user(1,'Plan the year'),...work(2,90),summary,...work(101,60),replied(200,'Planned.')]});
+  const midway=await readSessionMessages(connection(fake),'session-midway',{offset:0,limit:50});
+  assert.equal(midway.state==='found'&&midway.prefix[0].content,'Plan the year');
+  const made=[asked(2,[call('call_task','kanban_create',{title:'Post'})]),result(3,'call_task','kanban_create','{"ok": true, "task_id": "t_1"}')];
+  const turns=Array.from({length:120},(_,n)=>n%2?replied(10+n,`Answer ${n}`):user(10+n,`Ask ${n}`));
+  fake.settings.sessions.set('session-news',{profile,messages:[user(1,'Make a Task'),...made,...turns,user(300,'⏸ [default] @ag-2 Kanban t_1 blocked: Which day?'),replied(301,'It waits for a day.')]});
+  const news=await readSessionMessages(connection(fake),'session-news',{offset:0,limit:50,wants:(/** @type {any[]} */ rows,/** @type {number} */ from)=>wantsTitle(rows,from,String)});
+  assert.equal(news.state==='found'&&taskTitle([...news.prefix,...news.messages],'t_1',String),'Post');
  } finally { await fake.close(); }
 });
 

@@ -735,9 +735,10 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  const earlier=page.getByRole('button',{name:'Load earlier messages'});
  await expect(earlier).toBeVisible();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(0);
- // No press (#5142): the wheel is turned until the page answers it, as a scroll before React hydrated the transcript asks for nothing.
+ // No press (#5142): the hover waits until the page is wired (tests/wired.ts), and the wheel is the Member scrolling up.
  await page.locator('.transcript').hover();
- await expect(async()=>{ await page.mouse.wheel(0,-4000); await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(1,{timeout:1000}); }).toPass({timeout:20000});
+ await page.mouse.wheel(0,-6000);
+ await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
 });
 
 test('a starter fills the box with its words for the Agent, and sends nothing until the Member does (#3706)',async({page})=>{
