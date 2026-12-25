@@ -948,3 +948,13 @@ test('an automatic line says more only where the reader may act (#3370, #4463)',
  assert.match(i18n('en').t('logAutoFallbackUsed'), /usual model’s accounts ran out\. To keep using that model, add another/);
  assert.match(i18n('en').t('logAutoPasswordLinkMade'), /may have ended/);
 });
+
+test('a build an Agent asked for (#5027) names the issue by its repository, number and title, and whether the person allowed it', () => {
+ const row = (action, build) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { build } }, { agentName: () => 'Ads' });
+ const issue = { repository: 'shop/site', number: 512, title: 'Add a size guide' };
+ assert.deepEqual(row('agent_build_allowed', issue).act, ['logActBuildAllowed', { text: 'Ads' }]);
+ assert.deepEqual(row('agent_build_refused', issue).act, ['logActBuildRefused', { text: 'Ads' }]);
+ assert.equal(row('agent_build_allowed', issue).obj, 'shop/site#512 Add a size guide');
+ assert.equal(row('agent_build_allowed', { repository: 7 }).obj, undefined, 'a row this version cannot read keeps its act alone');
+ assert.ok(actionsOfKind('agents').includes('agent_build_allowed') && actionsOfKind('agents').includes('agent_build_refused'));
+});

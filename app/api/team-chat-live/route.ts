@@ -67,8 +67,8 @@ export async function GET(request:NextRequest) {
   if(target.state!=='found') return new Response(line({end:'unreachable'}),{headers});
   // The Permission choices the reader's Role may send (#2083): a card offers only those, as a private Conversation's does.
   // A read that failed is a reader not made, so the page asks again, never cards drawn with no choice to press.
-  const {data:may,error:mayFailed}=await db.rpc('permission_choices',{c:company});
-  if(mayFailed) return new Response(line({end:'unreachable'}),{headers});
+  const [{data:may,error:mayFailed},{data:administrator,error:roleFailed}]=await Promise.all([db.rpc('permission_choices',{c:company}),db.rpc('is_company_owner',{c:company})]);
+  if(mayFailed||roleFailed) return new Response(line({end:'unreachable'}),{headers});
   const acts=target.agent.main===true?teamActs(target.engine,company):null;
   let tell=(_:LiveMade)=>{};
   const watch=target.engine.teamChat.watch({agent,company},acts?()=>void acts.read().then(made=>{ if(made) tell(made); }):undefined);
@@ -92,7 +92,7 @@ export async function GET(request:NextRequest) {
     if(again.state==='found') again.engine.teamChat.follow(agent);
     return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
    };
-   lines=untilMoved(whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)),params.get('following')==='1')),allowed,{refused:finish}));
+   lines=untilMoved(whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)),params.get('following')==='1',administrator===true)),allowed,{refused:finish}));
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
    start(controller) { tell=made=>{ if(!ended.signal.aborted) controller.enqueue(line(made)); }; },

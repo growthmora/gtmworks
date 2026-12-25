@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { agentEngine, askedTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
 import { appByKey } from './app-catalogue.mjs';
 import { onlyWaits } from './holding-wait.mjs';
+import { buildLink, isBuild } from './asked-build.mjs';
 import { turnLines, type LiveAsking } from './conversation-live.mjs';
 import { conversationMessagesPage, readConversationFile } from './conversation-messages';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from './conversation-steer';
@@ -85,6 +86,10 @@ function pendingOf(asking:LiveAsking) {
   return {state:'question' as const,run:asking.run,question:{id:asking.id,parts:[{text,choices:[],multiple:false}]},
    next:'Ask the person to press the box in this Conversation in gtmworks, where an Administrator approves it. To go on without it, call answer_question with this question id and one part: skip.'};
  }
+ // A build an Agent asks for (#5027) is allowed by an Administrator in gtmworks alone: the assistant is told of it, and may only refuse it.
+ if(isBuild(asking)) return {state:'permission' as const,run:asking.run,
+  permission:{id:asking.id,...(asking.build?{description:`The Agent asks to start or change the build of ${asking.build.repository}#${asking.build.number}.`,issue:{title:asking.build.title,link:buildLink(asking.build)}}:{description:'The Agent asks to start or change a build.'}),choices:asking.choices},
+  next:'Ask the person to open this Conversation in gtmworks, where an Administrator presses "Allow once" on it. It cannot be allowed from here. To refuse it, call answer_permission with this permission id and deny.'};
  return {state:'permission' as const,run:asking.run,permission:{id:asking.id,description:asking.description,command:asking.command,choices:asking.choices},
   next:'Call answer_permission with this permission id and one of its choices: once, session (for the rest of this Conversation), always, or deny.'};
 }
@@ -211,6 +216,7 @@ async function turnAfter(conversation:string,since:number,signal:AbortSignal):Pr
 function steerRefusal(done:Refused,context:'steer'|'stop'|'answer'|'permission') {
  switch(done.error) {
   case 'conversationNotAllowed': return failure(context==='permission'?'This person\'s Role may not choose that. Choose once, session or deny.':viewerReason);
+  case 'buildNotAllowed': return failure('A build is allowed only by an Administrator, in this Conversation in gtmworks, once. Ask the person to open it there; from here it can only be refused, with deny.');
   case 'conversationNotFound': return failure(conversationNotFound);
   case 'conversationEngineNotReached': return failure(engineNotReached);
   case 'steerNotRunning': return failure('The Agent is not running a Turn now: it may have just finished. Call wait_for_reply to read its reply.');
@@ -344,7 +350,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   return text({answered:true,...logged,next:'Call wait_for_reply to follow the Turn.'});
  });
  server.registerTool('answer_permission',{
-  description:'Answer a Permission request the Agent waits on this person for (state "permission" in wait_for_reply): once, session (for the rest of this Conversation), always, or deny. Only the choices the request offered and this person\'s Role may send are taken; always needs an Administrator or a Manager. The Agent\'s Turn goes on with the choice.',
+  description:'Answer a Permission request the Agent waits on this person for (state "permission" in wait_for_reply): once, session (for the rest of this Conversation), always, or deny. Only the choices the request offered and this person\'s Role may send are taken; always needs an Administrator or a Manager. A request to start a build is allowed only in gtmworks, by an Administrator: from here it takes deny alone. The Agent\'s Turn goes on with the choice.',
   inputSchema:{
    conversation:z.string().min(1).describe('The Conversation id start_conversation or list_conversations answered.'),
    permission:z.string().min(1).describe('The permission id wait_for_reply answered.'),
@@ -355,7 +361,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if('refusal' in own) return own.refusal;
   const open=await openRun(db,own.found);
   if(!open) return failure('That request is no longer waiting: the Turn moved on or ended. Call wait_for_reply to see where it is.');
-  const done=await permitConversationTurn(db,{company:own.found.company_id,conversation,run:open,permission,choice,person});
+  const done=await permitConversationTurn(db,{company:own.found.company_id,conversation,run:open,permission,choice,person,assistant:true});
   if('error' in done) return steerRefusal(done,'permission');
   if(done.state==='closed') return text({decided:null,note:'The request was closed with the Turn: nothing was allowed.'});
   // Settled before this call with what the holder no longer keeps: not told as a denial, which it may not have been.
