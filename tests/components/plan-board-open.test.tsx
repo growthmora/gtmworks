@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { WorkTabs } from '@/app/work-tabs';
 import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
-import { goToWork, openedOnBoard } from '@/lib/plan-board-open';
+import { goToWork, openOnBoard } from '@/lib/plan-board-open';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
@@ -111,14 +111,14 @@ test('a card or comment opened again goes to it wherever the page inside is, and
  await expect.poll(inside).toBe(shown);
  // The card closed: the page inside is at its board, under a filter.
  document.querySelector('iframe')!.contentWindow!.history.pushState(null, '', `/c/acme/plan/addon/b/${boardA}?filter=complete:yes`);
- expect(openedOnBoard(card)).toBe(true);
+ expect(openOnBoard(card)).toBe(true);
  await expect.poll(inside).toBe(shown);
  // The card shown under a filter: its comment is a place on that page, and the card asked for alone changes nothing.
  document.querySelector('iframe')!.contentWindow!.history.replaceState(null, '', `${shown}?filter=complete:yes`);
- expect(openedOnBoard(`${card}?comment=${comment}`)).toBe(true);
+ expect(openOnBoard(`${card}?comment=${comment}`)).toBe(true);
  await expect.poll(inside).toBe(`${shown}?filter=complete:yes#comment-${comment}`);
- expect(openedOnBoard(card)).toBe(true);
+ expect(openOnBoard(card)).toBe(true);
  expect(inside()).toBe(`${shown}?filter=complete:yes#comment-${comment}`);
  // Another Company's board is the router's to open.
- expect(openedOnBoard('/c/birch/plan')).toBe(false);
+ expect(openOnBoard('/c/birch/plan')).toBe(false);
 });

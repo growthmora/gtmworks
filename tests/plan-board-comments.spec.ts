@@ -354,8 +354,7 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   const time=linked.locator('a.time');
   await expect(time).toBeVisible();
   await expect(visitor).toHaveURL(url=>url.searchParams.get('filter')==='keyword:launch');
-  const pageInside=await visitor.locator('iframe').elementHandle().then(async held=>(await held!.contentFrame())!);
-  await pageInside.evaluate(()=>{ document.documentElement.dataset.kept='yes'; });
+  await inside(visitor).locator('html').evaluate(page=>page.setAttribute('data-kept','yes'));
   await time.click();
   await expect(linked).toHaveClass(/linked/);
   await expect(visitor).toHaveURL(url=>url.searchParams.get('comment')===id&&url.searchParams.get('filter')==='keyword:launch');

@@ -38,7 +38,6 @@ const olderReads = readOrder();
 let editingComment = null, deletingComment = null, reactingTo = null, scrollToComment = false;
 let composerEditor = null, editEditor = null;
 export const historyBox = el('section', { class: 'card-history', 'aria-labelledby': 'card-activity' });
-/** A comment's place on this page. The link takes the page's query as it is pressed (the board's filter), so it stays on the page (#5009). */
 const commentAddress = id => `c/${held.opened}#comment-${id}`;
 const linkedComment = () => /^#comment-([0-9a-f-]{36})$/i.exec(location.hash)?.[1].toLowerCase() ?? null;
 // An archived card (#1379) takes no comment: it is changed by nothing but being sent back or deleted.
@@ -264,6 +263,7 @@ function drawComment(comment) {
     // A member Agent's own comment (#3421) is for nobody.
     comment.agent && comment.person?.id !== comment.agent.id ? el('span', { class: 'muted', text: `${t('agentFor', nameOf(comment.person))} ` }) : null,
     comment.copiedFrom ? el('span', { class: 'muted', text: `${t('copiedCommentBy', nameOf(comment.copiedFrom))} ` }) : null,
+    // Its time is a place on this page: the link takes the page's query, the board's filter, as it is pressed (#5009).
     comment.pending ? el('time', { class: 'time', datetime: comment.madeAt, text: when(comment.madeAt) })
       : el('a', { class: 'time', href: commentAddress(id), onclick: event => { event.currentTarget.search = location.search; }, 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
     comment.editedAt ? el('span', { class: 'muted', text: ` (${t('edited')})` }) : null);

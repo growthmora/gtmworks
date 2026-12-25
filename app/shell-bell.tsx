@@ -8,7 +8,7 @@ import { BellAlerts, BellNoDevice, useCompanyAlerts, type CompanyAlert } from '.
 import { toast } from './toast';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { opensHere } from '@/lib/opens-here';
-import { openedOnBoard } from '@/lib/plan-board-open';
+import { openOnBoard } from '@/lib/plan-board-open';
 import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNotesRead, pageSize, type Note, type NoteWords as Words } from './plan-notes';
 
 // The bell of the top bar (#3706, #4131; design-reference-layout/system/shell.js topbar() and pops.bell, app/r8-pages.js 18,
@@ -167,7 +167,7 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  const groups=notes&&words?groupsOf(notes):null;
  const opens=(note:Note)=>noteHref(slug,plan!,note);
  /** A notification pressed: the Plan board on screen goes to it itself, and the link opens it from any other page (#5009). */
- const press=(event:MouseEvent<HTMLAnchorElement>,note:Note)=>{ if(opensHere(event,event.currentTarget)&&openedOnBoard(opens(note))) event.preventDefault(); setOpen(false); };
+ const press=(event:MouseEvent<HTMLAnchorElement>,note:Note)=>{ if(opensHere(event,event.currentTarget)&&openOnBoard(opens(note))) event.preventDefault(); setOpen(false); };
  return <div className="bell-place">
   <button ref={button} type="button" className="top-btn bell-btn" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?id:undefined}
    aria-label={waiting?t('bellUnread',String(waiting)):t('bellLabel')} title={t('bellLabel')} onClick={()=>{ setChoosing(false); setOpen(!open); }}>
