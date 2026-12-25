@@ -164,7 +164,8 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  useEffect(()=>{
   const all=strip.current; if(!all) return;
   const watch=new ResizeObserver(()=>all.querySelector('.is-current')?.scrollIntoView({block:'nearest',inline:'nearest'}));
-  watch.observe(all); return ()=>watch.disconnect();
+  // The strip and not its list, which is as wide as its titles: a name read while a whiteboard measures its nodes would be a size told a frame late (#5215).
+  watch.observe(all.parentElement!); return ()=>watch.disconnect();
  },[drawn]);
  useEffect(()=>{ if(read) keepTabsDrawn(slug,tabs.length?person:null); },[read,slug,person,tabs.length]);
  // How a chat stands, as the list marks it. The one on screen is never unread, nor one just left, until a newer list says so.

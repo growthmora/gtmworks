@@ -3,6 +3,7 @@ import '@xyflow/react/dist/base.css';
 import '@/design/whiteboard.css';
 import './canvas.css';
 import './loose.css';
+import './node-panel.css';
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -20,6 +21,7 @@ import { putImages } from './images';
 import { commandOf } from './keys';
 import { Making } from './making';
 import { Menu } from './menu';
+import { NodePanel } from './node-panel';
 import { Offer } from './offer';
 import { painter } from './painter';
 import { boardMap, type BoardMap, type Whole } from './store';
@@ -94,7 +96,8 @@ export default function Canvas({ company, slug, person, first, back, gone: left 
  // An image dropped on the board is put where it is dropped.
  const drop = (event: DragEvent<HTMLElement>) => { const files = [...event.dataTransfer.files].filter(file => file.type.startsWith('image/')); if (!files.length) return; event.preventDefault(); if (map.get().state.board.edits) void putImages(map, files, map.at({ x: event.clientX, y: event.clientY })); };
  return <PlaceContext value={place}><MapContext value={map}><PainterContext value={paint}><ReactFlowProvider>
-  <section ref={box} className="wb" aria-label={say('whiteboard')} onKeyDown={keys} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={drop}>
+  <div className="wb-beside" onKeyDown={keys}>
+  <section ref={box} className="wb" aria-label={say('whiteboard')} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={drop}>
    <Tree home={home} />
    <Flow paint={paint} box={box} overview={overview} own={own} />
    <Title back={back} />
@@ -105,6 +108,8 @@ export default function Canvas({ company, slug, person, first, back, gone: left 
    <Zoom box={box} overview={overview} setOverview={setOverview} />
    <Menu />
   </section>
+  <NodePanel />
+  </div>
   <Works /><Making />
  </ReactFlowProvider></PainterContext></MapContext></PlaceContext>;
 }

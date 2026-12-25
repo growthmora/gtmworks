@@ -113,10 +113,11 @@ test('every act of the keyboard has its button', async () => {
  await button('Undo').click(); await expect.poll(() => nodeOf('A').dataset.color).toBe('green'); await button('Redo').click(); await expect.poll(() => nodeOf('A').dataset.color).toBe('red');
 });
 
-test('a node keeps a note and a link, and an address that is none is said', async () => {
- await open(); await choose('C');
- await button('Note and link').click(); await page.getByLabelText('Note', { exact: true }).fill('Why it matters'); await page.getByLabelText('Link', { exact: true }).fill('javascript:alert(1)'); await button('Save').click();
- await expect.element(page.getByRole('alert')).toHaveTextContent('Enter a web address or an email address.'); await page.getByLabelText('Link', { exact: true }).fill('example.com/plan'); await button('Save').click();
+test('a node keeps its details and a link, and an address that is none is said', async () => {
+ await open(); await choose('C'); await button('Open').click();
+ await button('Add details').click(); await page.getByRole('textbox', { name: 'Details' }).fill('Why it matters'); await button('Done').click();
+ await button('Add link').click(); await page.getByRole('textbox', { name: 'Link' }).fill('javascript:alert(1)'); await button('Done').click();
+ await expect.element(page.getByRole('alert')).toHaveTextContent('Enter a web address or an email address.'); await page.getByRole('textbox', { name: 'Link' }).fill('example.com/plan'); await button('Done').click();
  expect(chosen()).toBe('C. Note: Why it matters. Link: https://example.com/plan'); expect(nodeOf('C').querySelector('a')?.href).toBe('https://example.com/plan');
 });
 

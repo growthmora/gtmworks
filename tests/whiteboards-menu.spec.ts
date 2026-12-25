@@ -50,6 +50,6 @@ test('a finger\'s long press opens the same menu and moves nothing, and a finger
 
 test('a Viewer of a shared board folds from the menu for themselves, and is given none where nothing can be done', async ({ page, browser }) => {
  await signIn(page, 'multi@example.com', list); const id = await filled(page); const context = await browser.newContext(); const viewer = await context.newPage(); await signIn(viewer, 'viewer@example.com', `${list}/${id}`); await ready(viewer); const was = JSON.stringify(await items(viewer));
- await thing(viewer, 'Menu').click({ button: 'right' }); await expect(viewer.getByRole('menuitem')).toHaveText([/^Read note$/, /^Fold branch/]); await item(viewer, 'Fold branch').click(); await expect(thing(viewer, 'Beans')).toHaveCount(0);
+ await thing(viewer, 'Menu').click({ button: 'right' }); await expect(viewer.getByRole('menuitem')).toHaveText([/^Open/, /^Fold branch/]); await item(viewer, 'Fold branch').click(); await expect(thing(viewer, 'Beans')).toHaveCount(0);
  await thing(viewer, 'Call the baker').click({ button: 'right' }); await expect(viewer.getByRole('menu')).toHaveCount(0); expect(JSON.stringify(await items(viewer))).toBe(was); await context.close();
 });

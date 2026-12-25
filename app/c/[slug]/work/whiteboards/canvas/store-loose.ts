@@ -15,8 +15,10 @@ export type Tool = { is: 'put', kind: string, data?: Record<string, unknown> } |
 /** How a joined piece of work is going (#5053), as the asking person may read it. */
 export type Work = Exclude<Read, { state: 'found' }> | Extract<Read, { state: 'found' }> & { href: string };
 export type Loose = {
+ /** The node whose details are open beside the map (#5207, ./node-panel.tsx), and how often a person opened one: each time the keyboard goes there. */
+ opened: string | null; opens: number;
  tool: Tool; pulling: string | null;
- /** The node whose note or link a person is writing. */
+ /** The node whose details or link a person is writing: an Agent leaves it alone. */
  noting: string | null;
  /** Pasted lines waiting for a word on what becomes of them. */
  offer: { lines: string[], at: Point } | null;
@@ -33,7 +35,7 @@ export type Loose = {
  /** The right-click menu that is open (./menu.tsx): of what is chosen, or of the empty board. */
  menu: 'things' | 'board' | null;
 };
-export const loose0: Loose = { tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null, branch: null, menu: null };
+export const loose0: Loose = { opened: null, opens: 0, tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null, branch: null, menu: null };
 
 type On = {
  view: () => View; set: (next: Partial<View>) => void; act: (acts: Act[], then?: Then) => boolean; mayEdit: () => boolean; finish: () => void; newId: () => string;

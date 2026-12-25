@@ -4,6 +4,7 @@ import { branches, branchOf, opened, play, squeeze, take } from '../lib/whiteboa
 import { deedOf, joined, reverse } from '../lib/whiteboards/undo.mjs';
 import { arrange, gaps, growsOf, lineOf } from '../lib/whiteboards/layout.mjs';
 import * as acts from '../lib/whiteboards/acts.mjs';
+import { noteOver } from '../lib/whiteboards/kinds/topic.mjs';
 import { listed } from '../lib/whiteboards/paste.mjs';
 import { kindOf, kinds } from '../lib/whiteboards/kinds.mjs';
 import { colors } from '../lib/whiteboards/colors.mjs';
@@ -178,6 +179,31 @@ test('a pasted list keeps its levels, however it is written', () => {
   let n = 0; const state = start(); const { acts: pasted, first } = acts.paste(state, 'root', listed('A\n B\n  C\n D\nE'), () => `p${n += 1}`); const after = play(state, pasted);
   assert.equal(outline(after), 'root(p1(p2(p3) p4) p5)'); assert.equal(first, 'p1');
   assert.notEqual(named(at(after), 'p1').color, named(at(after), 'p5').color);
+});
+
+test('lines that begin with > under a branch are its details, with their lines, and make no node', () => {
+  /** Each node with its details, by its place. @param {import('../lib/whiteboards/paste.mjs').Listed[]} list @returns {any[]} */
+  const say = list => list.map(one => [one.title, one.note ?? null, ...one.kids.length ? [say(one.kids)] : []]);
+  const with_ = ['- Prices', '  > # Why', '  >', '  > - [ ] ask Nour', '  >   - [x] cut 10%', '  - Beans', '    > > quoted', '    >no space', '> after its node', '- الأسعار', '  > السبب: الـ API غالي', '  > ---', '  > ```js', '  > x()', '  > ```', '- Last', '> the same indent'];
+  const without = with_.filter(line => !/^\s*>/.test(line));
+  assert.deepEqual(say(listed(with_.join('\n'))), [['Prices', '# Why\n\n- [ ] ask Nour\n  - [x] cut 10%\nafter its node', [['Beans', '> quoted\nno space']]], ['الأسعار', 'السبب: الـ API غالي\n---\n```js\nx()\n```'], ['Last', 'the same indent']]);
+  /** @param {import('../lib/whiteboards/paste.mjs').Listed[]} list @returns {any[]} */
+  const bare = list => list.map(({ note: _, ...one }) => ({ ...one, kids: bare(one.kids) }));
+  assert.deepEqual(bare(listed(with_.join('\n'))), listed(without.join('\n')), 'the same nodes as without them');
+  // Under a heading, and the last node a list may hold has its own details, never those of one left out.
+  assert.deepEqual(say(listed('# Plan\n> what it is\n- One')), [['Plan', 'what it is', [['One', null]]]]);
+  assert.deepEqual(say(listed('- a\n- b\n  > of b\n- c\n  > of c', 2)), [['a', null], ['b', 'of b']]);
+  // With no branch above, the words are the list's own: a quoted list is that list, and one long line is kept whole.
+  assert.deepEqual(say(listed('> - One\n>   - Two\n- Three\n  > of three')), [['One', null, [['Two', null]]], ['Three', 'of three']]);
+  // A blank line between two of them is a blank line of the details.
+  assert.deepEqual(say(listed('- a\n\n  > لماذا\n\n\n  > two\n  > three\n- b\n  > of b')), [['a', 'لماذا\n\ntwo\nthree'], ['b', 'of b']]);
+  // What is too long is counted by what is to be taken off its end, in letters and in the database's bytes.
+  assert.deepEqual(['ض'.repeat(10_000), 'ض'.repeat(10_002), ' a ', '👍'.repeat(7_500), '👍'.repeat(7_501), '👍'.repeat(20_000)].map(noteOver), [0, 2, 0, 0, 1, 12_500]);
+  assert.deepEqual(say(listed('  > alone\n- One')), [['alone', null], ['One', null]]);
+  const long = 'كلام '.repeat(300).trim(); const [whole] = listed(`> ${long}`); assert.equal(whole.note, long);
+  // The details come on the board with the node, under the central topic and deeper.
+  let n = 0; const state = start(); const after = play(state, acts.paste(state, 'root', listed('- A\n  > one\n  > two\n  - B\n    > three'), () => `p${n += 1}`).acts);
+  assert.deepEqual(['p1', 'p2'].map(id => after.things.get(id)?.data.note), ['one\ntwo', 'three']);
 });
 
 test('words, links and colours are kept as they may be, and a kind is named once', () => {

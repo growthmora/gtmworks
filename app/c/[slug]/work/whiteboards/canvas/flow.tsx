@@ -21,6 +21,14 @@ const near = 8;
 const mark = (node: FlowNode) => node.data.node.color ? `var(--wb-${node.data.node.color})` : 'var(--gw-text-2)';
 const pointOf = (event: Press | MouseEvent | TouchEvent | Touched) => 'touches' in event ? event.touches[0] ?? event.changedTouches[0] : event;
 
+/** The chosen node brought into sight when it is out of it, but for one chosen by a right-click, whose menu is open at it. */
+function reveal(home: HTMLElement, map: ReturnType<typeof useBoardMap>, flow: ReturnType<typeof useReactFlow<FlowNode>>) {
+ const view = map.get(); const node = view.chosen && view.nodes.get(view.chosen); if (!home.clientWidth || !view.ready || !node || view.menu) return;
+ const { x, y, zoom } = flow.getViewport(); const edge = edges(view.state.board.edits); const left = (node.x + view.shift.x) * zoom + x; const top = (node.y + view.shift.y) * zoom + y; const right = left + node.w * zoom; const bottom = top + node.h * zoom;
+ const by = { x: left < edge.left ? edge.left - left : right > home.clientWidth - edge.right ? Math.max(home.clientWidth - edge.right - right, edge.left - left) : 0, y: top < edge.top ? edge.top - top : bottom > home.clientHeight - edge.bottom ? home.clientHeight - edge.bottom - bottom : 0 };
+ if (by.x || by.y) void flow.setViewport({ x: x + by.x, y: y + by.y, zoom }, { duration: prefersReducedMotion() ? 0 : lasts });
+}
+
 /** `own`: the board is a page with a tab, which comes back where it was left; beside a chat and on a phone it opens whole each time. */
 export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefObject<HTMLElement | null>, overview: boolean, own: boolean }) {
  const map = useBoardMap(); const flow = useReactFlow<FlowNode>(); const nodes = useMap(view => view.flow); const ready = useMap(view => view.ready); const chosen = useMap(view => view.chosen); const laid = useMap(view => view.nodes);
@@ -74,21 +82,18 @@ export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefOb
   window.addEventListener('pagehide', leave); return () => { watch.disconnect(); window.removeEventListener('pagehide', leave); leave(); };
  }, [ready, map, flow, box, own]);
 
- // A board made wider or narrower keeps its zoom and what is in the middle of it (#5146).
+ useEffect(() => { if (box.current && !moving.current) reveal(box.current, map, flow); }, [map, flow, box, chosen, laid, ready]);
+
+ // A board made wider or narrower keeps its zoom and what is in the middle of it (#5146); when a node was opened beside it (#5207), that node stays in sight.
  useEffect(() => {
   const home = box.current; if (!ready || !home) return;
-  let was = home.clientWidth;
-  const watch = new ResizeObserver(() => { const now = home.clientWidth; if (!now || now === was) return; const { x, y, zoom } = flow.getViewport(); void flow.setViewport({ x: x + (now - was) / 2, y, zoom }); was = now; });
+  let was = home.clientWidth; let { opened } = map.get();
+  const watch = new ResizeObserver(() => {
+   const now = home.clientWidth; if (!now || now === was) return; const { x, y, zoom } = flow.getViewport(); void flow.setViewport({ x: x + (now - was) / 2, y, zoom }); was = now;
+   const { opened: open } = map.get(); if (open && !opened) reveal(home, map, flow); opened = open;
+  });
   watch.observe(home); return () => watch.disconnect();
- }, [ready, flow, box]);
-
- // The node a person goes to is brought into sight when it is out of it, but for one chosen by a right-click, whose menu is open at it.
- useEffect(() => {
-  const home = box.current; const view = map.get(); const node = chosen && view.nodes.get(chosen); if (!home || !ready || !node || moving.current || view.menu) return;
-  const { x, y, zoom } = flow.getViewport(); const edge = edges(view.state.board.edits); const left = (node.x + view.shift.x) * zoom + x; const top = (node.y + view.shift.y) * zoom + y; const right = left + node.w * zoom; const bottom = top + node.h * zoom;
-  const by = { x: left < edge.left ? edge.left - left : right > home.clientWidth - edge.right ? Math.max(home.clientWidth - edge.right - right, edge.left - left) : 0, y: top < edge.top ? edge.top - top : bottom > home.clientHeight - edge.bottom ? home.clientHeight - edge.bottom - bottom : 0 };
-  if (by.x || by.y) void flow.setViewport({ x: x + by.x, y: y + by.y, zoom }, { duration: prefersReducedMotion() ? 0 : lasts });
- }, [chosen, laid, ready, map, flow, box]);
+ }, [ready, map, flow, box]);
 
  return <ReactFlow<FlowNode> className="wb-flow" nodes={nodes} nodeTypes={drawings} minZoom={least} maxZoom={most} data-ready={ready || undefined}
   // Ctrl and a press is a right-click on a Mac and one more chosen elsewhere: never a drag.

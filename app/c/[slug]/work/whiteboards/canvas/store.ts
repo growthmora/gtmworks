@@ -1,14 +1,17 @@
 import type { Node, NodeChange } from '@xyflow/react';
+import { toast } from '@/app/toast';
 import { newId } from '@/lib/new-id';
 import * as acts from '@/lib/whiteboards/acts.mjs';
 import { safeActs } from '@/lib/whiteboards/clean-acts.mjs';
 import { branchOf, type Act, play, type Answer, type State, type Thing } from '@/lib/whiteboards/doc.mjs';
 import { inTree, isLoose } from '@/lib/whiteboards/kinds.mjs';
+import { longestNote, noteOver } from '@/lib/whiteboards/kinds/topic.mjs';
 import { arrange, type Placed, type Size } from '@/lib/whiteboards/layout.mjs';
 import { becomes, carried, placed, removed, shifted } from '@/lib/whiteboards/loose.mjs';
 import { listed } from '@/lib/whiteboards/paste.mjs';
 import { boardSync, type Saving, type Sent } from '@/lib/whiteboards/sync.mjs';
 import { changedSince, deedOf, joined, reverse, type Deed } from '@/lib/whiteboards/undo.mjs';
+import { say } from '../words';
 import { loose0, looseMap, type Loose } from './store-loose';
 
 // One open whiteboard (#5050): what is on it, where each node goes, which one is chosen or written in, and what this person
@@ -54,7 +57,13 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
  const laid = lay(sync.view());
  let view: View = { ...loose0, state: sync.view(), ...laid, flow: [], shift: { x: 0, y: 0 }, picked: nobody, chosen: null, editing: null, target: null, dragging: nobody, saving: 'saved', undo: false, redo: false, ready: false };
 
- function set(next: Partial<View>) { view = { ...view, ...next }; if (!ended) listeners.forEach(listener => listener()); }
+ function set(next: Partial<View>) {
+  const was = view.chosen; view = { ...view, ...next }; const { opened, chosen, state } = view;
+  // The panel beside the map shows the node a person goes to, stays with it while something else is chosen, and closes when it is gone.
+  if (opened && !state.things.has(opened)) view = { ...view, opened: null };
+  else if (opened && !('opened' in next) && chosen && chosen !== was && inTree(state.things.get(chosen) as Thing)) view = { ...view, opened: chosen };
+  if (!ended) listeners.forEach(listener => listener());
+ }
  function flowOf(nodes: Map<string, Placed>, shift: View['shift']) {
   const was = new Map(view.flow.map(one => [one.id, one])); const edits = mayEdit();
   const order = new Map([...nodes.values()].filter(node => isLoose(node.thing)).sort((a, b) => a.thing.rank - b.thing.rank || (a.id < b.id ? -1 : 1)).map((node, index) => [node.id, index]));
@@ -109,7 +118,14 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
   get: () => view,
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   act,
-  choose(id: string | null) { if (view.editing && view.editing !== id) map.finish(); if (view.chosen !== id || view.picked.size > 1) { kept = undefined; set({ picked: only(id), chosen: id }); } },
+  choose(id: string | null) { if (view.editing && view.editing !== id) map.finish(); if (view.chosen !== id || view.picked.size > 1) { kept = undefined; set({ picked: only(id), chosen: id }); } else if (view.opened && id && view.opened !== id && inTree(view.state.things.get(id) as Thing)) set({ opened: id }); },
+  /** A node's details opened beside the map (#5207). One in a folded branch is not on the map: the node that hides it is chosen there. */
+  open(id: string | null = view.chosen) {
+   if (!nodeIs(id) || !inTree(view.state.things.get(id) as Thing)) return; map.finish();
+   let seen: string | null = id; while (seen && !view.nodes.has(seen)) seen = view.state.things.get(seen)?.parent ?? null;
+   kept = undefined; set({ picked: only(seen), chosen: seen, opened: id, opens: view.opens + 1 });
+  },
+  shut() { if (view.opened) set({ opened: null }); },
   /** Several things at once. */
   pick(ids: Iterable<string>) { map.finish(); const picked = new Set([...ids].filter(id => view.nodes.has(id))); kept = undefined; set({ picked, chosen: picked.size === 1 ? [...picked][0] : null }); },
   /** One more, or one less. */
@@ -150,11 +166,12 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
    const inside = shut && view.chosen && branchOf(view.kids, id).includes(view.chosen) ? id : view.chosen;
    if (mayEdit()) act(acts.write(id, { folded: shut || null }), { choose: inside }); else { folds.set(id, shut); draw(id, { chosen: inside }); }
   },
-  /** A pasted list added as a branch; false when the text is no list. */
+  /** A pasted list added as a branch; false when the text is no list. One whose details a node cannot hold is not cut: nothing is pasted, and it is said. */
   paste(text: string, under = view.chosen) {
    if (!mayEdit() || !nodeIs(under) || !inTree(view.state.things.get(under) as Thing)) return false;
    const list = listed(text); if (!list.length) return false;
    const { acts: added, first: top } = acts.paste(view.state, under, list, newId); const writing = view.editing;
+   for (const one of added) { const over = one.op === 'put' ? noteOver(String(one.data.note ?? '')) : 0; if (one.op === 'put' && over) { toast(say('pasteLong', String(one.data.title), over.toLocaleString('en'), longestNote.toLocaleString('en')), { icon: 'x' }); return true; } }
    act(added, writing ? {} : { choose: top }); if (writing) stretch += 1; return true;
   },
   undo() {

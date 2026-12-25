@@ -311,3 +311,13 @@ test('a tab pressed while another page is on its way is the router\'s to open, t
   setPageBeingOpened('/c/acme/work/kanban'); await new Promise(done => setTimeout(done, 50)); back(); await expect.poll(() => went.mock.calls).toEqual([[`/c/acme/${other}`]]); expect(inside).toHaveBeenCalledTimes(1);
  } finally { window.removeEventListener(planOpenEvent, inside); went.mockRestore(); }
 });
+
+test('a title that grows is no size told to the strip, whose list it widens; a narrower strip keeps the open tab in view (#5215)', async () => {
+ const told: Element[] = []; const Real = window.ResizeObserver;
+ vi.stubGlobal('ResizeObserver', class extends Real { constructor(heard: ResizeObserverCallback) { super((sizes, self) => { told.push(...sizes.map(one => one.target)); heard(sizes, self); }); } });
+ const { tabs, container } = await show(); await openAll(tabs); const strip = container.querySelector<HTMLElement>('.chat-tabs')!; const list = strip.querySelector<HTMLElement>('.chat-tabs__list')!;
+ const frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); await frames(); await frames(); const wide = list.clientWidth; told.length = 0;
+ list.querySelector('.chat-tab__t')!.textContent += ' and more'; await frames(); expect(list.clientWidth).toBeGreaterThan(wide); expect(told.filter(one => strip.contains(one))).toEqual([]);
+ strip.style.width = '200px'; const current = list.querySelector('.is-current')!;
+ await expect.poll(() => current.getBoundingClientRect().right <= list.getBoundingClientRect().right + 1 && list.scrollLeft > 0).toBe(true);
+});

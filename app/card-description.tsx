@@ -1,4 +1,5 @@
 'use client';
+import './card-description.css';
 import { Fragment, createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { isolatedRuns, partPiece, textPieces, type Piece } from '@/lib/bidi';
@@ -32,6 +33,12 @@ function Phrasing({parts,rtl}:{parts:Inline[],rtl?:boolean}):ReactNode {
  return isolatedRuns(parts.flatMap((part,index):Piece[]=>part.t==='text'?textPieces(part.v,rtl)
   :part.t==='code'||part.t==='br'?[{kind:'own',text:'',node:drawn(part,index)}]
   :[partPiece(flat(part.in),rtl,inside=>drawn(part,index,inside))]),rtl);
+}
+
+// Lines of one paragraph written in both scripts each keep their own direction (#5207).
+function linesApart(block:Block):ReactNode {
+ const lines=block.t==='p'?block.x.split('\n'):[]; if(new Set(lines.map(lineDirection).filter(Boolean)).size<2) return null;
+ return lines.map((line,index)=>{ const dir=lineDirection(line); return <span key={index} className="de-line" dir={dir||'auto'}><Phrasing parts={parseInline(line)} rtl={dir?dir==='rtl':undefined}/></span>; });
 }
 
 // A Member who may write ticks a to-do in place (#837; design-reference-card: deReadHTML's is-w, the tick box a button):
@@ -72,7 +79,7 @@ export function CardDescription({body,c,onTick}:{body:string,c:(key:string)=>str
      else if(block.t==='ul') mark=<span className="de-dot" aria-hidden="true"/>;
      else if(block.t==='ol') mark=<span className="de-num num">{numberOf(blocks,index)}.</span>;
      const heading=block.t==='h1'?{role:'heading','aria-level':3}:block.t==='h2'?{role:'heading','aria-level':4}:{};
-     line=<div {...attrs} {...block.t==='todo'?{'data-c':block.c?'1':'0'}:{}}>{mark&&<span className="de-g">{mark}</span>}<div className="de-t" id={label} {...heading}><Phrasing parts={parseInline(block.x)} rtl={own?own==='rtl':undefined}/></div></div>;
+     line=<div {...attrs} {...block.t==='todo'?{'data-c':block.c?'1':'0'}:{}}>{mark&&<span className="de-g">{mark}</span>}<div className="de-t" id={label} {...heading}>{linesApart(block)??<Phrasing parts={parseInline(block.x)} rtl={own?own==='rtl':undefined}/>}</div></div>;
     }
     return <Fragment key={index}>{count}{line}</Fragment>;
    })}
