@@ -10,7 +10,7 @@ export const commandsRoute='/api/conversation-commands';
 export type SlashAt=Record<string,string>;
 
 /** The list "/" opens and what can follow a command (#1509), as the chat's route filters them for the person. */
-export function slashSource(route:string,at:SlashAt):SlashSource {
+function slashSource(route:string,at:SlashAt):SlashSource {
  return {complete:async typed=>{
   try {
    // In the body, never the address: the words are not sent yet.
