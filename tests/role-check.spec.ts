@@ -427,7 +427,11 @@ async function boardWork(page:Page,narrow:boolean) {
   const came=opens?page.waitForEvent('domcontentloaded',{timeout:30000}).then(()=>true,()=>false):null;
   if(!await (narrow?control.tap({timeout:3000}):control.click({timeout:3000})).then(()=>true,()=>false)) continue;
   pressed++;
-  if(came) expect(await came,`the page ${opens} leads to`).toBe(true);
+  if(came) {
+   expect(await came,`the page ${opens} leads to`).toBe(true);
+   // Until it is wired it still writes its own address into the history, which would cut off the navigation asked for next.
+   await expect(page.locator('html')).toHaveAttribute('data-wired','true');
+  }
  }
  await ready();
  // The other mouse button on each card, its menu left.

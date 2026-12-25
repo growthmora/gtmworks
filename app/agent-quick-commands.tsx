@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { withinLimit } from '@/lib/within-limit';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -33,12 +33,12 @@ export function AgentQuickCommands({company,agent,owner}:{company:string;agent:s
  const act=async(body:Record<string,unknown>)=>{
   setError(''); setBusy(true);
   try {
-   const response=await fetch('/api/agent-quick-commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})});
-   const answer=await response.json().catch(()=>({})) as {commands?:Quick[],error?:string};
-   if(!response.ok||!Array.isArray(answer.commands)) { setError(answer.error??'quickCommandsFailed'); return false; }
+   const {ok,body:answer}=await sendAct<{commands:Quick[],error:string}>('/api/agent-quick-commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})});
+   if(!ok||!Array.isArray(answer.commands)) { setError(answer.error??'quickCommandsFailed'); return false; }
    reads.fence(); setRead({state:'found',commands:answer.commands});
    return true;
-  } catch { setError('quickCommandsFailed'); return false; }
+  // No answer came: it may be done, so the list is read again and says.
+  } catch { setError('quickCommandsLost'); setAsked(count=>count+1); return false; }
   finally { setBusy(false); }
  };
  const add=async(event:FormEvent)=>{

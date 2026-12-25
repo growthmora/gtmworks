@@ -368,6 +368,8 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
  await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
  // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
  await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
+ // The Turn the Regenerate started is over: a reload while it is open draws the message it answers, which is no row the cut took.
+ await expect(page.locator('.activity[data-live]')).toHaveCount(0,{timeout:20000});
  // The reload's own reads fail too, the server's read of the session as it draws the page included (#3028).
  fake.settings.messagesFail=()=>true;
  await page.reload();

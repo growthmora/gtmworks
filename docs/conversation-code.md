@@ -24,6 +24,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
 | The Turns passed from one web process to another while they run (#4494, ADR 0081): what a Conversation's record carries, taken into the process that takes over, and what one that only follows lets go of. Which process may act is `lib/holding.mjs`, the asking between the two `lib/takeover.mjs`, and the web server's door that passes requests on `lib/holding-door.mjs`; a read here that ends with `{moved:true}` is asked again at once (`app/conversation/engine-run.ts`) | `handover.mjs` |
 | Whose message the open Turns answer: on the main Agent, another person's waits, so the Administrator's mark on the session is never a running Turn's of someone else (#3903) | `turns/writer.mjs` |
+| What started a Turn, a person's own message, a press or the Engine itself, so the mark is only the first one's (ADR 0085, `docs/engine-probes/own-turn.md`) | `../gtmworks-plugin/presses.py` |
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
 | A build an Agent asks a person to start (#5027): the request known by its words, its issue, and who may allow it; the press kept in the Activity log | `lib/asked-build.mjs`, `lib/asked-build-log.mjs` |
 | The box for an Administrator's press, which connects an App (#4561) or installs a Skill (#4563) or a plugin (#4564): the Engine's connection card as a request the Turn waits on, and "Not now" | `turns/connections.mjs` |
@@ -143,6 +144,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The whole of a row (#4435): its facts, in the card a rested row opens beside the panel | `app/conversation-card.tsx` | `app/shell/row-facts.css` |
 | The side panel's Agents, as names or one line of faces (#4436; `lib/sidebar.mjs` firstAgents, agentsByName), and the panel's width and edge | `app/sidebar-chats.tsx`, `app/panel-edge.tsx` | `app/shell/agents.css`, `app/shell/frame.css` |
 | A row's ⋯ on a phone (#4435): the same facts and acts as a sheet, one of the shell's overlays (ADR 0075) | `app/conversation-sheet.tsx` | `app/shell/row-facts.css` |
+| The strip of open chats above a chat, on a computer (#5035): the tabs, their menu, keys and marks; the list the person's browser keeps of them, and every change made to it (`lib/chat-tabs.mjs`); their titles and marks come in the side panel's own poll (`lib/sidebar-chats.ts` chatsAndTabs) | `app/chat-tabs.tsx`, `app/chat-tabs-store.ts` | `app/shell/chat-tabs.css` |
 | A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |

@@ -610,3 +610,36 @@ async function settledPlan(page:Page) {
  const inner=page.frameLocator('iframe[name="gw-plan"]');
  await expect.poll(async()=>inner.locator('[aria-busy="true"]').count(),{timeout:15000}).toBe(0);
 }
+
+// #5035: the strip of open chats above a chat, with more long-titled tabs than fit, Arabic and English, in a narrow window and on a
+// computer: as it opens, scrolled to its start, with a tab's menu open, and beside Lead's dock.
+for(const size of [{width:900,height:900},{width:1440,height:900}]) {
+ test(`the open chats' tabs with long titles, their menu and Lead's dock, at ${size.width} (#5035)`,async({browser})=>{
+  const {page,errors,close}=await opened(browser,'omar@example.com',size), found:Fault[]=[];
+  const walk=async(state:string)=>{ for(const fault of faultsIn(await measureScrolled(page,{sideways:true}))) found.push({state,fault}); };
+  const chats=Array.from({length:9},(_,n)=>({id:`c5035000-0000-4000-8000-00000000000${n}`,title:n%2?longNames.English:longNames.Arabic}));
+  for(const {id,title} of chats) {
+   fake.settings.sessions.set(`tabs-${id}`,{profile,messages:[{role:'user',content:title,timestamp:Date.now()/1000-3600},{role:'assistant',content:'Done.',timestamp:Date.now()/1000-3599}]});
+   fake.settings.sessionTitles.set(`${profile}:tabs-${id}`,title);
+  }
+  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at) values ${chats.map(({id})=>`('${id}','${company}','20000000-0000-0000-0000-000000000001','${lead}','Lead','tabs-${id}',now()-interval '1 hour',now())`).join(',')} on conflict do nothing`);
+  try {
+   for(const {id} of chats) { await page.goto(`/c/${slug}/conversations/${id}`); await expect(page.locator(`.chat-tab.is-current[data-tab="conversations/${id}"]`)).toBeVisible({timeout:20000}); }
+   const strip=page.locator('.chat-tabs'), list=strip.locator('.chat-tabs__list');
+   await expect(strip.locator('.chat-tab__t').filter({hasText:/^(The content plan|خطة محتوى)/})).toHaveCount(chats.length,{timeout:20000});
+   // The open tab, the last, is in view, and the strip keeps its + and its ⋯ beside it.
+   await expect(strip.locator('.chat-tab.is-current')).toBeInViewport({ratio:.99}); await expect(strip.getByRole('link',{name:'New chat'})).toBeInViewport({ratio:.99});
+   expect(await list.evaluate(all=>all.scrollWidth>all.clientWidth)).toBe(true);
+   // Each scrolling part is walked a screenful at a time, and is left at its start.
+   await walk('the strip');
+   await strip.locator('.chat-tab').first().click({button:'right'}); await expect(page.getByRole('menuitem',{name:'Close others'})).toBeVisible(); await walk("a tab's menu"); await page.keyboard.press('Escape');
+   await page.keyboard.press('ControlOrMeta+j'); await expect(page.locator('.lead-dock')).toBeVisible(); await motionEnded(page.locator('.lead-dock'),"Lead's dock"); await walk("Lead's dock beside the strip");
+   const dock=(await page.locator('.lead-dock').boundingBox())!, head=(await page.locator('.chat__top').first().boundingBox())!;
+   expect(Math.abs(dock.y-(head.y+head.height)),'the dock starts under the chat\'s head').toBeLessThanOrEqual(1);
+   // The strip's own menu lies over the dock: a press on its last item is that item's.
+   await strip.getByRole('button',{name:'More for open chats'}).click(); await page.getByRole('menuitem',{name:'Copy link'}).click({trial:true,timeout:5000}); await walk("the strip's menu over Lead's dock");
+   expect(errors).toEqual([]);
+   expectNoFaults(found,`Administrator at ${size.width}`);
+  } finally { await close(); }
+ });
+}
