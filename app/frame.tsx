@@ -68,9 +68,9 @@ const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
 /**
  * `sidebar`: the context panel's content, and on a phone the drawer's. `rail` and `tabbar` hold the places beside it and
  * on a phone below; `top` the top bar; `drawerTop` and `drawerFoot` what the drawer adds on a phone, the rail's places and
- * the person; `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it.
+ * the person; `tabs` the open chats' strip above a chat (#5035); `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it.
  */
-export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,drawerFoot,kept={rest:true,work:false},children}:{sidebar:ReactNode,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,agentStrip?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
+export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerTop,drawerFoot,kept={rest:true,work:false},children}:{sidebar:ReactNode,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,tabs?:ReactNode,agentStrip?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
  const {t}=useI18n();
  // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
  const place=useShellPlace(); const isChat=chat??place.chat;
@@ -208,7 +208,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
   {top}
   <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={open&&narrow?'dialog':undefined} aria-modal={open&&narrow||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}{rail&&<PanelEdge kept={width} set={setPanelWidth}/>}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
-  <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
+  <div ref={shell} className="shell">{tabs}<DrawerContext value={value}>{children}</DrawerContext></div>
   {agentStrip}
   {dock&&dockOpen&&dock}
   {tabbar&&<div className="contents" inert={covered}>{tabbar}</div>}

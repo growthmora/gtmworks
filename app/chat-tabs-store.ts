@@ -1,0 +1,92 @@
+'use client';
+import { becomeTab, loseTabs, noTabs, openTab, readTabs, type ChatTab, type ChatTabs } from '@/lib/chat-tabs.mjs';
+
+// A person's chat tabs in one Company (#5035, lib/chat-tabs.mjs), kept in this browser under that person's and that Company's
+// own key, so another person signed in here finds none of them; what is kept is addresses, never a chat's title or words. The
+// windows of one browser share the list: each change is made over what is stored at that moment, and the others hear of it, so none
+// wipes another's. A chat on screen here whose tab another window closed keeps it here until the person leaves it.
+
+/** `here`: the tab of the page on screen, once a chat just started has its address too; null on a page that is no chat. */
+/** `waiting`: chats opened whose tab waits until this page is told they are the person's to open. */
+export type ShownTabs=ChatTabs&{here:string|null,waiting:ChatTab[]};
+type Store={
+ get:()=>ShownTabs,subscribe:(listener:()=>void)=>()=>void,change:(make:(state:ChatTabs)=>ChatTabs)=>void,
+ /** The page on screen, whose tab waits if it has none. `settle` opens the tabs that waited, or lets them go. */
+ show:(tab:ChatTab|null)=>void,settle:(open:ChatTab[],drop:string[])=>void,
+ /** Chats that are not theirs to open any more. One on screen waits for a tab again, should it come back (an Undo). */
+ lose:(keys:string[])=>void,
+ becomes:(key:string,into:ChatTab,left:boolean)=>void,
+};
+
+export const nothingShown:ShownTabs={...noTabs,here:null,waiting:[]};
+const stores=new Map<string,Store>();
+let onScreen:Store|null=null;
+
+function made(name:string):Store {
+ let kept:ChatTabs=noTabs; let shown=nothingShown; let here:string|null=null;
+ // The tab on screen that another window closed, and its place; and the new chat on screen that is a Conversation already.
+ let held:{tab:ChatTab,at:number}|null=null; let became:{from:string,to:string}|null=null;
+ let waiting:ChatTab[]=[];
+ const listeners=new Set<()=>void>();
+ const read=()=>{ try { const raw=localStorage.getItem(name); kept=raw?readTabs(JSON.parse(raw)):noTabs; } catch { /* storage is the browser's to refuse: this visit's list stands */ } };
+ const holds=(state:ChatTabs)=>held&&!state.tabs.some(tab=>tab.key===held!.tab.key)?{...state,tabs:state.tabs.toSpliced(held.at,0,held.tab)}:state;
+ const at=()=>became&&became.from===here?became.to:here;
+ const draw=()=>{ shown={...holds(kept),here:at(),waiting}; };
+ const tell=()=>{ draw(); listeners.forEach(listener=>listener()); };
+ const self:Store={get:()=>shown,
+  subscribe(listener) {
+   if(!listeners.size) { window.addEventListener('storage',heard); read(); draw(); }
+   listeners.add(listener);
+   return ()=>{ listeners.delete(listener); if(!listeners.size) window.removeEventListener('storage',heard); };
+  },
+  change(make) {
+   read(); const was=holds(kept); const next=make(was); if(next===was) return;
+   if(held&&!next.tabs.some(tab=>tab.key===held!.tab.key)) held=null;
+   kept=held?{...next,tabs:next.tabs.filter(tab=>tab.key!==held!.tab.key)}:next;
+   try { localStorage.setItem(name,JSON.stringify(kept)); } catch { /* as above */ }
+   tell();
+  },
+  show(tab) {
+   onScreen=tab?self:onScreen===self?null:onScreen;
+   if((tab?.key??null)===here) return;
+   // The strip is just drawn and not listening yet: what other windows did since it last was is read first.
+   if(!listeners.size) read();
+   const from=at(); here=tab?.key??null; held=null; became=null;
+   if(tab&&!kept.tabs.some(one=>one.key===tab.key)) waiting=[...waiting.filter(one=>one.key!==tab.key),{...tab,...(from?{from}:{})}];
+   tell();
+  },
+  settle(open,drop) {
+   if(!open.length&&!drop.length) return;
+   waiting=waiting.filter(one=>!drop.includes(one.key)&&!open.some(tab=>tab.key===one.key));
+   self.change(state=>open.reduce(openTab,state)); tell();
+  },
+  lose(keys) {
+   const open=holds(kept).tabs.find(tab=>tab.key===at()&&keys.includes(tab.key));
+   if(open) waiting=[...waiting,open];
+   self.change(state=>loseTabs(state,keys)); tell();
+  },
+  becomes(key,into,left) { if(!left) became={from:key,to:into.key}; self.change(state=>becomeTab(state,key,into,left&&here===key)); tell(); },
+ };
+ const heard=(event:StorageEvent)=>{
+  if(event.key!==name) return;
+  const was=kept.tabs; read();
+  const place=was.findIndex(tab=>tab.key===at());
+  if(place>=0&&!kept.tabs.some(tab=>tab.key===was[place].key)) held={tab:was[place],at:place};
+  tell();
+ };
+ return self;
+}
+
+export function chatTabs(person:string,company:string):Store {
+ const name=`gtmworks.chat-tabs.${person}.${company}`;
+ const store=stores.get(name)??made(name); stores.set(name,store); return store;
+}
+
+/**
+ * The new chat on screen as its first message is sent, where the strip is drawn: `becomes` gives its tab to the Conversation the
+ * message started. `left`: the person has gone to another tab since, and is left there.
+ */
+export function newChatTab():{becomes:(conversation:string,agent:string,left:boolean)=>void}|null {
+ const store=onScreen, key=store?.get().here;
+ return store&&key?{becomes:(conversation,agent,left)=>store.becomes(key,{key:`conversations/${conversation}`,agent},left)}:null;
+}

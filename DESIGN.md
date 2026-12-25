@@ -254,6 +254,8 @@ spacing:
   gw-row-lg: 32px
   gw-row-touch: 44px
   gw-tabbar-h: 56px
+  gw-tabs-h: 36px
+  gw-tab-most-w: 200px
   gw-switch-travel: 12px
 shadows:
   hint: 0 1px 2px 0 rgb(0 0 0 / 0.05)
@@ -519,6 +521,7 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 - **The whole of a row** (#4435; `app/shell/row-facts.css`, `app/conversation-card.tsx`): its whole title (14px, semibold), the Agent's still face at 20px with its name, how it stands and since when, and the Agent's last words on at most three lines. Beside a computer's panel it is a 320px card on `gw-bg-pane`, 8px from the panel and level with the row: it opens once the pointer has rested 400ms, at once for the row in keyboard focus, never covers the list or takes the pointer or the focus, and closes on leaving, a press, scrolling and Escape. On a phone the row's ⋯ opens it as a sheet over the row's acts, Done first, each at least 44px high.
 - **Undo after Done and Snooze:** one toast, 6 seconds, which waits while the pointer or the focus is on it. The row goes back as it was, its pin and unread mark included. An act whose answer was lost says so and offers no Undo. Another person's row has no Done.
 - **Phone's menu button:** the number waiting in `gw-wait-text`, else an 8px `gw-accent` dot while something finished is unopened; its name says the same in words.
+- **Chat tabs** (#5035; `app/shell/chat-tabs.css`, `app/chat-tabs.tsx`): on a computer (from 768px) a strip `gw-tabs-h` (36px) high stands above the head of every chat, private, Team or new, and on no other page; a phone has none. It keeps its height while its tabs are read, so the chat under it never moves. A tab is 28px high and as wide as its title, up to `gw-tab-most-w` (200px), then cut with an ellipsis, the whole title in its tooltip: the Agent's still face at 16px, the title at 13px, how the chat stands as the Conversation row's own icon in the row's colours with its word for a screen reader, and an ×, shown on the open tab and under the pointer or the focus. The open tab is filled with `gw-bg-active`, any other under the pointer with `gw-bg-hover`. More tabs than fit scroll sideways with no scroll bar, the open one kept in view, while the + and the ⋯ stay at the strip's end. A tab carried by the mouse shows a 2px `gw-focus` line where it would go. The ⋯ holds the open tab's acts, and a right-click on any tab the same ones for that tab.
 - **Mobile:** a bottom bar (Home, Work, New card when permitted, Agents, Inbox) that slides away on scroll down and back on scroll up, and the sidebar as a sheet.
 - **Breadcrumb:** in the top bar, Work › card title and company › Settings › page; the last crumb truncates. The Settings dialog carries its own in its bar (#612): Settings › group › page, the group left out for a page named as its group (Company, Agents) and on a phone, where only Settings and the page show.
 - **Tabs:** pill links on a transparent row; the active one takes `accent`.

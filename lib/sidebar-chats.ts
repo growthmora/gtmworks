@@ -46,7 +46,11 @@ async function readerView(db:Db,company:string,person:string):Promise<{admin:boo
 // conversations holds the rest, and the archived. Null when the read failed (#776): the sidebar keeps the list it shows.
 // The Shell draws them (app/shell.tsx), and its poll reads them again (app/api/sidebar), since the Shell is drawn once by
 // the Company's layout and a page move draws it no more (#789).
-export async function recentChats(db:Db,company:string,person?:string):Promise<SidebarChat[]|null> {
+export const recentChats=async(db:Db,company:string,person?:string)=>(await chatsAndTabs(db,company,person))?.chats??null;
+
+/** The recent chats, and beside them each Conversation the reader has open as a tab (`tabs`, #5035) by its id: null for one that is archived,
+ * deleted or not theirs to open. An Administrator's tab may be another person's. */
+export async function chatsAndTabs(db:Db,company:string,person?:string,tabs:string[]=[]):Promise<{chats:SidebarChat[],tabs?:Record<string,SidebarChat|null>}|null> {
  if(!person) return null;
  const {t}=i18n();
  // The reader's own Conversations are read beside their view and Role, never after them (#3945): only an Administrator
@@ -55,11 +59,15 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
  const {admin,view}=await readerView(db,company,person);
  const {everyone,people}=view.conversations;
  const all=admin&&(everyone||people.length>0);
- const conversations=await (all?personConversations(db,company,t,{person,all}).catch(()=>null):own);
- if(!conversations) return null;
+ const listedOnes=await (all?personConversations(db,company,t,{person,all}).catch(()=>null):own);
+ if(!listedOnes) return null;
+ // Another person's chat open as a tab is found among the Company's, which the reader's own list does not hold; unread, nothing is said of the tabs.
+ const beyond=admin&&!all&&tabs.some(id=>!listedOnes.some(chat=>chat.id===id));
+ const everyones=beyond?await personConversations(db,company,t,{person,all:true}).catch(()=>null):null;
+ const conversations=everyones??listedOnes;
  const inView=(owner:string)=>!admin?owner===person:people.length?people.includes(owner):everyone||owner===person;
  // The reader's own are read with the people they chose too: what waits on them is counted whatever the list is filtered to.
- const kept=conversations.filter(chat=>inView(chat.owner)||chat.owner===person);
+ const kept=conversations.filter(chat=>inView(chat.owner)||chat.owner===person||tabs.includes(chat.id));
  const others=[...new Set(kept.filter(chat=>chat.owner!==person).map(chat=>chat.owner))];
  const faces=new Map<string,{name:string,photo:string|null}>();
  if(others.length) {
@@ -82,8 +90,9 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
  await refreshWords(company,[...unmarked.filter(chat=>chat.owner===person&&!chat.archived),...theirs],listBegan);
  const words=new Map(unmarked.map(chat=>[chat.id,heldWords(company,chat)]));
  const asking=unmarked.map(chat=>({...chat,asks:chat.owner===person&&!!words.get(chat.id)?.asks}));
- const listed=[...sidebarChats(asking.filter(chat=>inView(chat.owner)),20,fits),...sidebarChats(asking.filter(chat=>!inView(chat.owner)),0)];
- return listed.map(chat=>{ const said=words.get(chat.id); const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,line:chat.line,agent:chat.agent,owner:chat.owner,status:chat.status,
+ const listed=[...sidebarChats(asking.filter(chat=>inView(chat.owner)),20,fits),...sidebarChats(asking.filter(chat=>!inView(chat.owner)&&chat.owner===person),0)];
+ const drawn=(chat:typeof asking[number]):SidebarChat=>{ const said=words.get(chat.id); const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,line:chat.line,agent:chat.agent,owner:chat.owner,status:chat.status,
   ...(!own?{ownerName:face?.name??'',ownerPhoto:face?.photo??null}:{}),
-  ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(own&&chat.snoozedUntil?{snoozedUntil:chat.snoozedUntil}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{}),...(said?.asks?{asks:true}:{}),...(said?.words?{last:said.words}:{})}; });
+  ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(own&&chat.snoozedUntil?{snoozedUntil:chat.snoozedUntil}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{}),...(said?.asks?{asks:true}:{}),...(said?.words?{last:said.words}:{})}; };
+ return {chats:listed.map(drawn),...(beyond&&!everyones?{}:{tabs:Object.fromEntries(tabs.map(id=>{ const chat=asking.find(one=>one.id===id&&!one.archived); return [id,chat?drawn(chat):null]; }))})};
 }
