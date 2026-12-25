@@ -50,18 +50,51 @@ How to read it:
 
 Run it again: `bash lab/measure/up.sh <repository>` for a clean start (45 s), then `bash lab/measure/run.sh <repository> <name>`.
 
-## 3. What merged
+### The next ten, as other people
 
-Nothing has merged yet. On their way, each a pull request that merges by its checks:
+A new Contributor, an Administrator of a Company with sixteen Agents, and somebody back after a week. Measured on `main` at `991da0e67`, the same way.
+
+| | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
+|---|---|---|---|---|---|---|
+| 11 | Ask one of sixteen Agents, by its name | 4, and more the more messages hold the word | 2 | 1.3 | 0 | the search box highlights a message, not the Agent whose name was typed |
+| 12 | Give a Task to one of sixteen Agents, by the keyboard | 9 | 2 | 1.1 | 0 | the menu of Agents is walked with the arrows |
+| 13 | Invite a teammate, with a Role and every Agent | **19** | 1 | 3.0 | 0 | one switch for each Agent |
+| 14 | Move six cards of a campaign a week later | not measured whole yet | | | | with one card open, a press on the next only closes the first |
+| 15 | Start a stopped Task again | 4 | 2 | 1.5 | 0 | nothing |
+| 16 | A Contributor's first day: sign in, find the work, answer | 7 | 3 | 2.5 | 49 letters | nothing |
+| 17 | Answer a comment from the bell | 4 | 1 | 3.4 | 0 | the longest waits of the twenty: the bell 1.6 s, the card 1.5 s |
+| 18 | Back after a week: see what moved, open it | 4 | 2 | 1.0 | 0 | nothing |
+| 19 | Next month's board from this month's | not measured whole yet | | | | |
+| 20 | Three alike Tasks for three Agents | **17** | 2 | 4.0 | 142 letters | each Task is written from nothing |
+
+Run it again: `bash lab/measure/up.sh <repository>`, `bash lab/measure/team.sh <repository>`, then `node lab/measure/others.mjs`.
+
+## 3. What merged
 
 | Pull request | What a person gains | Measured |
 |---|---|---|
 | [#5159](https://github.com/growthmora/gtmworks/pull/5159) (#5153) | In a new Plan card's title, `@` puts a person on the card and `#` a label, as it is typed. "No dates yet." opens the dates and Enter saves them. A list pasted into a checklist becomes an item for each line. | Task 5: 20 presses to 17 |
 | [#5163](https://github.com/growthmora/gtmworks/pull/5163) (#5155) | A Routine opens on what it last made. "Ask about it" takes the result to a new chat with its Agent, quoted and not sent. | Task 7: 16 presses to 8, 33 letters typed again to none |
+| [#5167](https://github.com/growthmora/gtmworks/pull/5167) (#5164) | An answer pasted as a new Task or a Plan card is a title and a description, not one crushed line. | Tasks 1 and 3: the advice is pasted, not retyped |
+
+On their way, each merged by its checks:
+
+| Issue | What a person gains |
+|---|---|
+| [#5174](https://github.com/growthmora/gtmworks/issues/5174), pull request [#5175](https://github.com/growthmora/gtmworks/pull/5175) | The search box highlights the name that was typed, so Enter opens it, though messages that hold the word arrive above it. The word is marked in those messages. |
+| [#5170](https://github.com/growthmora/gtmworks/issues/5170) | The Plan board answers beside an open card: one press opens another card, the board scrolls, and its buttons work. |
+| [#5176](https://github.com/growthmora/gtmworks/issues/5176) | Letters typed in an open menu go to the row they name, in seven menus. Before, "n" typed there left the page for a new chat. |
 
 ## 4. What was left, and questions
 
-Nothing yet.
+**Questions for you:**
+
+1. **All Agents at once, for a new teammate (task 13).** Fifteen of the nineteen presses are one switch for each Agent. A switch "All Agents" at the top of the list would make it five. It is a new control on a familiar screen, so it waits for your word.
+2. **The Calendar under an open card.** The board's lists now have room at their end, so any of them can be scrolled out from under the card. The Calendar has no such room: Friday and Saturday stay under it at 1440 wide. Narrowing the Calendar while a card is open would show the whole week, and would redraw it at each card opened. Do you want that?
+
+**Left:**
+
+- Moving a campaign's dates together (task 14) and writing three alike Tasks (task 20) each need something new. They are ideas for a later round.
 
 ## 5. What could not be judged here
 
