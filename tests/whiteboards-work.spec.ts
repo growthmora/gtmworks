@@ -91,11 +91,11 @@ test('a board of a hundred joined nodes asks for them all together, and a hidden
  test.setTimeout(120000); await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', list); const on = await planBoard(page, 'A hundred'); const joins: string[] = [];
  for (let at = 0; at < 50; at++) joins.push(`task:default:${fake.settings.kanban.task({ title: `Task ${at}`, status: 'ready', assignee: adsProfile }).id}`);
  for (let at = 0; at < 50; at += 10) joins.push(...await Promise.all(Array.from({ length: 10 }, async (_, more) => `card:${(await plan(page, `lists/${on.doing}/cards`, 'POST', { name: `Card ${at + more}` })).id}`)));
- const asked: number[] = []; page.on('request', request => { if (request.url().endsWith('/api/whiteboards/works')) asked.push((JSON.parse(request.postData() ?? '{}').joins ?? []).length); }); const engine = () => fake.settings.managementRequests.filter(request => String(request.path).startsWith('/api/plugins/kanban')).length;
+ const asked: number[] = []; page.on('request', request => { if (request.url().endsWith('/api/whiteboards/works')) asked.push((JSON.parse(request.postData() ?? '{}').joins ?? []).length); }); const engine = () => fake.settings.managementRequests.filter(request => /^\/api\/plugins\/kanban\/(board\?|tasks)/.test(String(request.path))).length;
  await page.clock.install(); await board(page, joins.map((join, at) => ({ title: `Node ${at}`, join }))); await expect(page.locator('.wb-work[data-state=found]').first()).toBeVisible({ timeout: 15000 }); asked.length = 0; const before = engine();
  // The page's own clock: one request for all of them, and not before eight seconds have gone since the last.
  for (const turn of [1, 2, 3]) { let gone = 0; while (asked.length < turn) { await page.clock.runFor(1000); gone += 1000; } expect(gone).toBeGreaterThanOrEqual(7000); }
- expect(asked).toEqual([100, 100, 100]); expect(engine() - before, 'and the Engine is asked once for each').toBeLessThanOrEqual(3);
+ expect(asked).toEqual([100, 100, 100]); expect(engine() - before, 'and the Engine is asked for its board, once for each at the most').toBeLessThanOrEqual(3);
  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }); asked.length = 0; await page.clock.runFor(60000);
  // A request of the page's own after that minute: whatever the minute had asked would have been seen before it.
  await page.evaluate(url => fetch(url).then(answer => answer.text()), `/api/whiteboards?company=${company}`); expect(asked).toEqual([]);

@@ -70,8 +70,8 @@
 
 /* ---------- the work a node is joined to ---------- */
 /* Under the title, whose words keep the node's whole width. */
-.gw .wb-node:has(> .wb-work) { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; gap: 6px 8px; }
-.gw .wb-work { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 180px; padding: 1px 8px 1px 5px; border-radius: var(--gw-r-full); background: var(--gw-bg-pop); color: var(--gw-text-1); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium); line-height: 20px; text-decoration: none; }
+.gw .wb-node:has(> .wb-work) { display: grid; grid-template-columns: minmax(0, auto); justify-content: start; gap: 6px 8px; } .gw .wb-node:has(> .wb-work) > .wb-node__marks { grid-area: 1 / 2; }
+.gw .wb-work { grid-area: 2 / 1; justify-self: start; display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 180px; padding: 1px 8px 1px 5px; border-radius: var(--gw-r-full); background: var(--gw-bg-pop); color: var(--gw-text-1); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium); line-height: 20px; text-decoration: none; }
 .gw .wb .wb-work .gw-icon { width: 14px; height: 14px; }
 .gw .wb-work__status, .gw .wb-work__who { min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; } .gw .wb-work__who { flex: 0 2 auto; color: var(--gw-text-3); }
 .gw .wb-work:not([data-state="found"]) { max-width: 220px; color: var(--gw-text-3); } .gw .wb-work:not([data-state="found"]) .wb-work__status { white-space: normal; }

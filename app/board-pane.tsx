@@ -8,6 +8,7 @@ import { useRoom } from '@/app/artifact-pane';
 import { useDetailsPlace } from '@/app/details-panel';
 import { useReads } from '@/app/settled';
 import { OpenBoard } from '@/app/c/[slug]/work/whiteboards/open-board';
+import { sizesToldLate } from '@/lib/client-errors';
 import type { Answer } from '@/lib/whiteboards/doc.mjs';
 
 // A whiteboard beside the chat (#5051), where a page the Agent made opens (app/artifact-pane.tsx): the board itself, live, as on its own
@@ -20,6 +21,9 @@ export default function BoardPane({what,from,close,c}:{what:OpenedBoard,from:Ref
  const ask=useCallback(()=>reads.ask(signal=>fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
   .then(async response=>response.ok?await response.json() as Read:response.status===404||response.status===403?'closed' as const:null),setRead,{failed:()=>setRead('failed')}),[board,company,reads]);
  useEffect(()=>ask(),[ask]);
+ // The canvas library draws from inside the browser's own telling of a size, and React draws the chat's waiting line with it, so
+ // the browser tells the chat's new size a frame later and says so.
+ useEffect(()=>sizesToldLate(),[]);
  useLayoutEffect(()=>{
   if(over===undefined) return; if(over) { close(); return; }
   closeButton.current?.focus({preventScroll:true}); from.current?.scrollIntoView({block:'nearest'}); return takePlace(close);
