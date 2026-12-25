@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -149,8 +150,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // After a reload the Run of the latest send comes from what the tab kept, and is followed on once the session holds its message.
   run.current=going.at(-1)?.run??run.current;
   const named=going[0]?.run??run.current;
-  const taken=await reads.take(signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(answerWithin)])})
-   .then(async response=>response.ok?await response.json() as ChatRead:null),until);
+  const taken=await reads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as ChatRead:null),answerWithin),until);
   if(!taken) return last.current;
   const body=taken.answer;
   if(!body) { if(++missed.current>=unreadAfter) setUnread(true); return null; }
@@ -271,12 +272,13 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return body.writing&&!ownFailed?'again':'read';
  }});
 
- // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.
+ // One page of older messages, read when the Member asks for it; a failure, an answer that never comes included (#5017),
+ // says so and keeps the button.
  const earlier=async():Promise<boolean>=>{
   if(!more||older) return false;
   setOlder(true); setMoreFailed(false);
-  const taken=await olderReads.take(signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${cursor.current}`,{cache:'no-store',signal})
-   .then(async response=>response.ok?await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number}:null));
+  const taken=await olderReads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${cursor.current}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number}:null),answerWithin));
   setOlder(false);
   if(!taken) return false;
   const body=taken.answer; if(!body) { setMoreFailed(true); return false; }
