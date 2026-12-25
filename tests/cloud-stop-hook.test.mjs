@@ -6,13 +6,15 @@ import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 
 // #2568: a cloud session ended its turn with pushed work and no ready pull request. The Stop hook
-// (scripts/cloud-stop-hook.mjs) blocks that stop once; it passes whenever it cannot read the state.
+// (scripts/cloud-stop-hook.mjs) blocks that stop once for each state of the branch (#5098); it passes whenever it cannot
+// read the state.
 const root=process.cwd();
 const script=join(root,'scripts/cloud-stop-hook.mjs');
 const BLOCK_REASON=/Closes #<n>.*ready for review.*auto-merge is armed/;
 
 // A repo of its own on branch `feature` with `ahead` commits that origin/main lacks, and a stand-in `gh` that answers
-// the pull-request list from pulls.json and a pull request's timeline from timeline.json, or fails when `gh-fails` exists.
+// the pull-request list from pulls.json, a pull request's timeline from timeline.json and the head's `check` runs from
+// checks.json, or fails when `gh-fails` exists.
 // A timeline page n is timeline-<n>.json when it exists, else timeline-every.json when that exists (a timeline with no
 // end), else timeline.json for the first page and an empty list after it; `gh-sleep` holds the seconds each call takes.
 function session({ahead=1,branch='feature'}={}) {
@@ -35,12 +37,14 @@ case "$*" in
   elif [[ -f "${dir}/timeline-every.json" ]]; then cat "${dir}/timeline-every.json"
   elif [[ "$page" == 1 ]]; then cat "${dir}/timeline.json"
   else echo '[]'; fi ;;
+ *check-runs*) cat "${dir}/checks.json" ;;
  *pulls*) cat "${dir}/pulls.json" ;;
  *) exit 1 ;;
 esac
 `);
  chmodSync(join(dir,'bin/gh'),0o755);
  writeFileSync(join(dir,'pulls.json'),'[]'); writeFileSync(join(dir,'timeline.json'),'[]');
+ writeFileSync(join(dir,'checks.json'),'{"check_runs":[]}');
  const set=(file,value)=>writeFileSync(join(dir,file),JSON.stringify(value));
  const pull=(fields)=>set('pulls.json',[{number:7,state:'open',draft:false,auto_merge:null,merged_at:null,head:{sha:git('rev-parse','HEAD').trim()},...fields}]);
  const run=(input={},env={})=>{
@@ -49,7 +53,9 @@ esac
   assert.equal(result.status,0,result.stderr);
   return result.stdout.trim()?JSON.parse(result.stdout):null;
  };
- return {dir,git,set,pull,run,done:()=>rmSync(dir,{recursive:true,force:true,maxRetries:5})};
+ const check=(...conclusions)=>set('checks.json',{check_runs:conclusions.map((conclusion,i)=>({id:i+1,name:'check',conclusion})).reverse()});
+ const commit=(name)=>{ writeFileSync(join(dir,name),name); git('add',name); git('commit','-q','-m',name); };
+ return {dir,git,set,pull,check,commit,run,done:()=>rmSync(dir,{recursive:true,force:true,maxRetries:5})};
 }
 const passes=(out)=>assert.equal(out,null);
 
@@ -130,6 +136,76 @@ test('a stop the hook already blocked (stop_hook_active) passes, so it blocks at
  try {
   assert.equal(s.run({stop_hook_active:false}).decision,'block');
   passes(s.run({stop_hook_active:true}));
+ } finally { s.done(); }
+});
+
+test('a later stop with the same head, pull request and `check` passes; a new commit blocks again (#5098)',()=>{
+ const s=session();
+ try {
+  s.pull({draft:true}); s.check(null);
+  assert.equal(s.run({stop_hook_active:false}).decision,'block');
+  passes(s.run({stop_hook_active:false}));
+  passes(s.run({stop_hook_active:false}));
+  assert.match(readFileSync(join(s.dir,'.git/cloud-stop-hook'),'utf8'),new RegExp(s.git('rev-parse','HEAD').trim()),'the record is inside .git');
+  s.commit('later.txt'); s.pull({draft:true});
+  assert.equal(s.run({stop_hook_active:false}).decision,'block');
+  passes(s.run({stop_hook_active:false}));
+ } finally { s.done(); }
+});
+
+test('a `check` that turned successful blocks again while the pull request is a draft or unarmed (#5098)',()=>{
+ for(const fields of [{draft:true},{}]) {
+  const s=session();
+  try {
+   s.pull(fields); s.check(null);
+   assert.equal(s.run().decision,'block');
+   passes(s.run());
+   s.check('success');
+   assert.equal(s.run().decision,'block');
+   passes(s.run());
+  } finally { s.done(); }
+ }
+});
+
+test('the newest `check` run of the head is its result, and a state already blocked passes when it comes back (#5098)',()=>{
+ const s=session();
+ try {
+  s.pull({draft:true}); s.check('failure');
+  assert.equal(s.run().decision,'block');
+  s.check('failure','success');
+  assert.equal(s.run().decision,'block','the newer run changed the result');
+  s.check('failure','success','failure');
+  passes(s.run());
+ } finally { s.done(); }
+});
+
+test('a pull request that left the merge queue a second time blocks again (#5098)',()=>{
+ const s=session();
+ try {
+  s.pull({});
+  s.set('timeline.json',[{id:1,event:'added_to_merge_queue'},{id:2,event:'removed_from_merge_queue'}]);
+  assert.equal(s.run().decision,'block');
+  passes(s.run());
+  s.set('timeline.json',[{id:2,event:'removed_from_merge_queue'},{id:3,event:'added_to_merge_queue'},{id:4,event:'removed_from_merge_queue'}]);
+  assert.equal(s.run().decision,'block');
+ } finally { s.done(); }
+});
+
+test('a `check` the hook cannot read is one more state: it blocks once (#5098)',()=>{
+ const s=session();
+ try {
+  s.pull({draft:true}); writeFileSync(join(s.dir,'checks.json'),'not json');
+  assert.equal(s.run().decision,'block');
+  passes(s.run());
+ } finally { s.done(); }
+});
+
+test('a record that cannot be read or written leaves the stop blocked every time (#5098)',()=>{
+ const s=session();
+ try {
+  // A folder in the record's place fails both the read and the write, as root too.
+  mkdirSync(join(s.dir,'.git/cloud-stop-hook'));
+  for(let i=0;i<2;i++) assert.equal(s.run({stop_hook_active:false}).decision,'block');
  } finally { s.done(); }
 });
 
