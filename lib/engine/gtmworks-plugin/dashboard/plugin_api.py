@@ -40,6 +40,7 @@ import asyncio
 import hmac
 import importlib
 import json
+import logging
 import os
 import pathlib
 import re
@@ -921,18 +922,45 @@ def sessions_named(asked: NamedSessions):
 class SessionSearch(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
     q: str = Field(min_length=2, max_length=200)
-    sessions: list[str] = Field(min_length=1, max_length=session_search.MOST_ASKED)
+    sessions: list[str] = Field(default=[], max_length=session_search.MOST_ASKED)
     limit: int = Field(default=session_search.MOST_FOUND, ge=1, le=session_search.MOST_FOUND)
+    chat: bool = False
 
 
 # The words of the sessions named, and of no other (session_search.py): the Engine's own search answers the 100 best hits of
 # every session of the profile, so on an Agent many people talk to a person's own were not among them. A POST only for the
-# length of the list.
+# length of the list. With `chat`, the words said in the profile's Bot Chat too (#5082), each with its message as
+# `session-messages` shows it, in the one answer: `said`, empty for a profile that has no such chat.
 @router.post("/session-search")
 def sessions_searched(asked: SessionSearch):
-    if not session_reads.PROFILE.match(asked.profile) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
+    if not session_reads.PROFILE.match(asked.profile) or not (asked.sessions or asked.chat) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
         raise HTTPException(status_code=422, detail="a profile and stored sessions are named")
-    return {"hits": session_store.read(asked.profile, lambda db: session_search.find(db, asked.q, asked.sessions, limit=asked.limit))}
+
+    from persistence.conversation.sessions import INTERNAL_LISTING_SOURCES
+
+    def said_in_chat(db):
+        chat = teamchat.chat_in(db, INTERNAL_LISTING_SOURCES, archived=True)
+        said = session_search.said(db, asked.q, chat) if chat else []
+        if not said:
+            return []
+        from hermes_cli.web_routers import sessions as engine_sessions
+        shown = session_reads.shown(engine_sessions._project_for_display, [one["row"] for one in said],
+                                    home=engine_sessions._history_profile_home(asked.profile), inline_images=False)
+        told = [{name: each[name] for name in session_search.SAID_FIELDS if each.get(name) is not None} for each in shown]
+        return [{"snippet": one["snippet"], "message": each} for one, each in zip(said, told, strict=True)]
+
+    def found(db):
+        answer = {"hits": session_search.find(db, asked.q, asked.sessions, limit=asked.limit) if asked.sessions else []}
+        if asked.chat:
+            # A Team chat that cannot be searched is told so (null), and takes nothing from the person's own hits.
+            try:
+                answer["said"] = said_in_chat(db)
+            except Exception as failed:  # noqa: BLE001
+                logging.getLogger(__name__).warning("a Team chat could not be searched: %s", type(failed).__name__)
+                answer["said"] = None
+        return answer
+
+    return session_store.read(asked.profile, found)
 
 
 @router.post("/reads")

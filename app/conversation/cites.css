@@ -49,6 +49,8 @@
 .gw .bubble[data-cited=""] { outline: 2px solid var(--gw-accent); }
 .gw .bubble[data-cited]:focus-visible { outline: none; }
 .gw .bubble--agent[tabindex="-1"]:focus { outline: none; }
+/* The line over the message box while a chat opened at a message looks for it (./arrive.tsx). */
+.gw .arrive { margin: 0; padding: 4px 16px; text-align: center; }
 
 @media (max-width: 767px), (pointer: coarse) {
   .gw .cite-bar__b { height: 44px; padding: 0 16px; }

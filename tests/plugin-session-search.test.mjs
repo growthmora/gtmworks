@@ -15,17 +15,20 @@ spec.loader.exec_module(search)
 class Store:
     def __init__(self, hits, chains=()):
         self.hits, self.chains, self.asked = hits, dict(chains), []
-    def search(self, words, *, roles, limit, offset):
-        self.asked.append([words, roles, limit, offset])
-        return [{'session_id': one, 'role': 'user', 'snippet': f'{one} {n}'} for n, one in enumerate(self.hits)][offset:offset + limit]
+    def search(self, words, *, roles, limit, offset, sessions):
+        self.asked.append([words, roles, limit, offset, sessions])
+        return [{'session_id': one, 'role': 'user', 'snippet': f'{one} {n}'} for n, one in enumerate(self.hits) if one in sessions][offset:offset + limit]
     def tip(self, session_id):
         return self.chains.get(session_id, session_id)
+    def lineage(self, session_id):
+        return [one for one, tip in self.chains.items() if tip == session_id] + [session_id]
 out = {}
 store = Store(['other'] * 7 + ['mine', 'other', 'mine-2'])
 out['far'] = [[hit['session'], hit['snippet']] for hit in search.find(store, 'launch "the week"', ['mine', 'mine-2'], limit=5, page=3)]
 out['asked'] = store.asked
 out['enough'] = [len(search.find(store := Store(['mine', 'mine-2', 'mine-3'] * 3), 'x', ['mine', 'mine-2', 'mine-3'], limit=2, page=3)), len(store.asked)]
-out['walked'] = [search.find(store := Store(['other'] * 50), 'x', ['mine'], limit=5, page=3, walked=9), len(store.asked)]
+out['walked'] = [len(search.find(store := Store(['mine'] * 50), 'x', ['mine'], limit=5, page=3, walked=9)), len(store.asked)]
+out['others'] = search.find(Store(['other'] * 50), 'x', ['mine'], limit=5)
 chain = {'root': 'tip', 'middle': 'tip'}
 out['chain'] = [[hit['session'] for hit in search.find(Store(['middle', 'other'], chain), 'x', [asked], limit=5)] for asked in ('root', 'tip')]
 out['one'] = len(search.find(Store(['mine'] * 9), 'x', ['mine'], limit=5))
@@ -36,12 +39,13 @@ test('a session\'s hits are found however many of other sessions rank before the
  const run = spawnSync('python3', ['-', plugin], { input: script, encoding: 'utf8' });
  assert.equal(run.status, 0, run.stderr);
  const out = JSON.parse(run.stdout);
- // Past two whole pages of another's, each word a prefix and a phrase as typed, in what was said alone.
+ // The Engine is asked for those sessions alone, each word a prefix and a phrase as typed, in what was said alone.
  assert.deepEqual(out.far, [['mine', 'mine 7'], ['mine-2', 'mine-2 9']]);
- assert.deepEqual(out.asked, [0, 3, 6, 9].map(offset => ['launch* "the week"', ['user', 'assistant'], 3, offset]));
- // It stops once enough sessions are found, and after so many hits of nobody's.
+ assert.deepEqual(out.asked, [['launch* "the week"', ['user', 'assistant'], 3, 0, ['mine', 'mine-2']]]);
+ assert.deepEqual(out.others, []);
+ // It stops once enough sessions are found, and after so many hits.
  assert.deepEqual(out.enough, [2, 1]);
- assert.deepEqual(out.walked, [[], 3]);
+ assert.deepEqual(out.walked, [3, 3]);
  // A hit in an earlier part of a compressed session is told by the name the session was asked by.
  assert.deepEqual(out.chain, [['root'], ['tip']]);
  // A few hits of one session, as the caller may leave the first out.
@@ -62,11 +66,12 @@ db.execute('create virtual table messages using fts5(content)')
 for words in said: db.execute('insert into messages(content) values (?)', (words,))
 class Store:
     def __init__(self): self.asked = []
-    def search(self, query, *, roles, limit, offset):
+    def search(self, query, *, roles, limit, offset, sessions):
         self.asked.append(query)
         rows = db.execute('select rowid from messages where messages match ? order by rowid limit ? offset ?', (query, limit, offset))
         return [{'session_id': str(row[0] - 1), 'role': 'user', 'snippet': ''} for row in rows]
-    def get_compression_tip(self, session_id): return session_id
+    def tip(self, session_id): return session_id
+    def lineage(self, session_id): return [session_id]
 out = {}
 for text in json.loads(sys.argv[3]):
     store = Store()
@@ -85,4 +90,70 @@ test('an Arabic word is found however it was written, and a search in Latin lett
  assert.deepEqual(out['launch week'][1], ['launch* week*']);
  // The Engine reads a query's first 2,048 characters.
  for (const [, asked] of Object.values(out)) for (const query of asked) assert.ok(query.length <= 2048);
+});
+
+// The words said in an Agent's Team chat (#5082): the same search, kept by the Engine to that chat's own sessions, each hit with
+// the message it is in as a page reads it. A stand-in of the store holds the rows; the pinned Engine's own answers are walked by
+// scripts/plugin-walk.mjs and scripts/check-engine-store.py.
+const teamChat = String.raw`
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location('session_search', sys.argv[1])
+search = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(search)
+class Store:
+    def __init__(self, rows): self.rows, self.asked, self.read = rows, [], []
+    def landing(self, session_id): return {'chat-1': 'chat-2'}.get(session_id, session_id)
+    def lineage(self, session_id): return ['chat-1', 'chat-2'] if session_id == 'chat-2' else [session_id]
+    def search(self, words, *, roles, limit, offset=0, sessions=None):
+        self.asked.append([words, roles, limit, offset, sessions])
+        word = words.split(' OR ')[0].rstrip('*').strip('"')
+        return [{'id': n, 'session_id': 'chat-2', 'role': row['role'], 'snippet': row.get('snippet') or f'>>>{word}<<<'} for n, row in enumerate(self.rows)][offset:offset + limit]
+    def message(self, session_id, row):
+        self.read.append([session_id, row])
+        return None if self.rows[row].get('gone') else {'id': row, **self.rows[row]}
+def found(rows, text='heron', **how):
+    store = Store(rows)
+    return [one['row']['id'] for one in search.said(store, text, 'chat-1', **how)], store
+person = lambda words, name='Mona', **more: {'role': 'user', 'content': f'Message from {name}: {words}', **more}
+reply = lambda words, **more: {'role': 'assistant', 'content': words, **more}
+out = {}
+rows, store = found([person('the heron'), reply('a heron'), reply('heron', gone=True)])
+out['both'] = [rows, store.asked[0], store.read]
+out['unsaid'] = found([
+    reply('looking at the heron', tool_calls=[{'function': {'name': 'terminal'}}]),
+    person('good morning', 'Heron Smith'),
+    person('good morning', 'Heron Smith (Claude)'),
+    {'role': 'user', 'content': '[System: the heron model is in use now]'},
+    {'role': 'user', 'content': '@file:' + '/work/a/heron.pdf\n\nMessage from Mona: read it'},
+])[0]
+out['said'] = found([
+    person('a heron', 'Heron Smith'),
+    {'role': 'user', 'content': '@file:' + '/work/a/b.pdf\n\nMessage from Mona: the Heron'},
+    {'role': 'user', 'content': [{'type': 'text', 'text': 'Message from Mona: heron'}, {'type': 'image_url'}]},
+    {'role': 'user', 'content': 'Message from 🤖 Reach (@ag-1): a heron'},
+    {'role': 'user', 'content': '[Cronjob "Weekly" output — reply if needed.]\nthe heron'},
+])[0]
+out['most'] = [len(found([reply('heron')] * 30, most=5)[0]), found([reply('heron')] * 30, most=5)[1].read[-1]]
+rows, store = found([person('good morning', 'Heron')] * 9 + [reply('heron')], page=2, walked=6)
+out['walked'] = [rows, len(store.asked)]
+whole = person('x' * 19994 + ' heron')
+out['whole'] = search.said(Store([whole]), 'heron', 'chat-1')[0]['row']['content'] == whole['content']
+out['long'] = [found([reply('heron ' + 'x' * size)] * 9)[0] for size in (90000, 500000)]
+print(json.dumps(out))
+`;
+test('the words said in a Team chat are found with their messages, and nothing nobody said', () => {
+ const run = spawnSync('python3', ['-', plugin], { input: teamChat, encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+ assert.equal(run.status, 0, run.stderr);
+ const out = JSON.parse(run.stdout);
+ // Only the chat's own sessions are searched, those before its last compression among them; a row no page shows is left out.
+ assert.deepEqual(out.both, [[0, 1], ['heron*', ['user', 'assistant'], 50, 0, ['chat-1', 'chat-2']], [['chat-2', 0], ['chat-2', 1], ['chat-2', 2]]]);
+ // Not beside a call, in the writer's name, in the Engine's own words or in a file's name.
+ assert.deepEqual(out.unsaid, []);
+ assert.deepEqual(out.said, [0, 1, 2, 3, 4]);
+ // It ends once enough are found, and after so many hits nobody said.
+ assert.deepEqual(out.most, [5, ['chat-2', 4]]);
+ assert.deepEqual(out.walked, [[], 3]);
+ // Each told whole, its last words too, and no more of them than one answer holds.
+ assert.equal(out.whole, true);
+ assert.deepEqual(out.long, [[0, 1, 2, 3], [0]]);
 });

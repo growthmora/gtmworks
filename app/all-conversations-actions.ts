@@ -8,7 +8,10 @@ import { personConversations } from '@/lib/conversation-list';
 import { conversationPage, type ConversationAsked, type ConversationCursor, type ConversationPage, type ConversationTab } from '@/lib/all-conversations';
 import { conversationChoices, cursorTokens } from '@/lib/conversation-filter.mjs';
 import { ownMessageHits } from '@/lib/conversation-search.mjs';
-import { companyEngine } from '@/lib/engine/handle.mjs';
+import { teamChatHits, type TeamChatHit } from '@/lib/team-chat-search';
+import { companyEngine, seenAgents } from '@/lib/engine/handle.mjs';
+import type { searchSessions } from '@/lib/engine/sessions.mjs';
+import { inLanes } from '@/lib/upkeep-schedule.mjs';
 
 // A page of All conversations (#673): the next one after `after`, or the first of a search, a filter or an order (#1495).
 // Any Member reads their own; an Administrator may ask for Everyone or chosen people (#3902), and the database's read
@@ -42,26 +45,38 @@ export const searchBoxConversations=withActionLog('searchBoxConversations',async
 });
 
 // The one search box's "In messages" (#1551): the Engine's own full-text search of each profile the reader's
-// Conversations are on, at once, kept to those Conversations' sessions (lib/conversation-search.mjs). Each
+// Conversations are on, a few at a time, kept to those Conversations' sessions (lib/conversation-search.mjs). Each
 // profile is asked for those sessions alone, however many others' hold the words (`searchSessions`, lib/engine/sessions.mjs).
+// The Team chat of each Agent the reader is shown is asked for in the same calls (#5082): which Agents those are is read as the
+// reader, now, so one they no longer see is not asked at all (lib/team-chat-search.ts).
 // gtmworks keeps none of it (ADR 0033): the words go to the Engine as typed, and only a Conversation's id and the
 // Engine's snippet come back to the box, which draws the title and the Agent from its own read. A profile whose Engine
 // does not answer leaves `failed` true and the other profiles' hits as they are. A query of fewer than two characters
-// searches nothing. Any Member searches their own; the rows are read as them. A failed read of the rows is null.
-type BoxMessageSearch={items:{id:string,snippet:string}[],failed:boolean};
+// searches nothing. Any Member searches their own; the rows are read as them. A failed read of the rows finds nothing of
+// theirs, and says so.
+// How many profiles are asked at a time: the Engine's one process answers 20 Agents a third sooner three at a time than all at once.
+// One that does not answer holds the next back for `heldFor` ms alone, and is still waited for.
+const searchedAtOnce=3, heldFor=400;
+type BoxMessageSearch={items:{id:string,snippet:string}[],team:TeamChatHit[],failed:boolean,older?:boolean};
 export const searchBoxMessages=withActionLog('searchBoxMessages',async function searchBoxMessages(company:string,q:string):Promise<BoxMessageSearch|null> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user||!await actionAllowed(db,'searchBoxMessages',company,undefined,user.id)) return null;
  const text=typeof q==='string'?q.trim().slice(0,200):'';
- if([...text].length<2) return {items:[],failed:false};
+ if([...text].length<2) return {items:[],team:[],failed:false};
  const {t}=i18n();
- const [conversations,engine]=await Promise.all([personConversations(db,company,t,{person:user.id}).catch(()=>null),companyEngine(company).catch(()=>null)]);
- if(!conversations) return null;
- const own=conversations.filter(chat=>!chat.archived&&chat.session&&chat.profile);
- const profiles=[...new Set(own.flatMap(chat=>chat.profile?[chat.profile]:[]))];
- const reads=await Promise.all(profiles.map(async profile=>{
-  const handle=engine?.on(profile);
-  return handle?handle.sessions.search(text,own.flatMap(chat=>chat.profile===profile&&chat.session?[chat.session]:[])):{state:'unreachable' as const,hits:null};
- }));
- return ownMessageHits(reads,conversations);
+ const [conversations,shown,engine]=await Promise.all([personConversations(db,company,t,{person:user.id}).catch(()=>null),seenAgents(db,company).catch(()=>null),companyEngine(company).catch(()=>null)]);
+ const own=(conversations??[]).filter(chat=>!chat.archived&&chat.session&&chat.profile);
+ const chats=new Set((shown??[]).flatMap(agent=>agent.profile?[agent.profile]:[]));
+ const profiles=[...new Set([...own.flatMap(chat=>chat.profile?[chat.profile]:[]),...chats])];
+ const asked:[string,ReturnType<typeof searchSessions>][]=[];
+ await inLanes(profiles,searchedAtOnce,async profile=>{
+  const sessions=own.flatMap(chat=>chat.profile===profile&&chat.session?[chat.session]:[]);
+  const search=engine?.on(profile)?.sessions.search(text,sessions,{chat:chats.has(profile)})??Promise.resolve({state:'unreachable' as const,hits:null});
+  asked.push([profile,search]);
+  let timer:ReturnType<typeof setTimeout>|undefined; await Promise.race([search,new Promise(done=>{ timer=setTimeout(done,heldFor); })]); clearTimeout(timer);
+ });
+ const reads=new Map(await Promise.all(asked.map(async([profile,search])=>[profile,await search] as const)));
+ const mine=ownMessageHits([...reads.values()],conversations??[]);
+ const team=await teamChatHits(db,{company,shown:shown??[],reads});
+ return {items:mine.items,team:team.items,failed:mine.failed||team.failed||!conversations||!shown,...(team.older?{older:true}:{})};
 });

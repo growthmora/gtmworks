@@ -94,7 +94,7 @@ const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
 };
 // The Engine's own marker on a stored user message, from the Run that submitted it (api_server.py): the message a person
 // sent names its delivery there as `bot:<delivery_id>`.
-const deliveryOf=(message:SessionMessage)=>{
+export const deliveryOf=(message:SessionMessage)=>{
  const value=typeof message?.platform_message_id==='string'?/^bot:(.+)$/.exec(message.platform_message_id):null;
  return value&&deliveryLike.test(value[1])?value[1]:null;
 };
@@ -122,7 +122,7 @@ export type TeamChatPage={state:'found',agent:{id:string,name:string},session:st
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
  * on this page (PostgREST answers 1,000 rows at most, and a chat may be longer). The name is read through the row
  * (team_chat_writer_names), so a Member who left the Company keeps it over what they wrote (#1028). @param {Database} db */
-async function writerNames(db:Database,{company,agent,deliveries}:{company:string,agent:string,deliveries:string[]}) {
+export async function writerNames(db:Database,{company,agent,deliveries}:{company:string,agent:string,deliveries:string[]}) {
  if(!deliveries.length) return new Map<string,string>();
  const {data,error}=await db.rpc('team_chat_writer_names',{c:company,agent,deliveries});
  if(error||!Array.isArray(data)) return new Map<string,string>();
@@ -555,9 +555,9 @@ export async function readTeamChatFile(db:Database,{company,agent,file,look}:{co
  if(writer.state!=='found') return {state:writer.state==='failed'?'notNow':'missing'};
  return readReplyFile(writer.engine,named.path,company,{look});
 }
-type Shown=NonNullable<Awaited<ReturnType<typeof seenAgents>>>;
+export type Shown=NonNullable<Awaited<ReturnType<typeof seenAgents>>>;
 // The other Agents the reader is shown, by profile.
-const otherAgents=(shown:Shown,agent:string):Agents=>new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==agent?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
+export const otherAgents=(shown:Shown,agent:string):Agents=>new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==agent?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
 /** An Agent the reader is shown, by its profile, with its Engine (agentEngine). */
 const targetOfProfile=(db:Database,company:string,shown:Shown,profile:string)=>agentEngine(db,{company,agent:shown.find(each=>each.profile===profile)?.agent});
 

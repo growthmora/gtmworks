@@ -8,42 +8,49 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { maxCited, type Cite } from '@/lib/cites.mjs';
 import { prefersReducedMotion } from '@/lib/motion';
-import { citedRanges, replyBubble, selectedIn, type Selected } from './cite-words';
+import { citedRanges, replyBubble, selectedIn, typedRanges, type Selected } from './cite-words';
 
 type Outcome='there'|'gone'|'changed'|'unread'|'left';
 type Transcript={box:RefObject<HTMLDivElement|null>,older:()=>Promise<boolean>,hasOlder:boolean,reading:boolean,follow?:(atEnd:boolean)=>void};
-const Go=createContext<{cite:(cite:Cite)=>Promise<Outcome>,message:(id:number)=>Promise<Outcome>}|null>(null);
+/** What a message is sought for (#5082): the words `typed`, lit where it says them; once it is no longer `wanted` nothing is gone to. */
+type Sought={typed:string,wanted:()=>boolean};
+const Go=createContext<{cite:(cite:Cite)=>Promise<Outcome>,message:(id:number,sought?:Sought)=>Promise<Outcome>}|null>(null);
 /** The way to a message of the transcript by its number, an older page read at a time (#5083). */
 export const useGoTo=()=>use(Go)?.message;
 
-// How long the words stay lit, and how often the transcript is looked at while an older page someone else asked for lands.
-const litFor=2400, lookEvery=100;
+// How long the words stay lit, how often the transcript is looked at while an older page someone else asked for lands, and how long a
+// message that was read is waited for until it is drawn.
+const litFor=2400, lookEvery=100, drawnWithin=3000;
 const drawn=()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
 
 let putOut:(()=>void)|undefined;
-function light(bubble:HTMLElement,ranges:Range[]=[]) {
+function light(bubble:HTMLElement,ranges:Range[]=[],whole=!ranges.length) {
  putOut?.();
  const marks=typeof Highlight==='undefined'||!ranges.length?undefined:CSS.highlights;
  if(marks) marks.set('gw-cited',new Highlight(...ranges));
  // The bubble says so too: the only sign where the browser cannot light words alone.
- bubble.dataset.cited=marks?'words':'';
+ bubble.dataset.cited=marks&&!whole?'words':'';
  const timer=setTimeout(()=>putOut?.(),litFor);
  putOut=()=>{ clearTimeout(timer); marks?.delete('gw-cited'); delete bubble.dataset.cited; putOut=undefined; };
 }
 
 /** Around a chat's transcript: `cite` puts the selected words in the person's box, absent for a reader who writes nothing here.
- * `older` reads the messages before the oldest (`hasOlder`; `reading`: one is on its way), as the transcript's own way up does. */
-export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Transcript&{cite?:(cite:Selected)=>void,children:ReactNode}) {
+ * `older` reads the messages before the oldest (`hasOlder`; `reading`: one is on its way), as the transcript's own way up does;
+ * `newest` those said since the page last read them, asked first for a message sought that is not drawn, and answers their numbers, or null when they could not be read. */
+export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,children}:Transcript&{newest?:()=>Promise<readonly number[]|null>,cite?:(cite:Selected)=>void,children:ReactNode}) {
  const latest=useRef<Transcript>({box,older,hasOlder,reading,follow});
  useLayoutEffect(()=>{ latest.current={box,older,hasOlder,reading,follow}; });
  const press=useRef(0);
  useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
  // A message is looked for among those drawn, an older page read at a time while there is one. `show` lights it and gives what took
  // the light, or null when the message is there and what was asked of it is not.
- const go=async(find:(view:HTMLElement)=>HTMLElement|null,show:(view:HTMLElement,found:HTMLElement)=>HTMLElement|null):Promise<Outcome>=>{
+ const go=async(find:(view:HTMLElement)=>HTMLElement|null,show:(view:HTMLElement,found:HTMLElement)=>HTMLElement|null,sought?:Sought&{id:number}):Promise<Outcome>=>{
   const mine=++press.current;
+  let read:readonly number[]|null=[], until=0;
+  if(sought&&newest&&box.current&&!find(box.current)) { read=await newest().catch(()=>null); until=Date.now()+drawnWithin; await drawn(); }
+  const held=!!sought&&!!read?.includes(sought.id);
   for(;;) {
-   const view=latest.current.box.current; if(!view||mine!==press.current) return 'left';
+   const view=latest.current.box.current; if(!view||mine!==press.current||sought&&!sought.wanted()) return 'left';
    const found=find(view);
    if(found) {
     const lit=show(view,found);
@@ -53,8 +60,8 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
     lit.addEventListener('blur',()=>lit.removeAttribute('tabindex'),{once:true});
     return 'there';
    }
-   if(latest.current.reading) { await new Promise(done=>setTimeout(done,lookEvery)); continue; }
-   if(!latest.current.hasOlder) return 'gone';
+   if(latest.current.reading||held&&Date.now()<until) { await new Promise(done=>setTimeout(done,lookEvery)); continue; }
+   if(!latest.current.hasOlder) return !read||held?'unread':'gone';
    if(!await latest.current.older()&&!latest.current.reading) return mine===press.current?'unread':'left';
    await drawn();
   }
@@ -65,23 +72,28 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
    latest.current.follow?.(false); scrollToQuote(view,ranges[0]); light(bubble,ranges);
    return bubble;
   }),
-  message:(id:number)=>go(view=>view.querySelector<HTMLElement>(`li:is([data-prompt="${id}"],[data-reply="${id}"])`),(view,message)=>{
-   latest.current.follow?.(false); bringUp(view,message.getBoundingClientRect().top); light(message);
+  message:(id:number,sought?:Sought)=>go(view=>view.querySelector<HTMLElement>(`li:is([data-prompt="${id}"],[data-reply="${id}"])`),(view,message)=>{
+   const words=sought&&message.querySelector<HTMLElement>(':is(.bubble--user,.bubble--agent)'); const ranges=words?typedRanges(words,sought.typed):[];
+   latest.current.follow?.(false);
+   if(ranges[0]) scrollToQuote(view,ranges[0],true); else bringUp(view,message.getBoundingClientRect().top,!!sought);
+   light(message,ranges,true);
    return message;
-  })};
+  },sought&&{...sought,id})};
  return <Go value={ways}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
 }
 
 // A quote is brought to the upper part of the transcript, under the head and the line that keeps a prompt in view; one drawn past
 // the edge of a wide table or a line of code is brought into it.
-function scrollToQuote(view:HTMLElement,range:Range) {
+// `atOnce` for a message come to from another page: a slow scroll from the chat's end is still at the end when the line that says it
+// is looked for goes, and the place kept there takes the reader back (../c/[slug]/team/[agent]/team-place.ts).
+function scrollToQuote(view:HTMLElement,range:Range,atOnce=false) {
  const inside=range.startContainer.parentElement?.closest<HTMLElement>('.table-wrap,pre');
  if(inside) { const at=range.getBoundingClientRect(), frame=inside.getBoundingClientRect(); if(at.left<frame.left||at.left>frame.right-24) inside.scrollLeft+=at.left-frame.left-24; }
- bringUp(view,range.getBoundingClientRect().top);
+ bringUp(view,range.getBoundingClientRect().top,atOnce);
 }
-function bringUp(view:HTMLElement,at:number) {
+function bringUp(view:HTMLElement,at:number,atOnce=false) {
  const top=view.scrollTop+at-view.getBoundingClientRect().top-Math.max(view.clientHeight*0.25,parseFloat(getComputedStyle(view).paddingTop)+48);
- view.scrollTo({top:Math.max(0,top),behavior:prefersReducedMotion()?'auto':'smooth'});
+ view.scrollTo({top:Math.max(0,top),behavior:atOnce||prefersReducedMotion()?'auto':'smooth'});
 }
 
 // The bar by the words selected: over them for a mouse or the keyboard, under them where a finger's own menu is over them.
