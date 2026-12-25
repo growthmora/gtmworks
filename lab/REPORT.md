@@ -4,7 +4,15 @@ Branch `lab/power-report`, with no pull request. The newest state is always on t
 
 ## 1. Rounds waiting for an answer
 
-None yet. The first round is being prepared.
+**ROUND 1 READY.** Answer in the chat with a message that starts `Hermes: round 1`. Each `index.html` is one file: download it and open it in a browser at 1440x900, then do the task with your own hands.
+
+| Idea | What it takes away | Prototype | One page |
+|---|---|---|---|
+| **One brief, many pieces** | Asking for, correcting and copying a set one piece at a time | `lab/ideas/round-1/many-pieces/index.html` | `lab/ideas/round-1/many-pieces/IDEA.md` |
+| **Run it again** | Writing the Tasks of a launch again, and repeating last time's corrections | `lab/ideas/round-1/run-it-again/index.html` | `lab/ideas/round-1/run-it-again/IDEA.md` |
+| **Marks** | Explaining where a correction belongs, then reading everything again to see if it was done | `lab/ideas/round-1/marks/index.html` | `lab/ideas/round-1/marks/IDEA.md` |
+
+If only one is built, my pick is **Marks**: it needs no extra model use, both versions of the work are already kept by the Engine (tried in the pinned image), and reviewing is the one step no Agent can take over.
 
 ## 2. The ten tasks
 
