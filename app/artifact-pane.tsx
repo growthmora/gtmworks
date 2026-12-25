@@ -9,7 +9,7 @@ import { csvTable } from '@/lib/file-preview.mjs';
 import { spotQuote } from '@/lib/page-press.mjs';
 import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.mjs';
 import { parseReply } from '@/lib/reply-markdown.mjs';
-import type { Made } from '@/app/artifact-area';
+import { roomForBoth, type Made } from '@/app/artifact-area';
 import { useDetailsPlace } from '@/app/details-panel';
 import { AgentPage, usePageTalk } from '@/app/agent-made-page';
 import { SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
@@ -23,13 +23,11 @@ import { MarkdownBlocks, replyDirection } from '@/app/reply-markdown';
 // as a quote, and they write under it what to change, in the message they send.
 
 type Text=(key:string,...values:unknown[])=>string;
-// The chat and the pane side by side need this much room; with less, the pane is over the whole screen.
-const roomForBoth=860;
 // A page or a drawing is read whole, as large as a file handed over may be; words and rows as far as a person reads them here.
 const whole=25*1024*1024; const readable=1024*1024; const rowsShown=500;
 
 /** The chat the pane opens beside, and whether there is room for both. A chat in another place has none: it is covered. */
-function useRoom(from:RefObject<HTMLElement|null>) {
+export function useRoom(from:RefObject<HTMLElement|null>) {
  const [room,setRoom]=useState<{at:HTMLElement,over:boolean}|null>(null);
  useLayoutEffect(()=>{
   const opener=from.current; const chat=opener?.closest<HTMLElement>('.convo')??null;

@@ -229,12 +229,20 @@ A column of a Plan board, named and ordered by the people who use it; a Plan car
 _Avoid_: column, status, stage
 
 **Whiteboard / وايت بورد**:
-A place in Work where people of a Company build a mind map together: one central topic, and nodes branching out from it. Whoever makes one is its maker; it is private to them until they share it with the Company, and then every Member reads it and whoever may make a Task changes it. It belongs to gtmworks itself, not to an Add-on (ADR 0091). Nothing on it is work yet: a Task is on a Kanban board, a Plan card on a Plan board.
+A place in Work where people of a Company build a mind map together: one central topic, and nodes branching out from it. Whoever makes one is its maker; it is private to them until they share it with the Company, and then every Member reads it and whoever may make a Task changes it. It belongs to gtmworks itself, not to an Add-on (ADR 0091). An Agent draws and changes one by the right of the person whose message it answers (ADR 0092). Nothing on it is work: a Task is on a Kanban board, a Plan card on a Plan board, and a node may be joined to either.
 _Avoid_: Plan board, Kanban board, canvas, diagram, a board on its own where two kinds could be meant
 
 **Node / عقدة**:
 One idea on a Whiteboard: a title, an optional longer note, an optional link and a colour, hanging under another node or under the central topic, which is the one node with nothing above it. A node with everything under it is a branch; the nodes right under the central topic are the main branches.
 _Avoid_: Card, Task, item, bubble, topic (except the central topic, and `topic`, the word its kind is stored as)
+
+**Loose thing / عنصر حر**:
+Whatever is placed on a Whiteboard outside its mind map: a sticky note, a shape, plain text, a frame, an image. It stays where it was put, and Tidy up never moves it. A frame is a titled area; what stands in it moves with it and stays when it is deleted. An arrow joins any two things, nodes included, and goes when either does.
+_Avoid_: object, element, widget, card
+
+**Joined / مربوط**:
+A node of a Whiteboard that became a Task or a Plan card, or was given the address of one. The node keeps only which one it is; its title, status and people are read live, by the reader's own right. Deleting either leaves the other.
+_Avoid_: linked (a node's link is an address on the web), synced, converted
 
 **Add-on / إضافة**:
 A package that a gtmworks user installs or not, with its own version, adding a whole feature for people to gtmworks, such as the Plan board. An Administrator installs it from gtmworks's official catalogue on the Add-ons page and turns it on for their Company; people reach it inside gtmworks, signed in as they already are (ADR 0045). It is not gtmworks's plugin (ADR 0039), and not a Skill from the Skills hub.

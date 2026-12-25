@@ -12,16 +12,21 @@ import type { PreviewKind } from '@/app/reply-cards';
 type MadeCard=Extract<Card,{kind:'artifact'|'diagram'}>;
 /** What is open: a card of a reply, with its version in the chat (0 for one that has none), or a file. */
 export type Made={card:MadeCard,version:number}|{file:MessageFile,kind:PreviewKind,href:string};
-type Open=(what:Made,from:HTMLElement)=>void;
+/** A whiteboard the Agent drew (#5051), opened beside the chat the same way. */
+export type OpenedBoard={board:string,company:string,slug:string};
+type Open=(what:Made|OpenedBoard,from:HTMLElement)=>void;
+/** The chat and the pane side by side need this much room; with less, the pane is over the whole screen. */
+export const roomForBoth=860;
 const Place=createContext<Open>(()=>{});
 export const useOpenMade=()=>useContext(Place);
 
 const MadePane=lazy(()=>import('@/app/artifact-pane'));
+const BoardPane=lazy(()=>import('@/app/board-pane'));
 
 /** The replies of one chat, whose made things open here. `texts`: every reply's words, in order, whose artifacts are the
  * versions. `files`: every file of the chat as it was handed over or changed, so that an open one is read again. */
 export function MadeArea({chat,texts,files,c,children}:{chat:string,texts:string[],files:MessageFile[],c:(key:string,...values:unknown[])=>string,children:ReactNode}) {
- const [open,setOpen]=useState<{chat:string,what:Made,at:number}|null>(null);
+ const [open,setOpen]=useState<{chat:string,what:Made|OpenedBoard,at:number}|null>(null);
  const opener=useRef<HTMLElement|null>(null);
  // The same function for the page's life: a context that changed would draw every reply again.
  const press=useCallback<Open>((what,from)=>{ opener.current=from; setOpen(now=>({chat,what,at:(now?.at??0)+1})); },[chat]);
@@ -31,6 +36,7 @@ export function MadeArea({chat,texts,files,c,children}:{chat:string,texts:string
  const shown=open!==null;
  useEffect(()=>{ if(shown||!opener.current) return; if(document.activeElement===document.body&&opener.current.isConnected) opener.current.focus(); opener.current=null; },[shown]);
  return <Place value={press}>{children}
-  {open?.chat===chat&&<Suspense fallback={null}><MadePane key={open.at} what={open.what} from={opener} texts={texts} files={files} close={close} c={c}/></Suspense>}
+  {open?.chat===chat&&<Suspense fallback={null}>{'board' in open.what?<BoardPane key={open.at} what={open.what} from={opener} close={close} c={c}/>
+   :<MadePane key={open.at} what={open.what} from={opener} texts={texts} files={files} close={close} c={c}/>}</Suspense>}
  </Place>;
 }

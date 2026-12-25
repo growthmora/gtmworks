@@ -37,5 +37,13 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   nodes `wb-gap-across` and `wb-gap-down`. `lib/whiteboards/layout.mjs` (`gaps`) holds the same numbers.
 - **Movement** is `gw-dur` (180 ms), nodes and lines together, and none with reduced motion. What a person is writing in
   stays where it is on the screen.
+- **What is placed anywhere** (#5052) is filled with one of the same eight colours: a sticky note whole, in `wb-ink`; a shape
+  tinted and lined with it, its words in the shell's own. A frame is a line and a title, never a fill, and lies under
+  everything. Words wrap in their box and shrink from 18 px to 12 px, then scroll. An arrow is one light line, whatever it joins.
+- **Tools** stand at the start side, one button a kind, all the shapes behind one. A tool in the hand is said in words at the
+  top, with how to put it back.
+- **A joined node** (#5053) says its work under its title: a mark for a Task or a card, the status in words, the name of
+  whoever has it and how many more do. The status is never a colour alone.
+- **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.

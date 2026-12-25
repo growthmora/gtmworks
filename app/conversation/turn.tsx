@@ -19,6 +19,7 @@ import { CiteCards } from '@/app/conversation/cites';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
+import { BoardCards } from '@/app/conversation/board-card';
 import { AppBoxes } from '@/app/conversation/app-box';
 import { PluginBoxes } from '@/app/conversation/plugin-box';
 import { SkillBoxes } from '@/app/conversation/skill-box';
@@ -219,6 +220,8 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={lead} may={permit}/>)}
+   {/* The whiteboards it drew (#5051). */}
+   <BoardCards steps={message.steps?.list} company={company} slug={slug}/>
    {/* The Apps the reply asked to connect (#4561): each in its box, to press now or later. */}
    {agentId&&message.steps?.list.some(step=>step.apps)&&<AppBoxes steps={message.steps.list} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}
    {/* The Skills it offered (#4563), the same way. */}

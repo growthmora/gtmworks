@@ -2,7 +2,8 @@
 import '@xyflow/react/dist/base.css';
 import '@/design/whiteboard.css';
 import './canvas.css';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import './loose.css';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ReactFlowProvider } from '@xyflow/react';
 import { toast } from '@/app/toast';
@@ -10,16 +11,22 @@ import { mostAsked } from '@/lib/whiteboards/clean-acts.mjs';
 import type { Act, Answer } from '@/lib/whiteboards/doc.mjs';
 import type { Sent } from '@/lib/whiteboards/sync.mjs';
 import { say } from '../words';
-import { boardActions, nodeActions } from './actions';
+import { boardActions, nodeActions, placeActions } from './actions';
+import { AgentHere } from './agent-here';
 import { Bar } from './bar';
 import { Flow } from './flow';
+import { Hint } from './hint';
+import { putImages } from './images';
 import { commandOf } from './keys';
+import { Making } from './making';
+import { Offer } from './offer';
 import { painter } from './painter';
 import { boardMap, type BoardMap, type Whole } from './store';
 import { Title } from './title';
 import { Tree } from './tree';
 import { useLive } from './use-live';
-import { MapContext, PainterContext } from './use-map';
+import { useWorks } from './use-works';
+import { MapContext, PainterContext, PlaceContext, useBoardMap } from './use-map';
 import { Zoom } from './zoom';
 
 // An open whiteboard (#5050, ADR 0091): the mind map on React Flow's canvas, which pans, zooms and drags; what is on it, where
@@ -56,13 +63,15 @@ function openBoard(company: string, first: Answer, on: { gone: () => void }): Bo
  return map;
 }
 
-export default function Canvas({ company, first, back }: { company: string, first: Answer, back: string }) {
+function Works() { useWorks(useBoardMap()); return null; }
+
+export default function Canvas({ company, slug, person, first, back, gone: left }: { company: string, slug: string, person: string, first: Answer, back: string | null, gone?: () => void }) {
  const router = useRouter(); const box = useRef<HTMLElement>(null); const home = useRef<HTMLDivElement>(null);
  // The small map would lie over the map on a narrow screen: there it waits to be asked for.
- const [overview, setOverview] = useState(() => window.matchMedia('(min-width: 1180px)').matches);
+ const [overview, setOverview] = useState(() => back !== null && window.matchMedia('(min-width: 1180px)').matches);
  // A board the person may no longer see is drawn again as one that does not exist.
- const [{ map, paint }] = useState(() => ({ map: openBoard(company, first, { gone: () => router.refresh() }), paint: painter(() => document.querySelector<HTMLElement>('.wb')) }));
- const [gone] = useState(() => () => router.refresh());
+ const [{ map, paint }] = useState(() => ({ map: openBoard(company, first, { gone: () => (left ?? (() => router.refresh()))() }), paint: painter(() => document.querySelector<HTMLElement>('.wb')) }));
+ const [place] = useState({ company, slug, person }); const [gone] = useState(() => () => (left ?? (() => router.refresh()))());
  useLive(map, first.board.id, gone);
  useEffect(() => {
   // The browser leaves the page with something unsaved: it is handed over now, and asked about when there is no connection
@@ -79,14 +88,19 @@ export default function Canvas({ company, first, back }: { company: string, firs
   const command = commandOf(event.nativeEvent); if (command !== 'undo' && command !== 'redo') return;
   event.preventDefault(); map[command]();
  };
- return <MapContext value={map}><PainterContext value={paint}><ReactFlowProvider>
-  <section ref={box} className="wb" aria-label={say('whiteboard')} onKeyDown={keys}>
+ // An image dropped on the board is put where it is dropped.
+ const drop = (event: DragEvent<HTMLElement>) => { const files = [...event.dataTransfer.files].filter(file => file.type.startsWith('image/')); if (!files.length) return; event.preventDefault(); if (map.get().state.board.edits) void putImages(map, files, map.at({ x: event.clientX, y: event.clientY })); };
+ return <PlaceContext value={place}><MapContext value={map}><PainterContext value={paint}><ReactFlowProvider>
+  <section ref={box} className="wb" aria-label={say('whiteboard')} onKeyDown={keys} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={drop}>
    <Tree home={home} />
    <Flow paint={paint} box={box} overview={overview} />
    <Title back={back} />
    <Bar className="wb-bar--board" actions={boardActions} label={say('boardTools')} />
+   <Bar className="wb-bar--place" actions={placeActions} label={say('placeTools')} />
    <Bar className="wb-bar--node" actions={nodeActions} label={say('nodeTools')} />
-   <Zoom overview={overview} setOverview={setOverview} />
+   <Offer /><Hint /><AgentHere />
+   <Zoom box={box} overview={overview} setOverview={setOverview} />
   </section>
- </ReactFlowProvider></PainterContext></MapContext>;
+  <Works /><Making />
+ </ReactFlowProvider></PainterContext></MapContext></PlaceContext>;
 }

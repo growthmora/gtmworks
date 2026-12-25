@@ -28,8 +28,8 @@ export async function companyLooks(db:any,company:string|undefined,given?:unknow
  if(!company) return noLooks;
  // `given` is the rows a read beside it already gave (lib/company-page-reads, #3672).
  const {data,error}=given?{data:given,error:null}:await db.from('agent_looks').select(lookColumns).eq('company_id',company);
- // A failed read draws every face plain, and the page goes on.
- if(error||!data) return noLooks;
+ // A failed read draws every face plain, and the page goes on; the server's log says why (#5127).
+ if(error||!data) { console.error('Agent looks not read:',company,error?.code||'',error?.message||'no rows answered'); return noLooks; }
  const looks:Required<CompanyLooks>={agents:{},removed:{},kept:{}};
  for(const row of data as LookRow[]) {
   looks.agents[row.agent_id]={shape:row.shape,colour:row.colour,temperament:row.temperament};
