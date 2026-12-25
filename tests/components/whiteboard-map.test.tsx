@@ -224,7 +224,8 @@ test('words still being typed are handed over when the page is left, by another 
 test('more than a closing page can hand over is asked about, and what fits is not', async () => {
  await open(); const leaves = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
  await choose('C'); expect(leaves()).toBe(false); paste('one more'); expect(leaves()).toBe(false);
- paste(Array.from({ length: 499 }, (_, index) => `${index} ${'long '.repeat(40)}`).join('\n')); expect(leaves()).toBe(true); await saved(); expect(leaves()).toBe(false);
+ // Over the 60 000 bytes a page may send as it closes, in few nodes: each sign is three bytes.
+ paste(Array.from({ length: 45 }, (_, index) => `${index} ${'€€€€ '.repeat(97)}`).join('\n')); expect(leaves()).toBe(true); await saved(); expect(leaves()).toBe(false);
 });
 
 test('undo takes back words the server keeps in another form than they were typed or pasted', async () => {
