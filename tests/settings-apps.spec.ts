@@ -390,7 +390,12 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  // An earlier test's kept reads are dropped, so the count can come from the Engine's own read alone.
  await dropKept(page,company,lead);
- const settingsReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/config?')).length;
+ // Reads of a profile's saved settings, alone or in a batch call. The lane's worker asks for them too, once a minute for the
+ // Company alerts, in one batch with what the profile's AI accounts can do (lib/company-account-faults.mjs): that batch is no
+ // page's, and lands in this window or not (#5136).
+ const config=(path?:string)=>!!path?.startsWith('/api/config?');
+ const alerts=(paths:string[])=>paths.includes(`/api/plugins/gtmworks/account-states?profile=${profile}`);
+ const settingsReads=()=>fake.settings.managed.filter(request=>config(request.path)).length+fake.settings.batches.filter(paths=>paths.some(config)&&!alerts(paths)).length;
  const before=settingsReads(), asked=fake.settings.managementRequests.length, batched=fake.settings.batchedReads.length;
  const drawn=await page.goto('/c/rs-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps');
