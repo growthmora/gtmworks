@@ -132,7 +132,7 @@ test('a cite whose reply is further back than what is loaded reads the earlier m
  await mine.hover(); await mine.getByRole('button',{name:'Copy',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('> first point\n> second point\n\nWhich first?');
  // The words of the form alone find nothing a person wrote; the comment does.
- await expect(async()=>{ await page.keyboard.press('Control+k'); await expect(page.getByRole('combobox',{name:'Search'})).toBeVisible({timeout:1000}); }).toPass();
+ await page.keyboard.press('Control+k');
  await page.getByRole('combobox',{name:'Search'}).fill('Which first');
  const found=page.getByRole('dialog',{name:'Search'});
  await expect(found).toContainText('Which first',{timeout:15000});
@@ -148,8 +148,8 @@ test('a cite whose reply is further back than what is loaded reads the earlier m
  await expect.poll(()=>citesOf(heard().find(message=>message.startsWith('Start there'))).cites).toMatchObject([{quote:'first point\nsecond point',comment:'Which first?'}]);
  // Taken back with /undo it is in the box as it was written: the words, and the cite as its tile.
  await expect(replies(page).last()).toContainText('Started there.',{timeout:20000}); await expect(page.locator('li[data-author=agent][data-reply]').last().getByRole('button',{name:'Regenerate'})).toHaveCount(1,{timeout:20000});
- // Typed until the list of commands knows it; the first Enter picks it, the second runs it.
- await expect(async()=>{ await box(page).fill('/undo'); await expect(page.getByRole('option',{name:/undo/}).first()).toBeVisible({timeout:3000}); }).toPass({timeout:30000});
+ // Typed once: the list shows it as the commands come in. The first Enter picks it, the second runs it.
+ await box(page).fill('/undo'); await expect(page.getByRole('option',{name:/undo/}).first()).toBeVisible({timeout:30000});
  await box(page).press('Enter'); await expect(box(page)).toHaveValue('/undo '); await box(page).press('Enter');
  await expect(box(page)).toHaveValue('Start there',{timeout:20000});
  await expect(page.locator('.att')).toHaveCount(1); await expect(page.locator('.att')).toContainText('Which first?');

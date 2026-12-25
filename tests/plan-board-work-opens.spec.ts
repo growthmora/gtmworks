@@ -122,8 +122,8 @@ for(const width of sizes) {
    await view(request,a);
    await page.goto(`/c/${slug}/numbers`);
    const box=page.getByRole('dialog',{name:'Search'});
-   // The key is heard once the page is hydrated (command-search.spec.ts pressSearchKey).
-   await expect.poll(async()=>{ if(!await box.isVisible()) await page.keyboard.press('Control+k'); return box.isVisible(); }).toBe(true);
+   await page.keyboard.press('Control+k');
+   await expect(box).toBeVisible();
    await box.getByRole('combobox',{name:'Search'}).fill('work');
    await box.getByRole('option',{name:'Work',exact:true}).click();
    await expect(page).toHaveURL(`${frame}/b/${a}`);
