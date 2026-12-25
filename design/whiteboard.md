@@ -49,6 +49,11 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
 - **Turn into Tasks** (#5149) is New Task's own dialog, wider, with a row for each node set in by its depth: a tick, the title, the
   Agent, and two buttons that move it. What a row waits for, or why it is not made, is said in words under its title. On a phone
   the Agent goes under the title and everything pressed is 44 px.
+- **An open node** (#5207) stands beside the map at its end, as wide as a card's side peek (`--gw-peek-w`) and never more than
+  half the board and a little; the map keeps the rest and its bars. On a board under 800 px, one beside a chat among them, it
+  covers the map, and on a phone the whole screen above the tab bar, as a Task's window does. From the top: the nodes over it, its title, details, link, work, what is under it,
+  and who added it. Details look as a card's description does. It slides in, but not with reduced motion.
+- **A node that has details** says so by a mark after its title, a button that opens it. Its words are never drawn on the map.
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.

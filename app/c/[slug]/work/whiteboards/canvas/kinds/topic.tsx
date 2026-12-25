@@ -21,7 +21,7 @@ export function Topic({ id, data, positionAbsoluteX, positionAbsoluteY }: NodePr
   {editing ? <Words id={id} title={title} empty={say(node.depth === 0 ? 'centralTopic' : 'untitledNode')} label={say('nodeWords')} most={500} />
    : <span className="wb-node__title" aria-hidden="true" dir={directionOf(title, 'ltr')} data-empty={!title || undefined}>{title || say(node.depth === 0 ? 'centralTopic' : 'untitledNode')}</span>}
   {(note || link) && !editing && <span className="wb-node__marks" aria-hidden="true">
-   {note && <span className="wb-node__mark" title={note.slice(0, 300)}><Icon><path d="M5 6.5h14M5 11h14M5 15.5h9" /></Icon></span>}
+   {note && <button type="button" className="wb-node__mark nodrag nopan" tabIndex={-1} title={note.slice(0, 300)} onClick={event => { if (map.get().tool) return; event.stopPropagation(); map.open(id); }} onDoubleClick={event => event.stopPropagation()}><Icon><path d="M5 6.5h14M5 11h14M5 15.5h9" /></Icon></button>}
    {link && <a className="wb-node__mark nodrag nopan" href={link} target="_blank" rel="noreferrer noopener" tabIndex={-1} title={link}><Icon><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" /></Icon></a>}
   </span>}
   {join && !editing && <WorkMark join={join} />}

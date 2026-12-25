@@ -64,8 +64,8 @@ test('on one of several chosen the menu is for all of them; on a thing outside, 
 });
 
 test('an act with a panel opens the same panel beside the node, and Escape gives the focus back', async () => {
- await open(); right(element(2)); await shown(); await pick('Note and link'); const panel = () => document.querySelector<HTMLElement>('.wb-panel--here'); await expect.poll(panel).not.toBeNull();
- await expect.poll(() => document.activeElement?.tagName).toBe('TEXTAREA'); const box = panel()!.getBoundingClientRect(); const node = element(2).getBoundingClientRect();
+ await open(); right(element(2)); await shown(); await pick('Move'); const panel = () => document.querySelector<HTMLElement>('.wb-panel--here'); await expect.poll(panel).not.toBeNull();
+ await expect.poll(() => panel()!.contains(document.activeElement)).toBe(true); const box = panel()!.getBoundingClientRect(); const node = element(2).getBoundingClientRect();
  expect(Math.abs(box.left - node.left)).toBeLessThan(3); expect(Math.min(Math.abs(box.top - node.bottom), Math.abs(node.top - box.bottom))).toBeLessThan(8);
  await userEvent.keyboard('{Escape}'); await expect.poll(panel).toBeNull(); expect(document.activeElement).toBe(tree());
  right(element(2)); await shown(); await pick('Color'); await userEvent.click(page.getByRole('button', { name: 'Red', exact: true })); await expect.poll(() => element(2).querySelector<HTMLElement>('.wb-node')!.dataset.color).toBe('red'); expect(panel()).toBeNull();
@@ -101,12 +101,12 @@ test('the empty board\'s menu puts things, chooses all, undoes, tidies and shows
 test('what was copied on a whiteboard is pasted at the point pressed, a node of the map too', async () => {
  await open(); const copy = () => tree().dispatchEvent(new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })); const added = (kind: string) => [...document.querySelectorAll<HTMLElement>(`.react-flow__node-${kind}`)].filter(one => !items.some(item => item.id === one.dataset.id));
  await userEvent.click(element(3)); copy(); right(pane(), empty); await shown(); await pick('Paste'); await expect.poll(() => added('note').length).toBe(1); await expect.poll(() => { const at = middle(added('note')[0]); return Math.hypot(at.x - empty.x, at.y - empty.y); }).toBeLessThan(3);
- const to = { x: 1000, y: 400 }; await userEvent.click(element(2)); copy(); right(pane(), to); await shown(); await pick('Paste'); await expect.poll(() => added('topic').length).toBe(1); await expect.poll(() => { const box = added('topic')[0].getBoundingClientRect(); return Math.hypot(box.left - to.x, box.top + box.height / 2 - to.y); }).toBeLessThan(3);
+ const to = { x: 1000, y: 400 }; await userEvent.click(element(2).querySelector('.wb-node__title')!); copy(); right(pane(), to); await shown(); await pick('Paste'); await expect.poll(() => added('topic').length).toBe(1); await expect.poll(() => { const box = added('topic')[0].getBoundingClientRect(); return Math.hypot(box.left - to.x, box.top + box.height / 2 - to.y); }).toBeLessThan(3);
 });
 
 test('the browser\'s menu stays where words are written, with Shift held, and on the bars', async () => {
  await open(); expect(right(element(2), undefined, { shiftKey: true })).toBe(true); expect(right(document.querySelector('.wb-bar--node')!)).toBe(true); expect(right(document.querySelector('.wb-overview')!)).toBe(true);
- await userEvent.dblClick(element(2)); await expect.poll(() => document.activeElement?.tagName).toBe('TEXTAREA'); expect(right(document.activeElement!)).toBe(true); expect(menu()).toBeNull(); expect(sent).toEqual([]);
+ await userEvent.dblClick(element(2).querySelector('.wb-node__title')!); await expect.poll(() => document.activeElement?.tagName).toBe('TEXTAREA'); expect(right(document.activeElement!)).toBe(true); expect(menu()).toBeNull(); expect(sent).toEqual([]);
  await userEvent.keyboard('{Escape}'); const words = element(5).querySelector('.wb-card__text')!; getSelection()!.selectAllChildren(words); const at = { x: words.getBoundingClientRect().left + 8, y: middle(words).y }; expect(right(words, at)).toBe(true); getSelection()!.removeAllRanges(); expect(right(words, at)).toBe(false);
 });
 
@@ -126,9 +126,10 @@ test('a right-click on a corner, or on a thing half out of sight, moves and writ
 });
 
 test('a Viewer is given only what changes nothing, and no menu where nothing can be done', async () => {
- await open(answer({ edits: false, mine: false })); expect(right(element(1))).toBe(false); await shown(); expect(inMenu()).toEqual(inBar()); expect(inMenu()).toEqual(['Read note (off)', 'Fold branch']);
+ await open(answer({ edits: false, mine: false })); expect(right(element(1))).toBe(false); await shown(); expect(inMenu()).toEqual(inBar()); expect(inMenu()).toEqual(['Open', 'Fold branch']);
  await pick('Fold branch'); await expect.poll(() => element(2)).toBeNull(); right(element(1)); await shown(); await pick('Open branch'); await expect.poll(() => element(2)).not.toBeNull();
- right(element(2)); await shown(); expect(inMenu()).toEqual(inBar()); expect(inMenu()).toContain('Read note'); await userEvent.keyboard('{Escape}'); await none();
+ right(element(2)); await shown(); expect(inMenu()).toEqual(inBar()); expect(inMenu()).toEqual(['Open', 'Fold branch (off)']); await userEvent.keyboard('{Escape}'); await none();
  right(pane(), empty); await shown(); expect(inMenu()).toEqual(['Fit to screen']); await userEvent.keyboard('{Escape}'); await none();
- for (const n of [0, 3, 4, 5, 6, 7]) expect(right(part(n)), items[n].kind).toBe(true); expect(menu()).toBeNull(); expect(sent).toEqual([]);
+ right(part(0)); await shown(); expect(inMenu()).toContain('Open'); await userEvent.keyboard('{Escape}'); await none();
+ for (const n of [3, 4, 5, 6, 7]) expect(right(part(n)), items[n].kind).toBe(true); expect(menu()).toBeNull(); expect(sent).toEqual([]);
 });

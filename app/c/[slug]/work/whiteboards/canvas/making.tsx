@@ -19,7 +19,8 @@ export function Making() {
  if (!making) return null;
  const { state } = map.get(); const data = state.things.get(making.node)?.data ?? {}; const board = state.board.id;
  const words = { title: String(data.title ?? '').slice(0, 500), description: [data.note, backTo(slug, board)].filter(Boolean).join('\n\n'), place: `whiteboard:${board}:${making.node}` };
- const close = () => { map.make(null); map.focus(); }; const joined = (join: string | null) => { if (join) { map.joinWork(making.node, join); toast(say('nowJoined')); } };
+ // Asked for beside the map, the keyboard goes back there.
+ const close = () => { map.make(null); if (map.get().opened === making.node) map.open(making.node); else map.focus(); }; const joined = (join: string | null) => { if (join) { map.joinWork(making.node, join); toast(say('nowJoined')); } };
  return making.kind === 'task' ? <Task company={company} person={person} start={words} close={close} joined={joined} />
   : <NewPlanCard slug={slug} person={person} start={words} close={close} made={id => joined(joinCard(id))} />;
 }

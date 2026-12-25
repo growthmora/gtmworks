@@ -1,0 +1,55 @@
+/* A node opened beside the map (#5207), in the look of the Task window's side peek (app/card-window-peek.css). The map ends where
+   it begins, so its bars and the chosen node stay clear of it. Where there is no room for both it lies over the map, and on a
+   phone it is the whole screen above the tab bar. */
+.gw .wb-beside { container: wb-beside / inline-size; position: relative; display: flex; height: 100%; overflow: hidden; }
+.gw .wb-beside > .wb { flex: 1 1 0; min-width: 0; }
+.gw .wb-told { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gw .wb-side {
+  flex: none; display: flex; flex-direction: column; box-sizing: border-box; width: min(var(--gw-peek-w), 52cqi); min-width: 0; z-index: 8; background: var(--gw-bg-raise); box-shadow: var(--gw-shadow-popover); outline: none;
+  color: var(--gw-text-1); font-family: var(--gw-font); font-size: var(--gw-fs-sm); line-height: 1.5; animation: gw-dock-in var(--gw-dur) var(--gw-ease-out);
+}
+.gw .wb-side__head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; box-sizing: border-box; padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--gw-line-1); }
+.gw .wb-side__head > :first-child { flex: 1; min-width: 0; }
+.gw .wb-side ol, .gw .wb-side__kids { margin: 0; padding: 0; list-style: none; }
+.gw .wb-side__head ol { display: flex; flex-wrap: wrap; align-items: center; }
+.gw .wb-side__head li { display: flex; align-items: center; min-width: 0; max-width: 220px; color: var(--gw-text-3); }
+.gw .wb-side__head li:not(:last-child)::after { content: "/" / ""; }
+.gw .wb-side__go { display: block; min-width: 0; max-width: 100%; min-height: 28px; padding: 4px 8px; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: var(--gw-text-2); font: inherit; text-align: start; cursor: pointer; }
+.gw .wb-side__head .wb-side__go span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .wb-side__kids .wb-side__go { width: calc(100% + 16px); margin-inline: -8px; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .wb-side__x { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: var(--gw-text-2); cursor: pointer; }
+.gw .wb-side__x .gw-icon { width: 18px; height: 18px; }
+@media (hover: hover) { .gw :is(.wb-side__go, .wb-side__x):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .wb-side :is(.wb-side__go, .wb-side__x, a, .btn):focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .wb-side__body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; padding: 16px 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
+.gw .wb-side__title { margin: 0; font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-semibold); line-height: 1.4; letter-spacing: normal; overflow-wrap: anywhere; }
+.gw .wb-side__title[data-empty] { color: var(--gw-text-3); }
+.gw .wb-side section { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+.gw .wb-side h3 { margin: 0; color: var(--gw-text-3); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium); line-height: 1.5; letter-spacing: normal; }
+.gw .wb-side section > :is(.wb-side__details, .wb-side__write, .wb-side__work, .wb-side__kids) { justify-self: stretch; min-width: 0; }
+.gw .wb-side__write { display: grid; gap: 8px; }
+.gw .wb-side__write :is(textarea, input) { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-input); box-shadow: var(--gw-ring-control); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); line-height: 1.7; }
+.gw .wb-side__write textarea { min-height: 220px; max-height: 60vh; field-sizing: content; resize: vertical; unicode-bidi: plaintext; }
+.gw .wb-side__write .wb-wrong { margin: 0; }
+.gw .wb-side__behind { margin: 0; color: var(--gw-wait-text); }
+.gw .wb-side__now { max-height: 240px; margin: 0; padding: 8px 12px; border-inline-start: 2px solid var(--gw-border-1); overflow-y: auto; overflow-wrap: anywhere; }
+.gw .wb-side__acts { display: flex; justify-content: flex-end; gap: 8px; }
+.gw .wb-side :is(.wb-side__link, .wb-side__make) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; } .gw .wb-side__link a { color: var(--gw-accent); overflow-wrap: anywhere; }
+.gw .wb-side__work { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; } .gw .wb-side__work p { display: grid; min-width: 0; margin: 0; overflow-wrap: anywhere; } .gw .wb-side__work span { color: var(--gw-text-2); }
+.gw .wb-side .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--gw-r-xs); font: inherit; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; cursor: pointer; }
+.gw .wb-side .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); } .gw .wb-side .btn--secondary { background: var(--gw-bg-tertiary); color: var(--gw-text-1); box-shadow: none; }
+
+/* No room for both: over the map, which is then out of the keyboard's way, once it has slid in. */
+@container wb-beside (max-width: 800px) {
+  .gw .wb-side { position: absolute; inset: 0; width: auto; }
+  .gw .wb-beside > .wb:has(~ .wb-side) { visibility: hidden; transition: visibility 0s var(--gw-dur); }
+}
+@media (max-width: 767px) {
+  .gw .wb-beside { container-type: normal; }
+  .gw .wb-side { position: fixed; z-index: 30; inset: 0 0 calc(var(--gw-tabbar-h) + env(safe-area-inset-bottom)) 0; width: auto; font-size: var(--gw-fs-base); }
+  .gw .wb-beside > .wb:has(~ .wb-side) { visibility: hidden; transition: visibility 0s var(--gw-dur); }
+  .gw:has(.wb-side) :is(.m-top, .frame-head) { display: none; }
+  .gw .wb-side__head { padding: 4px; } .gw .wb-side__body { padding: 16px 16px 24px; }
+  .gw .wb-side__x { width: 44px; height: 44px; } .gw .wb-side :is(.wb-side__go, .btn, input, .de-more, .wb-side__link a) { min-height: 44px; min-width: 44px; } .gw .wb-side__link a { display: inline-flex; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) { .gw .wb-side { animation: none; } .gw .wb-beside > .wb { transition: none !important; } }

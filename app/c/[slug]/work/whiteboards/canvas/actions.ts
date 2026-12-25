@@ -1,3 +1,4 @@
+import { about } from './actions/about';
 import { addBeside } from './actions/add-beside';
 import { addChild } from './actions/add-child';
 import { align } from './actions/align';
@@ -6,7 +7,6 @@ import { archived } from './actions/archived';
 import { arrow } from './actions/arrow';
 import { branchTasks } from './actions/branch-tasks';
 import { color } from './actions/color';
-import { details } from './actions/details';
 import { duplicate } from './actions/duplicate';
 import { edit } from './actions/edit';
 import { fit } from './actions/fit';
@@ -17,6 +17,7 @@ import { hand } from './actions/hand';
 import { image } from './actions/image';
 import { move } from './actions/move';
 import { note } from './actions/note';
+import { open } from './actions/open';
 import { order } from './actions/order';
 import { paste } from './actions/paste';
 import { picture } from './actions/picture';
@@ -59,7 +60,8 @@ export const nodeActions: Action[][] = [[
 ], [
  // What the node holds.
  edit,
- details,
+ open,
+ about,
  color,
 ], [
  // Where it is.

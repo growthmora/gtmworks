@@ -54,7 +54,13 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
  const laid = lay(sync.view());
  let view: View = { ...loose0, state: sync.view(), ...laid, flow: [], shift: { x: 0, y: 0 }, picked: nobody, chosen: null, editing: null, target: null, dragging: nobody, saving: 'saved', undo: false, redo: false, ready: false };
 
- function set(next: Partial<View>) { view = { ...view, ...next }; if (!ended) listeners.forEach(listener => listener()); }
+ function set(next: Partial<View>) {
+  const was = view.chosen; view = { ...view, ...next }; const { opened, chosen, state } = view;
+  // The panel beside the map shows the node a person goes to, stays with it while something else is chosen, and closes when it is gone.
+  if (opened && !state.things.has(opened)) view = { ...view, opened: null };
+  else if (opened && !('opened' in next) && chosen && chosen !== was && inTree(state.things.get(chosen) as Thing)) view = { ...view, opened: chosen };
+  if (!ended) listeners.forEach(listener => listener());
+ }
  function flowOf(nodes: Map<string, Placed>, shift: View['shift']) {
   const was = new Map(view.flow.map(one => [one.id, one])); const edits = mayEdit();
   const order = new Map([...nodes.values()].filter(node => isLoose(node.thing)).sort((a, b) => a.thing.rank - b.thing.rank || (a.id < b.id ? -1 : 1)).map((node, index) => [node.id, index]));
@@ -110,6 +116,13 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   act,
   choose(id: string | null) { if (view.editing && view.editing !== id) map.finish(); if (view.chosen !== id || view.picked.size > 1) { kept = undefined; set({ picked: only(id), chosen: id }); } },
+  /** A node's details opened beside the map (#5207). One in a folded branch is not on the map: the node that hides it is chosen there. */
+  open(id: string | null = view.chosen) {
+   if (!nodeIs(id) || !inTree(view.state.things.get(id) as Thing)) return; map.finish();
+   let seen: string | null = id; while (seen && !view.nodes.has(seen)) seen = view.state.things.get(seen)?.parent ?? null;
+   kept = undefined; set({ picked: only(seen), chosen: seen, opened: id, opens: view.opens + 1 });
+  },
+  shut() { if (view.opened) set({ opened: null }); },
   /** Several things at once. */
   pick(ids: Iterable<string>) { map.finish(); const picked = new Set([...ids].filter(id => view.nodes.has(id))); kept = undefined; set({ picked, chosen: picked.size === 1 ? [...picked][0] : null }); },
   /** One more, or one less. */

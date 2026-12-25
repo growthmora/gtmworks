@@ -33,7 +33,7 @@ const card = (more: Partial<CompanyCard>): CompanyCard => ({
 });
 // The window's own stylesheets, so a test reads the direction the text is drawn in, not only its attribute.
 const styled = async () => {
- const sheets = await Promise.all(['app/tokens.css', 'app/shell.css', 'app/log.css', 'app/card-window.css', 'app/card-talk.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
+ const sheets = await Promise.all(['app/tokens.css', 'app/shell.css', 'app/log.css', 'app/card-window.css', 'app/card-description.css', 'app/card-talk.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
  const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
  document.head.append(...styles);
  onTestFinished(() => styles.forEach(style => style.remove()));

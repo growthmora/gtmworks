@@ -25,5 +25,5 @@ have made.
 - **It checks a call against the tool's schema first, and refuses the whole of it for one word outside an `enum`.** So `do` and
   `kind` are plain text in `whiteboard_change`'s schema: gtmworks refuses the one act, says why, and does the rest.
 - **The plugin's tools are deferred** (`plugin-tool.md`, section 3): the model finds them by search and calls them through
-  `tool_call`, so their descriptions, 3,200 characters together, are in no request that does not ask for them.
+  `tool_call`, so their descriptions, 3,900 characters together (#5207), are in no request that does not ask for them.
 - **A reply reaches the page before its Turn is in the session.** The probe waits for the session's own last row.
