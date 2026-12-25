@@ -334,13 +334,15 @@ test('a change to any file the app is drawn, routed or built from runs the first
     'lib/uuid.mjs', 'app/api/numbers/route.ts', 'app/settings.css', 'lib/messages/areas/settings.en.json', 'components/not-mapped-yet.tsx',
     'addons/plan-board/public/app.js', 'lib/zz-new.ts',
     // What the app is served and set up from, outside those folders.
-    'server.js', 'next.config.mjs', 'public/logos/x.svg', 'supabase/migrations/20990101000000_x.sql', 'package-lock.json',
+    'server.js', 'worker/index.mjs', 'tsconfig.json', 'next.config.mjs', 'public/logos/x.svg', 'supabase/migrations/20990101000000_x.sql', 'package-lock.json',
   ]) {
     const { run } = selectSpecs([path]);
     assert.deepEqual(run.filter(spec => journeys.includes(spec)), journeys, path);
     // The specs stage's own repeats are the one thing left out.
     assert.equal(selectSpecs([path], { repeated: journeys }).run.some(spec => journeys.includes(spec)), false, path);
   }
+  // A change nobody could read is not one that touches nothing.
+  assert.deepEqual(selectSpecs([]).run, journeys);
   for (const path of ['docs/testing.md', 'addons/plan-board/README.md', 'tests/numbers.spec.ts', 'scripts/area-specs.mjs', '.github/workflows/ci.yml']) {
     assert.deepEqual(selectSpecs([path]).run.filter(spec => journeys.includes(spec)), [], path);
   }

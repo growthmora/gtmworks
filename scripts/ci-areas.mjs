@@ -112,10 +112,10 @@ const screenSource = path => !isDocument(path) && /^(app|components|lib|addons)\
 
 /**
  * Whether a file is one the app is made of, so a change to it can break first run or a fresh install (#5096): what a screen or
- * route can load, what the app serves and is built and started from, and the database it is set up on.
+ * route can load, the worker, what the app serves and is built and started from, and the database it is set up on.
  * @param {string} path
  */
-export const appSource = path => screenSource(path) || (/^(public|supabase\/migrations)\/|^(server\.js|(proxy|instrumentation)\.ts|(next|postcss)\.config\.mjs|package(-lock)?\.json|scripts\/web-server\.mjs)$/.test(path) && !path.endsWith('.verify.sql'));
+export const appSource = path => screenSource(path) || (/^(public|worker|supabase\/migrations)\/|^(server\.js|(proxy|instrumentation)\.ts|(next|postcss)\.config\.mjs|(package(-lock)?|tsconfig)\.json|scripts\/web-server\.mjs)$/.test(path) && !path.endsWith('.verify.sql'));
 
 /**
  * Whether a pull request's change can break the cloud walk (`npm run cloud:verify`), which opens the app's main pages one

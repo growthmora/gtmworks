@@ -486,7 +486,7 @@ export function specsOf(area, specs) {
  * two words or more with a changed file, then the areas' own, then the rest, in each the shortest first and each one that still
  * fits, so a long file never keeps the others out (#4272); `left` holds the ones that do not fit, which the full suite runs after the
  * merge. One spec always runs, however long, and the journeys always do, beside the
- * budget. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
+ * budget; an empty list, a change nobody could read, runs the journeys. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
  */
 export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = browserSpecs(), times = shardTimes(), budget = BUDGET_SECONDS, lanes = LANES } = {}) {
   const skip = new Set(repeated);
@@ -502,7 +502,7 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
   for (const path of paths) for (const [spec, shared] of specsNamed(path, specs)) add(spec, shared);
   if (paths.some(path => DRAWS.test(path)) && specs.includes(WALK_SPEC)) add(WALK_SPEC, 1.5);
   const kept = spec => !skip.has(`tests/${spec}`);
-  const journeys = JOURNEY_SPECS.filter(spec => specs.includes(spec) && kept(spec) && (near.has(spec) || paths.some(appSource)));
+  const journeys = JOURNEY_SPECS.filter(spec => specs.includes(spec) && kept(spec) && (near.has(spec) || !paths.length || paths.some(appSource)));
   const all = [...near.keys()].filter(spec => kept(spec) && !journeys.includes(spec)).sort();
   const planned = files => plannedSeconds(files, times, lanes);
   let run = all;
