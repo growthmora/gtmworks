@@ -150,10 +150,10 @@ test('when the Engine does not answer, names and views still show and the box sa
   await pressSearchKey(page);
   const field=page.getByRole('combobox',{name:'Search'});
   await field.fill('reels');
-  await expect(page.getByText('Messages could not be searched just now.')).toBeAttached();
+  await expect(page.getByText('Messages could not all be searched just now.')).toBeAttached();
   await field.fill('launch week');
   await expect(page.getByRole('option',{name:/Launch-week report/})).toBeVisible();
-  await expect(page.getByText('Messages could not be searched just now.')).toBeAttached();
+  await expect(page.getByText('Messages could not all be searched just now.')).toBeAttached();
   await field.fill('board');
   await expect(page.getByRole('option',{name:/Kanban board/})).toBeVisible();
   await field.fill('new task');

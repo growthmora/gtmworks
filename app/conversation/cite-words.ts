@@ -1,6 +1,7 @@
 // The words of an Agent's reply as they are drawn, for a cite (#5034): what a selection holds of one reply, and where a quote
 // stands in it. A block's own head (its name and its Copy) is no part of what the Agent wrote, nor is a button in it.
 import { citedWords, lettersBefore, quotedIn, type Cite } from '@/lib/cites.mjs';
+import { matchSpan } from '@/lib/command-search.mjs';
 
 export type Selected=Omit<Cite,'comment'>;
 // Another Agent's message to this one (#1031) is drawn as a reply is, and is none of this Agent's own.
@@ -73,13 +74,22 @@ function holdsWords(range:Range,element:Element) {
 /** Where a cite's words stand in its reply as it is drawn now, a range for each piece of its text so a block's head between
  * them is none of them, or null when it no longer says them. */
 export function citedRanges(bubble:HTMLElement,cite:Selected) {
- const {text,nodes}=drawnText(bubble); const found=quotedIn(text,cite);
- if(!found) return null;
- return nodes.flatMap(({node,from})=>{
+ const drawn=drawnText(bubble); const found=quotedIn(drawn.text,cite);
+ return found&&rangesOf(drawn,found);
+}
+const rangesOf=({nodes}:ReturnType<typeof drawnText>,found:{start:number,end:number})=>nodes.flatMap(({node,from})=>{
   const start=Math.max(0,found.start-from), end=Math.min(node.length,found.end-from);
   if(start>=end||!node.data.slice(start,end).trim()) return [];
   const range=document.createRange(); range.setStart(node,start); range.setEnd(node,end);
   return [range];
  });
+/** Where each word a person searched for (#5082) first stands in a message as it is drawn, the first in the message first; none
+ * for a word it does not say. */
+export function typedRanges(bubble:HTMLElement,typed:string) {
+ const drawn=drawnText(bubble);
+ return typed.split(/\s+/).flatMap(word=>{ const span=matchSpan(drawn.text,word); return span?[{start:span[0],end:span[1]}]:[]; })
+  .sort((one,other)=>one.start-other.start).flatMap(found=>rangesOf(drawn,found));
 }
+/** The words of a person's message or an Agent's, by its number. */
+export const messageBubble=(chat:HTMLElement,id:number)=>chat.querySelector<HTMLElement>(`li:is([data-prompt="${id}"],[data-reply="${id}"]) :is(.bubble--user,.bubble--agent)`);
 export const replyBubble=(chat:HTMLElement,reply:number)=>chat.querySelector<HTMLElement>(`li[data-author="agent"][data-reply="${reply}"] .bubble--agent`);

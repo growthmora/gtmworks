@@ -8,23 +8,27 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { maxCited, type Cite } from '@/lib/cites.mjs';
 import { prefersReducedMotion } from '@/lib/motion';
-import { citedRanges, replyBubble, selectedIn, type Selected } from './cite-words';
+import { citedRanges, messageBubble, replyBubble, selectedIn, typedRanges, type Selected } from './cite-words';
 
 type Outcome='there'|'gone'|'changed'|'unread'|'left';
 type Transcript={box:RefObject<HTMLDivElement|null>,older:()=>Promise<boolean>,hasOlder:boolean,reading:boolean,follow?:(atEnd:boolean)=>void};
-const Go=createContext<((cite:Cite)=>Promise<Outcome>)|null>(null);
+type Place={cite:(cite:Cite)=>Promise<Outcome>,message:(id:number,typed:string)=>Promise<Outcome>};
+const Go=createContext<Place|null>(null);
+/** Goes to a message of the chat round it by its number, reading the earlier ones first, and lights it: the words `typed` where it
+ * says them, with the message round them (#5082). */
+export const useGoToMessage=()=>use(Go)?.message;
 
 // How long the words stay lit, and how often the transcript is looked at while an older page someone else asked for lands.
 const litFor=2400, lookEvery=100;
 const drawn=()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
 
 let putOut:(()=>void)|undefined;
-function light(bubble:HTMLElement,ranges:Range[]) {
+function light(bubble:HTMLElement,ranges:Range[],whole=false) {
  putOut?.();
  const marks=typeof Highlight==='undefined'?undefined:CSS.highlights;
  if(marks) marks.set('gw-cited',new Highlight(...ranges));
  // The bubble says so too: the only sign where the browser cannot light words alone.
- bubble.dataset.cited=marks?'words':'';
+ bubble.dataset.cited=marks&&!whole?'words':'';
  const timer=setTimeout(()=>putOut?.(),litFor);
  putOut=()=>{ clearTimeout(timer); marks?.delete('gw-cited'); delete bubble.dataset.cited; putOut=undefined; };
 }
@@ -36,17 +40,18 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
  useLayoutEffect(()=>{ latest.current={box,older,hasOlder,reading,follow}; });
  const press=useRef(0);
  useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
- // The reply is looked for among the messages drawn, an older page read at a time while there is one.
- const go=async(cited:Cite):Promise<Outcome>=>{
+ // The message is looked for among those drawn, an older page read at a time while there is one. `lit`: the words of it to light,
+ // null when it no longer says them.
+ const go=async(find:(view:HTMLElement)=>HTMLElement|null,lit:(bubble:HTMLElement)=>Range[]|null,whole=false):Promise<Outcome>=>{
   const mine=++press.current;
   for(;;) {
    const view=latest.current.box.current; if(!view||mine!==press.current) return 'left';
-   const bubble=replyBubble(view,cited.reply);
+   const bubble=find(view);
    if(bubble) {
-    const ranges=citedRanges(bubble,cited);
+    const ranges=lit(bubble);
     if(!ranges) return 'changed';
     latest.current.follow?.(false);
-    scrollToQuote(view,ranges[0]); light(bubble,ranges);
+    scrollToQuote(view,ranges[0]??wholeOf(bubble)); light(bubble,ranges,whole);
     // The keyboard goes with them, until it leaves the reply.
     bubble.tabIndex=-1; bubble.focus({preventScroll:true});
     bubble.addEventListener('blur',()=>bubble.removeAttribute('tabindex'),{once:true});
@@ -58,9 +63,10 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
    await drawn();
   }
  };
- return <Go value={go}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
+ return <Go value={{cite:cited=>go(view=>replyBubble(view,cited.reply),bubble=>citedRanges(bubble,cited)),message:(id,typed)=>go(view=>messageBubble(view,id),bubble=>typedRanges(bubble,typed),true)}}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
 }
 
+const wholeOf=(bubble:HTMLElement)=>{ const range=document.createRange(); range.selectNodeContents(bubble); return range; };
 // A quote is brought to the upper part of the transcript, under the head and the line that keeps a prompt in view; one drawn past
 // the edge of a wide table or a line of code is brought into it.
 function scrollToQuote(view:HTMLElement,range:Range) {
@@ -139,7 +145,7 @@ export function CiteCards({cites}:{cites:readonly Cite[]}) {
 }
 const wentWords={gone:'citeGone',changed:'citeChanged',unread:'citeUnread'} as const;
 function CiteCard({cite}:{cite:Cite}) {
- const {t}=useI18n(); const go=use(Go);
+ const {t}=useI18n(); const go=use(Go)?.cite;
  const [busy,setBusy]=useState(false); const [went,setWent]=useState<keyof typeof wentWords|null>(null);
  const words=<><span className="cite__q"><ShellIcon name="quote"/><bdi className="cite__w" dir="auto">{cite.quote}</bdi></span>
   {cite.comment&&<bdi className="cite__c" dir="auto">{cite.comment}</bdi>}</>;

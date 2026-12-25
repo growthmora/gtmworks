@@ -50,6 +50,10 @@ def walk():
         assert db.job_runs("no-such-job", 5) == []
         found = db.search("launch*", roles=["user", "assistant"], limit=5)
         assert [(one["session_id"], one["role"]) for one in found] == [("chat", "user")] and "launch" in found[0]["snippet"], found
+        # Of the sessions named alone (#5082), and the message a hit is in.
+        assert [one["id"] for one in db.search("launch*", roles=["user"], limit=5, sessions=["chat"])] == [found[0]["id"]]
+        assert db.search("launch*", roles=["user"], limit=5, sessions=["helped"]) == []
+        assert db.message("chat", found[0]["id"])["content"] == "Plan the launch" and db.message("helped", found[0]["id"]) is None
         assert db.say_stopped("chat", said[0]["id"]) is True and db.say_stopped("helped", said[0]["id"]) is False
         assert db.messages("chat", limit=1)[0]["display_metadata"] == {"interrupted": True}
         assert db.refresh_prompts() < db.refresh_prompts()

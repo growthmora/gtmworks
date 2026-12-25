@@ -33,6 +33,14 @@
 .gw.pal .pal__t > * { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .gw.pal .pal__end { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }
 .gw.pal .pal__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+/* A message of a Team chat (#5082): the Agent's name with what kind of chat it is, then who said it and their words. Each name is
+   cut before what stands after it goes. */
+.gw.pal .pal__t > .pal__said { display: flex; align-items: baseline; gap: 6px; }
+.gw.pal .pal__d.pal__said { gap: 0; }
+.gw.pal .pal__said > bdi { min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
+.gw.pal .pal__said > span { flex: none; white-space: pre; }
+.gw.pal .pal__said > .pal__who { flex: 0 0 auto; max-width: 40%; color: var(--gw-text-2); }
+.gw.pal .pal__kind { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw.pal .pal__go { visibility: hidden; }
 .gw.pal .pal__item[aria-selected="true"] .pal__go { visibility: visible; }
 .gw.pal .pal__note { margin: 0; padding: 12px 8px 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }

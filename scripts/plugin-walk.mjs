@@ -98,6 +98,15 @@ export const steps={
  'the words of the sessions named are found, and of no other':{routes:['POST /session-search'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return {own:await sessions.search('repl',[session]),other:await sessions.search('repl',['no-such-session'])}; },
   works:({own,other})=>own.state==='found'&&own.hits[0]?.role==='assistant'&&/the reply/.test(own.hits[0].snippet)&&other.state==='found'&&!other.hits.length},
+ // With a plugin that lacks it the person's own are found as before, and nothing of a Team chat (#5082). In a profile of its own:
+ // another step stops the Team chat of the Agent.
+ 'the words said in a Team chat are found, with their message':{routes:['POST /session-search'],
+  does:async({on,kept})=>{ const name=`ag-${hex()}`; await kept.make(name); const {botChat,runs,sessions}=on(name);
+   const {session}=await botChat.open({name:'Reem'}); const run=await botChat.send({session,input:'Message from Mona: Say the word.\nREPLY the heron reply',idempotencyKey:hex()});
+   for(let tries=0;tries<120&&(await runs.read(run)).state!=='completed';tries++) await new Promise(resolve=>setTimeout(resolve,250));
+   const read=await sessions.search('heron',[],{chat:true}); if(read.state==='found'&&read.said===null) return {state:'older'};
+   return {...read,rows:(await sessions.messages(session)).messages?.map((/** @type {any} */ one)=>one.message_uid)}; },
+  works:said=>said.state==='found'&&said.said.map((/** @type {any} */ one)=>one.message.role).sort().join()==='assistant,user'&&said.said.every((/** @type {any} */ one)=>one.matched.includes('heron')&&said.rows?.includes(one.message.message_uid))},
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},

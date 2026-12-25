@@ -40,5 +40,8 @@
   "teamChatCommandsUnread": "The Agent’s commands could not be read. Try again in a moment.",
   "teamChatCommandUnreached": "The Agent’s engine could not be reached, so nothing ran. Try again in a moment.",
   "teamChatCommandFailed": "The command did not run. Try again.",
-  "teamChatCommandBusy": "The Agent is working, and this command runs only once it has finished. Your words are still in the box."
+  "teamChatCommandBusy": "The Agent is working, and this command runs only once it has finished. Your words are still in the box.",
+  "teamChatFinding": "Finding the message…",
+  "teamChatMessageGone": "That message is no longer in this chat.",
+  "teamChatFindingUnread": "The earlier messages could not be read."
 }
