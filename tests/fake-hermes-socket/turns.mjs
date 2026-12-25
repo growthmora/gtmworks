@@ -308,7 +308,8 @@ export function turnsOf(ctx) {
   if(!chat.interrupted) {
    // A `QUIET` message sends no spinner frame, so a wait before it is ended by the Turn's own progress alone.
    if(!plan.quiet) emit(chat,'thinking.delta',{text:'thinking…'});
-   for(const call of plan.calls) {
+   const calls=[...plan.calls];
+   for(const call of calls) {
     const id=`call_${hex(12)}`; const started=Date.now();
     // The words written in the same message as the call are streamed before it starts, as the Engine writes them (#1637).
     if(call.said) for(const word of call.said.match(/\S+\s*/g)??[call.said]) emit(chat,'message.delta',{text:word});
@@ -324,8 +325,9 @@ export function turnsOf(ctx) {
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
     const steer=chat.steers.shift();
-    // The words as the model reads them, between the Engine's own lines, and as a person reads them (24.3).
-    if(steer!==undefined) { push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer}); reply=planOf(steer,replyTo(steer)).reply; break; }
+    // The words as the model reads them, between the Engine's own lines, and as a person reads them (24.3). The model does what
+    // the steer says next: the calls it names, in place of those left, and its reply.
+    if(steer!==undefined) { push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer}); const next=planOf(steer,replyTo(steer)); reply=next.reply; calls.splice(calls.indexOf(call)+1,calls.length,...next.calls); }
    }
   }
   if(plan.partial&&plan.holdAfter&&!chat.interrupted) for(const word of plan.partial.match(/\S+\s*/g)??[]) emit(chat,'message.delta',{text:word});

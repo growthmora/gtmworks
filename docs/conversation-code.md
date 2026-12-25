@@ -76,8 +76,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
 | A message the Engine queued, written in the session at once and marked (#5168): put after the reply in progress, and never the message a Turn answers | `lib/queued-rows.mjs` |
 | A stored message as a person reads it: its words, and the images, files, links and linked Conversations it carries (`messageParts`) | `lib/conversation-messages/parts.ts` |
-| A message the Engine folded its compaction summary into, a request it restated after one, and a summary alone: the reads of `lib/engine/sessions.mjs` go through `liveRows`, so a reader meets the live words (#4624); the Team chat reads the same | `lib/compaction-carrier.mjs` |
-| Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
+| A message the Engine folded its compaction summary into, a request it restated after one, and a summary alone: the reads of `lib/engine/sessions.mjs` go through `liveRows`, so a reader meets the live words (#4624); a restated request that names its original stands in its place, and is known by its uids (#5220); the Team chat reads the same | `lib/compaction-carrier.mjs` |
+| Whether two readings name one message of the person's: by its uid, or one it stands for (#5220), else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
 | The Steps a Team chat's reply keeps once it lands, and a stopped Turn's (`replySteps`), read from the page's own rows; one opened is `teamChatStep` in `lib/team-chat.ts`, behind `app/api/team-chat-step/route.ts` (#4530) | `lib/team-chat-steps.ts` |
 | What a Team chat's Turns made (a Routine, a Task, an Agent, an App that waits for a sign-in), named for whoever reads the page and left out where they may not see it (`namedMade`, #4651) | `lib/team-chat-made.ts` |
 | The files an Agent's message hands over, for a private Conversation and a Team chat: their numbers and kinds, the folders listed for a name written alone, and what a stopped work sandbox says of them (#4445) | `lib/reply-message-files.ts` |
@@ -182,6 +182,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 |---|---|
 | Sending and queueing | `conversation-turns-send.test.mjs` |
 | Readers, a drop and its playback | `conversation-turns-readers.test.mjs` |
+| A reader who opens the Conversation in the middle of a Turn: told where it stands, not the Turn again (#5220) | `conversation-turns-late-reader.test.mjs` |
 | The Conversation store: answers fed out of order, the view it gives (ADR 0063, #2754) | `components/conversation-store.test.tsx` |
 | A question drawn once whether the live card or the session's copy reaches the page first (#3225) | `components/live-question-copy.test.tsx` |
 | Stop | `conversation-turns-stop.test.mjs` |

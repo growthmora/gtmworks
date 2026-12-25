@@ -7,7 +7,7 @@ import { useSidebarChats } from '@/app/sidebar-live';
 import { LeadWelcome } from '@/app/lead-welcome';
 import { PrivateLine } from '@/app/private-line';
 import { sameSentWords } from '@/lib/reference-text.mjs';
-import { rowInRead, sameMessage } from '@/lib/conversation-same-message.mjs';
+import { rowInRead, sameMessage, uidsOf } from '@/lib/conversation-same-message.mjs';
 import { notOwnSends } from './own-sends';
 import { holdsWords, queuedApart, useQueuedRead, waitingOnce } from './queued-rows';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -18,6 +18,7 @@ import { isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/co
 import { postMessage, postMessageAnswer } from '@/app/conversation-composer';
 import { steerSender } from './steer-send';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
+import { ChatLines } from '@/app/conversation/placeholder-lines';
 import { retryNotCancelled } from '@/app/conversation/notes';
 import { ConversationTurns } from '@/app/conversation/turns';
 import { useConversationRecord } from '@/app/conversation/record';
@@ -249,8 +250,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   // message is drawn, so the words stand alone. The original may be on an older page not read yet: then the retry's row
   // is the only copy and stays drawn until the person scrolls to it.
   // A retry's row is named by its Run's stamp, or by the Engine's row number or uid for a Turn on its socket (#1473, #4477).
-  const retryOf=(message:{run?:string,row?:number,uid?:string})=>!!message.run&&retryRuns.has(message.run)||message.row!==undefined&&retryRuns.has(`row:${message.row}`)||!!message.uid&&retryRuns.has(`uid:${message.uid}`);
-  const original=(message:{author:string,body:string,run?:string,row?:number,uid?:string})=>message.author==='person'&&!retryOf(message);
+  const retryOf=(message:{run?:string,row?:number,uid?:string,standsFor?:string[]})=>!!message.run&&retryRuns.has(message.run)||message.row!==undefined&&retryRuns.has(`row:${message.row}`)||uidsOf(message).some(uid=>retryRuns.has(`uid:${uid}`));
+  const original=(message:{author:string,body:string,run?:string,row?:number,uid?:string,standsFor?:string[]})=>message.author==='person'&&!retryOf(message);
   const drawn=new Set((drawnPage?.messages??[]).filter(original).map(message=>message.body));
   // One retry row per message stands in while the original is off-page: a chain of retries keeps its first copy drawn and
   // hides the rest, and all of them go once the original is drawn.
@@ -418,7 +419,12 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const placeholder=!engine.page&&engine.mode==='reading';
  const {box,older,scrolled,newest,followEnd}=useReaderPlace({engine,run,messages:shown.messages,placeholder});
  useBroughtToNewest(newest);
- const welcome=!shown.messages.length&&agent?.main;
+ // The new chat's welcome is for a Conversation known to be empty (#5220): a page was read, nothing is before it and no Turn is
+ // followed. The newest page of a long Turn is all calls and draws no message: until one before it does, the placeholder
+ // stands above the live Turn, as it does before the first read lands.
+ const bare=!shown.messages.length&&!!drawnPage;
+ const welcome=bare&&!!engine.page&&!engine.hasMore&&!turnOpen&&agent?.main;
+ const gathering=bare&&(engine.hasMore||unreadFollowed);
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876), as
  // it does the open Turn's reply its live read has not told yet (#3028).
  const last=shown.messages.findLast(message=>!isAsked(message));
@@ -443,7 +449,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const cutAgain=idle&&said?.author==='agent'&&!!said.cut&&retried?.author==='person';
  // The message a Run or Turn that did not finish answered: by the Run's stamp on its row, or the Engine's row number a
  // Turn on its socket names (#1473), or the message's uid (#4477).
- const answers=(message:{run?:string,row?:number,uid?:string}|undefined,end:{run?:string,row?:number,uid?:string})=>!!message&&(message.run===end.run||end.row!==undefined&&sameMessage(message,end));
+ const answers=(message:{run?:string,row?:number,uid?:string,standsFor?:string[]}|undefined,end:{run?:string,row?:number,uid?:string})=>!!message&&(message.run===end.run||end.row!==undefined&&sameMessage(message,end));
  const {asking,askAgain,resending,sendAgainOf}=useAskAgain({slug,company,conversation:conversation.id,writer,said,retried,remember:rememberRetry,
   cut:id=>setRetriedCuts(current=>new Set([...current,id])),follow:run.follow,sent:sentHereList,sending,release});
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing
@@ -468,6 +474,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  return <CitePlace box={box} older={older} hasOlder={engine.hasMore} reading={engine.older} follow={followEnd} cite={writer?cite:undefined}><TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={scrolled}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name} narrow/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
+  {gathering&&(engine.moreFailed?<ConversationNotRead company={company} needsNewer={false} again={()=>void engine.more()}/>:<><span className="sr-only">{c('chatLoading')}</span><ChatLines/></>)}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!drawnPage&&engine.mode==='unread'?<ConversationNotRead company={company} needsNewer={engine.needsNewer} again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:steersDrawn,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,wait:run.wait,asks:!!waiting,working:run.working,noConnection:run.noConnection,
    card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} agent={{id:conversation.agent_id??'',name:conversation.agent_name}} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),

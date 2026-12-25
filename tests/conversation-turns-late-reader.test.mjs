@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { openTurn, openTurns, sendTurn, steerTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
+import { foldedLines } from '../lib/live-steps.mjs';
+import { fake, connection, until, liveOf, ended, asking, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+
+// The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs).
+// A reader who opens a Conversation in the middle of a Turn (#5220): it is told where the Turn stands, not the Turn again.
+
+onTheFakeEngine();
+
+/** Follows a Conversation as a page does, keeping every line until it is stopped. */
+function reader(conversation) {
+ const stop=new AbortController(); const lines=[];
+ const done=(async()=>{ for await(const line of turnLines(conversation,stop.signal,[],{sends:true})) lines.push(line); })();
+ return {lines,stop:()=>{ stop.abort(); return done; }};
+}
+/** What a page holds once it read the lines, by the page's own rules (app/conversation/engine-run.ts). Times are left out. */
+function stands(lines) {
+ const page={sends:[],view:null,details:{},reply:'',thought:'',thinking:false,wait:'',steers:{},cards:{},settled:{},end:null};
+ for(const line of lines) {
+  if('sent' in line) { const {ago:_ago,...sent}=line.sent; page.sends=[...page.sends.filter(each=>each.turn!==sent.turn),sent]; }
+  else if('detail' in line) { const {call,...detail}=line.detail; page.details[call]=detail; }
+  else if('thought' in line) { page.thought+=line.thought; page.thinking=!line.over; page.wait=''; }
+  else if('delta' in line) { page.reply+=line.delta; page.thinking=false; page.wait=''; }
+  else if('wait' in line) page.wait=line.wait;
+  else if('steer' in line) page.steers[line.steer.id]=line.steer;
+  else if('asking' in line) page.cards[line.asking.id]=line.asking;
+  else if('settled' in line) page.settled[line.settled.id]=line.settled;
+  else if('steps' in line) { const {ran:_ran,now,...view}=line; page.view={...view,now:now?{...now,ran:undefined}:now}; page.wait=''; if(line.steps.length||now) page.thinking=false; }
+  else if('end' in line) page.end=line;
+ }
+ return JSON.parse(JSON.stringify(page));
+}
+
+test('a reader who joins after 122 finished calls is told one view that names them all, and stands where a reader from the start does',async()=>{
+ fake.settings.chat.tools.set('read_file',{run:args=>({content:`the words of ${args.path}`})});
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const calls=Array.from({length:121},(_,n)=>`CALL read_file {"path":"/work/${n}.md"}`).join('\n');
+ const question='{"question":"Which plan?","choices":["Starter","Team"]}';
+ const sent=await sendTurn({conversation,text:`THINK First the files.\nDELAY 1\nCALL read_file {"path":"/work/first.md"}\nREPLY never seen`});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ const first=reader(conversation);
+ await steerTurn({conversation,turn:sent.turn,text:`Read these too.\n${calls}\nCALL clarify ${question}\nREPLY noted`});
+ fake.settings.chat.release(liveOf(session).live);
+ await asking(conversation,'question');
+ // The message's uid is asked for beside the Turn: both are compared once it is known.
+ await until(()=>first.lines.some(line=>line.asking)&&first.lines.some(line=>line.sent?.uid),'the first reader to be asked');
+ const late=reader(conversation);
+ await until(()=>late.lines.some(line=>line.asking),'the late reader to be asked');
+ const [from,joined]=[stands(first.lines),stands(late.lines)];
+ assert.ok(first.lines.filter(line=>line.steps).length>200,'the first reader was told each call as it came');
+ const views=late.lines.filter(line=>line.steps);
+ assert.equal(views.length,1,'one view');
+ assert.equal(views[0].steps.length,122); assert.equal(new Set(views[0].steps.map(step=>step.call)).size,122);
+ assert.equal(views[0].now.tool,'clarify','and the call still running');
+ assert.equal(late.lines.filter(line=>line.thought).length,1); assert.ok(late.lines.filter(line=>line.delta).length<=1);
+ assert.deepEqual(Object.values(joined.steers).map(steer=>[steer.state,steer.after]),[['landed',1]]);
+ assert.equal(Object.keys(joined.cards).length,1);
+ assert.deepEqual(joined,from);
+ // What comes next is told as it comes, to both.
+ const ask=turnEvents(conversation,0).findLast(event=>event.kind==='asking').ask;
+ assert.equal(ask.id,Object.keys(joined.cards)[0]);
+ await Promise.all([first.stop(),late.stop()]);
+});
+
+test('the words so far come as one line, each new one as it comes, and a thought the Turn went past says so',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'THINK Weigh it.\nPARTIAL The plan is \nHOLD\nREPLY ready to read.'});
+ await until(()=>turnEvents(conversation,0).filter(event=>event.kind==='delta').map(event=>event.text).join('')==='The plan is ','the first words');
+ const late=reader(conversation);
+ await until(()=>late.lines.some(line=>line.delta),'the late reader to be told');
+ assert.deepEqual(late.lines.filter(line=>line.delta).map(line=>line.delta),['The plan is ']);
+ assert.equal(late.lines.find(line=>line.thought).over,true);
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ await until(()=>late.lines.some(line=>line.end),'the end');
+ const page=stands(late.lines);
+ assert.equal(page.reply,'The plan is ready to read.'); assert.equal(page.end.run,sent.turn);
+ await late.stop();
+});
+
+test('a message is told with how long ago it was sent, so a page opened later draws its own time',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY done'});
+ const event=turnEvents(conversation,0).find(each=>each.kind==='sent');
+ assert.ok(Math.abs(Date.now()-event.at)<5000,'the event keeps when it was sent');
+ event.at-=26*60_000;
+ const late=reader(conversation);
+ await until(()=>late.lines.some(line=>line.sent),'the message');
+ const {ago}=late.lines.find(line=>line.sent).sent;
+ assert.ok(ago>=26*60_000&&ago<27*60_000,`${ago} ms`);
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation); await late.stop();
+});
+
+test('folding keeps the Turn that is open, the last word on a wait, and every card, and drops what an earlier Turn did',()=>{
+ const view=(run,steps,now=null)=>({run,steps,now});
+ const step={call:'a',tool:'terminal',preview:null,state:'done'};
+ assert.deepEqual(foldedLines([{retry:{run:'t1',in:5}},view('t1',[]),{delta:'old'},view('t2',[]),{wait:'Busy'},{thought:'Hm',ms:1},{thought:'m',ms:3},view('t2',[step]),{wait:'Busy again'}]),
+  [view('t2',[step]),{thought:'Hmm',ms:3,over:true},{wait:'Busy again'}]);
+ assert.deepEqual(foldedLines([{retry:{run:'t1',in:5}}]),[{retry:{run:'t1',in:5}}],'a retry still waiting is the Turn');
+ const cards=[{asking:{id:'q1'}},{settled:{id:'q1',answers:['x']}},{asking:{id:'q2'}}];
+ assert.deepEqual(foldedLines([view('t1',[]),...cards,{end:'ended',run:'t1'}]),[view('t1',[]),...cards,{end:'ended',run:'t1'}]);
+});

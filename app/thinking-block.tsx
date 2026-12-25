@@ -13,6 +13,13 @@ import type { Thought } from '@/lib/conversations';
 import type { StepsText } from '@/app/run-steps';
 
 
+// The model's own notes (#5220): each paragraph takes the side of its own words, and one that is a bold heading alone is bold
+// with no stars. No other Markdown is read.
+const headingAlone=/^\*\*([^*]+)\*\*$/;
+function ThoughtText({text}:{text:string}) {
+ return text.split(/\n(?:[^\S\n]*\n)+/).filter(part=>part.trim()).map((part,at)=>{ const heading=headingAlone.exec(part.trim())?.[1]; return <p key={at} dir="auto">{heading?<strong>{heading}</strong>:part}</p>; });
+}
+
 export function ThinkingBlock({thought,live=false,c}:{thought:Thought,live?:boolean,c:StepsText}) {
  const body=useId();
  const preferred=useThinkingOpen();
@@ -24,12 +31,12 @@ export function ThinkingBlock({thought,live=false,c}:{thought:Thought,live?:bool
  if(!thought.text.trim()) return null;
  if(live) return <div className="think" data-thinking="live">
   <p className="think__live"><ShellIcon name="thought"/><span>{c('activityThinking')}</span></p>
-  <div className="think__body think__body--live" aria-hidden="true" dir="auto"><span>{thought.text}</span></div>
+  <div className="think__body think__body--live" aria-hidden="true"><ThoughtText text={thought.text}/></div>
  </div>;
  return <div className="think" data-thinking="done">
   <button type="button" className="steps__toggle" aria-expanded={open} aria-controls={body} onClick={()=>{ setShown(!open); keepThinkingOpen(!open); }}>
    <ShellIcon name="thought"/><span>{c(...thoughtLabel(thought.ms))}</span><ShellIcon name="chevronDown" className="chev"/>
   </button>
-  <div className="think__body" id={body} hidden={!open} dir="auto">{thought.text}</div>
+  <div className="think__body" id={body} hidden={!open}><ThoughtText text={thought.text}/></div>
  </div>;
 }
