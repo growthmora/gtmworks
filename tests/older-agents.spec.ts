@@ -48,6 +48,8 @@ const asks=():Asked[]=>[
  {name:'campaigns',method:'GET',path:`/api/numbers/campaigns?${of()}`},{name:'charts',method:'GET',path:`/api/numbers/charts?${of({of:'spend'})}`},
  {name:'ad accounts',method:'GET',path:`/api/numbers/accounts?${of()}`},
  {name:'ad accounts picked',method:'POST',path:'/api/numbers/accounts',body:{company,accounts:['1'],was:[]}},
+ {name:'analytics properties',method:'GET',path:`/api/numbers/property?${of()}`},
+ {name:'an analytics property picked',method:'POST',path:'/api/numbers/property',body:{company,property:'1'}},
  {name:'the sales rule',method:'POST',path:'/api/numbers/sales',body:{company,sales:null,leads:null}},
  {name:'what a Routine may look at',method:'GET',path:`/api/agent-routines/looks?${of({agent,source:'odoo'})}`},
  {name:'the routines\' week',method:'GET',path:`/api/agent-routines?${of({week:'7'})}`},

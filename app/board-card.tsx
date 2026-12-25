@@ -97,6 +97,13 @@ function TaskAge({at,run}:{at:number|null|undefined,run?:number|null}) {
  return age?<span className="kt-age" title={t('boardCardAge',age)}>{age}</span>:null;
 }
 
+/** A press on a mark of a tile is a press on its Task (#5185): the marks stand above the title's link, which covers the tile, for
+ * their tooltips (app/board.css). It goes to the link with the keys held, which choose the Task on the board or open a tab. */
+const onTask={onClick:({currentTarget,nativeEvent:press}:MouseEvent<HTMLElement>)=>{
+ currentTarget.closest('.kcard')?.querySelector('.kcard__title')?.dispatchEvent(new globalThis.MouseEvent('click',{bubbles:true,cancelable:true,view:window,detail:press.detail,
+  shiftKey:press.shiftKey,ctrlKey:press.ctrlKey,metaKey:press.metaKey,altKey:press.altKey}));
+}};
+
 /**
  * What a tile of the Engine's board draws inside it (spec #831, #834, #2156; the Engine's own page: TaskCard; in the new
  * layout, design-reference-layout: Work › Kanban's task tile, #3705): its title, which opens it, the symbol of what it is
@@ -132,9 +139,9 @@ export function BoardCardBody({card,href,open,pick=null,link,inLane=false}:{card
     const name=mine&&symbol.kind!=='reviewFailed'?t(symbol.kind==='question'?'boardTileWaitingAnswer':'boardTileWaitingReview'):symbolName(t,symbol);
     return <span key={symbol.kind} className={`sym sym--${asks&&!mine?'mute':look.tone}`} data-sym={symbol.kind} data-mine={mine||undefined} role="img" aria-label={name} title={name}>
      {look.icon?<ShellIcon name={look.icon}/>:<span className="sym__dot"/>}{symbol.kind==='waits'&&symbol.count>1&&<span className="sym__n num" aria-hidden="true">{symbol.count}</span>}</span>; })}</span>}
-   {priority>0&&<span className={`kt-pri num${priority>=3?' is-high':''}`} title={t('boardCardPriority',priority)}>{t('boardCardPriorityBadge',priority)}</span>}
+   {priority>0&&<span {...onTask} className={`kt-pri num${priority>=3?' is-high':''}`} title={t('boardCardPriority',priority)}>{t('boardCardPriorityBadge',priority)}</span>}
   </span>
-  <span className="kcard__foot">
+  <span className="kcard__foot" {...onTask}>
    {!inLane&&<span className="kt-agent"><span className="kt-face" title={who}>{card.agent?<AgentFace agent={card.agent.id} size={16}/>:<span className="cw-noone" style={{'--av':'16px'} as CSSProperties} aria-hidden="true"/>}</span>
    {!card.needsAssignee&&<span className="kt-who" dir="auto">{card.agent?card.agent.name:takerOf(t,card)||t('boardNoAgent')}</span>}</span>}
    {card.needsAssignee&&<span className="kt-needs" title={t('boardCardNeedsAssigneeHint')}>{t('boardCardNeedsAssignee')}</span>}
@@ -149,7 +156,7 @@ export function BoardCardBody({card,href,open,pick=null,link,inLane=false}:{card
    {linked>0&&<span className="kt-m kt-links" title={t(...counted('boardCardLinks',linked))}><ShellIcon name="link"/><span className="num">{linked}</span></span>}
    <TaskAge at={card.createdAt} run={card.runAt}/>
   </span>
-  {progress&&<span className="kt-progress"><span className="kt-bar" aria-hidden="true"><i style={{'--p':progress.total?progress.done/progress.total:0} as CSSProperties}/></span>
+  {progress&&<span className="kt-progress" {...onTask}><span className="kt-bar" aria-hidden="true"><i style={{'--p':progress.total?progress.done/progress.total:0} as CSSProperties}/></span>
    <span className={`kt-prog num${progress.done===progress.total?' kt-prog--full':''}`} title={t('boardCardProgress',progress.done,progress.total)}>{progress.done}/{progress.total}</span></span>}
   {pick&&<label className="kt-pick-hit"><input type="checkbox" className="kt-pick" checked={pick.chosen} aria-label={pick.label} onChange={()=>{}} onClick={pick.flip}/></label>}
  </>;

@@ -28,10 +28,12 @@ export type Loose = {
  may: { task: boolean, card: boolean };
  /** The window that makes a Task or a Plan card of a node. */
  making: { kind: Join['kind'], node: string } | null;
+ /** What was chosen when the window that turns a branch into Tasks was opened (./tasks-window.tsx). */
+ branch: readonly string[] | null;
  /** The right-click menu that is open (./menu.tsx): of what is chosen, or of the empty board. */
  menu: 'things' | 'board' | null;
 };
-export const loose0: Loose = { tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null, menu: null };
+export const loose0: Loose = { tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null, branch: null, menu: null };
 
 type On = {
  view: () => View; set: (next: Partial<View>) => void; act: (acts: Act[], then?: Then) => boolean; mayEdit: () => boolean; finish: () => void; newId: () => string;
@@ -115,8 +117,9 @@ export function looseMap({ view, set, act, mayEdit, finish, newId, writing, pull
   works(works: ReadonlyMap<string, Work>, may?: Loose['may']) { set({ works, ...may ? { may } : {} }); },
   asks(how: () => void) { asked = how; }, askWorks: () => asked(),
   make(making: Loose['making']) { finish(); set({ making }); },
-  /** The work a node became, or none again. */
-  joinWork(id: string, work: string | null) { act(write(id, { join: work })); },
+  branch(branch: Loose['branch']) { finish(); set({ branch }); },
+  /** The work a node became, or none again. Which it was is kept, so a Task made of it later is another one (lib/whiteboards/tasks.mjs). */
+  joinWork(id: string, work: string | null) { act(write(id, { join: work, ...work ? {} : { past: view().state.things.get(id)?.data.join ?? null } })); },
  };
  return loose;
 }

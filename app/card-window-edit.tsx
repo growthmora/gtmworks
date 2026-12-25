@@ -13,6 +13,7 @@ import { useKeptText } from './kept-text';
 import { ModelOptions, modelPicked, useModelOptions } from './card-model';
 import { boardChoice, type BoardLine } from './board-read';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
+import { walkMenu } from '@/lib/menu-keys';
 
 // What a Member who may write changes in the Task window (spec #831, #837; design-reference-card: cwHeadHTML's status
 // button and title, cwDescHTML, cwSideHTML's waits-for rows, popHTML 'status' and 'waits', cwSetCol,
@@ -21,7 +22,6 @@ import type { CardLine } from '@/lib/business-lines-skill.mjs';
 // words, the person's own stay in the field, and the window says so. A Viewer gets none of these (app/card-window.tsx).
 type Say=(key:string,...values:unknown[])=>string;
 type Done=(answer:ChangeAnswer)=>void;
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 
 /** A small menu under its button: opens on press, Escape closes it back to the button without closing the Card. */
 function useMenu() {
@@ -36,10 +36,7 @@ function useMenu() {
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); buttonRef.current?.focus(); return; }
   if(event.key==='Tab') { setOpen(false); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+  walkMenu(event,'[role^="menuitem"]');
  };
  const close=()=>{ setOpen(false); buttonRef.current?.focus(); };
  return {open,setOpen,buttonRef,menuRef,id,keys,close};

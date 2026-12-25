@@ -58,7 +58,7 @@ server (`meta.py`, the shapes read live on 2026-12-23, on #4198). `beta` has no 
 | after two are picked | `1234.56` EGP for the period and for the one before it |
 | asked again | the same reading, and the App is not called |
 | `POST /gtmworks/ad-spend/charts` (#4201) | the same reading by day and by channel, a day with no row a zero, the account's time zone named |
-| `POST /gtmworks/ad-campaigns` (#4200) | the 31 campaigns of both pages, the archived one included, and the `34.56` EGP no campaign holds |
+| `POST /gtmworks/ad-campaigns` (#4200) | the 31 campaigns of both pages with their ids, the archived one included, and the `34.56` EGP no campaign holds |
 | `POST /gtmworks/ad-campaigns/ads` for one of them | its two ads |
 | for `beta` | `{"state": "no_app"}` |
 | with no key | 401 |
@@ -81,6 +81,20 @@ revenue of #4199 (`gtmworks-plugin/sales.py`), whose routes stand on the same li
 | with no key | 401 |
 
 Of Odoo's tools, `aggregate_records` and `get_fields` alone were called.
+
+`alpha` also has a stand-in of `analytics-mcp` (`analytics.py`, the shapes of section 8), for the visits of #5160
+(`gtmworks-plugin/visits.py`).
+
+| Call | Answer |
+| --- | --- |
+| `POST /gtmworks/analytics/properties` | both properties, none in use |
+| `POST /gtmworks/analytics/campaigns` before one is picked | `{"state": "pick"}` |
+| after `POST /gtmworks/analytics/properties/pick` | 1101 visits and 16 started checkouts of campaign `1`, 40 and 7 with no campaign, the property's time zone named |
+| asked again | the same reading, and the App is not called |
+| for `beta` | `{"state": "no_app"}` |
+| with no key | 401 |
+
+Of Google Analytics' tools, `get_account_summaries` and `run_report` alone were called.
 
 # 5. What it asks of gtmworks
 
@@ -129,3 +143,21 @@ Read live by Hermes on 2026-12-23, on the issue, on two real accounts:
 - **An archived campaign or ad is left out unless its status is asked for**, whatever it spent, and nothing in the answer says
   so. Each list is therefore read twice, the second time with `effective_status IN ["ARCHIVED", "DELETED"]`. No deleted row was
   seen, so what an account or a campaign spent beyond the rows the App lists is shown as "Spend not listed by Meta Ads".
+
+# 8. Google Analytics' visits (#5160)
+
+Read on 2026-12-25 from `analytics-mcp==1.1.0`'s own code, its two tools run over made-up Google answers, and from Google's
+documentation. No live property was read here.
+
+- **An answer is one text of JSON**, with no structured content, and `get_account_summaries` gives a JSON list, not an object.
+- `run_report` takes the fields in snake case (`start_date`, `dimension_filter`), gives each count as a text, the rows there are
+  as `row_count`, and the property's time zone in `metadata.time_zone`, so no other tool is asked for it.
+- `sessionCampaignId` is ["the marketing campaign ID for a session"](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema),
+  Google Ads', manual and others'. A link gives it as [`utm_id`](https://support.google.com/analytics/answer/10917952). A session with none
+  reads `(not set)`.
+- **`sessions` over one event's name is taken as the sessions that hold it.** Google
+  [counts sessions by estimating the unique session ids](https://support.google.com/analytics/answer/9191807), and every event carries
+  its session's; no page of its documentation says it of a filtered report in so many words.
+- `metadata` says when a report [is not all there](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/ResponseMetaData):
+  `data_loss_from_other_row`, `subject_to_thresholding` and `data_truncation_reasons`. Any of them makes the reading unread, though the
+  second may be said of a report that lacks nothing.

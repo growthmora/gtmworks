@@ -36,6 +36,7 @@ import './card-window.css';
 import './card-window-peek.css';
 import { counted } from '@/lib/i18n.mjs';
 import { yearSaid } from '@/lib/work-date.mjs';
+import { walkMenu } from '@/lib/menu-keys';
 
 // The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
 // cwTabsHTML, cwRunsHTML, cwListHTML), drawn as the new layout's side peek (design-reference-layout:
@@ -164,7 +165,6 @@ function CardLog({company,board=boardChoice(company),card,live,c}:{company:strin
 const Letter=({name,size}:{name:string,size:number})=><PersonFace name={name} size={size}/>;
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
 
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 // The Assignee of a Task, for a Member who may write (#836's route; ADR 0050 item 5; design-reference-card: cwSideHTML's
 // assignee row, openCwPop 'asg', cwAssign): the row is a button that opens the menu of the Agents the reader sees, then
 // nobody. Arrow keys move and wrap, Escape closes it back to the button without closing the Task. The choice shows at
@@ -220,10 +220,7 @@ function AssigneeMenu({company,board=boardChoice(company),card,running,agent,rea
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); return; }
   if(event.key==='Tab') { setOpen(false); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+  walkMenu(event,'[role="menuitemradio"]');
  };
  const item=(v:string,label:ReactNode,lead:ReactNode,checkable=true)=><button key={checkable?v||'none':'me'} type="button" className="menu__item" role="menuitemradio"
   aria-checked={checkable&&value===v} onClick={()=>void choose(v)}>{lead}<span className="menu__t">{label}</span>{checkable&&value===v&&<ShellIcon name="check"/>}</button>;

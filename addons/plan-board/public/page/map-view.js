@@ -99,7 +99,8 @@ function toggleFull() {
 /** The Map view, drawn in the board's place: its map kept from one drawing to the next, with its place and zoom. */
 export function drawMap() {
   if (!map) {
-    map = tileMap({ label: t('mapOfBoard'), onPress: canChange ? pressedAt : null, className: 'board-map' });
+    // Beside an open card a press on the bare map closes the card (card-beside.js), and adds none.
+    map = tileMap({ label: t('mapOfBoard'), onPress: canChange ? point => { if (!held.opened) pressedAt(point); } : null, className: 'board-map' });
     map.element.querySelector('.map-viewport').dataset.key = 'map-viewport';
   }
   document.body.classList.toggle('map-fullscreen', held.mapFull);

@@ -8,6 +8,7 @@ import type { CardLine } from '@/lib/business-lines-skill.mjs';
 import { CardLineName, useLineWords } from '@/app/card-line';
 import { searchedText } from '@/lib/board-search.mjs';
 import { holdsWords, compareNames } from '@/lib/arabic-search.mjs';
+import { walkMenu } from '@/lib/menu-keys';
 
 // The board's filters (spec #831, #837, #2156; design-reference-card: renderBoard's #bf-who and #bf-proj, popHTML 'bf-who' and
 // 'bf-proj', bfMatch; the Engine's own page: BoardToolbar): by Assignee (everyone, no one, or an Agent) and by Business line (#1158):
@@ -43,7 +44,6 @@ const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`$
 type Choice={value:string,label:ReactNode,lead?:ReactNode,checked?:boolean,role?:'menuitemcheckbox'|'menuitem',act?:()=>void};
 type Item=Choice|{heading:string}|'sep';
 const itemRoles='[role="menuitemradio"],[role="menuitemcheckbox"],[role="menuitem"]';
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 
 function MenuItem({item,checked,choose}:{item:Choice,checked:boolean,choose:(item:Choice)=>void}) {
  const role=item.role??'menuitemradio';
@@ -66,10 +66,7 @@ function FilterMenu({id,label,value,shownValue,icon,items,onChoose=()=>{},classN
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); return; }
   if(event.key==='Tab') { setOpen(false); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>(itemRoles)];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+  walkMenu(event,itemRoles);
  };
  const chosen=value!=='all';
  return <span className={`bf-pick ${className}`.trim()}>

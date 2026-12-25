@@ -154,12 +154,13 @@ plugins:
   isolation: host
   # A plugin stays at the commit its Administrator was shown and pressed (ADR 0087): since v1 Hermes moves it by itself.
   auto_apply: false
-  # The Apps the plugin itself may call, with no Agent and no model: the Numbers page reads the ad spend (#4198) and the
-  # leads and sales (#4199) from them, and a Routine that runs only when something is new looks in Odoo (#4204). The
-  # Engine's list names Apps, not tools; the tools it may call are the plugin's own (gtmworks-plugin/app_read.py READS).
+  # The Apps the plugin itself may call, with no Agent and no model: the Numbers page reads the ad spend (#4198), the
+  # leads and sales (#4199) and the campaigns' visits (#5160) from them, and a Routine that runs only when something is new
+  # looks in Odoo (#4204). The Engine's list names Apps, not tools; the tools it may call are the plugin's own
+  # (gtmworks-plugin/app_read.py READS).
   entries:
     gtmworks:
-      mcp_allowlist: [meta-ads, odoo]
+      mcp_allowlist: [meta-ads, odoo, google-analytics]
 # The Engine's webhook listener (#4203, ADR 0078): on for every Engine, since a profile's own switch starts none (only the
 # root profile's does), and bound to the install network's address alone, as the two other listeners are
 # (engine-listener-address.sh): Hermes's own default is every address, the work sandbox's network included. The app's
