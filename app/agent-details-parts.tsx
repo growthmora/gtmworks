@@ -33,9 +33,9 @@ export function usePart<T>(url:string,parse:(body:unknown)=>T|null,shared?:()=>P
  useEffect(()=>{
   const reads=readOrder(); let leave=()=>{}; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
   // Its limit is counted from when the queue sends it, and frees its place there (#5031).
-  const fetched=(asked:AbortSignal)=>settingsReads(()=>withinLimit(asked,async signal=>{ const response=await readRoute(url,{signal});
+  const fetched=(until:AbortSignal)=>settingsReads(()=>withinLimit(until,async signal=>{ const response=await readRoute(url,{signal});
    if(response.ok) return await response.json() as unknown;
-   await response.arrayBuffer().catch(()=>{}); return null; }),asked);
+   await response.arrayBuffer().catch(()=>{}); return null; }),until);
   const ask=()=>{ setOut(true); leave=reads.ask(async signal=>{ const body=await (shared?shared():fetched(signal)); return body===null?null:parse(body); },
    value=>{ setOut(false); setRead({state:'found',value}); },{failed:()=>{ setOut(false); failed(); }}); };
   const failed=()=>{ setRead(was=>was.state==='found'?was:{state:'failed'}); timer=setTimeout(ask,againAfter[Math.min(tries++,againAfter.length-1)]); };

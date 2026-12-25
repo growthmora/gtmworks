@@ -56,8 +56,8 @@ export function AgentAboutsProvider({company,person='',children}:{company:string
   const mine={of,at:0 as number|null}; last.current=mine;
   const land=(abouts:Record<string,string>|null)=>{ mine.at=abouts?Date.now():null; setHeld({reader,abouts:abouts??none}); };
   // Its limit is counted from when the queue sends it, and frees its place there (#5031).
-  reads.ask(asked=>settingsReads(()=>withinLimit(asked,signal=>readRoute(partUrl(company,'abouts'),{signal})
-   .then(async response=>response.ok?await response.json() as {data?:Answer}:null)),asked),
+  reads.ask(until=>settingsReads(()=>withinLimit(until,signal=>readRoute(partUrl(company,'abouts'),{signal})
+   .then(async response=>response.ok?await response.json() as {data?:Answer}:null)),until),
    body=>land(body.data?.state==='found'?body.data.abouts:null),{failed:()=>land(null)});
  },[company,reader,pathname,search,asked,reads]);
  useEffect(()=>()=>{ reads.fence(); last.current=null; },[reads]);
