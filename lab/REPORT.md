@@ -124,15 +124,28 @@ Also found on the way: a second Shift+Arrow lost on the Kanban board (#4979, fix
 
 | | Before | After |
 |---|---|---|
-| Queue groups that failed on a flaky test | 14 of 716 (27 failed in all), 2026-12-20 00:00 to 2026-12-24 12:10 | 1 of 224 (17 failed in all), 2026-12-24 12:10 to 2026-12-25 12:15 |
-| Full runs that needed a retry | 52 of 134, 2026-12-22 00:00 to 2026-12-24 19:00 | 6 of 31, 2026-12-24 19:00 to 2026-12-25 12:15 |
-| Browser tests that passed only on a retry | 88 tests, 157 times, in 119 runs since 2026-12-14 | 7 tests, 8 times, in those 31 runs |
+| Queue groups that failed on a flaky test | 14 of 716 (27 failed in all), 2026-12-20 00:00 to 2026-12-24 12:10 | 1 of 234 (17 failed in all), 2026-12-24 12:10 to 2026-12-25 13:36 |
+| Full runs that needed a retry | 52 of 134, 2026-12-22 00:00 to 2026-12-24 19:00 | 6 of 35, 2026-12-24 19:00 to 2026-12-25 13:36 |
+| Browser tests that passed only on a retry | 88 tests, 157 times, in 119 runs since 2026-12-14 | 7 tests, 8 times, in those 35 runs |
 
-The after side is short: 224 groups against 716, and 31 full runs against 134, and most of this work merged during it. So it is **not yet the comparison over the same number of runs** that was asked for.
+**The comparison is still short.** The after side has 234 of 716 groups and 35 of 134 full runs, and most of this work merged during it. So it is **not yet the comparison over the same number of runs** that was asked for. At the pace so far both counts fill up late on 2026-12-27; the next recount is set for 2026-12-28 05:40.
+
+As shares, so far: groups that failed on a flaky test went from 2.0% to 0.4%, and full runs that needed a retry from 39% to 17%. If nothing had changed, chance alone would give so few flaky groups about 1 time in 12, so that drop is not shown yet; so few retries, about 1 time in 80.
+
+How it is counted: only runs that ended in success or failure, by the time they were created. Groups are the merge queue's CI runs. A full run "needed a retry" when the flaky test ledger (#2961) holds a recording of it. Counted again this way, the before side gives the same 27 failed groups and the same 52 of 134 full runs; its groups come to 712, not 716, and the difference of 4 is not explained.
 
 - **The one group after** failed on digits looked for in a time (#5071, fixed). The other 16: nine on the image's worker not starting within 90 seconds, seven on this work's own new check while branches caught up with it.
 - **The seven tests that needed a retry after.** Four are explained and fixed: two Plan board specs in one run (#5073), `role-check.spec.ts` (#5089) and `invite-link.spec.ts:355`, twice (#5120). `settings-apps.spec.ts:386` is explained and is #5136. Two are not explained: see "What is left".
-- **One of those 31 full runs failed outright**, on `conversation-seven-tasks.spec.ts`, on its retry too. That is a fault of a recent change, not a flaky test, and has its own ticket (#5139).
+- **No new flaky browser test since 12:15**: 10 more groups and the full runs since then added no failed group and no retry.
+- **Eight of those 35 full runs failed outright.** An earlier version of this report said one; that was wrong. None of the eight is a browser test that passes and fails by chance, but three failed on an install proof that does. One run is in two rows.
+
+| Full runs | What failed | Cause | Became |
+|---|---|---|---|
+| 51678142602, 51681980365, 51687502304 | `sidebar-room.spec.ts:97` | The product: a taller line for names set the faces of a phone's menu at two heights. It failed every time | #5005, fixed in #5008 |
+| 51778570743, 51781537051, 51785836040 | `conversation-seven-tasks.spec.ts:284` | The test: a Step now stays open on purpose (#5131), and it looked for one open panel. It failed every time | #5139, fixed in #5141 |
+| 51687502304 | The install proof, `install-agents` | By chance: the proof counted only the log rows its own read wrote, and the worker's five-minute check had written them first. Read from the times and the code; no log line shows the worker's pass | #5019, fixed in #5026 |
+| 51694927240 | The install proof, `install-agents-sandbox` | By chance: a short command over ssh did not come back in 15 seconds. **Not proved.** A real fault that gives this symptom was found and fixed, but nothing shows it is what happened here | #5037, #5063 |
+| 51727415775 | The install proof, `install-agents` | By chance: a race in the pinned Hermes, whose background review is cancelled just as it ends, so the next tool is refused. Reproduced | #5105, kept out of the proof in #5108. The fault itself is still in Hermes |
 
 By repetition, on one machine:
 
