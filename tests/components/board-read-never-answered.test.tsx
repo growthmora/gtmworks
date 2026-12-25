@@ -4,7 +4,7 @@ import { useBoard, useEveryBoardCards } from '@/app/board-read';
 import { CardWindow } from '@/app/card-window';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyCard } from '@/lib/company-card.mjs';
-import { fakeClock, untilDrawn } from './fake-clock';
+import { fakeClock, nextTask, untilDrawn } from './fake-clock';
 
 // #5015: a read that is never answered (a phone changes network, a computer sleeps in the middle of it) is over at its limit
 // and counts as one that failed: the Kanban board, what reads every board, and an open Task ask again after their pause
@@ -13,42 +13,38 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 
 const company = '10000000-0000-0000-0000-000000501501';
 const id = 't_5015aaaa';
-// Every read is held until the test answers it, even once it is given up, so a late answer can still be sent. A limit is
-// `AbortSignal.timeout`, a deadline the browser keeps and no fake clock moves, so the test ends it; the pauses are the page's
-// own timers, on the fake clock.
+// Every read is held until the test answers it, even once it is given up, so a late answer can still be sent. The limit and
+// the pauses are the page's own timers, on the fake clock.
 let asked: { url: string, signal?: AbortSignal, answer: (body: object) => void }[] = [];
-let limits: { ms: number, end: () => void }[] = [];
 const of = (route: string) => asked.filter(read => read.url.startsWith(`${route}?`));
-/** Lets everything the page has promised run, without moving the clock. */
-const settled = () => new Promise(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
 beforeEach(() => {
- asked = []; limits = []; fakeClock();
- vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { const over = new AbortController(); limits.push({ ms, end: () => over.abort() }); return over.signal; });
+ asked = []; fakeClock();
  vi.stubGlobal('WebSocket', class extends EventTarget { readyState = 0; close() { this.readyState = 3; } });
  vi.stubGlobal('fetch', (url: string, options?: { signal?: AbortSignal }) => new Promise<Response>(done => { asked.push({ url, signal: options?.signal, answer: body => done(Response.json(body)) }); }));
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+const later = async (ms: number) => { await nextTask(); vi.advanceTimersByTime(ms); await nextTask(); };
 
-/** The one read of `route` on its way is held past its limit. */
+/** The one read of `route` on its way is held past its limit: as long as the install's proxy waits for the server. */
 async function neverAnswered(route: string) {
  // Reads that go together wait a moment for each other (lib/together.mjs).
- await settled(); vi.advanceTimersByTime(10);
+ await later(10);
  await untilDrawn(() => of(route).length === 1, `the first read of ${route}`);
- expect(limits.map(limit => limit.ms), 'as long as the install\'s proxy waits for the server').toEqual([60000]);
- vi.advanceTimersByTime(59000); await settled();
+ await later(59000);
  expect(of(route), 'one read at a time while an answer may still come').toHaveLength(1);
- limits[0].end(); await settled();
+ expect(of(route)[0].signal?.aborted, 'a slow answer is waited for').toBe(false);
+ await later(1000);
  expect(of(route)[0].signal?.aborted, 'its request is let go').toBe(true);
 }
 /** After the pause a second read is asked and drawn; the first, answered late, changes nothing. */
 async function asksAgain(route: string, text: () => string | null, answerWith: (title: string) => object) {
  await neverAnswered(route);
- vi.advanceTimersByTime(3000); await settled(); vi.advanceTimersByTime(10);
+ await later(3000); await later(10);
  await untilDrawn(() => of(route).length === 2, `the second read of ${route}`);
  of(route)[1].answer(answerWith('Second read'));
  await untilDrawn(() => !!text()?.includes('Second read'), 'what the second read answered');
  of(route)[0].answer(answerWith('First read'));
- await settled(); await settled();
+ await nextTask(); await nextTask();
  expect(text()).toContain('Second read');
  expect(text(), 'the first read, answered late').not.toContain('First read');
 }
@@ -86,7 +82,6 @@ test('a Task\'s log that is never answered says so and can be refreshed', async 
  await untilDrawn(() => of('/api/board/card').length === 1, 'the Task\'s read');
  of('/api/board/card')[0].answer(cardWith('Launch'));
  await untilDrawn(() => !!document.body.textContent?.includes('Launch'), 'the Task');
- limits = [];
  document.querySelector<HTMLElement>('#cw-tab-log')?.click();
  await neverAnswered('/api/board/card/log');
  const refresh = () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Refresh');
