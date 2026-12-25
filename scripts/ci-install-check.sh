@@ -4632,6 +4632,8 @@ runs_release .engines/first/ '# 0.0.1' "$sandbox_1"
 # It pauses as one that failed does; the pause is ended here.
 grep -E '^first [0-9]+ [0-9]+ none failed$' .gtmworks-agents-waiting || fail 'a move that was cut off pauses too'
 : > .gtmworks-agents-waiting
+docker pause gtmworks-engine-first || fail 'pause the first Engine'
+( until grep -q '^first .* unread$' .gtmworks-agents-waiting; do sleep 0.5; done; docker unpause gtmworks-engine-first ) &
 updater_until_read first || { cat .gtmworks-agents.log; fail 'the run of the updater after the one cut off'; }
 for folder in .engines/first/ "$second_folder"; do runs_release "$folder" '# 0.0.3' "$sandbox"; done
 [[ $(ls .engines/.releases | wc -l) == 1 ]] || fail 'the files no Engine runs from any more are gone'
