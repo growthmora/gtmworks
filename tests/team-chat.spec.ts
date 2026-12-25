@@ -1026,7 +1026,7 @@ test(`on ${screen}, an image a Member sends is drawn as they press Send, and a s
  // Stored, the sender's own image is the one drawn at the press, in the same place, and opens the stored file.
  await expect(mine.locator('a.file-thumb')).toHaveAttribute('href',href,{timeout:20000});
  expect(await image.evaluate((element,first)=>element===first,drawn),'never drawn again').toBe(true);
- expect(await image.getAttribute('src')).toBe(copy);
+ await expect.poll(()=>image.getAttribute('src')).toBe(copy);
  expect(await image.evaluate(element=>[element.clientWidth,element.clientHeight])).toEqual(place);
  expect(await kept(),'gtmworks keeps no copy').toEqual(before);
  await second.close();

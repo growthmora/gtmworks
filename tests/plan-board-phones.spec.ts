@@ -171,7 +171,7 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   expect(manifest).toMatchObject({name:gtmworks.planBoard,short_name:gtmworks.planBoard,description:gtmworks.planBoardInstalled,lang:'en',dir:'ltr',
    start_url:frame,scope:frame,display:'standalone'});
   expect(manifest.icons.map((icon:{sizes:string,purpose?:string})=>`${icon.sizes}${icon.purpose?` ${icon.purpose}`:''}`)).toEqual(['192x192','512x512','512x512 maskable']);
-  expect(await page.locator('meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-capable"]').count()).toBeGreaterThan(0);
+  await expect(page.locator('meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-capable"]')).not.toHaveCount(0);
   await page.goto(manifest.start_url);
   const inner=page.frameLocator('iframe');
   await expect(inner.locator('html')).toHaveAttribute('lang','en');

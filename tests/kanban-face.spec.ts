@@ -168,8 +168,8 @@ test('the attention strip lists the Tasks the Engine flags, and its title opens 
 test('search finds a Task by its id, its title or its description, and Clear filters brings everything back',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);
+ await expect.poll(()=>shownCards(page).count()).toBeGreaterThanOrEqual(7);
  const total=await shownCards(page).count();
- expect(total).toBeGreaterThanOrEqual(7);
  await page.getByRole('button',{name:'Search tasks'}).click();
  const box=page.getByRole('searchbox',{name:'Search tasks'});
  await expect(box).toHaveAttribute('placeholder','Search tasks');
