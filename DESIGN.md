@@ -541,6 +541,15 @@ Words a person selects in an Agent's reply and answers (#5034; `app/conversation
 
 Under "In messages", after the person's own Conversations (#5082; `app/command-search.css`): the Agent's still face, the Agent's name with "Team chat" beside it in `gw-text-3`, and under them who said it in `gw-text-2`, then the words round the match. The time stands at the row's end, the day in its place for an earlier one. The Agent's name and the words are cut with an ellipsis; "Team chat" and the time never are, and who said it takes 30% of the line at most, so a phone still shows the word found.
 
+### Mentioning a Member in a Team chat
+
+A Member picked from the box's "@" list (#5084; `app/conversation/mentions.tsx`, `app/shell-mentions.tsx`):
+
+- **The list:** the box's own menu, "Members" first and the Agents after them: the person's photo or initial at 24px, as large as an Agent's face, and their name; two Members of one name each carry their username. A row is 44px on a phone.
+- **In the box:** plain words, `@` and the name. A command with a mention waits with the line inside the box, whose press keeps the names and mentions nobody.
+- **In a sent message:** `@` and the name in `gw-accent` at `gw-fw-semibold`, held apart in its own direction and wrapping with the words round it. The reader's own stands on `gw-accent` at 20% with `gw-r-xs` corners, and a screen reader hears "(you)" after it.
+- **In the bell:** a line of the bell's own among the Plan board's groups by its time, under "All" and "Mentions": the face of who mentioned them, "Omar mentioned you in Lead's team chat" and the time, with the bell's own mark of an unread line and its press to mark it read or unread. None of the message's words. A press opens the chat at the message, lit as a message opened from the search box is.
+
 ### Answering and reacting in a Team chat
 
 One message answered, and any message but one's own reacted to (#5083; `app/conversation/answers.tsx`, `app/conversation/team-reactions.tsx`):

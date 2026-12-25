@@ -1131,6 +1131,21 @@ test('sending a message while recording ends the recording and sends the typed t
  await expect.element(screen.getByRole('button', { name: 'Voice dictation' })).toBeVisible();
 });
 
+// #5084: a Team chat's box sends whom its words mention as the dictation leaves them, not as they were before it.
+test('words said inside a picked name let that mention go, and the one after them is sent with the message', async () => {
+ const send = vi.fn<Send>(async () => null); const readers = [{ person: '00000000-0000-4000-8000-000000000001', name: 'Laila', shown: 'Laila' }, { person: '00000000-0000-4000-8000-000000000002', name: 'Karim', shown: 'Karim' }];
+ const screen = await voiced({ send, teamAgent: 'Mona', members: { read: async () => readers } } as Parameters<typeof voiced>[0]);
+ const option = () => document.querySelectorAll('[role="option"]').length;
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), '@lai'); await expect.poll(option).toBe(1); await userEvent.keyboard('{Enter}');
+ await userEvent.keyboard('@kar'); await expect.poll(option).toBe(1); await userEvent.keyboard('{Enter}'); expect(field(screen).value).toBe('@Laila @Karim ');
+ field(screen).setSelectionRange(3, 3);
+ vi.useFakeTimers(); mic(); dictate({ text: 'check' });
+ await pointer(boxOf(screen), 'pointerdown'); await flush();
+ await screen.getByRole('button', { name: 'Stop and send' }).click(); await flush();
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(send.mock.calls[0][0]).toContain('@La checkila @Karim'); expect(send.mock.calls[0][0]).toContain(readers[1].person); expect(send.mock.calls[0][0]).not.toContain(readers[0].person);
+});
+
 // #3558: Send pressed while the words of a finished dictation are still being written waits for them, and the message goes
 // once, its files and its words together (a live Member's five images once went without the brief they had dictated).
 test('Send pressed while a dictation is being written waits for its words and sends them with the attached file', async () => {

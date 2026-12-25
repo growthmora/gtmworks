@@ -55,5 +55,12 @@
   "teamChatReactedYou": "You",
   "teamChatReactFailed": "Your reaction was not saved. Try again.",
   "teamChatReactGone": "That message is no longer in this chat, so your reaction was not saved.",
-  "teamChatFindingUnread": "The earlier messages could not be read."
+  "teamChatFindingUnread": "The earlier messages could not be read.",
+  "teamChatMentionGone": "Someone you mention can no longer read this chat. Take their name off, then send your message again.",
+  "teamChatMembers": "Members",
+  "teamChatMentionYou": "you",
+  "teamChatCommandWithMention": "A command cannot be sent with a mention.",
+  "teamChatMentionsRemove": "Keep the names, mention nobody",
+  "teamChatToldMention": "Mentioned you in {0}’s team chat",
+  "teamChatToldMentionNeutral": "Someone was mentioned in gtmworks"
 }

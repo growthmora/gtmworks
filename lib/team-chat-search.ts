@@ -5,7 +5,8 @@ import { plainLine } from './plain-line.mjs';
 import { perGroup } from './command-search.mjs';
 import { citesOf } from './cites.mjs';
 import { teamFiles } from './team-chat-files';
-import { deliveryOf, drawn, otherAgents, writerNames, type Shown } from './team-chat';
+import { drawn, otherAgents, writerNames, type Shown } from './team-chat';
+import { deliveryOf } from './team-chat-message.mjs';
 
 // The words said in Team chats, for the one search box (#5082). The Engine finds them, each with the message it is in
 // (`searchSessions`, lib/engine/sessions.mjs), and the message is drawn here as the chat's own page draws it (`drawn`): so a hit

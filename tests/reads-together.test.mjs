@@ -23,7 +23,7 @@ const load=(file,imports)=>{
  runInNewContext(outputText,{ exports,console:{ log:line=>logged.push(JSON.parse(line)) },performance,require:name=>imports[name]??require(name),URL,URLSearchParams,Error,Response,ReadableStream,TextEncoder,Object,Promise });
  return exports;
 };
-const paths={ boards:'/api/board/every',projects:'/api/projects',labels:'/api/conversation-labels',alerts:'/api/company-alerts',parts:'/api/settings-parts',conversations:'/api/conversations',
+const paths={ boards:'/api/board/every',projects:'/api/projects',labels:'/api/conversation-labels',alerts:'/api/company-alerts',mentions:'/api/team-chat-mentions',parts:'/api/settings-parts',conversations:'/api/conversations',
  options:'/api/conversation-options',screen:'/api/agent-screen',routines:'/api/agent-routines',permissions:'/api/agent-permissions',apps:'/api/company-apps' };
 function server({ roles={ [mine]:'manager' },signedIn=true,answers={} }={}) {
  const asked={ clients:0,person:0,roles:[],agents:0 };
