@@ -304,7 +304,6 @@ async function journey(page) {
   await expect(routine.locator('.panel-row__d')).toContainText('Last run',{timeout:30000});
   // The last result waits in the row, opened by its name (#4465).
   await routine.getByRole('button',{name:brief,exact:true}).click();
-  await routine.getByRole('button',{name:`Show the last result of “${brief}”`}).click();
   await expect(routine.getByText('Here is what ran overnight.')).toBeVisible();
   await routine.getByRole('link',{name:'Open the run'}).click();
   // The link is a client navigation: the address changes once the page it opens has been asked for.

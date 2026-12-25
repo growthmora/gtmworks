@@ -12,6 +12,8 @@ import { RunHistory } from '@/app/routine-runs';
 import { AgentBubble } from '@/app/agent-reply';
 import { MadeArea } from '@/app/artifact-area';
 import { ReplyFiles } from '@/app/reply-files';
+import { RoutineAsk } from '@/app/routine-ask';
+import { fullTimeOf } from '@/lib/routine-schedule.mjs';
 
 // One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the
 // Conversation's own steps list, and the words it ended with, drawn as a reply is, with the files they hand over. A run still going says "Running…" and reads again every
@@ -24,8 +26,8 @@ export type RoutineRunData={agent:string,agentName:string,routine:string,routine
 // runs: about 75 seconds when every one is slow. A shorter limit would drop that answer each time and never draw it.
 const answerWithin=90_000;
 
-export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:{runs:RoutineRunSummary[],next:number|null}|null,now?:string}) {
- const {t}=useI18n(); const {c,cb}=useConversationText();
+export function RoutineRun({initial,company,agent,routine,session,earlier,now,canWrite=false}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:{runs:RoutineRunSummary[],next:number|null}|null,now?:string,canWrite?:boolean}) {
+ const {t,locale}=useI18n(); const {c,cb}=useConversationText();
  const {slug}=useParams<{slug:string}>();
  const [run,setRun]=useState(initial);
  const [at]=useState(()=>now??new Date().toISOString());
@@ -60,6 +62,8 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
   {run.text||run.files?.length||run.missed?.length?<MadeArea chat={session} texts={[run.text??'']} files={run.files??[]} c={c}><div className="plan-run-reply">
    {(!!run.text||!!run.files?.length)&&<AgentBubble text={run.text??''} c={c} files={run.files} href={fileHref} agent={run.agentName}/>}
    <ReplyFiles files={run.files} missed={run.missed} href={fileHref}/></div></MadeArea>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
+  {canWrite&&run.outcome!=='running'&&run.text&&<p className="plan-run-note"><RoutineAsk slug={slug} agent={agent} routine={run.routineName} text={run.text}
+   when={fullTimeOf(locale,earlier?.runs.find(each=>each.session===session)?.at,run.routineTimezone??null)}/></p>}
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">
    <h2 className="plan-run-who" id="run-earlier-h">{t('routineEarlierRuns')}</h2>
    {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>
