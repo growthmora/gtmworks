@@ -4,18 +4,21 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AREA_SPECS, BUDGET_SECONDS, COMPONENT_AREAS, LANES, NO_BROWSER_SPECS, RUNNER_SECONDS, appAreas, appSegment, areasOf, selectSpecs, specsNamed, specsOf } from '../scripts/area-specs.mjs';
+import { AREA_SPECS, BUDGET_SECONDS, COMPONENT_AREAS, JOURNEY_SPECS, LANES, NO_BROWSER_SPECS, RUNNER_SECONDS, appAreas, appSegment, areasOf, selectSpecs, specsNamed, specsOf } from '../scripts/area-specs.mjs';
 import { browserSpecs, plannedSeconds, shardTimes } from '../scripts/browser-shards.mjs';
 
 // #3536: a pull request runs, once, the browser specs of the app areas it changes. One map (scripts/area-specs.mjs) says
 // which specs an area has, with the stage's time budget beside it; past the budget as many as fit run and the
 // rest are named as left to `Full suite after merge`.
 
+const JOURNEYS = JOURNEY_SPECS.map(spec => `tests/${spec}`);
+
 test('a change touching only the Numbers page selects tests/numbers-board.spec.ts, from the real repo (#3536)', () => {
   const { run, left } = selectSpecs(['app/c/[slug]/numbers/page.tsx']);
   assert.ok(run.includes('tests/numbers-board.spec.ts'), run.join(' '));
-  // with the contrast spec, which measures the page's text (#3958), and the layout walk, which opens the page (#4272)
-  assert.ok(run.every(spec => /^tests\/numbers[^/]*\.spec\.ts$/.test(spec) || ['tests/contrast.spec.ts', 'tests/layout-walk.spec.ts'].includes(spec)), run.join(' '));
+  // with the contrast spec, which measures the page's text (#3958), the layout walk, which opens the page (#4272), and the
+  // journeys, which every change to the app runs (#5096)
+  assert.ok(run.every(spec => /^tests\/numbers[^/]*\.spec\.ts$/.test(spec) || ['tests/contrast.spec.ts', 'tests/layout-walk.spec.ts', ...JOURNEYS].includes(spec)), run.join(' '));
   assert.deepEqual(left, []);
 });
 
@@ -144,12 +147,12 @@ test('addons and components map to the area whose specs cover them (#3941)', () 
   const addon = selectSpecs(['addons/plan-board/public/tokens.css']);
   const board = [...addon.run, ...addon.left];
   assert.ok(board.length > 0, 'an Add-on change selects its specs');
-  // with the layout walk, which opens the board (#4272)
-  assert.ok(board.every(spec => /^tests\/plan-board.*\.spec\.ts$/.test(spec) || spec === 'tests/layout-walk.spec.ts'), board.join(' '));
+  // with the layout walk, which opens the board (#4272), and the journeys (#5096)
+  assert.ok(board.every(spec => /^tests\/plan-board.*\.spec\.ts$/.test(spec) || ['tests/layout-walk.spec.ts', ...JOURNEYS].includes(spec)), board.join(' '));
   const kanban = selectSpecs(['components/paperclip/KanbanBoard.tsx']);
   assert.ok(kanban.run.length > 0, 'a shared component change selects its specs');
-  // with the contrast spec, which measures the board's text (#3958), and the layout walk (#4272)
-  assert.ok(kanban.run.every(spec => /^tests\/kanban.*\.spec\.ts$/.test(spec) || ['tests/contrast.spec.ts', 'tests/layout-walk.spec.ts'].includes(spec)), kanban.run.join(' '));
+  // with the contrast spec, which measures the board's text (#3958), the layout walk (#4272) and the journeys (#5096)
+  assert.ok(kanban.run.every(spec => /^tests\/kanban.*\.spec\.ts$/.test(spec) || ['tests/contrast.spec.ts', 'tests/layout-walk.spec.ts', ...JOURNEYS].includes(spec)), kanban.run.join(' '));
 });
 
 // #3941: the shared shell files select the cross-screen set, within the stage's budget; past it the overflow is `left`.
@@ -159,7 +162,7 @@ test('a shared-shell change selects the cross-screen set within the budget, and 
   const crossScreen = [
     'tests/layout-walk.spec.ts', 'tests/role-check.spec.ts', 'tests/app.spec.ts',
     'tests/design-components.spec.ts', 'tests/member-load.spec.ts', 'tests/member-page-reads.spec.ts', ...smoke,
-    'tests/contrast.spec.ts',
+    'tests/contrast.spec.ts', ...JOURNEYS,
   ];
   const want = [...new Set(crossScreen)].sort();
   for (const file of files) {
@@ -311,7 +314,49 @@ test('with the committed times, a shell and Plan board change runs the walk, the
   for (const spec of ['tests/layout-walk.spec.ts', 'tests/role-check.spec.ts']) assert.ok(run.includes(spec), run.join(' '));
   assert.ok(run.length > 2, run.join(' '));
   const planned = specs => plannedSeconds(specs.map(spec => spec.slice('tests/'.length)), shardTimes(), LANES);
-  assert.ok(planned(run) <= BUDGET_SECONDS);
+  // The journeys run on top of the budget (#5096).
+  assert.ok(planned(run.filter(spec => !JOURNEYS.includes(spec))) <= BUDGET_SECONDS);
   assert.ok(runners <= BUDGET_SECONDS / RUNNER_SECONDS);
-  for (const spec of left) assert.ok(planned([...run, spec]) > BUDGET_SECONDS, `${spec} would still fit`);
+  for (const spec of left) assert.ok(planned([...run.filter(one => !JOURNEYS.includes(one)), spec]) > BUDGET_SECONDS, `${spec} would still fit`);
+});
+
+// #5096: the first run and fresh install journeys walk the whole app, and a spec chosen by its name never said so: #4949
+// changed the files below, was given 74 spec files with no journey among them, and turned `main` red.
+test('a change to any file the app is drawn, routed or built from runs the first run and fresh install journeys (#5096)', () => {
+  const journeys = ['tests/first-owner.spec.ts', 'tests/first-run.spec.ts', 'tests/fresh-install-journey.spec.ts'];
+  // They are the `first-run` project's own files, which Playwright runs after every other.
+  const [, project] = /name: 'first-run', testMatch: (\[[^\]]+\])/.exec(readFileSync('playwright.config.ts', 'utf8'));
+  assert.deepEqual(JOURNEY_SPECS.map(spec => `tests/${spec}`).sort(), journeys);
+  assert.deepEqual(JSON.parse(project.replaceAll("'", '"')).sort(), [...JOURNEY_SPECS].sort());
+  for (const path of [
+    'app/no-model-hint.tsx', 'app/conversation/view.tsx', 'app/c/[slug]/chat/[[...agent]]/new-chat.tsx',
+    // Files no spec is named after, a route, a stylesheet, words, an Add-on's page and a name nobody has used yet.
+    'lib/uuid.mjs', 'app/api/numbers/route.ts', 'app/settings.css', 'lib/messages/areas/settings.en.json', 'components/not-mapped-yet.tsx',
+    'addons/plan-board/public/app.js', 'lib/zz-new.ts',
+    // What the app is served and set up from, outside those folders.
+    'server.js', 'next.config.mjs', 'public/logos/x.svg', 'supabase/migrations/20990101000000_x.sql', 'package-lock.json',
+  ]) {
+    const { run } = selectSpecs([path]);
+    assert.deepEqual(run.filter(spec => journeys.includes(spec)), journeys, path);
+    // The specs stage's own repeats are the one thing left out.
+    assert.equal(selectSpecs([path], { repeated: journeys }).run.some(spec => journeys.includes(spec)), false, path);
+  }
+  for (const path of ['docs/testing.md', 'addons/plan-board/README.md', 'tests/numbers.spec.ts', 'scripts/area-specs.mjs', '.github/workflows/ci.yml']) {
+    assert.deepEqual(selectSpecs([path]).run.filter(spec => journeys.includes(spec)), [], path);
+  }
+});
+
+test('no time budget leaves the journeys out, and they take no other spec\'s room (#5096)', () => {
+  const source = execFileSync('git', ['ls-files', '-z', 'app', 'lib', 'components', 'addons'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  for (const options of [{}, { budget: 1 }, { times: { ...shardTimes(), ...Object.fromEntries(JOURNEY_SPECS.map(spec => [spec, 9000])) } }]) {
+    const { run, left } = selectSpecs(source, options);
+    for (const spec of JOURNEYS) {
+      assert.ok(run.includes(spec), `${spec} runs`);
+      assert.equal(left.includes(spec), false, `${spec} is not left`);
+    }
+    assert.ok(left.length > 0, 'the change is past the budget');
+    assert.deepEqual(run.filter(spec => !JOURNEYS.includes(spec)), selectSpecs(source, { ...options, repeated: JOURNEYS }).run, 'the others are the ones that ran before');
+    // One spec of the change's own runs beside them, however little room is left.
+    assert.ok(run.length > JOURNEYS.length, run.join(' '));
+  }
 });
