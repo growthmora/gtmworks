@@ -3,7 +3,8 @@ import type { PointerEvent as Press } from 'react';
 // A press on a button or a link of the thread that the thread slid from under the pointer (#5124). As a reply is stored its
 // row comes and the working line goes, so what is pressed moves some pixels; the browser clicks only what the pointer is
 // still over as it comes up, and the press would do nothing. A press whose pointer stayed where it went down is done on what
-// it went down on. One the browser still clicks, one dragged away and one the browser cancelled (a scroll) are left to it, as is one with a key held (a link asked for in a new tab).
+// it went down on. One the browser still clicks, one dragged away and one the browser cancelled (a scroll) are left to it,
+// as is one with a key held (a link asked for in a new tab).
 const still=10;
 const middle=(element:Element)=>{ const box=element.getBoundingClientRect(); return {x:box.x+box.width/2,y:box.y+box.height/2}; };
 let over=new AbortController();
