@@ -32,7 +32,8 @@ let cardHistory = null, historyFailed = false, details = false, composing = fals
  */
 const history = readOrder();
 const drawnChange = () => history.drawNewest(history.next());
-let readingOlder = false, loadedOlder = false;
+/** `olderFailed`: the last older page asked for failed, so only its button asks for it again (#5156). */
+let readingOlder = false, olderFailed = false, loadedOlder = false;
 // The older pages' reads, one at a time, in the same order: a card opened anew fences the last card's.
 const olderReads = readOrder();
 let editingComment = null, deletingComment = null, reactingTo = null, scrollToComment = false;
@@ -56,7 +57,7 @@ export function startHistory(id) {
   // A card opened anew is timed to its description drawn (#3419).
   if (id) cardOpening();
   history.anew(); olderReads.anew();
-  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
+  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; olderFailed = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
   composerEditor = id && mayComment() ? composerOf(id) : null;
   composing = Boolean(composerEditor?.area.value.trim());
@@ -115,7 +116,8 @@ export function readHistory() {
     if (!historyFailed && JSON.stringify(read) === JSON.stringify(cardHistory)) return;
     cardHistory = read; historyFailed = false;
     drawHistory();
-  }, () => { if (history.older(mine)) return; historyFailed = true; drawHistory(); }).finally(() => {
+    // A failed read says nothing while a later one is asked: that one says how the history stands.
+  }, () => { if (history.older(mine) || history.asked() > mine) return; historyFailed = true; drawHistory(); }).finally(() => {
     done();
     // An Agent at work on the card is followed until its Run ends: what it writes, or that it failed, shows without a reload.
     // A read another card's or a later read took over leaves that one's timer as it is.
@@ -132,7 +134,7 @@ async function readOlder(untilLinked = false) {
   const id = held.opened, from = cardHistory?.cursor, entries = details && !untilLinked ? cardHistory?.entriesBefore : null;
   if (!id || !(from || entries) || readingOlder) return;
   const page = cardHistory, mine = olderReads.next();
-  readingOlder = true;
+  readingOlder = true; olderFailed = false;
   let failed = false;
   // The card is busy until the page is read and drawn (#2890).
   const done = hold('card');
@@ -150,8 +152,7 @@ async function readOlder(untilLinked = false) {
     finally { if (!olderReads.older(mine)) readingOlder = false; }
     // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
     if (!olderReads.draw(mine) || held.opened !== id) return;
-    // The page for a linked comment is not asked again by the drawing itself, which would read for ever (#5156): its button is.
-    if (failed) { if (untilLinked) scrollToComment = false; notice(t('loadFailed')); drawHistory(); return; }
+    if (failed) { olderFailed = true; notice(t('loadFailed')); drawHistory(); return; }
     drawHistory();
   } finally { done(); }
   if (untilLinked && cardHistory && linkedComment() && !cardHistory.comments.some(one => one.id === linkedComment())) {
@@ -235,7 +236,8 @@ function drawHistory() {
   if (cardHistory && linked && scrollToComment) {
     const item = historyBox.querySelector(`[data-comment="${linked}"]`);
     if (item) { scrollToComment = false; item.scrollIntoView({ block: 'center' }); }
-    else if (cardHistory.cursor) readOlder(true);
+    // A page that failed is asked again by its button, which goes on to the comment, never by the drawing itself: that reads for ever (#5156).
+    else if (cardHistory.cursor) { if (!olderFailed) readOlder(true); }
     else { scrollToComment = false; notice(t('linkedCommentGone')); }
   }
 }
@@ -481,5 +483,5 @@ export function watchCard(card) {
 
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
-  addEventListener('hashchange', () => { scrollToComment = true; drawHistory(); dispatchEvent(new Event('planboard:address')); });
+  addEventListener('hashchange', () => { scrollToComment = true; olderFailed = false; drawHistory(); dispatchEvent(new Event('planboard:address')); });
 }

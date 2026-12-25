@@ -90,6 +90,29 @@ test('a comment\'s address whose older page is never answered is not read for ag
   assert.equal(reads().length, 0, 'a failed page is not asked again by the page itself');
   assert.equal(busyOf('card'), 'false');
   assert.ok(comments.historyBox.querySelector('#history-more'), 'the older comments are still offered');
+  // Pressed, it goes on to the comment, a page after another.
+  press('#history-more');
+  reads()[0].answer(history('Older', 'k2'));
+  await drawn();
+  const last = history('Linked');
+  last.comments[0].id = linked;
+  reads()[0].answer(last);
+  await drawn();
+  assert.equal(comments.historyBox.querySelectorAll(`[data-comment="${linked}"]`).length, 1, 'the linked comment is reached');
+  assert.equal(busyOf('card'), 'false');
   location.hash = '';
+  card.closeCard(false);
+});
+
+test('a read never answered says nothing while a later one is on its way, which says how the history stands (#5156)', { timeout: 10000 }, async () => {
+  card.openCard('c1', { push: false });
+  await pass(readLimit / 2);
+  comments.readHistory();
+  await pass(readLimit / 2);
+  assert.equal(reads().length, 1, 'the first is let go, the later one still open');
+  assert.ok(!shown().includes(failed));
+  await pass(readLimit / 2);
+  assert.ok(shown().includes(failed), 'the later one, not answered either, says it');
+  assert.equal(busyOf('card'), 'false');
   card.closeCard(false);
 });
