@@ -81,9 +81,10 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  // (plan-frame.css).
  const [card,setCard]=useState(()=>!alone&&cardAt(page));
  // A public board's card read signed out at a comment's address (#5010): a visitor reads no comments (#1644), so a line over
- // the card offers sign-in, which comes back to the same address. The address it comes back to, while the page is at one.
+ // the card offers sign-in, which comes back to the same address, for as long as the page inside is at it.
  const {t}=useI18n();
- const [toComment,setToComment]=useState(()=>signedOut&&commentAt(page)?`${frame}${page}`:null);
+ const [pageShown,setPageShown]=useState(page);
+ const offersSignIn=signedOut&&commentAt(pageShown)!==null;
  const cardWatch=useRef<MutationObserver|null>(null);
  useEffect(()=>()=>cardWatch.current?.disconnect(),[]);
  const unheard=useRef<Record<string,unknown>|null>(null);
@@ -115,8 +116,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
    const inner=now.pathname.slice(addon.length);
    setBoard(!alone&&drawsHead(at));
    setCard(!alone&&showsCard(at));
-   const outer=`${inner.replace(/^\/$/,'')}${outsideOf(now.search,now.hash)}`, address=`${frame}${outer}`;
-   setToComment(signedOut&&commentAt(outer)?address:null);
+   const outside=`${inner.replace(/^\/$/,'')}${outsideOf(now.search,now.hash)}`, address=`${frame}${outside}`;
+   setPageShown(outside);
    if(address!==`${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state,'',address);
   };
   follow();
@@ -128,7 +129,7 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   at.addEventListener('planboard:address',follow);
   const focused=document.activeElement;
   if(!focused||focused===document.body||focused===inside.current) at.focus();
- },[frame,addon,alone,signedOut]);
+ },[frame,addon,alone]);
  useEffect(()=>{
   const pass=(event:Event)=>{
    const detail=(event as CustomEvent).detail as Record<string,unknown>;
@@ -174,9 +175,9 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  useEffect(()=>{
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }
  },[loaded]);
- return <main className={`plan-board-frame h-full min-h-0${soloBell||toComment?' has-head':''}`} data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
+ return <main className={`plan-board-frame h-full min-h-0${soloBell||offersSignIn?' has-head':''}`} data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
   {soloBell&&<header className="gw m-top solo-bell"><span className="m-title">{title}</span><div className="m-top-end"><div className="top-bell"><ShellBell slug={soloBell.slug} plan={soloBell.plan} preferences="here"/></div></div></header>}
-  {toComment&&<p className="gw comment-sign-in"><a href={`/sign-in?next=${encodeURIComponent(toComment)}`}>{t('planCommentSignIn')}</a></p>}
+  {offersSignIn&&<p className="gw comment-sign-in"><a href={`/sign-in?next=${encodeURIComponent(`${frame}${pageShown}`)}`}>{t('planCommentSignIn')}</a></p>}
   <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${insideOf(page)}`} onLoad={loaded} className="block h-full w-full border-0"/>
  </main>;
 }
