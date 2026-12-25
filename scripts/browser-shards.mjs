@@ -86,12 +86,12 @@ const middleOf = times => {
   return known.length ? known[Math.floor((known.length - 1) / 2)] : 1;
 };
 
-/** The measured seconds of a spec file's tests whose title `is` says yes to, together; the mean of its file's when none is
+/** The measured seconds of a spec file's tests whose title `matches` says yes to, together; the mean of its file's when none is
  * measured, and the middle file's for a file with none (#5097). */
-export function testSeconds(file, is, times = measured()) {
+export function testSeconds(file, matches, times = measured()) {
   const known = times[file] ?? middleOf(times);
   if (typeof known !== 'object') return known;
-  const own = Object.entries(known).filter(([title]) => is(title)).map(([, seconds]) => seconds);
+  const own = Object.entries(known).filter(([title]) => matches(title)).map(([, seconds]) => seconds);
   return own.length ? own.reduce((a, b) => a + b, 0) : sumOf(known) / Math.max(1, Object.keys(known).length);
 }
 

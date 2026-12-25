@@ -337,8 +337,9 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
  flaky-repeat)
   # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545, docs/testing.md). The
   # workflow's `changes` job reads the closed issues and shares the repeats between runners (scripts/flaky-repeat.mjs plan);
-  # the file holds one runner's tests, each with its share of the 50 (`each`; all 50 when it names none). Each is Playwright's file filter and an exact-title --grep. The script says how many repeats ran and how many failed,
-  # and exits 1 on one.
+  # the file holds one runner's tests, each with its share of the 50 (`each`; all 50 when it names none). Each is
+  # Playwright's file filter and an exact-title --grep. The script says how many repeats ran and how many failed, and
+  # exits 1 on one.
   shift
   tests=${1:-}
   [[ -n $tests && -s $tests ]] || { echo 'the flaky-repeat stage takes the file of tests to repeat' >&2; exit 2; }

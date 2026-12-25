@@ -178,25 +178,29 @@ const allRunners = repeats => repeats.length > 0
 
 /** What one run's `flaky-repeat` check runs say of a test, or null when they do not prove it either way: a failed runner of
  * it answers at once, then one still running, then the newest pass once every runner of it has passed. Each runner is read
- * by its newest attempt that was not cancelled. A name that was cut short may have named any test: its failure answers for
- * each, and it holds back a pass until it has passed too, so a cut name never hides a failure. */
+ * by its newest attempt that was not cancelled, and only the newest plan's runners count: "Re-run all jobs" reads the issues
+ * again and may share the repeats between more runners or fewer. A name that was cut short may have named any test: its
+ * failure answers for each, and it holds back a pass until it has passed too, so a cut name never hides a failure. */
 function answerOf(repeats, mark) {
-  const names = check => check.name.match(/\b[0-9a-f]{8}\b/g)?.includes(mark);
-  const cut = check => check.name.includes('(') && !check.name.endsWith(')');
-  const runners = [...Map.groupBy(repeats.filter(check => names(check) || cut(check)), check => runnerOf(check)?.[1]).values()]
-    .map(attempts => newestOf(attempts.filter(check => check.conclusion !== 'cancelled')));
-  const answered = runners.filter(Boolean);
-  const failed = newestOf(answered.filter(check => check.conclusion && check.conclusion !== 'success'));
+  const namesMark = check => check.name.match(/\b[0-9a-f]{8}\b/g)?.includes(mark);
+  const nameCutShort = check => !check.name.endsWith(')');
+  const total = check => runnerOf(check)?.[2];
+  const latest = repeats.filter(check => total(check) === total(newestOf(repeats)));
+  const runners = [...Map.groupBy(latest, check => runnerOf(check)?.[1]).values()]
+    .map(attempts => newestOf(attempts.filter(check => check.conclusion !== 'cancelled')) ?? newestOf(attempts))
+    .filter(check => namesMark(check) || nameCutShort(check));
+  const failed = newestOf(runners.filter(check => check.conclusion && !['success', 'cancelled'].includes(check.conclusion)));
   if (failed) return failed;
-  if (!answered.some(names) || answered.length < runners.length || !allRunners(repeats)) return null;
-  return newestOf(answered.filter(check => !check.conclusion)) ?? newestOf(answered);
+  if (!runners.some(namesMark) || runners.some(check => check.conclusion === 'cancelled') || !allRunners(latest)) return null;
+  return newestOf(runners.filter(check => !check.conclusion)) ?? newestOf(runners);
 }
 
 /** What the head's other runs say of the test with this mark: the `flaky-repeat` check run that answers for it in the
  * newest run that has an answer, finished or still running, or null. A skipped or cancelled runner repeated nothing to the
- * end, so a run with one of the test's runners cancelled and none failed says nothing. */
+ * end, so a run with one of the test's runners cancelled and none failed says nothing, nor does a job with no tests in its
+ * name yet. */
 export function resultOnHead(checks, mark, runId) {
-  const repeats = checks.filter(check => isRepeat(check) && !inRun(check, runId) && check.conclusion !== 'skipped');
+  const repeats = checks.filter(check => isRepeat(check) && check.name.includes('(') && !inRun(check, runId) && check.conclusion !== 'skipped');
   return newestOf([...Map.groupBy(repeats, runOf).values()].map(run => answerOf(run, mark)).filter(Boolean));
 }
 

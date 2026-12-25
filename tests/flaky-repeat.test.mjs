@@ -319,6 +319,11 @@ test('an edit reads a test from every runner that repeated it: one failure is it
   // A re-run of the failed runner alone answers for it, beside the passes of the first attempt.
   const failed = runnersOf(1, 10, [[first]], [[first], 'completed', 'failure']);
   assert.equal((await edit([first], [...suites, ...failed, { ...failed[1], id: 900, conclusion: 'success' }])).verdict.state, 'green');
+  // "Re-run all jobs" plans again: the newest plan's runners answer, whether it has fewer of them or other tests on each.
+  const again = (...parts) => runnersOf(1, 900, ...parts);
+  assert.equal((await edit([first], [...suites, ...failed, ...again([[first]])])).verdict.state, 'green');
+  assert.equal((await edit([first], [...suites, ...failed, ...again([[first]], [[second], 'completed', 'failure'])])).verdict.state, 'green');
+  assert.equal((await edit([first], [...suites, ...again([[first], 'completed', 'failure']), ...runnersOf(1, 10, [[first]], [[first]])])).verdict.state, 'red');
   // A newer run's pass answers over an older run's failure, and an older pass is not lost to a newer cancelled runner.
   assert.equal((await edit([first], [...suites, ...failed, ...runnersOf(2, 95, [[first]], [[first]])])).verdict.state, 'green');
   assert.deepEqual((await edit([first], [...suites, ...runnersOf(1, 10, [[first]], [[first]]), ...runnersOf(2, 95, [[first]], [[first], 'completed', 'cancelled'])])).repeat, []);
