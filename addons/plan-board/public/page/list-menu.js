@@ -26,8 +26,21 @@ export function closeOpenMenu() {
   canvas.querySelector('.list-menu')?.remove();
   for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
 }
+/**
+ * The panel open with a form of its own (a copy's name, a move's place, a card limit): the board is drawn again under it by
+ * anyone's change or this page's own save, and a form built anew then forgot what was typed or chosen in it, so Move sent
+ * the place the list already had (#4455). `again` takes what the board now holds into it.
+ * @type {{list:string,panel:string,box:HTMLElement,again?:()=>void}|null}
+ */
+let form = null;
+/** The open menu's own element when it holds a form, to stay as the board is drawn again; null when the menu is drawn anew. */
+export function keptMenu(list) {
+  if (form?.list !== list.id || form.panel !== held.panel || form.box.parentNode !== canvas) { form = null; return null; }
+  form.again?.();
+  return form.box;
+}
 /** Another panel of the menu, its first control focused. */
-const openPanel = (list, name) => { held.panel = name; draw('.list-menu input, .list-menu select, .list-menu textarea, .list-menu .panel-body button'); };
+const openPanel = (list, name) => { form = null; held.panel = name; draw('.list-menu input, .list-menu select, .list-menu textarea, .list-menu .panel-body button'); };
 
 export function drawMenu(list) {
   const onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(list); } };
@@ -86,12 +99,16 @@ export function drawMenu(list) {
   if (held.panel === 'copy') {
     const name = el('textarea', { id: 'copy-name', rows: '2', maxlength: '512', dir: 'auto' });
     name.value = list.name;
-    const go = () => { const named = name.value.trim(); if (!named) return name.focus(); held.menu = null; copyList(list, named); };
+    const go = () => { const named = name.value.trim(); if (!named) return name.focus(); held.menu = null; copyList(currentList(list), named); };
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
     body.append(el('label', { for: 'copy-name', text: t('listName') }), name, el('button', { type: 'button', class: 'primary', text: t('copyListButton'), onclick: go }));
     queueMicrotask(() => name.select());
-  } else if (held.panel === 'move') body.append(...drawMovePanel(list));
-  else if (held.panel === 'moveCards') {
+    form = { list: list.id, panel: 'copy', box };
+  } else if (held.panel === 'move') {
+    const { parts, again } = drawMovePanel(list);
+    body.append(...parts);
+    form = { list: list.id, panel: 'move', box, again };
+  } else if (held.panel === 'moveCards') {
     const others = held.board.lists.filter(one => one !== list);
     body.append(others.length
       ? el('div', { role: 'group', class: 'choices', 'aria-label': t('moveAllCardsTo') }, others.map(one => el('button', { type: 'button', class: 'mi', dir: 'auto', text: one.name, onclick: () => { held.menu = null; moveAllCards(list, one); } })))
@@ -108,13 +125,14 @@ export function drawMenu(list) {
     const go = () => {
       const value = Number(limit.value);
       if (!Number.isInteger(value) || value < 1 || value > 5000) { limit.setCustomValidity(t('cardLimitHint')); limit.reportValidity(); return; }
-      held.menu = null; setList(list, 'cardLimit', value);
+      held.menu = null; setList(currentList(list), 'cardLimit', value);
     };
+    form = { list: list.id, panel: 'limit', box };
     limit.addEventListener('input', () => limit.setCustomValidity(''));
     limit.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); go(); } });
     body.append(el('label', { for: 'card-limit', text: t('cardLimit') }), limit, el('p', { class: 'hint-line', id: 'card-limit-hint', text: t('cardLimitHint') }),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: go }),
-        list.cardLimit != null && el('button', { type: 'button', text: t('removeLimit'), onclick: () => { held.menu = null; setList(list, 'cardLimit', null); } })));
+        list.cardLimit != null && el('button', { type: 'button', text: t('removeLimit'), onclick: () => { held.menu = null; setList(currentList(list), 'cardLimit', null); } })));
   } else {
     const which = held.panel === 'archiveAll' ? 'all' : 'complete';
     body.append(el('p', { text: t(which === 'all' ? 'archiveAllSure' : 'archiveCompleteSure') }),
@@ -176,21 +194,29 @@ function drawMovePanel(list) {
   const boardSelect = el('select', { id: 'move-board' }, el('option', { value: held.board.id, text: t('currentBoard', held.board.name) }));
   const positionSelect = el('select', { id: 'move-position' });
   let target = { id: held.board.id, lists: held.board.lists };
+  /** The place the person chose, kept while the positions are filled again on the same board. */
+  let chosenAt = null;
+  positionSelect.addEventListener('change', () => { chosenAt = Number(positionSelect.value); });
   const fillPositions = () => {
-    const group = target.lists.filter(one => one.pinned === list.pinned);
-    const here = target.id === held.board.id ? group.indexOf(list) : -1;
+    const now = currentList(list), group = target.lists.filter(one => one.pinned === now.pinned);
+    const here = target.id === held.board.id ? group.indexOf(now) : -1;
     const count = here === -1 ? group.length + 1 : group.length;
-    positionSelect.replaceChildren(...Array.from({ length: count }, (_, index) => el('option', { value: String(index), selected: index === (here === -1 ? count - 1 : here),
-      text: index === here ? t('currentPosition', String(index + 1)) : String(index + 1) })));
+    const at = chosenAt !== null && chosenAt < count ? chosenAt : here === -1 ? count - 1 : here;
+    const said = Array.from({ length: count }, (_, index) => index === here ? t('currentPosition', String(index + 1)) : String(index + 1));
+    // The same places leave the select as it is, open under a finger or not.
+    if (positionSelect.children.length === count && [...positionSelect.children].every((option, index) => option.textContent === said[index])) return;
+    positionSelect.replaceChildren(...said.map((text, index) => el('option', { value: String(index), selected: index === at, text })));
   };
   fillPositions();
+  /** This board's lists as they are now, once the board is drawn again under the open panel. */
+  const again = () => { if (target?.id !== held.board.id) return; target.lists = held.board.lists; fillPositions(); };
   // The Company's other boards the person may change lists on (a Member or Admin of it), read when the panel opens;
   // another board's lists when it is chosen. A board they only read or observe would refuse the move (#1642).
   const readBoard = otherBoards(boardSelect);
   // Until the chosen board's lists are read, there is nothing to move to: Move waits for them.
   boardSelect.addEventListener('change', async () => {
     const chosen = boardSelect.value;
-    target = null;
+    target = null; chosenAt = null;
     move.disabled = true;
     positionSelect.replaceChildren();
     if (chosen === held.board.id) target = { id: held.board.id, lists: held.board.lists };
@@ -206,11 +232,11 @@ function drawMovePanel(list) {
     if (target?.id !== boardSelect.value) return;
     const index = Number(positionSelect.value);
     held.menu = null;
-    if (target.id === held.board.id) placeListAt(list, index);
-    else moveListAway(list, target, index);
+    if (target.id === held.board.id) placeListAt(currentList(list), index);
+    else moveListAway(currentList(list), target, index);
   };
   const move = el('button', { type: 'button', class: 'primary', text: t('moveListButton'), onclick: go });
-  return [el('label', { for: 'move-board', text: t('boardLabel') }), boardSelect, el('label', { for: 'move-position', text: t('positionLabel') }), positionSelect, move];
+  return { again, parts: [el('label', { for: 'move-board', text: t('boardLabel') }), boardSelect, el('label', { for: 'move-position', text: t('positionLabel') }), positionSelect, move] };
 }
 
 /** A list moved on its board to a place among the lists of its group (pinned or not), saved between its new neighbours. */
