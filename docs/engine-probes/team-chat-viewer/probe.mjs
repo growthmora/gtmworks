@@ -242,9 +242,16 @@ await main(async()=>{
   const by=team=>Object.entries(commandRoles).flatMap(([name,entry])=>entry.team===team&&listed.includes(name)?[name]:[]);
   const fits=[]; for(const name of by('fits')) fits.push([name,kindOf(await run(name))]);
   const refusedHere=[]; for(const name of by('refused')) refusedHere.push([name,kindOf(await run(name))]);
-  for(const [name,arg] of [['/platforms','pause telegram'],['/platforms','resume telegram']]) refusedHere.push([`${name} ${arg.split(' ')[0]}`,kindOf(await run(name,arg))]);
+  // The parts of a listed command the Engine refuses, and the useful forms of the two left out as `empty`.
+  for(const [name,arg] of [['/platforms','pause telegram'],['/platforms','resume telegram'],['/skills','search brand'],['/suggestions','catalog'],['/suggestions','accept 1']]) refusedHere.push([`${name} ${arg.split(' ')[0]}`,kindOf(await run(name,arg))]);
   say(`question 6: the commands that fit a Team chat: ${fits.map(each=>each.join(' ')).join('; ')}`);
   say(`question 6: the ones left out because the Engine refuses them there: ${refusedHere.map(each=>each.join(' ')).join('; ')}`);
+
+  // What a command answers goes to its caller alone: another viewer of the chat is sent none of it, and the session keeps none.
+  const other=viewer(ALPHA,chat,6); await other.attached(); const kept=(await messages(ALPHA,chat)).length;
+  const alone=directiveOf((await run('/version')).result).output??''; const line=alone.split('\n')[0];
+  await other.done; const heard=other.frames().filter(one=>JSON.stringify(one.frame).includes(line)).length; const grew=(await messages(ALPHA,chat)).length-kept;
+  say(`question 6: /version run beside another viewer: ${heard} of its ${other.frames().length} frames hold the answer, and the session has ${grew} new messages`);
 
   const named=await call({name:'version',session_id:'local-someone-elses'}); const method=await call({name:'session.resume'}); const spelled=await call({name:'../version now'});
   say(`question 6: a caller that names a session is answered ${brief(named)}; one that names a method as the command ${brief(method)}; a malformed name ${brief(spelled)}`);
@@ -258,9 +265,9 @@ await main(async()=>{
   record('6-commands',added&&kindOf(told)==='output'
    &&JSON.stringify(drawn)===JSON.stringify([`/${skill} for March`,'/plan the launch week','/learn how we write a caption','/learn'])
    &&fits.length>10&&fits.every(([,kind])=>['output','send'].includes(kind))&&refusedHere.every(([,kind])=>kind==='refused unsupported_command')
-   &&named.error?.message==='params'&&method.error?.message==='unsupported_command'&&spelled.error?.message==='name'
+   &&line.length>5&&heard===0&&grew===0&&named.error?.message==='params'&&method.error?.message==='unsupported_command'&&spelled.error?.message==='name'
    &&/^⏳ Agent is running\b/.test(directiveOf(busy.result).output??'')&&kindOf(running)==='send'&&kindOf(read)==='output'&&during.status==='completed',
-   'the route\'s command call runs a Skill, a command that answers words and one that writes a message on the profile\'s own Bot Chat; every command the gate says fits is answered there and every one it leaves out as refused is refused; a caller that names a session, a method or a malformed name is refused; while a turn runs a Skill still answers its message and /plan answers that the Agent is running');
+   'the route\'s command call runs a Skill, a command that answers words and one that writes a message on the profile\'s own Bot Chat; every command the gate says fits is answered there and every one it leaves out as refused is refused; a command\'s words go to its caller alone, no other viewer and not the session; a caller that names a session, a method or a malformed name is refused; while a turn runs a Skill still answers its message and /plan answers that the Agent is running');
  }
 
  // 4. The way in from outside the Engine's container. The gateway's own listener is private by default; Hermes's own

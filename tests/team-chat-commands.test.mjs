@@ -125,4 +125,11 @@ test('a plugin\'s command under a Skill\'s name is not told as one that only bui
  for(const [state,error] of [['unresolved','teamChatMaybeSent'],['failed','teamChatFailed'],['notAllowed','teamChatNotAllowed'],['notFound','teamChatNotFound']]) {
   world.send=async()=>({state}); assert.equal((await run('/launch-report')).error,error);
  }
+ // Asked again, the message the command wrote goes under its key as it was: the command is not run a second time.
+ const key=randomUUID(); world.asked.length=0; const tried=[]; let up=false; let wrote=0;
+ world.answer=()=>({state:'send',message:planMessage(`the week, ${++wrote}`),notice:''});
+ world.send=async send=>{ tried.push([send.message,send.sendKey]); return up?{state:'started',run:'run-2',engine}:{state:'unresolved'}; };
+ assert.equal((await run('/plan the week',key)).error,'teamChatMaybeSent'); assert.equal((await run('/plan the week',key)).error,'teamChatMaybeSent');
+ up=true; assert.equal((await run('/plan the week',key)).run,'run-2'); assert.equal((await run('/plan the week',key)).run,'run-2');
+ assert.deepEqual(tried,Array(3).fill([planMessage('the week, 1'),key])); assert.equal(world.asked.length,1);
 });

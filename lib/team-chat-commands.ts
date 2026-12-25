@@ -21,7 +21,7 @@ export type TeamCommandList=ReturnType<typeof commandsFor>;
  * notice; `failed` nothing went, in the catalogue's words (`kept`: it may have run, so the same send never runs it again). */
 export type TeamCommandRun={state:'words'}|{state:'refused',name:string,who:RefusedFor}|{state:'output',name:string,output:string}
  |{state:'whoami',name:string,role:string}|{state:'started',name:string,run:string,words:string,notice?:string}
- |{state:'failed',error:string,status:number,kept?:boolean};
+ |{state:'failed',error:string,status:number,kept?:boolean,again?:()=>Promise<TeamCommandRun>};
 
 const team={team:true};
 
@@ -76,6 +76,13 @@ const failures={
  unknown:{error:'commandUnknown',status:502,kept:true},
 } as const;
 
+const sendFailures:Record<string,{error:string,status:number}>={
+ notFound:{error:'teamChatNotFound',status:404},
+ notAllowed:{error:'teamChatNotAllowed',status:403},
+ unresolved:{error:'teamChatMaybeSent',status:409},
+ failed:{error:'teamChatFailed',status:502},
+};
+
 async function runOnce(db:Database,{company,agent,person,text,sendKey}:At&{text:string,sendKey:string},sent:(run:string,engine:ProfileEngine)=>void):Promise<TeamCommandRun> {
  if(!/^\/\w/.test(text.trim())) return {state:'words'};
  const read=await catalogueFor(db,{company,agent,person});
@@ -94,12 +101,15 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey}:At&{text:
  if(ran.state==='output') return {state:'output',name,output:ran.output};
  if(ran.state==='unfit') return {state:'refused',name,who:'team'};
  if(ran.state!=='send') return {state:'failed',...failures[ran.state]};
- // The Member's own message from here: one Run under their name, checked and sent as every message of this chat is.
- const went=await sendTeamChat(db,{company,agent,person,message:ran.message,sendKey});
- if(went.state==='notFound') return {state:'failed',error:'teamChatNotFound',status:404};
- if(went.state==='notAllowed') return {state:'failed',error:'teamChatNotAllowed',status:403};
- if(went.state==='unresolved') return {state:'failed',error:'teamChatMaybeSent',status:409};
- if(went.state!=='started') return {state:'failed',error:'teamChatFailed',status:502};
- sent(went.run,went.engine);
- return {state:'started',name,run:went.run,words:commandInvocationText(ran.message)??ran.message,...(ran.notice.trim()?{notice:ran.notice.trim()}:{})};
+ // The Member's own message from here: one Run under their name, checked and sent as every message of this chat is. A send that
+ // failed is asked again with the very message the command wrote, never by running it again: another wording under the same key
+ // would be a second message to the Engine.
+ const notice=ran.notice.trim();
+ const deliver=async():Promise<TeamCommandRun>=>{
+  const went=await sendTeamChat(db,{company,agent,person,message:ran.message,sendKey});
+  if(went.state!=='started') return {state:'failed',...(sendFailures[went.state]??sendFailures.failed),kept:true,again:deliver};
+  sent(went.run,went.engine);
+  return {state:'started',name,run:went.run,words:commandInvocationText(ran.message)??ran.message,...(notice?{notice}:{})};
+ };
+ return deliver();
 }
