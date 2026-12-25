@@ -50,6 +50,7 @@ private Conversations, nor step in when one goes wrong.
 - The Activity log follows the same rule (#4454): a row marked private that holds the title or the words of a
   Conversation is read by the person it is kept for and the Company's Administrators, not by a Manager, the ones written
   before this decision included. A rule an Agent was told stays with Managers too, who read the rule itself.
+  The rows the old board's releases wrote on a Conversation's Card carried no such mark; they carry it since #4478.
 - Reading another's Conversation remains read-only until #3903, which opens every act through the same gate.
 - An Agent recalls by the same rule: its recall tool (`session_search`) answers in a private Conversation from the sessions
   that Conversation's person may read, and anywhere several people read the answer (a Team chat, a Routine, a Task) from the
