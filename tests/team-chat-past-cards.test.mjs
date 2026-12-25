@@ -119,6 +119,8 @@ test('a plugin\'s request a person refused says what was refused from its call: 
   ...asked('g2','mcp__github__issue_write',{parent_owner:'acme',parent_repo:'site',parent_issue_number:'807',title:'New'},10),
   // The Engine's bridge carries the call inside its own (#1453).
   ...asked('g3','tool_call',{name:'mcp__github__add_issue_comment',arguments:{owner:'acme',repo:'site',issue_number:813}},15),
+  // Several calls refused as one: named when they ask the same, and not by the first of them.
+  ...asked('g4','tool_call',{calls:[{name:'mcp__github__issue_write',arguments:{owner:'acme',repo:'site',issue_number:814}},{name:'mcp__meta_page__publish',arguments:{}}]},17),
   ...asked('m1','mcp__meta_page__publish',{message:'hi'},20),
   ...asked('o1','mcp__our_shop__sell',{owner:'a\nb',repo:'c',issue_number:1},25),
   ...asked('t1','terminal',{command:'rm -rf /work/old'},30),
@@ -129,11 +131,12 @@ test('a plugin\'s request a person refused says what was refused from its call: 
   'permission GitHub: acme/site#812: decided deny',
   'permission GitHub: acme/site#807: decided deny',
   'permission GitHub: acme/site#813: decided deny',
+  'permission (no reason): decided deny',
   'permission Meta Page: decided deny',
   'permission our_shop: decided deny',
   'permission (no reason): decided deny',
  ]);
- assert.equal(cardOf(messages[6]).command,'rm -rf /work/old','a command is drawn as today: its row, under "Run a command"');
+ assert.equal(cardOf(messages[7]).command,'rm -rf /work/old','a command is drawn as today: its row, under "Run a command"');
 });
 
 test('a question the Turn still waits on is the live read\'s card alone, and a call that asked nobody draws none',()=>{

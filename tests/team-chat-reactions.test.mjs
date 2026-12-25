@@ -110,6 +110,17 @@ test('a message that did not go gives back what it was to tell, and one that may
  }
 });
 
+test('a message sent again after its answer was lost is the one that went: reactions put since wait for the next, and one near the longest takes none',async()=>{
+ const [,leads]=await idsOf(world(thread)); const pending=[{message:leads,reaction:'good',name:'Omar'}];
+ // The Engine's rule: the key answers its Run for the same words alone.
+ let chat=world(thread,{pending,run:({input})=>input==='Message from Mona: Next?'?'run-1':{state:'keyConflict'}});
+ assert.equal((await chat.send('Next?')).state,'started'); assert.equal(chat.sent.length,2);
+ assert.deepEqual(chat.calls('untake_team_chat_reactions'),[{c:company,agent:lead,key}]);
+ chat=world(thread,{pending,run:()=>{ throw new Error('lost'); }}); await assert.rejects(chat.send('Next?'));
+ assert.deepEqual(chat.calls('untake_team_chat_reactions'),[{c:company,agent:lead,key}]);
+ chat=world(thread,{pending}); await chat.send('a'.repeat(15000)); assert.deepEqual(chat.calls('take_team_chat_reactions'),[]);
+});
+
 test('a reaction is kept as the person\'s own on the message, says whether the Agent wrote it, and starts no Turn',async()=>{
  const chat=world(thread); const [omars,leads,own]=await idsOf(chat);
  assert.deepEqual(await chat.react(leads,'good'),{state:'kept'});

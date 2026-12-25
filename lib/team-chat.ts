@@ -415,12 +415,12 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // chat's polls are seen to load it.
  const thread=await namedMade(db,{company,messages:await withSandboxState((has?draw(has):drawnOnce).thread,engine.files),seen:shown,writer:writable.data===true});
  const session=opened.session;
- const [answeredFor,reactions]=await Promise.all([
+ const [withNames,reactions]=await Promise.all([
   stoppedNames(db,{company,agent,session,messages:thread,older:read.more,newer:offset>0}).then(stopped=>answeredNames(db,{company,agent,session,messages:stopped,waits,older:read.more,newer:offset>0})),
   readReactions(db,{company,agent,messages:thread.filter(isSaid).map(message=>message.id),deliveries,since:reactedSince})]);
  const own=new Set(read.messages.flatMap(message=>reactions?.own.has(deliveryOf(message)??'')?[idOf(message)]:[]));
  // Nobody reacts to their own message, nor to one whose writer is not known yet: it may be their own.
- const messages=!reactions?answeredFor:answeredFor.map(message=>{
+ const messages=!reactions?withNames:withNames.map(message=>{
   const on=reactions.of.get(message.id); const mayReact=isSaid(message)&&(message.author==='agent'||!!message.author_name&&!own.has(message.id));
   return mayReact||on?{...message,reaction:{...(mayReact?{row:message.id}:{}),mine:on?.mine??null,agent:message.reaction?.agent??null,others:on?.others??[]}}:message;
  });
@@ -474,7 +474,7 @@ async function saidMessage(db:Database,target:{engine:AgentEngine,agent:{agent:s
 /** A Member's reaction on a message of the chat, put, changed or taken off with null (#5083). It starts no Turn. The server checks the
  * act as a message is checked, an active Member, not a Viewer, on an Agent they may see, and reads in the Engine that the message is
  * in the chat and is not their own; the row it keeps is theirs alone, so two Members' never meet.
- * @param {Database} db @returns {Promise<{state:'kept'|'notFound'|'notAllowed'|'gone'|'own'|'failed'}>} */
+ * @param {Database} db */
 export async function reactInTeamChat(db:Database,{company,agent,person,message,reaction}:{company:string,agent:string,person:string,message:number,reaction:Reaction|null}):Promise<{state:'kept'|'notFound'|'notAllowed'|'gone'|'own'|'failed'}> {
  const [chat,{data:writable,error}]=await Promise.all([heldChat(db,{company,agent}),db.rpc('conversation_can_write',{c:company})]);
  if(chat.state==='missing') return {state:'notFound'};
@@ -606,22 +606,30 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   if(found.state!=='found') { void models(); return {state:found.state==='missing'?'answeredGone':'failed'}; }
   to=answered(found.message);
  }
- const told=await toldReactions(db,target,{company,session:opened.session,key:sendKey});
+ // Beside words near the length the Engine takes with their author (lib/team-chat-writer.mjs) they wait for the next message.
+ const told=message.length>wordsWithTold?[]:await toldReactions(db,target,{company,session:opened.session,key:sendKey});
+ const untold=()=>giveReactionsBack({company,agent,key:sendKey});
  // A send tried again with its key sends the same Run, its files staged once (lib/team-chat-sends.mjs).
- let kept:string[]|undefined;
+ let kept:string[]|undefined; let without=false;
  const sent=await sendOnce({key:`${agent}:${person}:${sendKey}`,files,
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
   start:async({refs,paths})=>{
    if(refs.length) kept=refs;
-   const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${withMarks(message,{to,told})}`,paths))}`;
-   const run=await target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({profile:target.engine.profile,person,sendKey,input})});
+   const carry=(all:readonly Told[])=>{ const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${withMarks(message,{to,told:all})}`,paths))}`;
+    return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({profile:target.engine.profile,person,sendKey,input})}); };
+   let run=await carry(told);
+   // An earlier try whose answer was lost went before these reactions were put: asked as it went, the key answers its Run, and
+   // they wait for the next message.
+   if(told.length&&typeof run!=='string'&&run?.state==='keyConflict') { run=await carry([]); without=typeof run==='string'; }
    // The key carried a message already, told of other reactions or under a name changed since: this one may be it.
    return !files.length&&typeof run!=='string'&&run?.state==='keyConflict'?{state:'unknown'}:run;
-  }}).finally(()=>{ void models(); });
- if(sent.state!=='started'&&sent.state!=='unresolved') await giveReactionsBack({company,agent,key:sendKey});
+  }}).catch(async error=>{ await untold(); throw error; }).finally(()=>{ void models(); });
+ if(without||sent.state!=='started'&&sent.state!=='unresolved') await untold();
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();
+// Twenty reactions, each with its name and its message's first words, stay under the 5,000 characters this leaves.
+const wordsWithTold=11000;
 
 /** What the message about to go tells the Agent of the reactions on its own messages (#5083): each message's reactions by which, with
  * who put them, and its first words as the chat says them now. One whose message the chat no longer holds is left out.

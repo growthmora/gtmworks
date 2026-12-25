@@ -292,7 +292,7 @@ export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
 // the place has no Turn of its own to stop that way (a Card's sheet, the Team chat), and while the Turn waits on its
 // person's answer, which Esc must never throw away.
 const openBoxes=new Map<string,(words:string)=>void>();
-export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,answers,escStops=false,ref}:{/** A Team chat's box: the Agent's name over its message when it is the one answered (#5083). */ answers?:string,placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],saidByChat?:boolean)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,teamAgent,escStops=false,ref}:{/** A Team chat's box: the Agent's name over its message when it is the one answered (#5083). */ teamAgent?:string,placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],saidByChat?:boolean)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -300,7 +300,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const [dragging,setDragging]=useState(false); const [leftOut,setLeftOut]=useState<{text:string,link:boolean}|null>(null);
  const attachAny=attach&&anyFile;
  const citing=useCites(); const {cites}=citing;
- const answering=useAnswer(answers!==undefined); const {to:replyTo}=answering;
+ const answering=useAnswer(teamAgent!==undefined); const {to:replyTo}=answering;
  // The rule a message's files are checked by, and the line a refusal reads: any file on the socket, images on a Run.
  const filesProblem=(carried:readonly File[],said:string)=>attachAny?turnFilesProblem([...carried],said):conversationFilesProblem([...carried],said);
  const refusalLine=(problem:'type'|'count'|'size'|'empty'|'request')=>attachAny&&problem!=='type'?turnFileRefusal(problem):fileRefusal(problem);
@@ -1112,7 +1112,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   {/* Read replies aloud is on (#1482): the quiet line at the top of the box, with Turn off. */}
   <ReadRepliesLine off={()=>field.current?.focus()}/>
   {attachAny?(files.length>0||links.length>0||linking.chats.length>0||cites.length>0||!!replyTo)&&<div ref={tiles} className="att-row" role="list" aria-label={t('attachedList')} onKeyDown={event=>{ if(event.key==='Escape'&&opened) { event.preventDefault(); event.stopPropagation(); closePreview(); } }}>
-   {replyTo&&<div data-tile="answer" className="att-slot"><AnswerTile to={replyTo} agent={answers??''} onRemove={()=>{ answering.clear(); touched(); field.current?.focus(); }}/></div>}
+   {replyTo&&<div data-tile="answer" className="att-slot"><AnswerTile to={replyTo} agent={teamAgent??''} onRemove={()=>{ answering.clear(); touched(); field.current?.focus(); }}/></div>}
    {cites.map(cite=>{ const id=`q:${cite.id}`; return <div key={id} data-tile={id} className="att-slot"><CiteTile cite={cite} open={opened===id} onOpen={()=>setOpened(was=>was===id?null:id)} onRemove={()=>removeCite(cite.id)}/></div>; })}
    {files.map((file,index)=>{ const id=`f:${attachedKey(file)}`; return <div key={id} data-tile={id} className="att-slot"><FileTile file={file} open={opened===id} onOpen={()=>setOpened(was=>was===id?null:id)} onRemove={()=>remove(index)}/></div>; })}
    {links.map(link=>{ const id=`l:${link}`; return <div key={id} data-tile={id} className="att-slot"><LinkTile link={link} open={opened===id} onOpen={()=>setOpened(was=>was===id?null:id)} onRemove={()=>removeLink(link)}/></div>; })}

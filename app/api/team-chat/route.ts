@@ -29,7 +29,7 @@ async function read(request:NextRequest) {
   const run=params.get('run'); const reactedSince=params.get('reacted');
   if(!isUuid(company)||!isUuid(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)
    // The moment the read before gave (#5083), in the words the database wrote it in.
-   ||reactedSince!==null&&!/^\d{4}-\d\d-\d\dT[\d:.]{8,18}(?:Z|\+\d\d:\d\d)$/.test(reactedSince)) return refuse('teamChatFailed',400);
+   ||reactedSince!==null&&!/^\d{4}-\d\d-\d\dT[\d:.]{8,18}(?:Z|[+-]\d\d:\d\d)$/.test(reactedSince)) return refuse('teamChatFailed',400);
   // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
   const allowed=await routePermission(db,'app/api/team-chat/route.ts','GET',company,user.id);
   if(allowed==='failed') return refuse('teamChatUnread',503);

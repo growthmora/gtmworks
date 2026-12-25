@@ -109,10 +109,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
  const cursor=useRef(offsetAtFirst);
- // The newest message the page last read: a poll whose page does not hold it missed a whole page while the tab was
- // closed or hidden, so the transcript starts again on the newest page and the way back is offered.
  // The moment the last read told of the Members' reactions (#5083): the next is told of those changed since.
  const reactedAt=useRef<string|null>(null);
+ // The newest message the page last read: a poll whose page does not hold it missed a whole page while the tab was
+ // closed or hidden, so the transcript starts again on the newest page and the way back is offered.
  const newestSeen=useRef<number|null>(first.messages.at(-1)?.id??null);
  // The message a Run of this reader's ended without a reply to, as the server ties it by the Run's delivery (#3250): said under
  // it until the reader's next send.
@@ -453,7 +453,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}
      {writer
-      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} answers={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} send={(message,sendKey,files)=>!files.length&&!marksOf(message).to&&!citesOf(message).cites.length&&isCommand(message.trim())?typed(message,sendKey):send(message,sendKey,files)}/>
+      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} teamAgent={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} send={(message,sendKey,files)=>!files.length&&!marksOf(message).to&&!citesOf(message).cites.length&&isCommand(message.trim())?typed(message,sendKey):send(message,sendKey,files)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
     </div>
    </div>

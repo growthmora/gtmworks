@@ -144,11 +144,11 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   </div>}
   {/* Words steered into a running Turn (#1499), where they landed: the small "Steer" line over them. */}
   {message.steer&&<SteerTag/>}
+  {/* The message of the Team chat it answers (#5083) is a line over it, with who wrote that one. */}
+  {message.answers&&<AnswerCard to={message.answers} agent={agentName}/>}
   {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
       showed them (design-reference-conversation: "above the bubble in a sent message"). */}
   {/* A spot of an Agent's page the message is about (#4565) is quoted above its words, inside their bubble. */}
-  {/* The message of the Team chat it answers (#5083) is a line over it, with who wrote that one. */}
-  {message.answers&&<AnswerCard to={message.answers} agent={agentName}/>}
   {/* The words of the Agent's replies it answers (#5034) are cards over it, with what the person said of each. */}
   {(()=>{ const {words:own,cites}=citesOf(message.body); const {references,words}=leadingReferences(own); const quoted=headQuote(words); return <>
    <CiteCards cites={cites}/>
