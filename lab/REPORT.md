@@ -1,6 +1,6 @@
 # What a stranger, a page or a person with little standing can reach
 
-A security review of gtmworks on a local copy with its demo data, begun on 24 December 2026 and finished in a second session the same day. It starts where `lab/access-bugs-report` stopped. No live install and no service of anybody else's was asked anything. The work has ended, and this is its last state.
+A security review of gtmworks on a local copy with its demo data, begun on 24 December 2026 and finished in a second session the same day; its last fix, which waited for the owner's answer, was merged on 25 December. It starts where `lab/access-bugs-report` stopped. No live install and no service of anybody else's was asked anything. The work has ended, and this is its last state.
 
 A fault is written here only as what is now checked, and an install has a check once it is updated. What is not fixed, or needs a decision, went to the owner privately and is not described here.
 
@@ -19,8 +19,9 @@ A fault is written here only as what is now checked, and an install has a check 
 | The gateway runs nginx's current stable release, 1.30.9. | #4954, merged |
 | The threat model and the production log page say what the code does today. | #4955, merged |
 | The database runs PostgreSQL's current minor release, 17.12. | #4961, merged |
+| In a private Conversation the main Agent's team tools act only in a Turn the person's own message started (ADR 0085). | #5091, merged |
 
-**One thing a person may notice.** In a Team chat, a Routine or a Task, an Agent no longer brings up words from a private Conversation, since everybody there reads the answer (#4873). A Member who is also a Guest of another Company needs someone with a place in both to make their password link (#4869).
+**One thing a person may notice.** In a Team chat, a Routine or a Task, an Agent no longer brings up words from a private Conversation, since everybody there reads the answer (#4873). A Member who is also a Guest of another Company needs someone with a place in both to make their password link (#4869). In a private Conversation, work that goes on by itself and then wants to make or change an Agent asks the person for one more message (#5091).
 
 ## What was checked, and how
 
@@ -70,4 +71,4 @@ Each fix above restores one. The threat model is corrected in #4955 where the co
 
 ## Waiting for the owner
 
-Five private reports were written in the first session, and the owner has them. One more question is in the second session's last message, which is not public.
+Five private reports were written in the first session, and the owner has them. The one question the second session left was answered on 25 December 2026 and is built (#5091).
