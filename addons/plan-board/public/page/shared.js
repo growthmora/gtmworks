@@ -78,7 +78,12 @@ export const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 
  * files of 10 MiB through it, which a slow line carries for minutes. Past it a dead connection is not waited on for ever.
  */
 export const writeLimit = 300_000;
-/** A write let go at `writeLimit`: it may have been saved, unlike one the store refused (#3166). */
+/**
+ * How long a read given a limit may go unanswered before it counts as failed (ms, #5156): as long as the app's own reads
+ * have (lib/within-limit.ts), the minute the install's proxy waits for the server.
+ */
+export const readLimit = 60_000;
+/** A call let go at its limit: a write so lost may have been saved, unlike one the store refused (#3166). */
 const lost = cause => Object.assign(new Error(cause?.message ?? 'lost'), { lost: true, cause });
 const cutMark = Symbol('cut');
 /**
@@ -120,18 +125,19 @@ export function requestOf(method, path, body, own, headers) {
  * a connection open for ever, and every write queued behind this one would wait as long (board.js's `write`, ADR 0064).
  * A write made for the person alone, a settings save or an import, is not cut: its answer may be the only copy of what it
  * made, and no write waits behind it.
+ * A read is let go only at the `limit` its caller gives (`readLimit`, #5156); one so let go, or whose body was cut, fails.
  */
-export async function api(method, path, body, own = false, headers = {}) {
+export async function api(method, path, body, own = false, headers = {}, limit = method !== 'GET' && own ? writeLimit : 0) {
   // A write sent and not yet answered (#3074): a page drawn by another Add-on waits for it before it reloads (upgraded.js).
   const writes = method !== 'GET';
   // The board's queue, one write after another (ADR 0064): one the API never answers must not hold the rest for ever.
-  const stop = writes && own ? new AbortController() : null;
-  const timer = stop && setTimeout(() => stop.abort(), writeLimit);
+  const stop = limit ? new AbortController() : null;
+  const timer = stop && setTimeout(() => stop.abort(), limit);
   if (writes) { writesOut++; toldOfWrites(); }
   try {
     const [url, init] = requestOf(method, path, body, own, headers);
     const asked = (writes && frame ? frame : globalThis).fetch(url, { ...init, signal: stop?.signal });
-    if (stop) sent = asked;
+    if (writes && own) sent = asked;
     const answer = await asked;
     const read = await answer.json().catch(error => {
       // Headers answered and the body cut short, by the limit or by the network (#3613, a 201 whose JSON never ended): a

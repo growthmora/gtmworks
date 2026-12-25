@@ -1,4 +1,4 @@
-import { api, editRefusal, el, later, notice, t } from './shared.js';
+import { api, editRefusal, el, later, notice, readLimit, t } from './shared.js';
 import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
@@ -101,7 +101,8 @@ export function readHistory() {
   if (!id || visiting) { drawHistory(); return; }
   const mine = history.next();
   const done = hold('card');
-  api('GET', `cards/${id}/history`).then(read => {
+  // One never answered fails at its limit, so the card says so and offers it again, never reading for ever (#5156).
+  api('GET', `cards/${id}/history`, undefined, false, {}, readLimit).then(read => {
     if (held.opened !== id || history.older(mine)) return;
     if (loadedOlder) {
       const kept = keepOlder(read);
@@ -137,7 +138,7 @@ async function readOlder(untilLinked = false) {
   const done = hold('card');
   try {
     try {
-      const read = await api('GET', `cards/${id}/history?${new URLSearchParams({ ...(from ? { before: from } : {}), ...(entries ? { entries } : {}) })}`);
+      const read = await api('GET', `cards/${id}/history?${new URLSearchParams({ ...(from ? { before: from } : {}), ...(entries ? { entries } : {}) })}`, undefined, false, {}, readLimit);
       // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
       if (held.opened === id && cardHistory === page && cardHistory?.cursor === from) {
         cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
@@ -149,7 +150,8 @@ async function readOlder(untilLinked = false) {
     finally { if (!olderReads.older(mine)) readingOlder = false; }
     // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
     if (!olderReads.draw(mine) || held.opened !== id) return;
-    if (failed) { notice(t('loadFailed')); drawHistory(); return; }
+    // The page for a linked comment is not asked again by the drawing itself, which would read for ever (#5156): its button is.
+    if (failed) { if (untilLinked) scrollToComment = false; notice(t('loadFailed')); drawHistory(); return; }
     drawHistory();
   } finally { done(); }
   if (untilLinked && cardHistory && linkedComment() && !cardHistory.comments.some(one => one.id === linkedComment())) {

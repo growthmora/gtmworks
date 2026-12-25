@@ -1,0 +1,5 @@
+{
+ "issue": 5156,
+ "date": "2026-12-25",
+ "en": { "title": "A card whose comments never arrive says so", "body": "When a card's comments and activity get no answer within a minute, the card says it couldn’t load them and offers Try again, instead of waiting for ever." }
+}
