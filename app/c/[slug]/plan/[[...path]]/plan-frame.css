@@ -5,9 +5,14 @@
 
 /* A Plan board opened without the Company's bar (a Guest's page): the app's own bell over it, so it still reaches the
    person's notifications (#4131). */
-main.plan-board-frame.has-solo-bell { display: flex; flex-direction: column; }
+main.plan-board-frame.has-head { display: flex; flex-direction: column; }
 main.plan-board-frame > header.m-top { display: flex; flex: none; align-items: center; padding-inline: 12px 4px; }
 main.plan-board-frame > header.m-top .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
 main.plan-board-frame > header.m-top .top-bell { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
 main.plan-board-frame > header.m-top .top-bell .bell-btn { width: 44px; height: 44px; }
-main.plan-board-frame.has-solo-bell > iframe { flex: 1 1 auto; min-height: 0; height: auto; }
+main.plan-board-frame.has-head > iframe { flex: 1 1 auto; min-height: 0; height: auto; }
+
+/* A comment's link on a public board, opened signed out (#5010): one line over the card, the whole of it the way to sign in. */
+main.plan-board-frame > .comment-sign-in { flex: none; margin: 0; background: var(--gw-bg-chrome); border-bottom: 1px solid var(--gw-line-1); font-family: var(--gw-font); font-size: var(--gw-fs-sm); text-align: center; }
+main.plan-board-frame > .comment-sign-in a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 12px; color: var(--gw-text-1); text-decoration: underline; text-underline-offset: 3px; }
+main.plan-board-frame > .comment-sign-in a:focus-visible { outline-offset: -3px; }
