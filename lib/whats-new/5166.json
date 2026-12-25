@@ -1,0 +1,5 @@
+{
+ "issue": 5166,
+ "date": "2026-12-25",
+ "en": { "title": "A Plan board keeps up after a lost connection", "body": "When a Plan board's newest changes get no answer within a minute, the board says it couldn’t read them and tries again by itself, instead of waiting until the page is reloaded." }
+}
