@@ -1,9 +1,8 @@
-import { after, NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { supabaseConfig } from '@/lib/supabase-config';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { recordTeamChatWriter, sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
+import { sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
+import { keepWriterAfter } from '@/lib/team-chat-writer-row';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { drawnWords, pressedPage, pressRefusal } from '@/lib/page-press.mjs';
@@ -90,15 +89,7 @@ export async function POST(request:NextRequest) {
   // A try that cannot tell whether an earlier one sent it (#2842): the page takes its copy back and says so.
   if(sent.state==='unresolved') return refuse('teamChatMaybeSent',409);
   if(sent.state!=='started') return refuse('teamChatFailed',502);
-  // The writer's row waits for the Engine's delivery id, which a Run queued behind another turn answers only when its
-  // turn starts; it is written after this answer, so the send is not held for the model. A row never written shows the
-  // message as a Member's, with no name. The write keeps the sender's own session: the request's cookie client is not
-  // read after its answer, so the access token is taken now and given to a client of its own.
-  const engine=sent.engine;
-  const {data:{session}}=await db.auth.getSession();
-  const token=session?.access_token;
-  const writer=token?createClient(supabaseConfig.url,supabaseConfig.anonKey,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:`Bearer ${token}`}}}):db;
-  if(engine) after(()=>recordTeamChatWriter(writer,engine,{company,agent,run:sent.run}).catch(()=>{}));
+  await keepWriterAfter(db,sent.engine,{company,agent,run:sent.run});
   return reply({state:'started',run:sent.run,...(sent.refs?{refs:sent.refs}:{})},202);
  } catch { return refuse('teamChatFailed',500); }
 }

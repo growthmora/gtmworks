@@ -17,9 +17,10 @@ What a caller can ask of it is named here, and nothing else passes:
 - a call from the caller is `{"id", "method", "params"}` and is answered `{"id","result"}` or `{"id","error"}`; only a
   method in METHODS is run: `interrupt` (#2082), which stops the turn the caller names by its execution generation, and
   `clarify` and `approve` (#2083), which answer a question and a Permission request the turn waits on, by the prompt's id
-  and its execution generation, with the session's own reply methods (`clarify.respond`, `approval.respond`). Any other
-  method, and any session id the caller sends, is refused with `method_not_named`, whatever it is. A method's params are
-  the ones its function reads, and the chat's session is always the route's own.
+  and its execution generation, with the session's own reply methods (`clarify.respond`, `approval.respond`), and `command`
+  (#4476, ADR 0090), which runs one command or Skill by its name and its words (`command.dispatch`). Any other method is
+  refused with `method_not_named`, whatever it is. A method's params are the ones its function reads, a session id the caller
+  sends is never used, and the chat's session is always the route's own.
 
 This module needs no web framework or Engine module: `watch` is given the socket, the profile's chat lookup and the
 gateway's connection, so it is tested alone (tests/plugin-team-watch.test.mjs)."""
@@ -115,9 +116,38 @@ async def connection(client: Any, session: str, params: dict) -> dict:
     return reply if isinstance(reply, dict) else {}
 
 
+# A command's or a Skill's name, without its slash, and the longest words after it: the 20,000 characters one message carries
+# (lib/message-length.mjs).
+NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+ARG_LIMIT = 20000
+# Seconds the Engine has to answer a command: some read a store or start a worker, and none is a turn of the Agent's.
+COMMAND_WAIT = 40.0
+
+
+async def command(connect: Callable[[], Any], session: str, params: dict) -> dict:
+    """Run one command or Skill on the route's own chat (#4476, ADR 0090): the Engine's `command.dispatch`, which runs a Skill,
+    a plugin's command and a built-in alike. Which of them a person may run is gtmworks's to check before it asks
+    (lib/engine-commands.mjs). A caller that names anything but the command and its words, a session or a method above all, is
+    refused, before the Engine is asked. It opens a connection of its own (`APART`). Answers the Engine's directive: a message to send, which gtmworks sends as the person's own, or words to show."""
+    if set(params) - {"name", "arg"}:
+        raise Refused("params")
+    name = params.get("name")
+    arg = params.get("arg", "")
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        raise Refused("name")
+    if not isinstance(arg, str) or len(arg) > ARG_LIMIT:
+        raise Refused("arg")
+    async with connect() as client:
+        answer = await client.rpc("command.dispatch", session_id=session, name=name, arg=arg, _timeout=COMMAND_WAIT)
+    return answer if isinstance(answer, dict) else {}
+
+
 # The methods a caller may call, each the name the caller uses mapped to the function that runs it.
 METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "clarify": clarify, "approve": approve,
-                                                      "connection": connection}
+                                                      "connection": connection, "command": command}
+# The methods run beside the others, each given the way to a connection of its own in place of the watch's: a command may take long, and a Stop or an answer never waits
+# behind it. The Engine also keeps some of a command's work (`/cron add`) from a connection attached to a chat, and this one is not.
+APART = frozenset({"command"})
 
 
 def event(type_: str, payload: Optional[dict] = None, **more) -> str:
@@ -217,24 +247,42 @@ async def watch(socket: Any, profile: str, *, chat_of: Callable[[str], Awaitable
                     continue
                 name = call.get("method")
                 at = call.get("id")
+                params = call.get("params")
                 run = METHODS.get(name) if isinstance(name, str) else None
                 if run is None:
                     await send(json.dumps({"id": at, "error": {"code": REFUSED, "message": "method_not_named"}}))
-                    continue
-                try:
-                    params = call.get("params")
-                    result = await run(client, session, params if isinstance(params, dict) else {})
-                    await send(json.dumps({"id": at, "result": result}))
-                except Refused as error:
-                    await send(json.dumps({"id": at, "error": {"code": REFUSED, "message": error.reason}}))
-                except Exception as error:  # noqa: BLE001 - the Engine's refusal is told by its bounded code, never its text
-                    code = getattr(error, "code", None)
-                    await send(json.dumps({"id": at, "error": {"code": code if isinstance(code, int) else 5000, "message": str(error)[:80]}}))
+                elif name in APART:
+                    task = asyncio.create_task(answered(at, run(lambda: connect(profile), session, params if isinstance(params, dict) else {})))
+                    beside.add(task)
+                    task.add_done_callback(left)
+                else:
+                    await answered(at, run(client, session, params if isinstance(params, dict) else {}))
+
+        async def answered(at: Any, work: Awaitable[Any]) -> None:
+            try:
+                answer = json.dumps({"id": at, "result": await work}, ensure_ascii=False)
+                if len(answer.encode("utf-8")) > FRAME_LIMIT:
+                    raise Refused("too_long")
+            except Refused as error:
+                answer = json.dumps({"id": at, "error": {"code": REFUSED, "message": error.reason}})
+            except Exception as error:  # noqa: BLE001 - the Engine's refusal is told by its bounded code, never its text
+                code = getattr(error, "code", None)
+                answer = json.dumps({"id": at, "error": {"code": code if isinstance(code, int) else 5000, "message": str(error)[:80]}})
+            await send(answer)
+
+        beside: set[asyncio.Task] = set()
+
+        def left(task: asyncio.Task) -> None:
+            # One that could not be sent (the page went) is read here, so it is not logged as an error nobody read.
+            beside.discard(task)
+            if not task.cancelled():
+                task.exception()
 
         tasks = [asyncio.create_task(relay()), asyncio.create_task(calls())]
         try:
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            for task in tasks:
+            ending = [*tasks, *beside]
+            for task in ending:
                 task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.gather(*ending, return_exceptions=True)

@@ -53,8 +53,9 @@
 .sn-pic { display: block; max-width: 100%; max-height: 180px; border-radius: var(--gw-r-sm); border: 1px solid var(--gw-border-2); margin: 6px 0; }
 .sn-words { margin: 0; font-size: var(--gw-fs-base); overflow-wrap: anywhere; white-space: pre-wrap; }
 .sn-question, .sn-answer-said, .sn-reason { margin: 6px 0 0; font-size: var(--gw-fs-xs); color: var(--gw-text-2); overflow-wrap: anywhere; }
-.sn-actions { margin-top: 4px; margin-inline-start: -8px; }
+.sn-actions { flex-wrap: wrap; margin-top: 4px; margin-inline-start: -8px; }
 .sn-actions button { padding: 4px 8px; }
+.sn-held { flex: 1 0 100%; margin: 0; padding-inline-start: 8px; font-size: var(--gw-fs-xs); color: var(--gw-wait-text); }
 .sn-inline textarea { flex: 1 1 auto; min-width: 0; }
 .sn-inline textarea[readonly] { color: var(--gw-text-2); }
 .sn-toast { position: fixed; width: max-content; z-index: 4; bottom: 60px; left: 50%; transform: translateX(-50%); background: var(--gw-primary); color: var(--gw-on-primary); border-radius: var(--gw-r-sm); padding: 8px 14px; font-weight: var(--gw-fw-medium); max-width: calc(100vw - 24px); pointer-events: none; }
@@ -71,6 +72,10 @@
  .sn-layer .sn-ic { width: 44px; height: 44px; }
  /* Under the app's own bar, whose menu button stays free to press (ADR 0075). */
  .sn-bar { top: 56px; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 4px 6px; }
+ /* While picking, the bar is its Pick button alone, under the page's own head row, which does not scroll (#4419). */
+ .sn-bar.is-picking { top: 104px; left: auto; right: 8px; transform: none; padding: 0; }
+ .sn-bar.is-picking > :not([data-sn="pick"]) { display: none; }
+ .sn-bar.is-picking [data-sn="pick"] { padding: 5px 12px; }
  .sn-box { left: 8px !important; right: 8px; bottom: 8px; top: auto !important; width: auto; }
  .sn-list { top: auto; bottom: 8px; max-height: calc(100vh - 120px); }
 }

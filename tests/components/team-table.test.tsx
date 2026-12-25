@@ -415,3 +415,33 @@ test('a switch refused after its Member\'s row was closed opens the row with why
  await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
  await expect.element(screen.getByRole('alert')).toBeVisible();
 });
+
+// #4796: the Company's only Administrator, with another Member there, is told to name a second; the link opens the first
+// other Member's Role control, a search that hid the row emptied first. Nobody else sees it.
+const tableOf = (members: typeof people, userId: string, owner: boolean) => <TeamTable company="co-1" members={members} ended={[]} agents={agents}
+ allowed={new Set()} userId={userId} owner={owner} save={save} change={async () => ''}/>;
+const oneAdministrator = /You’re the only Administrator/;
+
+test('the only Administrator is told to name a second, and the link opens a Role select even from under a search', async () => {
+ const screen = await render(tableOf(people, 'p-0', true));
+ await expect.element(screen.getByText(oneAdministrator)).toBeVisible();
+ await userEvent.type(screen.getByRole('searchbox'), 'Omar');
+ await expect.element(screen.getByRole('button', { name: /^Mona/ })).not.toBeInTheDocument();
+ await screen.getByRole('button', { name: 'Change a Role' }).click();
+ const role = screen.getByRole('combobox', { name: 'Member role · Mona' });
+ await expect.element(role).toBeVisible();
+ await expect.element(role).toHaveFocus();
+ await expect.element(role).toHaveValue('manager');
+ // Two Administrators: the line is gone.
+ await screen.rerender(tableOf(people.map(member => member.person_id === 'p-2' ? { ...member, role: 'owner' } : member), 'p-0', true));
+ await expect.element(screen.getByText(oneAdministrator)).not.toBeInTheDocument();
+});
+
+test('a Manager, and an Administrator alone in the Company, see no line about a second Administrator', async () => {
+ const screen = await render(tableOf(people, 'p-2', false));
+ await expect.element(screen.getByRole('button', { name: /^Omar/ })).toBeVisible();
+ await expect.element(screen.getByText(oneAdministrator)).not.toBeInTheDocument();
+ await screen.rerender(tableOf(people.slice(0, 1), 'p-0', true));
+ await expect.element(screen.getByRole('button', { name: /^Mona/ })).not.toBeInTheDocument();
+ await expect.element(screen.getByText(oneAdministrator)).not.toBeInTheDocument();
+});

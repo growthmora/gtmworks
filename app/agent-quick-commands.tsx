@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -12,11 +13,13 @@ import { AgentsOlder, agentsOlder } from './agents-older';
 type Quick={name:string,target:string};
 const nameOk=/^[a-z0-9][a-z0-9_-]{0,31}$/;
 const targetOk=/^\/[a-z][a-z0-9_-]{0,31}(?: [^\u0000-\u001f\u007f]{1,200})?$/;
-async function fetchQuick(company:string,agent:string):Promise<{state:'found'|'failed'|'older',commands:Quick[]}>{
+async function fetchQuick(company:string,agent:string,asked:AbortSignal):Promise<{state:'found'|'failed'|'older',commands:Quick[]}>{
  try {
-  const response=await fetch(`/api/agent-quick-commands?${new URLSearchParams({company,agent})}`,{cache:'no-store'});
-  const body=await response.json().catch(()=>({})) as {commands?:Quick[],error?:string};
-  return response.ok&&Array.isArray(body.commands)?{state:'found',commands:body.commands}:{state:body.error===agentsOlder?'older':'failed',commands:[]};
+  return await withinLimit(asked,async signal=>{
+   const response=await fetch(`/api/agent-quick-commands?${new URLSearchParams({company,agent})}`,{cache:'no-store',signal});
+   const body=await response.json().catch(()=>({})) as {commands?:Quick[],error?:string};
+   return response.ok&&Array.isArray(body.commands)?{state:'found',commands:body.commands}:{state:body.error===agentsOlder?'older':'failed',commands:[]};
+  });
  } catch { return {state:'failed',commands:[]}; }
 }
 
@@ -26,16 +29,16 @@ export function AgentQuickCommands({company,agent,owner}:{company:string;agent:s
  const [read,setRead]=useState<{state:'reading'|'found'|'failed'|'older',commands:Quick[]}>({state:'reading',commands:[]});
  const [name,setName]=useState(''); const [target,setTarget]=useState(''); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const [asked,setAsked]=useState(0); const [reads]=useState(readOrder);
- useEffect(()=>reads.ask(()=>fetchQuick(company,agent),setRead),[company,agent,asked,reads]);
+ useEffect(()=>reads.ask(signal=>fetchQuick(company,agent,signal),setRead),[company,agent,asked,reads]);
  const act=async(body:Record<string,unknown>)=>{
   setError(''); setBusy(true);
   try {
-   const response=await fetch('/api/agent-quick-commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})});
-   const answer=await response.json().catch(()=>({})) as {commands?:Quick[],error?:string};
-   if(!response.ok||!Array.isArray(answer.commands)) { setError(answer.error??'quickCommandsFailed'); return false; }
+   const {ok,body:answer}=await sendAct<{commands:Quick[],error:string}>('/api/agent-quick-commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})});
+   if(!ok||!Array.isArray(answer.commands)) { setError(answer.error??'quickCommandsFailed'); return false; }
    reads.fence(); setRead({state:'found',commands:answer.commands});
    return true;
-  } catch { setError('quickCommandsFailed'); return false; }
+  // No answer came: it may be done, so the list is read again and says.
+  } catch { setError('quickCommandsLost'); setAsked(count=>count+1); return false; }
   finally { setBusy(false); }
  };
  const add=async(event:FormEvent)=>{

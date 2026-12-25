@@ -6,6 +6,8 @@
 //   CALL <tool> <json arguments>    call that tool first; several CALL lines are called in order, one per turn
 //   TOGETHER                        send every CALL line in one message instead, as a model that calls tools side by side
 //   REPLY <text>                    answer with this text once every CALL is done (default: "fake reply")
+//   LATER <line>                    follow that line (a CALL or a REPLY) when a later message holds no line of these, as in a
+//                                   turn the Engine starts by itself
 //   LIMIT <seconds>                 refuse every call 429, a provider's rate limit, until that many seconds after the
 //                                   first call of this message, with the reset in the body as OpenAI-style providers name
 //                                   it (`error.resets_at`, epoch seconds); then answer as usual (#1493)
@@ -37,7 +39,9 @@ const plan=(messages,tools)=>{
  // never a tool call, even when the transcript it summarises holds CALL lines.
  if(!tools?.length) return {delay:auxDelay,call:null,reply:'Earlier turns, summarised.'};
  const at=messages.findLastIndex(message=>message.role==='user');
- const lines=text(messages[at]?.content).split('\n').map(line=>line.trim());
+ const said=text(messages[at]?.content).split('\n').map(line=>line.trim());
+ const later=messages.slice(0,at).filter(message=>message.role==='user').flatMap(message=>text(message.content).split('\n')).filter(line=>line.startsWith('LATER ')).map(line=>line.slice(6));
+ const lines=said.some(line=>/^(CALL|REPLY|DELAY|LIMIT) /.test(line))?said:[...said,...later];
  const delay=Number(lines.find(line=>line.startsWith('DELAY '))?.slice(6))||0;
  const calls=lines.filter(line=>line.startsWith('CALL ')).map(line=>{
   const [, name, ...rest]=line.split(' ');

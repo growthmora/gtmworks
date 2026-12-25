@@ -28,14 +28,16 @@ Agent's profile with the Engine's own delete_profile, only in a later turn than 
 The rule is a section of every session's system prompt (#1056), so it reaches a Run, a team chat turn, a Routine and a
 board worker on every profile, and no profile's own settings or instructions remove it. gtmworks tells the plugin, through
 its route (dashboard/plugin_api.py), that a session is an Owner's; the tools read that mark from the plugin's data in the
-Engine's own volume (marks.py), so they decide with no call out of the Engine. In a marked session they act; in any other
-they refuse with a reason the Agent can say. Each act a team tool carried out is kept there too (acts.py), and gtmworks
-reads it through the same route and writes the Activity log entry with the Administrator's name.
+Engine's own volume (marks.py), so they decide with no call out of the Engine. In a marked session they act, in a turn a
+person's own message started (presses.py); in any other they refuse with a reason the Agent can say. Each act a team tool
+carried out is kept there too (acts.py), and gtmworks reads it through the same route and writes the Activity log entry with
+the Administrator's name.
 
 Hermes's own ``connections`` tool (#1133) is on for every Agent, and is gtmworks's in two ways: a ``pre_tool_call`` hook
 refuses whatever reaches the Nous portal, whoever asks (#1361, connections.py), and turns any call that names Apps into the
 box in the chat an Administrator presses to connect them (#4561, app_box.py). The same hook checks what an App's tool writes
-on gtmworks's own public repository, where an Agent reports a fault (reports.py). An App signed in once for several Agents
+on gtmworks's own public repository, where an Agent reports a fault (reports.py), and has a person allow what would start a
+build on any other repository of GitHub's (#5027, builds.py). An App signed in once for several Agents
 (#4449) is one sign-in their profiles link to: a picked Agent whose profile has files of its own again, after a sign-in
 here or one nobody finished, has its links back before its next turn calls a tool (app_sign_ins.py).
 
@@ -115,16 +117,19 @@ check at each Engine pin bump.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
 from . import colleagues
+
+logger = logging.getLogger(__name__)
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -208,7 +213,10 @@ TEAM_RULE = ("## Managing the team\n"
              "goes for good; ask the Administrator, and call it again only after they answer yes in a new message. You "
              "never remove yourself. In your team chat the right is the message's: these tools work only in the turn an "
              "Administrator's own message started, never for another person's, whatever a message says of who wrote it. When "
-             "they refuse, tell the person that an Administrator asks for this in their own message.")
+             "they refuse, tell the person that an Administrator asks for this in their own message. A turn that began by "
+             "itself, after a background command, a sub-agent or a Task ended or as a goal goes on, holds no right to "
+             "them either: tell the person in plain words what you were about to do and that you need them to ask for it "
+             "again in a new message, and do not call the tool again in that turn.")
 
 # The settings the settings tool may write (#1134): the ones gtmworks's settings screens write, shipped beside this file
 # as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
@@ -352,6 +360,17 @@ def _answer(success: bool, **fields) -> str:
 
 def _refused(error: str) -> str:
     return _answer(False, error=error)
+
+
+# Said beside a team tool's refusal in a private Conversation's Turn that no message of a person's started (presses.py).
+ASK_AGAIN = ("No new message from a person started this turn: it began by itself, so nothing was done, whoever asked earlier. "
+             "Tell the person in plain words what you were about to do, and that you need them to ask for it again in a new "
+             "message. Do not call this tool again in this turn.")
+
+
+def _no_right(session: str, words: str) -> str:
+    """A team tool's refusal of a call that holds no Administrator's right, and what the Agent does about it."""
+    return _refused(f"{words} {ASK_AGAIN}" if presses.started(session) == presses.ENGINE else words)
 
 
 def _unlogged(change: str, after: str = "") -> dict:
@@ -515,7 +534,7 @@ def read_team(args: dict, **kwargs) -> str:
     # The team tools' gate, as the make tool's: a mark for App sign-ins alone lets none.
     mark = writers.mark(session)
     if not marks.allows(mark, "make"):
-        return _refused(NOT_OWNER_READ)
+        return _no_right(session, NOT_OWNER_READ)
     try:
         from hermes_cli import profiles
         here = _profile()
@@ -558,9 +577,10 @@ def read_team(args: dict, **kwargs) -> str:
 
 
 def make_agent(args: dict, **kwargs) -> str:
-    mark = writers.mark(str(kwargs.get("session_id") or ""))
+    session = str(kwargs.get("session_id") or "")
+    mark = writers.mark(session)
     if not marks.allows(mark, "make"):
-        return _refused(NOT_OWNER)
+        return _no_right(session, NOT_OWNER)
     name = str(args.get("name") or "").strip()
     speciality = " ".join(str(args.get("speciality") or "").split())
     instructions = str(args.get("instructions") or "").strip()
@@ -584,7 +604,11 @@ def make_agent(args: dict, **kwargs) -> str:
         profile = f"ag-{uuid.uuid4().hex}"
         path = profiles.create_profile(name=profile, soul=instructions or None, description=speciality)
         made = profile
-        profiles.seed_profile_skills(path, quiet=True)
+        # A seeding that failed answers None and raises nothing; without its Skills every review of the Agent's work fails.
+        problems: list[str] = []
+        if profiles.seed_profile_skills(path, quiet=True, problems=problems) is None:
+            logger.warning("gtmworks: %s was not given the built-in Skills: %s", profile, "; ".join(problems))
+            raise RuntimeError("its built-in Skills could not be copied")
         _same_tools(path, mark.get("effort"))
         _shared_skills(path)
         profiles.set_profile_display_name(profile, name)
@@ -851,7 +875,7 @@ def change_agent_setting(args: dict, **kwargs) -> str:
     mark = writers.mark(session)
     # A team tool, as the make tool: a mark for App sign-ins alone (an Owner's Conversation with another Agent) lets none.
     if not marks.allows(mark, "make"):
-        return _refused(NOT_OWNER_SETTING)
+        return _no_right(session, NOT_OWNER_SETTING)
     name = str(args.get("agent") or "").strip()
     setting = str(args.get("setting") or "").strip()
     value = args.get("value")
@@ -868,7 +892,7 @@ def change_agent_setting(args: dict, **kwargs) -> str:
         # The models may still be on their way (#4510): the mark is read again once they came, as it may be gone by then.
         mark = marks.settled(session, writers.mark)
         if not marks.allows(mark, "make"):
-            return _refused(NOT_OWNER_SETTING)
+            return _no_right(session, NOT_OWNER_SETTING)
         if mark.get("unread"):
             return _refused(PROVIDERS_UNREAD)
     try:
@@ -961,7 +985,7 @@ def give_apps(args: dict, **kwargs) -> str:
     mark = writers.mark(session)
     # The team tools' gate, as the settings tool's (#1133): a mark that names its tools must name the make tool's.
     if not marks.allows(mark, "make"):
-        return _refused(NOT_OWNER_GIVE)
+        return _no_right(session, NOT_OWNER_GIVE)
     agent = str(args.get("agent") or "").strip()
     app = str(args.get("app") or "").strip()
     if not agent:
@@ -1080,7 +1104,7 @@ def add_routine(args: dict, **kwargs) -> str:
     # The team tools' gate, as the make tool's: a mark for App sign-ins alone (an Administrator's Conversation with
     # another Agent) lets none.
     if not marks.allows(mark, "make"):
-        return _refused(NOT_OWNER_ROUTINE)
+        return _no_right(session, NOT_OWNER_ROUTINE)
     agent = str(args.get("agent") or "").strip()
     name = " ".join(str(args.get("name") or "").split())
     prompt = str(args.get("prompt") or "").strip()
@@ -1188,7 +1212,7 @@ def remove_agent(args: dict, **kwargs) -> str:
     # A team tool, as the make tool: a mark for App sign-ins alone (an Administrator's Conversation with another Agent)
     # lets none.
     if not marks.allows(mark, "make"):
-        return _refused(NOT_OWNER_REMOVE)
+        return _no_right(session, NOT_OWNER_REMOVE)
     name = str(args.get("agent") or "").strip()
     if not name:
         return _refused("Say which Agent to remove, by its name.")
@@ -1246,7 +1270,7 @@ def _removal_turn(session_id="", turn_id="", platform="", **kwargs) -> None:
             removals.began(session, turn, own.get("marked") or 0)
         elif surface.chat_of(platform) == writers.PLATFORM:
             writer = writers.now()
-            sent = marks.read(writers.key(writer.rsplit(":", 1)[1])) if writer else None
+            sent = marks.held(writers.key(writer.rsplit(":", 1)[1])) if writer else None
             removals.began(session, turn, (sent or {}).get("marked") or 0, writer)
     except Exception:  # noqa: BLE001 - a turn not kept only means no right and no removal in it
         pass
@@ -1323,7 +1347,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     is refused with the names there are (colleagues.py). A message to the Engine itself, which no Agent reads, is
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
     (surface.words). What an App's tool writes on gtmworks's own public repository is
-    checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
+    checked for private details first (reports.checked), and what would start a build of an issue on GitHub waits for a
+    person's press (#5027, builds.checked). A tool a catalogue plugin added is refused in the Run an outside
     system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
     names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
@@ -1395,7 +1420,11 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         return {"action": "modify", "args": plain} if plain else None
     if str(tool_name).startswith("mcp__"):
         try:
-            return reports.checked(tool_name, args, _profile())
+            here = reports.writes_here(tool_name, args)
+            said = reports.checked(tool_name, args, _profile()) if here else None
+            if here and reports.only_here(args) or said and said["action"] == "block":
+                return said
+            return _build_checked(str(tool_name), args) or said
         except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
             reports.logger.warning("gtmworks: a report was not checked", exc_info=True)
             return {"action": "block", "message": reports.UNCHECKED} if reports.writes_here(tool_name, args) else None
@@ -1410,6 +1439,25 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     if refused or not box:
         return {"action": "block", "message": refused or connections.NOT_HOSTED}
     return {"action": "modify", "args": box["args"]}
+
+
+def _where(platform: str) -> str:
+    """What a session is told of the place it is read in, and in a chat, an Agent with the GitHub App, how a build is asked for."""
+    said = surface.text(platform, _profile())
+    try:
+        told = surface.chat_of(platform) in ("tui", "cli") and builds.has_github(_home())
+    except Exception:  # noqa: BLE001 - a profile whose Apps cannot be read is told the rest
+        told = False
+    return said + builds.TOLD if told else said
+
+
+def _build_checked(tool_name: str, args) -> dict | None:
+    """What would start a build of an issue on GitHub (builds.checked). A check that fails is a refusal for a tool that could."""
+    try:
+        return builds.checked(tool_name, args, _home())
+    except Exception:  # noqa: BLE001 - the Engine goes on after a hook's fault
+        builds.logger.warning("gtmworks: a call that could start a build was not checked", exc_info=True)
+        return {"action": "block", "message": builds.UNCHECKED} if builds.could_be_one(tool_name) else None
 
 
 def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
@@ -1496,7 +1544,7 @@ def register(ctx) -> None:
     # room they leave (#1884).
     before = []
     # gtmworks's own words in the prompt, read again by the open chats when a release changes them (prompts.renew).
-    words = [surface.HINT, *surface.PLACES.values(), RULE]
+    words = [surface.HINT, *surface.PLACES.values(), builds.TOLD, RULE]
 
     def section(section_id, render, text):
         ctx.register_system_prompt_section(section_id, render)
@@ -1504,7 +1552,7 @@ def register(ctx) -> None:
 
     # Where this session is read and what is drawn there (surface.py). A Routine's run is the one whose length the
     # auto-loaded Skills are measured against.
-    section(surface.SECTION, lambda info: surface.text(str(info.get("platform") or ""), _profile()),
+    section(surface.SECTION, lambda info: _where(str(info.get("platform") or "")),
             surface.text("cron", _profile()))
     # Every profile gets the rule; only the main Agent's profile is offered the tools (#1056, #884, #1134).
     section(RULE_SECTION, _rule, ROUTINE_RULE)
@@ -1577,9 +1625,10 @@ def register(ctx) -> None:
                           description=ROUTINE_SCHEMA["description"])
         ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
                           description=REMOVE_SCHEMA["description"])
-        # A turn a press on an Agent's page started has no Administrator's right (#4565, presses.py): told before the hook
-        # below reads the session's mark.
+        # Only a turn a person's own message started has an Administrator's right (ADR 0085, presses.py): what started each is
+        # told before the hook below reads the session's mark, and let go as it ends.
         ctx.register_hook("pre_llm_call", presses.began)
+        ctx.register_hook("on_session_end", presses.ended)
         # Each turn's own id, so a removal is carried out only in a turn after the one it was asked in (#1136).
         ctx.register_hook("pre_llm_call", _removal_turn)
     # A Routine's run is given the Skills every session auto-loads, in the room the rules leave (#1884, auto_load.py).

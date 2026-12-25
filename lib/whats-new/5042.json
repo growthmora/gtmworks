@@ -1,0 +1,5 @@
+{
+ "issue": 5042,
+ "date": "2026-12-25",
+ "en": { "title": "Apps no longer stay on “Checking…” after a lost connection", "body": "When your phone changes network or your computer sleeps while Apps are being read, Settings › Apps and an Agent's Connected tools now give up after a minute, then read again or say what could not be read, instead of loading forever." }
+}

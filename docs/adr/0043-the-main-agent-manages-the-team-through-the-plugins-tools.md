@@ -9,7 +9,7 @@ Amended by [ADR 0062](0062-every-agent-learns-by-itself.md) (#1483): the learnin
 
 Amended by [ADR 0083](0083-an-app-is-connected-in-the-chat-and-an-agent-reports-a-fault-itself.md) (#4561): an App is connected by its box in any chat, so an Administrator's mark is for the team tools alone.
 
-Amended by [ADR 0085](0085-the-right-to-the-team-tools-is-the-messages-never-the-chats.md) (#4607): item 2's refusal of a Team chat is gone. In the main Agent's Team chat the tools work in the turn an Administrator's own message started.
+Amended by [ADR 0085](0085-the-right-to-the-team-tools-is-the-messages-never-the-chats.md) (#4607): item 2's refusal of a Team chat is gone. In the main Agent's Team chat the tools work in the turn an Administrator's own message started. Since 2026-12-25 the same holds in item 2's private Conversation: a marked session gives the right only to a turn the Administrator's own message started, never to one the Engine starts by itself.
 
 Amended by [ADR 0086](0086-a-press-on-an-agents-page-is-the-persons-message-and-no-administrators-right.md) (#4565): a Turn a press on an Agent's page started has no mark, whoever pressed.
 

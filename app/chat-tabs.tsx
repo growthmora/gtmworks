@@ -1,0 +1,211 @@
+'use client';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import Link from '@/lib/link';
+import { useI18n } from '@/lib/i18n-client';
+import { AgentFace } from '@/components/agent-face';
+import { ShellIcon } from '@/components/shell-icon';
+import { afterClosing, closeTabs, isNewChat, moveTab, newChatOf, openTab, reopenTab, tabAgent, tabConversation, tabKey, type ChatTab } from '@/lib/chat-tabs.mjs';
+import { askComposerFocus } from '@/lib/composer-focus';
+import { inDockFrame } from '@/lib/early-frame';
+import { noChange } from '@/lib/hydrated';
+import { pageBeingOpened, setPageBeingOpened, usePageBeingOpened } from '@/lib/page-opening';
+import { standingOf, type Standing } from '@/lib/sidebar.mjs';
+import type { SidebarChat } from '@/lib/sidebar-chats';
+import { shownName, useAgentRenames } from './agent-renames';
+import { chatTabs, nothingShown } from './chat-tabs-store';
+import { useMac } from './command-search';
+import { useAddressItems } from './conversation-address';
+import { StandingMark } from './conversation-row';
+import { useNarrow } from './frame';
+import { MoreMenuItems, useMoreMenu, type MoreMenuItem } from './more-menu';
+import { useShellPlace } from './shell-place';
+import { askForTabs, useAgentStates, useSidebarChats, useSidebarRefresh, useSidebarTabs, useSidebarTeam } from './sidebar-live';
+
+// The strip of chat tabs above the chat, on a computer (#5035): every chat the person opens is a tab, private Conversations, Team
+// chats and new chats together, so going back to one is one press. A tab is a link to its chat's own page, opened as a row of
+// the list opens it: only the chat on screen is loaded and followed live, and what the others say of themselves comes with the side
+// panel's own poll. Hermes Desktop's strip (components/pane-shell/tree), but for one thing Omar asked for: there a plain press takes
+// the place of the chat on screen, and here each chat gets its tab. The list itself is app/chat-tabs-store.ts.
+type Agent={id:string,name:string,is_default:boolean};
+// A press that opens the page here, not in another browser tab or window.
+const plainPress=(event:MouseEvent)=>!event.metaKey&&!event.ctrlKey&&!event.shiftKey;
+const tabDrag='application/x-gtmworks-chat-tab';
+
+type Company={slug:string,company:string,person:string,agents:readonly Agent[],lead?:string,chats:SidebarChat[]|null,team:Record<string,string>,writer:boolean};
+
+export function ChatTabs(props:Company) {
+ const path=usePathname(), search=useSearchParams();
+ // No strip on a phone, nor inside Lead's dock, whose frame shows its one chat: neither adds a tab.
+ const narrow=useNarrow(), dock=useSyncExternalStore(noChange,inDockFrame,()=>false);
+ const own=narrow||dock?null:tabKey(path,search,props.lead);
+ return own===null?null:<Strip {...props} path={path} own={own}/>;
+}
+
+// `own`: the tab of the page on screen, by its address `path`.
+function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,writer,path,own}:Company&{path:string,own:string}) {
+ const {t}=useI18n(); const router=useRouter(); const menuId=useId(); const mac=useMac();
+ const store=chatTabs(person,company);
+ const {tabs:kept,closed,here,waiting}=useSyncExternalStore(store.subscribe,store.get,()=>nothingShown);
+ const place=useShellPlace(); const renamed=useAgentRenames(); const states=useAgentStates();
+ const polled=useSidebarChats(); const list=polled!==undefined?polled:drawnChats; const answered=useSidebarTabs();
+ const news=useSidebarTeam()??drawnTeam; const refresh=useSidebarRefresh(); const addressItems=useAddressItems('chatTabsBrowserTab');
+
+ // Whether a tab's chat is still the person's to open: the list or the poll's answer holds it, or its Agent is one they see.
+ const chatOf=(key:string)=>{ const id=tabConversation(key); return id?list?.find(chat=>chat.id===id)??answered?.[id]??undefined:undefined; };
+ const agentOf=(tab:ChatTab)=>chatOf(tab.key)?.agent??tabAgent(tab.key)??(isNewChat(tab.key)?lead:tab.agent);
+ const availability=(tab:ChatTab):'known'|'unknown'|'gone'=>{
+  const id=tabConversation(tab.key);
+  if(id) return answered?.[id]===null?'gone':chatOf(tab.key)?'known':'unknown';
+  return !agents.length?'unknown':agents.some(agent=>agent.id===agentOf(tab))?'known':'gone';
+ };
+ const tabs=kept.filter(tab=>availability(tab)!=='gone'&&(tabConversation(tab.key)||agents.length));
+
+ useLayoutEffect(()=>{ store.show({key:own}); },[store,own]);
+ useLayoutEffect(()=>()=>store.show(null),[store]);
+ // The Conversations asked for with the side panel's poll: every tab's, what may be opened again, and one just opened.
+ const asked=[...new Set([...waiting,...kept,...closed].flatMap(tab=>tabConversation(tab.key)??[]))].join(' ');
+ useLayoutEffect(()=>{ askForTabs(asked?asked.split(' '):[]); return ()=>askForTabs([]); },[asked]);
+ const lost=useRef(new Set<string>());
+ useEffect(()=>{
+  store.settle(waiting.filter(tab=>availability(tab)==='known'),waiting.filter(tab=>availability(tab)==='gone'&&tab.key!==here).map(tab=>tab.key));
+  // One answer takes a tab away once: restored in another window since, its tab is back, and waits for a newer answer.
+  for(const key of lost.current) if(availability({key})!=='gone') lost.current.delete(key);
+  const now=[...kept,...closed].flatMap(tab=>availability(tab)==='gone'&&!lost.current.has(tab.key)?[tab.key]:[]);
+  for(const key of now) lost.current.add(key);
+  if(now.length) store.lose(now);
+ });
+ // A chat nobody has told this page of yet is asked for at once, once; one just opened is asked for by the list (app/recent-chats.tsx).
+ const open=here&&tabConversation(here); const told=useRef(new Set<string>());
+ useEffect(()=>{
+  const unknown=asked.split(' ').filter(id=>id&&id!==open&&!told.current.has(id)&&answered?.[id]===undefined&&!list?.some(chat=>chat.id===id));
+  if(!unknown.length||!refresh) return;
+  for(const id of unknown) told.current.add(id);
+  refresh();
+ },[asked,open,answered,list,refresh]);
+
+ // The tab pressed is marked at once, while its page is on its way.
+ const hrefOf=useCallback((key:string)=>`/c/${slug}/${key}`,[slug]); const pathOf=(key:string)=>hrefOf(key).split('?')[0];
+ const [pressed,setPressed]=useState<string|null>(null); const opening=usePageBeingOpened();
+ const current=pressed&&opening===pathOf(pressed)?pressed:here; const at=tabs.findIndex(tab=>tab.key===current);
+ const [going,startGoing]=useTransition(); const gone=useRef<string|null>(null);
+ // A page asked for from here has landed or was given up, as a link's (lib/link.tsx).
+ useEffect(()=>{ if(going||!gone.current) return; if(pageBeingOpened()===gone.current) setPageBeingOpened(null); gone.current=null; },[going]);
+ const goTo=(key:string)=>{
+  if(key===current) return;
+  if(pathOf(key)!==path) { setPressed(key); setPageBeingOpened(pathOf(key)); gone.current=pathOf(key); }
+  if(isNewChat(key)) askComposerFocus(hrefOf(key));
+  startGoing(()=>router.push(hrefOf(key)));
+ };
+
+ // The focus follows a tab that the keyboard moved, and goes on from one it closed, once the strip is drawn again.
+ const strip=useRef<HTMLUListElement>(null); const focus=useRef<string|null>(null);
+ const linkOf=(key:string|null)=>key===null?null:strip.current?.querySelector<HTMLAnchorElement>(`[data-tab="${CSS.escape(key)}"] > a`)??null;
+ useLayoutEffect(()=>{ if(focus.current!==null) linkOf(focus.current)?.focus(); focus.current=null; },[kept]);
+ const [said,setSaid]=useState('');
+
+ const close=(keys:string[])=>{
+  if(!keys.length) return;
+  const next=afterClosing({tabs,closed},keys,current);
+  if(strip.current?.contains(document.activeElement)) focus.current=next;
+  store.change(state=>{ const left=closeTabs(state,keys); return next&&keys.includes(current??'')?openTab(left,{key:next}):left; });
+  if(next) goTo(next);
+ };
+ const reopen=()=>{ const back:{key?:string}={}; store.change(state=>{ const last=reopenTab(state); back.key=last?.key; return last?.state??state; }); if(back.key) goTo(back.key); };
+ const move=(key:string,to:number)=>{
+  const from=tabs.findIndex(tab=>tab.key===key); if(from<0||to<0||to>=tabs.length||to===from) return;
+  store.change(state=>moveTab(state,key,state.tabs.findIndex(tab=>tab.key===tabs[to].key)));
+  setSaid(t('chatTabsMoved',titleOf(tabs[from]),to+1,tabs.length));
+ };
+
+ const nameOf=(id?:string)=>{ const agent=agents.find(one=>one.id===id); return agent?shownName(renamed,agent.id,agent.name):''; };
+ const titleOf=(tab:ChatTab)=>tabConversation(tab.key)?chatOf(tab.key)?.title||nameOf(tab.agent)
+  :isNewChat(tab.key)?t(tab.key.endsWith('?new=agent')?'newAgent':'newChat'):t('chatTabsTeam',nameOf(agentOf(tab)));
+ // The open tab stays in view: when it changes, when the titles beside it are read, and when the window is made narrower.
+ const titles=tabs.map(titleOf).join('\n');
+ useLayoutEffect(()=>{ linkOf(current)?.parentElement?.scrollIntoView({block:'nearest',inline:'nearest'}); },[current,titles]);
+ useEffect(()=>{
+  const all=strip.current; if(!all) return;
+  const watch=new ResizeObserver(()=>all.querySelector('.is-current')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+  watch.observe(all); return ()=>watch.disconnect();
+ },[]);
+ // How a chat stands, as the list marks it. The one on screen is never unread, nor one just left, until a newer list says so.
+ // A Team chat's news comes apart from the list, by its Agent.
+ const heardOf=(key:string)=>key.startsWith('team/')?news[tabAgent(key)??'']:list;
+ const [left,setLeft]=useState<{here:string|null,over:ReadonlyMap<string,unknown>}>({here,over:new Map()});
+ const readSince=(key:string)=>left.over.has(key)&&left.over.get(key)===heardOf(key);
+ if(left.here!==here) setLeft({here,over:new Map([...[...left.over.keys()].filter(readSince),...(left.here?[left.here]:[])].map(key=>[key,heardOf(key)]))});
+ const standing=(tab:ChatTab):Standing=>{
+  const read=tab.key===here||readSince(tab.key); const chat=chatOf(tab.key);
+  if(chat) return standingOf({...chat,unread:!read&&chat.unread},person);
+  if(tabConversation(tab.key)||isNewChat(tab.key)) return '';
+  const agent=agentOf(tab)??'', state=states(agent);
+  return state==='waiting'?'waiting':state==='working'?'working':!read&&news[agent]?'finished':'';
+ };
+
+ // By the key's place, so an Arabic keyboard has them too, and before the message box, which gets no letter of them.
+ const act=useRef<(event:KeyboardEvent)=>(()=>void)|null>(()=>null);
+ useEffect(()=>{ act.current=event=>{
+  if(event.isComposing||event.altKey===mac||event.ctrlKey!==mac||event.metaKey!==mac||document.querySelector('dialog:modal')) return null;
+  const once=(run:()=>void)=>()=>{ if(!event.repeat) run(); }; const step=(by:number)=>()=>{ if(tabs.length) goTo(tabs[at<0?0:(at+by+tabs.length)%tabs.length].key); };
+  if(event.code==='KeyT') return event.shiftKey?once(reopen):writer?once(()=>goTo(newChatOf({tabs,closed}))):null;
+  if(event.shiftKey) return null;
+  return event.code==='KeyW'?once(()=>{ if(at>=0) close([tabs[at].key]); }):event.code==='BracketRight'?step(1):event.code==='BracketLeft'?step(-1):null;
+ }; });
+ useEffect(()=>{
+  const key=(event:KeyboardEvent)=>{ const run=act.current(event); if(!run) return; event.preventDefault(); event.stopPropagation(); run(); };
+  document.addEventListener('keydown',key,true); return ()=>document.removeEventListener('keydown',key,true);
+ },[]);
+
+ // Carried by the mouse: `to` is the gap the tab would go in, before the tab of that number.
+ const [carried,setCarried]=useState<{key:string,to:number|null}|null>(null);
+ const over=(event:DragEvent)=>{
+  if(!carried) return;
+  event.preventDefault(); event.dataTransfer.dropEffect='move';
+  const gap=[...event.currentTarget.children].findIndex(one=>{ const box=one.getBoundingClientRect(); return event.clientX<box.left+box.width/2; });
+  const to=gap<0?tabs.length:gap; if(to!==carried.to) setCarried({...carried,to});
+ };
+ const drop=(event:DragEvent)=>{
+  if(!carried) return;
+  event.preventDefault(); const from=tabs.findIndex(tab=>tab.key===carried.key);
+  if(carried.to!==null) move(carried.key,carried.to>from?carried.to-1:carried.to);
+  setCarried(null);
+ };
+ const keys=(tab:ChatTab,index:number)=>(event:ReactKeyboardEvent)=>{
+  if(!event.altKey||event.ctrlKey||event.metaKey||event.key!=='ArrowLeft'&&event.key!=='ArrowRight') return;
+  event.preventDefault(); const to=index+(event.key==='ArrowRight'?1:-1);
+  if(to>=0&&to<tabs.length) focus.current=tab.key; move(tab.key,to);
+ };
+
+ const {open:menuOpen,box,button,pop,close:closeMenu,keys:menuKeys,toggle,under,of:row}=useMoreMenu({area:'.chat-tabs',row:'.chat-tab'});
+ // Its button's is the open chat's; a right-click's is the tab's under the pointer.
+ const of=under?current:row?.dataset.tab; const ofAt=tabs.findIndex(tab=>tab.key===of);
+ const items:MoreMenuItem[]=[...(ofAt<0?[]:[
+  {key:'close',icon:'x' as const,label:t('chatTabsClose'),run:()=>close([tabs[ofAt].key])},
+  {key:'others',icon:'x' as const,label:t('chatTabsCloseOthers'),off:tabs.length<2,run:()=>close(tabs.filter((_,index)=>index!==ofAt).map(tab=>tab.key))},
+  {key:'right',icon:'x' as const,label:t('chatTabsCloseRight'),off:ofAt===tabs.length-1,run:()=>close(tabs.slice(ofAt+1).map(tab=>tab.key))}]),
+  {key:'all',icon:'x',label:t('chatTabsCloseAll'),off:!tabs.length,run:()=>close(tabs.map(tab=>tab.key))},
+  {key:'reopen',icon:'restore',label:t('chatTabsReopen'),off:!closed.length,apart:true,run:reopen},
+  ...(ofAt<0?[]:addressItems(hrefOf(tabs[ofAt].key)))];
+ const fresh=newChatOf({tabs,closed}); const chord=(key:string)=>`${mac?'Meta+Control':'Alt'}+${key}`;
+ return <nav className="chat-tabs" aria-label={t('chatTabs')}>
+  <ul ref={strip} className="chat-tabs__list" onDragOver={over} onDrop={drop} onWheel={event=>{ if(!event.deltaX&&!event.shiftKey) event.currentTarget.scrollLeft+=event.deltaY; }}>
+   {tabs.map((tab,index)=>{ const title=titleOf(tab), how=standing(tab);
+    return <li key={tab.key} data-tab={tab.key} draggable className={`chat-tab${index===at?' is-current':''}${carried?.key===tab.key?' is-carried':''}${carried?.to===index?' is-before':''}${carried?.to===tabs.length&&index===tabs.length-1?' is-after':''}`}
+     onDragStart={event=>{ event.dataTransfer.setData(tabDrag,tab.key); event.dataTransfer.effectAllowed='move'; setCarried({key:tab.key,to:null}); }} onDragEnd={()=>setCarried(null)}
+     onMouseDown={event=>{ if(event.button===1) event.preventDefault(); }} onAuxClick={event=>{ if(event.button!==1) return; event.preventDefault(); close([tab.key]); }}>
+     <Link href={hrefOf(tab.key)} draggable={false} title={title} aria-current={index===at?'page':undefined} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" onKeyDown={keys(tab,index)}
+      onClick={event=>{ if(plainPress(event)) setPressed(tab.key); }}>
+      <AgentFace agent={tab.key===here&&isNewChat(tab.key)?place.agent??agentOf(tab):agentOf(tab)} size={16}/>
+      <bdi dir="auto" className="chat-tab__t">{title}</bdi><StandingMark stands={how}/></Link>
+     <button type="button" className="chat-tabs__btn chat-tab__x" aria-label={t('chatTabsCloseOne',title)} title={t('chatTabsClose')} onClick={()=>close([tab.key])}><ShellIcon name="x"/></button>
+    </li>; })}
+  </ul>
+  {writer&&<Link className="chat-tabs__btn" href={hrefOf(fresh)} aria-label={t('newChat')} title={t('newChat')} aria-keyshortcuts={chord('T')} onClick={event=>{ if(plainPress(event)) askComposerFocus(hrefOf(fresh)); }}><ShellIcon name="plus"/></Link>}
+  <div ref={box} className="more-menu chat-tabs__menu">
+   <button ref={button} type="button" className="chat-tabs__btn" aria-label={t('chatTabsMore')} title={t('chatTabsMore')} aria-haspopup="menu" aria-expanded={under} aria-controls={menuOpen?menuId:undefined} onClick={toggle}><ShellIcon name="dots"/></button>
+   {menuOpen&&<div ref={pop} className="menu more-menu__pop" id={menuId} role="menu" aria-label={t('chatTabsMore')} onKeyDown={menuKeys}><MoreMenuItems items={items} close={closeMenu}/></div>}
+  </div>
+  <span className="sr-only" role="status">{said}</span>
+ </nav>;
+}

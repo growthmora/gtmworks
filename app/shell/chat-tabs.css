@@ -1,0 +1,35 @@
+/* Pulled in by app/shell.css after the frame: the strip of open chats above a chat, on a computer (#5035; app/chat-tabs.tsx,
+   DESIGN.md "Chat tabs"). */
+.gw .chat-tabs {
+  position: relative; z-index: 6; flex: none; display: flex; align-items: center; gap: 2px; height: var(--gw-tabs-h); min-width: 0; padding: 0 8px;
+  background: var(--gw-bg-sidebar); border-bottom: 1px solid var(--gw-line-1); font-family: var(--gw-font); font-size: var(--gw-fs-sm); color: var(--gw-text-2);
+}
+.gw .chat-tabs__list { flex: 0 1 auto; display: flex; gap: 2px; min-width: 0; margin: 0; padding: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.gw .chat-tab { position: relative; flex: none; display: flex; align-items: center; max-width: var(--gw-tab-most-w); height: var(--gw-row); border-radius: var(--gw-r-xs); }
+.gw .chat-tab > a { flex: 0 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 0 0 8px; border-radius: inherit; color: inherit; text-decoration: none; }
+.gw .chat-tab__t { flex: 0 1 auto; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+.gw .chat-tab .thread-end { flex: none; }
+.gw .chat-tab .thread-end .gw-icon { width: 14px; height: 14px; }
+.gw .chat-tab.is-current { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .chat-tab.is-carried { opacity: .5; }
+.gw .chat-tab.is-before::before, .gw .chat-tab.is-after::after { content: ""; position: absolute; inset-block: 4px; width: 2px; background: var(--gw-focus); }
+.gw .chat-tab.is-before::before { inset-inline-start: 0; }
+.gw .chat-tab.is-after::after { inset-inline-end: 0; }
+.gw .chat-tabs__btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--gw-row); height: var(--gw-row); padding: 0; border: 0; border-radius: var(--gw-r-xs); background: none; color: var(--gw-text-2); cursor: pointer; }
+.gw .chat-tabs__btn .gw-icon { width: 14px; height: 14px; }
+.gw .chat-tabs__btn[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .chat-tab__x { width: 20px; height: 20px; margin: 0 4px 0 2px; opacity: 0; }
+.gw .chat-tab:is(.is-current, :hover, :focus-within) .chat-tab__x { opacity: 1; }
+.gw .chat-tabs__menu { position: relative; flex: none; margin-inline-start: auto; }
+.gw .chat-tabs__menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; width: max-content; }
+.gw .chat-tabs :is(a, button):focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
+/* Its menu opens over Lead's dock (z-index: 30, app/shell/frame.css), which starts right under the strip. */
+.gw .chat-tabs:has(.more-menu__pop) { z-index: 31; }
+/* Lead's dock opens under the chat's head, the strip above it included (app/shell/frame.css). */
+.gw.has-rail:has(> .shell > .chat-tabs) > .lead-dock { margin-top: calc(var(--gw-head-h) + var(--gw-tabs-h)); }
+@media (hover: hover) {
+  .gw .chat-tab:not(.is-current):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw .chat-tabs__btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+}
+@media (hover: none) { .gw .chat-tab__x { opacity: 1; } }
+@media (max-width: 767px) { .gw .chat-tabs { display: none; } }

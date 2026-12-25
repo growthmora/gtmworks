@@ -14,7 +14,11 @@
   "quickHelpMove": "Move in a list",
   "quickHelpPick": "Pick from a list",
   "quickHelpEsc": "Close, or stop the reply",
-  "quickHelpMac": "On a Mac, ⌘ replaces Ctrl.",
+  "quickHelpMac": "On a Mac, ⌘ replaces Ctrl and ⌘ Ctrl replaces Alt.",
   "quickHelpPhone": "The + button has these too.",
-  "quickHelpNewTask": "New task, outside chats"
+  "quickHelpNewTask": "New task, outside chats",
+  "quickHelpTabNew": "New chat",
+  "quickHelpTabClose": "Close the tab",
+  "quickHelpTabReopen": "Reopen the last closed tab",
+  "quickHelpTabStep": "Next or previous tab"
 }

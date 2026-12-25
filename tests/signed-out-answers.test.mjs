@@ -46,6 +46,8 @@ const acts=[
  ['app/api/conversation-commands/route.ts','a typed command',posted('/api/conversation-commands',{company,conversation,sendKey:key,text:'/usage'}),'conversationFailed','conversationNotAllowed'],
  ['app/api/team-chat/route.ts','a Team chat\'s read',read(`/api/team-chat?company=${company}&agent=${agent}`),'teamChatUnread','teamChatNotAllowed'],
  ['app/api/team-chat/route.ts','a Team chat\'s message',posted('/api/team-chat',{company,agent,sendKey:key,message:'Hello'}),'teamChatFailed','teamChatNotAllowed'],
+ ['app/api/team-chat-commands/route.ts','a Team chat\'s commands',read(`/api/team-chat-commands?company=${company}&agent=${agent}`),'teamChatCommandsUnread','teamChatNotAllowed'],
+ ['app/api/team-chat-commands/route.ts','a command typed in a Team chat',posted('/api/team-chat-commands',{company,agent,sendKey:key,text:'/plan'}),'teamChatCommandUnreached','teamChatNotAllowed'],
  ['app/api/team-chat-live/route.ts','a Team chat\'s live read',read(`/api/team-chat-live?company=${company}&agent=${agent}`),'teamChatUnread','teamChatNotAllowed'],
  ['app/api/team-chat-stop/route.ts','a Team chat\'s Stop',posted('/api/team-chat-stop',{company,agent}),'teamChatStopFailed','teamChatNotAllowed'],
  ['app/api/team-chat-answer/route.ts','an answer to a Team chat\'s card',posted('/api/team-chat-answer',{company,agent,prompt:'q-1',parts:[{text:'Yes'}]}),'teamChatAnswerFailed','teamChatNotAllowed'],

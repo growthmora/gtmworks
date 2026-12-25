@@ -9,11 +9,15 @@ import type { MoreMenuItem } from './more-menu';
 // a link, and is the same menu (app/more-menu.tsx), so it loses nothing. Both items are one line apart, before the
 // row's last act.
 export function useConversationAddress(slug:string) {
+ const items=useAddressItems();
+ return (chat:{id:string})=>items(`/c/${slug}/conversations/${chat.id}`);
+}
+/** The two items for any page's address: a chat's tab has them too (#5035), where "tab" alone would name its own strip. */
+export function useAddressItems(newTab='conversationOpenNewTab') {
  const {t}=useI18n();
- return (chat:{id:string}):MoreMenuItem[]=>{
-  const path=`/c/${slug}/conversations/${chat.id}`;
+ return (path:string):MoreMenuItem[]=>{
   return [
-   {key:'new-tab',icon:'external',label:t('conversationOpenNewTab'),apart:true,run:()=>{ window.open(path,'_blank','noopener'); }},
+   {key:'new-tab',icon:'external',label:t(newTab),apart:true,run:()=>{ window.open(path,'_blank','noopener'); }},
    {key:'copy-link',icon:'link',label:t('conversationCopyLink'),run:()=>void writeClipboard(new URL(path,window.location.origin).href).then(done=>toast(t(done?'conversationLinkCopied':'conversationLinkNotCopied'),{icon:done?'check':'x'}))},
   ];
  };

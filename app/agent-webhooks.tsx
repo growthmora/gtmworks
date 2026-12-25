@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -13,12 +14,16 @@ import { ShellIcon } from '@/components/shell-icon';
 // person who makes one reads how to sign beside the secret.
 type Hook={name:string,description:string,events:string[],deliver:string,prompt:string,url:string,enabled:boolean,secretSet:boolean};
 type Read={state:'reading'|'found'|'failed'|'older',items:Hook[]};
+// An act asks the Engine up to three times, 15 seconds each, and whether its plugin knows the route (lib/engine/webhooks.mjs).
+const actWithin=75_000;
 const nameOk=/^[a-z0-9][a-z0-9_-]{0,63}$/;
-async function fetchHooks(company:string,agent:string):Promise<Read>{
+async function fetchHooks(company:string,agent:string,asked:AbortSignal):Promise<Read>{
  try {
-  const response=await fetch(`/api/agent-webhooks?${new URLSearchParams({company,agent})}`,{cache:'no-store'});
-  const body=await response.json().catch(()=>({})) as {items?:Hook[],error?:string};
-  return response.ok&&Array.isArray(body.items)?{state:'found',items:body.items}:{state:body.error===agentsOlder?'older':'failed',items:[]};
+  return await withinLimit(asked,async signal=>{
+   const response=await fetch(`/api/agent-webhooks?${new URLSearchParams({company,agent})}`,{cache:'no-store',signal});
+   const body=await response.json().catch(()=>({})) as {items?:Hook[],error?:string};
+   return response.ok&&Array.isArray(body.items)?{state:'found',items:body.items}:{state:body.error===agentsOlder?'older':'failed',items:[]};
+  });
  } catch { return {state:'failed',items:[]}; }
 }
 
@@ -34,8 +39,14 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
  const [copied,setCopied]=useState(''); const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  const [reads]=useState(readOrder);
- const load=async()=>{ const taken=await reads.take(()=>fetchHooks(company,agent)); if(taken?.answer) setRead(taken.answer); };
- useEffect(()=>reads.ask(()=>fetchHooks(company,agent),setRead),[company,agent,reads]);
+ // Leaving the part cancels its read, one asked again by a press or a change too (#5054).
+ const left=useRef<AbortSignal>(undefined);
+ const load=async()=>{ const taken=await reads.take(signal=>fetchHooks(company,agent,signal),left.current); if(taken?.answer) setRead(taken.answer); };
+ useEffect(()=>{
+  const leaving=new AbortController(); left.current=leaving.signal;
+  const leave=reads.ask(signal=>fetchHooks(company,agent,signal),setRead);
+  return ()=>{ leave(); leaving.abort(); };
+ },[company,agent,reads]);
  // One act at a time (#4222): a second press on Make the webhook would make another in its place, its secret with it.
  const acting=useRef(false); const [busy,setBusy]=useState(false);
  const act=async(body:Record<string,unknown>)=>{
@@ -44,12 +55,11 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
   try { return await ask(body); } finally { acting.current=false; setBusy(false); }
  };
  const ask=async(body:Record<string,unknown>)=>{
-  const response=await fetch('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})}).catch(()=>null);
+  const came=await sendAct<{error:string,item:Hook,secret:string}>('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})},actWithin).catch(()=>null);
   // No answer came: it may be done, so the list is read again and says.
-  if(!response) { setError('webhooksLost'); await load(); return null; }
-  const answer=await response.json().catch(()=>({})) as {error?:string,item?:Hook,secret?:string};
-  if(!response.ok) { setError(answer.error??'webhooksFailed'); return null; }
-  return answer;
+  if(!came) { setError('webhooksLost'); await load(); return null; }
+  if(!came.ok) { setError(came.body.error??'webhooksFailed'); return null; }
+  return came.body;
  };
  const create=async()=>{
   const key=form.name.trim().toLowerCase();

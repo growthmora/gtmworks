@@ -1,0 +1,5 @@
+{
+ "issue": 5086,
+ "date": "2026-12-25",
+ "en": { "title": "Your main agent changes your team only when you ask it to", "body": "In your own chat with the main agent, work that goes on by itself, such as a command that finished or a goal, no longer makes, changes or removes an agent. The agent tells you what it was about to do, and does it when you ask in a new message." }
+}

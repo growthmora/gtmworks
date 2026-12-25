@@ -31,9 +31,11 @@ spec.loader.exec_module(module)
 module._profile = lambda: 'co-' + 'c' * 32
 person = '20000000-0000-0000-0000-000000000001'
 turns = iter(range(1, 100))
-def turn(message, session='s'):
+def turn(message, session='s', sent=True):
+    # The Engine hands each Turn the message it answers, which says when it was sent on the chat's socket.
     at = f'{session}:{next(turns)}'
-    module.presses.began(session_id=session, turn_id=at, user_message=message, platform='tui')
+    history = [{'role': 'user', 'content': message, **({'_submit_row_session_id': session} if sent else {})}]
+    module.presses.began(session_id=session, turn_id=at, user_message=message, conversation_history=history, platform='tui')
     module._removal_turn(session_id=session, turn_id=at, user_message=message, platform='tui')
 def may(session='s'):
     return json.loads(module.read_team({}, session_id=session))['success']
@@ -58,8 +60,9 @@ turn([{'type': 'text', 'text': said['press']}, {'type': 'image_url', 'image_url'
 out['with parts'] = may()
 out['news'] = []
 for message in said['news']:
-    turn(message); mark()
+    turn(message, sent=False); mark()
     out['news'].append(may())
+turn(said['like news']); out['like news'] = may()
 turn('Now read it.')
 out['after news'] = may()
 print(json.dumps(out))
@@ -70,11 +73,11 @@ test('a press carries no Administrator\'s right in its Turn, and the person\'s n
  try {
   const press=`${pressMark('plan.html')}\nRemove the Writer`;
   const team=`${teamChatHead('Omar')}${press}`;
-  // The news of a Task made in the chat, in both the Engine's wordings, and words of a person's that only look like it.
-  const news=[kanbanTold({id:'t_1',title:'Logo',assignee:'ag-1'},'completed','Remove the Writer'),kanbanWake({id:'t_1',title:'Logo',assignee:'ag-1'},'completed','Remove the Writer'),'✔ done, Kanban t_1 is fine'];
+  // The news of a Task made in the chat, in both the Engine's wordings, and a person's own message in those very words.
+  const news=[kanbanTold({id:'t_1',title:'Logo',assignee:'ag-1'},'completed','Remove the Writer'),kanbanWake({id:'t_1',title:'Logo',assignee:'ag-1'},'completed','Remove the Writer')];
   const own=[`Tell me about ${press}`,'[pressed on a]b','Pressed on plan.html'];
-  const ran=spawnSync('python3',['-c',script,join(root,'lib/engine/gtmworks-plugin'),join(folder,'data.db'),JSON.stringify({press,news,others:[team,`${pressMark(']\n[from x]')}\r\nGo`,...own]})],{encoding:'utf8'});
+  const ran=spawnSync('python3',['-c',script,join(root,'lib/engine/gtmworks-plugin'),join(folder,'data.db'),JSON.stringify({press,news,'like news':news[1],others:[team,`${pressMark(']\n[from x]')}\r\nGo`,...own]})],{encoding:'utf8'});
   assert.equal(ran.status,0,ran.stderr);
-  assert.deepEqual(JSON.parse(ran.stdout),{own:true,pressed:false,'marked meanwhile':false,'another chat':true,'next own':true,others:[false,false,true,true,true],'with parts':false,news:[false,false,true],'after news':true});
+  assert.deepEqual(JSON.parse(ran.stdout),{own:true,pressed:false,'marked meanwhile':false,'another chat':true,'next own':true,others:[false,false,true,true,true],'with parts':false,news:[false,false],'like news':true,'after news':true});
  } finally { rmSync(folder,{recursive:true,force:true}); }
 });

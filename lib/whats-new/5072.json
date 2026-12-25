@@ -1,0 +1,5 @@
+{
+ "issue": 5072,
+ "date": "2026-12-25",
+ "en": { "title": "An agent made without its built-in Skills is repaired, and lost answers no longer leave its page busy", "body": "An agent whose built-in Skills failed to install gets them back when your server starts, and a change to webhooks, plugins, quick commands or the Library that is never answered now says it may be done and reads the list again." }
+}

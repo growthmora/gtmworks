@@ -208,7 +208,7 @@ test('through the gate, each notification reaches the people it is about and no 
   expect(marked.length).toBeGreaterThanOrEqual(60);
   expect((await queued()).cards).toEqual({...counted.cards,[card]:counted.cards[card]+2});
   // As it was before them.
-  await call(member.request,'POST','notifications/unread',{ids:marked});
+  expect((await call(member.request,'POST','notifications/unread',{ids:marked})).status).toBe(200);
   await query(`delete from plan_board.notifications where id>${mine.notifications[0].id} and person_id='${people.manager}'`);
   // A card's all read, then all of them; a Viewer marks their own.
   const ofCard=mine.notifications.filter((one:{card:{id:string}|null})=>one.card?.id===card).length;

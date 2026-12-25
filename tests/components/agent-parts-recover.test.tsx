@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { AgentWebhooks } from '@/app/agent-webhooks';
+import { AgentPlugins } from '@/app/agent-plugins';
 import { AgentQuickCommands } from '@/app/agent-quick-commands';
 import { AgentRoutines } from '@/app/agent-routines';
 import { AgentMemoryPart } from '@/app/agent-details-parts';
@@ -158,4 +159,131 @@ test('an Agent\'s Routines whose read is never answered say so, and what the pag
  reads[2].answer(Response.json({ routines: [failed] }));
  await untilDrawn(() => says('Weekly report'), 'the Routine that failed');
  await needs.unmount();
+});
+
+// #5054: the same for the parts that read the Agent's webhooks, plugins and quick commands. A plugins' read waits for the
+// Engine's gateway for up to a minute on the server, so it has longer.
+for (const [part, drawnPart, unread, limit, found, shown] of [
+ ['webhooks', <AgentWebhooks key="part" company="co-1" agent="ag-1" owner/>, 'The webhooks can’t be read now.', 60_000, { items: [hook] }, 'new-lead'],
+ ['plugins', <AgentPlugins key="part" company="co-1" agent="ag-1" name="Lead" owner/>, 'The plugins can’t be read now.', 75_000,
+  { own: true, plugins: [{ name: 'notes', key: 'notes', title: 'Field notes', description: '', version: '1', tier: 'official', maintainer: '', on: true, why: '', trying: false, missing: [] }] }, 'Field notes'],
+ ['quick commands', <AgentQuickCommands key="part" company="co-1" agent="ag-1" owner/>, 'The quick commands can’t be read now.', 60_000, { commands: [{ name: 'recap', target: '/plan recap' }] }, '/recap'],
+] as const) test(`${part} whose read is never answered say so, are read again by Try again, and a read is cancelled once its part is left`, async () => {
+ const reads = held(); fakeClock();
+ const screen = await render(drawnPart);
+ await untilDrawn(() => reads.length === 1, 'the read');
+ await vi.advanceTimersByTimeAsync(limit - 1000);
+ expect(says(unread), 'a slow answer is still waited for').toBe(false);
+ expect(reads[0].signal?.aborted).toBe(false);
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => says(unread), 'the part that could not be read');
+ expect(reads[0].signal?.aborted).toBe(true);
+ const again = () => [...document.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find(button => button.textContent === 'Try again')!;
+ again().click();
+ await untilDrawn(() => reads.length === 2, 'the read asked again');
+ // Its answer stops before its body ends.
+ reads[1].answer(new Response(new ReadableStream({ start: body => body.enqueue(new TextEncoder().encode('{"')) })));
+ await vi.advanceTimersByTimeAsync(limit);
+ await untilDrawn(() => says(unread), 'the part that could not be read again');
+ again().click();
+ await untilDrawn(() => reads.length === 3, 'the third read');
+ reads[2].answer(Response.json(found));
+ await untilDrawn(() => says(shown), 'the part');
+ expect(says(unread)).toBe(false);
+ await screen.unmount();
+ const left = await render(drawnPart);
+ await untilDrawn(() => reads.length === 4, 'the read of a part drawn again');
+ await left.unmount();
+ expect(reads[3].signal?.aborted, 'the first read of a part that was left').toBe(true);
+ const failed = await render(drawnPart);
+ await untilDrawn(() => reads.length === 5, 'the read');
+ reads[4].answer(new Response('{}', { status: 502 }));
+ await untilDrawn(() => says(unread), 'the part that could not be read');
+ again().click();
+ await untilDrawn(() => reads.length === 6, 'the read asked again');
+ await failed.unmount();
+ expect(reads[5].signal?.aborted, 'the read asked again of a part that was left').toBe(true);
+});
+
+const plugin = { name: 'notes', key: 'notes', title: 'Field notes', description: '', version: '1', tier: 'official', maintainer: '', on: true, why: '', trying: false, missing: [] };
+test('the plugins read again after a switch are cancelled once their part is left', async () => {
+ const signals: (AbortSignal | null | undefined)[] = [];
+ vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') return Response.json({ state: 'off' });
+  signals.push(init?.signal);
+  return signals.length === 1 ? Response.json({ own: true, plugins: [plugin] }) : new Promise<Response>(() => {});
+ });
+ const screen = await render(<AgentPlugins company="co-1" agent="ag-1" name="Lead" owner/>);
+ await screen.getByRole('switch', { name: 'Field notes' }).click();
+ await vi.waitFor(() => expect(signals).toHaveLength(2));
+ expect(signals[1]?.aborted).toBe(false);
+ await screen.unmount();
+ expect(signals[1]?.aborted).toBe(true);
+});
+
+// #5072: an act that is never answered kept its part busy for good. Past the time the server gives it, it may have been done.
+const cut = () => new Response(new ReadableStream({ start: body => body.enqueue(new TextEncoder().encode('{"')) }));
+const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent === name || one.getAttribute('aria-label') === name)!;
+for (const [part, drawnPart, limit, before, after, press, shown] of [
+ ['webhooks', <AgentWebhooks key="part" company="co-1" agent="ag-1" owner/>, 75_000, { items: [hook] }, { items: [{ ...hook, enabled: false }] }, () => button('Turn off') ?? button('Turn on'), () => !!button('Turn on')],
+ ['plugins', <AgentPlugins key="part" company="co-1" agent="ag-1" name="Lead" owner/>, 500_000, { own: true, plugins: [plugin] }, { own: true, plugins: [{ ...plugin, on: false }] },
+  () => document.querySelector<HTMLButtonElement>('[role="switch"]')!, () => document.querySelector('[role="switch"]')?.getAttribute('aria-checked') === 'false'],
+ ['quick commands', <AgentQuickCommands key="part" company="co-1" agent="ag-1" owner/>, 60_000, { commands: [{ name: 'recap', target: '/plan recap' }, { name: 'weekly', target: '/plan week' }] }, { commands: [{ name: 'weekly', target: '/plan week' }] },
+  () => button('Remove /weekly'), () => !says('/recap')],
+] as const) test(`${part} whose act is never answered, or whose answer stops before its end, say it may be done, are read again and can be pressed again`, async () => {
+ const acts: { signal?: AbortSignal | null, answer: (response: Response) => void }[] = []; let reads = 0; let list: unknown = before;
+ vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+  if (init?.method !== 'POST') { reads += 1; return Promise.resolve(Response.json(list)); }
+  return new Promise<Response>(answer => { acts.push({ signal: init.signal, answer }); });
+ });
+ fakeClock();
+ const screen = await render(drawnPart);
+ await untilDrawn(() => !!press(), 'the part');
+ press().click();
+ await untilDrawn(() => acts.length === 1, 'the act');
+ await vi.advanceTimersByTimeAsync(limit - 1000);
+ expect(says('this may be done'), 'a slow answer is still waited for').toBe(false);
+ expect(acts[0].signal?.aborted).toBe(false);
+ list = after;
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => alerts().includes('this may be done') && shown(), 'what became of the act, over the list read again');
+ expect(acts[0].signal?.aborted).toBe(true);
+ expect(reads).toBe(2);
+ await untilDrawn(() => !press().disabled && press().getAttribute('aria-disabled') !== 'true', 'the part free again');
+ press().click();
+ await untilDrawn(() => acts.length === 2, 'the act pressed again');
+ expect(says('this may be done')).toBe(false);
+ acts[1].answer(cut());
+ await vi.advanceTimersByTimeAsync(limit);
+ await untilDrawn(() => alerts().includes('this may be done') && reads === 3, 'what became of the act whose answer stopped');
+ await screen.unmount();
+});
+
+test('a plugin whose Remove is never answered and that is gone from the list read again gives the focus to the part\'s title', async () => {
+ let plugins = [plugin];
+ vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => init?.method === 'POST' ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ own: true, plugins })));
+ fakeClock();
+ const screen = await render(<AgentPlugins company="co-1" agent="ag-1" name="Lead" owner/>);
+ await untilDrawn(() => says('Field notes'), 'the part');
+ button('Remove Field notes').click();
+ await untilDrawn(() => !!button('Remove it'), 'the question');
+ button('Remove it').click();
+ plugins = [];
+ await vi.advanceTimersByTimeAsync(500_000);
+ await untilDrawn(() => !says('Field notes'), 'the list read again');
+ await untilDrawn(() => document.activeElement?.textContent === 'Plugins', 'the focus');
+ await screen.unmount();
+});
+
+// The install's proxy ends a request after a minute with a page of its own, while the server is still at the act.
+const proxyEnded = () => new Response('<html><h1>504 Gateway Time-out</h1></html>', { status: 504, headers: { 'Content-Type': 'text/html' } });
+test('an act the proxy ended while the server was still at it says it may be done, where a refusal of the app\'s own does not', async () => {
+ const { reads } = answers(() => Response.json({ commands: [{ name: 'recap', target: '/plan recap' }] }), proxyEnded);
+ const screen = await render(<AgentQuickCommands company="co-1" agent="ag-1" owner/>);
+ await screen.getByRole('button', { name: 'Remove /recap' }).click();
+ await expect.poll(alerts).toContain('this may be done');
+ await expect.poll(() => reads.count).toBe(2);
+ answers(() => Response.json({ commands: [] }), () => Response.json({ error: 'quickCommandsFailed' }, { status: 502 }));
+ await screen.getByRole('button', { name: 'Remove /recap' }).click();
+ await expect.poll(alerts).toContain('The Engine did not answer. Try again.');
 });
