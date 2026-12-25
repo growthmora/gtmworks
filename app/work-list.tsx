@@ -8,6 +8,7 @@ import { openOnBoard } from '@/lib/plan-board-open';
 import { lastBoardPatience, planAddress, recentBoardsPath } from '@/lib/plan-board-last.mjs';
 import { readOrder } from '@/lib/read-order';
 import { whiteboardsOpened } from '@/lib/whiteboards/opened';
+import { withinLimit } from '@/lib/within-limit';
 import { menuItems, menuKeys } from './more-menu';
 import { workPlaces } from './work-tabs';
 
@@ -23,23 +24,21 @@ const kinds={plan:{icon:'calendar',word:'workListPlanBoard'},whiteboard:{icon:'b
 // it may be on neither Work nor the list on its way from one to the other. The boards are asked for once it has stopped on Work
 // (`stopFor`), so that a person who only comes to press Work has nothing asked beside the board their press asks for.
 const stopFor=120, restFor=400, crossFor=250;
-
 const clockSlack=5000;
 type Read={boards?:unknown,clock:number}|null;
 /** What an address answers, or null when it cannot be read in time: the places need nothing of it. `clock`: how far the
  * server's clock is ahead of this browser's, which a board opened here is put in order with the Plan's boards by; nothing when they agree to
  * within `clockSlack`, for an answer tells its hour in whole seconds and has been on its way. */
-const read=(address:string,signal:AbortSignal):Promise<Read>=>fetch(address,{cache:'no-store',signal}).then(async answer=>{
- if(!answer.ok) return null;
+const read=(address:string,asked:AbortSignal):Promise<Read>=>withinLimit(asked,async signal=>{
+ const answer=await fetch(address,{cache:'no-store',signal}); if(!answer.ok) return null;
  const clock=Date.parse(answer.headers.get('date')??'')-Date.now();
  return {...await answer.json(),clock:Math.abs(clock)>clockSlack?clock:0};
-}).catch(()=>null);
+},lastBoardPatience).catch(()=>null);
 const listed=<T,>(answer:Read)=>Array.isArray(answer?.boards)?answer.boards as T[]:[];
 
 /** The boards the person opened last, the latest first: only those the Plan board and the whiteboards say are theirs to see now. */
-async function boardsOpened({slug,company,person,plan}:Who,untitled:string,given:AbortSignal):Promise<Board[]> {
+async function boardsOpened({slug,company,person,plan}:Who,untitled:string,signal:AbortSignal):Promise<Board[]> {
  const mine=new Map(whiteboardsOpened(person,company).map(one=>[one.id,one.at]));
- const signal=AbortSignal.any([given,AbortSignal.timeout(lastBoardPatience)]);
  const [plans,whiteboards]=await Promise.all([plan?read(`/c/${slug}/plan/addon${recentBoardsPath}?limit=${boardsShown}`,signal):null,mine.size?read(`/api/whiteboards?company=${company}`,signal):null]);
  return [
   ...listed<{id:string,name:string,viewedAt:string}>(plans).map(({id,name,viewedAt}):Board=>({id,kind:'plan',name,at:Date.parse(viewedAt),href:planAddress(slug,id)})),

@@ -30,8 +30,9 @@ test('from a chat a whiteboard and a Plan board opened lately are one press away
  const { context, page, request, open, list, listed } = await signedIn(browser, 'omar@example.com');
  try {
   const board = await plan(request, 'Launch plan'); const coffee = await made(request, 'Coffee shop'); await open(coffee);
+  // What the Plan board's page and its files are; the app's own bell asks its API on every page (app/shell-bell.tsx).
   const loaded: string[] = []; const boards: string[] = [];
-  page.on('request', one => { const { pathname, search } = new URL(one.url()); if (pathname.endsWith('/recent-boards') || pathname === '/api/whiteboards') boards.push(pathname + search); else if (pathname.startsWith(`/c/${slug}/plan`)) loaded.push(pathname); });
+  page.on('request', one => { const { pathname, search } = new URL(one.url()); if (pathname.endsWith('/recent-boards') || pathname === '/api/whiteboards') boards.push(pathname + search); else if (pathname.startsWith(`/c/${slug}/plan`) && !pathname.startsWith(`${addon}/api/`)) loaded.push(pathname); });
   await page.goto(chat); await page.waitForLoadState('networkidle'); expect(boards, 'a page that is only opened asks for none').toEqual([]); loaded.length = 0;
   const names = await listed(); await expect(names).toHaveText(['Coffee shop', 'Launch plan']); expect(boards).toHaveLength(2);
   await page.screenshot({ path: testInfo.outputPath('work-list-1440.png') }); await testInfo.attach('work-list-1440', { path: testInfo.outputPath('work-list-1440.png'), contentType: 'image/png' });
