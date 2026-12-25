@@ -17,7 +17,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'sb-probe=; max-age=0; path=/'; });
 
 // #1489: the cards a reply leaves, drawn in a private Conversation and the Team chat (ConversationTurns) and while the
-// reply is written (LiveTurn): an artifact, a diagram, a video or a link, and a file's preview. An Agent's page runs
+// reply is written (liveReply): an artifact, a diagram, a video or a link, and a file's preview. An Agent's page runs
 // where it cannot read the person's session or reach gtmworks; nothing loads from another site before its person agrees.
 // tests/components/offline-setup.ts fails any test here in which the browser asked an outside host for anything.
 const at = '2026-06-10T09:41:00Z';

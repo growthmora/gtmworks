@@ -64,7 +64,7 @@ export function planOf(text,fallback='fake reply') {
  const delay=lines.findIndex(line=>line.startsWith('DELAY '));
  const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];
- return {held:delay>=0,holdAfter:lines.includes('HOLD'),partial:lines.find(line=>line.startsWith('PARTIAL '))?.slice(8)??'',calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||fallback,think,kept:!lines.includes('UNKEPT'),
+ return {held:delay>=0,holdAfter:lines.includes('HOLD'),holdWritten:lines.includes('HOLD WRITTEN'),partial:lines.find(line=>line.startsWith('PARTIAL '))?.slice(8)??'',calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||fallback,think,kept:!lines.includes('UNKEPT'),
   limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0,waits:lines.filter(line=>line.startsWith('WAIT ')).map(line=>line.slice(5)),quiet:lines.includes('QUIET'),fail:failOf(lines.find(line=>line.startsWith('ERROR ')))};
 }
 // An `ERROR <code> <words>` line (#1511): the model call fails in a way the Engine does not retry, and the Turn ends on

@@ -10,7 +10,7 @@ import type { MessageFile } from '@/lib/conversations';
 // A reply drawn as Markdown (#1474, spec #1460 B16; design-reference-conversation/5-reading-a-reply.html, "Markdown").
 // Its "The fold" was dropped by #4169: a message is drawn whole. One drawing for the private Conversation and the Team
 // chat: both draw their messages with ConversationTurns (app/conversation-thread.tsx), and the live reply is drawn by
-// LiveTurn (app/run-activity.tsx) with the same parts.
+// liveReply (app/run-activity.tsx) with the same parts.
 // lib/reply-markdown.mjs reads the words into parts; this file draws each part as React elements, never as HTML, so
 // nothing in a reply runs as script or loads from outside the install.
 

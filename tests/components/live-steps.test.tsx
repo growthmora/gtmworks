@@ -258,6 +258,23 @@ test.each([['read word by word', [{ delta: 'I read the last ' }, { delta: 'three
  expect(document.querySelector('.turn--agent')?.classList.contains('msg-in')).toBe(rises);
 });
 
+// #5124: a press on a button of the live turn outlives its reply being stored, because the elements are the same ones.
+test('in a private Conversation the stored reply keeps the elements of the live turn it takes the place of', async () => {
+ let land: () => void = () => {};
+ const landing = new Promise<void>(resolve => { land = resolve; });
+ const body = 'Counted.\n```js title="count.js"\nlet a=1\n```';
+ const runs = [lines({ run: 'run_1', steps: [], now: null }, { delta: body }, { end: 'ended', run: 'run_1' })];
+ const fake = onPage(async () => runs.shift() ?? lines({ end: 'none' }),
+  [messages([asked]), async () => { await landing; return messages([asked, { ...landed.messages[1], body, steps: undefined }])(); }]);
+ await render(fake.page);
+ await expect.poll(() => live()?.querySelector('.tcard__btn')).toBeTruthy();
+ const turn = live(); const button = turn!.querySelector('.tcard__btn');
+ land();
+ await expect.poll(live).toBeNull();
+ expect(document.querySelector('.turn--agent')).toBe(turn);
+ expect(document.querySelector('.turn--agent .tcard__btn')).toBe(button);
+});
+
 // #4789: a read that ends early never tells its Turn's end, so what it drew is let go once another Turn is named: by the read
 // asked again after a cut, and by the one the browser's `online` asks in place of a read still open. The same Turn read
 // again keeps its words until it has caught up.

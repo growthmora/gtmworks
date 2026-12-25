@@ -114,3 +114,33 @@ test('on a phone what an Agent made fills the screen, and closing it gives the c
  await expect(pane).toHaveCount(0);
  await expect(open).toBeFocused();
 });
+
+// #5124: the button went down in the reply being written and came up in the stored one, and the press was lost.
+for(const chat of ['private','team'] as const) test(`in a ${chat} chat a press held on a card's Open while its reply is stored still opens it`,async({page})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com',chat==='team'?`/c/rs-learning/team/${lead}`:`/c/rs-learning/chat/${lead}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible();
+ // The reply stays the one being written until the button is down: a private Turn is held before its end. A Team chat's is
+ // held at its first word until the page follows it, and then the page waits on its read of the session.
+ let store=()=>{ for(const [id,each] of fake.settings.chat.live) if(each.running) fake.settings.chat.release(id); };
+ fake.settings.writingHold=chat==='team';
+ await send(page,chat==='team'?'Plan the week':'Plan the week\nHOLD WRITTEN');
+ const live=page.locator('.msg[data-live]');
+ const open=live.getByRole('button',{name:'Open',exact:true});
+ await expect(live).toContainText('Here',{timeout:30000});
+ if(chat==='team') {
+  const stored=new Promise<void>(resolve=>{ store=resolve; });
+  await page.route(url=>url.pathname==='/api/team-chat',async route=>{ await stored; await route.continue(); });
+  fake.settings.writingHold=false; fake.settings.releaseWriting(fake.settings.runs.at(-1)!.id);
+ }
+ await expect(open).toBeVisible();
+ // On the edge the button slides away from as the reply is stored.
+ await open.hover({position:{x:30,y:4}});
+ await page.mouse.down();
+ store();
+ await expect(live).toHaveCount(0,{timeout:20000});
+ await expect(last(page).locator('.bubble--agent')).toHaveText('Here it is.');
+ await page.mouse.up();
+ await expect(page.getByRole('complementary',{name:'Week 2 plan'})).toBeVisible();
+});
