@@ -25,7 +25,7 @@ import { commandInvocationText } from './skill-invocation.mjs';
 import { spokenReply } from './silent-reply.mjs';
 import { leftWork, silentRow } from './silent-turn';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
-import { isKanbanNotice, kanbanNotices, taskTitle } from './kanban-notice.mjs';
+import { isKanbanNotice, kanbanNotices, taskTitle, wantsTitle } from './kanban-notice.mjs';
 import { conversationWriters } from './conversation-writers.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { agentRowSummary, carriedId, carriedSummary, liveRows, summaryAlone, summaryIn } from './compaction-carrier.mjs';
@@ -504,7 +504,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   // A Turn this process just stopped is read once its boundary carries the stop's mark (#3194), so it reads stopped.
   if(offset===0) await stopMarked(found.id);
-  const read=await target.engine.sessions.messages(session,{offset,limit});
+  const read=await target.engine.sessions.messages(session,{offset,limit,wants:(rows,from)=>wantsTitle(rows,from,textOf)});
   if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
   // a session it does not hold, and the opening is still all there is; so it is while the session is made.

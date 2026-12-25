@@ -724,7 +724,7 @@ test('a chat its Engine compacted shows one closed line for the summary, and the
  await expect(page.locator('main .turns')).not.toContainText('three suppliers');
 });
 
-test('a chat longer than one page opens on its newest and reads earlier messages when asked',async({page})=>{
+test('a chat longer than one page opens on its newest and reads earlier messages on scrolling up',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  const chat=chatOf();
@@ -735,9 +735,9 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  const earlier=page.getByRole('button',{name:'Load earlier messages'});
  await expect(earlier).toBeVisible();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(0);
- // The button is drawn by the server: a click before React hydrated it was lost, and the older page never asked for (1 of
- // 10 repeats in #3235's CI, the button still idle ten seconds later); the click waits for its handlers (tests/wired.ts).
- await earlier.click();
+ // No press (#5142): the hover waits until the page is wired (tests/wired.ts), and the wheel is the Member scrolling up.
+ await page.locator('.transcript').hover();
+ await page.mouse.wheel(0,-6000);
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
 });
 
@@ -1139,7 +1139,8 @@ test('a Manager\'s command is refused to a Contributor who types or posts it by 
  await expect(second.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await expect(second.locator('.team-body')).not.toContainText('say 4476');
  expect(runsIn().length).toBe(runs);
- expect(JSON.stringify(fake.settings.sessions.get(chatOf().id)?.messages)).not.toContain('4476');
+ // The words, not the number alone: a message's random delivery id can hold it.
+ expect(JSON.stringify(fake.settings.sessions.get(chatOf().id)?.messages)).not.toContain('say 4476');
  const tables=(await laneRowsAsync<{name:string}>(`select format('%I.%I',schemaname,tablename) as name from pg_tables where schemaname='public'`)).map(row=>row.name);
  expect(tables.length).toBeGreaterThan(10);
  const held=await laneRowsAsync(tables.map(table=>`select '${table}' as name from ${table} each where each::text like '%say 4476%'`).join(' union all '));
