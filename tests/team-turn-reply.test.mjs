@@ -32,3 +32,23 @@ test('a reply a later message follows is an ended Turn\'s and is drawn, though t
  const own = { id: 6, author: 'agent', body: 'Reply to: Said next' };
  assert.deepEqual(withoutTurnReply([person, reply, second, own], new Set()), [person, reply, second]);
 });
+
+// #5134: the page's own read can bring the live Turn's reply and the message of the Turn queued behind it before the live
+// Turn's end. The live Turn's start says which message it answers.
+test('a reply a later message follows waits while its own Turn is drawn live, told by when that Turn began', () => {
+ const at = seconds => new Date(Date.UTC(2026, 11, 25, 9, 0, seconds)).toISOString();
+ const asked = { ...person, created_at: at(0) };
+ const answer = { ...reply, created_at: at(20) };
+ const second = { id: 5, author: 'person', body: 'Said next', created_at: at(21) };
+ const first = Date.parse(at(0)); const next = Date.parse(at(21));
+ assert.deepEqual(withoutTurnReply([asked, answer, second], new Set(), first), [asked, second]);
+ assert.deepEqual(withoutTurnReply([asked, answer, second], new Set(), next), [asked, answer, second], 'the queued Turn is the live one');
+ // The server's clock some seconds from the Engine's.
+ for (const apart of [-5000, 5000]) {
+  assert.deepEqual(withoutTurnReply([asked, answer, second], new Set(), first + apart), [asked, second]);
+  assert.deepEqual(withoutTurnReply([asked, answer, second], new Set(), next + apart), [asked, answer, second]);
+ }
+ // A Routine's result is no reply to a Turn, and is drawn at once.
+ const routine = { id: 6, author: 'agent', kind: 'routine', body: 'Two new leads', created_at: at(22) };
+ assert.deepEqual(withoutTurnReply([asked, answer, routine], new Set(), first), [asked, routine]);
+});

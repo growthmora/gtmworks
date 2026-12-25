@@ -142,3 +142,32 @@ test('a press on a button the thread slid from under the pointer is done once, a
  expect(press(60, 0)).toBe(1);
  expect(press(0, 0), 'nothing is left of the press before').toBe(1);
 });
+
+// #5134: the page's own read of the session can hold the stored reply before its live turn's end is read.
+for (const queued of [false, true]) test(`a reply the page's own read holds before its live turn ends is on the page once, on the same elements${queued ? ', with a Member\'s next message stored after it' : ', with a Routine\'s result stored after it'}`, async () => {
+ const asked = [person(1, 'Plan the week')];
+ const chat = await open(asked);
+ chat.live({ run: 'a', steps: [], now: null, began: Date.parse(asked[0].created_at) }, { delta: plan });
+ const buttons = () => [...chat.screen.container.querySelectorAll('.turn--agent .tcard__btn')];
+ await expect.poll(() => buttons().length).toBe(1);
+ const held = buttons();
+ let most = 0;
+ const watch = new MutationObserver(() => { most = Math.max(most, buttons().length); });
+ watch.observe(chat.screen.container, { subtree: true, childList: true });
+ // Stored as its own Turn begins, once this one's reply is.
+ const next = { ...person(3, 'And the budget'), created_at: new Date(Date.now() + 60_000).toISOString() };
+ const stored = [...asked, agent(2, plan), queued ? next : { ...agent(3, 'Two new leads today'), kind: 'routine' as const }];
+ chat.holds(stored, true);
+ document.dispatchEvent(new Event('visibilitychange'));
+ // What was stored after the reply is drawn at once, so the read is on the page.
+ await expect.element(chat.screen.getByText(queued ? 'And the budget' : 'Two new leads today')).toBeVisible();
+ expect(buttons(), 'while its live turn is drawn').toEqual(held);
+ expect(buttons()[0]).toBe(held[0]);
+ chat.holds(stored, queued);
+ chat.live({ end: 'ended', run: 'a' });
+ await expect.poll(chat.liveTurn).toBeNull();
+ expect(buttons(), 'once it ended').toEqual(held);
+ expect(buttons()[0], 'and the very same button').toBe(held[0]);
+ watch.disconnect();
+ expect(most, 'the reply was never drawn twice').toBeLessThan(2);
+});

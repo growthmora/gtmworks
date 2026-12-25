@@ -325,7 +325,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // A copy this tab kept through a reload is not drawn beside the stored message the page came with, before any read lets it go.
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
  // poll meanwhile, waits until the Turn's end lets the live one go; so does the Turn's reply (#2731, ./team-turn-reply.ts).
- const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(namedOwn(record.messages,own,personName),live.working?turnHeld:null),failedTurn,owner),notHeld(record.messages,sent),owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,failedTurn,owner,own,personName]);
+ const turnBegan=live.view?.began;
+ const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(namedOwn(record.messages,own,personName),live.working?turnHeld:null,turnBegan),failedTurn,owner),notHeld(record.messages,sent),owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,turnBegan,failedTurn,owner,own,personName]);
  // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
  // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
  const stopTurn=async():Promise<string|null>=>{

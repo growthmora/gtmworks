@@ -16,6 +16,7 @@ import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from 
 import { openAgentTeamChat } from './team-chat-open.mjs';
 import { teamChatTimes } from './conversation-list';
 import { companyPageReads } from './company-page-reads';
+import { keptByServer } from './team-chat-kept.mjs';
 import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
@@ -645,17 +646,8 @@ async function toldReactions(db:Database,target:{engine:AgentEngine,agent:{agent
  return [...told.values()];
 }
 
-// Who stopped a Turn (#2082) or answered its prompt (#2083), written by the server alone (the service role, as the browser's
-// routes hold it) once the route checked the Member: the one record of it, so the write is tried again a few times.
-async function keptByServer(write:'write_team_chat_stop'|'write_team_chat_answer',args:Record<string,unknown>) {
- const server=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- for(let attempt=0;attempt<3;attempt++) {
-  const {error}=await server.rpc(write,args);
-  if(!error) return;
-  await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
- }
-}
-
+// The record of who stopped a Turn or answered its prompt, by the server's own client (lib/team-chat-kept.mjs).
+const keeper=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
 
 /** A Member stops the Turn running in an Agent's Team chat (#2082, ADR 0041 items 5 and 7). The server checks the act as a
  * message is checked: an active Member, not a Viewer, on an Agent they may see. The stop is the Engine's own `session.interrupt`
@@ -680,7 +672,7 @@ export async function stopTeamChat(db:Database,{company,agent,person}:{company:s
  // tried again a few times, since it is the one record of who stopped. Only the server writes it (the service role, as the
  // browser's routes hold it): the Member was checked above, and no signed-in caller can write a name beside a Turn.
  // It is kept with the session the Engine stopped it in (#3122), so only that session's page names it.
- await keptByServer('write_team_chat_stop',{c:company,agent,person,generation:stopped.generation,session:stopped.session??''});
+ await keptByServer(keeper(),'write_team_chat_stop',{c:company,agent,person,generation:stopped.generation,session:stopped.session??''});
  return {state:'stopped'};
 }
 
@@ -754,7 +746,7 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   // Only the server writes it (the service role): the Member was checked above, and no signed-in caller can write a name beside
   // a prompt. A name that could not be kept leaves the card with none.
   // It is kept with the session the Engine took it in (#3122), and read back from that session.
-  await keptByServer('write_team_chat_answer',{c:company,agent,person,prompt,session:session??''});
+  await keptByServer(keeper(),'write_team_chat_answer',{c:company,agent,person,prompt,session:session??''});
   const {data}=await db.rpc('team_chat_answers_of',{c:company,agent,prompts:[prompt],session:session??''});
   const row=Array.isArray(data)?(data as {name:unknown}[])[0]:undefined;
   return typeof row?.name==='string'&&row.name?row.name:null;
