@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, laneRunAsync, type Page } from './fresh-seed';
 import { faultsIn, measureLayout } from './layout-walk';
 import { motionEnded } from './settled';
-import { at, besideKey, besideSeed, carry, chatRow, chats, drawn, edge, guest, half, host, lead, lettersIn, mark, planBoard, shows, sides, tab, titles, whiteboard, wide, type Fake, type Scope } from './beside-pages';
+import { at, besideKey, besideSeed, carry, chatRow, chats, drawn, edge, guest, half, host, lead, lettersIn, mark, planBoard, shows, sides, tab, tabbed, titles, whiteboard, wide, type Fake, type Scope } from './beside-pages';
 
 // #5172 (ADR 0094): the room two pages take, over the real app: each laid out for its own width with nothing cut or lying over anything,
 // what steps aside for the two and what is said when they do not fit, Lead's dock over them, the edge and the sides by keyboard, the
@@ -36,7 +36,7 @@ async function faults(page: Page) {
 }
 
 test('each kind of page, in either side, at 1440px, 1920px and the least share of each, cuts nothing and lays nothing over anything, and its menu is whole', async ({ page }) => {
- test.setTimeout(240000); await wide(page, `conversations/${chats[0]}`); await drawn.chat(page); const all = await kinds(page); for (const one of all.slice(1)) { await page.goto(`${at}/${one.page}`); await expect(tab(page, one.page)).toBeVisible(); }
+ test.setTimeout(240000); await wide(page, `conversations/${chats[0]}`); await drawn.chat(page); const all = await kinds(page); for (const one of all.slice(1)) await tabbed(page, one.page);
  for (const [n, open] of all.entries()) { const other = all[(n + 1) % all.length]; await test.step(`${open.name} with ${other.name} beside it`, async () => {
   await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(`${at}/${open.page}`); await open.drawn(page); await besideKey(page, tab(page, other.page).locator('a')); await other.drawn(guest(page));
   for (const width of [1440, 1920]) { await page.setViewportSize({ width, height: 900 }); for (const key of ['middle', 'Home', 'End']) {
@@ -82,7 +82,7 @@ test('by the keyboard alone: a tab\'s menu, Alt+Enter, the edge and each side\'s
 });
 
 test('the search box keeps a pair, lists it by its two pages, opens both with their share, removes it, holds ten, and opens the one that is left of a pair whose other page is gone', async ({ page }) => {
- test.setTimeout(150000); await wide(page, `conversations/${chats[0]}`); await drawn.chat(page); await page.goto(`${at}/conversations/${chats[2]}`); await drawn.chat(page, 2); await page.goto(`${at}/conversations/${chats[0]}`); await drawn.chat(page); const map = await whiteboard(page, 'Pair map'); const box = page.getByRole('dialog', { name: 'Search' }), search = async (words = '') => { await page.keyboard.press('ControlOrMeta+k'); await expect(box).toBeVisible(); if (words) await page.keyboard.type(words); };
+ test.setTimeout(150000); await wide(page, `conversations/${chats[0]}`); await drawn.chat(page); await tabbed(page, `conversations/${chats[2]}`); await page.goto(`${at}/conversations/${chats[0]}`); await drawn.chat(page); const map = await whiteboard(page, 'Pair map'); const box = page.getByRole('dialog', { name: 'Search' }), search = async (words = '') => { await page.keyboard.press('ControlOrMeta+k'); await expect(box).toBeVisible(); if (words) await page.keyboard.type(words); };
  await search('save this'); await expect(box.getByRole('option', { name: 'Save this pair' })).toHaveCount(0); await page.keyboard.press('Escape'); await page.goto(`${at}/work/whiteboards/${map}`); await drawn.map(page); await besideKey(page, tab(page, `conversations/${chats[0]}`).locator('a')); await shows(page, ['Pair map', `*${titles[0]}`]); await edge(page).press('End'); const share = await edge(page).getAttribute('aria-valuenow');
  await search('save this'); await box.getByRole('option', { name: 'Save this pair' }).click(); await expect(page.locator('.toast')).toContainText('The pair is saved'); await edge(page).dblclick(); await page.goto(`${at}/numbers`); await search(); const pair = box.getByRole('option', { name: `Pair map and ${titles[0]}` }); await expect(pair).toBeVisible(); await page.keyboard.type('pair map'); await expect(pair).toBeVisible(); await pair.click();
  await expect.poll(async () => (await sides(page)).map(one => one!.replace('*', ''))).toEqual(['Pair map', titles[0]]); await expect(edge(page)).toHaveAttribute('aria-valuenow', share!);
@@ -97,7 +97,7 @@ test('the search box keeps a pair, lists it by its two pages, opens both with th
 });
 
 test('a side whose page is gone says so, one that could not be loaded offers to try again, and the other goes on working', async ({ page, context }) => {
- test.setTimeout(120000); await wide(page, `conversations/${chats[0]}`); await drawn.chat(page); const map = await whiteboard(page, 'Gone map'); await page.goto(`${at}/work/whiteboards/${map}`); await drawn.map(page); await page.goto(`${at}/conversations/${chats[0]}`); await drawn.chat(page);
+ test.setTimeout(120000); await wide(page, `conversations/${chats[0]}`); await drawn.chat(page); const map = await whiteboard(page, 'Gone map'); await tabbed(page, `work/whiteboards/${map}`); await drawn.map(page); await page.goto(`${at}/conversations/${chats[0]}`); await drawn.chat(page);
  let fails = true; await context.route(`**/work/whiteboards/${map}`, route => fails && route.request().isNavigationRequest() ? route.abort() : route.continue());
  await besideKey(page, tab(page, `work/whiteboards/${map}`).locator('a')); const failed = page.locator('.side--guest [role="alert"]'); await expect(failed).toContainText('Gone map could not be loaded'); await lettersIn(host(page)).fill('Still working'); await expect(lettersIn(host(page))).toHaveValue('Still working'); fails = false; await failed.getByRole('button', { name: 'Try again' }).click(); await drawn.map(guest(page)); await expect(failed).toHaveCount(0);
  await laneRunAsync(`delete from public.whiteboards where id='${map}'`); await page.reload(); await drawn.chat(page); await expect(guest(page).getByRole('heading', { name: /not found/i })).toBeVisible({ timeout: 20000 }); await lettersIn(host(page)).fill('REPLY It goes on.'); await lettersIn(host(page)).press('Enter'); await expect(host(page).locator('.msg[data-author=agent]').last()).toContainText('It goes on.', { timeout: 20000 });

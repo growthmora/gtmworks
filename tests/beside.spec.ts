@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fresh-seed';
-import { at, besideKey, besideSeed, carry, chatRow, chats, drawn, guest, half, host, lead, lettersIn, mark, planBoard, sessionOf, shows, sides, tab, titles, whiteboard, wide, workList, type Fake, type Scope } from './beside-pages';
+import { at, besideKey, besideSeed, carry, chatRow, chats, drawn, guest, half, host, lead, lettersIn, mark, planBoard, sessionOf, shows, sides, tab, tabbed, titles, whiteboard, wide, workList, type Fake, type Scope } from './beside-pages';
 
 // #5172 (ADR 0094): a chat or a board opens beside the page that is open, over the real app: every kind beside every other by each way there
 // is, the half that is marked over a page that keeps the pointer, and where a press goes while two are open.
@@ -23,7 +23,7 @@ async function kinds(page: Page): Promise<Kind[]> {
  ];
 }
 // Each page has its tab first, so there is a tab and, for a board, a row beside Work.
-async function every(page: Page) { const all = await kinds(page); for (const one of all) { await page.goto(`${at}/${one.page}`); await one.drawn(page); await expect(tab(page, one.page)).toBeVisible(); } return all; }
+async function every(page: Page) { const all = await kinds(page); for (const one of all) { await tabbed(page, one.page); await one.drawn(page); } return all; }
 
 // Twenty pairs: every kind opens beside each of the other four, and by each of the four ways.
 for (const ways of [['row', 'tab'], ['menu', 'key']] as const) test(`each kind of board and of chat opens beside each other kind, by its ${ways.join(' and its ')}`, async ({ page }) => {

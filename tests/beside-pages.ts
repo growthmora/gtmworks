@@ -40,7 +40,10 @@ export async function whiteboard(page: Page, title: string, nodes = ['One', 'Two
  for (let from = 0; from === 0 || from < nodes.length; from += 40) await ask(page, 'PATCH', `/api/whiteboards/${id}`, { company, since: 0, acts: [...from ? [] : [{ op: 'patch', id: root, set: { data: { title } } }], ...nodes.slice(from, from + 40).map((name, n) => ({ op: 'put', id: randomUUID(), kind: 'topic', parent: root, rank: from + n + 1, data: { title: name } }))] });
  return id;
 }
-export const wide = async (page: Page, path: string, width = 1440, email = 'omar@example.com') => { page.setDefaultTimeout(15000); await page.setViewportSize({ width, height: 900 }); await signIn(page, email, `${at}/${path}`); };
+/** A page opened by its address, and in the strip of a computer: its tab waits until the side panel's poll says the page is the person's to open, and a
+ * window that is left before that keeps no tab of it. */
+export async function tabbed(page: Page, key: string) { if (!page.url().endsWith(`/${key}`)) await page.goto(`${at}/${key}`); await expect(tab(page, key)).toBeVisible(ready); }
+export const wide = async (page: Page, path: string, width = 1440, email = 'omar@example.com') => { page.setDefaultTimeout(15000); await page.setViewportSize({ width, height: 900 }); await signIn(page, email, `${at}/${path}`); if (width >= 768) await tabbed(page, path); };
 
 // ---- the two sides ----
 export const host = (page: Page) => page.locator('.side--host'); export const guestSide = (page: Page) => page.locator('.side--guest:not([data-closing])');
