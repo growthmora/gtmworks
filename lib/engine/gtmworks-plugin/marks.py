@@ -162,13 +162,14 @@ def settled(session_id: str, look=None) -> dict | None:
 
 
 def read(session_id: str) -> dict | None:
-    """The live mark of a session, or None: an unknown session, a mark past its life and a Turn a press on an Agent's page
-    started (presses.py) alike."""
-    if not session_id:
-        return None
+    """The live mark a private Conversation's session acts under, or None: an unknown session, a mark past its life and a
+    Turn no person's own message started (presses.py) alike."""
     from . import presses
-    if presses.now(session_id):
-        return None
+    return held(session_id) if session_id and presses.started(session_id) == presses.PERSON else None
+
+
+def held(session_id: str) -> dict | None:
+    """The live mark kept under this name, whatever Turn runs: a session's, or a Team chat's message's (writers.key)."""
     db = _db()
     try:
         row = db.execute("SELECT person, until, tools, access, unread, marked, members, effort, pending FROM owner_sessions "

@@ -10,6 +10,7 @@ import {engine,main,fail,must,manage,startRun,waitRun,sleep,docker} from '../eng
 import {provideProfile} from '../../../lib/engine/agents.mjs';
 import {provideCompanySpace,writeSharedSkill,lockSharedSkill,holdSharedSkill,keptReservedNames,finishSpaceLock} from '../../../lib/engine/skills.mjs';
 import {markOwnerSession} from '../../../lib/engine/plugin.mjs';
+import {forgetTurns,openTurns,sendTurn,turnSettled} from '../../../lib/engine/turns.mjs';
 import {profileConfig} from '../../../lib/agent-toolsets.mjs';
 import {completeSharedSpace,lockedSkills,sharedSkillNames} from '../../../lib/shared-skills.mjs';
 const [knowledge,businessLines]=sharedSkillNames;
@@ -61,12 +62,18 @@ async function both(profile) {
  return out;
 }
 const logs=()=>{ try { return docker('exec',engine.container,'sh','-c','cat /opt/data/logs/*.log /opt/data/profiles/*/logs/*.log 2>/dev/null | grep -c "skills.auto_load: skill(s) not found or disabled, skipped: business-lines" || true'); } catch { return '?'; } };
-// An Agent made by gtmworks's plugin tool on the main Agent, in an Owner's marked session, as the main Agent makes one.
+// An Agent made by gtmworks's plugin tool on the main Agent, in an Owner's marked session, as the main Agent makes one: by a
+// message sent on the chat's socket, the only one that has the right (ADR 0085).
 async function madeByTool(name) {
- const session=`probe-make-${randomUUID().slice(0,8)}`;
- const marked=await markOwnerSession(conn(MAIN),{session,person:'probe-owner',tools:['make']});
+ const conversation=randomUUID();
+ const opened=await openTurns(conn(MAIN),{conversation,session:null});
+ if(opened.state!=='open') fail('open the Owner\'s Conversation',JSON.stringify(opened));
+ const marked=await markOwnerSession(conn(MAIN),{session:opened.session,person:'probe-owner',tools:['make']});
  if(marked.state!=='marked') fail('mark the Owner\'s session',marked.state);
- const made=await turn(MAIN,[call('tool_call',{name:'gtmworks_make_agent',arguments:{name,speciality:'Writes the probe\'s posts.',instructions:'Write short posts.'}})],{session});
+ const sent=await sendTurn({conversation,text:`${call('tool_call',{name:'gtmworks_make_agent',arguments:{name,speciality:'Writes the probe\'s posts.',instructions:'Write short posts.'}})}\nREPLY ok`});
+ if(sent.state!=='started') fail('send the Owner\'s message',JSON.stringify(sent));
+ await turnSettled(conversation,sent.turn,{signal:AbortSignal.timeout(60000)}); forgetTurns();
+ const made={answers:await toolAnswers(MAIN,opened.session)};
  let answer; try { answer=JSON.parse(made.answers[0]); } catch { fail('the make-Agent tool answers',made.answers[0]); }
  if(!answer.success) fail('the make-Agent tool makes an Agent',JSON.stringify(answer));
  await must(`point ${answer.profile} at the fake model`,manage(`/api/env${q(answer.profile)}`,{method:'PUT',body:{key:'API_SERVER_KEY',value:engine.key}}));
