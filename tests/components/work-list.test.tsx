@@ -5,6 +5,7 @@ import { page, userEvent } from 'vitest/browser';
 import { ShellRail } from '@/app/shell-rail';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import { whiteboardOpened, whiteboardsOpened } from '@/lib/whiteboards/opened';
+import { fakeClock, nextTask, untilDrawn } from './fake-clock';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -32,7 +33,7 @@ beforeEach(() => {
   return body === null ? new Response('no', { status: 500 }) : new Response(JSON.stringify({ ...body, person: signedIn }));
  });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 /** Omar opened the coffee shop a minute ago, and before it an archived one, one with no name and one that is gone. */
 const opened = () => { const now = vi.spyOn(Date, 'now'); const base = performance.timeOrigin + performance.now(); for (const [n, minutes] of [[15, 9], [13, 8], [12, 7], [11, 1]]) { now.mockReturnValue(base - minutes * 60000); whiteboardOpened(omar, company, id(n)); } now.mockRestore(); };
 const Around = ({ children }: { children: ReactNode }) => <div className="gw app-layout has-rail" style={{ height: '100vh' }}>{children}<main><button type="button">On the page</button></main></div>;
@@ -74,13 +75,15 @@ test('passing over Work opens nothing, and the pointer crosses to the list witho
  await work.hover(); await screen.getByRole('link', { name: 'Agents' }).hover(); await wait(600);
  expect(document.querySelector('.work-list')).toBeNull();
  await work.hover(); await expect.element(list).toBeVisible();
- // The strip between the rail and the list belongs to neither.
+ // The strip between the rail and the list belongs to neither. The test moves the clock from here: on a busy machine a real
+ // hover lands later than the list waits for it (#5228).
+ fakeClock(); const drawn = () => document.querySelector('.work-list');
  const row = work.element().closest('.rail-menu')!; const send = (type: string, to: EventTarget | null) => row.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: to }));
- send('pointerout', document.body); await wait(60);
- await screen.getByRole('menuitem', { name: 'Kanban' }).hover(); await wait(500);
- await expect.element(list).toBeVisible();
- await screen.getByRole('button', { name: 'On the page' }).hover();
- await expect.element(list).not.toBeInTheDocument();
+ send('pointerout', document.body); await vi.advanceTimersByTimeAsync(60);
+ await screen.getByRole('menuitem', { name: 'Kanban' }).hover(); await vi.advanceTimersByTimeAsync(500); await nextTask();
+ expect(drawn()?.checkVisibility()).toBe(true);
+ await screen.getByRole('button', { name: 'On the page' }).hover(); await vi.advanceTimersByTimeAsync(500);
+ await untilDrawn(() => !drawn(), 'the list closing');
 });
 
 test('a press, Escape and scrolling close it, and a press on Work goes where it goes', async () => {
