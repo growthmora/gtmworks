@@ -292,6 +292,35 @@ test('nothing is said to match only once the Tasks and the people were read, and
  await expect.element(screen.getByText('Some boards, Tasks, cards or people could not be read just now.')).toBeVisible();
 });
 
+// #5174: with messages that hold the word, a name found by it is what Enter opens, before and after they are read.
+test('a name found keeps the highlight when messages that hold the word are read after it, and the word is marked in them', async () => {
+ let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
+ const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-first" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'mira');
+ const agent = screen.getByRole('option', { name: /^Mira/ });
+ await expect.element(agent).toHaveAttribute('aria-selected', 'true');
+ await expect.poll(() => hits.length).toBe(1);
+ hits({ items: [{ id: 'cv-2', snippet: 'We agreed on the budget and the dates, and then we asked Mira for the numbers' }], failed: false });
+ const message = screen.getByRole('option', { name: /^Weekly plan/ });
+ await expect.element(message).toBeVisible();
+ expect(names(screen)[0]).toContain('Weekly plan');
+ expect(message.element().querySelector('mark')?.textContent).toBe('Mira');
+ await expect.element(agent).toHaveAttribute('aria-selected', 'true');
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/chat/mira');
+});
+
+test('with no name found, the first message is highlighted, and Enter opens its Conversation', async () => {
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-only" role="contributor" writer agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'the brochure is ready' }], failed: false })}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'brochure');
+ await expect.element(screen.getByRole('option', { name: /^Weekly plan/ })).toHaveAttribute('aria-selected', 'true');
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2');
+});
+
 test('a row a person moved to stays the one Enter opens when a slower read puts rows above it', async () => {
  let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
  const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
