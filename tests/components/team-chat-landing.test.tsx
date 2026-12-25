@@ -20,9 +20,10 @@ const agent = (id: number, body: string): ConversationMessage => ({ id, author: 
 
 /** The Team chat's page over a live read the test writes and a session the test holds. */
 async function open(first: ConversationMessage[]) {
- let messages = first; let writing = true; let stream!: ReadableStreamDefaultController<Uint8Array>;
+ let messages = first; let writing = true; let reads = 0; let stream!: ReadableStreamDefaultController<Uint8Array>;
  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
   if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } }));
+  if (url.startsWith('/api/team-chat?')) reads++;
   if (url.startsWith('/api/team-chat')) return Response.json({ messages, writing, failedMessage: null, more: false, runEnd: null, nextOffset: messages.length });
   if (url.startsWith('/api/whiteboards/')) return Response.json({ board: { title: 'Week 2 map', shared: true } });
   return Response.json({});
@@ -40,6 +41,8 @@ async function open(first: ConversationMessage[]) {
   // Lines sent together come in one chunk, as a busy server sends a Turn's end with the next Turn's first lines.
   live: (...sent: unknown[]) => stream.enqueue(new TextEncoder().encode(sent.map(line => `${JSON.stringify(line)}\n`).join(''))),
   holds: (next: ConversationMessage[], stillWriting = false) => { messages = next; writing = stillWriting; },
+  /** How many times the page read the session. */
+  reads: () => reads,
   liveTurn: () => screen.container.querySelector('li[data-live]'),
  };
 }
@@ -141,4 +144,35 @@ test('a press on a button the thread slid from under the pointer is done once, a
  expect(press(60, 0, 'pointerup', { ctrlKey: true }), 'a press with a key held').toBe(0);
  expect(press(60, 0)).toBe(1);
  expect(press(0, 0), 'nothing is left of the press before').toBe(1);
+});
+
+// #5134: the page's own read of the session can hold the stored reply before its live turn's end is read.
+for (const queued of [false, true]) test(`a reply the page's own read holds before its live turn ends is on the page once, on the same elements${queued ? ', with a Member\'s next message stored after it' : ''}`, async () => {
+ const asked = [person(1, 'Plan the week')];
+ const chat = await open(asked);
+ chat.live({ run: 'a', steps: [], now: null, began: Date.parse(asked[0].created_at) }, { delta: plan });
+ const buttons = () => [...chat.screen.container.querySelectorAll('.turn--agent .tcard__btn')];
+ await expect.poll(() => buttons().length).toBe(1);
+ const held = buttons();
+ let most = 0;
+ const watch = new MutationObserver(() => { most = Math.max(most, chat.screen.container.querySelectorAll('.turn--agent').length); });
+ watch.observe(chat.screen.container, { subtree: true, childList: true });
+ // Stored as its own Turn begins, once this one's reply is.
+ const next = { ...person(3, 'And the budget'), created_at: new Date(Date.now() + 60_000).toISOString() };
+ const stored = [...asked, agent(2, plan), ...(queued ? [next] : [])];
+ chat.holds(stored, true);
+ const reads = chat.reads();
+ document.dispatchEvent(new Event('visibilitychange'));
+ await expect.poll(chat.reads).toBeGreaterThan(reads);
+ if (queued) await expect.element(chat.screen.getByText('And the budget')).toBeVisible();
+ else await new Promise(done => setTimeout(done, 300));
+ expect(buttons(), 'while its live turn is drawn').toEqual(held);
+ expect(buttons()[0]).toBe(held[0]);
+ chat.holds(stored, queued);
+ chat.live({ end: 'ended', run: 'a' });
+ await expect.poll(chat.liveTurn).toBeNull();
+ expect(buttons(), 'once it ended').toEqual(held);
+ expect(buttons()[0], 'and the very same button').toBe(held[0]);
+ watch.disconnect();
+ expect(most, 'the reply was never drawn twice').toBeLessThan(2);
 });
