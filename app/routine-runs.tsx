@@ -22,8 +22,14 @@ function runDuration(t:ReturnType<typeof useI18n>['t'],seconds:number|null) {
  return rest?t('routineRunDurationMinutesSeconds',minutes,rest):t('routineRunDurationMinutes',minutes);
 }
 export type RunsPart={state:'found',runs:RoutineRunSummary[],next:number|null}|{state:'unread',older?:boolean};
-export async function readRuns(company:string,agent:string,routine:string,before:number|null=null):Promise<RunsPart> {
- const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&runs=1${before===null?'':`&before=${before}`}`,{cache:'no-store'}).catch(()=>null);
+// How long a read of a Routine's last result or of its earlier runs may be out before it counts as unread (#5021). The server
+// reads the Engine four times for either, one after another and each up to five seconds (lib/engine/routines.mjs
+// readLastResult, readRoutineRuns): about 20 seconds when every one is slow, whose answer a shorter limit would drop.
+const answerWithin=45_000;
+/** What ends a read of a Routine: its order letting it go (`signal`), or no answer in time. */
+export const routineReadEnds=(signal:AbortSignal)=>AbortSignal.any([signal,AbortSignal.timeout(answerWithin)]);
+export async function readRuns(company:string,agent:string,routine:string,signal:AbortSignal,before:number|null=null):Promise<RunsPart> {
+ const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&runs=1${before===null?'':`&before=${before}`}`,{cache:'no-store',signal:routineReadEnds(signal)}).catch(()=>null);
  const body=await response?.json().catch(()=>null) as {error?:string,runs?:RoutineRunSummary[],next?:number|null}|null;
  return response?.ok&&body&&Array.isArray(body.runs)?{state:'found',runs:body.runs,next:body.next??null}:{state:'unread',older:body?.error===agentsOlder};
 }
@@ -36,7 +42,7 @@ export function RunHistory({first,next:start,company,agent,routine,timezone,now,
  const more=async()=>{
   if(busy||next===null) return;
   setBusy(true); setUnread(null);
-  const read=(await reads.take(()=>readRuns(company,agent,routine,next)))?.answer;
+  const read=(await reads.take(signal=>readRuns(company,agent,routine,signal,next)))?.answer;
   if(!read) return;
   setBusy(false);
   if(read.state!=='found') { setUnread(read); return; }

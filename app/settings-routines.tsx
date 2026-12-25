@@ -10,7 +10,7 @@ import { cronOf, formOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } 
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
 import type { AgentRoutines, RoutineAction, RoutineChoices } from '@/lib/agent-routines.mjs';
 import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
-import { readRuns, RunHistory, type RunsPart } from './routine-runs';
+import { readRuns, routineReadEnds, RunHistory, type RunsPart } from './routine-runs';
 import { Head } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
@@ -223,13 +223,13 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  // Its last result and its earlier runs are each read on a press, on a timer while a run goes on, and once the Agents were
  // updated: each in its own order, so an older answer never says that an ended run is still going (lib/read-order.ts).
  const [lastReads]=useState(readOrder); const [runReads]=useState(readOrder);
- const readLast=useCallback((until?:AbortSignal)=>lastReads.take(async()=>{
-  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store'}).catch(()=>null);
+ const readLast=useCallback((until?:AbortSignal)=>lastReads.take(async signal=>{
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store',signal:routineReadEnds(signal)}).catch(()=>null);
   const body=await response?.json().catch(()=>null) as {error?:string,result?:Extract<LastRead,{state:'found'}>['result']}|null;
   return response?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const,older:body?.error===agentsOlder};
  },until),[company,agent,routine.id,lastReads]);
  const layLast=()=>void readLast().then(read=>{ if(read?.answer) setLastResult(read.answer); });
- const layRuns=()=>void runReads.ask(()=>readRuns(company,agent,routine.id),setLastRuns);
+ const layRuns=()=>void runReads.ask(signal=>readRuns(company,agent,routine.id,signal),setLastRuns);
  const showLast=()=>{
   if(lastResult) { if(lastResult.state!=='loading') setLastResult(null); return; }
   setLastResult({state:'loading'}); layLast();
