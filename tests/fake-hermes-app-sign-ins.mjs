@@ -39,6 +39,14 @@ export function answerAppSignIns(settings,{url,method,body,host,send}) {
   const servers=Object.entries(settings.profiles.get(profile)?.config?.mcp_servers??{});
   send(200,{apps:servers.filter(([name,entry])=>entry?.enabled!==false&&(entry?.auth==='oauth'||entry?.oauth)&&!settings.appTokens.has(`${profile}:${name}`)).map(([name])=>name)}); return true;
  }
+ // Whether an App that lists its tools reads from its own service (#5145, gtmworks-plugin/app_reach.py): `appsUnreached` holds
+ // the server's own words for one that does not, by the name a test set `appTools` for.
+ if(url.pathname==='/api/plugins/gtmworks/app-reach'&&method==='POST') {
+  const name=String(body?.app??'');
+  if(!settings.profiles.get(url.searchParams.get('profile')??'')?.config?.mcp_servers?.[name]) { send(404,{detail:'the profile has no such App'}); return true; }
+  const error=settings.appsUnreached[name.replace(/_probe_[a-f0-9]{8}$/,'_probe')];
+  send(200,error?{reaches:false,error}:{reaches:true}); return true;
+ }
  if(url.pathname==='/api/plugins/gtmworks/app-sign-ins/start'&&method==='POST') {
   const scoped=String(body?.profile??''), name=String(body?.app??''); const entry=settings.profiles.get(scoped)?.config?.mcp_servers?.[name];
   if(!entry||entry.enabled===false) { send(422,{detail:'the App is not on in the profile'}); return true; }

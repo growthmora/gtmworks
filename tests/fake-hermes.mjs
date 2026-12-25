@@ -857,6 +857,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // keeps every clarify request's status and body. A question with `said` is asked in an assistant message that also
   // carries those words (#647): the run's session holds that message, its clarify call unanswered, while the run waits,
   // as the pinned release persists a tool-call turn before it runs the call (agent/turn_tool_round.py).
+  // The whole call an open Permission request asks about, by its id (#5144, gtmworks-plugin/asked_calls.py): a private Conversation's here,
+  // a Team chat's from its Run's `approvals`. `askedCallDelay`: how long each read takes.
+  askedCalls:/** @type {Map<string,any>} */(new Map()),askedCallDelay:0,
   questions:/** @type {(input:string)=>{question:string,choices?:string[],multi_select?:boolean,said?:string}[]} */(()=>[]),
   answers:/** @type {{run:string,status:number,body:any}[]} */([]),
   expire(run) { const waiting=settings.runs.find(found=>found.id===run)?.asked.find(asked=>!asked.settled); if(waiting) waiting.settled='expired'; return !!waiting; },
@@ -874,7 +877,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // The Apps a Team chat's Turn asks to be connected, by its input, or the one Skill it offers, by its id in the hub (#4561,
   // #4563, tests/fake-hermes-socket/cards.mjs).
   boxes:/** @type {(input:string)=>string[]} */(()=>[]),
-  approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
+  approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},call?:{tool:string,args:[string,string][]},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
   // at the top of its body instead of under `error`. The route takes exactly the body the pinned release takes
   // (respond_run): {request_id, execution_generation, choice}, and refuses any other with 400 invalid_params.
@@ -1114,7 +1117,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // server does not answer, and the OAuth sign-ins of apps (hermes_cli/web_routers/mcp.py): a sign-in's token stays on
   // disk when its server is removed, as in the pinned release. approveApps:false keeps a delivered sign-in waiting.
   serverTokens:/** @type {Map<string,string>} */(new Map()),
-  appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),appSharers:/** @type {Map<string,Set<string>>} */(new Map()),appSignInFail:/** @type {Set<string>} */(new Set()),approveApps:true,
+  appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appsUnreached:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),appSharers:/** @type {Map<string,Set<string>>} */(new Map()),appSignInFail:/** @type {Set<string>} */(new Set()),approveApps:true,
   // #1363: `appTestPause` holds every server test, as the Engine's probe takes time: that many ms, or until a promise it
   // is settles. The Engine probes on one event loop and one probe ending cancels another under way, so a test begun while
   // another is held fails with it (500), and `appTestsAtOnce` is the most tests it held at once.
@@ -2136,6 +2139,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // routine_looks.py): the App's kinds and fields a test gives it (`lookKinds`, null for an Agent without the App), and
    // the choice, which puts the plugin's own file on the job. `lookFault` answers in its place.
    if(request.url.startsWith('/gtmworks/')&&lacksRoute(settings,request.method||'GET',request.url.split('?')[0])) { response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'}); return response.end('404: Not Found'); }
+   // The whole call a Team chat's Permission request asks about, while it is open (#5144).
+   if(request.method==='GET'&&request.url.startsWith('/gtmworks/asked-call?')) {
+    const id=new URLSearchParams(request.url.split('?')[1]).get('request');
+    return void setTimeout(()=>send(response,200,{call:settings.runs.flatMap(run=>run.approvals??[]).find(each=>each.request_id===id&&each.live&&!each.settled)?.call??null}),settings.askedCallDelay);
+   }
    // An Agent's plugins (#4564): the gateway loads them by itself.
    if(request.method==='POST'&&request.url==='/gtmworks/agent-plugins'&&answerPlugins(settings,{path:request.url,profile:'',method:'POST',body:JSON.parse(raw||'{}'),send:(status,body)=>send(response,status,body)})) return;
    if(request.method==='POST'&&request.url.startsWith('/gtmworks/routine-looks/')) {
@@ -2241,7 +2249,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const sent=JSON.parse(raw);
      if(settings.refusedModels.has(sent.model)) return send(response,400,{error:{message:`Model '${sent.model}' is not available`,type:'invalid_request_error'}});
      const asked=settings.questions(inputText(sent.input)).map(each=>({prompt_id:randomUUID().replaceAll('-','').slice(0,10),question:each.question,choices:each.choices??[],multi_select:each.multi_select===true,said:each.said,settled:null}));
-     const approvals=settings.approvals(inputText(sent.input)).map(each=>({request_id:randomUUID().replaceAll('-',''),...requestOf(each),choices:each.choices??['once','deny','session','always'],said:each.said,settled:null}));
+     const approvals=settings.approvals(inputText(sent.input)).map(each=>({request_id:randomUUID().replaceAll('-',''),...requestOf(each),call:each.call,choices:each.choices??['once','deny','session','always'],said:each.said,settled:null}));
      const runProfile=decodeURIComponent(request.url.match(/^\/p\/([^/]+)\//)?.[1]||'default');
      // A Run whose session is the profile's Bot Chat is a Bot Chat turn (#1027): it answers a delivery id, its event
      // stream carries only its end, and the stored message names the delivery as `bot:<delivery_id>`.
@@ -3468,6 +3476,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(page&&!page.ok) return send(response,page.status,page.body);
     return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?page.body:null});
    }
+   // The whole call a private Conversation's Permission request asks about, while it is open (#5144).
+   if(url.pathname==='/api/plugins/gtmworks/asked-call'&&request.method==='GET') return void setTimeout(()=>send(response,200,{call:settings.askedCalls.get(url.searchParams.get('request')??'')??null}),settings.askedCallDelay);
    // The profile's Bot Chat messages whose Turn waits for a person (#5081, gtmworks-plugin/waiting.py). `waitingGone`: a plugin
    // from before it.
    if(url.pathname==='/api/plugins/gtmworks/waiting'&&request.method==='GET') {

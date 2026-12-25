@@ -66,6 +66,7 @@ def _beside(name: str):
 
 
 agent_plugins = _beside("agent_plugins")
+app_reach = _beside("app_reach")
 app_sign_ins = _beside("app_sign_ins")
 apps = _beside("apps")
 marks = _beside("marks")
@@ -100,6 +101,7 @@ warm = _beside("warm")
 routine_history = _beside("routine_history")
 routine_week = _beside("routine_week")
 waiting = _beside("waiting")
+asked_calls = _beside("asked_calls")
 
 router = APIRouter()
 
@@ -597,6 +599,15 @@ def waiting_now(profile: str = Query(min_length=1, max_length=64)):
     from hermes_cli.web_server_profiles import _config_profile_scope
     with _config_profile_scope(profile):
         return {"waiting": waiting.now()}
+
+
+# The whole call an open Permission request of a private Conversation asks about, whose Turn this process runs (#5144,
+# asked_calls.py). A Team chat's is the gateway's to say, on its own listener.
+@router.get("/asked-call")
+def asked_call(request: str = Query(min_length=1, max_length=120)):
+    if not asked_calls.REQUEST.match(request):
+        raise HTTPException(status_code=422, detail="a request is named")
+    return {"call": asked_calls.read(request)}
 
 
 # One message of a session as `session-messages` shows it, by the number gtmworks draws it under or by its row, with how many
@@ -1108,6 +1119,24 @@ def app_sign_ins_waiting(profile: str = Query(min_length=1, max_length=64)):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
     return {"apps": apps.waiting(engine_sessions._history_profile_home(profile))}
+
+
+class Reached(BaseModel):
+    app: str = Field(min_length=1, max_length=64)
+
+
+# Whether an App that just listed its tools can read from its own service (#5145, app_reach.py).
+@router.post("/app-reach")
+def app_reaches(body: Reached, profile: str = Query(min_length=1, max_length=64)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.mcp_config import _get_mcp_servers
+    from hermes_cli.web_routers.mcp import _profile_secret_scope
+    with _profile_secret_scope(profile):
+        entry = _get_mcp_servers().get(body.app)
+        if not isinstance(entry, dict):
+            raise HTTPException(status_code=404, detail="the profile has no such App")
+        return app_reach.reaches(body.app, entry)
 
 
 class NewSignIn(BaseModel):

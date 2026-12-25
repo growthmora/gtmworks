@@ -1,0 +1,5 @@
+{
+ "issue": 5145,
+ "date": "2026-12-25",
+ "en": { "title": "Odoo keeps answering whatever your agents install", "body": "The Odoo and Google Analytics apps no longer lose their way out once an agent's work downloads its own Python. If your Numbers say \"Could not be read\", remove Odoo and add it again; do the same with Google Analytics if it stopped answering. Test now also reads once from Odoo, and tells you why when it can't." }
+}

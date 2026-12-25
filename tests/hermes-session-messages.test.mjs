@@ -4,6 +4,9 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { createHash } from 'node:crypto';
 import { findSessionMessage, readSessionMessages, readSessionRecord, readSessionUsage, stepsBetween } from '../lib/engine/sessions.mjs';
 import { readPersonImage } from '../lib/engine/files.mjs';
+import { runMessages } from '../lib/plan-board-run.mjs';
+import { madeIn } from '../lib/made-agents.mjs';
+import { taskTitle, wantsTitle } from '../lib/kanban-notice.mjs';
 
 // #875 on the fake Engine server, whose management listener serves a session's messages as the pinned release does
 // (hermes_cli/web_routers/sessions.py get_session_messages): the last 50 messages of a Conversation's session are read
@@ -98,6 +101,58 @@ test('a page in the middle of a turn longer than two pages reads back to the tur
   assert.equal(read.state,'found');
   assert.equal(read.state==='found'&&read.prefix.length,71,'the two pages before, to the person\'s message');
   assert.equal(read.state==='found'&&read.prefix[0].content,'Plan the year');
+ } finally { await fake.close(); }
+});
+
+// #5142: a page edge almost never falls on a person's message, and the climb looked for one at the edge alone: an older page of a
+// long chat cost ten pages of context, one after another, though the first of them held the turn's start.
+const pagesAsked=(/** @type {any} */ fake)=>fake.settings.managementRequests.filter((/** @type {any} */ request)=>request.path?.includes('/session-messages?')).length;
+test('a page whose first turn starts on the page before asks the Engine for that page before and no more',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const turns=Array.from({length:150},(_,n)=>[user(n*20,`Ask ${n}`),...Array.from({length:18},(_,at)=>result(n*20+1+at,`call_${n}_${at}`,'terminal','ok')),replied(n*20+19,`Answer ${n}`)]).flat();
+  // Eight newer rows, so no page edge is a person's message.
+  const messages=[...turns,user(3000,'Ask 150'),...Array.from({length:7},(_,at)=>result(3001+at,`call_150_${at}`,'terminal','ok'))].map((row,at)=>({...row,id:at+1}));
+  fake.settings.sessions.set('session-climb',{profile,messages});
+  for(const [offset,asked] of [[0,2],[50,3],[100,3],[500,3]]) {
+   const before=pagesAsked(fake);
+   const read=await readSessionMessages(connection(fake),'session-climb',{offset,limit:50});
+   assert.equal(pagesAsked(fake)-before,asked,`at ${offset}: the page, the one before and, on an older page, the one after`);
+   assert.ok(read.state==='found'&&read.messages[0].role!=='user'&&read.prefix.some(message=>message.role==='user'),'the turn\'s start is held');
+  }
+ } finally { await fake.close(); }
+});
+
+// #5142 review: what a page draws from the rows before its first turn, or before a summary the Engine wrote into the middle of it, is
+// read as it was when every page climbed ten.
+test('a turn compacted on its way is read back to its start, and a Task\'s news to the call that titled it',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const work=(/** @type {number} */ from,/** @type {number} */ count)=>Array.from({length:count},(_,at)=>result(from+at,`call_${from+at}`,'terminal','ok'));
+  const summary=user(100,'[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted for this session.',{display_kind:'hidden'});
+  fake.settings.sessions.set('session-midway',{profile,messages:[user(1,'Plan the year'),...work(2,90),summary,...work(101,60),replied(200,'Planned.')]});
+  const midway=await readSessionMessages(connection(fake),'session-midway',{offset:0,limit:50});
+  assert.equal(midway.state==='found'&&midway.prefix[0].content,'Plan the year');
+  const made=[asked(2,[call('call_task','kanban_create',{title:'Post'})]),result(3,'call_task','kanban_create','{"ok": true, "task_id": "t_1"}')];
+  const turns=Array.from({length:120},(_,n)=>n%2?replied(10+n,`Answer ${n}`):user(10+n,`Ask ${n}`));
+  fake.settings.sessions.set('session-news',{profile,messages:[user(1,'Make a Task'),...made,...turns,user(300,'⏸ [default] @ag-2 Kanban t_1 blocked: Which day?'),replied(301,'It waits for a day.')]});
+  const news=await readSessionMessages(connection(fake),'session-news',{offset:0,limit:50,wants:(/** @type {any[]} */ rows,/** @type {number} */ from)=>wantsTitle(rows,from,String)});
+  assert.equal(news.state==='found'&&taskTitle([...news.prefix,...news.messages],'t_1',String),'Post');
+ } finally { await fake.close(); }
+});
+
+// #5142: a Run's page and the Agents a turn made need more than the page's own turn: a message sent into the Run (a steer) starts a
+// turn of its own, and is not where the Run began.
+test('a Run is read whole, and the Agents its turn made are found, past a message sent into it',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const work=(/** @type {number} */ from,/** @type {number} */ count)=>Array.from({length:count},(_,at)=>result(from+at,`call_${from+at}`,'terminal','ok'));
+  const messages=[user(1,'Plan the year'),result(2,'call_make','gtmworks_make_agent',{success:true,profile:'ag-made'}),...work(3,60),user(100,'And be quick',{display_kind:'steer'}),...work(101,60),replied(200,'Planned.')];
+  fake.settings.sessions.set('session-run',{profile,messages});
+  const engine={sessions:{messages:(/** @type {string} */ session,/** @type {any} */ page)=>readSessionMessages(connection(fake),session,page)}};
+  const run=await runMessages(engine,'session-run');
+  assert.equal(run?.length,messages.length); assert.equal(run?.[0].content,'Plan the year');
+  assert.deepEqual([...await madeIn(engine,'session-run')],['ag-made']);
  } finally { await fake.close(); }
 });
 

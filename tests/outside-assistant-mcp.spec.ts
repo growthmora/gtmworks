@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
+import { heldCall } from './held-call.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { connectOutsideAssistant, outsideAssistantAuth, outsideAssistantOrigin, outsideAssistantTokens } from './outside-assistant';
@@ -456,6 +457,23 @@ test('a Permission request is answered and the Turn goes on, once, with a choice
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ via: 'Claude', actor_id: person, body: null, details: expect.objectContaining({ choice: 'once' }) });
   expect(JSON.stringify(rows[0].details)).not.toContain('publish the post');
+ } finally { await client.close(); }
+});
+
+// #5144: the Engine's own text of an App's call stops at 600 characters; the assistant reads the change past it.
+test('a permission request for an App\'s tool gives the assistant the whole call past the Engine\'s cut', async () => {
+ test.setTimeout(150000);
+ fake.settings.chat.tools.set('mcp__meta_ads__update', { approval: () => heldCall('mcp__meta_ads__update', { advertiser_request: 'It spends with no result. '.repeat(40), fields: { status: 'PAUSED' } }), run: () => ({ updated: true }) });
+ const client = await connectOutsideAssistant(current);
+ try {
+  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'CALL mcp__meta_ads__update {}\nREPLY Paused' });
+  const conversation = started.conversation as string;
+  const asking = await call(client, 'wait_for_reply', { conversation, seconds: 30 });
+  expect(asking).toMatchObject({ state: 'permission', permission: { description: 'Meta Ads: update' } });
+  expect(asking.permission.command).toContain('fields: {"status":"PAUSED"}');
+  expect(asking.next).not.toContain('not shown');
+  expect(await call(client, 'answer_permission', { conversation, permission: asking.permission.id, choice: 'once' })).toMatchObject({ decided: 'once' });
+  expect(await call(client, 'wait_for_reply', { conversation, seconds: 30 })).toMatchObject({ state: 'ended', reply: { body: 'Paused' } });
  } finally { await client.close(); }
 });
 

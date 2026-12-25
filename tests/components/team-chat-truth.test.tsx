@@ -122,7 +122,6 @@ test('"Load earlier messages" goes for good once the whole history is read', asy
  const { reads } = server({ read: () => page({ messages: newest, more: true }), older: () => Response.json({ messages: [person(1, 'The very first')], more: false, nextOffset: 3 }) });
  fakeClock();
  const screen = await shown(newest, { more: true });
- (screen.getByRole('button', { name: 'Load earlier messages' }).element() as HTMLButtonElement).click();
  await untilDrawn(() => seen().includes('The very first'), 'the first message');
  const before = reads.count;
  await vi.waitUntil(() => reads.count >= before + 2, { interval: 1000, timeout: 30000 });

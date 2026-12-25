@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutE
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
-import { askComposerFocus, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
+import { askComposerFocus, onComposerFocus, takeComposerFocus, takeComposerPaste } from '@/lib/composer-focus';
 import { commandList, insertToken, mentionedAgent, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { holdsWords, searchFold, startsWords } from '@/lib/arabic-search.mjs';
 import { referenceText } from '@/lib/reference-text.mjs';
@@ -941,9 +941,13 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const words=event.clipboardData.getData('text/plain');
   if(words.length<=pasteAttachChars) return;
   event.preventDefault();
+  addPasted(words);
+ }
+ function addPasted(words:string) {
   const tag=[...crypto.getRandomValues(new Uint8Array(2))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
   addFiles([new File([words],pastedContentName(new Date(),tag),{type:'text/plain'})]);
  }
+ const pasting=useRef(addPasted); pasting.current=addPasted;
  // Files dragged over the Conversation draw the drop layer over the box; dropped anywhere on the Conversation they are
  // attached. Let go elsewhere on the page they are ignored, so the window never opens them.
  useEffect(()=>{
@@ -993,8 +997,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const openCite=opened?.startsWith('q:')?cites.find(cite=>`q:${cite.id}`===opened):undefined;
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  // Asked words go only in an empty box: a message already there (one that failed, waiting for Try again) keeps its words,
- // and so its send key.
- useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; if(words&&!field.current.value) { caret.current=words.length; setText(words); } field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
+ // and so its send key. What was asked to be pasted is put in as a paste is: in an empty box as words, else (or when it is long) as a file beside them.
+ useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; const paste=takeComposerPaste(); const attached=!!paste&&(paste.length>pasteAttachChars||!!field.current.value); if(attached) pasting.current(paste); const said=words||(attached?'':paste); if(said&&!field.current.value) { caret.current=said.length; setText(said); } field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
  function sendPressed() {
   if(busy||flying.current||dictation.sending) return;
   if(voice&&dictation.recording) { dictation.finishAndSend(); return; }

@@ -261,6 +261,8 @@ function HistoryLine({event,say,id,none}:{event:AppEvent|null,say:Say,id:string,
 // (`finished`, #3111), or that it was not, the log holding a newer line for it (`present`).
 type Outcome={agent:string,state:string,reason:string,log?:'missing'|'written'|'finished'|'present'};
 type AddResults={of:string,list:Outcome[],added:string};
+// Which Agent's Test the pane shows: a connected one, then one that listed its tools and could not reach its service (#5145).
+const telling=(body:Record<string,unknown>)=>body.state==='connected'?2:Array.isArray(body.tools)&&body.tools.length?1:0;
 const resultWord=(one:Outcome)=>one.state==='connected'?'ownResultConnected':one.state==='waiting'?'ownResultWaiting':one.state==='attention'?'ownResultAttention'
  :one.state==='had'?one.log==='written'?'ownResultLogWritten':'ownResultHad':one.state==='failed'?'ownResultFailed':'ownResultUnchecked';
 // The outcomes, each Agent's line and the Engine's reason under it. An Agent whose Activity line is missing gets a button
@@ -739,7 +741,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
      const answer=await askServer({company,agent,action,name,...serverOf()});
      if(!answer.ok) { setBusy(false); if(answer.body.error==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${String(answer.body.error||'appsFailed')}`); return; }
      if(answer.body.state!=='connected') unanswered.push({agent,reason:reasonIn(answer.body)});
-     if(!shown||(shown.state!=='connected'&&answer.body.state==='connected')) shown=answer.body;
+     if(!shown||telling(answer.body)>telling(shown)) shown=answer.body;
     }
     setTools(Array.isArray(shown?.tools)?shown.tools as string[]:[]);
     // A connected Agent's tools stand beside the Agents that did not answer, one line and its reason each; with none
@@ -838,6 +840,8 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
    {tools&&<section className="apps-sec" id="own-tools-sec" tabIndex={-1} aria-labelledby="own-tools-h"><h4 className="apps-sec__h" id="own-tools-h">{say('toolsListed')} <span className="num muted">{tools.length}</span></h4>
     <div className="panel-card">{tools.length?<ul className="own-tools">{tools.map(tool=><li key={tool}><code>{tool}</code></li>)}</ul>
      :<p className="panel-empty">{tested?.state==='connected'?say('toolsNone'):say('toolsFailed')}<Why said={tested?.reason??''}/></p>}
+     {/* A server that runs and cannot reach the service it is for lists its tools all the same (#5145). */}
+     {tools.length>0&&tested?.state!=='connected'&&<p className="set-err" id="own-test-unreached">{say('toolsUnreached')}<Why said={tested?.reason??''}/></p>}
      {/* Agents it did not answer for the same reason share one line (#4458). */}
      {[...new Set(failed.map(failure=>failure.reason))].map(reason=>{ const alike=failed.filter(failure=>failure.reason===reason);
       return <p key={reason} className="set-err" id={`own-test-fail-${alike[0].agent}`}>{named(say('testFailedFor'),alike.map(failure=>nameOf(failure.agent)).join(say('namesSep')))}<Why said={reason}/></p>; })}</div></section>}

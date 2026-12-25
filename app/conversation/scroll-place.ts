@@ -21,6 +21,11 @@ export function placeIn(view:HTMLElement,oldest?:number):Held {
  return {turn,gap:turn?turn.getBoundingClientRect().top-top:0,oldest};
 }
 
+/** Whether a transcript is too short to scroll: what stands before its oldest message is out of a person's reach (#875). */
+export const tooShort=({scrollHeight,clientHeight}:Sizes)=>scrollHeight<=clientHeight+80;
+/** Whether a reader is within `ahead` pixels of the top of a transcript that scrolls, where the page before is read for them. */
+export const nearTop=(view:HTMLElement,ahead=80)=>view.scrollTop<ahead&&!tooShort(view);
+
 /** The reader's place in the transcript: at its end while nothing they did left it, and where they are while an older page is
  * read above. `messages` are the ones drawn; `placeholder`: the transcript is not drawn yet. Answers the transcript's element
  * (`box`), its scroll (`scrolled`), the read of the messages before the oldest (`older`), and whether to stay at the end
@@ -70,8 +75,7 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
    const view=box.current;
    // A failed older read is not retried here: the person can scroll again, and a good refresh clears it.
    if(!view||!engine.page||engine.older||engine.moreFailed||!engine.hasMore) return;
-   const {scrollHeight,clientHeight}=sizes??sizesOf(view);
-   if(!engine.page.messages.length||askedUnread||scrollHeight<=clientHeight+80) void engine.more();
+   if(!engine.page.messages.length||askedUnread||tooShort(sizes??sizesOf(view))) void engine.more();
   };
  });
  useLayoutEffect(()=>fill.current(),[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]);
@@ -108,7 +112,7 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
   stick.current=keepsEnd(wanted,was,now,stick.current);
   // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
-  if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();
+  if(nearTop(view)) void readOlder();
  };
  // To the newest message now, wherever they are (#5081).
  const newest=useCallback(()=>{ stick.current=true; preserve.current=null; if(box.current) toEnd(box.current,asked,{scrollHeight:box.current.scrollHeight,clientHeight:box.current.clientHeight}); },[]);

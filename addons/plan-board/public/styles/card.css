@@ -211,6 +211,8 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .card-lozenge.over { background: var(--pb-due-over-bg); color: var(--pb-due-over-fg); }
 .card-back .card-lozenge.done { background: var(--pb-due-done-bg); color: var(--pb-due-done-fg); }
 .card-back .card-dates-empty { margin: 0; color: var(--pb-btn-fg); font-size: var(--pb-fs-14); }
+.card-back button.card-dates-empty { height: auto; padding: 0; border: 0; background: none; box-shadow: none; font: var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; cursor: pointer; }
+.card-back button.card-dates-empty:hover, .card-back button.card-dates-empty[aria-expanded="true"] { color: var(--pb-card-fg); text-decoration: underline; }
 .card-back .card-date-meta { margin: 4px 0 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-btn-fg); }
 .card-back .card-date-meta .muted { color: inherit; font-size: inherit; }
 
