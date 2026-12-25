@@ -4,6 +4,8 @@ import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type K
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
+import { refreshPush } from '@/addons/plan-board/public/page/push-client.js';
+import { BellMention, useTeamChatMentions, type TeamChatMention } from './shell-mentions';
 import { BellAlerts, BellNoDevice, useCompanyAlerts, type CompanyAlert } from './shell-alerts';
 import { toast } from './toast';
 import { settingsHref } from '@/lib/settings-sections.mjs';
@@ -20,7 +22,9 @@ import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNo
 // board, whose reader has no Settings (`preferences` is 'here'), the choices themselves in the panel.
 // `plan` is the Company's Plan board path while it has the Plan board on, `alertsOf` the Company whose alerts the reader is
 // told of, an Administrator's only (#4438, app/shell-alerts.tsx): they stand above the notifications whatever the filter, and
-// are the whole panel in a Company without the Plan board. With neither there is no bell. A notification made while a Plan board page is open reaches it at
+// are the whole panel in a Company without the Plan board. `mentionsOf` is the Company whose Team chats the reader is a Member of
+// (#5084, app/shell-mentions.tsx): one who was mentioned there has a line for it among the notifications, by its time, under "All"
+// and "Mentions", with or without the Plan board. With none of the three there is no bell. A notification made while a Plan board page is open reaches it at
 // once (addons/plan-board/public/page/notes-live.js says so on the window), and its words are the Plan board's own
 // (note-words.js and its catalogue), loaded when the panel first opens.
 type Group={key:string,card:Note['card'],board:Note['board'],notes:Note[]};
@@ -45,9 +49,10 @@ function groupsOf(notes:Note[]):Group[] {
 const firstCountAfter=1500;
 const NoteChoices=lazy(()=>import('./plan-note-choices').then(module=>({default:module.NoteChoices})));
 
-export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:string,plan?:string,alertsOf?:string,preferences?:'settings'|'here'}) {
+export function ShellBell({slug,plan,alertsOf,mentionsOf,preferences='settings'}:{slug:string,plan?:string,alertsOf?:string,mentionsOf?:string,preferences?:'settings'|'here'}) {
  const {t,locale}=useI18n(); const id=useId();
- const {alerts,device,read:readAlerts,mark:markAlerts,handle:handleAlert}=useCompanyAlerts(slug,alertsOf);
+ const {alerts,device,read:readAlerts,mark:markAlerts,handle:handleAlert}=useCompanyAlerts(alertsOf);
+ const {unread:unreadMentions,mentions,read:readMentions,mark:markMentions}=useTeamChatMentions(mentionsOf);
  const [unread,setUnread]=useState<number|null>(null);
  const [open,setOpen]=useState(false); const [choosing,setChoosing]=useState(false);
  const [onlyUnread,setOnlyUnread]=useState(false);
@@ -65,13 +70,19 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  // Plan board's routes answering has no bell (null). The first read waits so that it never competes with what the page
  // itself is reading as it draws (Settings › Providers shows its controls within a second, tests/settings-engine-fanout).
  const count=useCallback(()=>{ if(plan) counts.ask(()=>addon<{unread:number}>(slug,'GET','notifications?unread=1'),answer=>setUnread(answer.unread)); },[slug,plan,counts]);
+ // The first read in each Company also renews this browser when it has notifications on, as a page of the Plan board does: a Company
+ // without the Plan board opens none.
+ const renewed=useRef('');
  useEffect(()=>{
-  const ask=()=>{ count(); readAlerts(); };
+  const ask=()=>{
+   count(); readAlerts(); readMentions();
+   if((alertsOf||mentionsOf)&&renewed.current!==slug) { renewed.current=slug; void refreshPush(`/c/${slug}/plan/addon/`); }
+  };
   const first=setTimeout(ask,firstCountAfter); const every=setInterval(ask,60000);
   const back=()=>{ if(document.visibilityState==='visible') ask(); };
   document.addEventListener('visibilitychange',back);
   return ()=>{ clearTimeout(first); clearInterval(every); document.removeEventListener('visibilitychange',back); };
- },[count,readAlerts]);
+ },[count,readAlerts,readMentions,alertsOf,mentionsOf,slug]);
 
  const read=useCallback((next=false,from:Note[]=[])=>{
   if(!plan) return;
@@ -96,7 +107,7 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  useEffect(()=>{ latestRead.current=read; },[read]);
  // The read starts after the draw that opened the panel.
  useEffect(()=>{ if(open) queueMicrotask(()=>read()); },[open,read]);
- useEffect(()=>{ if(open) queueMicrotask(readAlerts); },[open,readAlerts]);
+ useEffect(()=>{ if(open) queueMicrotask(()=>{ readAlerts(); readMentions(); }); },[open,readAlerts,readMentions]);
  // A read elsewhere (the Inbox) counts again; the bell's own marks tell the Inbox the same way.
  useEffect(()=>onNotesRead(count),[count]);
  // A notification made while a Plan board page is open reaches the count, and the open panel, at once (#4131). That page
@@ -119,11 +130,11 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
   return ()=>document.removeEventListener('pointerdown',outside);
  },[open]);
 
- if(unread===null&&!alerts) return null;
+ if(unread===null&&!alerts&&!mentions.length) return null;
  // The Plan board's part: its notifications, their filters and Preferences. Until its count answers the bell counts the
  // alerts alone, and the open panel says that the notifications are being read, or could not be.
  const board=plan!==undefined;
- const waiting=(unread??0)+(alerts??[]).filter(alert=>!alert.read).length;
+ const waiting=(unread??0)+(alerts??[]).filter(alert=>!alert.read).length+unreadMentions;
  const close=()=>{ setOpen(false); button.current?.focus(); };
  const keys=(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
 
@@ -161,10 +172,14 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
 
- /** "Mark all as read": the alerts and, with the Plan board, its notifications. */
- const markEverything=()=>{ if(alerts?.some(alert=>!alert.read)) void markAlert(null,true); if(board&&unread) void markAll(); };
+ const markMention=(mention:TeamChatMention|null,to:boolean)=>void markMentions(mention,to).catch(()=>{ toast(t('bellFailed'),{icon:'x'}); readMentions(); });
+ /** "Mark all as read": the alerts, the mentions and, with the Plan board, its notifications. */
+ const markEverything=()=>{ if(alerts?.some(alert=>!alert.read)) void markAlert(null,true); if(unreadMentions) markMention(null,true); if(board&&unread) void markAll(); };
 
  const groups=notes&&words?groupsOf(notes):null;
+ // The mentions stand among the notifications by their time, a group where its newest is.
+ const lines=[...(!filter||filter==='mentions'?mentions.filter(one=>!onlyUnread||!one.read):[]).map(mention=>({at:mention.at,mention,group:null})),
+  ...(board&&groups||[]).map(group=>({at:group.notes[0].at,mention:null,group}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  const opens=(note:Note)=>noteHref(slug,plan!,note);
  /** A notification pressed: the Plan board on screen goes to it itself, and the link opens it from any other page (#5009). */
  const press=(event:MouseEvent<HTMLAnchorElement>,note:Note)=>{ if(opensHere(event,event.currentTarget)&&openOnBoard(opens(note))) event.preventDefault(); setOpen(false); };
@@ -176,7 +191,7 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
   {open&&<div ref={box} className="bell-pop" id={id} role="dialog" aria-label={t('bellLabel')} aria-busy={board&&!groups&&!failed} onKeyDown={keys}>
    <div className="bell-pop__head">
     <h2 className="bell-pop__t">{t('bellLabel')}</h2>
-    {board&&!choosing&&<span className="bell-pop__only"><span id={`${id}-only`}>{t('bellOnlyUnread')}</span><button type="button" role="switch" className="switch" aria-checked={onlyUnread} aria-labelledby={`${id}-only`} onClick={()=>setOnlyUnread(!onlyUnread)}/></span>}
+    {(board||mentions.length>0)&&!choosing&&<span className="bell-pop__only"><span id={`${id}-only`}>{t('bellOnlyUnread')}</span><button type="button" role="switch" className="switch" aria-checked={onlyUnread} aria-labelledby={`${id}-only`} onClick={()=>setOnlyUnread(!onlyUnread)}/></span>}
     <button type="button" className="bell-icon-btn bell-pop__close" aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button>
    </div>
    {board&&!choosing&&<div className="bell-pop__kinds" role="group" aria-label={t('bellShow')}>
@@ -186,11 +201,11 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
     {choosing?<Suspense fallback={<p className="bell-pop__empty">{t('accountPlanBoardReading')}</p>}><NoteChoices slug={slug}/></Suspense>:<>
     {!!alerts?.length&&<BellAlerts slug={slug} alerts={alerts} onMark={(alert,to)=>void markAlert(alert,to)} onHandle={alert=>void endAlert(alert)} onOpen={()=>setOpen(false)}/>}
     {preferences==='settings'&&device===false&&<BellNoDevice slug={slug} onOpen={()=>setOpen(false)}/>}
-    {!board?!alerts?.length&&<p className="bell-pop__empty">{t('bellNone')}</p>
-     :failed?<p className="bell-pop__empty" role="alert">{t('bellFailed')}</p>
-     :!groups?<p className="bell-pop__empty">{t('bellReading')}</p>
-     :!groups.length?!alerts?.length&&<p className="bell-pop__empty">{t(onlyUnread?'bellNoneUnread':'bellNone')}</p>
-     :<ul className="bell-groups">{groups.map(group=>{
+    {board&&failed?<p className="bell-pop__empty" role="alert">{t('bellFailed')}</p>
+     :board&&!groups?<p className="bell-pop__empty">{t('bellReading')}</p>
+     :!lines.length&&!alerts?.length&&<p className="bell-pop__empty">{t(onlyUnread?'bellNoneUnread':'bellNone')}</p>}
+    {lines.length>0&&<ul className="bell-groups">{lines.map(({mention,group})=>{
+      if(mention) return <BellMention key={`m ${mention.agent} ${mention.message}`} slug={slug} mention={mention} onMark={to=>markMention(mention,to)} onOpen={()=>setOpen(false)}/>;
       const left=group.notes.filter(note=>!note.read).length;
       const cardName=group.card?.name||t('bellCard');
       const name=group.card?cardName:t('bellBoardGroup',group.board.name);

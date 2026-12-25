@@ -47,5 +47,6 @@
   "bellMarkHandledOf": "Mark handled: {0}",
   "bellNoDevice": "None of your devices gets alerts while gtmworks is closed.",
   "bellNoDeviceOn": "Turn on notifications",
-  "bellAlertWaiting": "An alert for an Administrator is waiting in gtmworks"
+  "bellAlertWaiting": "An alert for an Administrator is waiting in gtmworks",
+  "bellTeamChatMention": "{0} mentioned you in {1}’s team chat"
 }

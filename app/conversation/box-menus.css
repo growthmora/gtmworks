@@ -5,6 +5,8 @@
    chat's and the Lead dock's too, so they come with the shell and not with an open Conversation (#4139). */
 .gw .composer .menu.sugg { width: 400px; max-height: min(480px, 62vh); overflow-y: auto; overscroll-behavior: contain; }
 .gw .menu__ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--gw-text-2); }
+/* A Member in a Team chat's "@" list (#5084): their face as large as an Agent's beside it. */
+.gw .me__av.menu__face { width: 24px; height: 24px; font-size: var(--gw-fs-2xs); }
 .gw .menu.sugg .menu__t > span:first-child { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .gw .menu.sugg .menu__code { unicode-bidi: isolate; }
 /* A command row (AGENTS-HERMES 1.6, design-reference round-6 D14): the /command in monospace on its own line, its description in the

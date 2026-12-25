@@ -454,6 +454,8 @@ const SPEC_NAMES = {
   'lib/compaction-carrier.mjs': 'team-chat',
   // A message's words as one plain line: an answered message's line and the Agent's previews (#5083).
   'lib/plain-line.mjs': 'team-chat',
+  // The bell's lines for a person mentioned in a Team chat (#5084).
+  'app/shell-mentions.tsx': 'team-chat',
   // The door every send and live read passes (#4494); the takeover itself is measured alone (tests/takeover.spec.ts).
   'lib/holding': 'conversation',
   'lib/takeover.mjs': 'conversation',

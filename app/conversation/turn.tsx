@@ -33,6 +33,7 @@ import { modelOutcome } from '@/lib/model-causes';
 import { MessageActions } from '@/app/message-actions';
 import { ReactButton, ReactionRow } from '@/app/message-reactions';
 import { TeamReactions } from '@/app/conversation/team-reactions';
+import { MentionedWords } from '@/app/conversation/mentions';
 import { AnswerCard } from '@/app/conversation/answers';
 import { isSaid, saidIn } from '@/lib/team-chat-marks.mjs';
 import { ReplyCard } from '@/app/reply-card';
@@ -160,7 +161,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    <CiteCards cites={cites}/>
    {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>tap(event,drawnKey)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
    {editing&&rerun?<EditBox c={c} message={message} time={clock} agent={agentName} later={later} busy={rerunBusy} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
-   :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}>{quoted?<><blockquote className="bubble__quote" dir="auto">{quoted.quote}</blockquote><Words text={quoted.words}/></>:<Words text={words}/>}</Bubble>}
+   :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}>{quoted?<><blockquote className="bubble__quote" dir="auto">{quoted.quote}</blockquote><Words text={quoted.words}/></>:message.mentions?.length?<MentionedWords text={words} mentions={message.mentions}/>:<Words text={words}/>}</Bubble>}
   </>; })()}
   <SentFiles message={message} slug={slug} href={fileHref}/>
   {/* An Outside assistant's mark under the message it sent (#2135): the marker line the reader took off the Turn's text. */}

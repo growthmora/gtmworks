@@ -18,6 +18,7 @@ import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
 import { ChatSay } from '@/app/conversation/request-box';
 import { CitePlace } from '@/app/conversation/cites';
+import { mentionSource } from '@/app/conversation/mentions';
 import { ArriveAtMessage } from '@/app/conversation/arrive';
 import { PageTalkPlace, type PageTalk } from '@/app/agent-made-page';
 import { referenceText } from '@/lib/reference-text.mjs';
@@ -38,6 +39,7 @@ import { AgentNoAccess } from '@/app/agent-no-access';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useHydrated } from '@/lib/hydrated';
 import { handImagesOver, keepSentImages, sentImageName } from '@/lib/sent-images';
+import { tellTeamChatSeen } from '@/app/shell-mentions';
 import { useBroughtToNewest, useLooking } from '@/app/chat-told';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
@@ -172,12 +174,14 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // After a reload the Run of the latest send comes from what the tab kept, and is followed on once the session holds its message.
   run.current=going.at(-1)?.run??run.current;
   const named=going[0]?.run??run.current;
-  const taken=await reads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}${reactedAt.current?`&reacted=${encodeURIComponent(reactedAt.current)}`:''}`,{cache:'no-store',signal})
+  // A read made while nobody looks at this tab says so: it is no opening of the chat (#5084).
+  const looked=document.visibilityState==='visible';
+  const taken=await reads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${looked?'':'&hidden=1'}${named?`&run=${encodeURIComponent(named)}`:''}${reactedAt.current?`&reacted=${encodeURIComponent(reactedAt.current)}`:''}`,{cache:'no-store',signal})
    .then(async response=>response.ok?await response.json() as ChatRead:null),answerWithin),until);
   if(!taken) return last.current;
   const body=taken.answer;
   if(!body) { if(++missed.current>=unreadAfter) setUnread(true); return null; }
-  missed.current=0; setUnread(false); last.current=body; if(body.reacted) reactedAt.current=body.reacted.at;
+  missed.current=0; setUnread(false); last.current=body; if(looked) tellTeamChatSeen(agent.id); if(body.reacted) reactedAt.current=body.reacted.at;
   const gap=!!body.more&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
   if(gap) {
    // The page no longer reaches the last one read: a whole page was missed. The newest page is drawn whole and the
@@ -359,13 +363,15 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // `pressed` (#4565): the page whose button the Member pressed, whose words these are.
  // `boxed`: the message as the box holds it, with the one it answers (#5083), which the server is told by its number alone.
  const send=async(boxed:string,sendKey:string,files:File[]=[],pressed?:string):Promise<string|null>=>{
-  const {words:message,to}=pressed?{words:boxed,to:null}:marksOf(boxed);
+  const {words:message,to,mentions}=pressed?{words:boxed,to:null,mentions:[]}:marksOf(boxed);
+  // Whom it mentions (#5084), by their ids: the server reads their names itself and refuses one who may not read this chat.
+  const people=[...new Set(mentions.flatMap(({ref})=>ref?[ref]:[]))];
   // A message's files are named under it at once (#2084), each by the name the page has and the line it would be sent as,
   // matched to the one the Engine kept it under once the session holds the message (sentAs).
   // An image is drawn from this browser's own copy from now on (#4534).
   keepSentImages(sendKey,files);
   const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name),own:sentImageName(sendKey,n)}));
-  const mine=ownMessage(message,{...(pressed?{pressed}:{}),...(to?{answers:to}:{}),...(named.length?{files:named}:{})}); const {id}=mine;
+  const mine=ownMessage(message,{...(pressed?{pressed}:{}),...(to?{answers:to}:{}),...(mentions.length?{mentions:mentions.map(({name,ref})=>({name,...(ref===place?.person?{own:true as const}:{})}))}:{}),...(named.length?{files:named}:{})}); const {id}=mine;
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.
   const replaced=sent.filter(one=>one.end&&sentAs(one.message)===sentAs(mine));
@@ -377,8 +383,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // The Run before stays named until the new one is: a send the server refuses leaves it followed, and its end still read.
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
   const form=new FormData();
-  if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey,...(to?{answers:String(to.id)}:{})})) form.set(name,value); for(const file of files) form.append('files',file); }
-  const post=()=>fetch('/api/team-chat',files.length?{method:'POST',body:form}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey,...(pressed?{pressed}:{}),...(to?{answers:to.id}:{})})}).catch(()=>null);
+  if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey,...(to?{answers:String(to.id)}:{}),...(people.length?{mentions:people.join(',')}:{})})) form.set(name,value); for(const file of files) form.append('files',file); }
+  const post=()=>fetch('/api/team-chat',files.length?{method:'POST',body:form}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey,...(pressed?{pressed}:{}),...(to?{answers:to.id}:{}),...(people.length?{mentions:people}:{})})}).catch(()=>null);
   // No answer at all, or one that could not say: the message may have gone. The same key asked again starts no second Run.
   // A browser off its network sent nothing (#4240).
   const offline=navigator.onLine===false;
@@ -425,6 +431,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   default: return 'teamChatCommandFailed';
   }
  };
+ // A command is run alone: words that answer a message, cite one or mention a Member are a message.
+ const alone=(message:string)=>{ const {to,mentions}=marksOf(message); return !to&&!mentions.length&&!citesOf(message).cites.length&&isCommand(message.trim()); };
+ // "@" (#5084): the Members who may read this chat, read each time it opens.
+ const members=useMemo(()=>mentionSource(company,agent.id),[company,agent.id]);
 
  const box=useRef<MessageBoxHandle>(null); const say=useCallback((text:string)=>box.current?.say(text),[]);
  const cite=useCallback((cited:Selected)=>box.current?.cite(cited),[]);
@@ -460,7 +470,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}
      {writer
-      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} teamAgent={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} send={(message,sendKey,files)=>!files.length&&!marksOf(message).to&&!citesOf(message).cites.length&&isCommand(message.trim())?typed(message,sendKey):send(message,sendKey,files)}/>
+      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} teamAgent={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} members={members} send={(message,sendKey,files)=>!files.length&&alone(message)?typed(message,sendKey):send(message,sendKey,files)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
     </div>
    </div>

@@ -279,6 +279,23 @@ test('an Agent\'s answer is told anew over the chat\'s last one, and its press g
  assert.deepEqual(locked.shown,[{title:'An Agent has news',options:{body:'',tag:'agent',lang:'en',dir:'auto',data:{url:page}}}]);
 });
 
+test('a mention is shown in the words it was sent with, and its press takes the tab that has the Team chat open to the message, else opens it there (#5084)',async()=>{
+ const chat='https://gtm.example/c/rs-learning/team/10000000-0000-4000-8000-00000000000c', page=`${chat}?message=712`;
+ const told={title:'Omar',body:'Mentioned you in Lead’s team chat',open:page.slice('https://gtm.example'.length),tag:'mention-10000000-0000-4000-8000-00000000000c-712',lang:'en',for:sara,neutral:'Someone was mentioned in gtmworks'};
+ const press=async tabs=>{
+  const worker=aWorker(sara,{tabs}); await worker.push(told);
+  assert.deepEqual(worker.shown,[{title:'Omar',options:{body:told.body,tag:told.tag,lang:'en',dir:'auto',data:{url:page}}}]);
+  const waits=[]; worker.listeners.notificationclick({notification:{close:()=>{},data:worker.shown[0].options.data},waitUntil:promise=>waits.push(promise)});
+  await Promise.all(waits);
+  return worker.opened;
+ };
+ assert.deepEqual(await press([]),[page]);
+ const did=[]; assert.deepEqual(await press([{url:chat,postMessage:message=>did.push(message),focus:async()=>{ did.push('focus'); }}]),[]);
+ assert.deepEqual(did,[{gtmworks:'newest',message:'712'},'focus']);
+ // Someone else, or nobody, signed in: a line that names no one and no chat.
+ for(const me of [null,other]) { const locked=aWorker(me); await locked.push(told); assert.deepEqual(locked.shown,[{title:told.neutral,options:{body:'',tag:'mention',lang:'en',dir:'auto',data:{url:page}}}]); }
+});
+
 test('an alert is shown as written to its Administrator alone, and opens the page of the Company that puts it right (#4439)',async()=>{
  const alert={title:'Acme',body:'Signed out: ChatGPT',open:'/c/rs-learning/settings?section=models#md-providers',tag:'alert-1',lang:'en',for:sara,neutral:'An alert is waiting',
   endpoint:'https://push.example.com/send/sent',made:'1700000000000001',mark:'the-mark'};

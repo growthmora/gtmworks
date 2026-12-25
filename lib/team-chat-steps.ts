@@ -6,7 +6,8 @@ import type { SessionMessage } from './engine.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { isStopRow } from './stopped-turn';
 import { silentRow } from './silent-turn';
-import { clean, textOf } from './team-chat-files';
+import { clean } from './team-chat-files';
+import { textOf } from './team-chat-message.mjs';
 
 // The Steps an Agent's reply in a Team chat keeps once it lands (#4530): the calls its Turn made, read from the Bot Chat's own
 // rows beside it with the read a private Conversation's reply uses (stepsBetween), and kept nowhere here. A Team chat draws every
