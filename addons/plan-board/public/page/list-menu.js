@@ -9,6 +9,7 @@ import { held } from './state.js';
 import { editRule, sortKeyFields, sortListRule } from './automation.js';
 import { isAdmin } from './who.js';
 import { closed, readArchived } from './board-menu.js';
+import { forgetPicked, namedIn, offerNames } from './card-words.js';
 
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
 // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
@@ -347,21 +348,26 @@ export function openComposer(listId, after) {
   held.templateMenu = null;
   held.draft = '';
   held.addingList = false;
+  forgetPicked();
   draw('.composer textarea');
 }
 export function drawComposer(list) {
   const text = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
   text.value = held.draft;
   text.addEventListener('input', () => { held.draft = text.value; });
+  // The people and labels its title names are on it from the start (#5153, card-words.js).
+  const names = offerNames(text);
   // The card is on the board at once, where the API will put it, and the composer stays open below it for the next.
   // Shift+Enter adds the card and opens it once it is saved (#1391).
   const add = ({ open = false } = {}) => {
-    const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (!name) return text.focus();
+    const typed = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+    if (!typed) return text.focus();
+    // A title of nothing but such words is the card's title as typed.
+    const said = namedIn(typed), { name, people, labels } = said.name ? said : { name: typed, people: [], labels: [] };
     const at = held.composer.after;
     const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
     // A card has the whole shape of one the board reads (#1372), so it opens and is joined before a reload.
-    const card = { id: `pending-${++held.pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, description: '', members: [], labels: [],
+    const card = { id: `pending-${++held.pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, description: '', members: people, labels,
       checklists: [], attachments: [], cover: null, stickers: [], number: null, template: false, mirrorOf: null, voters: [] };
     list.cards.splice(index, 0, card);
     warnPast(list);
@@ -372,18 +378,21 @@ export function drawComposer(list) {
     held.draft = '';
     // Shift+Enter closes the composer at once, so nothing typed while the card is saved is lost when it opens.
     if (open) { held.composer = null; draw(); } else draw('.composer textarea');
-    write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: placed() })
+    const on = { ...people.length && { members: people }, ...labels.length && { labels } };
+    write('POST', () => `lists/${list.id}/cards`, () => ({ name, ...on, ...at === 'end' ? { at: 'end' } : at === null ? { at: 'top' } : { position: placed() } }))
       .then(made => { if (made) { saved(card, made, 'card'); if (open) openCard(made.id); } });
   };
   const close = () => { held.composer = null; held.draft = ''; draw(`[data-list="${list.id}"] .add-card`); };
   text.addEventListener('keydown', event => {
+    if (names.key(event)) return;
     if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); add({ open: event.shiftKey }); }
     else if (event.key === 'Escape') { event.preventDefault(); close(); }
   });
   // A card made from an image by the main Agent (#1385), from the composer as the REA reading places it.
   const fromImage = actsOffered && !list.id.startsWith('pending-')
     ? el('button', { type: 'button', class: 'from-image', title: t('actCardImageHint'), text: t('actCardFromImage'), onclick: () => askCardFromImage(list) }) : null;
-  return el(held.composer.after === 'end' ? 'div' : 'li', { class: 'composer' }, text,
+  // A press beside the title leaves the focus in it, so the list under it stands until the press has landed.
+  return el(held.composer.after === 'end' ? 'div' : 'li', { class: 'composer', onmousedown: event => { if (event.target !== text) event.preventDefault(); } }, text, names.list,
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addCardButton'), onclick: () => add() }),
       el('button', { type: 'button', class: 'close', 'aria-label': t('cancelNewCard'), text: '×', onclick: close })), fromImage);
 }

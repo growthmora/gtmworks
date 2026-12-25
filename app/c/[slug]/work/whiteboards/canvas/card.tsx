@@ -47,7 +47,7 @@ function Corners({ id, keeps, wide }: { id: string, keeps: boolean, wide: boolea
   return { x: corner.x ? box.x : box.x + box.w - w, y: corner.y || wide ? box.y : box.y + box.h - h, w, h };
  };
  return <>{corners.map(corner => <span key={corner.said} className="wb-corner nodrag nopan" data-x={corner.x} data-y={corner.y} data-corner={corner.said} title={say(corner.said)} aria-hidden="true"
-  onPointerDown={event => { const node = map.get().nodes.get(id); if (!node) return; event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); from.current = { x: event.clientX, y: event.clientY, box: { x: node.x, y: node.y, w: node.w, h: node.h } }; }}
+  onPointerDown={event => { if (event.button || event.ctrlKey) return; const node = map.get().nodes.get(id); if (!node) return; event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); from.current = { x: event.clientX, y: event.clientY, box: { x: node.x, y: node.y, w: node.w, h: node.h } }; }}
   onPointerMove={event => { const box = pulled(event, corner); if (box) map.resize(id, box, false); }}
   onPointerUp={event => { const box = pulled(event, corner); from.current = null; if (box) map.resize(id, box, true); }} onPointerCancel={() => { const node = map.get().nodes.get(id); if (from.current && node) map.resize(id, from.current.box, true); from.current = null; }} onClick={event => event.stopPropagation()} />)}</>;
 }

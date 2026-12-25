@@ -66,6 +66,7 @@ def _beside(name: str):
 
 
 agent_plugins = _beside("agent_plugins")
+app_reach = _beside("app_reach")
 app_sign_ins = _beside("app_sign_ins")
 apps = _beside("apps")
 marks = _beside("marks")
@@ -1108,6 +1109,24 @@ def app_sign_ins_waiting(profile: str = Query(min_length=1, max_length=64)):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
     return {"apps": apps.waiting(engine_sessions._history_profile_home(profile))}
+
+
+class Reached(BaseModel):
+    app: str = Field(min_length=1, max_length=64)
+
+
+# Whether an App that just listed its tools can read from its own service (#5145, app_reach.py).
+@router.post("/app-reach")
+def app_reaches(body: Reached, profile: str = Query(min_length=1, max_length=64)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.mcp_config import _get_mcp_servers
+    from hermes_cli.web_routers.mcp import _profile_secret_scope
+    with _profile_secret_scope(profile):
+        entry = _get_mcp_servers().get(body.app)
+        if not isinstance(entry, dict):
+            raise HTTPException(status_code=404, detail="the profile has no such App")
+        return app_reach.reaches(body.app, entry)
 
 
 class NewSignIn(BaseModel):

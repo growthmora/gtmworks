@@ -110,7 +110,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The first messages the page's server read drawn in its HTML until the page has hydrated, with their steps, the same on the server and in the browser's first draw; the transcript then takes their place (#3028, #4152) | `first-preview.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
 | One turn drawn as its own component, again only when its own message or place changes, its time formatted once; the reply being written is one too (`liveReply`, `app/run-activity.tsx`), and the stored reply takes its key and its root (`ReplyTurn`, `app/agent-reply.tsx`), so its elements stay (#5124) | `turn.tsx` | `thread.css` |
-| A press on a button of the thread that the thread slid from under the pointer, still done (#5124) | `held-press.ts` | |
+| A press on a button, or a tap on a message, of the thread that the thread slid from under the pointer, still done, and on nothing else (#5124, #4772) | `held-press.ts` | |
 | The reader's place: held while an older page is read, or kept at the transcript's end as it grows (`useReaderPlace`) | `scroll-place.ts` | |
 | That the chat is on this person's screen, said to the server while it is so its answer is told to none of their browsers, and a pressed notification's way to the newest message; a Team chat's page uses it too (#5081, `lib/looking.mjs`, `lib/agent-answer-push.mjs`) | `app/chat-told.ts` | |
 | The person's words asked again: Try again on a message left with no reply, with its images, and Send again on one not sent, each press's send key (`useAskAgain`) | `ask-again.ts` | |

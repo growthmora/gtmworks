@@ -238,13 +238,17 @@ function drawItemComposer(card, checklist) {
   text.addEventListener('input', () => { if (held.addingItem) held.addingItem.text = text.value; });
   const close = () => { held.addingItem = null; drawCard(); cardWindow.querySelector(`[data-focus="add-${checklist.id}"]`)?.focus(); };
   const add = () => {
-    const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (!name) return text.focus();
-    // On the card at once, at the end of its checklist; the composer stays open for the next.
-    const item = { id: `pending-${++held.pending}`, name, position: undefined, checked: false, member: null, due: null };
-    checklist.items.push(item);
+    // Each line is an item of its own, so a list pasted here is a list, without the marks it was written with (#5153).
+    const lines = text.value.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean);
+    const names = lines.length > 1 ? lines.map(line => line.replace(/^(?:[-*•]|\d{1,3}[.)])\s+/, '')) : lines;
+    if (!names.length) return text.focus();
     held.addingItem = { checklist: checklist.id, text: '' };
-    checklistsSave(card, () => `checklists/${checklist.id}/items`, 'POST', { name }, { saved: made => { savedAs.set(item.id, made.made.id); item.id = made.made.id; } });
+    // On the card at once, at the end of its checklist; the composer stays open for the next.
+    for (const name of names) {
+      const item = { id: `pending-${++held.pending}`, name, position: undefined, checked: false, member: null, due: null };
+      checklist.items.push(item);
+      checklistsSave(card, () => `checklists/${checklist.id}/items`, 'POST', { name }, { saved: made => { savedAs.set(item.id, made.made.id); item.id = made.made.id; } });
+    }
     cardWindow.querySelector(`[data-focus="new-${checklist.id}"]`)?.focus();
   };
   text.addEventListener('keydown', event => {

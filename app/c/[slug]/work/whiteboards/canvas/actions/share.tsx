@@ -16,5 +16,5 @@ function Share({ map, close }: PanelProps) {
 }
 
 export const share: Action = {
- key: 'share', words: true, label: (view, words) => words(view.state.board.shared ? 'shared' : 'share'), shown: view => view.state.board.mine && view.state.board.edits, Panel: Share, icon: view => view.state.board.shared ? together : alone,
+ key: 'share', barOnly: true, words: true, label: (view, words) => words(view.state.board.shared ? 'shared' : 'share'), shown: view => view.state.board.mine && view.state.board.edits, Panel: Share, icon: view => view.state.board.shared ? together : alone,
 };

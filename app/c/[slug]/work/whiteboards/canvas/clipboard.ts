@@ -1,5 +1,5 @@
 import type { ClipboardEvent } from 'react';
-import { clipRead } from '@/lib/whiteboards/loose.mjs';
+import { clipRead, type Clip } from '@/lib/whiteboards/loose.mjs';
 import { firstLook, inTree } from '@/lib/whiteboards/kinds.mjs';
 import { joinAt } from '@/lib/whiteboards/joins.mjs';
 import { putClip, putImages } from './images';
@@ -8,10 +8,12 @@ import type { BoardMap } from './store';
 // What is copied from a board and pasted on one (#5052): the things themselves for another board of the Company, and their words
 // for anywhere else.
 const type = 'application/x-gtmworks-whiteboard';
+/** The same for the right-click menu, whose Paste the browser gives no clipboard: kept while the page is open, from board to board. */
+let last: Clip | null = null; export const lastCopied = () => last;
 
 /** @returns whether anything was copied */
 export function copyEvent(map: BoardMap, event: ClipboardEvent) {
- const clip = map.copy(); if (!clip) return false;
+ const clip = map.copy(); if (!clip) return false; last = clip;
  event.preventDefault(); event.clipboardData.setData(type, JSON.stringify(clip)); event.clipboardData.setData('text/plain', clip.things.flatMap(thing => thing.data.title ? [String(thing.data.title)] : []).join('\n'));
  return true;
 }

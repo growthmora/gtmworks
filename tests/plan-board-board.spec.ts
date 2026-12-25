@@ -10,7 +10,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // the board's activity. First at the Add-on's own HTTP interface, reached through gtmworks's gate as a signed-in person
 // (every write, as a Member who may make it, a Viewer who may not and a Member of another Company), then as a person
 // sees it in the browser, in English.
-const reviewer='20000000-0000-0000-0000-000000000003';
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
@@ -1586,6 +1586,83 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await query(`delete from plan_board.person_settings where person_id='${reviewer}'`);
   await context.close();
  }
+});
+
+test('a new Plan card is made with the people and labels its title names, in one request, and its date and its steps need no trip each (#5153)',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Planned at once'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const social=(await call(request,'POST',`boards/${board}/labels`,{name:'Social media',colour:'orange'})).body.id;
+  const read=async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards as {id:string,name:string,members:string[],labels:string[],due:string|null,checklists:{items:{name:string}[]}[]}[];
+  // Through the gate: made with them, an activity entry each, and one the board does not have leaves no card behind.
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'Refused',members:[manager],labels:[ideas]})).status).toBe(400);
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'Refused',members:manager})).status).toBe(400);
+  expect(await read()).toEqual([]);
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'By hand',members:[manager,manager],labels:[social]})).body).toMatchObject({name:'By hand',members:[manager],labels:[social],entries:3});
+  expect((await activity(request,board)).map(entry=>entry.kind).slice(0,3)).toEqual(['card.label_added','card.member_added','card.created']);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await inner.getByRole('button',{name:en.addCard}).click();
+  const title=inner.locator('.composer textarea'), offered=inner.locator('.composer').getByRole('listbox');
+  // A mark alone offers all and chooses none, so Enter adds the card as typed; so does a word that names nobody.
+  await title.pressSequentially('Call back #');
+  await expect(offered.getByRole('option').first()).toBeVisible();
+  await expect(offered.locator('[aria-selected="true"]')).toHaveCount(0);
+  await title.press('Enter');
+  await expect(title).toHaveValue('');
+  await title.pressSequentially('Ask @nobody');
+  await expect(offered).toBeHidden();
+  await title.press('Enter');
+  await expect.poll(async()=>(await read()).map(card=>card.name)).toEqual(['By hand','Call back #','Ask @nobody']);
+  // The Add button takes a press while the list stands between it and the title, and a press on a name writes it.
+  await title.pressSequentially('Poster #so');
+  await offered.getByRole('option').click();
+  await expect(title).toHaveValue('Poster #Social_media ');
+  await title.pressSequentially('#');
+  await expect(offered).toBeVisible();
+  await inner.locator('.composer').getByRole('button',{name:en.addCardButton}).click();
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Poster #',labels:[social]});
+  // Escape closes the list and keeps the composer; Enter on the one offered writes it, and Shift+Enter adds the card and opens it.
+  await title.pressSequentially('Reel @مد');
+  await expect(offered.getByRole('option')).toHaveText([/مدير/]);
+  await title.press('Escape');
+  await expect(offered).toBeHidden();
+  await expect(title).toHaveValue('Reel @مد');
+  await title.pressSequentially('ي');
+  await title.press('Enter');
+  await title.pressSequentially('#soc');
+  await title.press('Enter');
+  await expect(title).toHaveValue(/^Reel @\S+ #Social_media $/);
+  const added=page.waitForRequest(sent=>sent.method()==='POST'&&/\/lists\/[^/]+\/cards$/.test(sent.url()));
+  await title.press('Shift+Enter');
+  expect((await added).postDataJSON()).toMatchObject({name:'Reel',members:[manager],labels:[social]});
+  const open=inner.getByRole('dialog',{name:'Reel',exact:true});
+  await expect(open).toBeVisible();
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Reel',members:[manager],labels:[social]});
+  await expect(inner.locator('#canvas .card',{hasText:'Reel'}).getByLabel('Social media')).toBeVisible();
+  // Its date opens from where it is said, Enter in its box saves it, and the focus stays on the card's date.
+  await open.getByRole('button',{name:en.noDates}).click();
+  const dates=open.getByRole('dialog',{name:en.dates});
+  await dates.getByRole('checkbox',{name:en.dueDate,exact:true}).check();
+  await dates.getByLabel(en.dueDateDay).fill('2027-01-14');
+  await dates.getByLabel(en.dueDateDay).press('Enter');
+  await expect(dates).toBeHidden();
+  await expect(open.locator('.card-due-button')).toBeFocused();
+  await expect.poll(async()=>(await read()).at(-1)?.due).toContain('2027-01-14');
+  // A list written elsewhere is a list here: an item of each line, in order, without its marks.
+  await open.getByRole('button',{name:en.checklist,exact:true}).click();
+  await open.getByRole('dialog',{name:en.addChecklist}).getByRole('button',{name:en.addChecklistButton}).click();
+  const item=open.getByRole('textbox',{name:en.addItemPlaceholder});
+  await item.fill('- Script\n- Shoot\n\n2. Cut - short');
+  await item.press('Enter');
+  await expect(item).toHaveValue('');
+  await expect(open.locator('.item .item-name')).toHaveText(['Script','Shoot','Cut - short']);
+  await expect.poll(async()=>(await read()).at(-1)?.checklists[0].items.map(one=>one.name)).toEqual(['Script','Shoot','Cut - short']);
+ } finally { await context.close(); }
 });
 
 test(`a Member writes a Plan card's description with slash commands, a mention, an emoji and images, kept as Markdown (#1373)`,async({browser})=>{

@@ -19,6 +19,6 @@ function Picture({ map, close }: PanelProps) {
 }
 
 export const picture: Action = {
- key: 'picture', label: (_, words) => words('picture'), shown: () => true, Panel: Picture,
+ key: 'picture', barOnly: true, label: (_, words) => words('picture'), shown: () => true, Panel: Picture,
  icon: () => <Icon><path d="M12 4v10.5M8 11l4 4 4-4" /><path d="M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3" /></Icon>,
 };

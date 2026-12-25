@@ -150,6 +150,11 @@ export const steps={
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
  'an App with a command is saved, and reaches the open Conversations':{routes:['POST /server-restarts'],
   does:async({on})=>({state:await on().apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'saved'}),works:said=>said.state==='saved'},
+ // Of a server not known to the plugin, as nothing runs here for one it knows: its test stands as the Engine answered it.
+ 'an App that lists its tools is asked whether it reaches its service':{routes:['POST /app-reach'],
+  does:async({on,read,kept})=>{ const {apps,plugin}=on(main), app='reaching'; const stopped=await apps.prepareCommandServer({key:app,command:'npx',args:['notes']}); if(stopped) return {state:stopped};
+   const said=await read.manage(kept.connection(main),`/api/plugins/gtmworks/app-reach?profile=${main}`,{method:'POST',body:{app}}); return said.response.ok||await plugin.knows('POST','/app-reach')?said.result:{state:'older'}; },
+  works:said=>said?.reaches===true},
  // Nobody signs in here: each Agent that has the App waits for the sign-in, and one that lets it go has none.
  'one sign-in of an App is given to several Agents':{routes:['POST /app-sign-ins/join','POST /app-sign-ins/share'],
   does:async({on})=>{ const app='several', profiles=[main,agent];

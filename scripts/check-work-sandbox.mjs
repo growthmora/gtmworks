@@ -12,6 +12,8 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - ffmpeg, Chromium, Node and Python run as the ordinary user and report a version;
 //   - a virtual environment, as uvx makes for a Python command server, imports the image's sitecustomize, which is what
 //     puts that server's own http.client HTTPS connections through the Company's exit (#2252);
+//   - a card that uvx starts runs on the image's Python, and so with that sitecustomize, once uv has downloaded a Python of
+//     its own, which it would prefer (#5145);
 //   - the program every ready App card starts is at the path the card names, on a home where nobody put anything (#4833);
 //   - a page with a line of Arabic, drawn by the image's Chromium, uses an installed Arabic font, joins its letters, has
 //     no empty box, and its width is the expected one; the page is captured as a PNG;
@@ -144,6 +146,29 @@ try {
     if (ran.status !== 0) throw new Failed(`the ${card} card starts ${program}, which this image does not run: ${(ran.stderr || ran.stdout).trim()}`);
   }
   say('app cards', started.map(({ card, program }) => `${card} (${program})`).join(', '));
+
+  // Criterion: the cards uvx starts, by the very command and arguments they fill in, once an Agent's work has made uv download
+  // a Python (#5145): uv prefers its own over the image's, and its own has no sitecustomize, so the App lists its tools and
+  // reaches nothing. In a container of its own, as uv downloads here with no exit beside it: it goes out as this check does,
+  // through the machine's proxy and certificates where it has them. `--help` ends each server before it calls anyone.
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || '';
+  const roots = process.env.SSL_CERT_FILE ? readFileSync(process.env.SSL_CERT_FILE) : '';
+  const byUvx = apps.filter(({ preset }) => preset && [preset.command, ...preset.args].some(word => word.endsWith('/uvx')));
+  if (!byUvx.length) throw new Failed('no ready App card starts uvx, so nothing shows which Python one runs on');
+  const quoted = words => words.map(word => `'${word.replaceAll("'", `'\\''`)}'`).join(' ');
+  const pythons = docker(['run', '--rm', '--interactive', ...(proxy ? ['--network', 'host'] : []), '--env', 'HTTP_PROXY=', '--env', 'http_proxy=',
+    '--env', `HTTPS_PROXY=${proxy}`, '--env', `https_proxy=${proxy}`, '--entrypoint', 'sh', image, '-c', [
+      'cat > /tmp/roots.pem; if [ -s /tmp/roots.pem ]; then export SSL_CERT_FILE=/tmp/roots.pem; fi',
+      'uv python install --quiet 3.11 || exit 1',
+      'echo "uv $(uv python find)"',
+      'own=$(/usr/local/bin/python3 -c "import sysconfig; print(sysconfig.get_path(\'stdlib\'))")/sitecustomize.py',
+      ...byUvx.map(({ key, preset }) => `PYTHONVERBOSE=1 ${quoted([preset.command, ...preset.args, '--help'])} > /tmp/${key}.log 2>&1 < /dev/null || { tail -n 5 /tmp/${key}.log >&2; exit 1; }
+if grep -qF "$own" /tmp/${key}.log; then echo "${key} image"; else echo "${key} $(grep -m 1 '^Python 3' /tmp/${key}.log)"; fi`),
+    ].join('\n')], { input: roots }).stdout.trim().split('\n');
+  if (!/^uv \S+\/uv\/python\//.test(pythons[0])) throw new Failed(`uv does not prefer the Python it downloaded, so this proves nothing: ${pythons[0]}`);
+  const strays = byUvx.map(({ key }) => key).filter(key => !pythons.includes(`${key} image`));
+  if (strays.length) throw new Failed(`once uv has a Python of its own, a card runs on it, without the image's sitecustomize, and cannot reach its service: ${pythons.filter(line => strays.includes(line.split(' ')[0])).join('; ')}`);
+  say('cards uvx starts', `${byUvx.map(({ name: card }) => card).join(', ')}: on the image's Python, with ${pythons[0].slice(3)} there too`);
 
   // Criterion: an Arabic line, drawn by this Chromium in an installed Arabic font, joined, with the expected width and
   // captured as an image.
