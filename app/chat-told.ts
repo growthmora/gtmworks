@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { tellServer } from '@/lib/beacon';
 import { lookEvery } from '@/lib/looking.mjs';
 
 // A chat with an Agent, private or a Team chat, as the notifications of its answers know it (#5081).
@@ -11,7 +12,7 @@ export function useLooking(chat:string) {
   const tab=crypto.randomUUID(); let at=0; let said=false;
   const say=(looking:boolean)=>{
    said=looking;
-   void fetch('/api/looking',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat,tab,at:++at,looking}),keepalive:true}).catch(()=>{});
+   tellServer('/api/looking',{chat,tab,at:++at,looking});
   };
   const look=()=>{ const now=document.visibilityState==='visible'; if(now||said) say(now); };
   const leave=()=>{ if(said) say(false); };

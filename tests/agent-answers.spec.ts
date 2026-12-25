@@ -48,9 +48,16 @@ type LiveChat={stored:string,live:string,running:boolean,pending:Map<string,{set
 const chatsOf=()=>[...fake.settings.chat.live.values()] as LiveChat[];
 /** The page's tab hidden, as the browser says it (its own headless tabs are always shown), once the server heard so. */
 async function hide(page:Page) {
- const heard=page.waitForResponse(answer=>answer.url().endsWith('/api/looking')&&answer.request().postData()?.includes('"looking":false')===true);
+ const said=page.waitForRequest(asked=>asked.url().endsWith('/api/looking'));
  await page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'}); document.dispatchEvent(new Event('visibilitychange')); });
- expect((await heard).status()).toBe(204);
+ expect((await (await said).response())?.status()).toBe(204);
+}
+/** gtmworks closed in this browser. The word its page says as it goes is told to no test, so words of another chat said after it,
+ * one behind the other on the same way, are waited for in its place: a reply that ends before it is heard was still on screen. */
+async function close(page:Page) {
+ const origin=new URL(page.url()).origin;
+ await page.goto('about:blank');
+ for(const at of [1,2]) expect((await page.request.post(`${origin}/api/looking`,{data:{chat:randomUUID(),tab:randomUUID(),at,looking:false},headers:{Origin:origin}})).status()).toBe(204);
 }
 const account='/c/rs-learning/settings?section=account';
 const notifications=(page:Page)=>page.locator('#account-notifications');
@@ -114,7 +121,7 @@ test('a private reply is told to both browsers of its person once gtmworks is cl
  await colleague.page.goto('about:blank');
  const before=tried();
  const closed=await asked(phone.page,'Ready.');
- for(const {page} of [phone,laptop]) await page.goto('about:blank');
+ for(const {page} of [phone,laptop]) await close(page);
  closed.goOn(); const ended=Date.now();
  await expect.poll(tried,{timeout:10000}).toBe(before+2);
  expect(Date.now()-ended).toBeLessThan(10000);
@@ -156,7 +163,7 @@ test('a Team chat\'s reply is told to the Member who wrote alone, and pressing i
  await send(mine.page,'How did June go?');
  const run=()=>fake.settings.runs.find(each=>String(each.input).includes('How did June go?'));
  await expect.poll(()=>!!run(),{timeout:20000}).toBe(true);
- await mine.page.goto('about:blank');
+ await close(mine.page);
  fake.settings.release(run()!.id);
  await expect.poll(tried,{timeout:10000}).toBe(before+1);
 

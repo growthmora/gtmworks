@@ -427,6 +427,7 @@ const SPEC_NAMES = {
   'lib/looking.mjs': 'agent-answers',
   'lib/team-chat-told.mjs': 'agent-answers',
   'app/chat-told.ts': 'agent-answers',
+  'lib/beacon.ts': 'agent-answers',
   'lib/lists-at-start.ts': 'sidebar',
   'lib/session-words.ts': 'sidebar',
   'lib/together.mjs': 'connected-tools',
