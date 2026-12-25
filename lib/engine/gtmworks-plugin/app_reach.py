@@ -19,8 +19,9 @@ logger = logging.getLogger(__name__)
 # The read of each server known here, by the package its command names. Never a tool that writes.
 # - mcp-server-odoo signs in to Odoo before any call and answers with why it could not; this one reads the user it is.
 READS = {"mcp-server-odoo": "get_current_context"}
-# One start of the server and its read. The server started a moment ago for the test, so its package is there.
-SECONDS = 15.0
+# One start of the server and its read, which take about a second: the server started a moment ago for the test, so its package
+# is there, and its service answered it or refused it then. Short, as every other App's test waits behind this one.
+SECONDS = 8.0
 CLOSE_SECONDS = 12.0
 
 
