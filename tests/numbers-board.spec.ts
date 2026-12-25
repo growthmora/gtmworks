@@ -321,6 +321,49 @@ test('an Administrator reads the campaigns beside their sales, orders them and o
  } finally { fake.settings.adAnswers={}; }
 });
 
+// #5160: the visits of the Company's Google Analytics app beside them, from the property an Administrator chooses.
+test('an Administrator chooses the Google Analytics property on a phone and reads each campaign\'s visits; a Manager reads them, and a Contributor and a Viewer are given none',async({page,browser})=>{
+ const at=Date.now()/1000,days={since:'2026-12-16',until:'2026-12-22'},egp=(value:string)=>[{currency:'EGP',value}]; let picked:string|null=null;
+ const spent={state:'read',at,spend:egp('1500')};
+ fake.settings.adAnswers={
+  '/gtmworks/ad-spend':()=>({state:'read',current:{...days,...spent},previous:{since:'2026-12-09',until:'2026-12-15',...spent}}),
+  '/gtmworks/ad-campaigns':()=>({state:'read',...days,at,rows:[{campaign:'Winter | Cairo',ids:['11','12'],spend:egp('1000')},{campaign:'Summer',ids:['13'],spend:egp('500')}],other:[]}),
+  '/gtmworks/analytics/properties':()=>({state:'read',partial:false,picked,properties:[{id:'312000001',name:'RS Learning website',account:'RS'},{id:'312000002',name:'Another site',account:''}]}),
+  '/gtmworks/analytics/properties/pick':({property}:{property:string})=>{ picked=property; return {state:'saved'}; },
+  '/gtmworks/analytics/campaigns':()=>picked?{state:'read',...days,at,recorded:true,zones:[],rows:[{id:'11',visits:1000,checkout:16},{id:'12',visits:101,checkout:0},{id:'13',visits:4,checkout:0},{id:null,visits:30,checkout:2}]}:{state:'pick'},
+ };
+ const read=async(of:Page)=>{
+  const line=(name:string)=>of.getByRole('main').getByRole('table').getByRole('row').filter({has:of.getByRole('rowheader',{name})}).getByRole('cell');
+  await expect(line('Winter | Cairo')).toHaveText(['EGP 1,000','1,101','16','Odoo is not connected']);
+  await expect(line('Summer')).toHaveText(['EGP 500','4','0','Odoo is not connected']);
+  await expect(line('No known campaign')).toHaveText(['Unavailable','30','2','Odoo is not connected']);
+  await expect(line('Total')).toHaveText(['EGP 1,500','1,135','18','Odoo is not connected']);
+ };
+ try {
+  await page.setViewportSize({width:390,height:844});
+  const main=await open(page);
+  await main.getByRole('button',{name:'Choose a property'}).press('Enter');
+  const dialog=page.getByRole('dialog',{name:'This Company’s Google Analytics property'});
+  await dialog.getByRole('radio',{name:/RS Learning website/}).check();
+  await dialog.getByRole('button',{name:'Save'}).click();
+  await read(page); expect(picked).toBe('312000001');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  for(const [email,sees] of [['manager@example.com',true],['reviewer@example.com',false],['viewer@example.com',false]] as const) {
+   const context=await browser.newContext(); const theirs=await context.newPage();
+   try {
+    await signIn(theirs,email,numbers);
+    await expect(theirs.getByRole('main').getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
+    if(sees) { await read(theirs); await expect(theirs.getByRole('button',{name:'Google Analytics property'})).toHaveCount(0); }
+    else await expect(theirs.getByRole('main').getByRole('table')).toHaveCount(0);
+    const said=await theirs.evaluate(async company=>{ const property={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,property:'312000002'})};
+     return Promise.all([fetch(`/api/numbers/campaigns?company=${company}`),fetch(`/api/numbers/property?company=${company}`),fetch('/api/numbers/property',property)].map(async one=>(await one).status)); },rs);
+    expect(said,email).toEqual([sees?200:403,403,403]);
+   } finally { await context.close(); }
+  }
+  expect(picked).toBe('312000001');
+ } finally { fake.settings.adAnswers={}; }
+});
+
 // #4202: one layout of the tiles for the Company, kept by its Administrators and Managers, over the real database.
 test('an Administrator and a Manager lay out the tiles for each other at once, and a Contributor and a Viewer are given no control and refused',async({page,browser})=>{
  const tiles=(of:Page)=>of.locator('[data-tile]').evaluateAll(all=>all.map(one=>one.getAttribute('data-tile')));

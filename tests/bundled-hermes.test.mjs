@@ -153,7 +153,7 @@ test('an Engine publishes no host port, joins its install network and its work n
   // #4198, #4199, #4204: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales and a Routine's look.
   // #4564: no `enabled` here, as it would replace the profile's own list, which says the catalogue plugins an Administrator put on
   // that Agent; gtmworks's own loads by its kind. A catalogue plugin's code never runs in the gateway's process.
-  plugins:{disabled:[],isolation:'host',auto_apply:false,entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
+  plugins:{disabled:[],isolation:'host',auto_apply:false,entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo','google-analytics']}}}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
  // install job proves on the pinned image that the ssh sandbox is built with sync off. The Engine's launch home (/opt/data) names no shared Skills folder, so nothing of a profile's Skills is

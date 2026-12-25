@@ -148,6 +148,9 @@ export const steps={
  'what the Company sold is asked':{routes:['POST /gtmworks/sales','POST /gtmworks/sales/charts','POST /gtmworks/sales/campaigns','POST /gtmworks/sales/rule'],
   does:({on})=>{ const {sales}=on(main); const rule={sales:null,leads:null}; return Promise.all([sales.read(days),sales.charts(days),sales.campaigns(days),sales.rule({profiles:[agent],rule,was:rule})]); },
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
+ 'what the Company\'s campaigns were visited is asked':{routes:['POST /gtmworks/analytics/campaigns','POST /gtmworks/analytics/properties','POST /gtmworks/analytics/properties/pick'],
+  does:({on})=>{ const {analytics}=on(main); return Promise.all([analytics.campaigns(days),analytics.properties({profiles:[agent]}),analytics.pick({profiles:[agent],property:'1'})]); },
+  works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
  'an App with a command is saved, and reaches the open Conversations':{routes:['POST /server-restarts'],
   does:async({on})=>({state:await on().apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'saved'}),works:said=>said.state==='saved'},
  // Of a server not known to the plugin, as nothing runs here for one it knows: its test stands as the Engine answered it.

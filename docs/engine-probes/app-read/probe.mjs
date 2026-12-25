@@ -16,6 +16,7 @@ await main(async () => {
  await add('alpha', 'other');
  await add('alpha', 'meta-ads', 'meta.py');
  await add('alpha', 'odoo', 'odoo.py');
+ await add('alpha', 'google-analytics', 'analytics.py');
  // No Run, no session: the gateway's own reconcile connects the servers.
  const from = Date.now();
  for (;;) {
@@ -60,7 +61,7 @@ await main(async () => {
  // The campaigns and one's ads (#4200), beside the same spend.
  const campaigns = await ads('ad-campaigns', 'alpha', { days: 7 });
  expect('every page of the campaigns, the archived one too, and what they leave out', [campaigns.rows.length, campaigns.rows.filter(row => row.spend[0].value !== '0'), campaigns.other],
-  [31, [{ campaign: 'حملة الشتاء', spend: [{ currency: 'EGP', value: '1000' }] }, { campaign: 'Archived', spend: [{ currency: 'EGP', value: '200' }] }], [{ currency: 'EGP', value: '34.56' }]]);
+  [31, [{ campaign: 'حملة الشتاء', ids: ['c1'], spend: [{ currency: 'EGP', value: '1000' }] }, { campaign: 'Archived', ids: ['c99'], spend: [{ currency: 'EGP', value: '200' }] }], [{ currency: 'EGP', value: '34.56' }]]);
  const opened = await ads('ad-campaigns/ads', 'alpha', { days: 7, campaign: 'حملة الشتاء' });
  expect('the ads of a campaign', [opened.ads.map(ad => [ad.name, ad.value]), opened.other], [[['فيديو 1', '900'], ['Static', '100']], []]);
  expect('the App\'s write tool was never called', tools().includes('ads_update_entity'), false);
@@ -99,5 +100,19 @@ await main(async () => {
  expect('the tools of Odoo that were called', [...new Set(odooTools())].sort(), ['aggregate_records', 'get_fields']);
  expect('another Company\'s sales', await ads('sales', 'beta', { days: 7 }), { state: 'no_app' });
  expect('the sales with no key', (await api('/gtmworks/sales', { method: 'POST', key: '', body: {} })).status, 401);
+ // The visits of each campaign (#5160, gtmworks-plugin/visits.py) on the same listener, over a stand-in of analytics-mcp.
+ const analyticsTools = () => docker('exec', engine.container, 'sh', '-c', 'cat /tmp/probe-analytics.log 2>/dev/null || true').split('\n').filter(Boolean);
+ let seen = null;
+ for (let at = 0; at < 60 && seen?.state !== 'read'; at++) { seen = await ads('analytics/properties', 'alpha'); if (seen?.state !== 'read') await sleep(2000); }
+ expect('the properties, none of two in use', seen, { state: 'read', partial: false, picked: null, properties: [{ id: '12', name: 'Website', account: 'Shop' }, { id: '34', name: 'Other', account: 'Shop' }] });
+ expect('with none picked there are no visits', await ads('analytics/campaigns', 'alpha', { days: 7 }), { state: 'pick' });
+ expect('one is picked', await ads('analytics/properties/pick', 'alpha', { property: '12' }), { state: 'saved' });
+ const { rows: visits, recorded, zones, at: visitsAt } = await ads('analytics/campaigns', 'alpha', { days: 7 });
+ expect('visits and started checkouts by campaign id', [visits, recorded, zones], [[{ id: null, visits: 40, checkout: 7 }, { id: '1', visits: 1101, checkout: 16 }], true, ['America/Los_Angeles']]);
+ const from4 = analyticsTools().length;
+ expect('asked again it is the kept reading', [(await ads('analytics/campaigns', 'alpha', { days: 7 })).at === visitsAt, analyticsTools().length - from4], [true, 0]);
+ expect('the tools of Google Analytics that were called', [...new Set(analyticsTools())].sort(), ['get_account_summaries', 'run_report']);
+ expect('another Company\'s visits', await ads('analytics/campaigns', 'beta', { days: 7 }), { state: 'no_app' });
+ expect('the visits with no key', (await api('/gtmworks/analytics/campaigns', { method: 'POST', key: '', body: {} })).status, 401);
  console.log('PROBE PASSED');
 });

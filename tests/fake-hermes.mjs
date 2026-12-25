@@ -2156,9 +2156,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!settings.lookKinds) return send(response,200,{state:'no_app'});
     return send(response,200,act==='kinds'?{state:'read',kinds:settings.lookKinds}:{state:'read',fields:settings.lookFields});
    }
-   // #4198, #4199: gtmworks's plugin's routes on the gateway's own listener. An install with neither App has no figure; a test
+   // #4198, #4199, #5160: gtmworks's plugin's routes on the gateway's own listener. An install with none of the Apps has no figure; a test
    // gives `adAnswers` a function of the body for the route it needs answered.
-   if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales)/.test(request.url)) {
+   if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales|analytics\/)/.test(request.url)) {
     const body=JSON.parse(raw||'{}'); settings.adAsked.push({path:request.url,body});
     return send(response,200,settings.adAnswers[request.url]?.(body)??{state:'no_app'});
    }
