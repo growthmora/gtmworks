@@ -125,7 +125,7 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
 });
 
 // Somebody else deletes a webhook while its row is on this page (#5090).
-test('a webhook that is already gone is deleted with no error, and turning one off says it is gone', async ({ page }) => {
+test('a webhook that is already gone is deleted with no error, and turning one off says it was already deleted', async ({ page }) => {
  giveWebhook(fake.settings, profile, 'gone-delete'); giveWebhook(fake.settings, profile, 'gone-toggle');
  await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${lead}/tools`);
  const panel = panelOf(page);
@@ -138,7 +138,7 @@ test('a webhook that is already gone is deleted with no error, and turning one o
 
  fake.settings.webhooks.delete(`${profile}-gone-toggle`);
  await rowOf(page, 'gone-toggle').getByRole('button', { name: 'Turn off' }).click();
- await expect(panel.getByRole('alert')).toHaveText('This webhook is gone: it was already deleted.');
+ await expect(panel.getByRole('alert')).toHaveText('This webhook was already deleted.');
  await expect(rowOf(page, 'gone-toggle')).toHaveCount(0);
 });
 

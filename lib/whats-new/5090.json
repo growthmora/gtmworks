@@ -1,5 +1,5 @@
 {
  "issue": 5090,
  "date": "2026-12-25",
- "en": { "title": "Deleting a webhook somebody already deleted no longer shows an error", "body": "When another person deletes an agent's webhook while you have the page open, deleting it takes it off your list, and turning it on or off says it is gone instead of saying the Engine did not answer." }
+ "en": { "title": "Deleting a webhook somebody already deleted no longer shows an error", "body": "When another person deletes an agent's webhook while you have the page open, deleting it takes it off your list, and turning it on or off says it was already deleted instead of saying the Engine did not answer." }
 }

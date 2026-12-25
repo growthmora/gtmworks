@@ -32,6 +32,7 @@ test('a webhook is made with its secret once, toggled and removed, and the liste
   assert.equal((await toggleWebhook(connection, 'missing', false)).state, 'gone');
   assert.equal((await removeWebhook(connection, 'new-lead')).state, 'saved');
   assert.equal(listener(), undefined);
+  assert.equal((await removeWebhook(connection, 'new-lead')).state, 'saved');
  } finally { await fake.close(); }
 });
 

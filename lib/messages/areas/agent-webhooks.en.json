@@ -32,7 +32,7 @@
   "webhooksInvalid": "Check the name and what to do.",
   "webhooksNotAllowed": "Only an Administrator changes webhooks.",
   "webhooksAgentMissing": "This Agent no longer exists.",
-  "webhooksGone": "This webhook is gone: it was already deleted.",
+  "webhooksGone": "This webhook was already deleted.",
   "webhooksNameTaken": "This Agent has a webhook by that name. Choose another, or delete that one.",
   "webhooksLost": "No answer came, so this may be done: check the list. If you never saw a new webhook’s secret, delete it and make another.",
   "webhooksFailed": "The Engine did not answer. Try again.",
