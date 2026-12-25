@@ -116,6 +116,7 @@ check at each Engine pin bump.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import uuid
@@ -126,6 +127,8 @@ from . import recall
 from . import recordings
 from . import live_reply
 from . import colleagues
+
+logger = logging.getLogger(__name__)
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -585,7 +588,11 @@ def make_agent(args: dict, **kwargs) -> str:
         profile = f"ag-{uuid.uuid4().hex}"
         path = profiles.create_profile(name=profile, soul=instructions or None, description=speciality)
         made = profile
-        profiles.seed_profile_skills(path, quiet=True)
+        # A seeding that failed answers None and raises nothing; without its Skills every review of the Agent's work fails.
+        problems: list[str] = []
+        if profiles.seed_profile_skills(path, quiet=True, problems=problems) is None:
+            logger.warning("gtmworks: %s was not given the built-in Skills: %s", profile, "; ".join(problems))
+            raise RuntimeError("its built-in Skills could not be copied")
         _same_tools(path, mark.get("effort"))
         _shared_skills(path)
         profiles.set_profile_display_name(profile, name)

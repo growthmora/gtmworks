@@ -97,7 +97,7 @@ def create_profile(name, soul=None, description=None):
     (base / name / 'config.yaml').write_text('{}', encoding='utf-8')
     return base / name
 profiles.create_profile = create_profile
-profiles.seed_profile_skills = lambda path, quiet=True: None
+profiles.seed_profile_skills = lambda path, quiet=True, problems=None: {}
 profiles.set_profile_display_name = lambda name, shown: None
 module._same_tools = lambda path, effort=None: None
 module._shared_skills = lambda path: None

@@ -15,6 +15,9 @@ type Read={state:'reading'|'found'|'failed'|'older',own:boolean,plugins:AgentPlu
 const nothing:Read={state:'reading',own:true,plugins:[]};
 // The server waits up to a minute for the Engine's gateway (`settleTime`, lib/engine/agent-plugins.mjs), so this waits a little longer.
 const answerWithin=75_000;
+// A change is proved in both Engine processes. When one stops answering, the server waits for it (`settleTime`), then for it to be
+// back and switch the plugin off, then for both to be rid of it (`back` and a last ask each): five minutes in all.
+const changeWithin=300_000;
 async function fetchPlugins(company:string,agent:string,asked:AbortSignal):Promise<Read> {
  try {
   return await withinLimit(asked,async signal=>{
@@ -41,16 +44,21 @@ export function AgentPlugins({company,agent,name,owner}:{company:string,agent:st
   setBusy(plugin.name); setAsking(''); setSaid(null);
   let words=t('agentPluginsFailed');
   try {
-   const response=await fetch('/api/agent-plugins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,plugin:plugin.name,action,...(action==='switch'?{on:!plugin.on}:{})})});
-   const body=await response.json().catch(()=>({})) as {state?:string,why?:string,said?:string,error?:string};
-   words=response.ok?body.state==='off'&&body.why?t('agentPluginsStopped',body.why):'':body.error===agentsOlder?t('agentsOlder'):body.said||words;
-  } catch { /* said below */ }
+   const {ok,body}=await withinLimit(null,async signal=>{
+    const response=await fetch('/api/agent-plugins',{method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify({company,agent,plugin:plugin.name,action,...(action==='switch'?{on:!plugin.on}:{})})});
+    const body=await response.json().catch(cut=>{ if(response.ok) throw cut; return {}; }) as {state?:string,why?:string,said?:string,error?:string};
+    return {ok:response.ok,body};
+   },changeWithin);
+   words=ok?body.state==='off'&&body.why?t('agentPluginsStopped',body.why):'':body.error===agentsOlder?t('agentsOlder'):body.said||words;
+  // No answer came: it may be done, which is said now, and the list read again says.
+  } catch { words=t('agentPluginsLost'); setSaid({of:plugin.name,words}); }
   // The list as it is after the change: one read before it, landing late, does not switch the plugin back.
   const after=await reads.take(signal=>fetchPlugins(company,agent,signal),left.current); if(after?.answer) setRead(after.answer);
   setBusy('');
   setSaid(words?{of:plugin.name,words}:null);
   // The row that was removed took the focus with it.
-  if(action==='remove'&&!words) title.current?.querySelector<HTMLElement>('h5')?.focus();
+  const gone=after?.answer?.state==='found'&&!after.answer.plugins.some(one=>one.name===plugin.name);
+  if(action==='remove'&&(!words||gone)) title.current?.querySelector<HTMLElement>('h5')?.focus();
  };
  const again=()=>{ setRead(nothing); setAsked(count=>count+1); };
  const line=(plugin:AgentPlugin)=>said?.of===plugin.name?said.words:plugin.why?t(plugin.on?'agentPluginsNotRunning':'agentPluginsOffSince',plugin.why):plugin.on&&plugin.missing.length?t('agentPluginsMissing',plugin.missing.join(', ')):'';

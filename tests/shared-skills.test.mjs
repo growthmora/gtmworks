@@ -68,9 +68,9 @@ test('a profile made reading the shared folder lists each locked shared Skill as
     assert.deepEqual(listed.filter(row=>row.name===skill).map(row=>[row.provenance,row.locked]),[['external',true]],`${name} ${skill}`);
    }
   }
-  // Made once: the key, the settings and the lock are written, and nothing is read back.
+  // Made once: its built-in Skills are looked for (#5072), then the key, the settings and the lock are written, and nothing is read back.
   const written=makes.filter(request=>request.path.endsWith(`?profile=${made}`)).map(request=>`${request.method} ${request.path.split('?')[0]}`);
-  assert.deepEqual(written,['PUT /api/env','PUT /api/config',...sharedSkillNames.map(()=>'PUT /api/skills/lock')]);
+  assert.deepEqual(written,['GET /api/skills','PUT /api/env','PUT /api/config',...sharedSkillNames.map(()=>'PUT /api/skills/lock')]);
  } finally { await fake.close(); }
 });
 

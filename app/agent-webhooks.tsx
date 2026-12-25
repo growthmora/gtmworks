@@ -14,6 +14,8 @@ import { ShellIcon } from '@/components/shell-icon';
 // person who makes one reads how to sign beside the secret.
 type Hook={name:string,description:string,events:string[],deliver:string,prompt:string,url:string,enabled:boolean,secretSet:boolean};
 type Read={state:'reading'|'found'|'failed'|'older',items:Hook[]};
+// An act asks the Engine up to three times, 15 seconds each, and whether its plugin knows the route (lib/engine/webhooks.mjs).
+const actWithin=75_000;
 const nameOk=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 async function fetchHooks(company:string,agent:string,asked:AbortSignal):Promise<Read>{
  try {
@@ -53,12 +55,15 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
   try { return await ask(body); } finally { acting.current=false; setBusy(false); }
  };
  const ask=async(body:Record<string,unknown>)=>{
-  const response=await fetch('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})}).catch(()=>null);
+  const came=await withinLimit(null,async signal=>{
+   const response=await fetch('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify({company,agent,...body})});
+   const answer=await response.json().catch(cut=>{ if(response.ok) throw cut; return {}; }) as {error?:string,item?:Hook,secret?:string};
+   return {ok:response.ok,answer};
+  },actWithin).catch(()=>null);
   // No answer came: it may be done, so the list is read again and says.
-  if(!response) { setError('webhooksLost'); await load(); return null; }
-  const answer=await response.json().catch(()=>({})) as {error?:string,item?:Hook,secret?:string};
-  if(!response.ok) { setError(answer.error??'webhooksFailed'); return null; }
-  return answer;
+  if(!came) { setError('webhooksLost'); await load(); return null; }
+  if(!came.ok) { setError(came.answer.error??'webhooksFailed'); return null; }
+  return came.answer;
  };
  const create=async()=>{
   const key=form.name.trim().toLowerCase();

@@ -50,7 +50,7 @@ def set_profile_display_name(name, shown):
     listed.append(Profile(base / name, shown))
 
 profiles = stub('hermes_cli.profiles', list_profiles=lambda: list(listed), get_profile_dir=lambda name: base / name,
-                create_profile=create_profile, seed_profile_skills=lambda path, quiet=True: None,
+                create_profile=create_profile, seed_profile_skills=lambda path, quiet=True, problems=None: {},
                 set_profile_display_name=set_profile_display_name, profile_exists=lambda name: (base / name).is_dir())
 stub('hermes_cli', profiles=profiles)
 stub('hermes_cli.config', read_user_config_raw=lambda path: yaml.safe_load(pathlib.Path(path).read_text(encoding='utf-8')) or {})

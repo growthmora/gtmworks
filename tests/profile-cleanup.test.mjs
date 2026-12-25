@@ -69,12 +69,12 @@ test('the section gtmworks kept is taken out of every Agent\'s instructions, the
   fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${section}\n`});
   // A person's text after the section by hand: the section goes, the lines around it stay as they were.
   fake.settings.profiles.set(agent,{...profile(),soul:`Brand: warm.\n${section}\nSign off as the team.\n`});
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:2,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:2,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:2,missing:0,pending:0});
   assert.equal(soulOf(fake,main),person,'the person\'s text is exactly what it was');
   assert.equal(soulOf(fake,agent),'Brand: warm.\nSign off as the team.\n','the text around the section keeps its own line');
   // A second start, as after a restart: every profile is read and none is written.
   const puts=writes(fake,'PUT','/api/profiles/');
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:0,missing:0,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),puts,'a clean profile is not written again');
  } finally { await fake.close(); }
 });
@@ -84,7 +84,7 @@ test('a section from before #929 keeps the team\'s rules as ordinary instruction
  try {
   const legacy=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n<!-- /gtmworks:rules -->`;
   fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${legacy}\n`});
-  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:1,missing:0,pending:0});
   assert.equal(soulOf(fake,main),`${person}\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n`,'the team\'s rules stay as ordinary text, the money rule alone goes with the section');
   assert.equal((await cleanUpProfiles(database([],[main]))).sections,0,'the kept rules are not a section the next start rewrites');
  } finally { await fake.close(); }
@@ -115,19 +115,19 @@ test('an empty plugins object is nothing to remove, and a Company whose Engine r
  try {
   fake.settings.profiles.set(main,{...profile(),config:{...voiced,plugins:{}}});
   const before=writes(fake,'PUT','/api/config');
-  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:1,missing:0,pending:0});
   assert.equal(writes(fake,'PUT','/api/config'),before,'an empty plugins object is not written again');
  } finally { await fake.close(); }
  // The update starts the worker before the app writes the Company's Engine record; a different Company has none here.
  const other='20000000-0000-0000-0000-000000001056';
- assert.deepEqual(await cleanUpProfiles(database([agent],[main],other)),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:2});
+ assert.deepEqual(await cleanUpProfiles(database([agent],[main],other)),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:0,missing:0,pending:2});
 });
 
 test('a profile the Engine no longer holds is left for the next start, written nothing', async () => {
  const fake=await engineServing(company);
  try {
   // No profile in the fake: every read is the Engine's 404, and nothing throws or is written.
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:2,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:0,missing:2,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),0);
  } finally { await fake.close(); }
 });
@@ -162,13 +162,13 @@ test('an Agent\'s profile that shows no Engine name gets the name its row keeps,
  try {
   fake.settings.profiles.set(main,profile());
   fake.settings.profiles.set(agent,{...profile(),display_name:null});
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:2,missing:0,pending:0});
   assert.equal(fake.settings.profiles.get(agent).display_name,'Writer','the name gtmworks keeps is on the profile');
   assert.deepEqual(fake.settings.agentRenames,[{profile:agent,name:'Writer'}],'written once, through the plugin route the rename uses');
   // A person's own name is never written over, and the next start writes nothing.
   fake.settings.profiles.get(agent).display_name='Copywriter';
   fake.settings.agentRenames.length=0;
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:0,missing:0,pending:0});
   assert.deepEqual(fake.settings.agentRenames,[],'the name a person gave is left as it is');
   assert.equal(fake.settings.profiles.get(agent).display_name,'Copywriter');
  } finally { await fake.close(); }
@@ -265,7 +265,7 @@ test('a shared space made before the new head gets it once, its parts and lines 
   }
   const calls=[];
   const db={rpc:async name=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main},{company_id:company,profile:agent}],error:null}:name==='engine_agent_names'?{data:[],error:null}:{data:null,error:{message:`unexpected ${name}`}}; }};
-  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:2,missing:0,pending:0});
   const kept=fake.settings.skills.get(space).get('company-knowledge');
   assert.equal(kept,knowledgeSkill({voice:'Warm, never pushy.'}),'the new head, the part byte for byte');
   assert.ok(kept.includes('Settings › Company knowledge'));
@@ -273,7 +273,7 @@ test('a shared space made before the new head gets it once, its parts and lines 
   assert.ok(fake.settings.skills.get(space).get('business-lines').endsWith('\nKept lines.\n'),'everything below the head stays');
   const skillWrites=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/content')).length;
   assert.equal(skillWrites(),2,'each Skill written once');
-  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,voices:0,skills:0,missing:0,pending:0});
   assert.equal(skillWrites(),2,'a second start writes nothing');
   assert.equal(fake.settings.skills.get(space).get('company-knowledge'),kept);
   assert.deepEqual(calls.filter(name=>!['engine_tools_due','engine_agent_names'].includes(name)),[],'no edit is logged as a person\'s');
@@ -617,5 +617,21 @@ test('a rename in the shared space whose answer was lost is logged by the next s
   const again=await cleanUpProfiles(db);
   assert.equal(again.renamed,0);
   assert.equal(logged.length,1);
+ } finally { await fake.close(); }
+});
+
+// #5072: an Agent whose seeding failed when it was made, before gtmworks looked: every review of its work failed.
+test('an Agent there without the Engine\'s built-in Skills is given them once, and one that lost only the Skill reviews need is given that one', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [main,agent]) fake.settings.profiles.set(name,profile());
+  fake.settings.builtInSkills.get('default')?.add('humanizer');
+  fake.settings.builtInSkills.set(agent,new Set());
+  const held=name=>[...fake.settings.builtInSkills.get(name)??[]];
+  assert.equal((await cleanUpProfiles(database([agent],[main]))).skills,2);
+  assert.deepEqual(held(agent),['humanizer','hermes-agent','sdlc-review'],'the one reviews need comes last, so a pass that stopped is taken up again');
+  assert.deepEqual(held(main),['hermes-agent','sdlc-review'],'what else a seeded profile lacks was taken off it');
+  assert.equal((await cleanUpProfiles(database([agent],[main]))).skills,0);
+  assert.equal(writes(fake,'POST','/api/skills/hub/install'),4,'a second start installs nothing');
  } finally { await fake.close(); }
 });
