@@ -79,8 +79,11 @@ export async function notAllowed({db,person,company}:Caller,allowed:string,about
 
 /** A write's answer with the board as it now reads for the person who wrote, so the Task is drawn where the Engine put it. */
 export async function withBoard({db,company,person,board}:Caller,done:object) {
+ // When this read began, as the board's own read says (app/api/board/route.ts): of two writes whose answers cross on their way,
+ // the page keeps the one read later (app/board-read.ts, #4455).
+ const at=Date.now();
  const read=await readCompanyBoard(db,{company,me:person,board});
- return reply(read.state==='found'?{...done,cards:read.cards,main:read.main,orchestrator:read.orchestrator??null,lines:read.lines,columns:read.columns,manual:read.manual}:done);
+ return reply(read.state==='found'?{...done,cards:read.cards,main:read.main,orchestrator:read.orchestrator??null,lines:read.lines,columns:read.columns,manual:read.manual,at}:done);
 }
 
 // What each refusal of a Card's write answers.

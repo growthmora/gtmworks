@@ -37,7 +37,7 @@ const refusedName=(state:string)=>nameRefusals[state]?reply({error:nameRefusals[
 // field or a voice the Engine does not offer, no Engine, or the Engine's own failure.
 // `extra` is what was saved before the refusal (the name alone, #2024 review), so the page draws it at once.
 const refused=(state:string,extra:object={})=>state==='notOwn'||state==='notAllowed'?reply({error:'agentPageNotAllowed',...extra},403)
- :state==='invalid'||state==='tooLong'||state==='noVoices'||state==='shared'||state==='essential'?reply({error:'agentPageInvalid',...extra},400)
+ :state==='invalid'||state==='tooLong'||state==='noVoices'||state==='shared'||state==='essential'||state==='needed'?reply({error:'agentPageInvalid',...extra},400)
  :state==='older'?reply({error:'agentsOlder',...extra},409)
  :state==='noEngine'?reply({error:'agentPageNoEngine',...extra},503):reply({error:'agentPageFailed',...extra},502);
 export async function POST(request:NextRequest) {

@@ -1,0 +1,5 @@
+{
+ "issue": 5031,
+ "date": "2026-12-25",
+ "en": { "title": "An Agent's details and a Routine's forms no longer load forever after a lost connection", "body": "When your phone changes network or your computer sleeps while they load, an Agent's details now read again by themselves, and a Routine's form says what it could not read instead of staying on “Reading…”." }
+}
