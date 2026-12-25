@@ -1,6 +1,7 @@
 'use client';
 import { flushSync } from 'react-dom';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useRef, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -22,10 +23,13 @@ function runDuration(t:ReturnType<typeof useI18n>['t'],seconds:number|null) {
  return rest?t('routineRunDurationMinutesSeconds',minutes,rest):t('routineRunDurationMinutes',minutes);
 }
 export type RunsPart={state:'found',runs:RoutineRunSummary[],next:number|null}|{state:'unread',older?:boolean};
-export async function readRuns(company:string,agent:string,routine:string,before:number|null=null):Promise<RunsPart> {
- const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&runs=1${before===null?'':`&before=${before}`}`,{cache:'no-store'}).catch(()=>null);
- const body=await response?.json().catch(()=>null) as {error?:string,runs?:RoutineRunSummary[],next?:number|null}|null;
- return response?.ok&&body&&Array.isArray(body.runs)?{state:'found',runs:body.runs,next:body.next??null}:{state:'unread',older:body?.error===agentsOlder};
+export async function readRuns(company:string,agent:string,routine:string,signal:AbortSignal,before:number|null=null):Promise<RunsPart> {
+ const read=await withinLimit(signal,async signal=>{
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&runs=1${before===null?'':`&before=${before}`}`,{cache:'no-store',signal});
+  return {ok:response.ok,body:await response.json() as {error?:string,runs?:RoutineRunSummary[],next?:number|null}|null};
+ }).catch(()=>null);
+ const body=read?.body;
+ return read?.ok&&body&&Array.isArray(body.runs)?{state:'found',runs:body.runs,next:body.next??null}:{state:'unread',older:body?.error===agentsOlder};
 }
 // The runs of a Routine from its newest, `first`, on. `shown` is the run whose own page this is, left out of the list.
 export function RunHistory({first,next:start,company,agent,routine,timezone,now,shown}:{first:RoutineRunSummary[],next:number|null,company:string,agent:string,routine:string,timezone:string|null,now:string,shown?:string}) {
@@ -36,7 +40,7 @@ export function RunHistory({first,next:start,company,agent,routine,timezone,now,
  const more=async()=>{
   if(busy||next===null) return;
   setBusy(true); setUnread(null);
-  const read=(await reads.take(()=>readRuns(company,agent,routine,next)))?.answer;
+  const read=(await reads.take(signal=>readRuns(company,agent,routine,signal,next)))?.answer;
   if(!read) return;
   setBusy(false);
   if(read.state!=='found') { setUnread(read); return; }
