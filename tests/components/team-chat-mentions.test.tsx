@@ -28,15 +28,16 @@ const readers = [
 ];
 type Said = { message: string, mentions?: string[] };
 async function open({ messages = [] as ConversationMessage[], refuse = null as string | null, agents = [] as string[], landing = Promise.resolve() } = {}) {
- const world = { sent: [] as Said[], read: 0, commands: 0 };
+ const world = { sent: [] as Said[], read: 0, commands: 0, asked: [] as string[], live: null as ReadableStreamDefaultController<Uint8Array> | null };
  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
-  if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: () => {} }));
+  if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: live => { world.live = live; } }));
   if (url.startsWith('/api/team-chat-readers')) { world.read++; await landing; return Response.json({ readers }); }
   if (url.startsWith('/api/team-chat-commands')) { if (options?.method === 'POST') world.commands++; return Response.json({ commands: [{ name: '/version', description: 'The version' }], skills: [], plugins: [], items: [], from: 0 }); }
   if (url.startsWith('/api/team-chat') && options?.method === 'POST') {
    world.sent.push(options.body instanceof FormData ? { message: String(options.body.get('message')), mentions: String(options.body.get('mentions')).split(',') } : JSON.parse(String(options.body)));
    return refuse ? Response.json({ error: refuse }, { status: 409 }) : Response.json({ run: 'r-1' });
   }
+  if (url.startsWith('/api/team-chat?')) world.asked.push(url);
   if (url.startsWith('/api/team-chat?')) return Response.json({ writing: false, failedMessage: null, runEnd: null, messages, more: false, nextOffset: messages.length, reacted: null });
   return Response.json({});
  }));
@@ -99,6 +100,26 @@ test('a name typed, or changed after it was picked, mentions nobody; an undo bri
  await expect.poll(() => world.sent).toHaveLength(2); expect(world.sent[1]).toMatchObject({ message: 'Dear @Karim Adel ', mentions: [id(2)] });
 });
 
+test('one of two people of one name taken out leaves the other mentioned, and a mention put before another keeps both', async () => {
+ const { screen, world } = await open();
+ await box(screen).click(); await userEvent.keyboard('@kar'); await expect.poll(offered).toHaveLength(2); await userEvent.keyboard('{Enter}@kar'); await expect.poll(offered).toHaveLength(2); await userEvent.keyboard('{ArrowDown}{Enter}');
+ expect(words(screen)).toBe('@Karim Adel @Karim Adel ');
+ (box(screen).element() as HTMLTextAreaElement).setSelectionRange(0, 12); await userEvent.keyboard('{Delete}'); expect(words(screen)).toBe('@Karim Adel ');
+ await userEvent.keyboard('@lai'); await expect.poll(offered).toEqual(['Laila']); await userEvent.keyboard('{Enter}'); expect(words(screen)).toBe('@Laila @Karim Adel ');
+ await userEvent.keyboard('{Control>}{End}{/Control}{Enter}');
+ await expect.poll(() => world.sent).toHaveLength(1); expect(world.sent[0].mentions).toEqual([id(1), id(3)]);
+});
+
+test('a chat read while nobody looks at its tab says so, so a mention there is still told', async () => {
+ const { world } = await open(); await expect.poll(() => world.live).not.toBeNull();
+ // The Agent's own reaction has the chat read again, in a tab nobody looks at too.
+ const again = () => { world.asked.length = 0; world.live!.enqueue(new TextEncoder().encode(`${JSON.stringify({ reacted: true })}\n`)); };
+ again(); await expect.poll(() => world.asked).toHaveLength(1); expect(world.asked[0]).not.toContain('hidden');
+ const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+ again(); await expect.poll(() => world.asked).toHaveLength(1); expect(world.asked[0]).toContain('&hidden=1');
+ state.mockRestore();
+});
+
 test('an edit is followed: what is before or after a mention moves it, and what touches it lets it go', () => {
  const was = 'Hi @Mona and @Mona', people = [{ person: 'a', name: 'Mona', at: 3 }, { person: 'b', name: 'Mona', at: 13 }];
  expect(followed(people, was, 'Oh, hi @Mona and @Mona').map(one => one.at)).toEqual([7, 17]);
@@ -109,6 +130,12 @@ test('an edit is followed: what is before or after a mention moves it, and what 
  expect(whole(followed(kept, longer, was), was)).toEqual(people);
  expect(followed(people, was, 'Hi  and @Mona').map(one => one.person)).toEqual(['b']);
  expect(followed(people, was, '')).toEqual([]);
+ // The next "@" is the same letter as the one taken out or put in: the caret says which mention stays, and where.
+ const two = [{ person: 'a', name: 'Ahmed', at: 0 }, { person: 'b', name: 'Ahmed', at: 7 }];
+ expect(followed(two, '@Ahmed @Ahmed ', '@Ahmed ', 0)).toEqual([{ person: 'b', name: 'Ahmed', at: 0 }]);
+ expect(followed(two, '@Ahmed @Ahmed ', '@Ahmed ', 7)).toEqual([{ person: 'a', name: 'Ahmed', at: 0 }]);
+ expect(followed([{ person: 'o', name: 'Omar', at: 0 }], '@Omar ', '@@Omar ', 1)).toEqual([{ person: 'o', name: 'Omar', at: 1 }]);
+ expect(followed([{ person: 'm', name: 'Mona', at: 0 }, { person: 'o', name: 'Omar', at: 6 }], '@Mona @Omar ', '@Omar ')).toEqual([{ person: 'o', name: 'Omar', at: 0 }]);
 });
 
 test('unsent words keep whom they mention through a reload, with a file, and one who may no longer read the chat is refused by the line', async () => {

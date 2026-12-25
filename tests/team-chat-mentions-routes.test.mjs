@@ -11,10 +11,10 @@ import ts from 'typescript';
 // the database answers, supabase/tests/team_chat_mentions.sql.
 const require=createRequire(import.meta.url); const {NextRequest}=require('next/server');
 const company=randomUUID(), agent=randomUUID();
-function route(file,answer) {
+function route(file,answer,more={}) {
  const asked=[];
  const db={auth:{getUser:async()=>({data:{user:{id:randomUUID()}}})},rpc:async(name,values)=>{ asked.push([name,JSON.parse(JSON.stringify(values))]); return answer(name); }};
- const given={'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':{routePermission:async()=>'allowed'},'@/lib/app-origin.mjs':{crossSiteWrite:headers=>headers.get('sec-fetch-site')==='cross-site'},'@/lib/diagnostics.mjs':{logActionFailure:()=>{}}};
+ const given={'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':{routePermission:async()=>'allowed'},'@/lib/app-origin.mjs':{crossSiteWrite:headers=>headers.get('sec-fetch-site')==='cross-site'},'@/lib/diagnostics.mjs':{logActionFailure:()=>{}},...more};
  const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext}});
  const exports={}; runInNewContext(outputText,{exports,require:name=>given[name]??require(name.replace(/^@\//,'../')),Number,JSON});
  return {exports,asked};
@@ -47,4 +47,11 @@ test('a person\'s mentions are read, and one or all of them marked, answered wit
  assert.equal((await exports.POST(post({company,read:true,message:null},{'sec-fetch-site':'cross-site'}))).status,403);
  assert.equal(asked.length,before);
  assert.equal((await route('app/api/team-chat-mentions/route.ts',()=>({data:null,error:{}})).exports.GET(get({company}))).status,502);
+});
+
+test('the chat read by a tab nobody looks at is answered and opens nothing, so a mention there is not taken for seen',async()=>{
+ const seen=[]; const page={state:'found',agent:{},writer:true,record:{messages:[]},readAt:'2026-01-01T00:00:00Z'};
+ const {exports}=route('app/api/team-chat/route.ts',()=>({data:null,error:null}),{'@/lib/team-chat':{teamChatPage:async()=>page,sawTeamChat:async(_,read)=>{ seen.push(read.readAt); }},'@/lib/team-chat-writer-row':{keepWriterAfter:()=>{}}});
+ assert.equal((await exports.GET(get({company,agent,hidden:'1'}))).status,200); assert.deepEqual(seen,[]);
+ assert.equal((await exports.GET(get({company,agent}))).status,200); assert.deepEqual(seen,[page.readAt]);
 });

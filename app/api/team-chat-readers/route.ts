@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
+import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { teamChatReaders } from '@/lib/team-chat-mentions.mjs';
 import { toldApart } from '@/lib/same-name.mjs';
@@ -20,6 +21,7 @@ export async function GET(request:NextRequest) {
   if(allowed!=='allowed') return reply({error:allowed==='failed'?'teamChatFailed':'teamChatNotAllowed'},allowed==='failed'?503:403);
   const readers=await teamChatReaders(db,{company,agent});
   if(!readers) return reply({error:'teamChatFailed'},502);
-  return reply({readers:toldApart(readers.map(({person,name,username})=>({person,name:mentionName(name),username}))).map((one,at)=>({person:one.person,name:mentionName(readers[at].name),shown:one.name}))});
- } catch { return reply({error:'teamChatFailed'},500); }
+  const people=readers.map(({person,name,username})=>({person,written:mentionName(name),name:mentionName(name),username}));
+  return reply({readers:toldApart(people).map(({person,written,name:shown})=>({person,name:written,shown}))});
+ } catch(error) { logActionFailure('teamChatReaders',error); return reply({error:'teamChatFailed'},500); }
 }

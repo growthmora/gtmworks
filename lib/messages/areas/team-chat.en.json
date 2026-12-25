@@ -60,5 +60,7 @@
   "teamChatMembers": "Members",
   "teamChatMentionYou": "you",
   "teamChatCommandWithMention": "A command cannot be sent with a mention.",
-  "teamChatMentionsRemove": "Keep the names, mention nobody"
+  "teamChatMentionsRemove": "Keep the names, mention nobody",
+  "teamChatToldMention": "Mentioned you in {0}’s team chat",
+  "teamChatToldMentionNeutral": "Someone was mentioned in gtmworks"
 }

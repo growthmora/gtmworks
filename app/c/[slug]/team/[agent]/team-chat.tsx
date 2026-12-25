@@ -174,12 +174,14 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // After a reload the Run of the latest send comes from what the tab kept, and is followed on once the session holds its message.
   run.current=going.at(-1)?.run??run.current;
   const named=going[0]?.run??run.current;
-  const taken=await reads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}${reactedAt.current?`&reacted=${encodeURIComponent(reactedAt.current)}`:''}`,{cache:'no-store',signal})
+  // A read made while nobody looks at this tab says so: it is no opening of the chat (#5084).
+  const looked=document.visibilityState==='visible';
+  const taken=await reads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${looked?'':'&hidden=1'}${named?`&run=${encodeURIComponent(named)}`:''}${reactedAt.current?`&reacted=${encodeURIComponent(reactedAt.current)}`:''}`,{cache:'no-store',signal})
    .then(async response=>response.ok?await response.json() as ChatRead:null),answerWithin),until);
   if(!taken) return last.current;
   const body=taken.answer;
   if(!body) { if(++missed.current>=unreadAfter) setUnread(true); return null; }
-  missed.current=0; setUnread(false); last.current=body; tellTeamChatSeen(agent.id); if(body.reacted) reactedAt.current=body.reacted.at;
+  missed.current=0; setUnread(false); last.current=body; if(looked) tellTeamChatSeen(agent.id); if(body.reacted) reactedAt.current=body.reacted.at;
   const gap=!!body.more&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
   if(gap) {
    // The page no longer reaches the last one read: a whole page was missed. The newest page is drawn whole and the

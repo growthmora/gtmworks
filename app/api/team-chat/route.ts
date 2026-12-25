@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { mentionsMost } from '@/lib/team-chat-mentions.mjs';
+import { mentionsMost } from '@/lib/team-chat-marks.mjs';
 import { sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { keepWriterAfter } from '@/lib/team-chat-writer-row';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -40,7 +40,8 @@ async function read(request:NextRequest) {
   if(page.state==='failed') return refuse('teamChatFailed',503);
   if(page.state==='unread') return refuse('teamChatUnread',503);
   // The page's read of its newest messages, made only while it is shown, is the reader seeing the chat (#1028).
-  if(offset===0) await sawTeamChat(db,{company,agent,readAt:page.readAt});
+  // A tab nobody is looking at reads on and has seen nothing: its person is still told of a mention there (#5084).
+  if(offset===0&&!request.nextUrl.searchParams.has('hidden')) await sawTeamChat(db,{company,agent,readAt:page.readAt});
   return reply({agent:page.agent,writer:page.writer,messages:page.record.messages,writing:page.writing,failedMessage:page.failedMessage,runEnd:page.runEnd,more:page.more,nextOffset:page.nextOffset,reacted:page.reacted});
  } catch { return refuse('teamChatFailed',500); }
 }

@@ -14508,11 +14508,11 @@ ALTER FUNCTION public.team_chat_reactions_of(c uuid, agent uuid, messages bigint
 -- Name: team_chat_readers(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.team_chat_readers(c uuid, agent uuid) RETURNS TABLE(person uuid, name text, username text, photo text)
+CREATE FUNCTION public.team_chat_readers(c uuid, agent uuid) RETURNS TABLE(person uuid, name text, username text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select p.id, p.name, p.username, p.photo from public.members m join public.people p on p.id=m.person_id
+ select p.id, p.name, p.username from public.members m join public.people p on p.id=m.person_id
   where m.company_id=c and m.removed_at is null
    and exists(select 1 from public.hermes_agents h where h.id=team_chat_readers.agent and h.company_id=c)
    and public.conversation_can_write(c) and public.can_see_agent(c,team_chat_readers.agent)

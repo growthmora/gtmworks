@@ -533,7 +533,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // Every text the box takes other than the person's own typing is one step of its undo, the caret put at `at`.
  function put(next:string,at:number,focus=true) {
   undo.record({text,caret:field.current?.selectionStart??text.length,references,people:mentioning.kept});
-  show(next,at,focus); walk.current=notWalking;
+  mentioning.edited(next,at); show(next,at,focus); walk.current=notWalking;
  }
  // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
@@ -631,7 +631,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
   undo.record({text,caret:selected.current,references,people:mentioning.kept},{typed:typing.test(input.inputType??'')});
   walk.current=notWalking;
-  setText(value); touched(); updateList(value,at);
+  mentioning.edited(value,event.target.selectionEnd??at); setText(value); touched(); updateList(value,at);
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
  }
  async function turnShortcode(value:string,at:number) {

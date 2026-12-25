@@ -6,14 +6,13 @@ import { readOrder } from '@/lib/read-order';
 import { useI18n } from '@/lib/i18n-client';
 import { isolate, ownDirection } from '@/lib/bidi';
 import { holdsWords } from '@/lib/arabic-search.mjs';
-import { mentionPieces, type Mentioned } from '@/lib/team-chat-marks.mjs';
+import { mentionPieces, mentionsMost, wordMark, type Mentioned } from '@/lib/team-chat-marks.mjs';
 
 /** A Member who may be mentioned here: `name` is what is written after the "@", `shown` tells two of one name apart. */
 export type MentionReader={person:string,name:string,shown:string};
 export type MentionSource={read:()=>Promise<MentionReader[]|null>};
 /** A Member picked from the list: their "@" stands at `at` in the box's words. */
 export type Picked={person:string,name:string,at:number};
-const most=20;
 /** The Members who may read an Agent's Team chat, for its box. */
 export const mentionSource=(company:string,agent:string):MentionSource=>({read:async()=>{
  const response=await fetch(`/api/team-chat-readers?company=${company}&agent=${agent}`,{cache:'no-store'});
@@ -21,20 +20,30 @@ export const mentionSource=(company:string,agent:string):MentionSource=>({read:a
 }});
 
 /** The people still mentioned after an edit made `next` of `was`: one after the edit moves with it, and one whose "@name" the edit
- * touched mentions nobody any more. */
-export function followed(people:readonly Picked[],was:string,next:string):readonly Picked[] {
+ * touched mentions nobody any more. The same letters on both sides of an edit ("@Mona @Mona" with one taken out) say nothing of where
+ * it was: `caret`, where it left the caret, does. With none, the reading that keeps more of them. */
+export function followed(people:readonly Picked[],was:string,next:string,caret?:number):readonly Picked[] {
  if(!people.length||was===next) return people;
- let same=0; while(same<was.length&&same<next.length&&was[same]===next[same]) same++;
- let tail=0; while(tail<was.length-same&&tail<next.length-same&&was[was.length-1-tail]===next[next.length-1-tail]) tail++;
+ const least=Math.min(was.length,next.length);
+ let head=0; while(head<least&&was[head]===next[head]) head++;
+ let foot=0; while(foot<least&&was[was.length-1-foot]===next[next.length-1-foot]) foot++;
+ const after=caret===undefined?-1:next.length-caret;
+ if(after>=0&&after<=foot) return moved(people,was,next,Math.min(head,least-after),after);
+ const first=moved(people,was,next,head,Math.min(foot,least-head)), last=moved(people,was,next,Math.min(head,least-foot),foot);
+ return last.length>first.length?last:first;
+}
+/** Those outside an edit that left the first `same` letters and the last `tail` as they were. */
+function moved(people:readonly Picked[],was:string,next:string,same:number,tail:number):readonly Picked[] {
  return people.flatMap(one=>{
   const end=one.at+1+one.name.length;
   const at=end<=same?one.at:one.at>=was.length-tail?one.at+next.length-was.length:-1;
   return at>=0?[{...one,at}]:[];
  });
 }
+const goesOn=new RegExp(`^${wordMark}`,'u'), comesOf=new RegExp(`${wordMark}$`,'u');
 /** Those of them the words mention as they stand: a letter written against a name makes another word of it, until it is taken away. */
 export function whole(people:readonly Picked[],text:string):readonly Picked[] {
- const stands=({at,name}:Picked)=>!/^[\p{L}\p{N}\p{M}_]/u.test(text.slice(at+1+name.length))&&!/[\p{L}\p{N}\p{M}_]$/u.test(text.slice(0,at));
+ const stands=({at,name}:Picked)=>!goesOn.test(text.slice(at+1+name.length))&&!comesOf.test(text.slice(0,at));
  return people.every(stands)?people:people.filter(stands);
 }
 /** Whom the words mention, each with their id, as the box keeps and sends them: in the order of the words, each person once. */
@@ -53,7 +62,7 @@ function placed(words:string,mentions:readonly Mentioned[]):Picked[] {
 export function useMentions(text:string,source?:MentionSource) {
  const [held,setHeld]=useState<{text:string,people:readonly Picked[]}>({text,people:[]});
  const kept=followed(held.people,held.text,text), people=whole(kept,text);
- // Each change of the words is followed from the one before it, so two edits are never read as one.
+ // A change that did not say where it was made (`edited`) is followed from the words before it.
  if(held.text!==text) setHeld({text,people:kept});
  const readers=useRef<MentionReader[]>([]); const reading=useRef(false); const [reads]=useState(readOrder);
  return {people,
@@ -62,8 +71,10 @@ export function useMentions(text:string,source?:MentionSource) {
   carried:()=>carried(people),
   /** Whom a sent or kept message mentions, taken in with its words. */
   take:(words:string,mentions:readonly Mentioned[])=>setHeld({text:words,people:placed(words,mentions)}),
+  /** The words after an edit that left the caret at `caret`. */
+  edited:(next:string,caret:number)=>setHeld({text:next,people:followed(kept,text,next,caret)}),
   /** The Member picked: their name stands at `at` in `next`, the box's words now. */
-  pick:(next:string,{person,name}:MentionReader,at:number)=>setHeld({text:next,people:[...followed(kept,text,next),{person,name,at}]}),
+  pick:(next:string,{person,name}:MentionReader,at:number)=>setHeld({text:next,people:[...followed(kept,text,next,at+name.length+2),{person,name,at}]}),
   /** The people an undo or a redo brings back with the words they went with. */
   back:(words:string,then:readonly Picked[])=>setHeld({text:words,people:then}),
   clear:()=>setHeld({text,people:[]}),
@@ -73,7 +84,7 @@ export function useMentions(text:string,source?:MentionSource) {
     reading.current=true;
     reads.ask(()=>source.read(),fresh=>{ readers.current=fresh; if(reading.current) landed(); });
    }
-   const full=carried(people).length>=most;
+   const full=carried(people).length>=mentionsMost;
    return readers.current.filter(one=>holdsWords(one.shown,q)&&(!full||people.some(picked=>picked.person===one.person)));
   },
   /** "@" is no longer being written: the next one reads the list again. */
