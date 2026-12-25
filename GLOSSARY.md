@@ -82,6 +82,10 @@ _Avoid_: redirect, interrupt, nudge
 A message a person sends while a Turn runs, shown above the box, that waits for its own Turn in the order sent. Its person can edit it, remove it, send it next, or steer the running Turn with it; Stop pauses the queue until Resume, and a message sent while a reply waits to be continued is held until that reply ends. The queue is kept in the person's own browser (ADR 0049): it is sent only while a page of that Conversation is open, and another device does not see it. A message the page lost track of on its way, which the server can no longer say it took, is marked Maybe sent, for its person to send again or delete.
 _Avoid_: pending message, waiting turn
 
+**Cite / اقتباس**:
+Words a person selects in one of an Agent's replies and carries in their next message, with a comment of their own on them or none, so the Agent answers exactly those words. It is part of the message: the Engine keeps it, and until it is sent it waits in the person's own browser (#5034).
+_Avoid_: quote (the words alone), reply-to, annotation
+
 **Engine / المحرك**:
 The agent program that runs a Conversation's replies and a Task's work, today the Hermes that ships inside the install (ADR 0010). gtmworks reaches a Company's Engine through one handle (`lib/engine/handle.mjs`, ADR 0031), by capability: a Conversation's Turns on its chat socket (ADR 0046), a Task's and a Routine's Runs through the engine contract (read a Run's state, usage and the model it served; gtmworks starts one with its own start under an idempotency key), and the Agent's profile, skills, memory, apps, providers and the rest each as their own capability; a driver is the code that speaks to one engine behind it. gtmworks writes no model loop of its own. Each Company has its own Engine, kept apart from every other Company's.
 _Avoid_: model, provider, backend

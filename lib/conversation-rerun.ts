@@ -4,7 +4,7 @@ import { conversationMessagesPage } from './conversation-messages';
 import { isAsked } from './conversations';
 import { readConversationFile } from './conversation-messages/files';
 import { stagedReferences } from './conversation-references.mjs';
-import { leadingReferences } from './reference-text.mjs';
+import { editedWords } from './reference-text.mjs';
 import { startConversationTurn } from './conversation-start.mjs';
 import { readableConversation } from './conversation-access';
 import { linkedAgain } from './conversation-links.mjs';
@@ -72,10 +72,8 @@ export async function rerunConversation(db:Database,service:Service,{company,per
  const refs=again.refs;
  // An edit changes the words only: the "@" references the message began with are the row's own, as the Engine staged
  // them, and go first as they were. Only the staged files the row named stay as they are (`kept`); any other reference
- // in the words is checked and staged as a new message's.
- const leading=leadingReferences(said.body);
- const references=said.body.slice(0,said.body.length-leading.words.length).trim();
- const words=message===undefined?said.body:references?`${references} ${message.trim()}`:message;
+ // in the words is checked and staged as a new message's. The cites it carried (#5034) stay after its new words.
+ const words=message===undefined?said.body:editedWords(said.body,message);
  if(!words.trim()&&!refs.length&&!files.length) return {state:'refused',error:'conversationFailed',status:400};
  const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,...(paths.length?{paths}:{}),files,kept:message===undefined?true:stagedReferences(said.body),from,latest:message===undefined,...(message===undefined&&said.via?{mark:said.via}:{}),...(message===undefined&&said.pressed?{pressed:said.pressed}:{})});
  if(sent.state==='refused'&&sent.error==='conversationHermesFailed') return {...sent,error:'conversationRerunFailed'};

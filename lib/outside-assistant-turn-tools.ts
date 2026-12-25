@@ -11,6 +11,7 @@ import { conversationMessagesPage, readConversationFile } from './conversation-m
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from './conversation-steer';
 import { replyOfTurn } from './outside-assistant-reply.mjs';
 import { imageMarkerWords } from './attachments.mjs';
+import { readableCites } from './cites.mjs';
 import { messageTooLong } from './message-length.mjs';
 import { assistantMarkName, assistantMarkWords, outsideAssistantName } from './outside-assistant.mjs';
 import { agentNotPicked, assistantUnread, conversationNotFound, engineNotReached, failure, mayWrite, ownConversation, pickedAgent, text, tooLong, viewerReason, type Owned, type PersonDb } from './outside-assistant-gate';
@@ -42,6 +43,8 @@ const fileUri=(conversation:string,key:string)=>`gtmworks://conversation/${conve
 const filesOf=(conversation:string,files:MessageFile[]|undefined)=>(files??[]).flatMap(file=>file.key?[{key:file.key,name:file.name,...(file.image?{image:true}:{}),...(file.state?{state:file.state}:{}),uri:fileUri(conversation,file.key)}]:[]);
 /** A page's messages with the address of each file the Agent handed over, for `read_messages`. */
 export const withFileAddresses=(conversation:string)=>(message:ConversationMessage)=>message.files?{...message,files:message.files.map(file=>file.key?{...file,uri:fileUri(conversation,file.key)}:file)}:message;
+/** A message as an Outside assistant reads it: a person's cites (#5034) as quotes over their words, never the form they travel in. */
+export const asRead=<Message extends Pick<ConversationMessage,'author'|'body'>>(message:Message):Message=>message.author==='person'?{...message,body:readableCites(message.body)}:message;
 
 /** The Turn the Conversation has open on this process's socket holder, resumed first when the process did not see it begin
  * (#1486), as the browser's live read does. */
