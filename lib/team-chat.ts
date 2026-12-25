@@ -35,6 +35,8 @@ import { teamChatSender } from './team-chat-sends.mjs';
 import { markTeamChatMessage, teamChatAuthor, teamChatWordsJoin } from './team-chat-writer.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
+import { choicesFor, isBuild } from './asked-build.mjs';
+import { buildPressUnread, logBuildPress } from './asked-build-log.mjs';
 import { delegationRow } from './turn-cards.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { agentRowSummary, carriedId, carriedSummary, liveRows } from './compaction-carrier.mjs';
@@ -604,8 +606,8 @@ export type TeamChatGiven={choice:number|number[]}|{text:string}|{skip:true};
  * the watch's own latest read was, and is another, so which chat is the Agent's is not settled: nothing is sent to a chat
  * the Agent may have left (#3156), and the person answers again.
  * @param {Database} db
- * @returns {Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'declined'|'notFound'|'notAllowed'|'invalid'|'unreachable'|'failed'}>} */
-export async function answerTeamChat(db:Database,{company,agent,person,prompt,given,choice}:{company:string,agent:string,person:string,prompt:string,given?:TeamChatGiven,choice?:PermissionChoice}):Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'declined'|'notFound'|'notAllowed'|'invalid'|'unreachable'|'failed'}> {
+ * @returns {Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'declined'|'notFound'|'notAllowed'|'buildNotAllowed'|'invalid'|'unreachable'|'failed'}>} */
+export async function answerTeamChat(db:Database,{company,agent,person,prompt,given,choice}:{company:string,agent:string,person:string,prompt:string,given?:TeamChatGiven,choice?:PermissionChoice}):Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'declined'|'notFound'|'notAllowed'|'buildNotAllowed'|'invalid'|'unreachable'|'failed'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing'||target.state==='profileMissing') return {state:'notFound'};
@@ -613,8 +615,16 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
  const {data:writable,error}=await db.rpc('conversation_can_write',{c:company});
  if(error) return {state:'failed'};
  if(writable!==true) return {state:'notAllowed'};
+ // A build an Agent asks for is allowed once, by an Administrator by their Role now (#5027), read on the request as the watch holds it.
+ let build:{description:string,command:string}|undefined, administrator=false;
+ const mayAnswer=(ask:{kind:string,description?:string,command?:string})=>{
+  if(choice===undefined||!isBuild(ask)) return true;
+  build={description:ask.description??'',command:ask.command??''};
+  return choicesFor(ask,[choice],administrator).length>0;
+ };
  if(choice!==undefined) {
-  const {data:may}=await db.rpc('permission_choices',{c:company});
+  const [{data:may},{data:owner}]=await Promise.all([db.rpc('permission_choices',{c:company}),db.rpc('is_company_owner',{c:company})]);
+  administrator=owner===true;
   if(!teamChatChoices.includes(choice)||!((may as PermissionChoice[]|null)??[]).includes(choice)) return {state:'notAllowed'};
  }
  // The Agent's place read here was read while the watch's own latest read was, and is another: which chat is the Agent's is
@@ -643,7 +653,7 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   if(!await teamChatWordsJoin(db,{engine:target.engine,company})) return {state:'unreachable'};
  }
  
- const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),by:async(session:string|null)=>{
+ const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice,may:mayAnswer}:{}),by:async(session:string|null)=>{
   // The answer stood; the name is kept against the prompt's id and read back through that row, the one record of who answered.
   // Only the server writes it (the service role): the Member was checked above, and no signed-in caller can write a name beside
   // a prompt. A name that could not be kept leaves the card with none.
@@ -653,6 +663,9 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   const row=Array.isArray(data)?(data as {name:unknown}[])[0]:undefined;
   return typeof row?.name==='string'&&row.name?row.name:null;
  }});
+ if(answered.state==='answered'&&build) await logBuildPress({company,agent,person,allowed:choice==='once',asked:build,teller:null});
+ if(answered.state==='unreachable'&&build) buildPressUnread({company,agent,allowed:choice==='once'});
+ if(answered.state==='notAllowed') return {state:'buildNotAllowed'};
  if(answered.state==='answered') return {state:'answered',...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),name:answered.name};
  return answered;
 }

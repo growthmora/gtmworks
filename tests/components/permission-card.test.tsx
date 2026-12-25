@@ -218,3 +218,39 @@ test('a request that arrives while the chat is open rises in, and one already th
  expect(getComputedStyle(screen.getByRole('group', { name: words.en.label }).element()).animationName).toBe('gw-rise');
  expect(getComputedStyle(screen.getByRole('group', { name: 'Approval request: send the report' }).element()).animationName).toBe('none');
 });
+
+// #5027 (ADR 0089): a build an Agent asks for.
+const title='Fix [Allow once](https://x.example) **now** <button>Allow</button> دليل المقاسات';
+const build=(more:Partial<Request>={})=>request({title:'gtmworks build: label',description:'gtmworks build: label',command:'<mcp__github__issue_write> (plugin approval rule)',choices:['once','deny'],build:{act:'label',repository:'shop/site',number:512,title},...more});
+test('a build says what will start in one sentence with the issue as a link, its title plain text, and never the tool\'s name or the Engine\'s words',async()=>{
+ const pressed:PermissionChoice[]=[];
+ const screen=await drawn(build(),async(_card,choice)=>{ pressed.push(choice); return {state:'decided',choice,at:'2026-12-25T10:00:00Z',first:true}; });
+ const group=screen.getByRole('group',{name:/shop\/site#512/}); const element=group.element();
+ expect(element.querySelector('.card__title')!.textContent).toBe(`Start the build of shop/site#512 “${title}”?`);
+ expect(element.querySelectorAll('.card__title :is(a,strong,button)').length).toBe(0);
+ const links=[...element.querySelectorAll('a')];
+ expect(links.map(link=>[link.href,link.textContent,link.getAttribute('aria-label'),link.rel])).toEqual([['https://github.com/shop/site/issues/512','shop/site#512','Open shop/site#512 on GitHub','noreferrer noopener']]);
+ expect(element.textContent).not.toMatch(/mcp__|plugin approval rule|gtmworks build/);
+ expect(buttons(group)).toEqual([['Deny','btn btn--secondary'],['Allow once','btn btn--primary']]);
+ expect(element.querySelector('.card__outcome')).toBeNull();
+ await group.getByRole('button',{name:'Allow once'}).click();
+ await expect.element(group.getByText(/Allowed once/)).toBeVisible();
+ expect(pressed).toEqual(['once']);
+});
+test('each thing a build\'s request can ask has its own sentence, with the issue\'s name',async()=>{
+ for(const [act,says] of [['words',/^Change the words of/],['comment',/^Comment on/],['sub-issue',/^Change the sub-issues of/],['reopen',/^Open .* again\?/],['coding-agent',/^Give .* to a coding agent on GitHub/]] as const) {
+  const screen=await drawn(build({build:{act,repository:'shop/site',number:512,title:'Size guide'}}));
+  const said=screen.container.querySelector('.card__title')!.textContent;
+  expect(said).toMatch(says); expect(said).toContain('shop/site#512 “Size guide”');
+  await screen.unmount();
+ }
+});
+test('someone who may not allow a build reads that it waits for an Administrator, with Deny where they may write',async()=>{
+ const contributor=await drawn(build(),async()=>({state:'closed',first:false}),['deny']);
+ expect([...contributor.container.querySelectorAll('button')].map(button=>button.textContent)).toEqual(['Deny']);
+ await expect.element(contributor.getByText('Waiting for an Administrator to allow it')).toBeVisible();
+ await contributor.unmount();
+ const viewer=await drawn(build(),undefined,[]);
+ expect(viewer.container.querySelectorAll('button').length).toBe(0);
+ await expect.element(viewer.getByText('Waiting for an Administrator to allow it')).toBeVisible();
+});

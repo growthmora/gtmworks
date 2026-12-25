@@ -10,15 +10,18 @@ import { AgentDetails, HeadPill, type DetailsAgent } from '@/app/agent-details';
 import { useDetailsPanel } from '@/app/details-panel';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
+import type { Selected } from '@/app/conversation/cite-words';
 import { useTeamLive } from './team-live';
 import { useTeamPlace } from './team-place';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
 import { ChatSay } from '@/app/conversation/request-box';
+import { CitePlace } from '@/app/conversation/cites';
 import { PageTalkPlace, type PageTalk } from '@/app/agent-made-page';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle, type Sent } from '@/app/conversation-composer';
+import { citesOf } from '@/lib/cites.mjs';
 import { isCommand, refusalKey, runSlash, slashSource } from '@/app/conversation/slash';
 import { addCommandNote } from '@/lib/command-notes';
 import type { TeamCommandRun } from '@/lib/team-chat-commands';
@@ -276,25 +279,26 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // One page of older messages, read when the Member asks for it; a failure, an answer that never comes included (#5017),
  // says so and keeps the button.
- const earlier=async()=>{
-  if(!more||older) return;
+ const earlier=async():Promise<boolean>=>{
+  if(!more||older) return false;
   setOlder(true); setMoreFailed(false);
   const taken=await olderReads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${cursor.current}`,{cache:'no-store',signal})
    .then(async response=>response.ok?await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number}:null),answerWithin));
   setOlder(false);
-  if(!taken) return;
-  const body=taken.answer; if(!body) { setMoreFailed(true); return; }
+  if(!taken) return false;
+  const body=taken.answer; if(!body) { setMoreFailed(true); return false; }
   hold();
   setRecord(current=>{
    const known=new Set(current.messages.map(message=>message.id));
    return {...current,messages:[...body.messages.filter(message=>!known.has(message.id)),...current.messages]};
   });
   cursor.current=body.nextOffset; setMore(body.more);
+  return true;
  };
 
  // The reader's place, as an open Conversation keeps it: at the end until they leave it, then where they read.
  const unstored=sent.filter(one=>one.end).length;
- const {box:transcript,scrolled,hold}=useTeamPlace({oldest:record.messages[0]?.id,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost});
+ const {box:transcript,scrolled,hold,followEnd}=useTeamPlace({oldest:record.messages[0]?.id,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost});
 
  // A copy this tab kept through a reload is not drawn beside the stored message the page came with, before any read lets it go.
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
@@ -403,6 +407,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  };
 
  const box=useRef<MessageBoxHandle>(null); const say=useCallback((text:string)=>box.current?.say(text),[]);
+ const cite=useCallback((cited:Selected)=>box.current?.cite(cited),[]);
  // A page in a reply (#4565): a press on its button is the message of the Member who pressed, and a spot marked on it is quoted
  // in their box. A Viewer's press says why nothing went. One object, so no turn is drawn again for a send.
  const sendNow=useRef(send); useEffect(()=>{ sendNow.current=send; });
@@ -413,13 +418,13 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   <div className="chat">
    <HeadPill panel={details?panel:undefined} agent={agentName} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agentName)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agentName} shown={t('teamChatPrivate')}/>}/>
    <div className="team-body">
-    <div className="transcript" ref={transcript} onScroll={scrolled}>
+    <CitePlace box={transcript} older={earlier} hasOlder={more} reading={older} follow={followEnd} cite={writer?cite:undefined}><div className="transcript" ref={transcript} onScroll={scrolled}>
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
       <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card,asks:live.asking.some(one=>!one.settled)}} names details={!!details}/></ChatSay></PageTalkPlace>
      </div>
-    </div>
+    </div></CitePlace>
     <div className="composer-area">
      {unread&&<p className="note convo-status" role="alert" data-outcome="unread">{t('teamChatUnread')} <button type="button" className="link-btn" onClick={()=>void sync()}>{t('tryAgain')}</button></p>}
      {writing&&!live.working&&<WorkingLine view={null} writing agent={agentName} face={agent.id} c={c} cb={cb}/>}
@@ -427,7 +432,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}
      {writer
-      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} send={(message,sendKey,files)=>!files.length&&isCommand(message.trim())?typed(message,sendKey):send(message,sendKey,files)}/>
+      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} send={(message,sendKey,files)=>!files.length&&!citesOf(message).cites.length&&isCommand(message.trim())?typed(message,sendKey):send(message,sendKey,files)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
     </div>
    </div>

@@ -5,6 +5,8 @@ import { userEvent } from 'vitest/browser';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import type { ConversationMessage } from '@/lib/conversations';
+import { keepDraft } from '@/lib/unsent-draft';
+import { withCites } from '@/lib/cites.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
@@ -110,4 +112,17 @@ for (const [name, run, says] of [
  expect(commands).toHaveLength(1);
  expect(messages).toEqual([]);
  expect(screen.container.querySelector('.msg[data-author=person]')).toBeNull();
+});
+
+test('a message that carries words selected in a reply is never run as a command: a command waits for them to go, other words are sent', async () => {
+ const { commands, messages } = server(() => Response.json({ state: 'output', name: '/version', output: 'Hermes 1.1.0' }));
+ const cite = [{ reply: 4, at: 0, quote: 'The report is ready', comment: '' }];
+ keepDraft('p-1', 'team-chat:co-1:ag-1', withCites('/launch-report', cite), []);
+ const screen = await shown();
+ await expect.poll(() => words(screen)).toBe('/launch-report');
+ await userEvent.click(box(screen)); await userEvent.keyboard('{Escape}{Enter}');
+ await expect.element(screen.getByRole('button', { name: 'Remove the cites' })).toBeVisible();
+ await userEvent.fill(box(screen), '/home is the page I mean'); await userEvent.keyboard('{Escape}{Enter}');
+ await expect.poll(() => messages.map(one => one.message)).toEqual([withCites('/home is the page I mean', cite)]);
+ expect(commands).toEqual([]);
 });

@@ -18,7 +18,8 @@ def stub(name, **values):
     sys.modules[name] = module
     return module
 stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
-stub('hermes_cli.config')
+stub('hermes_cli.config', read_user_config_raw=lambda path: {'mcp_servers': {'github': {'url': 'https://api.githubcopilot' '.com/mcp/'}}})
+stub('tools'); stub('tools.mcp'); stub('tools.mcp.schema', mcp_prefixed_tool_name=lambda server, tool: f'mcp__{server}__{tool}')
 stub('hermes_constants', get_hermes_home=lambda: pathlib.Path('/x/ag-' + 'a' * 32))
 stub('utils')
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
@@ -109,7 +110,8 @@ test('a report gtmworks could not check is not sent', async () => {
 test('reading here, and any other repository or App, is left alone and asked of nobody', async () => {
  const {said,asked}=await hook([
   ['mcp__github__issue_read',{...here,method:'get',issue_number:7}],['mcp__github__list_issues',here],['mcp__github__search_issues',{...here,query:'Nour'}],['mcp__github__get_file_contents',{...here,path:'x'}],
-  ['mcp__github__issue_write',{...create,repo:'shop',labels:['ready-for-agent']}],['mcp__github__issue_write',{...create,owner:'someone'}],
+  ['mcp__github__issue_write',{...create,repo:'shop'}],['mcp__github__issue_write',{...create,owner:'someone'}],
+  // What starts a build on another repository is asked of a person (plugin-builds.test.mjs), never checked for private details.
   ['mcp__notion__create_page',{title:'Nour'}],['terminal',{command:'ls'}],
  ],clean);
  assert.deepEqual(said,Array(8).fill(null));

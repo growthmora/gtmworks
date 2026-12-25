@@ -16,5 +16,15 @@
   "permissionClosed": "Closed with no answer",
   "permissionFailed": "Could not send it. Try again.",
   "permissionRevokeBusy": "Not sent: this agent’s permissions are being changed. Try again in a moment.",
-  "permissionAllowed": "Allowed"
+  "permissionAllowed": "Allowed",
+  "buildAskLabel": "Start the build of {0} “{1}”?",
+  "buildAskWords": "Change the words of {0} “{1}”? It is ready to build, and a build follows its words.",
+  "buildAskComment": "Comment on {0} “{1}”? It is ready to build, and a build reads its comments.",
+  "buildAskSubIssue": "Change the sub-issues of {0} “{1}”? It is ready to build, and a build follows them.",
+  "buildAskReopen": "Open {0} “{1}” again? It is ready to build, so its build can start.",
+  "buildAskCodingAgent": "Give {0} “{1}” to a coding agent on GitHub, which starts its build?",
+  "buildIssue": "Issue",
+  "buildIssueOpen": "Open {0} on GitHub",
+  "buildWaitAdministrator": "Waiting for an Administrator to allow it",
+  "buildNotAllowed": "Only an Administrator can allow this, once each time."
 }

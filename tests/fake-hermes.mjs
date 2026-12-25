@@ -3190,7 +3190,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const snippetOf=text=>{
      const found=words.map(word=>wordAt(text,word)).filter(at=>at>=0).sort((a,b)=>a-b)[0];
      if(found===undefined) return '';
-     const start=Math.max(0,found-40); let body=text.slice(start,found+80).replace(/\s+/g,' ').trim();
+     // FTS5's own snippet keeps the text's line breaks (#5034).
+     const start=Math.max(0,found-40); let body=text.slice(start,found+80).trim();
      for(const word of words) { const at=wordAt(body,word); if(at>=0) body=body.slice(0,at)+'>>>'+body.slice(at,at+word.length)+'<<<'+body.slice(at+word.length); }
      return (start>0?'...':'')+body;
     };

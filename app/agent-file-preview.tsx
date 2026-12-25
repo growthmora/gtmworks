@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
@@ -30,6 +31,10 @@ type Sheet={head:string[]|null,rows:string[][],total:number,sheets:number};
 type Body={kind:'image'|'text'|'table'|'sheet'|'none',type:string,byteSize:number,truncated:boolean,text:string|null,sheet?:Sheet};
 type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
 
+// The server lists the file's folder and then gives a workbook's bytes up to a minute (`downloadTime`, lib/engine/files.mjs),
+// so this waits longer than that for its answer (#5054).
+const answerWithin=90_000;
+
 /** A file over the size gtmworks serves (an Agent makes one, no person uploads it) is never asked for: its route refuses it. */
 export const tooLargeToDownload=(size:number|null)=>size!==null&&size>libraryUploadLimit;
 /** What pressing a file's Download says: that it is on its way, or that it is too large, and then nothing is asked for. */
@@ -59,7 +64,7 @@ export function FilePreview({name,read:address,download,sub,readOnly,onClosed}:{
  const file={name};
 
  useEffect(()=>{
-  return reads.ask(()=>fetch(address,{cache:'no-store'}).then(response=>response.json()),
+  return reads.ask(asked=>withinLimit(asked,signal=>fetch(address,{cache:'no-store',signal}).then(response=>response.json()),answerWithin),
    body=>setRead(typeof body.kind==='string'?{state:'found',body:body as Body}:{state:'failed',stopped:body.error==='workSandboxNotRunning'}),{failed:()=>setRead({state:'failed'})});
  },[address,reads]);
 

@@ -299,18 +299,23 @@ for (const [other, state, shared] of [['ag-2', 'connected', true], ['ag-2', 'che
 });
 
 // #4513: nothing on a page reads the Company's list before it is shown, and Connect asks it both of these.
+// #4887: a part beside the row, which reads nothing itself, says when the list's answer has reached what both draw from, so
+// Connect is pressed once and only then.
 test('a row that offers Connect reads the Company\'s list itself, so its Connect knows a sign-in another Agent has', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' });
  const asked: string[] = [];
  vi.stubGlobal('fetch', (url: string) => { asked.push(String(url)); return Promise.resolve(Response.json({ apps: [{ key: 'mixpanel', name: 'Mixpanel', mark: 'MP', state: 'connected',
   agents: ['ag-1', 'ag-2'].map(id => ({ id, name: id, connection: id, main: id === 'ag-1', own: true, state: id === 'ag-2' ? 'connected' : 'off' })) }] })); });
+ const HeldList = () => <span data-testid="held-list">{useHeldApps({ company: 'co-reads', person: '' })?.map(app => app.key).join() ?? 'none'}</span>;
  try {
   const reading = await drawn({ company: 'co-reads' });
   expect(asked, 'a person who cannot connect reads nothing for it').toEqual([]);
   await reading.unmount();
-  const screen = await drawn({ owner: true, company: 'co-reads' });
-  await expect.poll(() => asked.length).toBeGreaterThan(0);
-  await expect.poll(async () => { signInToApp.mockClear(); await screen.getByRole('button', { name: 'Connect' }).click(); return signInToApp.mock.calls[0]?.[0].shared; }).toBe(true);
+  const screen = await render(<><div className="gw"><div className="details is-open"><ConnectedTools company="co-reads" agent="ag-1" owner tools={tools}/></div></div><HeldList/></>);
+  await expect.element(screen.getByTestId('held-list')).toHaveTextContent('mixpanel');
+  await screen.getByRole('button', { name: 'Connect' }).click();
+  await vi.waitFor(() => expect(signInToApp).toHaveBeenCalledOnce());
+  expect(signInToApp.mock.calls[0][0]).toMatchObject({ app: 'mixpanel', shared: true });
  } finally { vi.unstubAllGlobals(); }
 });
 
