@@ -1,5 +1,5 @@
 {
  "issue": 5022,
  "date": "2026-12-25",
- "en": { "title": "Settings no longer stays on “Reading…” after a lost connection", "body": "When your phone changes network or your computer sleeps while a part of Settings is being read, the part now gives up after a minute and asks again. In Firefox 120 to 123, a part also shows what was last read of it at once, as in newer ones." }
+ "en": { "title": "Settings no longer stays on “Reading…” after a lost connection", "body": "When your phone changes network or your computer sleeps while a part of Settings is being read, the part now gives up after a minute and asks again, and Voice says it could not be read. In Firefox 120 to 123, a part also shows what was last read of it at once, as in newer ones." }
 }

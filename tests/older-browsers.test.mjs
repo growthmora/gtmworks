@@ -33,12 +33,12 @@ test('a place given by anchor() is written over one every supported browser know
   assert.deepEqual(files.flatMap(file => bare(readFileSync(`${root}${file}`, 'utf8')).map(said => `${file}: ${said}`)), []);
 });
 
-// `AbortSignal.any` came in these versions, so Firefox 120 to 123, which the app is built for, throws on it: there a part
-// of Settings never showed what was last read of it, and an open Team chat never read (#5022). Two ends are joined by one controller instead (lib/within-limit.ts).
+// `AbortSignal.any` came in these versions, so Firefox 120 to 123, which the app is built for, throws on it: a part of
+// Settings never showed there what was last read of it (#5022). Two ends are joined by one controller instead (lib/within-limit.ts).
 const anySince = { chrome: 116, edge: 116, firefox: 124, safari: 17.4 };
 const lacking = built => built.filter(browser => { const [name, version] = browser.split(' '); return !(Number(version) >= anySince[name]); });
-/** A file's code without its comments: a comment may name the call, or import a type from the server (JSDoc). */
-const uncommented = source => source.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*/g, '');
+/** A file's code without its comments, a string's own `/*` left as it is (`accept="image/*"`): a comment may name the call, or import a type from the server (JSDoc). */
+const uncommented = source => source.replace(/(['"])(?:\\.|(?!\1)[^\\\n])*\1|\/\*[\s\S]*?\*\/|(?<!:)\/\/.*/g, found => found.startsWith('/') ? '' : found);
 const calls = code => /\bAbortSignal\s*(?:\?\.|\.)\s*any\b/.test(code);
 /** What a file loads, at once or later (`import('…')`), and none of the types it takes (`import type`, `import('…').Type`). */
 const imports = code => [...code.matchAll(/^\s*(?:import|export)\s+(?!type\s)(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]|(?<!typeof )\bimport\(\s*['"]([^'"]+)['"]\s*\)(?!\.[A-Z])/gm)].map(match => match[1] ?? match[2]);
@@ -66,9 +66,10 @@ test('the browser is given no `AbortSignal.any` while the app is built for a bro
   assert.deepEqual(lacking(['chrome 123', 'firefox 123', 'firefox 124', 'safari 17.5']), ['firefox 123']);
   assert.ok(calls('fetch(url,{signal:AbortSignal.any([a,b])})'));
   assert.ok(!calls(uncommented('// AbortSignal.any came later\n/* AbortSignal.any */AbortSignal.timeout(5)')));
+  assert.ok(calls(uncommented('<input accept="image/*"/>; AbortSignal.any([a,b]) /* joined */')));
   const built = lacking(JSON.parse(readFileSync(`${root}package.json`, 'utf8')).browserslist);
   if (!built.length) return;
-  const code = browserCode(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'app/**.ts', 'app/**.tsx', 'components/**.ts', 'components/**.tsx', 'lib/**.ts', 'lib/**.tsx', 'lib/**.mjs', 'addons/*/public/**.js'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(file => isFile(join(root, file))));
+  const code = browserCode(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'app/**.ts', 'app/**.tsx', 'components/**.ts', 'components/**.tsx', 'lib/**.ts', 'lib/**.tsx', 'lib/**.mjs', 'addons/*/public/**.js', 'addons/*/public/**.mjs'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(file => isFile(join(root, file))));
   for (const file of ['app/settings-part-read.tsx', 'app/screen-notes-layer.ts', 'lib/within-limit.ts', 'lib/together.mjs', 'addons/plan-board/public/sw.js']) assert.ok(code.includes(file), `${file} is read`);
   assert.deepEqual(code.filter(file => calls(codeOf(file))), [], `${built.join(', ')} has no AbortSignal.any: join the two ends with one AbortController, as lib/within-limit.ts does`);
 });
