@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Board, { type BoardCard } from '@/app/c/[slug]/[[...section]]/board';
 import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
@@ -148,4 +149,24 @@ test('a waiting list the server could not read says so, never "Nothing waiting o
  await expect.element(screen.getByText('Some of what waits on you couldn’t be read. Reload the page.')).toBeVisible();
  await expect.poll(() => screen.container.querySelector('.waiting-view [role="status"]')).toBeNull();
  expect(screen.container.textContent).not.toContain('Nothing waiting on you');
+});
+
+// #5214: what waits is gone through one after another, without the mouse.
+test('the row of a Task decided has left: closing its window puts the keyboard on the row in its place, and on the empty list\'s words when none is left', async () => {
+ const first = { ...mine, id: 't_00000001' }, second = { ...mine, id: 't_00000002', title: 'Which price?' }; let left = [first, second];
+ vi.stubGlobal('fetch', async (url: string) => Response.json(url.startsWith('/api/board/every') ? { cards: left, boards: [{ slug: 'default', name: 'Default' }], columns, manual } : {}, { status: url.startsWith('/api/board/every') ? 200 : 404 }));
+ const readAgain = () => window.dispatchEvent(new Event('focus'));
+ address.search = 'card=t_00000001&board=default';
+ const screen = await show('waiting', { items: [] });
+ await expect.element(screen.getByRole('article', { name: /^Which price\?/ })).toBeVisible();
+ await expect.element(screen.getByRole('dialog')).toBeVisible();
+ left = [second]; readAgain();
+ await expect.element(screen.getByRole('article', { name: /^Which month\?/ })).not.toBeInTheDocument();
+ (document.getElementById('cw-title') as HTMLElement).focus(); address.search = '';
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('link', { name: 'Which price?' })).toHaveFocus();
+ // Decided by somebody else while the keyboard is on it.
+ left = []; readAgain();
+ await expect.element(screen.getByRole('note')).toHaveFocus();
+ await expect.element(screen.getByRole('note')).toHaveTextContent('Nothing waiting on you');
 });

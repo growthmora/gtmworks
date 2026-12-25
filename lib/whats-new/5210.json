@@ -1,0 +1,8 @@
+{
+ "issue": 5210,
+ "date": "2026-12-25",
+ "en": {
+  "title": "New task opens sooner",
+  "body": "New task, Edit tiles, a board's settings and the apps in the message box's \"+\" menu come about a quarter of a second sooner the first time you open them."
+ }
+}
