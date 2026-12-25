@@ -299,7 +299,8 @@ test('of several properties an Administrator chooses one by keyboard, and the vi
  await expect.element(dialog.getByRole('alert')).toHaveTextContent('The property was not saved. Try again.');
  await dialog.getByRole('button', { name: 'Save' }).click();
  await expect.poll(() => lines()[1]?.[2]).toBe('1,100');
- expect([sent, document.querySelector('dialog')]).toEqual([[{ company: 'c1', property: '12' }, { company: 'c1', property: '12' }], null]);
+ expect(sent).toEqual([{ company: 'c1', property: '12' }, { company: 'c1', property: '12' }]);
+ await expect.poll(() => document.querySelector('dialog')).toBeNull();
  // It can be changed later, from the table's foot.
  await expect.element(screen.getByRole('button', { name: 'Google Analytics property' })).toBeVisible();
 });
