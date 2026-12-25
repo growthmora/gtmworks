@@ -116,8 +116,8 @@ function AgentLookWindow({agent,inSettings=false,onClose}:{agent:Agent,inSetting
  </dialog>;
 }
 
-// The control that opens the window, for the Owner alone, and only while the Agent's look is in hand: with none (the read
-// of the looks failed) the window has nothing to show, so there is no control (#5127). The window is open until it closes, and then the keyboard
+// The control that opens the window, for the Owner alone, and only while the Agent's look is in hand: with none (as
+// when the read of the looks failed) the window has nothing to show, so there is no control (#5127). The window is open until it closes, and then the keyboard
 // goes back to the control. `wait` lets a pressed face hop before the window covers it.
 function LookOpener({agent,inSettings=false,wait=false,className,id,children}:{agent:Agent,inSettings?:boolean,wait?:boolean,className:string,id?:string,children:ReactNode}) {
  const {t}=useI18n();
