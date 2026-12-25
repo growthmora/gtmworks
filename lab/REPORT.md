@@ -5,7 +5,8 @@ For #4455 and #4772 (spec #2749). All times are UTC. Last written 2026-12-25.
 ## In short
 
 - **"Several reads" is closed at its source.** Every read that a screen draws goes through one order, `lib/read-order.ts`. `./ci.sh tree` names the file and line of one that does not. The list of old reads still waiting went from 95 to none.
-- **It had two more forms, and both were real faults a person could meet:** an answer that is true of only a part (#5007), and a change's own answer lost to another answer (#5055).
+- **It had more forms, and all were real faults a person could meet:** an answer that is true of only a part (#5007), and a change's own answer lost to another answer (#5055).
+- **A third form turned up on 2026-12-25:** what a person has open is tied to a message's number, and a read gives the message a new one (#5088).
 - **"Test wait" was eight shapes, not one.** Six have a shared fix that every test gets without asking, or a check that refuses a new case. The table says which.
 - **Two failures that a retry hid were faults of the product.** The newest: marking notifications read could fail when an email went out at the same moment (#5073).
 - **An ordinary run hardly sees the order of reads.** With the order taken out of the app on purpose, 93 of 93 tests on six screens still passed. Under a disorder seed `team-chat.spec.ts` failed 4 times in five repeats; with the order put back, 155 of 155 passed.
@@ -17,13 +18,14 @@ For #4455 and #4772 (spec #2749). All times are UTC. Last written 2026-12-25.
 | Several reads | An older answer landed last and was drawn | One order for every screen: #4886, #4920, #4923, #4963, #4964, #4965 | `scripts/ordered-reads.mjs` in `./ci.sh tree` |
 | Several reads, an answer about a part | Settings › Apps read "connected" while one Agent's test was not done, and asked no more | The page asks while any Agent of the App is checking: #5007 | No check can see it: the read is in order, its answer is incomplete. Component and server tests hold it |
 | Several reads, a change's own answer lost | A read that landed during a save made the page drop the save's answer, so "unsaved changes" stayed for good | A read no longer cancels a save, and a save drops the reads asked before it: #5055 | The disorder runs, which found it. The source check sees reads, not saves |
+| Several reads, what is open closed by a read | Regenerate writes a message on a new row. An editor opened before the page read it was closed, its words lost | The editor follows the message to its new number, and waits for the Regenerate: #5088 | The disorder runs, which found it, and a component test that lands the read in between |
 | A measure in motion | A box was read while its element slid or was replaced | Every measure waits until the element is at rest: #4981 | Built into every browser test |
 | A press at an old place | A test measured a card, the board drew itself anew, the press landed beside it | The press goes to what was measured, where it stands now: #4993 | Built into every browser test |
 | A press at a place out of sight | The measured card had been cut off by its column, so the press landed on what covered it | The press first scrolls to what was measured: #5046 | Built into every browser test |
 | One look | A test read the page or the database once, before what it expected was there | Such reads now ask until it is there: #5001 | `scripts/fixed-waits.mjs` names file and line |
 | A lock held by the clock | A row was held for 3 seconds; on a slow machine it was let go before the test looked | Held until the other side is seen waiting: #4980 | `scripts/fixed-waits.mjs` refuses `pg_sleep` |
 | A failure nobody read | Some 300 calls that set a test up never read their answer, so a server's fault showed lines later as a wrong number | A call the server fails to answer fails the test there: branch `claude/flaky-4772-said-failures`, not merged yet | Built into every browser test |
-| A next step before the last one was heard | A test waited for the address, not for the page, and its next step overtook the page's request | Fixed where it showed: #5046, #5073 | No check: the source does not say which signal is the last one |
+| A next step before the last one was heard | A test waited for the address, not for the page, and its next step overtook the page's request | Fixed where it showed: #5046, #5073, #5089 | No check: the source does not say which signal is the last one |
 | A limit on the machine's speed | An ordinary slow moment broke a promise in seconds | See "The named leads" | No check: a limit is a promise of the product |
 
 One more cause was found that is neither shape: a test looked for a process id's digits, `4242`, anywhere in an answer, and found them in the time `1798164242` (#5071).
@@ -64,7 +66,13 @@ First run (51674449482): two seeds green, 666 passed each, and six failures in t
 
 Second run (51690305663): one seed green. `kanban-card-edit.spec.ts:336` failed on two seeds (the test: a press out of sight, #5046) and `agent-groups.spec.ts:134` on two (the product: a save's answer lost, #5055).
 
-Third run, with those fixes in: under way.
+Third run (51711131979), with those fixes in: two seeds green, and one failure in each of the other three.
+
+| Test | What it was | What became of it |
+|---|---|---|
+| `conversation-rerun.spec.ts:238` | The product: Edit, opened just after Regenerate, closed and lost the words typed in it as the next read landed | #5088 |
+| `conversation-list.spec.ts:196` | The test: it waited for one Conversation to leave, which can go early on its own | #5089 |
+| `kanban-bulk.spec.ts:243` | Neither: several hundred calls to the Engine in one test, whose delays add up past its minute in any order (5.5 s with no seed, 41 s here) | That one test is left out of the disorder run, with the reason beside the list (#4994) |
 
 Also found on the way: a second Shift+Arrow lost on the Kanban board (#4979, fixed in #5000).
 
@@ -73,7 +81,7 @@ Also found on the way: a second Shift+Arrow lost on the Kanban board (#4979, fix
 | | Before | After |
 |---|---|---|
 | Queue groups that failed on a flaky test | 14 of 716 (27 failed in all), 2026-12-20 00:00 to 2026-12-24 12:10 | Counted once as many groups have run |
-| Browser tests that passed only on a retry | 88 tests, 157 times, in 119 runs since 2026-12-14 | So far: 2 tests, once each, in 1 of 14 runs from 2026-12-24 19:20 to 2026-12-25 01:25, while the fixes were still landing. Both are explained and in #5073 |
+| Browser tests that passed only on a retry | 88 tests, 157 times, in 119 runs since 2026-12-14 | So far: 2 tests, once each, in 1 of 14 runs from 2026-12-24 19:20 to 2026-12-25 01:25, while the fixes were still landing. Both are explained and fixed in #5073. A run of 2026-12-25 02:24 had one more, `role-check.spec.ts`, its third since 2026-12-23: #5089 |
 
 By repetition, on one machine:
 
