@@ -3,10 +3,10 @@
 # Engine of the pinned image, then removes it. The Engine runs with the install's managed configuration mounted where
 # scripts/engine-template.yml mounts it; no Work sandbox is needed, because the probe's turns call no terminal. The probe
 # itself uses only the Engine's routes, and viewer.py runs inside the Engine's container for the viewer's side of a chat
-# (its local gateway socket). gtmworks's plugin is mounted where the template mounts it, because question 5 is its
-# `team-chat-watch` route (#2081, ADR 0041): the one way in gtmworks's server has to the chat's frames. It runs at every bump of
+# (its local gateway socket). gtmworks's plugin is mounted where the template mounts it, because questions 5 and 6 are its
+# `team-chat-watch` route (#2081, ADR 0041; #4476, ADR 0090): the one way in gtmworks's server has to the chat's frames. It runs at every bump of
 # the Engine pin (docs/agents/checks.md, "Every Engine pin bump: the Team chat probe"), and a changed answer fails the bump.
-# About five minutes: the Engine's own start, four turns, and one restart.
+# About five minutes: the Engine's own start, six turns, and one restart.
 #
 #   sh docs/engine-probes/team-chat-viewer/run.sh
 set -eu

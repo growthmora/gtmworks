@@ -9,6 +9,9 @@ import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,waitRun,sleep,imageLine,docker,restartEngine} from '../engine-stack/engine.mjs';
+import {commandRoles} from '../../../lib/engine-commands.mjs';
+import {directiveOf} from '../../../lib/engine/turns/commands.mjs';
+import {commandInvocationText} from '../../../lib/skill-invocation.mjs';
 
 const ALPHA='alpha';
 const say=line=>console.log(line);
@@ -203,6 +206,63 @@ await main(async()=>{
    'gtmworks\'s plugin route attaches to a profile\'s Bot Chat as the Engine\'s own viewer: it never accepts a wrong key, a profile the Engine does not hold or a name that is no profile id (the Engine\'s own gate answers those before the route), closes a profile with no Bot Chat with 4004 no_chat and no frame, sends watch.attached and then the chat\'s own frames (tool.start with its call id, tool.complete, message.delta, message.complete with its outcome) and no other session\'s, and answers any method a caller sends, and a session a caller names, with method_not_named; attached mid-turn it replays the running turn from its first frame and no earlier turn\'s');
  }
 
+ // 6. "/" in the Team chat (#4476, ADR 0090): the route's `command` call, by the Engine's own names, on the route's own chat.
+ // Every command the gate says fits a Team chat is run, and every one it says the Engine refuses there, so the file's words
+ // and the Engine's answers are held together (lib/engine-commands.mjs, `team`).
+ {
+  const socket=new WebSocket(`${engine.manage.replace(/^http/,'ws')}/api/plugins/gtmworks/team-chat-watch?token=${encodeURIComponent(engine.key)}&profile=${ALPHA}`);
+  const frames=[]; const waiting=new Map(); let nextCall=100;
+  socket.onmessage=message=>{ const frame=JSON.parse(message.data); frames.push(frame); waiting.get(frame.id)?.(frame); };
+  await until('the route sends watch.attached',async()=>frames.some(frame=>frame?.params?.type==='watch.attached'),{timeout:60000,every:100});
+  const call=params=>new Promise((resolve,reject)=>{
+   const id=nextCall++; const timer=setTimeout(()=>reject(new Error(`command ${JSON.stringify(params)}: no answer in 45 s`)),45000);
+   waiting.set(id,frame=>{ clearTimeout(timer); waiting.delete(id); resolve(frame); });
+   socket.send(JSON.stringify({id,method:'command',params}));
+  });
+  const run=(name,arg='')=>call({name:name.replace(/^\//,''),arg});
+  const kindOf=frame=>frame.error?`refused ${frame.error.message}`:directiveOf(frame.result).state;
+  const brief=frame=>frame.error?`refused ${frame.error.code} ${frame.error.message}`:JSON.stringify(frame.result).slice(0,160);
+
+  const catalogue=await rpc('commands.catalog',{profile:ALPHA});
+  const listed=(catalogue.pairs??[]).map(([name])=>name);
+  const skill=`probe-team-skill-${mark()}`;
+  await must('add a Skill to alpha',manage(`/api/skills${q(ALPHA)}`,{method:'POST',body:{name:skill,content:`---\nname: ${skill}\ndescription: The probe's Skill.\n---\n\nSay that the Skill was read.\n`}}));
+  // The Engine answers the catalogue it holds and reads the disk again behind that answer (tui_gateway/command_discovery.py
+  // command_catalog), so the reads of the first few seconds after a Skill is added may be the older one.
+  let reads=0;
+  const added=await until('the added Skill is in the catalogue',async()=>{ reads++; return ((await rpc('commands.catalog',{profile:ALPHA})).pairs??[]).some(([name])=>name===`/${skill}`); },{timeout:30000,every:1000});
+  say(`question 6: the catalogue answers ${listed.length} names; a Skill added since is in it with no restart, at read ${reads}, a second apart`);
+
+  const invoked=await run(skill,'for March'); const told=await run('/version'); const planned=await run('/plan','the launch week');
+  const learned=await run('/learn','how we write a caption'); const learnedHere=await run('/learn');
+  const drawn=[invoked,planned,learned,learnedHere].map(frame=>commandInvocationText(directiveOf(frame.result).message??''));
+  say(`question 6: a Skill answered ${kindOf(invoked)}; /version ${brief(told)}; /plan ${kindOf(planned)}; /learn ${kindOf(learned)}`);
+  say(`question 6: what each message is drawn as: ${JSON.stringify(drawn)}`);
+
+  const by=team=>Object.entries(commandRoles).flatMap(([name,entry])=>entry.team===team&&listed.includes(name)?[name]:[]);
+  const fits=[]; for(const name of by('fits')) fits.push([name,kindOf(await run(name))]);
+  const refusedHere=[]; for(const name of by('refused')) refusedHere.push([name,kindOf(await run(name))]);
+  for(const [name,arg] of [['/platforms','pause telegram'],['/platforms','resume telegram']]) refusedHere.push([`${name} ${arg.split(' ')[0]}`,kindOf(await run(name,arg))]);
+  say(`question 6: the commands that fit a Team chat: ${fits.map(each=>each.join(' ')).join('; ')}`);
+  say(`question 6: the ones left out because the Engine refuses them there: ${refusedHere.map(each=>each.join(' ')).join('; ')}`);
+
+  const named=await call({name:'version',session_id:'local-someone-elses'}); const method=await call({name:'session.resume'}); const spelled=await call({name:'../version now'});
+  say(`question 6: a caller that names a session is answered ${brief(named)}; one that names a method as the command ${brief(method)}; a malformed name ${brief(spelled)}`);
+
+  const slow=await startRun(ALPHA,`Message from Mona: a slow job ${mark()}.\nDELAY 8\nREPLY the slow job is done`,{session_id:chat});
+  await until('the turn starts',async()=>frames.findLast(frame=>frame?.params?.type==='message.start')??null,{timeout:60000,every:100});
+  const busy=await run('/plan','the launch week'); const running=await run(skill); const read=await run('/version');
+  const during=await waitRun(ALPHA,slow.run_id,{timeout:60000});
+  say(`question 6: while a turn runs, /plan answered ${brief(busy)}; the Skill ${kindOf(running)}; /version ${kindOf(read)}; the turn ended ${during.status}`);
+  socket.close();
+  record('6-commands',added&&kindOf(told)==='output'
+   &&JSON.stringify(drawn)===JSON.stringify([`/${skill} for March`,'/plan the launch week','/learn how we write a caption','/learn'])
+   &&fits.length>10&&fits.every(([,kind])=>['output','send'].includes(kind))&&refusedHere.every(([,kind])=>kind==='refused unsupported_command')
+   &&named.error?.message==='params'&&method.error?.message==='unsupported_command'&&spelled.error?.message==='name'
+   &&/^⏳ Agent is running\b/.test(directiveOf(busy.result).output??'')&&kindOf(running)==='send'&&kindOf(read)==='output'&&during.status==='completed',
+   'the route\'s command call runs a Skill, a command that answers words and one that writes a message on the profile\'s own Bot Chat; every command the gate says fits is answered there and every one it leaves out as refused is refused; a caller that names a session, a method or a malformed name is refused; while a turn runs a Skill still answers its message and /plan answers that the Agent is running');
+ }
+
  // 4. The way in from outside the Engine's container. The gateway's own listener is private by default; Hermes's own
  // setting for a client on another machine is its Webapp (`webapp.enabled`), whose listener is that same listener.
  {
@@ -230,6 +290,7 @@ await main(async()=>{
  say('VERDICT Stop in a team chat: there, for a viewer — session.interrupt on the gateway\'s socket stops the turn; the Run\'s own /stop cannot.');
  say('VERDICT leaving and coming back: nothing is lost — the turn runs with no viewer, and a viewer that attaches mid-turn is sent the rest.');
  say('VERDICT the route: gtmworks\'s plugin route is the viewer inside the Engine — it takes a profile name and the Engine\'s key, relays the chat\'s own frames and names no method a caller may call.');
+ say('VERDICT "/" in a team chat: there, on the route — a Skill and the commands that fit run on the profile\'s own chat; what the Engine refuses on a Bot Chat is refused by its own word, and left out of the list.');
  say('VERDICT the way in: one viewer inside the Engine — the gateway\'s socket is local to the Engine, and Hermes\'s own remote door (the Webapp) is a person\'s sign-in, not a server\'s key. The same viewer is what a question or a permission request needs (docs/engine-probes/bot-mode.md, question 7).');
  const wrong=Object.entries(answers).filter(([,ok])=>!ok).map(([question])=>question);
  if(wrong.length) { console.error(`PROBE FAILED: the Engine no longer answers as recorded: ${wrong.join(', ')}`); process.exit(1); }

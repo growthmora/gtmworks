@@ -1207,7 +1207,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
   // Each call a caller sent that route (#2082), the method and params as sent, in order.
   teamCalls:/** @type {{profile:string,method:string,params:any}[]} */([]),
-  teamCallDelay:0,teamCallGate:/** @type {Promise<unknown>|null} */(null),
+  teamCallDelay:0,noTeamCommands:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
@@ -4780,6 +4780,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    skillDescription:(profile,name)=>/^description:\s*(.+)$/m.exec(skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'')?.[1]?.trim()||'Skill',
    // A held Skill write approved in a chat (/skills approve, #1502): the profile's own Skill from then on (line 17.29).
    addSkill:(profile,name,content)=>{ if(!settings.skills.has(profile)) settings.skills.set(profile,new Map()); settings.skills.get(profile).set(name,content); },
+   // Each profile's Bot Chat, by whose id a command run on one finds its profile (#4476).
+   botChats:()=>settings.botChats,
    modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
    hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
    // A file a turn's file tool reads and writes, by the work sandbox's path (/work/<profile>/…), which the Engine's file
@@ -4820,12 +4822,22 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ws.on('message',raw=>{
    let call; try { call=JSON.parse(String(raw)); } catch { return; }
    if(!call||typeof call!=='object'||Array.isArray(call)) return;
-   // The route names three methods: the Stop (#2082), `interrupt` with the Turn's execution generation, run as the Engine's
+   // The route names these methods: the Stop (#2082), `interrupt` with the Turn's execution generation, run as the Engine's
    // `session.interrupt`; and the answers (#2083), `clarify` and `approve` with the prompt's id and its Turn's generation, run as
    // the session's `clarify.respond` and `approval.respond`; each on the profile's own Bot Chat, whatever session a caller
    // names. Every other is refused.
    settings.teamCalls.push({profile,method:call.method,params:call.params});
    const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond',connection:'connection.respond'}[/** @type {'interrupt'} */(call.method)];
+   // A command or a Skill (#4476), by its name and its words alone: the Engine's `command.dispatch` on the same chat. An
+   // Engine whose plugin is of an earlier release has no such method (`noTeamCommands`).
+   if(call.method==='command'&&!settings.noTeamCommands) {
+    const {name,arg='',...more}=call.params??{};
+    const wrong=Object.keys(more).length?'params':typeof name!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(name)?'name':typeof arg!=='string'?'arg':null;
+    if(wrong) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:wrong}})); return; }
+    (settings.teamCallGate??Promise.resolve()).then(()=>setTimeout(()=>chat.call(ws,'command.dispatch',{session_id:bot.id,name,arg},
+     result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
+    return;
+   }
    if(!Object.hasOwn({interrupt:1,clarify:1,approve:1,connection:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
    // The box that connects an App is closed by its own id, with the Engine's Continue and nothing else (#4561).
    if(call.method==='connection') {

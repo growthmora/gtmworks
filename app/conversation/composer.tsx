@@ -2,8 +2,10 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { MessageBox, postMessage, postMessageAnswer, sendAnswered, type BoxEditing, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { MessageBox, postMessage, postMessageAnswer, sendAnswered, type BoxEditing, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent } from '@/app/conversation-composer';
 import { addCommandNote, type CommandSaid } from '@/lib/command-notes';
+import { isCommand, refusalKey, runSlash, slashSource } from '@/app/conversation/slash';
+import type { RefusedFor } from '@/lib/engine-commands.mjs';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -34,9 +36,9 @@ import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/
 // and a message that begins with "/" run there first. A command's words come back as a quiet line of the thread; a
 // Skill's run, or a command that writes a message, is the Conversation's next Turn; a refusal says who can run it; and
 // words that name no command (`words`) go as a message, as they were typed.
-const commandRefusals={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden'} as const;
+const commandsRoute='/api/conversation-commands';
 export type Agents=Extract<CommandSaid,{kind:'agents'}>;
-type CommandAnswer={state:'words'}|{state:'refused',name:string,who:keyof typeof commandRefusals}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string,turns?:number,notice?:string}
+type CommandAnswer={state:'words'}|{state:'refused',name:string,who:RefusedFor}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string,turns?:number,notice?:string}
  // #1509: a command the Engine runs once the reply ends, and an /undo with nothing to take back.
  |{state:'busy'|'nothing',name:string}
  |{state:'started',name:string,run?:string,queued?:boolean,row?:number,notice?:string}
@@ -56,24 +58,6 @@ function saidOf(answer:CommandAnswer):CommandSaid|null {
  default: return null;
  }
 }
-function slashSource(company:string,conversation:string,agent:string|null):SlashSource {
- return {complete:async typed=>{
-  // What can follow the command typed (#1509): asked of gtmworks, which asks the Engine and filters it for the Role.
-  try {
-   // In the body, never the address: the words are not sent yet.
-   const response=await fetch('/api/conversation-commands',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation,...(agent?{agent}:{}),intent:'complete',text:typed})});
-   if(!response.ok) return null;
-   return await response.json() as {items:{text:string,description:string}[],from:number};
-  } catch { return null; }
- },read:async()=>{
-  try {
-   const response=await fetch(`/api/conversation-commands?${new URLSearchParams({company,conversation,...(agent?{agent}:{})})}`,{cache:'no-store'});
-   if(!response.ok) return null;
-   const read=await response.json() as {commands:SlashList['commands'],skills:SlashList['skills'],plugins:SlashList['commands']};
-   return {commands:[...read.commands,...read.plugins],skills:read.skills};
-  } catch { return null; }
- }};
-}
 // "@" in a private Conversation (#1501): one folder of the Agent's own work folder and its tools, as gtmworks lists them
 // for the person (app/api/conversation-references); '' is the folder's top.
 function referenceSource(company:string,conversation:string,agent:string|null):ReferenceSource {
@@ -84,13 +68,6 @@ function referenceSource(company:string,conversation:string,agent:string|null):R
    return await response.json() as ReferenceList;
   } catch { return null; }
  }};
-}
-async function runCommand(body:{company:string,conversation:string,agent?:string,text:string,sendKey:string}):Promise<{failure:string|null,answer:CommandAnswer|null}> {
- try {
-  const response=await fetch('/api/conversation-commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
-  return {failure:null,answer:await response.json() as CommandAnswer};
- } catch { return {failure:'conversationFailed',answer:null}; }
 }
 const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
 // `steer` (#1499): the words sent into the Turn the page follows while it runs; a failure is the line the box shows.
@@ -105,7 +82,6 @@ export type QueueTurn={busy:boolean,held:boolean,person:string};
 // The waits before a queue refused because a Turn runs, or whose hand-off got no answer, looks again: the first, doubled
 // each time in a row up to the last.
 const firstLookAgain=1000, lastLookAgain=8000;
-const isCommand=(typed:string)=>/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed);
 // The typed session commands the page runs as their buttons do (#1509, B59; Hermes Desktop's slash-session-commands.ts):
 // /steer and /queue (and their aliases /s and /q) on the page's steer and queue, /retry as Regenerate on the last message. /undo is
 // the Engine's own (lib/conversation-commands.mjs). A preview is a message's first 50 characters, as Desktop clips it.
@@ -134,7 +110,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // What the person sent in this Conversation, the newest first, for Up in the empty box (#1468, A10): Hermes Desktop
  // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
  const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);
- const slash=useMemo(()=>slashSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
+ const slash=useMemo(()=>slashSource(commandsRoute,{company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{})}),[company,conversation.id,conversation.agent_id]);
  const references=useMemo(()=>referenceSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  const refreshList=useSidebarRefresh();
  // A message as the Conversation's next Turn: drawn at once, and the reply followed once the Engine took it.
@@ -339,9 +315,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
       return null;
      }
     }
-    const {failure,answer}=await runCommand({company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
+    const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
     if(failure||!answer) return failure??'conversationFailed';
-    if(answer.state==='refused') return {blocked:t(commandRefusals[answer.who]??'commandRefusedHidden',answer.name),name:answer.name};
+    if(answer.state==='refused') return {blocked:t(refusalKey(answer.who),answer.name),name:answer.name};
     if(answer.state==='output') { addCommandNote(conversation.id,{name:answer.name,output:answer.output,after}); return null; }
     // /undo (#1509): the session lost its last turns, so the page reads it again; the message taken back is in the box.
     if(answer.state==='prefill') {
