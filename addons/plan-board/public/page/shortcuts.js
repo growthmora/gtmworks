@@ -221,7 +221,7 @@ function pasted(event) {
     return;
   }
   // Text or a link copied elsewhere: a card named by its first line, the rest its description (#5164), at the end of the list.
-  const { name, description } = titled(text);
+  const { name, description } = titled(text, true);
   asAnyone('POST', `lists/${list.id}/cards`, { name: name.slice(0, 16384), at: 'end', ...description && { description } }, t('cardPasted'));
 }
 

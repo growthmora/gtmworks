@@ -297,7 +297,7 @@ test(`a Member reads a card's front, marks it complete, edits it in the quick ed
   await page.keyboard.press('e');
   let quick=inner.getByRole('dialog',{name:fill(en.quickEditor,'Spare')});
   await expect(quick).toBeVisible();
-  await expect(quick.getByRole('group',{name:en.actions}).getByRole('button')).toHaveText([en.openCardAction,en.editLabels,en.changeMembers,en.changeCover,en.editDates,en.moveAction,en.copyAction,en.copyLink,en.mirrorAction,en.archiveCard]);
+  await expect(quick.getByRole('group',{name:en.actions}).getByRole('button')).toHaveText([en.openCardAction,en.editLabels,en.changeMembers,en.changeCover,en.editDates,en.moveAction,en.copyAction,en.copyLink,en.mirrorAction,en.handOverCard,en.archiveCard]);
   await page.screenshot({path:test.info().outputPath(`plan-board-quick-editor-en.png`)});
   await quick.getByRole('textbox',{name:en.cardTitle}).fill('Spare part');
   await quick.getByRole('textbox',{name:en.cardTitle}).press('Enter');

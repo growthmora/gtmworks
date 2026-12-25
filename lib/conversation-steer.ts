@@ -2,6 +2,7 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, leaveBox, openTurn, steeredBefore, turnEvents, turnsWriter } from './engine/handle.mjs';
 import { joinsWithoutRight } from './conversation-start.mjs';
+import { letCopiesGo, oneSendAtATime, prepareAttachments, referenceEngine } from './conversation-references.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { choicesFor, isBuild } from './asked-build.mjs';
 import { buildPressUnread, logBuildPress } from './asked-build-log.mjs';
@@ -66,7 +67,10 @@ export async function armConversationRetry(db:Database,arm:{company:string,conve
 // keeps the words as the person's own row where they landed.
 // `via` (#2136): an Outside assistant's name, which heads the words the Engine is sent as the mark of a message does (#2135),
 // so the Agent and the thread read who wrote them; the live line keeps the words alone.
-export async function steerConversationTurn(db:Database,steer:Steer&{text:string,via?:string,key?:string}):Promise<{steered:string}|Refused> {
+// `files` (#5168): images and files go with the words, copied into the Agent's work folder as a send's are and named in the
+// words themselves (prepareAttachments `steer`): the Engine's own `attachments` of a steer take no file of a named Agent's
+// (docs/engine-probes/conversation-socket.md 24.1 to 24.3). Nothing of a steer that was not taken stays behind.
+export async function steerConversationTurn(db:Database,steer:Steer&{text:string,files?:{name:string,type:string,body:Uint8Array}[],via?:string,key?:string}):Promise<{steered:string}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
@@ -77,9 +81,22 @@ export async function steerConversationTurn(db:Database,steer:Steer&{text:string
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
  if(!await joinsWithoutRight(db,target.engine,steer)) return {error:'agentsOlder',status:409};
- const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${steer.text}`:steer.text,words:steer.text,person:steer.person,...(steer.key?{key:steer.key}:{})});
- if(steered.state==='steered') return {steered:steered.steer};
- return steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
+ const {engine}=target; const {files=[]}=steer;
+ const into=(text:string)=>engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${text}`:text,words:steer.text,person:steer.person,...(files.length?{files:files.map(file=>file.name)}:{}),...(steer.key?{key:steer.key}:{})});
+ const answered=(steered:Awaited<ReturnType<typeof into>>):{steered:string}|Refused=>steered.state==='steered'?{steered:steered.steer}
+  :steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
+ if(!files.length) return answered(await into(steer.text));
+ // An image is on the session between its staging and its letting go, so no send of the Conversation goes meanwhile; and one
+ // asked again under its key is answered once the first was, with nothing staged a second time.
+ return oneSendAtATime(steer.conversation,async()=>{
+  if(steeredBefore(steer.conversation,steer.key)) return answered(await into(steer.text));
+  const staging=referenceEngine(engine,steer.conversation);
+  const ready=await prepareAttachments(staging,{text:steer.text,files,links:[],refs:[],steer:true});
+  if(ready.state!=='ready') return ready.state==='refused'?{error:'attachFileNotTaken',status:422}:{error:'conversationHermesFailed',status:502};
+  const steered=await into(ready.text);
+  if(steered.state!=='steered') await letCopiesGo(staging.uncopy,ready.copies);
+  return answered(steered);
+ });
 }
 
 // `unknown`: the request was settled before this call and the holder no longer keeps with what; `choice` is then the Engine's

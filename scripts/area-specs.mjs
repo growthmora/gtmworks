@@ -273,6 +273,7 @@ export const NO_BROWSER_SPECS = [
   'lib/foreign-log.mjs',
   'lib/former-members.ts',
   'lib/new-task-key.ts',
+  'lib/queued-rows.mjs',
   'lib/run-cause.mjs',
   'lib/same-name.mjs',
   'lib/graceful-close.mjs',

@@ -52,7 +52,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive); const [store]=useState(()=>newConversationStore(company,conversation.id)); const [chatRead]=useState(newChatRead);
  // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
- const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),cite:(cite:Selected)=>composer.current?.cite(cite),live,store,chatRead}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead]);
+ const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean,files?:readonly File[])=>composer.current?.insert(text,later,files),cite:(cite:Selected)=>composer.current?.cite(cite),live,store,chatRead}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead]);
  const say=useCallback((text:string)=>composer.current?.say(text),[]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
  const pressNow=useRef<PressNow|null>(null);

@@ -111,7 +111,7 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
  await expect(sheet).toBeHidden();
  await expect(latest).toBeFocused();
  await page.setViewportSize({width:1280,height:720});
- // ⋯ under the second reply holds the one choice, with its line.
+ // ⋯ under the second reply holds the choice, with its line.
  const second=replies(page).nth(1);
  const more=second.getByRole('button',{name:/^More for Ads’s .+ reply$/});
  await expect(more).toBeVisible({timeout:20000});
@@ -200,7 +200,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
  const menu=page.getByRole('menu');
  await expect(menu).toBeVisible();
  const expected=await itemsOf(menu);
- expect(expected).toEqual([branchItem]);
+ expect(expected).toEqual([branchItem,'Hand to an Agent']);
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
  // Whether anything of the page took a right-click over: the browser's menu stays where nothing did.
@@ -217,7 +217,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
  expect(Math.abs(box.x-at.x)).toBeLessThan(3);
  const view=page.viewportSize()!;
  expect(box.y>=0&&box.y+box.height<=view.height&&box.x+box.width<=view.width).toBe(true);
- await expect(menu.getByRole('menuitem')).toBeFocused();
+ await expect(menu.getByRole('menuitem').first()).toBeFocused();
  // Escape closes it and gives the reply the keyboard back.
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
@@ -248,7 +248,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
  await page.keyboard.press('Shift+F10');
  await expect(menu).toBeVisible();
  expect(await itemsOf(menu)).toEqual(expected);
- await expect(menu.getByRole('menuitem')).toBeFocused();
+ await expect(menu.getByRole('menuitem').first()).toBeFocused();
  // It opens by the part of the reply that has the focus, so a reply taller than the window still leaves it room.
  const under=(await copy.boundingBox())!; const keyed=(await menu.boundingBox())!;
  expect(Math.abs(keyed.x-under.x)).toBeLessThan(3);
@@ -354,6 +354,6 @@ test.describe('on a phone',()=>{
   await page.clock.runFor(200);
   const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
   await hand.up();
-  expect(await itemsOf(menu)).toEqual([branchItem]);
+  expect(await itemsOf(menu)).toEqual([branchItem,'Hand to an Agent']);
  });
 });

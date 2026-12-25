@@ -169,14 +169,14 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  // Work, the Plan tab (#4547), a notification or a search result (#5009) pressed while the Plan board is on screen: the
  // router's page is this frame whatever the page inside, so the page inside goes there itself, one entry in the browser's
  // history as a link of its own makes. The board or card already shown stays as it is, its filter too, and goes only to the
- // comment asked for.
+ // comment asked for. A page in its place that says it is not theirs to read is asked for again: they may be on the board by now (#5189).
  useEffect(()=>{
   const open=(event:Event)=>{
    const address=(event as CustomEvent<string>).detail, at=inside.current?.contentWindow;
    if(!at||!(address===frame||address.startsWith(`${frame}/`))) return;
    try {
     const to=new URL(`${addon}${insideOf(address.slice(frame.length))||'/'}`,window.location.origin);
-    const shown=at.location.pathname.replace(/\/$/,'')===to.pathname.replace(/\/$/,'');
+    const shown=at.location.pathname.replace(/\/$/,'')===to.pathname.replace(/\/$/,'')&&!at.document.querySelector('main.closed');
     if(shown&&!to.search) to.search=at.location.search;
     if(!shown||to.hash||to.search!==at.location.search) at.location.assign(to.href);
     // Its tab is marked from the press.

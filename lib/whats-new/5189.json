@@ -1,0 +1,8 @@
+{
+ "issue": 5189,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Joining a board takes one press on each side",
+  "body": "The notification that someone asked to join a board opens their request, ready to approve. Once approved, the board they have open lets them work on it by itself, with no reload."
+ }
+}

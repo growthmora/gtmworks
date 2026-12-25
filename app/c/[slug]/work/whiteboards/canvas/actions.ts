@@ -13,6 +13,7 @@ import { fit } from './actions/fit';
 import { fold } from './actions/fold';
 import { frame } from './actions/frame';
 import { grow } from './actions/grow';
+import { hand } from './actions/hand';
 import { image } from './actions/image';
 import { move } from './actions/move';
 import { note } from './actions/note';
@@ -71,6 +72,8 @@ export const nodeActions: Action[][] = [[
  // What it becomes.
  work,
  branchTasks,
+ // Who takes it on.
+ hand,
 ], [
  // The end of it.
  remove,

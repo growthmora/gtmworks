@@ -8,7 +8,8 @@ import type { LiveDelta, LiveDetail, LiveLine, LiveReacted, LiveRetry, LiveSent,
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
-import { isAsked, type ConversationMessage, type Thought } from '@/lib/conversations';
+import { sentImageName, steerKey } from '@/lib/sent-images';
+import { isAsked, type ConversationMessage, type MessageFile, type Thought } from '@/lib/conversations';
 import { useRouter } from 'next/navigation';
 import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import type { Refreshed } from '@/app/conversation/engine-page';
@@ -56,11 +57,11 @@ export const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveR
  return {...view,...(since!==undefined?{since}:{}),...(calls?{calls}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
 };
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
-// first `after` Steps of the view. One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
-export type ShownSteer={id:string,text:string,state:'waiting'|'landed',after?:number};
+// first `after` Steps of the view, with the files it carries (#5168). One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
+export type ShownSteer={id:string,text:string,files?:MessageFile[],state:'waiting'|'landed',after?:number};
 // How many Steps a view tells: a read again tells them one by one from the first, and none drawn goes away meanwhile.
 const stepsIn=(view:Pick<LiveView,'steps'|'now'>)=>view.steps.length+(view.now?1:0);
-export type MovedSteer={id:string,text:string,state:'next'|'dropped'|'refused'};
+export type MovedSteer={id:string,text:string,files?:string[],state:'next'|'dropped'|'refused'};
 // A person's message sent from another page of this Conversation (#1589), drawn at once: its words, the names of the
 // images staged with it, the Turn it starts, the Engine's row of it once written and its own uid once known (#4477), when this page saw it, and the Outside
 // assistant it came through when it came from one (#2135). `id` names the drawn message and is this page's own, negative
@@ -270,7 +271,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        // A message another page of the Conversation sent (#1589), drawn at once: a read again that plays it back draws it
        // once, under the id it was drawn by first.
        else if('sent' in line) {
-        const {turn,text,files,row,uid,via}=line.sent;
+        const {turn,text,files,row,uid,via,joined}=line.sent;
+        // It waited with another message and began with it (#5168): it waits no more, and the session's one row holds both.
+        if(joined) { setBegun(current=>current.has(turn)?current:new Set([...current,turn])); void endedRef.current(); }
         if(typeof row==='number') setTurnMessages(now=>{ const held=now.get(turn); return held?.row===row&&held.uid===uid?now:new Map([...now,[turn,{row,...(uid?{uid}:{})}]]); });
         if(!retiredSends.current.has(turn)) setSends(now=>{
          const held=now.find(each=>each.turn===turn);
@@ -297,12 +300,12 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        else if('made' in line) { invalidateAgentAbouts(); routerRef.current.refresh(); }
        // A steer keeps its place among the others as a read again tells it once more; one that moved on leaves the Turn.
        else if('steer' in line) {
-        const {id,text,state,after}=line.steer;
+        const {id,text,files,state,after}=line.steer;
         // A read again plays the Turn from its start: a `waiting` line it plays again leaves a steer that landed as it is.
-        if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
+        if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,...(files?{files:files.map((name,at)=>({id:at,name,own:sentImageName(steerKey(id),at)}))}:{}),state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
         // A steer let go goes back to the box only on a page that held it: a read that opens after its Turn ended is told
         // too (#1837), and a page that never drew it has nothing to give back.
-        else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,state}); }
+        else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,...(files?{files}:{}),state}); }
        }
        else {
         // A view says the Turn goes on: a wait the Engine told earlier, of a Turn that ended since a read was cut, is over (#2520).
@@ -435,12 +438,13 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const steerAsking=useCallback(()=>{ steersAsked.current+=1; },[]);
  const steerSent=useCallback((id:string|null)=>{
   steersAsked.current=Math.max(0,steersAsked.current-1);
-  if(id) sentSteers.current.add(id);
+  // Drawn again: its images are this tab's own copies from here on.
+  if(id) { sentSteers.current.add(id); setSteers(now=>[...now]); }
   const text=id?unheldDrops.current.get(id)??null:null;
   if(id) unheldDrops.current.delete(id);
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
- },[]);
+ },[setSteers]);
  return {view,details,reply,thought,thinking,wait,working,turnMessages,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
 }
 // The limit a day or more away the Conversation holds for a press (#2669), as the sidebar's poll reads it (`limit`: none

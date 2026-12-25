@@ -1255,3 +1255,61 @@ So the Engine lets two processes follow one session, and lets either act on it: 
 settle (ADR 0081). A request the Engine asked while neither socket was attached to hear it is read from `open_requests`
 alone, so the process that takes over also declines there the kinds gtmworks answers for nobody
 (`lib/engine/turns/resume.mjs`). Not run: a request of a kind other than an approval and a question across the two sockets.
+
+## 24. A steer with an image or a file, and the row of a message that waits (#5168)
+
+`sh docs/engine-probes/conversation-socket/steer-files.sh` prints these, run on 2026-12-24 on the pinned image with the fake
+model. It asks how a correction that carries a picture reaches a running turn of a named profile's Agent, and what the
+session holds of a message the Engine took while a turn ran.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| `session.steer` with `attachments`, the path `image.attach_bytes` or the profile's own image upload keeps | Refused, `4002` "invalid attachments" (24.1, 24.2). Only a file in the shared image cache, uploaded with no profile, is taken (24.2), and the path the steer then names is one the profile's Agent cannot open (24.3). |
+| A steer with nothing running | `status: rejected` (24.4). |
+| A steer whose words name the image, `@image:<path>` on their last line, the image staged and then detached | Taken. The row stands after the tool's answer; its `display_content` holds the words and the line, and the Agent opens the path (24.5). With no Step left it is the next turn, the same words in a plain row (24.6). |
+| A steer's stored row | `content` wraps the words in the Engine's own lines for the model; `display_content` holds them as the person wrote them (24.3, 24.5). |
+| `prompt.submit` during a turn, with an image | `status: queued`. A row of the person's is in the session **at once**, marked `display_metadata._queued_prompt`, with the words alone (24.7). |
+| Where that row stands | Before the running turn's later rows (24.8). Once its own turn begins it is gone, and an unmarked row at the end takes its place, with the `@image:` line (24.8). |
+| Two messages of words waiting | One marked row, a blank line between them, and one turn for both (24.9). |
+| `session.interrupt` with a message waiting | Its marked row stays in the session, marked, also after later messages (24.10). |
+
+```
+engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
+--- 24. a steer with an image or a file, and the row of a message that waits
+24.1 image.attach_bytes keeps an image at: /opt/data/profiles/steerfiles/images/upload_<id>.png
+24.1 image.detach of it: {"detached":true,"count":0}
+24.1 session.steer with that path in attachments: error 4002 "invalid attachments"
+24.2 POST /api/chat/image-upload for the profile keeps it at: /opt/data/profiles/steerfiles/cache/images/dashboard_<id>_shot.png
+24.2 session.steer with that path in attachments: error 4002 "invalid attachments"
+24.2 the same with no profile keeps it at: /opt/data/cache/images/dashboard_<id>_shot.png
+24.2 session.steer with that path in attachments: {"status":"queued","text":"use this picture\nREPLY steered"}
+24.3 the steer row: content: "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]\n[The user attached an image with this message. It is saved at: /opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png. Its content is not inlined here: look at it yourself with vision_analyze using image_url: /opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png instead of asking the user to describe it.]\n\nuse this picture\nREPLY steered\n[/OUT-OF-BAND USER MESSAGE]"
+24.3 the steer row: display_content: "[The user attached an image with this message. It is saved at: /opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png. Its content is not inlined here: look at it yourself with vision_analyze using image_url: /opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png instead of asking the user to describe it.]\n\nuse this picture\nREPLY steered"
+24.3 vision_analyze of the path it names, by that profile's Agent: { "success": false, "error": "Error analyzing image: '/opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png' is not reachable inside the sandbox and no active sandbox session is available to read it", "analysis": "There was a problem with th
+24.4 a steer with nothing running: {"status":"rejected","text":"too late"}
+24.5 session.steer with the path in its words: {"status":"queued","text":"look\nCALL vision_analyze {\"image_url\":\"/opt/data/profiles/steerfiles/images/upload_<id>.png\",\"question\":\"what\"}\nREPLY seen\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png"}
+24.5 the session holds: user, assistant(call), tool, user(steer), assistant(call), tool, assistant
+24.5 the steer row: display_content: "look\nCALL vision_analyze {\"image_url\":\"/opt/data/profiles/steerfiles/images/upload_<id>.png\",\"question\":\"what\"}\nREPLY seen\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png"
+24.5 vision_analyze of that path: { "success": true, "analysis": "Earlier turns, summarised." }
+24.6 a steer with an image during a turn that takes no more Steps: {"status":"queued","text":"and this one\nREPLY the next turn\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png"}
+24.6 turns ended 2; the session holds: user {"presentation":"user"} "go\nDELAY 6\nREPLY the only answer" | assistant | user {"presentation":"user"} "and this one\nREPLY the next turn\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png" | assistant
+24.7 prompt.submit with a staged image during a turn: {"status":"queued"}
+24.7 the session then holds: user {"presentation":"user"} "go\nDELAY 3\nCALL terminal {\"command\":\"true\"}\nCALL terminal {\"command\":\"date\"}\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "look at this\nDELAY 3\nREPLY second"
+24.8 after a Step of the running turn: user {"presentation":"user"} "go\nDELAY 3\nCALL terminal {\"command\":\"true\"}\nCALL terminal {\"command\":\"date\"}\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "look at this\nDELAY 3\nREPLY second" | assistant(call) | tool
+24.8 once its own turn began: user {"presentation":"user"} "go\nDELAY 3\nCALL terminal {\"command\":\"true\"}\nCALL terminal {\"command\":\"date\"}\nREPLY first" | assistant(call) | tool | assistant(call) | tool | assistant | user {"presentation":"user"} "look at this\nDELAY 3\nREPLY second\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png"
+24.9 two messages waiting: the session holds: user {"presentation":"user"} "go\nDELAY 3\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "one more\n\nand another\nREPLY second"
+24.9 turns ended 2; the session holds: user {"presentation":"user"} "go\nDELAY 3\nREPLY first" | assistant | user {"presentation":"user"} "one more\n\nand another\nREPLY second" | assistant
+24.10 session.interrupt with a message waiting: {"status":"interrupted"}
+24.10 turns ended 1; the session holds: user {"presentation":"user"} "go\nDELAY 6\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "never read\nREPLY second" | assistant(failed_turn)
+24.10 after the next message the session holds: user {"presentation":"user"} "go\nDELAY 6\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "never read\nREPLY second" | assistant(failed_turn) | user {"presentation":"user"} "a new one\nREPLY third" | assistant
+```
+
+So gtmworks steers an image by its path in the words, and any other file by its copy in the Agent's work folder, and gives
+the Engine no `attachments` (`lib/conversation-references.mjs` `prepareAttachments`). Every read of a session puts a marked
+row after the reply in progress and never takes it for the message a turn answers (`lib/queued-rows.mjs`), and the messages
+one turn answers together end together (`lib/engine/turns/joined.mjs`).
+
+Read in code, not run: a steer that comes while the session is being compacted also answers `queued`, and is kept as a
+waiting message, its `attachments` dropped (`tui_gateway/methods_session_interrupt.py` `_queue_correction`). The Engine says
+a compaction runs with `status.update` of kind `compacting`, so a steer answered meanwhile is told as the next turn, never
+as landed (`lib/engine/turns/steer.mjs`).

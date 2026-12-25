@@ -48,6 +48,8 @@ test('every kind of notification is the database\'s list, has its sentence in th
  assert.equal(noteSaid(noteOf('commented',{comment,text:'تمام'}),fill(en)).path,`c/${card.id}?comment=${comment}`);
  assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(en)),{text:'Sara moved Brief to Done',path:`c/${card.id}`});
  assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
+ // A request to join opens its board at the requests, where it is answered (#5189).
+ assert.deepEqual(noteSaid({...noteOf('joinAsked'),card:null},fill(en)),{text:'Sara asked to join the board Content plan',path:`b/${board.id}?requests`});
  assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
  // An Arabic name is held apart in the sentence, so what shows it (a phone, a mail app) never lays it out from the right.
  const arabic={...noteOf('cardMoved',{from:'أفكار',to:'جاهز'}),actor:{id:'x',name:'منى'}};

@@ -59,7 +59,7 @@ for(const [width,height] of [[1440,900],[900,900],[390,844]] as const) {
   // Nothing runs out of the row, whatever the names' lengths, and the word found is in sight.
   const drawn=await rows.evaluateAll(all=>all.map(row=>{ const inside=row.getBoundingClientRect(); const parts=[...row.querySelectorAll('.pal__kind,time,.pal__said bdi')].map(part=>part.getBoundingClientRect());
    return {fits:parts.every(part=>part.left>=inside.left-1&&part.right<=inside.right+1),
-    word:(()=>{ const words=row.querySelector('.pal__d bdi:last-child')!, text=words.firstChild as Text, at=text.data.indexOf('heron'); const range=document.createRange(); range.setStart(text,at); range.setEnd(text,at+5); const found=range.getBoundingClientRect(), seen=words.getBoundingClientRect(); return found.left>=seen.left-1&&found.right<=seen.right+1; })()}; }));
+    word:(()=>{ const words=row.querySelector('.pal__d bdi:last-child')!, mark=words.querySelector('mark'); if(mark?.textContent!=='heron') return false; const found=mark.getBoundingClientRect(), seen=words.getBoundingClientRect(); return found.width>0&&found.left>=seen.left-1&&found.right<=seen.right+1; })()}; }));
   for(const row of drawn) { expect(row.fits).toBe(true); expect(row.word,'the word found is in sight').toBe(true); }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:`test-results/screenshots/team-chat-search-${width}.png`});

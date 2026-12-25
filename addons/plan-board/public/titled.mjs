@@ -2,17 +2,24 @@
 // page/shortcuts.js) and in the Kanban board's New task (#5164). This file imports nothing.
 
 const item=/^(?:[-*+•]|\d{1,3}[.)])\s+/;
+// Bold around the whole of a line.
+const bare=(/** @type {string} */ said)=>said.replace(/^(\*\*|__)(.+)\1$/,'$2').trim();
+// A line longer than this is a paragraph. Its first sentence ends where the next begins, so neither "1.5" nor "e.g. this" ends one.
+const paragraph=120, sentence=/^.{10,200}?[.!?؟]["”»')\]*_]*(?=\s+[^\p{Ll}\s])/u;
+const opening=(/** @type {string} */ said)=>said.length>paragraph?bare(sentence.exec(said)?.[0]??'').replace(/\.+$/,''):'';
 
 /**
  * Words of several lines are a title, their first line without the marks of a heading, a list or bold it was written
  * with, and a description, the rest as it stands. A list's first item names the card and the whole list is its
- * description, so no list loses an item. Words of one line are a title alone, as typed.
- * @param {string} words @returns {{name:string,description:string}}
+ * description, so no list loses an item. Words of one line are a title alone, as typed. Where `pasted` says
+ * that the words are as they were pasted, not someone's own, a first line that is a paragraph gives its first sentence as
+ * the title, and all the words are the description (#5197).
+ * @param {string} words @param {boolean} [pasted] @returns {{name:string,description:string}}
  */
-export function titled(words) {
- const text=words.replace(/\r\n?/g,'\n').trim(), end=text.indexOf('\n');
+export function titled(words,pasted=false) {
+ const text=words.replace(/\r\n?/g,'\n').trim(), end=text.indexOf('\n'), line=(end<0?text:text.slice(0,end)).trim();
+ const name=bare(line.replace(/^#{1,6}\s+/,'').replace(item,'')), first=pasted&&opening(name);
+ if(first) return {name:first,description:text};
  if(end<0) return {name:text,description:''};
- const line=text.slice(0,end).trim();
- const name=line.replace(/^#{1,6}\s+/,'').replace(item,'').replace(/^(\*\*|__)(.+)\1$/,'$2').trim();
  return {name:name||line,description:item.test(line)?text:text.slice(end).trim()};
 }

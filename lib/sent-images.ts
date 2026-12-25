@@ -17,6 +17,8 @@ const keep=(name:string,url:string)=>{
  kept.delete(name); kept.set(name,url);
  while(kept.size>most) letGo(kept.keys().next().value!);
 };
+/** The name a steer's message and its images are kept under, by the steer's id (#5168). */
+export const steerKey=(id:string)=>`steer:${id}`;
 export const sentImageName=(sendKey:string,at:number)=>`${sendKey}:${at}`;
 /** The images among a send's files, kept as it is pressed. */
 export function keepSentImages(sendKey:string,files:readonly {name:string}[]) {

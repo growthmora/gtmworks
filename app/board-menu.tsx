@@ -9,7 +9,9 @@ import { writeClipboard } from '@/lib/clipboard';
 import { useBulkText } from '@/app/board-bulk';
 import { useDeleteText } from '@/app/board-delete';
 import { toast } from '@/app/toast';
-import type { BoardCard, BoardColumn } from '@/app/board-read';
+import { cardAddress } from '@/lib/card-address';
+import { useHandOver } from '@/lib/hand-over-ask';
+import { boardChoice, type BoardCard, type BoardColumn } from '@/app/board-read';
 import './archive-confirm.css';
 import './board-bulk.css';
 
@@ -17,7 +19,7 @@ import './board-bulk.css';
 // one of its own. A right-click, and Shift+F10 or the menu key on a focused Task, open at the pointer, through the one
 // opener (app/more-menu.tsx), Open, Select and the acts of the Task window that the person may do: Specify and Decompose in
 // Triage, every move the Engine's workflow takes by hand from the Task's column and no other (#4908, handMoves), Archive, a
-// copy of the Task's id, and Delete for an Administrator or a Manager, whose board passes `remove`. On a Task that is part of the selection it opens the bulk bar's acts instead. Each act is the window's or the bar's own: a single Task's move is
+// copy of the Task's id, Hand to an Agent (#5150), and Delete for an Administrator or a Manager, whose board passes `remove`. On a Task that is part of the selection it opens the bulk bar's acts instead. Each act is the window's or the bar's own: a single Task's move is
 // written as the window writes it (the same line on the Task's Activity log), a selection's is the bar's one call, Archive
 // and Delete ask where they ask there, and Complete asks for its summary as they do. A Viewer has no menu, so the browser's
 // stays. A finger's long press on a Task is the drag's, so the menu has no long press (app/more-menu.tsx: longPress).
@@ -29,11 +31,15 @@ type Menu={company:string,writer:boolean,cards:BoardCard[],selected:ReadonlySet<
  /** The acts on the selection, as the bulk bar has them. */
  bar:{busy:boolean,move:(to:string)=>void,/** Completes the Tasks the person was asked about, whatever the selection is by now; answers whether it was taken. */complete:(ids:string[],summary:string)=>Promise<boolean>,archive:()=>void,remove?:()=>void}};
 
+/** A Task as it is handed to an Agent (#5150): its title and description, and its address on the board it is on. */
+export function taskHanded(company:string,card:{id:string,title:string,description?:string|null},board=boardChoice(company)) {
+ return {kind:'task' as const,name:card.title,words:[card.title,card.description?.trim()].filter(Boolean).join('\n\n'),href:(slug:string)=>cardAddress(slug,card.id,board==='default'?undefined:board)};
+}
 /** The mark of a move by hand. */
 const moveIcon=(to:string,act:'block'|'complete'|'unblock'|'move')=>act==='block'?'stop' as const:act==='complete'?'check' as const:act==='unblock'?'play' as const:to==='ready'?'todoNow' as const:to==='scheduled'?'clock' as const:to==='review'?'needsReview' as const:'todo' as const;
 
 export default function TaskMenu({company,writer,cards,selected,columnName,workflow,onBoard,reread,one,bar}:Menu) {
- const {t}=useI18n(); const b=useBulkText(); const c=useWindowText(); const d=useDeleteText();
+ const {t}=useI18n(); const b=useBulkText(); const c=useWindowText(); const d=useDeleteText(); const handOver=useHandOver();
  const {open,box,pop,close,keys,of}=useMoreMenu({area:writer?'.board-view':undefined,row:'#board-cols .kcard[data-card]',longPress:false});
  const [completing,setCompleting]=useState<{ids:string[],many:boolean}|null>(null);
  // The Tasks whose Specify or Decompose is still with the Engine's model: like the window's, their acts wait and none is asked twice.
@@ -79,6 +85,7 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
    ...movesOf([card.column],{to:column=>`${c('cwArrow')} ${columnName(column)}`,block:c('cwBlock'),unblock:c('cwUnblock'),complete:c('cwComplete')},wait,to=>void move(card,to),()=>setCompleting({ids:[card.id],many:false})),
    {key:'archive',icon:'archive',label:c('cwArchive'),off:wait,apart:true,run:()=>one.archive(card.id)},
    {key:'copy',icon:'copy',label:c('cwCopyId'),run:()=>void writeClipboard(card.id).then(done=>toast(c(done?'cwCopied':'cwNotCopied'),done?undefined:{icon:'x'}))},
+   ...handOver?[{key:'hand',icon:'hand' as const,label:t('handOver'),run:()=>handOver(taskHanded(company,card))}]:[],
    ...one.remove?[{key:'delete',icon:'trash' as const,label:d('deleteTask'),apart:true,danger:true,off:wait,run:()=>one.remove?.(card.id)}]:[],
   ];
  }

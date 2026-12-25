@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import type { Browser, Page } from '@playwright/test';
 import en from '../addons/plan-board/messages/board.en.json' with { type: 'json' };
 import comments from '../addons/plan-board/messages/comments.en.json' with { type: 'json' };
+import sharing from '../addons/plan-board/messages/sharing.en.json' with { type: 'json' };
 import { signIn } from './sign-in';
 
 // #4242: a person whose standing on a Plan board changes while they have it open. Taken off it, they are shown none of it,
@@ -154,4 +155,66 @@ test('one removed from the Company is no more in the list of a board\'s members,
   await standing(false);
   expect((await listed()).map(one=>one.id)).toContain(viewer);
  } finally { await standing(false); await Promise.all([owner,admin].map(one=>one.context.close())); }
+});
+
+test('a request to join opens from its notification, and once approved the asker changes the board with no reload of theirs (#5189)',async({browser})=>{
+ const [admin,asker]=await Promise.all([signedIn(browser,'reviewer@example.com'),signedIn(browser,'manager@example.com')]);
+ try {
+  // A board of the Company: the Manager reads it, and is not on it.
+  const board=(await admin.call('POST','boards',{name:'Spring tasting',visibility:'company'})).body.id as string;
+  const list=(await admin.call('POST',`boards/${board}/lists`,{name:'To do'})).body.id as string;
+  const card=(await admin.call('POST',`lists/${list}/cards`,{name:'Book the room'})).body.id as string;
+  const theirs=await drawn(asker.page,board);
+  const head=theirs.locator('.board-head'), row=(await head.boundingBox())!.height;
+  await expect(theirs.locator('#next-step')).toBeVisible();
+  await theirs.getByRole('button',{name:en.askToJoin}).click();
+  await expect(theirs.locator('#ask-button')).toHaveText(en.askedToJoin);
+  // The strip says it once, on the one row it had.
+  await expect(theirs.locator('#next-step')).toBeHidden();
+  expect((await head.boundingBox())!.height).toBe(row);
+  await theirs.locator(`[data-card="${card}"] .card-name`).click();
+  const open=theirs.getByRole('dialog',{name:'Book the room'});
+  await expect(open).toBeVisible();
+  await expect(open.getByRole('button',{name:comments.writeComment})).toHaveCount(0);
+
+  // The Admin, elsewhere: the bell's line leads to the request itself, and leaves the address as the board's.
+  await admin.page.goto('/c/rs-learning/chat');
+  await admin.page.getByRole('button',{name:/^Notifications/}).click();
+  await admin.page.getByRole('dialog',{name:'Notifications'}).getByText(/asked to join the board Spring tasting/).click();
+  const share=admin.page.frameLocator('iframe').getByRole('dialog',{name:sharing.shareTitle});
+  const request=share.locator(`[data-request="${manager}"]`);
+  await expect(request).toBeVisible();
+  await expect(share.getByRole('tab',{name:new RegExp(sharing.joinRequests)})).toBeFocused();
+  await expect(admin.page).toHaveURL(new RegExp(`/plan/b/${board}$`));
+  await request.getByRole('button',{name:sharing.approve}).click();
+
+  // The asker's page opens up by itself, their card still open on it.
+  await expect(open.getByRole('button',{name:comments.writeComment})).toBeVisible();
+  await expect(theirs.locator('#ask-button')).toHaveCount(0);
+  await open.getByRole('button',{name:comments.writeComment}).click();
+  await open.getByRole('textbox',{name:comments.writeComment}).fill('Booked for Tuesday');
+  await open.getByRole('textbox',{name:comments.writeComment}).press('Control+Enter');
+  await expect(open).toContainText('Booked for Tuesday');
+  // A reload of the Admin's page opens the board alone.
+  await admin.page.reload();
+  await expect(admin.page.frameLocator('iframe').locator('#live')).toHaveAttribute('data-live','open');
+  await expect(share).toHaveCount(0);
+ } finally { await Promise.all([admin.context.close(),asker.context.close()]); }
+});
+
+test('someone waiting at a private board\'s address reads it once the notification that they are on it is pressed (#5189)',async({browser})=>{
+ const [admin,asker]=await Promise.all([signedIn(browser,'reviewer@example.com'),signedIn(browser,'manager@example.com')]);
+ try {
+  const board=(await admin.call('POST','boards',{name:'Quiet launch',visibility:'private'})).body.id as string;
+  await asker.page.goto(`${frame}/b/${board}`);
+  const theirs=asker.page.frameLocator('iframe');
+  await theirs.getByRole('button',{name:en.askToJoin}).click();
+  await expect(theirs.getByText(en.askedToJoin)).toBeVisible();
+  await expect(asker.page).toHaveURL(new RegExp(`/plan/b/${board}$`));
+  expect((await admin.call('PUT',`boards/${board}/requests/${manager}`,{role:'member'})).status).toBe(200);
+  await asker.page.getByRole('button',{name:/^Notifications/}).click();
+  await asker.page.getByRole('dialog',{name:'Notifications'}).getByText(/added you to the board Quiet launch/).click();
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','open');
+  await expect(theirs.locator('#board-name')).toContainText('Quiet launch');
+ } finally { await Promise.all([admin.context.close(),asker.context.close()]); }
 });
