@@ -3,8 +3,8 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { MessageBox, postMessage, postMessageAnswer, sendAnswered, type BoxEditing, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent } from '@/app/conversation-composer';
+import { commandsRoute, isCommand, noteOf, refusalKey, runSlash, useConversationSlash, type CommandAnswer } from '@/app/conversation/slash';
 import { addCommandNote, type CommandSaid } from '@/lib/command-notes';
-import { isCommand, refusalKey, runSlash, slashSource } from '@/app/conversation/slash';
 import type { RefusedFor } from '@/lib/engine-commands.mjs';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -37,28 +37,7 @@ import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/
 // and a message that begins with "/" run there first. A command's words come back as a quiet line of the thread; a
 // Skill's run, or a command that writes a message, is the Conversation's next Turn; a refusal says who can run it; and
 // words that name no command (`words`) go as a message, as they were typed.
-const commandsRoute='/api/conversation-commands';
 export type Agents=Extract<CommandSaid,{kind:'agents'}>;
-type CommandAnswer={state:'words'}|{state:'refused',name:string,who:RefusedFor}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string,turns?:number,notice?:string}
- // #1509: a command the Engine runs once the reply ends, and an /undo with nothing to take back.
- |{state:'busy'|'nothing',name:string}
- |{state:'started',name:string,run?:string,queued?:boolean,row?:number,notice?:string}
- // Hermes's own commands of #1502, worded here in the reader's language (lib/conversation-commands.mjs).
- |{state:'whoami',name:string,role:string}|{state:'needsWords',name:string}|{state:'background',name:string,conversation:string}|{state:'side',name:string,asked:string,answer:string|null}
- |({state:'agents',name:string}&Omit<Agents,'kind'>);
-// The answers a line in the thread says, and what it says.
-function saidOf(answer:CommandAnswer):CommandSaid|null {
- switch(answer.state) {
- case 'whoami': return {kind:'whoami',role:answer.role};
- case 'needsWords': return {kind:'needsWords'};
- case 'background': return {kind:'background',conversation:answer.conversation};
- case 'side': return {kind:'side',asked:answer.asked,answer:answer.answer};
- case 'agents': return {kind:'agents',agents:answer.agents,processes:answer.processes};
- case 'busy': return {kind:'busy'};
- case 'nothing': return {kind:'nothing'};
- default: return null;
- }
-}
 // "@" in a private Conversation (#1501): one folder of the Agent's own work folder and its tools, as gtmworks lists them
 // for the person (app/api/conversation-references); '' is the folder's top.
 function referenceSource(company:string,conversation:string,agent:string|null):ReferenceSource {
@@ -111,7 +90,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // What the person sent in this Conversation, the newest first, for Up in the empty box (#1468, A10): Hermes Desktop
  // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
  const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);
- const slash=useMemo(()=>slashSource(commandsRoute,{company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{})}),[company,conversation.id,conversation.agent_id]);
+ const slash=useConversationSlash(company,conversation.id,conversation.agent_id);
  const references=useMemo(()=>referenceSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  const refreshList=useSidebarRefresh();
  // A message as the Conversation's next Turn: drawn at once, and the reply followed once the Engine took it.
@@ -321,18 +300,17 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
     if(failure||!answer) return failure??'conversationFailed';
     if(answer.state==='refused') return {blocked:t(refusalKey(answer.who),answer.name),name:answer.name};
-    if(answer.state==='output') { addCommandNote(conversation.id,{name:answer.name,output:answer.output,after}); return null; }
     // /undo (#1509): the session lost its last turns, so the page reads it again; the message taken back is in the box.
     if(answer.state==='prefill') {
      if(answer.turns||answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice??'',after,...(answer.turns?{said:{kind:'undid',turns:answer.turns}}:{})});
      steer?.undone?.();
      return {fill:answer.text};
     }
-    const said=saidOf(answer);
-    if(said&&'name' in answer) {
-     addCommandNote(conversation.id,{name:answer.name,output:'',after,said});
+    const line=noteOf(answer);
+    if(line) {
+     addCommandNote(conversation.id,{...line,after});
      // A /bg's background session is a Conversation of the person's own: the list shows it at once.
-     if(said.kind==='background') refreshList?.();
+     if(answer.state==='background') refreshList?.();
      return null;
     }
     if(answer.state==='started') {

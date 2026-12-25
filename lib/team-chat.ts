@@ -32,6 +32,7 @@ import { callsBefore, madeCall, replySteps, rowsBefore } from './team-chat-steps
 import { readVoiceNote, voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
 import { agentReaction, type Reaction } from './message-reactions.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
+import { followTeamRun } from './team-chat-told.mjs';
 import { markTeamChatMessage, teamChatAuthor, teamChatWordsJoin } from './team-chat-writer.mjs';
 import { withoutAttachedContext, withoutWorkCopies, withWorkCopies } from './team-chat-words.mjs';
 import { answered, isAgentsOwn, isSaid, marksOf, saidIn, withMarks, type Answered, type Told } from './team-chat-marks.mjs';
@@ -625,6 +626,8 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
    return !files.length&&typeof run!=='string'&&run?.state==='keyConflict'?{state:'unknown'}:run;
   }}).catch(async error=>{ await untold(); throw error; }).finally(()=>{ void models(); });
  if(without||sent.state!=='started'&&sent.state!=='unresolved') await untold();
+ // Told on their browsers when it is answered (#5081).
+ if(sent.state==='started') followTeamRun({run:sent.run,company,agent,profile:target.engine.profile,person});
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();

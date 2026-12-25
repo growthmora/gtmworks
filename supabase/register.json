@@ -240,7 +240,7 @@
   },
   "push_subscriptions": {
    "group": "people",
-   "why": "The browsers a person allowed to show their notifications on their computer or phone, by the browser's own push: the Plan board's, and an Administrator's alerts with the Plan board on or off (#4439). They were the Plan board Add-on's own rows before."
+   "why": "The browsers a person allowed to show their notifications on their computer or phone, by the browser's own push: the Plan board's, and, with the Plan board on or off, an Administrator's alerts (#4439) and that an Agent answered (#5081). They were the Plan board Add-on's own rows before."
   },
   "company_alert_reads": {
    "group": "people",

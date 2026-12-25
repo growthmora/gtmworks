@@ -331,7 +331,7 @@ What waits for one person: the Tasks of the Kanban board that wait on them (a qu
 
 **Alert / تنبيه**:
 What gtmworks tells every Administrator of a Company, and nobody else, when something stopped its Agents and needs a person, such as an account out of quota with no other to take over, an App that lost its connection, a Routine that failed, or a request from an outside system that an Agent did not finish. It stands in the bell, with or without the Plan board, until its fault is over, then goes by itself; reading it does not end it, and the same fault later is a new Alert. A request may never be sent again, so an Administrator can also mark its Alert handled. When a stopped account is the cause, only the account's Alert is raised. What is wrong is read from the Engine: gtmworks keeps only that the Administrators were told. It is also sent once, when it is raised, to each computer or phone an Administrator turned notifications on in.
-_Avoid_: notification (a Plan board's own word for one person), warning, incident
+_Avoid_: notification (the word for what one person is told: a Plan board's, and that an Agent answered them), warning, incident
 
 **Pillar / ركيزة محتوى**:
 A kind of content a company publishes, with a target share of its posts (RS: promotional, educational, interactive). Each company keeps its own list.

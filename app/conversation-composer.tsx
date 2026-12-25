@@ -275,6 +275,8 @@ type SuggestionList={token:{type:string,q:string,start:number,end:number},items:
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once,
 // or holding an image it could not let go (#1761), and the main Agent still answering another person here (#3903). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationImageStray','conversationOthersTurn']);
+// Whether the list "/" read holds this command or Skill.
+const isListed=(list:SlashList|null,name:string)=>!!list&&[...list.commands,...list.skills].some(entry=>entry.name===name);
 const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // `slash` (#1490): the box of a private Conversation or of a Team chat (#4476), whose "/" also lists the Engine's commands and the Agent's Skills the
 // person may run (SlashSource). A Skill picked from it is a chip at the box's top (design-reference-conversation:
@@ -314,13 +316,23 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // chat can name it in its head line and its box before Send. The words a send takes are reported itself, since an early
  // Enter sends words the box no longer holds.
  const called=mention?.called;
- const reportCall=useCallback((words:string)=>{ if(!called) return; const id=mentionedAgent(words,callable); called(id?callable.find(agent=>agent.id===id)??null:null); },[called,callable]);
- useEffect(()=>{ reportCall(text); },[text,reportCall]);
  // The suggestion list's token, entries and marked entry (#154); the field keeps the keyboard and points at the entry.
  const [list,setList]=useState<SuggestionList|null>(null); const [listId]=useState(()=>`mention-${newId()}`); const [plusOpen,setPlusOpen]=useState(false);
  // #1490: the list "/" read last (each opening reads it again), the Skill chosen as a chip, and the command refused.
  const [slashList,setSlashList]=useState<SlashList|null>(null); const slashRead=useRef(false); const [slashReads]=useState(readOrder);
  const [chips,setChips]=useState<string[]>([]); const [blocked,setBlocked]=useState<{name:string,line:string}|null>(null);
+ // A command or a Skill runs on the chat's own Agent, so an "@" in its words calls no other (#4828).
+ const reportCall=useCallback((words:string)=>{ if(!called) return; const id=isListed(slashList,words.trim().split(/\s/)[0])?null:mentionedAgent(words,callable); called(id?callable.find(agent=>agent.id===id)??null:null); },[called,callable,slashList]);
+ useEffect(()=>{ reportCall(chips[0]?`${chips[0]} ${text}`:text); },[text,chips,reportCall]);
+ // Another Agent picked in a new chat (#4828) has a list of its own: the one before is let go, a read of it on its way
+ // included, and a Skill chosen from it stays only if the picked Agent has it.
+ const listedFor=useRef(slash);
+ useEffect(()=>{
+  if(listedFor.current===slash) return;
+  listedFor.current=slash; slashReads.fence(); slashRead.current=false; setSlashList(null); setList(null);
+  if(!slash||!chips.length) return;
+  slashReads.ask(()=>slash.read(),fresh=>{ if(!fresh) return; setSlashList(fresh); setChips(kept=>kept.filter(chip=>isListed(fresh,chip))); });
+ },[slash,chips,slashReads]);
  // #1509: the arguments asked for last (each change asks again, a moment after the last key, and only the latest answer
  // is drawn), and the "?" quick help closed while the "?" stays in the box.
  const argumentReads=useRef(0); const argumentTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
@@ -357,7 +369,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const leading=(chips[0]??text.trim().split(/\s/)[0])||'';
  // The refused token is kept as it was typed: an alias or another letter case stays refused too.
  const stillBlocked=!!blocked&&leading.toLowerCase()===blocked.name.toLowerCase();
- const clashes=(list:SlashList|null,name:string)=>!!slash&&!!list&&[...list.commands,...list.skills].some(entry=>entry.name===name);
+ const clashes=(list:SlashList|null,name:string)=>!!slash&&isListed(list,name);
  const clash=(files.length>0||links.length>0||linking.chats.length>0||cites.length>0||!!replyTo)&&clashes(slashList,leading);
  // Words past the limit as they would be sent (#1585, lib/message-length.mjs): the line under the box names the limit,
  // Send is off and the words stay, as for files. A box that takes any file says to attach them as one.
@@ -406,7 +418,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
  const steerable=!!steer&&!!text.trim()&&!tooLong&&!files.length&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!cites.length&&!replyTo&&!stillBlocked&&!readingFiles;
  // "?" alone in the box opens the quick help (#1509, A40), in a private Conversation, whose commands it lists as "/" does
- // (read again each time it opens) and whose "@" it explains (a Team chat's box has "/" and no "@" list, #4476). Closed, it stays closed while the "?" stays; any other words let it open again.
+ // (read again each time it opens) and whose "@" it explains (a Team chat's box, #4476, and a new chat's, #4828, have "/" and no "@" list). Closed, it stays closed while the "?" stays; any other words let it open again.
  const helping=!!slash&&!!referenceSource&&(text==='?'||text==='؟')&&!helpShut&&!busy&&!editing;
  const [helpText,setHelpText]=useState(text);
  if(helpText!==text) { setHelpText(text); setHelpShut(false); }

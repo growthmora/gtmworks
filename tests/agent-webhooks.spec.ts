@@ -124,6 +124,24 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  await expect(page.getByText('Mona')).toHaveCount(0);
 });
 
+// Somebody else deletes a webhook while its row is on this page (#5090).
+test('a webhook that is already gone is deleted with no error, and turning one off says it was already deleted', async ({ page }) => {
+ giveWebhook(fake.settings, profile, 'gone-delete'); giveWebhook(fake.settings, profile, 'gone-toggle');
+ await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${lead}/tools`);
+ const panel = panelOf(page);
+ await rowOf(page, 'gone-delete').getByRole('button', { name: 'Delete', exact: true }).click();
+ await expect(rowOf(page, 'gone-toggle')).toBeVisible();
+ fake.settings.webhooks.delete(`${profile}-gone-delete`);
+ await panel.getByRole('button', { name: 'Delete webhook' }).click();
+ await expect(rowOf(page, 'gone-delete')).toHaveCount(0);
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+
+ fake.settings.webhooks.delete(`${profile}-gone-toggle`);
+ await rowOf(page, 'gone-toggle').getByRole('button', { name: 'Turn off' }).click();
+ await expect(panel.getByRole('alert')).toHaveText('This webhook was already deleted.');
+ await expect(rowOf(page, 'gone-toggle')).toHaveCount(0);
+});
+
 test('a Manager, a Contributor and a Viewer read the Agent\'s webhooks with no way to change them, and the route refuses them', async ({ page }) => {
  giveWebhook(fake.settings, profile, 'lead-form', { events: ['form.submitted'], prompt: 'Read the lead and add it.' });
  for (const [role, email] of [['Manager', 'manager@example.com'], ['Contributor', 'reviewer@example.com'], ['Viewer', 'viewer@example.com']] as const) {

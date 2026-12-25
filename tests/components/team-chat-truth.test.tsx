@@ -50,6 +50,17 @@ test('a send whose answer was lost is asked again under its key, and is one mess
  expect(screen.container.querySelector('.composer-error')).toBeNull();
 });
 
+test('a message just sent stays under its sender\'s name in a read made before the server kept who wrote it', async () => {
+ // The server keeps the writer once the Run names its delivery (lib/team-chat-writer-row.ts): the session holds the message first.
+ const unnamed = (id: number, body: string): ConversationMessage => ({ ...person(id, body), author_name: '' });
+ let held: ConversationMessage[] = [];
+ server({ read: () => page({ messages: held }), send: () => { held = [unnamed(1, 'Another Member\'s'), unnamed(2, 'Plan the launch'), agent(3, 'Planned.')]; return Response.json({ state: 'started', run: 'run-1' }, { status: 202 }); } });
+ const screen = await shown([]);
+ await write(screen, 'Plan the launch');
+ await expect.element(screen.getByText('Planned.')).toBeVisible();
+ expect([...screen.container.querySelectorAll('.sender--user')].map(one => one.textContent)).toEqual(['Member', 'Laila']);
+});
+
 test('a send no answer ever comes to says it may have been sent, and keeps its words', async () => {
  server({ read: () => page({ messages: [] }), send: lost });
  const screen = await shown([]);

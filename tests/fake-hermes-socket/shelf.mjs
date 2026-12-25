@@ -9,7 +9,8 @@ import { hex } from './words.mjs';
 // that asked `notify_on_complete` is told on its session as it ends (`status.update {kind: process}`) and the Engine
 // begins a Turn of its own there (20.4). The goal: `/goal <words>` (command.dispatch) keeps it, its `verify:`,
 // `constraints:` … lines its criteria (`contract`), and answers `type: send` (20.8, 20.9); session.control reads and acts on
-// it, each change sent as `session.control.update`. The to-do list: `todo_list` (through tool_call, 20.15) keeps the whole
+// it, each change sent as `session.control.update`. `/loop <words>` (slash.exec) keeps a loop on the session and
+// answers words, no message (hermes_cli/loops.py, #4828); `stop` lets it go. The to-do list: `todo_list` (through tool_call, 20.15) keeps the whole
 // list with its revision and sends it as `todo.updated`; session.resume carries it as `todo_state` (20.17).
 
 const contractFields={outcome:'outcome',goal:'outcome','done when':'outcome',verification:'verification',verify:'verification',
@@ -33,7 +34,8 @@ export function goalOf(text) {
 export function shelfOf(ctx) {
  const {state,emit}=ctx;
  const goals=/** @type {Map<string,any>} */(state.goals);
- const control=chat=>({goal:goals.get(chat.stored)??null,loop:null,heartbeat:null,revision:goals.has(chat.stored)?hex(16):'',updated_at:0});
+ const loops=/** @type {Map<string,any>} */(state.loops);
+ const control=chat=>{ const goal=goals.get(chat.stored)??null; const loop=loops.get(chat.stored)??null; return {goal,loop,heartbeat:null,revision:goal||loop?hex(16):'',updated_at:0}; };
  const changed=chat=>emit(chat,'session.control.update',{control:control(chat)});
  // A process ends: its exit code and output kept on its row, and a notice asked for told on its session, which then runs
  // a Turn of the Engine's own (20.3, 20.4).
@@ -63,6 +65,15 @@ export function shelfOf(ctx) {
    state.todos.set(chat.stored,kept);
    emit(chat,'todo.updated',kept);
    return {...kept,summary:{total:todos.length}};
+  },
+  // `/loop <words>`: kept on the session; `stop` lets it go, and `status` says what is kept.
+  loopCommand(chat,arg) {
+   const words=arg.trim(); const kept=loops.get(chat.stored);
+   if(!words) return 'Usage: /loop [interval] <prompt> — see /loop help.';
+   if(words==='status') return kept?`↻ Loop (active): ${kept.prompt}`:'No active loop.';
+   if(words==='stop') { loops.delete(chat.stored); changed(chat); return kept?'✓ Loop stopped.':'No active loop.'; }
+   loops.set(chat.stored,{prompt:words,status:'active',created_at:Date.now()/1000}); changed(chat);
+   return `↻ Loop set: ${words}`;
   },
   // `/goal <words>` (20.8): kept active, its turn count from 0 of 20, and sent as the person's message.
   goalCommand(chat,arg,ok,fail) {
@@ -118,8 +129,8 @@ export function shelfCalls(ctx) {
   }],
   [['session.control.read'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
-   const goal=state.goals.get(chat.stored)??null;
-   return ok({control:{goal,loop:null,heartbeat:null,revision:goal?'r':'',updated_at:0}}),true;
+   const goal=state.goals.get(chat.stored)??null; const loop=state.loops.get(chat.stored)??null;
+   return ok({control:{goal,loop,heartbeat:null,revision:goal||loop?'r':'',updated_at:0}}),true;
   }],
   // goal.pause, goal.resume and goal.clear as /goal's own words run them (20.11 to 20.13); any other action is refused.
   [['session.control'],({params,ok,fail,chatOf})=>{

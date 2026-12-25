@@ -71,7 +71,7 @@ test('an account signed out with nobody on a page is one alert within five minut
  await testInfo.attach('bell with no device',{body:await theirs.screenshot(),contentType:'image/png'});
  await none.getByRole('link',{name:'Turn on notifications'}).click();
  await expect(theirs).toHaveURL(/section=account#account-notifications$/);
- const toggle=theirs.locator('#account-notifications').getByRole('switch');
+ const toggle=theirs.locator('#account-notifications').getByRole('switch',{name:'Desktop notifications'});
  await expect(toggle).toHaveAttribute('aria-checked','false',{timeout:15000});
  await toggle.click();
  await expect(toggle).toHaveAttribute('aria-checked','true');
