@@ -58,7 +58,7 @@ running full run holds such an edit.
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | when it changes sign-in, sessions or Roles, or is past the specs budget; on any other pull request that changes a file the app is made of, `area-specs` walks first run and the fresh install before the merge (#5096) | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
 | `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536), split over as many runners as their measured time asks for (#4182): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an Add-on's folder maps to its area (`addons/plan-board/` → `plan-board*`), a shared component to the area whose specs cover it (`components/paperclip/KanbanBoard.tsx` → `kanban*`), and a shared-shell file (`app/shell/**`, `app/shell.tsx`, `app/frame.tsx`, `app/layout.tsx`, `app/tokens.css`, `lib/design-tokens.mjs`) selects the cross-screen set (`layout-walk`, `role-check`, `app`, `design-components`, `member-load`, `member-page-reads` and the smoke set, #3941), the text contrast spec runs beside the areas whose screens it measures (Settings and its Routines, Chat, Agents, Numbers, the board and the shared shell, #3958), the layout walk runs beside any change to a `.tsx` or `.css` file under `app/`, `components/` or `lib/`, to the interface's words (`lib/messages/`) or to an Add-on's `public/`, `messages/` or page modules (`*pages.mjs`) (#4272), the first run and fresh install journeys (`first-run`, `first-owner`, `fresh-install-journey`) run before the merge here, after the runner's other specs, beside a change to any file the app is made of, whatever its name (`appSource`, `scripts/ci-areas.mjs`: everything but documents under `app/`, `lib/`, `components/` and `addons/`, with the worker, `public/`, the migrations, the dependencies and the server's and build's own files), on top of the time budget, so it never leaves them out, and beside a change list CI could not read (#5096), every spec whose name starts with the first word of a changed file's runs too, whatever its area (`app/conversation/shelf.tsx` → `conversation-*`, `conversation-shelf` first, #4182), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the layout walk and the role check are taken first when they are selected, then the specs that share the most words with a changed file's name, from the shortest, each one that still fits the stage's planned time (#4272, #4182), and the job names the specs it left, only those with no room, to `Full suite after merge` | when a changed file is one the app is made of, or the change list cannot be read (#5096) | never | never | | |
-| `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request; an edit alone repeats only the tests no run on the head answers for (#4674) | never | never | | |
+| `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545), shared between runners planned at 15 minutes or less each (#5097) | when the body closes a `flaky` issue, on every event of the pull request; an edit alone repeats only the tests no run on the head answers for (#4674) | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | when it changes sign-in, sessions or Roles, or is past the specs budget | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | when a file under `app/`, `components/`, `lib/` or `addons/`, or one of the walk's own scripts (`scripts/cloud-*`), changes (`cloudWalk`, `scripts/ci-areas.mjs`) | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when it changes sign-in, sessions or Roles | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
@@ -265,12 +265,17 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   (#2545; why, under "Recording an unstable test"). The `changes` job reads the body from the event (`Closes`, `Fixes` or
   `Resolves #n`, as GitHub reads them, so "#2225 closed #2178" in prose closes it too and repeats its test; #2578's own body did, and
   its run found a 1 in 50 fault in #2178's test) and each closed issue once, for its title, labels and body, and
-  `scripts/flaky-repeat.mjs plan` writes the tests of each issue labelled `flaky` as the job's input. A pull request that
+  `scripts/flaky-repeat.mjs plan` writes the tests of each issue labelled `flaky` as the job's matrix. A pull request that
   closes no `flaky` issue skips the job in seconds. A test is the issue's title without `Flaky browser test: ` and every
   line of its body's `## Also records` list (#2544), each `<file> › <describe …> › <name>`, which `./ci.sh flaky-repeat
   <file>` passes to Playwright as its file and an exact-title `--grep` with the title's regex characters escaped (a title
-  GitHub cut at 256 characters ends in `…` and is matched by its leading part), with `--repeat-each=50 --retries=0`. The
-  job says, for each test, how many repeats ran and how many failed, and `check` is red when one failed or one did not run. A
+  GitHub cut at 256 characters ends in `…` and is matched by its leading part), with `--repeat-each=<n> --retries=0`.
+  The 50 repeats of each test are shared between as many runners as their planned time needs (#5097, `planRunners`), each
+  planned at 15 minutes or less, its start of about 5 included: a repeat is planned by its test's own time in
+  `tests/browser-shard-times.json`, at the pace of a job that repeats specs, on the runner's four lanes, and a runner with
+  room takes another test's repeats too. (A test whose one repeat is longer than a runner's 9 minutes of tests takes a runner for each
+  four repeats.) On one runner two slow tests took 51 minutes. Each runner says, for each of its tests, how many repeats
+  ran and how many failed, and `check` is red when one failed or one did not run on any of them. A
   test that no longer exists is named in a warning and repeats nothing, so a fix that removes its test is not held, and so
   is a `flaky` issue whose title names no test and whose body lists none. An opened,
   pushed, reopened or retargeted pull request repeats every one of these tests. A title or body edited alone changes no
@@ -279,9 +284,11 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   For the others `edit-code-result` judges the newest result the head has, and waits for one still running, so a bot that
   rewrites the summary repeats nothing, and a failed repeat keeps `check` red after any number of edits; a push, or a
   re-run of the failed job and then of the edit's run, answers it. A failed repeat of a test the body no longer closes
-  holds nothing; the tests one job repeated share its result. The job's name carries a mark for each test it repeats (`flaky-repeat (1a2b3c4d)`, `markOf` in
-  `scripts/flaky-repeat.mjs`), which is how an edit reads them from the commit's check runs. An edit that arrives before the code
-  run has registered its `flaky-repeat` job waits for it in `changes`, 15 minutes at most, and then repeats the tests
+  holds nothing; the tests one runner repeated share its result. A runner's name carries its place among the run's runners
+  and a mark for each test it repeats (`flaky-repeat 2/5 (1a2b3c4d)`, `markOf` in `scripts/flaky-repeat.mjs`), which is how
+  an edit reads them from the commit's check runs: a test has passed on a run once every runner of that run that names it
+  has, and one that failed is its answer at once. An edit that arrives before the code
+  run has registered its `flaky-repeat` runners waits for it in `changes`, 15 minutes at most, and then repeats the tests
   itself. It is a job of its own because
   `specs` already runs into its limit (#2530), and it never runs in the merge queue or on `main`.
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
@@ -516,8 +523,9 @@ hours, applied: on 2026-12-05 a hung `fast` job of a push to `main` held every l
 concurrency group, each cancelled before a job started, and a hung job in a group of the merge queue would hold every
 pull request behind it as long (#1635). A job that reaches its ceiling ends as cancelled, and `check` is red.
 `tests/ci-budgets.test.mjs` fails when a job has no limit, or a job of the full check has one under the ceiling. Each
-limit is written in `.github/workflows/ci.yml` and nowhere else. Inside `fast`, `scripts/ci-fast.mjs` has a limit of
-its own that ends before the job's: a step still running then is stopped and red, and the job's log lists
+limit is written in `.github/workflows/ci.yml` and nowhere else. No step of the full check has a limit but each job's
+first checkout (#5113): one that hangs ends as a failure there and is tried again, so its limit cancels no job.
+Inside `fast`, `scripts/ci-fast.mjs` has a limit of its own that ends before the job's: a step still running then is stopped and red, and the job's log lists
 the processes still running under it, so a hung test file is named, which the six-hour run's log could not do, since
 a step's output is printed when it ends. The listing and the kill cover that step's session, a process that moved to a
 process group of its own included; a child that started a new session of its own is neither listed nor stopped, and on a

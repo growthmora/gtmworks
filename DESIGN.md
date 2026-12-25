@@ -534,6 +534,20 @@ Words a person selects in an Agent's reply and answers (#5034; `app/conversation
 - **The bar:** `Cite` with its quote icon, in a popover (`gw-bg-pane`, `gw-r-md`, `gw-shadow-popover`), 8px over the selected words and centred on them; under them where there is no room, and 28px under them on a touch screen, whose own menu is over them. Its button is 28px high, 44px on a touch screen. Too long a selection shows it off with one line beside it saying why. Tab leads to it from the words; Escape closes it and leaves the words selected.
 - **The tile:** in the message box, above the words, first in the row of what the message carries, in the attachments' own tile: the quote on one line and the comment under it. A press opens the comment in the strip over the box, where a file's preview opens: the quote (120px at most, then it scrolls), the field, then Remove cite, Cancel and Save.
 - **The card:** over the sent message's bubble, on the message's own side, one under the other: `gw-bg-subtle`, `gw-r-md`, the quote in `gw-text-2` on three lines at most, the comment whole under it in `gw-text-1`. A press goes to the words, which stand on `gw-accent` for 2.4 seconds; a reply that is gone or changed is said in one line under the card.
+- **A message opened from the search box** (#5082; `app/conversation/arrive.tsx`): gone to and lit the same way, the words searched for on `gw-accent` and the message outlined, for the same 2.4 seconds. While it is looked for one line over the message box says so; one that is gone is said in a toast.
+
+### A Team chat's message in the search box
+
+Under "In messages", after the person's own Conversations (#5082; `app/command-search.css`): the Agent's still face, the Agent's name with "Team chat" beside it in `gw-text-3`, and under them who said it in `gw-text-2`, then the words round the match. The time stands at the row's end, the day in its place for an earlier one. The Agent's name and the words are cut with an ellipsis; "Team chat" and the time never are, and who said it takes 30% of the line at most, so a phone still shows the word found.
+
+### Answering and reacting in a Team chat
+
+One message answered, and any message but one's own reacted to (#5083; `app/conversation/answers.tsx`, `app/conversation/team-reactions.tsx`):
+
+- **The row under a message:** `Copy`, then `Reply`, then `React`, on a Member's message as on the Agent's; a Viewer has Copy alone, and a Member's own message no React. A message of files alone keeps its row on a phone, where there are no words to tap.
+- **The tile:** in the message box, first in the row of what the message carries, in the attachments' own tile: the reply icon, who wrote the message, and its first line under the name. One at a time; its X takes it off.
+- **The line over the sent message:** under the sender and over the message's cites and words, in a cite's card: the reply icon, the name in `gw-text-1` (half the line at most) and the first line in `gw-text-2`, each on one line that gives way; 28px high, 44px on a phone or a touch screen, 560px wide at most. A press goes to the message, which is outlined in `gw-accent` for 2.4 seconds; one that is gone is said in one line under it, and the line stays.
+- **The reactions:** under the words and files and over the row: a chip for each of the six that was put, its icon, its word and how many put it, the reader's own with the stronger ring, then the Agent's own chip with its face. Who put one is a line in a popover (`gw-bg-pane`, `gw-shadow-popover`, 360px and the message's width at most) over the chips, or under them near the top of the chat, while the pointer or the keyboard is on the chip, or once it is pressed. Chips are pressed over 44px on a touch screen. The picker is the private Conversation's.
 
 ### Panels / Containers
 

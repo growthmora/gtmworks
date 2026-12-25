@@ -4,6 +4,7 @@ import { userEvent } from 'vitest/browser';
 import { CommandSearch, SearchBoxButton } from '@/app/command-search';
 import { planOpenEvent } from '@/lib/plan-board-open';
 import { takeComposerFocus } from '@/lib/composer-focus';
+import { soughtWords } from '@/lib/team-chat-sought';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
 import { AppsContext } from '@/app/apps-sheet-open';
 import { useSignedIn } from '@/app/company-apps-read';
@@ -103,6 +104,39 @@ test('four names cannot hide the hit inside a message', async () => {
  await expect.element(group.getByRole('option', { name: /Weekly plan.*the one Reels idea/ })).toBeVisible();
  // The four names stay under Conversations, and only the fifth is under "In messages".
  await expect.poll(() => names(screen).length).toBe(5);
+});
+
+// #5082: Agents of an earlier release cannot search their Team chats yet, which is no read that failed.
+test('Team chats that wait for the Agents to be updated are said so, with what was found', async () => {
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-older" role="viewer" writer={false} agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron' }], team: [], failed: false, older: true })}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'heron');
+ await expect.element(screen.getByText('Messages in Team chats can be searched once your Company’s Agents are updated.')).toBeInTheDocument();
+ expect(names(screen)).toEqual(['Weekly planmy own heron · Earlier']);
+});
+
+// #5082: after the person's own Conversations, the messages of Team chats, each with its Agent, what chat it is, who said it and
+// their words; pressed, it opens that chat at that message and leaves nothing of it in this browser.
+test('a message of a Team chat says its Agent, who said it and the words, and opens the chat at it', async () => {
+ const at = new Date().toISOString();
+ const hits = async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron' }], team: [
+  { agent: 'mira', message: 71, who: 'Omar Adel', at, snippet: '…which heron fits?' }, { agent: 'mira', message: 72, who: 'Mira', at, snippet: 'The heron «طائر» fits' },
+  { agent: 'lead', message: 9, who: '', at: new Date(Date.now() - 86_400_000).toISOString(), snippet: 'heron' }, { agent: 'unseen', message: 3, who: 'Nour', at, snippet: 'a hidden heron' }], failed: true });
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-team" role="viewer" writer={false} agents={agents} conversations={conversations} messages={hits}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ const field = screen.getByRole('combobox');
+ await userEvent.type(field, 'heron');
+ await expect.poll(() => names(screen)).toEqual(['Weekly planmy own heron · Earlier', 'Mira Team chatOmar Adel: …which heron fits?', 'Mira Team chatMira: The heron «طائر» fits', 'Lead Team chatMember: heron']);
+ const rows = screen.getByRole('group', { name: 'In messages' }).getByRole('option').elements();
+ expect(rows.map(row => row.querySelector('[data-face]')?.getAttribute('data-face'))).toEqual(['lead', 'mira', 'mira', 'lead']);
+ expect(rows[3].querySelector('time')?.textContent).toBe('Yesterday');
+ // Each name and the words keep their own direction, and what could not be searched is said with the rest in place.
+ expect([...rows[2].querySelectorAll('.pal__said bdi')].every(name => name.getAttribute('dir') === 'auto')).toBe(true);
+ await expect.element(screen.getByText('Messages could not all be searched just now.')).toBeInTheDocument();
+ await userEvent.keyboard('{ArrowDown}{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/team/mira?message=71');
+ expect(soughtWords(71)).toBe('heron');
+ expect(JSON.stringify({ ...localStorage })).not.toMatch(/heron|71/);
 });
 
 test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => { const screen = await drawn('owner', true);

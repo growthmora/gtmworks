@@ -26,19 +26,21 @@ async function read(request:NextRequest) {
   const params=request.nextUrl.searchParams;
   const company=params.get('company'); const agent=params.get('agent');
   const offset=Number(params.get('offset')??0);
-  const run=params.get('run');
-  if(!isUuid(company)||!isUuid(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)) return refuse('teamChatFailed',400);
+  const run=params.get('run'); const reactedSince=params.get('reacted');
+  if(!isUuid(company)||!isUuid(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)
+   // The moment the read before gave (#5083), in the words the database wrote it in.
+   ||reactedSince!==null&&!/^\d{4}-\d\d-\d\dT[\d:.]{8,18}(?:Z|[+-]\d\d:\d\d)$/.test(reactedSince)) return refuse('teamChatFailed',400);
   // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
   const allowed=await routePermission(db,'app/api/team-chat/route.ts','GET',company,user.id);
   if(allowed==='failed') return refuse('teamChatUnread',503);
   if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
-  const page=await teamChatPage(db,{company,agent,make:false,offset,...(run?{run}:{})});
+  const page=await teamChatPage(db,{company,agent,make:false,offset,...(run?{run}:{}),...(reactedSince?{reactedSince}:{})});
   if(page.state==='missing') return refuse('teamChatNotFound',404);
   if(page.state==='failed') return refuse('teamChatFailed',503);
   if(page.state==='unread') return refuse('teamChatUnread',503);
   // The page's read of its newest messages, made only while it is shown, is the reader seeing the chat (#1028).
   if(offset===0) await sawTeamChat(db,{company,agent,readAt:page.readAt});
-  return reply({agent:page.agent,writer:page.writer,messages:page.record.messages,writing:page.writing,failedMessage:page.failedMessage,runEnd:page.runEnd,more:page.more,nextOffset:page.nextOffset});
+  return reply({agent:page.agent,writer:page.writer,messages:page.record.messages,writing:page.writing,failedMessage:page.failedMessage,runEnd:page.runEnd,more:page.more,nextOffset:page.nextOffset,reacted:page.reacted});
  } catch { return refuse('teamChatFailed',500); }
 }
 
@@ -56,7 +58,8 @@ export async function POST(request:NextRequest) {
    let fields:FormData; try { fields=await request.formData(); } catch { return refuse('teamChatFailed',400); }
    const field=(name:string)=>{ const value=fields.get(name); return typeof value==='string'?value:undefined; };
    // A form sends a text's line breaks as CRLF; the message is read back as the Member typed it.
-   body={company:field('company'),agent:field('agent'),sendKey:field('sendKey'),message:field('message')?.replace(/\r\n/g,'\n')};
+   body={company:field('company'),agent:field('agent'),sendKey:field('sendKey'),message:field('message')?.replace(/\r\n/g,'\n'),
+    ...(field('answers')?{answers:Number(field('answers'))}:{})};
    // Every file is passed to the check, an empty one included: it is refused with the line, never silently dropped.
    files=fields.getAll('files').filter((file):file is File=>file instanceof File);
   } else {
@@ -70,6 +73,9 @@ export async function POST(request:NextRequest) {
   if(problem) return refuse(turnFileRefusal(problem),400);
   // Words past the limit have their own answer, the Conversation's (lib/message-length.mjs, #1585).
   if(messageTooLong(body.message)) return refuse('conversationTooLong',400);
+  // The message it answers (#5083), by the number the page draws it by; a press answers none.
+  const answers=body.answers;
+  if(answers!==undefined&&(!Number.isSafeInteger(answers)||(answers as number)<0||body.pressed!==undefined)) return refuse('teamChatFailed',400);
   // A press on a button of a page the Agent made (#4565) is words alone, no longer than a button may send, and names its page.
   if(body.pressed!==undefined) {
    if(typeof body.pressed!=='string'||files.length) return refuse('teamChatFailed',400);
@@ -82,10 +88,12 @@ export async function POST(request:NextRequest) {
   if(allowed==='failed') return refuse('teamChatFailed',503);
   if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
   const staged=await Promise.all(files.map(async file=>({name:file.name,type:file.type,body:new Uint8Array(await file.arrayBuffer())})));
-  const sent=await sendTeamChat(db,{company,agent,person:user.id,message:body.message,sendKey:body.sendKey,files:staged,...(typeof body.pressed==='string'?{pressed:pressedPage(body.pressed)}:{})});
+  const sent=await sendTeamChat(db,{company,agent,person:user.id,message:body.message,sendKey:body.sendKey,files:staged,...(answers===undefined?{}:{answers:answers as number}),...(typeof body.pressed==='string'?{pressed:pressedPage(body.pressed)}:{})});
   if(sent.state==='notFound') return refuse('teamChatNotFound',404);
   if(sent.state==='notAllowed') return refuse('teamChatNotAllowed',403);
   if(sent.state==='filesRefused') return refuse('teamChatFilesRefused',502);
+  // The message it answers is no longer in the chat (#5083): the words stay in the box.
+  if(sent.state==='answeredGone') return refuse('teamChatAnsweredGone',409);
   // A try that cannot tell whether an earlier one sent it (#2842): the page takes its copy back and says so.
   if(sent.state==='unresolved') return refuse('teamChatMaybeSent',409);
   if(sent.state!=='started') return refuse('teamChatFailed',502);

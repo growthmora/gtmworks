@@ -40,5 +40,20 @@
   "teamChatCommandsUnread": "The Agent’s commands could not be read. Try again in a moment.",
   "teamChatCommandUnreached": "The Agent’s engine could not be reached, so nothing ran. Try again in a moment.",
   "teamChatCommandFailed": "The command did not run. Try again.",
-  "teamChatCommandBusy": "The Agent is working, and this command runs only once it has finished. Your words are still in the box."
+  "teamChatCommandBusy": "The Agent is working, and this command runs only once it has finished. Your words are still in the box.",
+  "teamChatReply": "Reply",
+  "teamChatReplyingTo": "Replying to",
+  "teamChatReplyRemove": "Remove the reply",
+  "teamChatReplyRemoveNamed": "Stop replying to {0}",
+  "teamChatReplyGo": "Go to this message",
+  "teamChatReplyLooking": "Finding the message…",
+  "teamChatReplyGone": "That message is no longer in this chat.",
+  "teamChatAnsweredGone": "The message you are replying to is no longer in this chat. Remove the reply to send your words.",
+  "teamChatCommandWithReply": "A command cannot be sent as a reply.",
+  "teamChatReactTo": "React to {0}’s {1} message",
+  "teamChatReacted": "{0}, {1}: {2}",
+  "teamChatReactedYou": "You",
+  "teamChatReactFailed": "Your reaction was not saved. Try again.",
+  "teamChatReactGone": "That message is no longer in this chat, so your reaction was not saved.",
+  "teamChatFindingUnread": "The earlier messages could not be read."
 }

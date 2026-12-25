@@ -28,8 +28,41 @@ def make():
             for role, content in zip(("user", "assistant"), words):
                 db._held.messages.append(sid, NewMessage(role=role, content=content))
         db._held.sessions.set_title("chat", "Bot Chat")
+        team(db)
     finally:
         store.release(db)
+
+
+def team(db):
+    """A Team chat compressed in place and then into a session of its own, with a call, its output and the Engine's own note (#5082)."""
+    from persistence.conversation.messages import NewMessage
+    from persistence.conversation.sessions import NewSession
+    def add(sid, role, content, **more):
+        db._held.messages.append(sid, NewMessage(role=role, content=content, **more))
+    db._held.sessions.create(NewSession(session_id="team", source="tui"))
+    add("team", "user", "Message from Mona: the first heron")
+    add("team", "assistant", "looking", tool_calls=[{"id": "c", "type": "function", "function": {"name": "terminal", "arguments": '{"command": "heron"}'}}])
+    add("team", "tool", "heron output", tool_call_id="c", tool_name="terminal")
+    add("team", "user", "[System: the heron model is in use now]", display_kind="model_switch")
+    add("team", "assistant", "جاهزة أصور القهوة الجديدة")
+    db._held.messages.compact("team", [NewMessage(role="user", content="[CONTEXT COMPACTION] a heron, in short"), NewMessage(role="assistant", content="ok")])
+    db._held.sessions.end("team", "compression")
+    db._held.sessions.create(NewSession(session_id="team-2", source="tui", parent_session_id="team"))
+    add("team-2", "assistant", "The second heron")
+
+
+def said_in_team(db):
+    """The words said in it, by the plugin's own search: before each compression too, and nothing nobody said."""
+    named = importlib.util.spec_from_file_location("gtmworks_search", "/opt/hermes/plugins/gtmworks/session_search.py")
+    search = importlib.util.module_from_spec(named)
+    named.loader.exec_module(search)
+    def words(text):
+        return sorted(one["row"]["content"] for one in search.said(db, text, "team"))
+    assert words("heron") == ["Message from Mona: the first heron", "The second heron"], words("heron")
+    assert words("القهوه") == words("قهوة") == ["جاهزة أصور القهوة الجديدة"], words("القهوه")
+    assert words("launch") == []
+    assert {hit["session"] for hit in search.find(db, "heron", ["team"], limit=5)} == {"team"}
+    assert search.find(db, "heron", ["chat"], limit=5) == []
 
 
 def walk():
@@ -50,6 +83,11 @@ def walk():
         assert db.job_runs("no-such-job", 5) == []
         found = db.search("launch*", roles=["user", "assistant"], limit=5)
         assert [(one["session_id"], one["role"]) for one in found] == [("chat", "user")] and "launch" in found[0]["snippet"], found
+        # Of the sessions named alone (#5082), and the message a hit is in.
+        assert [one["id"] for one in db.search("launch*", roles=["user"], limit=5, sessions=["chat"])] == [found[0]["id"]]
+        assert db.search("launch*", roles=["user"], limit=5, sessions=["helped"]) == []
+        assert db.message("chat", found[0]["id"])["content"] == "Plan the launch" and db.message("helped", found[0]["id"]) is None
+        said_in_team(db)
         assert db.say_stopped("chat", said[0]["id"]) is True and db.say_stopped("helped", said[0]["id"]) is False
         assert db.messages("chat", limit=1)[0]["display_metadata"] == {"interrupted": True}
         assert db.refresh_prompts() < db.refresh_prompts()

@@ -51,13 +51,14 @@ test('what a session holds is held until what was asked waits for it, and is let
 test('fifty pooled reads take a small part of fifty docker execs of psql', async () => {
   const read = 'select id from public.people order by id limit 5';
   await laneRowsAsync(read);
-  const timed = async (call: () => Promise<unknown>) => {
+  const timed = async (times: number, call: () => Promise<unknown>) => {
     const start = performance.now();
-    for (let i = 0; i < 50; i++) await call();
+    for (let i = 0; i < times; i++) await call();
     return performance.now() - start;
   };
-  const pooled = await timed(() => laneRowsAsync(read));
-  const exec = await timed(() => psql(asJson(read)));
-  test.info().annotations.push({ type: 'timing', description: `50 reads: pooled ${pooled.toFixed(0)} ms, docker exec ${exec.toFixed(0)} ms` });
-  expect(pooled, `50 pooled reads (${pooled.toFixed(0)} ms) against 50 docker execs (${exec.toFixed(0)} ms)`).toBeLessThan(exec / 5);
+  const pooled = await timed(50, () => laneRowsAsync(read));
+  // A fifth of the fifty docker execs: all of them alone outlast the test's minute on a busy machine.
+  const exec = await timed(10, () => psql(asJson(read)));
+  test.info().annotations.push({ type: 'timing', description: `50 pooled reads ${pooled.toFixed(0)} ms, 10 docker execs ${exec.toFixed(0)} ms` });
+  expect(pooled, `50 pooled reads (${pooled.toFixed(0)} ms) against 10 docker execs (${exec.toFixed(0)} ms)`).toBeLessThan(exec);
 });

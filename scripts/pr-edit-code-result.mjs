@@ -20,13 +20,13 @@
 // ended (#3662): it is known by its name, REPEAT_BY_HAND, on a run by hand. A run that also ran the whole suite keeps
 // the whole suite's name, and is judged by its ordinary jobs; its `repeat (n)` legs are no judged job.
 // The flaky tests this edit left to the head's runs (#4674, FLAKY_ON_HEAD: their marks, from scripts/flaky-repeat.mjs) are
-// judged here too: each by the newest `flaky-repeat` result on the head that names it, waited for while it runs, so a failed
-// repeat stays red after any number of edits. A repeat the edit was not given is not read: its body closes no such issue.
+// judged here too: each by the newest run on the head whose `flaky-repeat` runners name it (#5097: all of them, together),
+// waited for while one runs, so a failed repeat stays red after any number of edits. A repeat the edit was not given is not read: its body closes no such issue.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { inRun, readChecks, readLines, resultOnHead } from './flaky-repeat.mjs';
+import { inRun, readChecks, readLines, resultOnHead, runOf } from './flaky-repeat.mjs';
 
 // The name `ci.yml`'s `run-name` gives a manual run that repeats chosen browser tests (#3662).
 export const REPEAT_BY_HAND = 'CI, repeat by hand';
@@ -37,9 +37,6 @@ export const REPEAT_BY_HAND = 'CI, repeat by hand';
 // by hand (#3708), whose run of up to 300 minutes or failure would otherwise hold or redden an edit (#3709).
 const judged = name => /^(changes|fast|database|smoke|boot|plugin-before|(sandbox-)?image|chat-open|cloud-verify|(area-)?specs( \([^)]*\))?|node( \([^)]*\))?|integration( \([^)]*\))?)$/.test(name)
   || (name.startsWith('install-') && name !== 'install-measure' && name !== 'install-lane');
-
-// The run a check run belongs to, read from its link (`/runs/<id>/job/<id>`; a re-run attempt keeps the run's id).
-const runOf = check => check.details_url?.match(/\/runs\/(\d+)\//)?.[1] ?? 'unlinked';
 
 // The newest result of every job name: a check run's id grows with every run or attempt of the job, so the newest
 // result answers, not the list's order.

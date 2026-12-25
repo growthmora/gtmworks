@@ -72,6 +72,30 @@ test('Steer is refused when no Turn runs, or when it names a Turn that is not th
  assert.deepEqual(await steerTurn({conversation:randomUUID(),turn:sent.turn,text:'Not held.'}),{state:'notRunning'});
 });
 
+test('a steer sent while the Turn\'s Agent is still starting waits for the Turn to begin, and one whose Turn is stopped first is refused (#4455)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ /** @type {(value?:unknown)=>void} */ let begin=()=>{};
+ fake.settings.chat.startLater=()=>new Promise(resolve=>{ begin=resolve; });
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL skills_list {}\nREPLY never seen'});
+ // Open for the person, who is offered Steer, though the Engine has not begun it.
+ assert.equal(openTurn(conversation),sent.turn);
+ assert.ok(!turnEvents(conversation,0).some(event=>event.kind==='turn'));
+ const steering=steerTurn({conversation,turn:sent.turn,text:'Make it shorter.\nREPLY steered'});
+ begin();
+ assert.equal((await steering).state,'steered');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ assert.deepEqual(rows(session),['user REPLY never seen','assistant ','user(steer) REPLY steered','assistant steered']);
+ // Stopped before it began: there is no Turn to steer.
+ fake.settings.chat.startLater=()=>new Promise(resolve=>{ begin=resolve; });
+ const next=await sendTurn({conversation,text:'REPLY never begun'});
+ const late=steerTurn({conversation,turn:next.turn,text:'Too late.'});
+ assert.equal(await stopTurn({conversation}),'stopped');
+ assert.deepEqual(await late,{state:'notRunning'});
+ begin();
+});
+
 test('a steer that has not landed when its Turn is stopped is let go with it',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
