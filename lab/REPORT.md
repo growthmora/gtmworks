@@ -16,7 +16,7 @@ The day was done on the local app with its demo team, in a real browser as a pho
 |---|---|---|---|
 | **1. Morning.** See what is new, open it, answer, come back | Yes | A comment: 2, then two screens of scrolling to find it, then Reply | 2, and the comment is in front of you with Reply under it |
 | Back to the same place in the list | Yes | 1 | 1 |
-| The same from a link, signed out | Yes, but the card opens at its top (question 4) | sign-in, then scrolling | the same |
+| The same from a link, signed out | Yes. The card opens at the comment (another session's repair, #5011) | sign-in, then scrolling | sign-in |
 | **2. Asking an Agent.** Start a chat with a photo and a PDF | **Was not possible:** a new chat took images only | Send a message first, then 4 | 4 |
 | Correct a message | Yes | 4 | 4 |
 | Stop a reply | Yes | 1 | 1 |
@@ -90,7 +90,7 @@ The day was done on the local app with its demo team, in a real browser as a pho
 |---|---|
 | **The Team chat hid its newest message** when the keyboard opened, and opened some 50 px above its end. | Fixed, #4895 |
 | **A Task just made was out of sight,** and the form opened from Done said "New task — Done" for a Task that goes to Ready. | Fixed, #4928 |
-| On a phone the Kanban search says "No tasks match" while the match is in a column out of sight. It is the Kanban board's own work, so it is filed. | Filed, #4979 |
+| On a phone the Kanban search says "No tasks match" while the match is in a column out of sight. It is the Kanban board's own work, so it was filed, and another session repaired it. | Fixed, #5000 |
 | The board told a finger to "Press Z to undo" and to "drag files here". | Fixed, #4958 |
 
 ### Many more touches than on a computer
@@ -108,9 +108,9 @@ Four mistakes were my own and were caught before a person met them:
 - The first repair for the keyboard brought the tab bar back at the press on Save, which moved Save from under the finger. The bars now follow the keyboard and never the press.
 - The repair for cut names made a label without a name too small for a finger. A test caught it.
 - The order of names (#4959) missed the Plan board's "Sort by name". Trying it by hand showed that.
-- A repair for a comment's link opened signed out read the address in the sign-in form, which a security rule of this repository forbids. It was closed (#4999), and is question 4.
+- A repair for a comment's link opened signed out read the address in the sign-in form, which a security rule of this repository forbids. It was closed (#4999). Another session then found a way that keeps the rule, #5011.
 
-One was caught only after it merged, by the whole suite on `main`: #4984 gave names a taller line, and in the phone's menu an Agent's face with a one-line name then stood 3 px lower than one with a two-line name. It is ticket #5005, and another session's repair for it is #5008.
+One was caught only after it merged, by the whole suite on `main`: #4984 gave names a taller line, and in the phone's menu an Agent's face with a one-line name then stood 3 px lower than one with a two-line name. It was ticket #5005, and another session repaired it, #5008.
 
 ## Pictures
 
@@ -149,8 +149,7 @@ A card printed from a phone, after. Before, the sheet was blank: ![](pictures/pr
 1. **Should a Team chat let a person call a colleague, answer one message, or react?** None exists today on any screen, and this work adds no features. A team that lives in it on their phones will ask for all three.
 2. **Should the one search look inside the Team chat?** It finds words in a person's private chats only, so "what did we say last week" has no answer there.
 3. **Should a notification come when an Agent has answered?** A phone is told about cards, dates and faults, and never that the reply it waits for is there.
-4. **May sign-in keep the comment a link named?** A link to a comment, opened signed out, opens the card at its top after sign-in. The place is in the part of the address after `#`, which no server is told, and `tests/sign-in-rate-limit.test.mjs` forbids the sign-in form to read it. I suggest that the sign-in page hands that part to the server, which checks the whole address as it does now; the rule then holds as written.
-5. **Should a link to a card show anything when it is shared in WhatsApp?** Today it shows "gtmworks" and nothing of the card, which is also the private choice.
+4. **Should a link to a card show anything when it is shared in WhatsApp?** Today it shows "gtmworks" and nothing of the card, which is also the private choice.
 
 ## Tried and found sound
 
