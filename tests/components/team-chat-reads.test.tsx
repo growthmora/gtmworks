@@ -90,19 +90,38 @@ test('a page that comes back to the front reads its chat at once, though a read 
  await untilDrawn(() => drawn().at(-1) === 61, 'the message of meanwhile');
 });
 
-test('reads that are never answered are let go, and the page then says the chat cannot be read', async () => {
- fakeClock(); let out = 0; let most = 0;
+// A network that answers nothing: how many of the chat's reads are out, and the most there were at once.
+const noAnswers = () => {
+ const reads = { asked: 0, out: 0, most: 0 };
  vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { const late = new AbortController(); setTimeout(() => late.abort(new DOMException('late', 'TimeoutError')), ms); return late.signal; });
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => new Promise<Response>((_, lost) => {
   if (!url.startsWith(newestPage)) return;
-  most = Math.max(most, ++out);
-  init?.signal?.addEventListener('abort', () => { out--; lost(init.signal!.reason); }, { once: true });
+  reads.asked++; reads.most = Math.max(reads.most, ++reads.out);
+  init?.signal?.addEventListener('abort', () => { reads.out--; lost(init.signal!.reason); }, { once: true });
  }));
+ return reads;
+};
+
+test('reads that are never answered are let go, and the page then says the chat cannot be read', async () => {
+ fakeClock(); const reads = noAnswers();
  await render(chat(false));
+ // The third read, asked at ten seconds, is the third to fail.
  await vi.advanceTimersByTimeAsync(29999);
  expect(document.querySelector('[data-outcome="unread"]')).toBeNull();
- await vi.advanceTimersByTimeAsync(60001);
+ await vi.advanceTimersByTimeAsync(1);
  await untilDrawn(() => !!document.querySelector('[data-outcome="unread"]'), 'that the chat cannot be read');
  // A browser opens six connections to one address: the reads never take them all.
- expect(most).toBeLessThanOrEqual(5);
+ await vi.advanceTimersByTimeAsync(60000);
+ expect(reads.most).toBeLessThanOrEqual(5);
+});
+
+test('a page that comes back to the front again and again keeps one read out, not one for each time', async () => {
+ fakeClock(); const reads = noAnswers();
+ await render(chat(false));
+ await vi.advanceTimersByTimeAsync(0);
+ for (let n = 0; n < 8; n++) { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(100); }
+ expect(reads).toEqual({ asked: 9, out: 1, most: 1 });
+ // The last of them times the next, as any read does.
+ await vi.advanceTimersByTimeAsync(4900);
+ expect(reads.asked).toBe(10);
 });
