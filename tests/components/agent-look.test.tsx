@@ -8,7 +8,7 @@ import { ToastHost } from '@/app/toast';
 import { MadeCard } from '@/app/agent-card';
 import { AgentDetails } from '@/app/agent-details';
 import { useDetailsPanel } from '@/app/details-panel';
-import { LookRow } from '@/app/agent-look-window';
+import { DetailsFace, LookRow } from '@/app/agent-look-window';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import type { KeptLook } from '@/lib/agent-look-saves';
 import '@/app/globals.css';
@@ -150,6 +150,18 @@ test('the Owner opens it from the pencil on the details\' face and from the Look
  await dialog().getByRole('button', { name: 'All of the Agent’s settings' }).click();
  await expect.element(dialog()).not.toBeInTheDocument();
  await expect.element(row).toHaveFocus();
+});
+
+// A look the page could not read is not in hand to change (#5127): no control is drawn, rather than one that opens nothing.
+test('while the looks could not be read, the Owner sees the face alone and no control that opens nothing', async () => {
+ await render(<LooksProvider looks={{ agents: {}, removed: {} }} change={{ company: 'co-1', slug: 'rs-learning', save: change, reset }}>
+  <DetailsFace agent={{ id: 'ag-unread', name: 'Reach' }}><AgentFace agent="ag-unread" size={56}/></DetailsFace>
+  <MadeCard slug="rs-learning" agent={made('ag-unread')}/><ul><LookRow agent={{ id: 'ag-unread', name: 'Reach' }}/></ul>
+ </LooksProvider>);
+ await expect.element(page.getByText('Open Reach')).toBeVisible();
+ expect(behind('ag-unread')).toHaveLength(3);
+ expect(page.getByRole('button', { name: 'Change Reach’s look' }).elements()).toHaveLength(0);
+ expect(document.querySelector('.lk-pen')).toBeNull();
 });
 
 // The faces' outlines and rim light are drawn once on a page (#2554): the outermost provider draws them, a provider inside
