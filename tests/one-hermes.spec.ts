@@ -1,5 +1,4 @@
-import { test, expect } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,14 +9,13 @@ import { signIn } from './sign-in';
 // #846: a Card is worked by the Engine's own dispatcher; a channel message's left with Channels, #922.)
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 
 test('a conversation starts its Turn on the Company\'s own profile of the bundled Hermes',async({page})=>{
  test.setTimeout(120000);
  const fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const lead=randomUUID();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${lead}','${company}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false,skills_shared=true;
@@ -30,7 +28,7 @@ test('a conversation starts its Turn on the Company\'s own profile of the bundle
   expect([...fake.settings.chat.live.values()].filter(chat=>chat.prompt==='Plan the launch week').map(chat=>chat.profile)).toEqual([profile]);
   expect(fake.settings.runs).toHaveLength(0);
  } finally {
-  query(`delete from public.hermes_agents where id='${lead}'`);
+  await laneRunAsync(`delete from public.hermes_agents where id='${lead}'`);
   await fake.close();
  }
 });

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { tabUntil } from './keyboard';
@@ -7,7 +6,6 @@ import { tabUntil } from './keyboard';
 // #460: Home lists the Company's real Agents, the same ones in the same order the sidebar shows this reader, each with
 // the Card it is working on now on the Company's Engine board (spec #831, #846). The seed makes no Agent, so this file
 // makes them and gives one a Card in progress on the fake Engine.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const aleem='10000000-0000-0000-0000-000000000003';
 const reviewer='20000000-0000-0000-0000-000000000003';
@@ -20,7 +18,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000005','${reviewer}');
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values

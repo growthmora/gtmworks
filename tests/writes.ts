@@ -12,15 +12,20 @@ const patience = 2000;
 const out = new Map<Request, BrowserContext>();
 /** Who waits for the writes to end: two reads of the database at once each have a place. */
 const waiting = new Set<() => void>();
+/** The writes a read of the database gave up on once: each is waited for that one time, not again before every read after it. */
+const givenUp = new WeakSet<Request>();
+const awaited = () => [...out.keys()].some(request => !givenUp.has(request));
 // A service worker's request has no page.
 const pageOf = (request: Request) => { try { return request.frame().page(); } catch { return null; } };
-const over = (request: Request) => { if (out.delete(request) && !out.size) { const all = [...waiting]; waiting.clear(); for (const done of all) done(); } };
+const over = (request: Request) => { if (out.delete(request) && !awaited()) { const all = [...waiting]; waiting.clear(); for (const done of all) done(); } };
 
 /** Follows the writes the context's pages send (tests/offline-browser.ts calls it for each context). */
 export function watchWrites(context: BrowserContext) {
   // The page's own report of an error is no act of the test's.
   context.on('request', request => { if (!['GET', 'HEAD'].includes(request.method()) && !request.url().endsWith('/api/client-errors')) out.set(request, context); });
-  context.on('requestfinished', over);
+  // Its answer has come once it begins: a page that reads only its status (`if (!response.ok) return`) leaves the rest, and the
+  // browser then never says that the request finished, so every later read of the database waited its full time (#4772).
+  context.on('response', response => over(response.request()));
   context.on('requestfailed', over);
   // A page that closes is told of none of its requests' ends.
   const watchClose = (page: Page) => { page.on('close', () => { for (const [request, of] of [...out]) if (of === context && pageOf(request) === page) over(request); }); };
@@ -33,9 +38,9 @@ export function watchWrites(context: BrowserContext) {
 export const writesOut = () => out.size;
 /** Resolves once every write a page of the test sent is answered. */
 export async function writesAnswered() {
-  if (!out.size) return;
+  if (!awaited()) return;
   await Promise.race([
     new Promise<void>(done => { waiting.add(done); }),
-    new Promise<void>(done => AbortSignal.timeout(patience).addEventListener('abort', () => done())),
+    new Promise<void>(done => AbortSignal.timeout(patience).addEventListener('abort', () => { for (const request of out.keys()) givenUp.add(request); done(); })),
   ]);
 }
