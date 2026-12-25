@@ -116,7 +116,8 @@ test('two Members react at the same moment and both see both by name without a r
  await Promise.all([react(page,words,'Good'),react(second,words,'Good')]);
  await expect(chip(page,words,'Good')).toHaveAccessibleName(`Good, 2: You and ${nour}`,{timeout:20000});
  await expect(chip(second,words,'Good')).toHaveAccessibleName('Good, 2: You and Omar',{timeout:20000});
- await expect(chip(viewer,words,'Good')).toHaveAccessibleName(`Good, 2: Omar and ${nour}`,{timeout:20000});
+ // Put at the same moment, either may be the first kept.
+ await expect(chip(viewer,words,'Good')).toHaveAccessibleName(new RegExp(`^Good, 2: (?:Omar and ${nour}|${nour} and Omar)$`),{timeout:20000});
  // Another takes the place of the first, the same again takes it off, and a Member's own message takes none of theirs.
  await react(second,words,'Idea'); await expect(chip(page,words,'Idea')).toHaveAccessibleName(`Idea, 1: ${nour}`,{timeout:20000}); await expect(chip(page,words,'Good')).toHaveAccessibleName('Good, 1: You');
  await react(second,'Write the launch plan','Love it'); await expect(chip(page,'Write the launch plan','Love it')).toHaveAccessibleName(`Love it, 1: ${nour}`,{timeout:20000});
