@@ -9,13 +9,13 @@ import { fileURLToPath } from 'node:url';
 // (sandbox/work-shell). Here the reader of its pipe stands for sshd, which reads until every holder has let go.
 const shell = fileURLToPath(new URL('../sandbox/work-shell', import.meta.url));
 /** One command as sshd runs it, on pipes (which Node gives no child), read to the end of its output: that waits for
- * whoever holds it. @param {string} command @param {{input?:string,late?:number}} [options] */
-function session(command, { input = '', late = 0 } = {}) {
+ * whoever holds it. @param {string} command @param {{input?:string,late?:number,perl?:string[]}} [options] */
+function session(command, { input = '', late = 0, perl = [] } = {}) {
   const began = Date.now();
   const ran = spawnSync('python3', ['-c', `import json, subprocess, sys, time
-one = subprocess.Popen(['perl', sys.argv[1], '-c', sys.argv[2]], stdin=-1, stdout=-1, stderr=-1)
+one = subprocess.Popen(['perl', *sys.argv[3:], sys.argv[1], '-c', sys.argv[2]], stdin=-1, stdout=-1, stderr=-1)
 time.sleep(${late}); out, err = one.communicate(sys.stdin.buffer.read())
-print(json.dumps([out.decode(), err.decode(), one.returncode]))`, shell, command], { input, encoding: 'utf8', timeout: 30_000 });
+print(json.dumps([out.decode(), err.decode(), one.returncode]))`, shell, command, ...perl], { input, encoding: 'utf8', timeout: 30_000 });
   assert.equal(ran.stderr, '');
   const [out, err, status] = JSON.parse(ran.stdout);
   return { out, err, status, took: Date.now() - began };
@@ -41,4 +41,22 @@ test('every byte a command wrote arrives, on each of its outputs, however late i
   assert.match(err, /^\d+\n$/);
   assert.equal(status, 5);
   assert.equal(session('cat; echo نعم >&2', { input: 'ما كُتب' }).out, 'ما كُتب');
+});
+
+// Perl runs a signal's handler between two of its steps. A command that ended just before the shell began to wait was never
+// noticed, and its session stayed open for as long as somebody waited for it (#5037). That moment is about a microsecond
+// long, so each wait here is made with the signal held back, which is what the shell sees of one that came in it.
+test('a command that ends just as the shell begins to wait for it is over too', () => {
+  const missed = `BEGIN { require POSIX; my $end = POSIX::SigSet->new(POSIX::SIGCHLD());
+    *CORE::GLOBAL::select = sub {
+      return CORE::select($_[0], $_[1], $_[2], $_[3]) if !defined $_[0];
+      POSIX::sigprocmask(POSIX::SIG_BLOCK(), $end);
+      my $said = CORE::select($_[0], $_[1], $_[2], $_[3]);
+      POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), $end);
+      return $said;
+    } } do shift @ARGV; die $@ if $@;`;
+  const { out, status, took } = session('echo ready; exec >&- 2>&-; sleep 0.3; exit 3', { perl: ['-e', missed] });
+  assert.equal(out, 'ready\n');
+  assert.equal(status, 3);
+  assert.ok(took < 5000, `${took} ms`);
 });

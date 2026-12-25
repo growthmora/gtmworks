@@ -1261,6 +1261,10 @@ screen_xvnc() { docker exec "$1" ps -eo args= | awk '/X(tiger)?vnc :20 / {found=
 screen_logs() {
   docker exec "$engine_id" sh -c 'grep -hiE "computer.use|bot.desktop|cua|screen" /opt/data/logs/*.log /opt/data/profiles/*/logs/*.log 2> /dev/null | tail -n 40' >&2 || true
   docker exec "$sandbox" sh -c 'tail -n 20 /tmp/hermes-bot-desktop/*/launcher.log 2> /dev/null; ps -eo args= | grep -iE "vnc|xfce|chrom|cua" | grep -v grep | cut -c1-200' >&2 || true
+  # Every read of the Screen is a command over the one ssh connection: which of them still wait, for how long, and on what
+  # (a command that never came back named nothing of this, #5037).
+  docker exec "$engine_id" sh -c 'ps -eo pid=,ppid=,etimes=,stat=,wchan:20=,args= | grep -E "[s]sh " | cut -c1-300' >&2 || true
+  docker exec "$sandbox" sh -c 'ps -eo pid=,ppid=,etimes=,stat=,wchan:20=,args= | grep -E "[s]shd|[w]ork-shell|[b]ash -c" | cut -c1-300' >&2 || true
 }
 engine_node "$engine_key" - screen-open "$screen_marker" < scripts/check-install-profiles.mjs | tee screen-open.log \
   || { screen_logs; fail "a Run is offered computer_use and the Agent opens a page on the Company's Screen"; }
