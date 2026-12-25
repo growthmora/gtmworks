@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { apart, choose, networkTests, outputLine, run, stepLimit, steps, treeSteps, treeTests } from '../scripts/ci-fast.mjs';
+import { choose, networkTests, outputLine, run, splitNetworkTests, stepLimit, steps, treeSteps, treeTests } from '../scripts/ci-fast.mjs';
 
 // The fast job (#258, spec #255 D1): static, unit and component tests run as parallel steps of one command, and each
 // step reports its own result, so a red lint leaves the rest green and readable.
@@ -284,7 +284,7 @@ test('a step\'s limit ends before the fast job\'s, with room for the job\'s setu
 // made or removed failed a component test file beside it ("Failed to fetch dynamically imported module").
 test('the tests that make Docker networks run after the component tests, and every node test still runs once', () => {
   const names = list => list.map(step => step.name);
-  const both = apart(steps);
+  const both = splitNetworkTests(steps);
   assert.deepEqual(names(both), [...names(steps), 'node-networks']);
   const last = both.at(-1);
   assert.equal(last.after, 'components');
@@ -296,10 +296,10 @@ test('the tests that make Docker networks run after the component tests, and eve
 });
 
 test('a run without the node tests or without the component tests keeps the node step whole', () => {
-  assert.deepEqual(apart(steps, ['components']), steps);
-  assert.deepEqual(apart(steps, ['node']), steps);
+  assert.deepEqual(splitNetworkTests(steps, ['components']), steps);
+  assert.deepEqual(splitNetworkTests(steps, ['node']), steps);
   const node = choose(steps, ['node']);
-  assert.deepEqual(apart(node), node);
+  assert.deepEqual(splitNetworkTests(node), node);
 });
 
 test('every node test that makes a Docker network is named in networkTests', () => {

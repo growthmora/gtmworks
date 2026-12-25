@@ -9,8 +9,9 @@ import { rules } from './ci-classify.mjs';
 export const nodeTests = (step, share, files) => `node --import ./tests/offline.mjs --test ${share}--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/${step}-failures.jsonl" ${files}`;
 
 // The fast layer (#258, spec #255 D1): the static checks, the node tests and the component tests, run at the same time
-// as one command that CI, an agent and a person run alike. Each step keeps its own output and result, so a red step is
-// shown whole and the others stay green. Each step's output is also written to $LEDGER/<step>.log as it runs.
+// as one command that CI, an agent and a person run alike; only `networkTests` below wait for the component tests.
+// Each step keeps its own output and result, so a red step is shown whole and the others stay green. Each step's output
+// is also written to $LEDGER/<step>.log as it runs.
 // The steps share the runner's four cores: one that `yields` runs at a lower CPU priority, so the one-thread checks
 // (lint, types) keep a core each and the test runners, which spread over every core, fill what is left.
 export const steps = [
@@ -49,7 +50,7 @@ export const steps = [
 export const networkTests = ['gateway-headers', 'gateway-outside-assistant', 'lane-gateway', 'pair-gateway'];
 /** The steps of a run of both the node and the component tests: `networkTests` leave the node step for one of their own,
  * after the component tests. Any other run, CI's among them (its node tests have runners of their own), is as it was. */
-export const apart = (list, skip = []) => {
+export const splitNetworkTests = (list, skip = []) => {
   if (!['node', 'components'].every(name => !skip.includes(name) && list.some(step => step.name === name))) return list;
   const others = `'tests/**/!(${networkTests.join('|')}).test.mjs'`;
   return [...list.map(step => (step.name === 'node' ? { ...step, command: step.command.replace("'tests/**/*.test.mjs'", others) } : step)),
@@ -164,15 +165,15 @@ export async function run(list, { skip = [], env = process.env, write = text => 
   };
   const gates = new Map(list.filter(step => step.gate).map(step => [step.name, start(step)]));
   const open = Promise.all(gates.values()).then(done => done.every(({ result }) => result === 'success' || result === 'skipped'));
-  const ended = new Map();
+  const outcomes = new Map();
   const begin = async step => {
     // This wait also lets every step be listed below before one looks for the step it comes after.
     if (!await open) return { name: step.name, result: 'skipped' };
-    await ended.get(step.after);
+    await outcomes.get(step.after);
     return stopped ? { name: step.name, result: 'cancelled' } : start(step);
   };
-  for (const step of list) ended.set(step.name, gates.get(step.name) ?? begin(step));
-  const results = await Promise.all(list.map(step => ended.get(step.name)));
+  for (const step of list) outcomes.set(step.name, gates.get(step.name) ?? begin(step));
+  const results = await Promise.all(list.map(step => outcomes.get(step.name)));
   process.off('SIGINT', stop).off('SIGTERM', stop);
   write(results.map(({ name, result }) => `fast ${name}: ${result}\n`).join(''));
   // Infrastructure-looking failures first, so a real one, if any, is what the job ends on.
@@ -192,7 +193,7 @@ async function main(argv) {
   const unknown = [...values.skip, ...(values.only ?? [])].filter(name => !steps.some(step => step.name === name));
   if (unknown.length) throw new Error(`no such step: ${unknown.join(', ')}`);
   mkdirSync(ledger, { recursive: true });
-  const list = values.tree ? treeSteps : apart(choose(steps, values.only), values.skip);
+  const list = values.tree ? treeSteps : splitNetworkTests(choose(steps, values.only), values.skip);
   const results = await run(list, { skip: values.skip, env: { ...process.env, LEDGER: ledger } });
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputLine(results)}\n`);
   // Each step's result beside its log, so `Full suite after merge` knows which red steps its named tests account for (#3633).
