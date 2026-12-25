@@ -231,13 +231,15 @@ test('the queue is its person\'s: another person on the same browser finds none,
 // the message box's own send, as the page wires it (app/conversation/view.tsx).
 const carryOn = 'Canva is connected. Carry on with what I asked.';
 function Press() { const say = useContext(ChatSay); return <button type="button" onClick={() => say?.(carryOn)}>The sign-in ends</button>; }
-const chat = async ({ busy = true, answer }: { busy?: boolean, answer?: (words: string) => Promise<string | null> } = {}) => {
+const chat = async (given: { busy?: boolean, answer?: (words: string) => Promise<string | null> } = {}) => (await chatWithBox(given)).screen;
+const chatWithBox = async ({ busy = true, answer }: { busy?: boolean, answer?: (words: string) => Promise<string | null> } = {}) => {
  const box: { current: MessageBoxHandle | null } = { current: null };
  const conversation = { id: 'c1', agent_id: 'a-1', agent_name: 'Ads', face: 'c-1' };
  const record = { conversation, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
- return render(<div className="gw" style={{ paddingTop: 320 }}><><ChatSay value={words => box.current?.say(words)}><Press/>
+ const screen = await render(<div className="gw" style={{ paddingTop: 320 }}><><ChatSay value={words => box.current?.say(words)}><Press/>
   <ConversationComposer company="co-1" conversation={conversation} record={record} writer asked={() => {}} sending={() => () => false} box={box} usage={false} steer={answer ? { answer } : undefined}
    turn={{ busy, held: false, person: 'p1' }}/></ChatSay></></div>);
+ return { screen, box };
 };
 
 test('what the chat says by itself while a queued message is edited is a message of its own: the queued words and the edit stay', async () => {
@@ -265,5 +267,24 @@ test('what the chat says by itself never answers the question the Turn waits on:
  await screen.getByRole('button', { name: 'The sign-in ends' }).click();
  await untilDrawn(() => words().length === 1, 'the sentence queued');
  expect(words()).toEqual([carryOn]);
+ expect(answer).not.toHaveBeenCalled();
+});
+
+// #5034: a message with cites is one message whole, as one with a file is: it goes now, never into the queue of words, and
+// never as the answer to the question the Turn waits on.
+test('while the Agent works a message with a cite goes at once, as one with a file does', async () => {
+ const answer = vi.fn(async () => null);
+ const posted: { message?: string }[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, options?: RequestInit) => {
+  if (options?.method === 'POST') { const body = options.body; posted.push(body instanceof FormData ? Object.fromEntries(body) : JSON.parse(String(body))); }
+  return Response.json({ run: 'r-1' });
+ }));
+ const { screen, box } = await chatWithBox({ answer });
+ box.current!.cite({ reply: 2, at: 0, quote: 'the words' });
+ await screen.getByRole('textbox', { name: 'Comment (optional)' }).fill('Why?');
+ await userEvent.keyboard('{Control>}{Enter}{/Control}');
+ await expect.poll(() => posted.filter(each => each.message).length).toBe(1);
+ expect(posted.find(each => each.message)!.message).toContain('> the words\n| Why?');
+ expect(words()).toEqual([]);
  expect(answer).not.toHaveBeenCalled();
 });

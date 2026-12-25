@@ -1,0 +1,58 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): cites (#5034), the bar over the words selected in a reply,
+   a cite's comment over the box, and a sent cite's card. Its tile in the box is the attachments' own (./composer.css). */
+/* A block's head is the page's own, not the reply's words: a selection passes over it. */
+.gw .mdblock__h { -webkit-user-select: none; user-select: none; }
+.gw .cite-bar {
+  position: fixed; z-index: 40; top: 0; left: 0; display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 16px); padding: 4px; border: 0.5px solid var(--gw-border-2);
+  border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-popover); color: var(--gw-text-1); font-family: var(--gw-font);
+  animation: gw-fade-in var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .cite-bar__b {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; margin: 0; padding: 0 10px; border: 0; border-radius: var(--gw-r-sm); background: none;
+  color: inherit; font: inherit; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1; cursor: pointer;
+}
+.gw .cite-bar__b .gw-icon { width: 14px; height: 14px; }
+.gw .cite-bar__b:disabled { color: var(--gw-text-4); cursor: default; }
+.gw .cite-bar__b:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 1px; }
+.gw .cite-bar__m { padding-inline: 4px 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+
+.gw .cite-edit__q {
+  max-height: 120px; margin: 12px 12px 0; padding-inline-start: 10px; overflow: auto; overscroll-behavior: contain; border-inline-start: 2px solid var(--gw-border-1);
+  color: var(--gw-text-2); font-size: var(--gw-fs-sm); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.gw .cite-edit__in {
+  display: block; width: calc(100% - 24px); min-height: 36px; max-height: 160px; margin: 10px 12px 12px; padding: 8px 10px; resize: none; border: 0.5px solid var(--gw-border-1);
+  border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); box-shadow: none; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); line-height: 1.5; outline: 0;
+}
+.gw .cite-edit__in::placeholder { color: var(--gw-text-4); opacity: 1; }
+.gw .cite-edit__in:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 1px; }
+
+.gw .cites { display: grid; justify-items: end; gap: 6px; max-width: 100%; margin: 0; padding: 0; list-style: none; }
+.gw .cites > li { display: grid; justify-items: end; max-width: min(100%, 560px); min-width: 0; }
+.gw .cite {
+  display: grid; gap: 4px; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-subtle);
+  box-shadow: var(--gw-block-ring); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); line-height: 1.5; text-align: start;
+}
+.gw button.cite { cursor: pointer; }
+.gw button.cite:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 1px; }
+@media (hover: hover) { .gw :is(button.cite, .cite-bar__b:not(:disabled)):hover { background: var(--gw-bg-hover); } }
+.gw .cite__q { display: flex; align-items: flex-start; gap: 8px; min-width: 0; color: var(--gw-text-2); }
+.gw .cite__q > .gw-icon { flex: none; width: 14px; height: 14px; margin-top: 3px; color: var(--gw-text-3); }
+.gw .cite__w { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
+.gw .cite__c { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gw .cite__m { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .cite__m:not(:empty) { margin-top: 4px; }
+.gw .team-chat :is(.cites, .cites > li) { justify-items: start; }
+
+/* The words a card went to, lit for a moment; the whole bubble where the browser cannot light words alone. */
+::highlight(gw-cited) { background-color: var(--gw-accent); color: var(--gw-on-primary); }
+.gw .bubble[data-cited=""] { outline: 2px solid var(--gw-accent); }
+.gw .bubble[data-cited]:focus-visible { outline: none; }
+.gw .bubble--agent[tabindex="-1"]:focus { outline: none; }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .gw .cite-bar__b { height: 44px; padding: 0 16px; }
+  .gw .cite-edit__in { min-height: 44px; font-size: var(--gw-fs-msg); }
+  .gw .cite-edit .sbtn { height: 44px; padding: 0 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .gw .cite-bar { animation: none; } }
