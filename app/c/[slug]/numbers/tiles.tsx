@@ -32,7 +32,7 @@ export function AppNumbers({company,period,owner,noApp,tiles=numbersTiles}:{comp
   if(isFigure(tile)) return <AppFigure name={tile} company={company} period={period} owner={owner} spend={spend} sales={sales}/>;
   if(none) return tile===first?noApp:null;
   if(tile!=='campaigns') return <ChartsPanel part={tile} figures={charts}/>;
-  return states.some(state=>state!=='no_app'&&state!=='pick')?<Campaigns company={company} period={period} spend={spend} sales={sales}/>:null;
+  return states.some(state=>state!=='no_app'&&state!=='pick')?<Campaigns company={company} period={period} owner={owner} spend={spend} sales={sales}/>:null;
  };
  return <><span className="sr-only" role="status">{states.length?'':t('numbersReading')}</span>
   <FigureRow period={period}>{tileWidths([...tiles]).map(({tile,span,alone})=><div key={tile} data-tile={tile} style={{'--span':span} as CSSProperties}

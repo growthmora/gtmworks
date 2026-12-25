@@ -145,5 +145,19 @@
   "numbersWeekInLogOne": "One more is in the Activity log",
   "numbersWeekInLogTwo": "Two more are in the Activity log",
   "numbersWeekInLogFew": "{0} more are in the Activity log",
-  "numbersWeekInLogMany": "{0} more are in the Activity log"
+  "numbersWeekInLogMany": "{0} more are in the Activity log",
+  "numbersVisits": "Visits",
+  "numbersCheckout": "Started checkout",
+  "numbersNoKnownCampaign": "No known campaign",
+  "numbersNoCheckouts": "{0} recorded no begin_checkout event in this period.",
+  "numbersProperty": "Google Analytics property",
+  "numbersPropertyChoose": "Choose a property",
+  "numbersPropertyNone": "No property chosen",
+  "numbersPropertySeveral": "Google Analytics sees several properties. Choose this Company’s to see visits.",
+  "numbersPropertyAsk": "An Administrator chooses the Google Analytics property first.",
+  "numbersPropertyTitle": "This Company’s Google Analytics property",
+  "numbersPropertyReading": "Reading the properties",
+  "numbersPropertyEmpty": "This Google Analytics key sees no property.",
+  "numbersPropertyPartial": "Some may be missing: one Agent’s Google Analytics couldn’t be read.",
+  "numbersPropertyUnsaved": "The property was not saved. Try again."
 }
