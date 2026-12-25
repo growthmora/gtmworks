@@ -25,7 +25,7 @@ import { isKanbanNotice, kanbanNotices, taskTitle, wantsTitle } from './kanban-n
 import { conversationWriters } from './conversation-writers.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { queuedRow, stillQueued } from './queued-rows.mjs';
-import { agentRowSummary, carriedId, carriedSummary, liveRows, summaryAlone, summaryIn } from './compaction-carrier.mjs';
+import { agentRowSummary, carriedId, carriedSummary, liveRows, standsFor, summaryAlone, summaryIn } from './compaction-carrier.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
 export type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -96,12 +96,12 @@ const reasoningOf=(message:SessionMessage)=>{
  return typeof text==='string'?text.trim():detailsText(message.reasoning_details);
 };
 // A Turn's thinking: what it reasoned before each of its model calls, in order, and how long it thought when the socket
-// holder still knows (`thoughtMsOf`, by the Engine's row of the person's message the Turn answered, or its uid). None when it kept none.
-type ThoughtMsOf=(row:number,uid?:string)=>number|null;
+// holder still knows (`thoughtMsOf`, by how the person's message the Turn answered is known). None when it kept none.
+type ThoughtMsOf=(message:Named)=>number|null;
 const thoughtOf=(turn:SessionMessage[],thoughtMsOf:ThoughtMsOf):{thought?:Thought}=>{
  const text=turn.map(reasoningOf).filter(Boolean).join('\n\n');
  if(!text) return {};
- const row=rowOf(turn[0]); const ms=row===null?null:thoughtMsOf(row,uidOf(turn[0]));
+ const named=namedOf(turn[0]); const ms=named.row===undefined?null:thoughtMsOf(named);
  return {thought:{text,...(ms!==null?{ms}:{})}};
 };
 // The Run that submitted a person's message (#980): the Engine stamps each API Run's input row with its own id
@@ -125,6 +125,14 @@ const rowOf=(message?:SessionMessage)=>{
 };
 // The message's own uid, which stays its own when the Engine writes the session's rows again and its row number does not (#4477).
 const uidOf=(message?:SessionMessage)=>{ const uid=(message as {message_uid?:unknown}|undefined)?.message_uid; return typeof uid==='string'&&uid?uid:undefined; };
+// How a person's message is known (lib/conversation-same-message.mjs): its row, its uid, and the uids of the messages it stands for,
+// when the Engine wrote it again after a compaction (#5220). Nothing for a row with no number.
+type Named={row?:number,uid?:string,standsFor?:string[]};
+const namedOf=(message?:SessionMessage):Named=>{
+ const row=rowOf(message); if(row===null) return {};
+ const uid=uidOf(message); const others=uid?standsFor(message):[];
+ return {row,...(uid?{uid}:{}),...(others.length?{standsFor:others}:{})};
+};
 // The reactions on a message as the Engine keeps them on its row (#1492, lib/message-reactions.mjs). An Agent's reply
 // carries its row, which its person reacts to, and what is on it; a person's message carries only the Agent's own
 // reaction: a person does not react to their own words (design-reference-conversation/NOTES.md, "The row under a message").
@@ -257,7 +265,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(compactedMessage(message)) { compacted(message,turn); continue; }
    const {files,via,pressed}=namedFiles(message,idOf(message),reader);
    // A Skill or a command run from "/" is drawn as the person typed it, never the whole message it wrote (#1490, #5068).
-   if(body.trim()||files.length) { const run=runOf(message); const waits=queuedRow(message); const row=run||waits?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:commandInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(silent()?{silent:true as const}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{}),...(newest&&waits&&stillQueued(all,index)?{queued:true as const}:{})}); }
+   if(body.trim()||files.length) { const run=runOf(message); const waits=queuedRow(message); const named=run||waits?{}:namedOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:commandInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(silent()?{silent:true as const}:{}),...named,...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{}),...(newest&&waits&&stillQueued(all,index)?{queued:true as const}:{})}); }
    continue;
   }
   const compaction=agentRowSummary(message);
@@ -430,11 +438,11 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   if(read.state!=='found') return {state:read.state};
   // Who wrote each person's message of the page (#3903), by the rows and uids the session read names them by (#4542), read
   // beside what the page asks next. A Conversation with one writer draws its messages the same.
-  const persons=read.messages.flatMap(message=>message?.role==='user'?[{row:rowOf(message)??undefined,uid:uidOf(message)}]:[]);
+  const persons=read.messages.flatMap(message=>message?.role==='user'?[namedOf(message)]:[]);
   const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id,messages:persons}).catch(()=>()=>null):null;
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   const held=await heldBeside([...read.prefix,...read.messages,...read.suffix],target.engine,company);
-  const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,(row,uid)=>thoughtTime(found.id,row,uid)),target.engine.files);
+  const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,message=>thoughtTime(found.id,message)),target.engine.files);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns||step.made));
   const routed=made||messages.some(message=>message.steps?.list.some(step=>step.routine?.profile));
   let named=messages as ConversationMessage[];

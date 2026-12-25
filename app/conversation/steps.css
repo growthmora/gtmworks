@@ -107,6 +107,8 @@
   max-width: 560px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .gw .think__body[hidden] { display: none; }
+.gw .think__body > p { flex: none; margin: 0; }
+.gw .think__body > p + p { margin-block-start: 1.6em; }
 .gw .think__body--live {
   display: flex; flex-direction: column; justify-content: flex-end; max-height: calc(1.6em * 3); overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 1.6em); mask-image: linear-gradient(180deg, transparent 0, #000 1.6em);

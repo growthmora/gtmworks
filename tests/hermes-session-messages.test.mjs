@@ -175,6 +175,21 @@ test('a page that holds a restated request reads back to the original, past a me
   assert.deepEqual(read.state==='found'&&[read.messages.at(-1).content,read.messages.at(-1).display_kind],['','hidden']);
  } finally { await fake.close(); }
 });
+// #5220: the Engine answers a request restated under its original's uid alone, in the original's place. The row is the Turn's start:
+// no page is asked for past it, however long the chat before it is.
+test('a page of a Turn whose restated request names its original is read back to that request and no further',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const work=(/** @type {number} */ from,/** @type {number} */ count)=>Array.from({length:count},(_,index)=>result(from+index,`call_${from+index}`,'terminal','ok'));
+  const older=Array.from({length:700},(_,n)=>n%2?replied(n+1,`Answer ${n}`):user(n+1,`Ask ${n}`));
+  const carrier=user(1000,carrierOf(`${restatement}\nThe big job`),{_compressed_summary:true,absorbed_message_uids:JSON.stringify(['uid-of-the-original'])});
+  fake.settings.sessions.set('session-absorbed',{profile,messages:[...older,carrier,...work(1001,70)]});
+  const before=pagesAsked(fake);
+  const read=await readSessionMessages(connection(fake),'session-absorbed',{offset:0,limit:50});
+  assert.equal(pagesAsked(fake)-before,2,'the page and the one that holds the Turn\'s start');
+  assert.ok(read.state==='found'&&read.prefix.some(message=>message.content==='The big job'));
+ } finally { await fake.close(); }
+});
 test('a message is matched by its live words, never by the summary folded into its row',async()=>{
  const fake=await fakeHermes();
  try {

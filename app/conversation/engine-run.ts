@@ -63,7 +63,7 @@ export type ShownSteer={id:string,text:string,files?:MessageFile[],state:'waitin
 const stepsIn=(view:Pick<LiveView,'steps'|'now'>)=>view.steps.length+(view.now?1:0);
 export type MovedSteer={id:string,text:string,files?:string[],state:'next'|'dropped'|'refused'};
 // A person's message sent from another page of this Conversation (#1589), drawn at once: its words, the names of the
-// images staged with it, the Turn it starts, the Engine's row of it once written and its own uid once known (#4477), when this page saw it, and the Outside
+// images staged with it, the Turn it starts, the Engine's row of it once written and its own uid once known (#4477), when it was sent (#5220), and the Outside
 // assistant it came through when it came from one (#2135). `id` names the drawn message and is this page's own, negative
 // so it never stands for a message the Engine holds.
 type ShownSent={id:number,turn:string,text:string,files:string[],row:number|null,uid?:string,at:string,via?:string};
@@ -266,18 +266,18 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        // The Engine's wait line (#2520): it says what the Turn waits on until the next word, call or thought, or its end.
        else if('wait' in line) { setWait(line.wait); if(line.wait) { seen=true; setWorking(true); } }
        else if('detail' in line) { const {call,...detail}=line.detail; setDetails(now=>new Map(now).set(call,detail)); }
-       else if('thought' in line) { thoughtSaid+=line.thought; seen=true; if(caughtUp(thoughtSaid,drawn.current.thought)) { drawn.current.thought=thoughtSaid; setThought({text:thoughtSaid,...(line.ms!==undefined?{ms:line.ms}:{})}); } setThinking(true); setWait(''); setWorking(true); }
+       else if('thought' in line) { thoughtSaid+=line.thought; seen=true; if(caughtUp(thoughtSaid,drawn.current.thought)) { drawn.current.thought=thoughtSaid; setThought({text:thoughtSaid,...(line.ms!==undefined?{ms:line.ms}:{})}); } setThinking(!line.over); setWait(''); setWorking(true); }
        else if('delta' in line) { said+=line.delta; seen=true; if(caughtUp(said,drawn.current.said)) { drawn.current.said=said; setReply(said); } setThinking(false); setWait(''); setWorking(true); }
        // A message another page of the Conversation sent (#1589), drawn at once: a read again that plays it back draws it
        // once, under the id it was drawn by first.
        else if('sent' in line) {
-        const {turn,text,files,row,uid,via,joined}=line.sent;
+        const {turn,text,files,row,uid,via,joined,ago=0}=line.sent;
         // It waited with another message and began with it (#5168): it waits no more, and the session's one row holds both.
         if(joined) { setBegun(current=>current.has(turn)?current:new Set([...current,turn])); void endedRef.current(); }
         if(typeof row==='number') setTurnMessages(now=>{ const held=now.get(turn); return held?.row===row&&held.uid===uid?now:new Map([...now,[turn,{row,...(uid?{uid}:{})}]]); });
         if(!retiredSends.current.has(turn)) setSends(now=>{
          const held=now.find(each=>each.turn===turn);
-         return [...now.filter(each=>each.turn!==turn),{id:held?.id??-(++sentCount.current),turn,text,files:files??[],row:row??held?.row??null,...(uid??held?.uid?{uid:uid??held?.uid}:{}),at:held?.at??new Date().toISOString(),...(via?{via}:{})}];
+         return [...now.filter(each=>each.turn!==turn),{id:held?.id??-(++sentCount.current),turn,text,files:files??[],row:row??held?.row??null,...(uid??held?.uid?{uid:uid??held?.uid}:{}),at:held?.at??new Date(Date.now()-ago).toISOString(),...(via?{via}:{})}];
         });
        }
        else if('asking' in line) {
@@ -301,7 +301,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        // A steer keeps its place among the others as a read again tells it once more; one that moved on leaves the Turn.
        else if('steer' in line) {
         const {id,text,files,state,after}=line.steer;
-        // A read again plays the Turn from its start: a `waiting` line it plays again leaves a steer that landed as it is.
+        // A read again tells each steer once more: a `waiting` line leaves a steer that landed as it is.
         if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,...(files?{files:files.map((name,at)=>({id:at,name,own:sentImageName(steerKey(id),at)}))}:{}),state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
         // A steer let go goes back to the box only on a page that held it: a read that opens after its Turn ended is told
         // too (#1837), and a page that never drew it has nothing to give back.
