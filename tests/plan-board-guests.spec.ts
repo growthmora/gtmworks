@@ -474,6 +474,8 @@ test('a Guest opens Your cards and Your activity through the frame, each of only
   // Your cards: the card of their board, not the one of the board they left.
   await page.goto(`${frame}/cards`);
   await expect(inside.getByRole('heading',{name:en.myCards})).toBeVisible();
+  // A Guest's page has no strip of tabs (#5171).
+  await expect(page.locator('.chat-tabs')).toHaveCount(0);
   await expect(inside.locator('#my-cards [data-card]')).toHaveCount(1);
   await expect(inside.locator(`#my-cards [data-card="${guestCard}"]`)).toBeVisible();
   await expect(inside.getByText('Card on another board')).toHaveCount(0);
