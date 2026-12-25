@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { openOnBoard } from '@/lib/plan-board-open';
 import { lastBoardPatience, planAddress, recentBoardsPath } from '@/lib/plan-board-last.mjs';
+import { readOrder } from '@/lib/read-order';
 import { whiteboardsOpened } from '@/lib/whiteboards/opened';
 import { menuItems, menuKeys } from './more-menu';
 import { workPlaces } from './work-tabs';
@@ -48,18 +49,19 @@ export function WorkList({children,going,...who}:Who&{going?:string,children:(do
  const {t}=useI18n(); const id=useId(); const {slug,plan}=who;
  const [open,setOpen]=useState(false); const [boards,setBoards]=useState<Board[]>([]);
  const box=useRef<HTMLDivElement>(null); const pop=useRef<HTMLDivElement>(null);
- const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const asking=useRef<AbortController|null>(null); const here=useRef(false);
+ const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const [reads]=useState(()=>readOrder()); const asking=useRef<(()=>void)|null>(null); const here=useRef(false);
  const link=()=>box.current?.querySelector<HTMLElement>('a')??null;
  const onWork=(event:{target:EventTarget})=>event.target instanceof Node&&!!link()?.contains(event.target);
- const close=()=>{ clearTimeout(timer.current); setOpen(false); };
+ // Nothing is set while it is closed: that is every plain press on Work, and its render would come before the page's.
+ const close=()=>{ clearTimeout(timer.current); if(open) setOpen(false); };
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  // Asked as the person comes to Work, once, so the names are there by the time the list opens.
  const ask=()=>{
   if(asking.current) return;
-  const mine=asking.current=new AbortController(); setBoards([]);
-  void boardsOpened(who,t('workListUntitled'),mine.signal).then(found=>{ if(asking.current!==mine) return; asking.current=null; setBoards(found); });
+  if(boards.length) setBoards([]);
+  asking.current=reads.ask(signal=>boardsOpened(who,t('workListUntitled'),signal),found=>{ asking.current=null; if(found.length) setBoards(found); });
  };
- const pressed=()=>{ asking.current?.abort(); asking.current=null; close(); };
+ const pressed=()=>{ asking.current?.(); asking.current=null; close(); };
  // A move and not the browser's word that the pointer entered, which it also gives of a page that opens under a pointer at
  // rest. Once it has come, only leaving lets it come again, so the list does not open anew after a press.
  const come=(event:PointerEvent)=>{

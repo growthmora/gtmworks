@@ -1,0 +1,5 @@
+{
+ "issue": 5146,
+ "date": "2026-12-25",
+ "en": { "title": "Drag the panels beside a page to the width you want", "body": "The Agent’s details, what is open beside a chat and Lead’s dock now have an edge you can drag, as the side panel has. Each keeps your width on this device, and a double-click gives back the usual one." }
+}
