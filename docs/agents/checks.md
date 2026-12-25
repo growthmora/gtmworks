@@ -78,6 +78,10 @@ the files root took. It names two tables of the Engine's own store. The pull req
 
 Run `sh docs/engine-probes/asked-calls/run.sh` (about two minutes, #5144). gtmworks's plugin knows the call by the rule key and the queue of the Engine's own code; when either changed, a card falls back to the Engine's cut text and says so.
 
+## Every Engine pin bump: a summary written before it is needed
+
+Run `sh docs/engine-probes/prepared-summary/run.sh` (about two minutes, #5221): a long Turn goes on while its summary is written, and the summary leaves the rows `lib/compaction-carrier.mjs` reads. It exits non-zero when an answer changed.
+
 ## Every Engine pin bump: an App reaching the open Conversations
 
 An App connected for an Agent reaches its private Conversations, its Team chat and its Runs' sessions on their next turn through three different refreshes of the Engine (#2253, #4450), each an Engine internal. The pull request that bumps the pin runs `sh docs/engine-probes/app-reload/run.sh` on the new image (about a minute and a half); it exits non-zero when an answer changed.

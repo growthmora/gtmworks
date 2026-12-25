@@ -197,7 +197,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  const refusedNote=refused&&<p className="ro-note" role="status" id="sov-refused"><SettingsIcon name="shield"/><span>{t('settingsSectionNotYours',t(refused))}</span></p>;
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
- const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
+ const page=section==='company'?<CompanySection t={t} company={company} person={userId} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} joined={joinedLinks} agents={agents} allowed={allowed} candidates={candidates} audit={audit} auditCount={auditCount} slug={slug} userId={userId} owner={owner} canManage={canManage} canWrite={canWrite} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
   :section==='agents'?<AgentsSection t={t} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} owner={owner}/>
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'} engineApi={engineRead?`${engineRead.address.replace(/\/$/,'')}/p/${companyProfile(company.id)}/v1`:null}/>
@@ -210,7 +210,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   :section==='profile'?<><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{ownProfile?<YourProfile profile={ownProfile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>
   :section==='account'?<AccountSection t={t} slug={slug} userId={userId} choices={ownChoices} planBoard={planBoardOn} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread} canWrite={canWrite}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<OwnVoice preferences={ownVoice} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
-  :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} canWrite={canWrite} asked={readAt} agent={query.agent} routine={query.routine}/></>
+  :section==='routines'?<>{ro}<RoutinesPart company={company.id} person={userId} canManage={canManage} canWrite={canWrite} asked={readAt} agent={query.agent} routine={query.routine}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,
   // read by the browser after the page is drawn (ADR 0030).
@@ -234,7 +234,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  return <Page title={t('settings')} heading={<><ShellIcon name="gear"/><div className="heading m-0 min-w-0"><h1 className="page-title">{t('settings')}</h1></div></>} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
 }
 
-function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {
+function CompanySection({t,company,person,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},person:string,solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {
  const name=<section className="dp-sec" aria-labelledby="co-h-name"><Label id="co-h-name">{t('settingsCompanyName')}</Label>
   <div className="panel-card set-card">{owner?<div className="set-field"><label className="sr-only" htmlFor="co-name">{t('settingsCompanyName')}</label>
    {/* Only the Owner renames the Company (#26); the server checks it again. Other Roles read the name. */}
@@ -251,7 +251,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,comp
   <SandboxNote company={company.id} asked={readAt}/>
  </section>;
  // The Company's details and its AI switch (#3704): every Member reads them, only the Administrator changes them.
- const detailed=details?<CompanyProfile key={company.id} company={company.id} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')} <SettingsReadAgain/></p></div></section>;
+ const detailed=details?<CompanyProfile key={company.id} company={company.id} person={person} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')} <SettingsReadAgain/></p></div></section>;
  return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}<CompanyArchive company={company.id} owner={owner} asked={readAt}/>{mode}{tools}</>;
 }
 
@@ -312,7 +312,7 @@ function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleNam
   {(planBoard||pushInstall()!==null)&&<DeviceNotifications slug={slug} alerts={administrator} person={userId} answers={pushInstall()===null?undefined:choices?.answersTold??null}/>}
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
   {planBoard&&<PlanBoardChoices slug={slug} person={userId}/>}
-  <MemberNote company={company} note={memberNote}/>
+  <MemberNote company={company} person={userId} note={memberNote}/>
   <PasswordSettings variant="page"/>
   <LeaveAccount/></>;
 }

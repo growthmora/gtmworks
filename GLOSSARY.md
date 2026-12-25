@@ -233,7 +233,7 @@ A place in Work where people of a Company build a mind map together: one central
 _Avoid_: Plan board, Kanban board, canvas, diagram, a board on its own where two kinds could be meant
 
 **Node / عقدة**:
-One idea on a Whiteboard: a title, an optional longer note, an optional link and a colour, hanging under another node or under the central topic, which is the one node with nothing above it. A node with everything under it is a branch; the nodes right under the central topic are the main branches.
+One idea on a Whiteboard: a title, optional details (its note, written in Markdown, to-dos included), an optional link and a colour, hanging under another node or under the central topic, which is the one node with nothing above it. A node with everything under it is a branch; the nodes right under the central topic are the main branches. A choice, a step or a part is a node of its own; its reason, explanation, example, number or source goes in its details, read and written in the panel that opens beside the map.
 _Avoid_: Card, Task, item, bubble, topic (except the central topic, and `topic`, the word its kind is stored as)
 
 **Loose thing / عنصر حر**:

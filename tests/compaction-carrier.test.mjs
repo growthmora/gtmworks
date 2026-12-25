@@ -21,6 +21,7 @@ const {drawn,openTurn,unansweredMessageId}=await import('../lib/team-chat.ts');
 const {teamFiles}=await import('../lib/team-chat-files.ts');
 const {pageMessages}=await import('../lib/conversation-messages.ts');
 const {liveRows,wantsOriginal}=await import('../lib/compaction-carrier.mjs');
+const {sameMessage}=await import('../lib/conversation-same-message.mjs');
 const {runSteps}=await import('../lib/plan-board-run.mjs');
 
 const start=Date.UTC(2026,11,24,10,0,0)/1000;
@@ -127,7 +128,8 @@ test('a Member\'s message the Engine carried in front of its summary is theirs t
 test('a restated request is told from another message with the same words by the uid the Engine names',()=>{
  const asked=person('Message from Nour: go on'); const other=person('Message from Nour: go on');
  const again=leading(`${header}\nMessage from Nour: go on`,{absorbed_message_uids:JSON.stringify([asked.message_uid])});
- assert.equal(wantsOriginal([other,...step('a'),again]),true,'its own is on an older page');
+ assert.equal(wantsOriginal([other,...step('a'),again]),false,'it names its own, which the Engine answers in no page (#5220)');
+ assert.equal(wantsOriginal([other,...step('a'),leading(`${header}\nMessage from Nour: something else`)]),true,'one that names none has its own on an older page');
  assert.deepEqual(said(team([other,...step('a'),again])),[['person','go on'],['summary',folded],['person','go on']]);
  assert.equal(wantsOriginal([asked,other,again]),false);
  assert.deepEqual(said(team([asked,other,again])),[['person','go on'],['person','go on'],['summary',folded]]);
@@ -188,4 +190,24 @@ test('the readers that ask what a chat\'s newest message is read a carrier as it
  const rows=liveRows([person('Message from Omar: hi'),reply('Hello.'),leading('Message from Omar: and now?')]);
  assert.deepEqual(runSteps(liveRows([leading('Look at this card'),trailing('assistant','Looked.')])),[{kind:'asked',text:'Look at this card'},{kind:'said',text:'Looked.'}]);
  assert.deepEqual(liveRows(rows),rows,'rows read twice are the same');
+});
+
+// #5220: the Engine's display read answers the restated request alone, in its original's place, so the original is on no page.
+// What named the original (the live read's `sent` line, a retry, a writer) finds the row that stands for it.
+test('a restated request read without its original is one message, known by the original\'s row and uid, and asks for no older page',()=>{
+ const asked=person('The big job');
+ for(const again of [leading(`${header}\nThe big job`,{absorbed_message_uids:JSON.stringify([asked.message_uid])}),
+  {...person(`${header}\nThe big job`,{display_metadata:{compaction_inflight_task_restatement:true}}),message_uid:asked.message_uid}]) {
+  const page=[again,...step('a')];
+  const people=conversation(page).filter(message=>message.author==='person');
+  assert.deepEqual(people.map(message=>message.body),['The big job']);
+  assert.equal(sameMessage(people[0],{row:asked.id,uid:asked.message_uid}),true);
+  assert.equal(sameMessage({row:asked.id,uid:asked.message_uid},people[0]),true);
+  assert.equal(sameMessage(people[0],{row:again.id,uid:again.message_uid}),true,'and by its own');
+  assert.equal(sameMessage(people[0],{row:9999,uid:'uid-of-another'}),false);
+  assert.equal(wantsOriginal(page),false);
+ }
+ // A person's own message that absorbed others is no restatement: it is known by its own uid alone.
+ const own=conversation([person('Hi',{absorbed_message_uids:JSON.stringify(['uid-other'])})])[0];
+ assert.equal(sameMessage(own,{row:9999,uid:'uid-other'}),false);
 });

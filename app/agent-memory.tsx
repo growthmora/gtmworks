@@ -8,6 +8,7 @@ import { InfoTip } from '@/app/settings-info';
 import { holdsWords } from '@/lib/arabic-search.mjs';
 import type { MemoryNote } from '@/lib/engine.mjs';
 import { useSettingsRedraw } from './settings-redraw';
+import { useKeptText } from './kept-text';
 
 // One Agent's memory (#350; design-reference: memoryHTML, memNoteHTML): the notes its own Engine profile holds, or the
 // empty state, and what the Company keeps apart from them. It is drawn in the Agent's details panel and in Settings, so
@@ -20,7 +21,7 @@ import { useSettingsRedraw } from './settings-redraw';
 // search that finds nothing offers "Clear search", and Escape in a filled field does the same. The intro's second line
 // and the way to Company knowledge (knowledgeHref, from lib/settings-sections.mjs) follow what the person may do.
 // `reread`: the notes are read again after a change; without it the server's parts are drawn again (Settings).
-export type AgentMemoryProps={company:string,agent:{id:string,name:string},notes:MemoryNote[],main:boolean,canReset:boolean,canEdit:boolean,canForget:boolean,knowledgeHref?:string,reread?:()=>void};
+export type AgentMemoryProps={company:string,person?:string,agent:{id:string,name:string},notes:MemoryNote[],main:boolean,canReset:boolean,canEdit:boolean,canForget:boolean,knowledgeHref?:string,reread?:()=>void};
 // The reference's toast with an action stays six seconds (design-reference/app.js: toast); the removal happens then, on
 // the toast's own clock, which runs from the frame it is drawn in (#561), so Undo never shows after the note is gone.
 // The action's accessible name carries the note's first line, as the reference's does (design-reference: memNoteHTML).
@@ -29,10 +30,12 @@ export type AgentMemoryProps={company:string,agent:{id:string,name:string},notes
 // while its Undo shows, stays itself when the notes are read again.
 const keyOf=(id:string)=>id.replace(/:\d+(?=:[0-9a-f]{12}$)/,'');
 const short=(text:string)=>text.length>40?`${text.slice(0,40)}…`:text;
-export function AgentMemory({company,agent,notes:read,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
+export function AgentMemory({company,person='',agent,notes:read,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw(); const again=()=>{ if(reread) reread(); else redraw.inPlace(); };
  const [asking,setAsking]=useState(false); const [pending,setPending]=useState(false); const [failed,setFailed]=useState(false);
  const [editing,setEditing]=useState<{note:MemoryNote,at:number,agent:string}|null>(null); const [draft,setDraft]=useState(''); const [editError,setEditError]=useState<'empty'|'tooLong'|'stale'|'failed'|null>(null); const [saving,setSaving]=useState(false);
+ // The words of a note being changed are kept in the person's browser (#5222), and are in its field again while the note says what they started from.
+ const kept=useKeptText(person,`memory:${agent.id}`);
  const [hidden,setHidden]=useState<string[]>([]); const [forgetError,setForgetError]=useState(false);
  const [query,setQuery]=useState('');
  // A note gone from the memory is no longer hidden, so one the Agent writes again in the same words shows.
@@ -95,10 +98,10 @@ export function AgentMemory({company,agent,notes:read,canReset,canEdit,canForget
    setAsking(false); setPending(false); again();
   } catch { setFailed(true); setPending(false); }
  };
- const openEdit=(note:MemoryNote)=>{ setEditError(null); setDraft(note.text); setEditing({note,at:notes.findIndex(each=>each.id===note.id),agent:agent.id}); };
+ const openEdit=(note:MemoryNote)=>{ setEditError(null); setDraft(kept.from===note.text?kept.text:note.text); setEditing({note,at:notes.findIndex(each=>each.id===note.id),agent:agent.id}); };
  // A note refused as changed is read again as its editor closes (#4222), so the next try is on what the Agent holds now; never
  // while the editor is open, whose words would go with the note they were written over.
- const closeEdit=(note:MemoryNote)=>{ setEditing(null); setEditError(null); focusAfter.current={edit:keyOf(note.id)}; if(editError==='stale') again(); };
+ const closeEdit=(note:MemoryNote)=>{ kept.clear(); setEditing(null); setEditError(null); focusAfter.current={edit:keyOf(note.id)}; if(editError==='stale') again(); };
  const save=async(note:MemoryNote)=>{
   if(saving) return;
   // The text is saved as the reference saves it, trimmed; an empty note is refused here, before the Engine, with the
@@ -113,7 +116,7 @@ export function AgentMemory({company,agent,notes:read,canReset,canEdit,canForget
     // several still finds the row it saved. A saved note the query no longer matches is not drawn: the search field,
     // where the person can widen the query, takes the focus instead.
     const at=notes.findIndex(each=>each.id===note.id);
-    setEditing(null); setSaving(false);
+    kept.clear(); setEditing(null); setSaving(false);
     focusAfter.current=found&&!holdsWords(text,found)?{search:true}:at<0?null:{editAt:{at,text}};
     toast(t('memoryUpdated')); again(); return;
    }
@@ -193,7 +196,7 @@ export function AgentMemory({company,agent,notes:read,canReset,canEdit,canForget
      {editedKey===keyOf(note.id)
       ?<div className="panel-form">
        <label className="set-label" htmlFor={`mem-edit-${note.id}`}>{t('memoryEditNote')}</label>
-       <textarea className="set-input set-textarea" id={`mem-edit-${note.id}`} ref={editor} rows={3} value={draft} aria-describedby={`mem-edit-err-${note.id}`} aria-invalid={!!editError} onChange={event=>setDraft(event.target.value)}/>
+       <textarea className="set-input set-textarea" id={`mem-edit-${note.id}`} ref={editor} rows={3} value={draft} aria-describedby={`mem-edit-err-${note.id}`} aria-invalid={!!editError} onChange={event=>{ setDraft(event.target.value); kept.write(event.target.value,note.text); }}/>
        {errorLine&&<span className="panel-form__err" id={`mem-edit-err-${note.id}`} role="alert">{errorLine}</span>}
        <div className="panel-form__row panel-form__row--end">
         <button type="button" className="btn btn--secondary btn--sm" disabled={saving} onClick={()=>closeEdit(note)}>{t('cancel')}</button>

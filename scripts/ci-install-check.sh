@@ -4500,7 +4500,7 @@ fail_prefix='company agents install check failed: '
 set -o pipefail
 workspace=$PWD
 dir="$workspace/company-agents-home/gtmworks"
-trap 'status=$?; docker rm -f company-agents-model > /dev/null 2>&1 || true; if [ "$status" -ne 0 ]; then cat "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; exit "$status"' EXIT
+trap 'status=$?; docker rm -f company-agents-model > /dev/null 2>&1 || true; if [ "$status" -ne 0 ]; then cat "$dir"/.gtmworks-*.log 2> /dev/null || true; echo "Who waits, and why (.gtmworks-agents-waiting):"; cat "$dir/.gtmworks-agents-waiting" 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; exit "$status"' EXIT
 reset_install
 start_registry
 publish_releases
@@ -4632,7 +4632,7 @@ runs_release .engines/first/ '# 0.0.1' "$sandbox_1"
 # It pauses as one that failed does; the pause is ended here.
 grep -E '^first [0-9]+ [0-9]+ none failed$' .gtmworks-agents-waiting || fail 'a move that was cut off pauses too'
 : > .gtmworks-agents-waiting
-GTMWORKS_ENGINE_WAIT=120 gtmworks updater || { cat .gtmworks-agents.log; fail 'the run of the updater after the one cut off'; }
+updater_until_read first || { cat .gtmworks-agents.log; fail 'the run of the updater after the one cut off'; }
 for folder in .engines/first/ "$second_folder"; do runs_release "$folder" '# 0.0.3' "$sandbox"; done
 [[ $(ls .engines/.releases | wc -l) == 1 ]] || fail 'the files no Engine runs from any more are gone'
 again=$(beside .engines/first/ run 1 'work again') && [[ $(beside .engines/first/ ended "$again") == 'completed work again came whole' ]] || fail 'the first Company works on the new version'

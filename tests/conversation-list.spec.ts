@@ -124,7 +124,9 @@ test('renaming writes the title on the Engine, and the list and the chat head sh
  await page.getByRole('menuitem',{name:'Rename'}).click();
  const field=page.getByRole('dialog',{name:'Rename the conversation'}).getByLabel('Name');
  await expect(field).toHaveValue('Draft the webinar invite');
- await field.fill('Webinar invite');
+ // The old title is chosen whole, so the new one is typed over it (#5218).
+ await expect(field).toBeFocused();
+ await field.pressSequentially('Webinar invite');
  await field.press('Enter');
  await expect(page.getByText('Renamed')).toBeVisible();
  expect(fake.settings.sessionTitles.get(`${profile}:${session}`)).toBe('Webinar invite');

@@ -1,6 +1,6 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -120,6 +120,16 @@ test('a node a person is writing in is left alone, and said', async () => {
  assert.match(came.refused[0].why, /writing in it now/); assert.equal(board.state.things.get(node.id).data.title, 'Beans');
 });
 
+test('a list\'s > lines come as its nodes\' details, and a to-do ticked by an Agent leaves the other lines as they were', async () => {
+ const [board] = db.boards.values(); const nodes = () => [...board.state.things.values()]; const details = '# Why\n\n- [ ] اسأل نور عن الأسعار\n  - [x] Beans\n- [ ] Milk\n| a | b |\n|---|---|\n| 1 | 2 |'; const many = nodes().length;
+ const drawn = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'outline', outline: `- Prices\n${details.split('\n').map(line => `  > ${line}`).join('\n')}\n  - Coffee cups` }] });
+ assert.equal(nodes().length, many + 2, 'the details make no node'); const node = nodes().find(thing => thing.data.title === 'Prices'); assert.equal(node.data.note, details);
+ const read = await uses('chat-1', 'whiteboard_read', { board: board.id, id: drawn.made[0].id }); const lines = read.outline.split('\n').filter(line => /^\s*>/.test(line)).map(line => line.replace(/^\s*> ?/, '')); assert.equal(lines.join('\n'), details, 'read with its own lines');
+ const ticked = lines.map(line => line.replace('- [ ] Milk', '- [x] Milk')).join('\n'); const came = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'edit', id: drawn.made[0].id, note: ticked }] }); assert.equal(came.refused, undefined);
+ assert.equal(board.state.things.get(node.id).data.note, details.replace('- [ ] Milk', '- [x] Milk')); const long = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'edit', id: drawn.made[0].id, note: 'x'.repeat(10_001) }] }); assert.match(long.refused[0].why, /10,000 characters/);
+ await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'delete', id: drawn.made[0].id }] });
+});
+
 test('an image of the work folder is put on the board, and read back as a file there', async () => {
  const [board] = db.boards.values();
  const came = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'add', kind: 'image', file: `/work/${profile}/shop.png` }, { do: 'add', kind: 'image', file: `/work/${profile}/notes.txt` }, { do: 'add', kind: 'image', file: '/etc/passwd' }] });
@@ -152,9 +162,19 @@ test('a board is renamed and archived, never shared, made private or deleted: th
  assert.deepEqual(came.refused.map(one => one.reason), ['unknownAct', 'unknownAct']); assert.match(came.refused[0].why, /Share button/); assert.deepEqual([board.state.board.title, board.state.board.archived, board.shared, came.board.archived], ['Shop', true, false, true]);
 });
 
+/** Each tool as an Agent is given it: its name, words and what it takes. */
+const schemas = () => {
+ const ran = spawnSync('python3', ['-c', "import importlib,json,sys,types\np=types.ModuleType('gtmworks');p.__path__=[sys.argv[1]];sys.modules['gtmworks']=p\nm=importlib.import_module('gtmworks.whiteboards')\nprint(json.dumps([json.dumps([n,*s]) for n,s in m.SCHEMAS.items()]))", plugin], { encoding: 'utf8' });
+ assert.equal(ran.status, 0, ran.stderr); return JSON.parse(ran.stdout);
+};
+test('both tools that draw say what is a node and what is its details, and how details are written', () => {
+ for (const tool of ['whiteboard_make', 'whiteboard_change']) {
+  const said = schemas().find(one => one.startsWith(`["${tool}"`));
+  for (const words of [/its own node when it is a choice, a step or a part a person may move, discuss or turn into work by itself, or has such points under it/, /reason, explanation, example, number or source goes in the details of its node/, /only one node under it is a sign that the lower one is details/, /what it is, why, how, how to tell it worked/, /Titles stay short/, />( lines)? right under a branch/, /in Markdown/]) assert.match(said, words, tool);
+ }
+});
+
 test('the tools\' descriptions together are at most 4,000 characters, and the wrong key is refused', async () => {
- const { spawnSync } = await import('node:child_process');
- const ran = spawnSync('python3', ['-c', "import importlib,json,sys,types\np=types.ModuleType('gtmworks');p.__path__=[sys.argv[1]];sys.modules['gtmworks']=p\nm=importlib.import_module('gtmworks.whiteboards')\nprint(sum(len(json.dumps([n,*s])) for n,s in m.SCHEMAS.items()))", plugin], { encoding: 'utf8' });
- assert.equal(ran.status, 0, ran.stderr); assert.ok(Number(ran.stdout) <= 4000, ran.stdout);
+ const words = schemas(); assert.ok(words.reduce((sum, one) => sum + one.length, 0) <= 4000, `${words.reduce((sum, one) => sum + one.length, 0)}`);
  const said = await agentWhiteboardAnswer(new Request('http://x/', { method: 'POST', headers: { authorization: 'Bearer wrong', 'x-gtmworks-profile': profile }, body: '{}' }), { service: db, engine: async () => ({ key: 'the-key' }) }); assert.equal(said.status, 403); assert.ok(asks.every(url => url === '/api/agent-whiteboards'));
 });

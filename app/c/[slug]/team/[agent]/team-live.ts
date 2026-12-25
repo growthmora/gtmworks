@@ -105,7 +105,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('settled' in line&&line.settled&&typeof line.settled==='object') { const settled=line.settled as LiveSettled; setAsking(now=>now.map(each=>settledOver(each,settled))); }
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }
-       else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; setThought({text:thoughtSaid,...('ms' in line&&typeof line.ms==='number'?{ms:line.ms}:{})}); setThinking(true); setWait(''); setWorking(true); }
+       else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; setThought({text:thoughtSaid,...('ms' in line&&typeof line.ms==='number'?{ms:line.ms}:{})}); setThinking(!('over' in line)); setWait(''); setWorking(true); }
        else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; setReply(said); setThinking(false); setWait(''); setWorking(true); }
        else if('steps' in line) { const next=line as LiveView; setWait(''); if(next.steps.length||next.now) setThinking(false); setView(before=>onThisClock(next,before)); setWorking(true); }
       }

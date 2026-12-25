@@ -494,7 +494,9 @@ test(`a Member attaches by choosing, dragging and pasting, adds a link, views an
   await expect(linkName).toHaveAttribute('rel','noopener noreferrer');
   // Renamed.
   await open.getByRole('button',{name:fill(en.editAttachment,'notes.txt')}).click();
-  await open.getByRole('dialog',{name:en.editAttachmentTitle}).getByLabel(en.attachmentName).fill('Launch notes.txt');
+  // Its name is chosen whole, so the new one is typed over it (#5218).
+  await expect(open.getByRole('dialog',{name:en.editAttachmentTitle}).getByLabel(en.attachmentName)).toBeFocused();
+  await open.getByRole('dialog',{name:en.editAttachmentTitle}).getByLabel(en.attachmentName).pressSequentially('Launch notes.txt');
   await open.getByRole('dialog',{name:en.editAttachmentTitle}).getByRole('button',{name:en.save}).click();
   await expect(open.getByRole('link',{name:fill(en.downloadAttachment,'Launch notes.txt')}).first()).toBeVisible();
 

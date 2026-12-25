@@ -33,8 +33,8 @@ test('the model\'s reasoning is the Turn\'s thinking, timed from the Turn\'s sta
  const end=turnEvents(conversation,0).find(event=>event.kind==='end');
  // Writing the reply after the thinking is no thinking: its time is the thinking's alone.
  assert.equal(end.thought,12000);
- assert.equal(thoughtTime(conversation,end.row),12000,'read back by the row of the message the Turn answered');
- assert.equal(thoughtTime(conversation,end.row+1000),null);
+ assert.equal(thoughtTime(conversation,{row:end.row}),12000,'read back by the row of the message the Turn answered');
+ assert.equal(thoughtTime(conversation,{row:end.row+1000}),null);
  // The Engine keeps the reasoning in its session; gtmworks keeps none of it.
  assert.equal(fake.settings.sessions.get(session).messages.find(row=>row.role==='assistant').reasoning,'Totals by channel\nfirst.');
 });
@@ -47,7 +47,7 @@ test('a Turn with no reasoning has no thinking, and no time is kept for it',asyn
  const end=turnEvents(conversation,0).find(event=>event.kind==='end');
  assert.equal(turnEvents(conversation,0).some(event=>event.kind==='thought'),false);
  assert.equal('thought' in end,false);
- assert.equal(thoughtTime(conversation,end.row),null);
+ assert.equal(thoughtTime(conversation,{row:end.row}),null);
 });
 
 test('thinking played back after the socket dropped keeps its words but no time, which this process cannot know',async()=>{
@@ -64,7 +64,7 @@ test('thinking played back after the socket dropped keeps its words but no time,
  assert.ok(thoughts.every(event=>!('ms' in event)));
  const end=turnEvents(conversation,0).find(event=>event.kind==='end');
  assert.equal('thought' in end,false);
- assert.equal(thoughtTime(conversation,end.row),null);
+ assert.equal(thoughtTime(conversation,{row:end.row}),null);
 });
 
 // #1329: the socket's Step events carry Hermes's own labels (v0.23.0 tui_gateway/tool_progress.py, `labels`): a connected

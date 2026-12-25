@@ -30,6 +30,19 @@ test('a board of 300 nodes is read in one short call', () => {
  const long = outlineOf(state); assert.equal(long.outline.split('\n').length, 301); assert.equal(long.cut, false); assert.ok(long.outline.length <= 60_000, `${long.outline.length} characters`);
 });
 
+test('details come in the list under their node, are read whole with their lines one node at a time, and short on the whole board', () => {
+ const list = '- Menu\n  > # Why\n  > - [ ] ask Nour\n  > - [x] الأسعار\n  - Coffee\n- Marketing'; const came = does(board(), [{ do: 'outline', outline: list }]);
+ assert.equal(came.state.things.size, 4, 'as many nodes as without the details'); const menu = titled(came.state, 'Menu'); const note = '# Why\n- [ ] ask Nour\n- [x] الأسعار'; assert.equal(menu.data.note, note);
+ const lines = outlineOf(came.state, { node: menu.id }).outline.split('\n'); assert.match(lines[0], /^- Menu \[\w{8}\]/); assert.match(lines.at(-1), /^ {2}- Coffee/); assert.deepEqual(lines.slice(1, -1), ['  > # Why', '  > - [ ] ask Nour', '  > - [x] الأسعار']);
+ // The whole board stays one line for a node, its details cut.
+ const whole = outlineOf(came.state).outline; assert.equal(whole.split('\n').length, 4); assert.match(whole, /- Menu \[\w{8}\] \(blue; note: # Why \/ - \[ \] ask Nour \/ - \[x\] الأسعار\)|\(note: # Why \/ /);
+ // What does not go in one answer is said to be there, never told in part.
+ const big = does(came.state, [{ do: 'edit', id: menu.id, note: 'سطر طويل\n'.repeat(1100) }], { newId: () => 'ffffffff-0000-4000-8000-000000000001' }).state; for (let at = 0; at < 8; at += 1) big.things.set(`${at}`.repeat(8), { ...big.things.get(menu.id), id: `${at}`.repeat(8), parent: menu.id });
+ const told = outlineOf(big, { node: menu.id }); assert.equal(told.cut, true); assert.match(told.outline, /has a note/);
+ // More than a note holds is refused, never cut in silence.
+ assert.deepEqual(does(came.state, [{ do: 'edit', id: menu.id, note: 'x'.repeat(10_001) }, { do: 'outline', outline: `- One\n  > ${'x'.repeat(10_001)}` }, { do: 'edit', id: menu.id, note: 'ض'.repeat(10_000) }]).refused.map(one => [one.ask, one.reason]), [[1, 'noteLong'], [2, 'noteLong']]);
+});
+
 test('nodes are added, edited, moved, coloured, folded and deleted by their ids, and by a ref within one call', () => {
  const first = does(board(), [{ do: 'outline', outline: plan }]).state; const name = shortIds(first.things.keys()); const at = title => name(titled(first, title).id);
  const came = asked(first, [

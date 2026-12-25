@@ -34,6 +34,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Skill a box offers, read from the card's row and from the session's step (#4563) | `skill-offers.mjs` |
 | The plugin a box offers, read the same way (#4564); its install, its switch and its proof in both processes of the Engine are `../agent-plugins.mjs` | `agent-plugin-offers.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
+| The live read's lines (`turnLines`), and the few a reader who opens in the middle of a Turn is told in place of all of them (`foldedLines`, #5220) | `lib/conversation-live.mjs`, `lib/live-steps.mjs` |
 | The beat the live read writes while a Turn is silent, so the gateway's 60 s read timeout never cuts it (#2512; the page skips it in `app/conversation/engine-run.ts`) | `lib/live-beat.mjs` |
 | An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts`, `lib/outside-assistant-reply.mjs` (the reply of one Turn from a page of messages) |
 | Commands and Skills "/" offers, and one run (#1490); an open list told once the Engine says they changed (`commandsMoved`, #5068), which the socket hears (`turns/socket.mjs`) | `turns/commands.mjs` |
@@ -76,8 +77,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
 | A message the Engine queued, written in the session at once and marked (#5168): put after the reply in progress, and never the message a Turn answers | `lib/queued-rows.mjs` |
 | A stored message as a person reads it: its words, and the images, files, links and linked Conversations it carries (`messageParts`) | `lib/conversation-messages/parts.ts` |
-| A message the Engine folded its compaction summary into, a request it restated after one, and a summary alone: the reads of `lib/engine/sessions.mjs` go through `liveRows`, so a reader meets the live words (#4624); the Team chat reads the same | `lib/compaction-carrier.mjs` |
-| Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
+| A message the Engine folded its compaction summary into, a request it restated after one, and a summary alone: the reads of `lib/engine/sessions.mjs` go through `liveRows`, so a reader meets the live words (#4624); a restated request that names its original stands in its place, and is known by its uids (#5220); the Team chat reads the same | `lib/compaction-carrier.mjs` |
+| Whether two readings name one message of the person's: by its uid, or one it stands for (#5220), else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
 | The Steps a Team chat's reply keeps once it lands, and a stopped Turn's (`replySteps`), read from the page's own rows; one opened is `teamChatStep` in `lib/team-chat.ts`, behind `app/api/team-chat-step/route.ts` (#4530) | `lib/team-chat-steps.ts` |
 | What a Team chat's Turns made (a Routine, a Task, an Agent, an App that waits for a sign-in), named for whoever reads the page and left out where they may not see it (`namedMade`, #4651) | `lib/team-chat-made.ts` |
 | The files an Agent's message hands over, for a private Conversation and a Team chat: their numbers and kinds, the folders listed for a name written alone, and what a stopped work sandbox says of them (#4445) | `lib/reply-message-files.ts` |
@@ -183,6 +184,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 |---|---|
 | Sending and queueing | `conversation-turns-send.test.mjs` |
 | Readers, a drop and its playback | `conversation-turns-readers.test.mjs` |
+| A reader who opens the Conversation in the middle of a Turn: told where it stands, not the Turn again (#5220) | `conversation-turns-late-reader.test.mjs` |
 | The Conversation store: answers fed out of order, the view it gives (ADR 0063, #2754) | `components/conversation-store.test.tsx` |
 | A question drawn once whether the live card or the session's copy reaches the page first (#3225) | `components/live-question-copy.test.tsx` |
 | Stop | `conversation-turns-stop.test.mjs` |

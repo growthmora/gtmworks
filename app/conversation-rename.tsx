@@ -46,7 +46,7 @@ function RenameDialog({company,chat,done}:{company:string,chat:{id:string,title:
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="rn-title">{t('conversationRenameTitle')}</h2></div></header>
    <div className="modal__body">
     <label className="set-label" htmlFor="rn-name">{t('conversationRenameLabel')}</label>
-    <input type="text" className="set-input" id="rn-name" dir="auto" autoFocus maxLength={100} value={value} aria-describedby="rn-err" aria-invalid={!!said||undefined}
+    <input type="text" className="set-input" id="rn-name" dir="auto" autoFocus onFocus={event=>event.target.select()} maxLength={100} value={value} aria-describedby="rn-err" aria-invalid={!!said||undefined}
      onChange={event=>{ setValue(event.target.value); setSaid(''); }}/>
     <span className="set-err" id="rn-err" role="alert" hidden={!said}>{said}</span>
    </div>

@@ -142,7 +142,8 @@ test('a reply being written goes on in the new process: whole, once and in order
  front=b.at;
  assert.deepEqual([(await seen(a)).phase,(await seen(b)).phase],['follower','holder']);
  await until(()=>reading.drawn.moves===1&&late.drawn.moves===1,'both pages to be told');
- await until(()=>[reading,late].every((each,of)=>each.drawn.lines.slice(at[of]).some(line=>line.delta==='is ')),'both pages to have it again');
+ // Its words so far are told together to a page that comes back (#5220).
+ await until(()=>[reading,late].every((each,of)=>each.drawn.lines.slice(at[of]).some(line=>line.delta?.endsWith('is '))),'both pages to have it again');
  await release(on.session);
  for(const each of [reading,late]) {
   await until(()=>each.drawn.ends.length,'the end');

@@ -5,6 +5,7 @@ import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
 import { whileSaving } from './while-saving';
 import { FactRow } from './settings-page-parts';
+import { useKeptField } from './kept-text';
 
 // Settings › Company beside the name (#3704): short name, website, description and logo, and the Company-wide AI switch.
 // Every Member reads them; only the Administrator changes them (the others see the fields read-only and the switch disabled
@@ -15,10 +16,12 @@ const send=async(url:string,method:string,body?:BodyInit,type?:string)=>{
  const answer=await response.json().catch(()=>({})) as Record<string,unknown>&{error?:string};
  return {ok:response.ok,answer};
 };
-export function CompanyProfile({company,companyName,details,owner}:{company:string,companyName:string,details:CompanyDetails,owner:boolean}) {
+export function CompanyProfile({company,person='',companyName,details,owner}:{company:string,person?:string,companyName:string,details:CompanyDetails,owner:boolean}) {
  const {t}=useI18n(); const id=useId(); const redraw=useSettingsRedraw();
  const [kept,setKept]=useState(details);
- const [shortName,setShort]=useState(details.shortName); const [website,setWebsite]=useState(details.website); const [description,setDescription]=useState(details.description);
+ const [shortName,setShort]=useState(details.shortName); const [website,setWebsite]=useState(details.website);
+ // Typed over the one saved, it is kept in the person's browser until it is saved (#5222).
+ const about=useKeptField(person,`company:${company}:description`,kept.description); const description=about.value;
  const [logo,setLogo]=useState(details.logo); const [ai,setAi]=useState(details.ai);
  const [error,setError]=useState(''); const [logoError,setLogoError]=useState(''); const [aiError,setAiError]=useState('');
  const [pending,startTransition]=useTransition(); const [logoPending,startLogo]=useTransition(); const [aiPending,startAi]=useTransition();
@@ -31,7 +34,7 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
    const {ok,answer}=await send('/api/company-profile','POST',JSON.stringify({company,...edits}),'application/json');
    if(!ok) { setError(String(answer.error||'companyProfileFailed')); return; }
    const now={...kept,shortName:String(answer.shortName??''),website:String(answer.website??''),description:String(answer.description??'')};
-   setKept(now); setShort(now.shortName); setWebsite(now.website); setDescription(now.description); setError(''); toast(t('companyDetailsSaved')); redraw.inPlace();
+   setKept(now); setShort(now.shortName); setWebsite(now.website); about.saved(description); setError(''); toast(t('companyDetailsSaved')); redraw.inPlace();
   } catch { setError('companyProfileFailed'); }
  }); };
  const choose=(picked:File|undefined)=>{
@@ -83,7 +86,8 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
     <form noValidate onSubmit={event=>{ event.preventDefault(); save(); }}>
      {field('short','companyShortName',shortName,setShort,{max:20,dir:'ltr'})}
      {field('web','companyWebsite',website,setWebsite,{type:'url',max:200,dir:'ltr'})}
-     {field('desc','companyDescription',description,setDescription,{max:280,area:true})}
+     {field('desc','companyDescription',description,about.type,{max:280,area:true})}
+     {about.restored&&<p className="set-hint" role="status">{t('settingsSaveBar')}</p>}
      {error&&<p className="set-err" role="alert">{t(error)}</p>}
      <button type="submit" className="btn btn--primary btn--sm" disabled={!pending&&!changed} {...whileSaving(pending)}>{t('saveCompanyDetails')}</button>
     </form>

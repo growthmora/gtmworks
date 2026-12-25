@@ -78,7 +78,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   const adding=asked.add!==undefined&&canAdd;
   const agents=adding?null:await companySkillsPage(company.id);
   const head=await skillsHead({slug,title,canAdd,adding});
-  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
+  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} person={user.id} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
  }
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {

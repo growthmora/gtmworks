@@ -181,6 +181,16 @@ export function el(tag, attributes = {}, ...children) {
   return made;
 }
 /**
+ * Puts the keyboard in a field that opens with words in it: a name is chosen whole, so the new one is typed over it, and
+ * a longer text is gone on with at its end.
+ * @param {any} field an input, a textarea or a button, or nothing
+ */
+export function writeIn(field) {
+  field?.focus();
+  if (field?.type === 'text') field.select();
+  else if (field?.type === 'textarea') field.setSelectionRange(field.value.length, field.value.length);
+}
+/**
  * A sentence of the catalogue with its {0}, {1}… put in as elements (a link), each kept apart from the words around it.
  * @param {string} said @param {Node[]} parts
  */

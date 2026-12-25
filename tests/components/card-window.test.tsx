@@ -146,7 +146,7 @@ test('an Arabic summary keeps its own right-to-left direction', async () => {
 });
 
 test('at 390 wide a long inline-code file name wraps inside the window with no sideways scroll', async () => {
- const sheets = await Promise.all(['app/card-window.css', 'app/card-talk.css', 'app/card-review.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
+ const sheets = await Promise.all(['app/card-window.css', 'app/card-description.css', 'app/card-talk.css', 'app/card-review.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
  const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
  document.head.append(...styles);
  onTestFinished(() => styles.forEach(style => style.remove()));

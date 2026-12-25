@@ -72,6 +72,7 @@ function run(map: BoardMap, command: Exclude<Command, 'type'>): boolean {
   case 'left': case 'right': case 'up': case 'down': { const to = stepTo(view, command); if (to) map.choose(to); return true; }
  }
  if (command === 'leave' && view.tool) { map.tool(null); return true; }
+ if (command === 'leave' && view.opened) { map.shut(); return true; }
  if (view.tool?.is === 'join' && command === 'beside' && chosen) { map.joinTo(chosen); return true; }
  if (!view.state.board.edits && command === 'all') return false;
  if (command === 'all') { map.all(); return true; }
@@ -81,6 +82,7 @@ function run(map: BoardMap, command: Exclude<Command, 'type'>): boolean {
  switch (command) {
   case 'leave': map.choose(null); return true;
   case 'fold': map.fold(); return true;
+  case 'open': map.open(); return true;
  }
  if (!state.board.edits) return false;
  switch (command) {

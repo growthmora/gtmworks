@@ -40,7 +40,9 @@
 .gw .wb-node[data-depth="0"] .wb-node__title { text-align: center; }
 .gw .wb-node__title[data-empty] { opacity: .6; }
 .gw .wb-node__marks { display: inline-flex; gap: 4px; flex: none; opacity: .75; }
-.gw .wb-node__mark { display: inline-flex; color: inherit; } .gw .wb .wb-node__mark .gw-icon { width: 14px; height: 14px; }
+.gw .wb-node__mark { position: relative; display: inline-flex; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+/* The mark of the details opens them: a press near it is one on it, never one on the title. */
+.gw button.wb-node__mark::before { content: ""; position: absolute; inset: -10px -2px; } .gw button.wb-node__mark:last-child::before { right: -11px; } .gw .wb .wb-node__mark .gw-icon { width: 14px; height: 14px; }
 
 /* Written in place: the field lies over the same words unseen, so the node is as large as what is written. */
 .gw .wb-write { display: grid; min-width: 64px; }
@@ -93,13 +95,11 @@
 .gw .wb-bar--node .wb-panel { bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); }
 .gw .wb-form { display: grid; gap: 12px; width: 300px; padding: 4px; }
 .gw .wb-field { display: grid; gap: 4px; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
-.gw .wb-field :is(textarea, input, select) { width: 100%; padding: 8px 10px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-input); box-shadow: var(--gw-ring-control); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); resize: vertical; }
-.gw .wb-form__acts { display: flex; justify-content: flex-end; gap: 8px; }
+.gw .wb-field select { width: 100%; padding: 8px 10px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-input); box-shadow: var(--gw-ring-control); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); }
 .gw .wb-form .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; cursor: pointer; }
 .gw .wb-form .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); } .gw .wb-form .btn--secondary { background: var(--gw-btn2-bg); color: var(--gw-text-1); }
 .gw .wb-form .btn:disabled { opacity: .45; cursor: default; }
 .gw .wb-wrong { margin: -6px 0 0; color: var(--gw-danger-text); font-size: var(--gw-fs-xs); }
-.gw .wb-note { max-height: 240px; margin: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; } .gw .wb-open { color: var(--gw-accent); overflow-wrap: anywhere; }
 .gw .wb-hint { margin: 0; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
 .gw .wb-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .gw .wb-ways .btn { justify-content: space-between; min-height: 36px; border-radius: var(--gw-r-md); text-align: start; white-space: normal; } .gw .wb-ways kbd { flex: none; color: var(--gw-text-3); font: inherit; font-size: var(--gw-fs-2xs); }
@@ -129,7 +129,7 @@
   .gw .wb-btn { min-width: 44px; height: 44px; padding: 0; } .gw .wb-btn[data-words] { padding: 0; }
   .gw .wb-act { position: static; }
   .gw .wb-bar--node .wb-panel { left: 0; right: 0; bottom: calc(100% + 8px); transform: none; } .gw .wb-form { width: auto; }
-  .gw .wb-form .btn, .gw .wb-choice, .gw .wb-ways .btn, .gw .wb-color--none { min-height: 44px; } .gw .wb-color { width: 48px; height: 48px; border-width: 10px; } .gw .wb-field :is(input, select) { min-height: 44px; }
+  .gw .wb-form .btn, .gw .wb-choice, .gw .wb-ways .btn, .gw .wb-color--none { min-height: 44px; } .gw .wb-color { width: 48px; height: 48px; border-width: 10px; } .gw .wb-field select { min-height: 44px; } .gw button.wb-node__mark::before { top: -15px; bottom: -15px; }
   .gw .wb .react-flow__attribution { margin-bottom: 56px; }
 }
 .gw .wb-zoom__n { min-width: 40px; color: var(--gw-text-3); font-size: var(--gw-fs-xs); text-align: center; font-variant-numeric: tabular-nums; }
