@@ -5,7 +5,7 @@ import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import { ToastHost } from '@/app/toast';
 import { withCites } from '@/lib/cites.mjs';
-import { seekWords } from '@/lib/sought-message';
+import { seekWords } from '@/lib/team-chat-sought';
 import en from '@/lib/messages/areas/team-chat.en.json';
 import type { ConversationMessage } from '@/lib/conversations';
 import '@/app/tokens.css';

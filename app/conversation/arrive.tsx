@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
-import { messageParam, soughtWords } from '@/lib/sought-message';
+import { messageParam, soughtWords } from '@/lib/team-chat-sought';
 import { toast } from '@/app/toast';
 import { useGoToMessage } from './cites';
 
@@ -25,5 +25,5 @@ export function ArriveAtMessage() {
  };
  const latest=useRef(seek); useEffect(()=>{ latest.current=seek; });
  useEffect(()=>{ if(asked!==null) void latest.current(asked); },[asked]);
- return <p className={state?'note arrive':'sr-only'} role="status">{state==='finding'?t('teamChatFinding'):state==='unread'&&<>{t('teamChatFindingUnread')} <button type="button" className="link-btn" onClick={()=>void seek(asked??'')}>{t('tryAgain')}</button></>}</p>;
+ return state&&<p className="note arrive" role="status">{state==='finding'?t('teamChatFinding'):<>{t('teamChatFindingUnread')} <button type="button" className="link-btn" onClick={()=>void seek(asked??'')}>{t('tryAgain')}</button></>}</p>;
 }

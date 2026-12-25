@@ -31,7 +31,7 @@ import { holdLeave } from './settings-draft';
 import { useAppsSheet } from './apps-sheet-open';
 import { useCompanyApps, useHeldApps } from './company-apps-read';
 import { yearSaid } from '@/lib/work-date.mjs';
-import { messageParam, seekWords } from '@/lib/sought-message';
+import { messageParam, seekWords } from '@/lib/team-chat-sought';
 
 // The one search box (#1476, A148; design-reference-conversation/2-commands-skills-search.html, .pal): Ctrl K (⌘ K on a
 // Mac), or the sidebar's search button, opens it over any page of the Company. It finds by name the person's own
