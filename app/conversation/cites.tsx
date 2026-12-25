@@ -2,7 +2,7 @@
 // Cites in the transcript (#5034), a private Conversation's and a Team chat's alike: the bar over words selected in an
 // Agent's reply, the card of each cite over the message that carries it, and the way from a card back to its words. The
 // tile and its comment are the box's (./cite-tile.tsx); how a cite travels in a message is lib/cites.mjs.
-import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -37,7 +37,7 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
  const press=useRef(0);
  useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
  // The reply is looked for among the messages drawn, an older page read at a time while there is one.
- const go=useCallback(async(cited:Cite):Promise<Outcome>=>{
+ const go=async(cited:Cite):Promise<Outcome>=>{
   const mine=++press.current;
   for(;;) {
    const view=latest.current.box.current; if(!view||mine!==press.current) return 'left';
@@ -57,7 +57,7 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
    if(!await latest.current.older()&&!latest.current.reading) return mine===press.current?'unread':'left';
    await drawn();
   }
- },[]);
+ };
  return <Go value={go}>{children}{cite&&<CiteBar box={box} cite={cite}/>}</Go>;
 }
 
@@ -141,8 +141,8 @@ const wentWords={gone:'citeGone',changed:'citeChanged',unread:'citeUnread'} as c
 function CiteCard({cite}:{cite:Cite}) {
  const {t}=useI18n(); const go=use(Go);
  const [busy,setBusy]=useState(false); const [went,setWent]=useState<keyof typeof wentWords|null>(null);
- const words=useMemo(()=><><span className="cite__q"><ShellIcon name="quote"/><bdi className="cite__w" dir="auto">{cite.quote}</bdi></span>
-  {cite.comment&&<bdi className="cite__c" dir="auto">{cite.comment}</bdi>}</>,[cite.quote,cite.comment]);
+ const words=<><span className="cite__q"><ShellIcon name="quote"/><bdi className="cite__w" dir="auto">{cite.quote}</bdi></span>
+  {cite.comment&&<bdi className="cite__c" dir="auto">{cite.comment}</bdi>}</>;
  if(!go) return <div className="cite">{words}</div>;
  const press=async()=>{
   if(busy) return;

@@ -80,6 +80,16 @@ test('a search excerpt cut anywhere shows the words, never the form', () => {
   const own=match.index<33||/^(Sunday|budget|Why|Another|holds)$/.test(match[0]);
   if(own) assert.ok(shown.includes(match[0]),`${excerpt}\n=> ${shown}`);
  }
+ // Cut inside a word, at any letter, with the match on the second quote.
+ const match=sent.indexOf('Another');
+ for(let start=1;start<match;start++) {
+  const shown=withoutSnippedCites(`...${sent.slice(start,match)}>>>Another<<< line`);
+  assert.doesNotMatch(shown,/reply|instructions|\bat \d|\d:|\]/,`${start} => ${shown}`); assert.ok(shown.includes('>>>Another<<< line'),shown);
+ }
+ for(let end=sent.indexOf('Sunday')+7;end<sent.length;end++) {
+  const at=sent.indexOf('Sunday'), shown=withoutSnippedCites(`>>>Move<<<${sent.slice(4,end)}...`);
+  assert.doesNotMatch(shown,/reply|instructions|\[/,`${end-at} => ${shown}`);
+ }
  assert.equal(withoutSnippedCites('...is my >>>own<<< reply 12:\nand more...'),'...is my >>>own<<< reply 12:\nand more...');
  assert.equal(withoutSnippedCites('not new >>>instructions<<<'),'not new >>>instructions<<<');
 });

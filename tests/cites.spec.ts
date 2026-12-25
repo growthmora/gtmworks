@@ -107,11 +107,12 @@ test('a cite whose reply is further back than what is loaded reads the earlier m
  await send(page,'Plan the far one',`${plan} far`);
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}/);
  const id=page.url().match(/conversations\/([0-9a-f-]{36})/)![1];
+ fake.settings.reply=()=>'The first one.';
+ await cite(page,'first point','second point','Which first?');
  // Put into the Engine's session under the reply, so the page opens on a newest page the reply is not in.
  const [{hermes_session_id:session}]=await laneRowsAsync(`select hermes_session_id from public.conversations where id='${id}'`) as {hermes_session_id:string}[];
  const held=fake.settings.sessions.get(session)!; const last=held.messages.at(-1)!;
  for(let n=1;n<=90;n++) held.messages.push({role:'user',content:`Then ${n}`,timestamp:Number(last.timestamp)+n*2},{role:'assistant',content:`Answer ${n}`,finish_reason:'stop',timestamp:Number(last.timestamp)+n*2+1});
- await cite(page,'first point','second point','Which first?');
  await box(page).press('Enter');
  await expect(page.locator('button.cite')).toHaveCount(1,{timeout:20000});
  // Another tab, as another device: it holds nothing of the chat but what it reads now.
@@ -142,6 +143,9 @@ test('a cite whose reply is further back than what is loaded reads the earlier m
  await expect.poll(()=>citesOf(heard().find(message=>message.startsWith('Start there'))).cites).toMatchObject([{quote:'first point\nsecond point',comment:'Which first?'}]);
  // Taken back with /undo it is in the box as it was written: the words, and the cite as its tile.
  await expect(replies(page).last()).toBeVisible();
- await expect(async()=>{ await box(page).fill('/undo'); await box(page).press('Enter'); await expect(box(page)).toHaveValue('Start there',{timeout:5000}); }).toPass({timeout:30000});
+ // Typed until the list of commands knows it; the first Enter picks it, the second runs it.
+ await expect(async()=>{ await box(page).fill('/undo'); await expect(page.getByRole('option',{name:/undo/}).first()).toBeVisible({timeout:3000}); }).toPass({timeout:30000});
+ await box(page).press('Enter'); await expect(box(page)).toHaveValue('/undo '); await box(page).press('Enter');
+ await expect(box(page)).toHaveValue('Start there',{timeout:20000});
  await expect(page.locator('.att')).toHaveCount(1); await expect(page.locator('.att')).toContainText('Which first?');
 });
