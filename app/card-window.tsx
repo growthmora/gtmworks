@@ -27,6 +27,7 @@ import { EndRun, TaskNotifications, TaskWarnings } from './card-window-recovery'
 import { ArchivedCallout, CardMore, type MoreItem } from './board-archive';
 import { CardLineName } from './card-line';
 import { boardChoice, boardQuery, useBoardChoice, type BoardColumn, type BoardLine } from './board-read';
+import { withinLimit } from '@/lib/within-limit';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
 import type { ChangeAnswer } from './card-move';
 import en from '@/lib/messages/card-window.en.json';
@@ -67,7 +68,8 @@ type Kept={card:CompanyCard,at:number,columns?:BoardColumn[],manual?:Record<stri
 const kept=new Map<string,Kept>();
 // A read that failed is asked again after a pause, longer each time; a good one again when the board's live stream says
 // this Card changed on the Engine or the stream opened again (#840), when the window comes back to the page, and on the
-// board's slow timer. A change reported while a read is on its way reads again once that read has answered.
+// board's slow timer. A change reported while a read is on its way reads again once that read has answered, or is over at
+// its limit (`withinLimit`, #5015).
 const againAfter=[3000,10000,30000];
 const slowRead=30000;
 const keptRead=(key:string)=>kept.get(key)??{card:null,at:0};
@@ -87,8 +89,8 @@ function useCard(company:string,id:string,board:string):Read&{reread:()=>void} {
    if(stopped) return;
    if(asking) { stale=true; return; }
    asking=true; stale=false; const askedAt=nextMoment();
-   leave=reads.ask(signal=>fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
-    .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard,columns?:BoardColumn[],manual?:Record<string,string[]>}|null}),()=>({status:0,body:null})),
+   leave=reads.ask(until=>withinLimit(until,signal=>fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+    .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard,columns?:BoardColumn[],manual?:Record<string,string[]>}|null}))).catch(()=>({status:0,body:null})),
     ({status,body})=>{
      asking=false;
      if(status===200&&body?.card) { const keptCard={card:body.card,at:askedAt,...Array.isArray(body.columns)?{columns:body.columns}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual}:{}}; kept.set(key,keptCard); tries=0; setRead({key,...keptCard,state:'read'}); if(stale) ask(); else next(slowRead); return; }
@@ -108,10 +110,10 @@ function useCard(company:string,id:string,board:string):Read&{reread:()=>void} {
 }
 
 const symbols:{[kind in CardSymbol['kind']]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|'mute'}}={
- working:{tone:'ok'},question:{icon:'ask',tone:'wait'},review:{icon:'needsReview',tone:'wait'},failed:{icon:'alert',tone:'bad'},stopped:{icon:'stop',tone:'mute'},scheduled:{icon:'clock',tone:'mute'},waits:{icon:'hourglass',tone:'mute'},
+ working:{tone:'ok'},question:{icon:'ask',tone:'wait'},review:{icon:'needsReview',tone:'wait'},reviewFailed:{icon:'needsReview',tone:'wait'},failed:{icon:'alert',tone:'bad'},stopped:{icon:'stop',tone:'mute'},scheduled:{icon:'clock',tone:'mute'},waits:{icon:'hourglass',tone:'mute'},
  sentBack:{icon:'sendBack',tone:'mute'},passed:{icon:'passed',tone:'ok'},
 };
-const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed'} as const;
+const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',reviewFailed:'symReviewFailed',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed'} as const;
 const runKey={running:'runRunning',done:'runDone',question:'runQuestion',review:'runReview',sentBack:'runSentBack',passed:'runPassed',failed:'runFailed',stopped:'runStopped',moved:'runMoved',limited:'runLimited',ended:'runEnded'} as const;
 const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',completed:'evCompleted',blocked:'evBlocked',madeWaiting:'evMadeWaiting',block_loop_detected:'evBlockLoop',unblocked:'evUnblocked',commented:'evCommented',
  review_requested:'evReviewRequested',passed:'evPassed',changes_requested:'evChangesRequested',review_reopened:'evReviewReopened',archived:'evArchived',restored:'evRestored',reclaimed:'evReclaimed',crashed:'evCrashed',
@@ -132,8 +134,8 @@ const logEvery=3000;
 function CardLog({company,board=boardChoice(company),card,live,c}:{company:string;board?:string;card:string;live:boolean;c:(key:string,...values:unknown[])=>string}) {
  const [log,setLog]=useState<WorkerLog|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
  const [reads,busy]=useReads(true);
- const read=useCallback(()=>reads.ask(signal=>fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
-  .then(async response=>response.ok?await response.json() as WorkerLog:null),found=>{ setLog(found); setState('read'); },{failed:()=>setState('failed')}),[reads,company,board,card]);
+ const read=useCallback(()=>reads.ask(until=>withinLimit(until,signal=>fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+  .then(async response=>response.ok?await response.json() as WorkerLog:null)),found=>{ setLog(found); setState('read'); },{failed:()=>setState('failed')}),[reads,company,board,card]);
  // Another Task's log, and Refresh, are a new question: an answer to the one before it is not drawn.
  useEffect(()=>{ const leave=read(); return ()=>{ leave(); reads.fence(); }; },[read,reads]);
  // One more read once the Run has ended, for the lines it wrote last.
@@ -421,7 +423,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
      {card&&card.symbol&&<CardCallout key={`${card.id}:${writer}`} company={company} board={cardOn} card={card} writer={writer} roleChanged={roleChanged&&offered.answer} person={writer?me:''} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked} onLog={()=>pick('log')}/>}
-     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
+     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={kind=>sym({kind})} label={t(card.symbol?.kind==='reviewFailed'?'symReviewFailed':'symReview')} onDone={talked}/>}
     </div>
     {read.state!=='missing'&&side}
     <div className="cw-main">

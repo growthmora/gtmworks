@@ -36,7 +36,7 @@ test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, test
   // drawn before it since the board reads the Engine (#834). So the count is read once it has come, and it is not 0.
   const waiting = page.locator('[data-place="inbox"]:visible .rail-badge');
   await expect(waiting).not.toBeEmpty();
-  expect(Number(await waiting.textContent())).toBeGreaterThan(0);
+  await expect.poll(async()=>Number(await waiting.textContent())).toBeGreaterThan(0);
   const runs: Record<string, Timing[]> = Object.fromEntries(clickPath.map(step => [step.name, []]));
   for (let run = 0; run < 4; run++) {
     await page.goto('/c/rs-learning/work/kanban');
@@ -197,9 +197,9 @@ test('drawer targets are at least 44px and do not overlap', async ({ page }) => 
       await expect(page.locator('.shell-tabbar [data-place="inbox"]')).toHaveAccessibleName('Inbox');
       await expect(drawer.getByRole('button', { name: 'Choose company', exact: true })).toBeVisible();
       const targets = drawer.locator(':is(.sb-item, .switch, .circle-btn, .me, .agent-tile)');
+      await expect.poll(()=>targets.count(), `${language}: drawer has targets`).toBeGreaterThan(0);
+      await expect.poll(()=>drawer.locator('.switch').count(),`${language}: .switch is measured`).toBe(1);
       const count = await targets.count();
-      expect(count, `${language}: drawer has targets`).toBeGreaterThan(0);
-      expect(await drawer.locator('.switch').count(), `${language}: .switch is measured`).toBe(1);
       for (let index = 0; index < count; index++) {
         const box = (await targets.nth(index).boundingBox())!;
         expect.soft(box.height, `${language} target ${index}: height`).toBeGreaterThanOrEqual(44);

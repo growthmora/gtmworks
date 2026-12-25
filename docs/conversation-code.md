@@ -11,7 +11,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The socket every concern shares: one socket per Engine, a call and its answer, the frames taken, opened again after a drop | `socket.mjs` |
 | The Conversations held in memory, found by gtmworks's own id, and the order sends and stops are written in | `chats.mjs` |
 | Opening a Conversation's session for a Turn (resumed, or made); before a resume, gtmworks's plugin gives each sub-agent's row on its walk that lost the Engine's `_delegate_from` mark its mark back, so the resume lands on the Conversation's own session (`restoreSessionMarks`, `lib/engine/gtmworks-plugin/session_reads.py` `restore_marks`, #3558) | `open.mjs` |
-| The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103) | `turns/model.mjs` |
+| The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103), also when only another Provider lists a model of the same name (#4996, `lib/provider-models.mjs` providerSwitchOff) and when the Agent is itself still on the Provider switched off (#5014) | `turns/model.mjs` |
 | A Conversation's own options and context gauge (#3707), read by its Agent's Activity Conversations section (#4042): its session's model, fast mode, reasoning display and context count, read with `session.usage` and changed with `config.set` on the session alone | `turns/options.mjs` |
 | Sending and queueing a message, the Engine's row of it, a send whose answer was lost | `send.mjs` |
 | The person's message of each Turn, by the Engine's row and by its own uid, asked of gtmworks's plugin (`session-rows`, `lib/engine/gtmworks-plugin/session_reads.py` `rows_now`), and the row that holds it now: the Engine writes a session's rows again in the middle of a Turn (#4477); both told to the one that keeps who wrote the message, as each is learned (`onRow`, #4482) | `message-rows.mjs` |
@@ -76,7 +76,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
-| The Engine's Kanban wake (`[kanban] Task …`, and the chat socket's `✔ … Kanban t_… done`, #4787) read as its Task, title and state, drawn as an Engine line over the Agent's answer, never as the person's message (#2882) | `lib/kanban-notice.mjs` |
+| The Engine's Kanban wake (`[kanban] Task …`, and the chat socket's `✔ … Kanban t_… done`, #4787) read as its Task, title and state, drawn as an Engine line over the Agent's answer, never as the person's message (#2882); a Task the Engine gave up on, drawn as that alone, its Agent told that no retry comes (`gtmworks-plugin/given_up.py`, #5018) | `lib/kanban-notice.mjs` |
 | Who wrote each person's message (#3903): conversation_writers joined by the send key, then by the message's own uid, or the Engine's row where either side knows none (#4482), never its words, read for the messages a page draws alone (#4542); an old or unmapped message is the owner's | `lib/conversation-writers.mjs` |
 | The one server gate on reading a Conversation: its owner or an Administrator of its Company, the same clause as the database's read policies (#3902) | `lib/conversation-access.ts` |
 

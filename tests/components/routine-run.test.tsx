@@ -189,6 +189,105 @@ test('a run still going says Running with its steps so far, reads again after fi
  await expect.element(screen.getByText('exit 1', { exact: true })).toBeVisible();
 });
 
+// A read that is out until its own signal ends it, as the browser's is.
+const neverAnswered=(init?:RequestInit)=>new Promise<Response>((_answer,refuse)=>init?.signal?.addEventListener('abort',()=>refuse(init.signal!.reason)));
+
+// #5016: a read whose answer never comes (a phone changed network, a computer slept) held the page on "Running…" until a reload.
+test('a run still going is read again when a read of it is never answered, and shows what it ended with', async () => {
+ fakeClock();
+ const fetchMock=vi.fn((_url:string,init?:RequestInit)=>fetchMock.mock.calls.length>1?Promise.resolve(new Response(JSON.stringify({run:ended}),{status:200})):neverAnswered(init));
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await drawn(running);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(fetchMock).toHaveBeenCalledTimes(1);
+ // A long run on a slow Engine takes the server over a minute: its read is not given up on, and no second is asked beside it.
+ await vi.advanceTimersByTimeAsync(80_000);
+ expect(fetchMock).toHaveBeenCalledTimes(1);
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
+ await expect.element(screen.getByText('Running…')).toBeVisible();
+ await vi.advanceTimersByTimeAsync(15_000);
+ expect(fetchMock).toHaveBeenCalledTimes(2);
+ await untilDrawn(() => document.body.textContent?.includes('Spend 806 EGP, 22 leads.') ?? false, 'the run\'s final text');
+ expect(screen.getByText('Running…').query()).toBeNull();
+});
+
+test('leaving the page of a run still going cancels the read it has out', async () => {
+ fakeClock();
+ const fetchMock=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await drawn(running);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
+ await screen.unmount();
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
+});
+
+// #5021: the same in a Routine's row in Settings, whose reads had no limit either.
+const inRow=(props:Partial<ComponentProps<typeof RoutineRow>>={}) => render(<div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z" {...props}/></div>);
+const said=(words:string)=>document.body.textContent?.includes(words) ?? false;
+
+test('the reads of a Routine do without `AbortSignal.any`, which the oldest browser the app is built for lacks', async () => {
+ vi.spyOn(AbortSignal, 'any').mockImplementation(()=>{ throw new TypeError('AbortSignal.any is not a function'); });
+ vi.stubGlobal('fetch', vi.fn(async (url:string) => new Response(JSON.stringify(url.includes('runs=1')?{runs:[],next:null}:{result:result(null)}),{status:200})));
+ const screen = await inRow();
+ await openRows();
+ await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
+ await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ await expect.element(screen.getByText('No earlier runs yet.')).toBeVisible();
+});
+
+test('a run started from its row is followed past a read that is never answered, until its result ends "Running"', async () => {
+ const reads=vi.fn((init?:RequestInit)=>reads.mock.calls.length>1?Promise.resolve(new Response(JSON.stringify({result:result(null)}),{status:200})):neverAnswered(init));
+ vi.stubGlobal('fetch', vi.fn((_url:string,init?:RequestInit)=>init?.method==='POST'?Promise.resolve(new Response(JSON.stringify({routine,logged:true}),{status:200})):reads(init)));
+ const onChanged=vi.fn();
+ const screen = await inRow({canManage:true,onChanged});
+ fakeClock();
+ await screen.getByRole('button', { name: 'Run “Weekly report” now' }).click();
+ await untilDrawn(() => vi.getTimerCount()>0 && said('Running…'), 'Running');
+ await vi.advanceTimersByTimeAsync(2000);
+ expect(reads).toHaveBeenCalledTimes(1);
+ // The server may need twenty seconds of a slow Engine: that read is not given up on, and no second is asked beside it.
+ await vi.advanceTimersByTimeAsync(30_000);
+ expect(reads).toHaveBeenCalledTimes(1);
+ expect(reads.mock.calls[0][0]?.signal?.aborted).toBe(false);
+ expect(said('Running…')).toBe(true);
+ await vi.advanceTimersByTimeAsync(40_000);
+ expect(reads).toHaveBeenCalledTimes(2);
+ await untilDrawn(() => !said('Running…'), 'the end of the run');
+ expect(onChanged).toHaveBeenCalledTimes(1);
+});
+
+test('a last result and earlier runs whose read is never answered say they could not be read', async () => {
+ vi.stubGlobal('fetch', vi.fn((_url:string,init?:RequestInit)=>neverAnswered(init)));
+ const screen = await inRow();
+ await openRows();
+ fakeClock();
+ await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
+ await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ await untilDrawn(() => document.querySelectorAll('.rt-result .shimmer').length===2, 'both loading lines');
+ await vi.advanceTimersByTimeAsync(65_000);
+ await untilDrawn(() => said('The earlier runs could not be read. Try again in a moment.'), 'the earlier runs unread');
+ await untilDrawn(() => document.querySelectorAll('.rt-result[role="alert"]').length===2, 'the last result unread');
+});
+
+test('older runs whose read is never answered say so, and are asked again with a press', async () => {
+ const run={at:'2026-12-08T09:00:00Z',duration:40,outcome:'finished' as const,result:'Report 1',session:null};
+ const older=vi.fn((init?:RequestInit)=>older.mock.calls.length>1?Promise.resolve(new Response(JSON.stringify({runs:[{...run,result:'Report 2'}],next:null}),{status:200})):neverAnswered(init));
+ vi.stubGlobal('fetch', vi.fn((url:string,init?:RequestInit)=>url.includes('before=')?older(init):Promise.resolve(new Response(JSON.stringify({runs:[run],next:500}),{status:200}))));
+ const screen = await inRow();
+ await openRows();
+ await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ const more=screen.getByRole('button', { name: 'Show older runs' });
+ await expect.element(more).toBeVisible();
+ fakeClock();
+ await more.click();
+ await vi.advanceTimersByTimeAsync(65_000);
+ await untilDrawn(() => said('The earlier runs could not be read. Try again in a moment.'), 'the older runs unread');
+ await more.click();
+ await untilDrawn(() => said('Report 2'), 'the older runs');
+});
+
 test('a run that ended reads its final text, and a silent one says so', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"unreadable"}',{status:503})));
  const screen = await drawn(ended);

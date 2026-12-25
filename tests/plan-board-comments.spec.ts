@@ -340,7 +340,7 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   // A link to the comment: copied as gtmworks's own address, and opened, the card opens at that comment.
   await ownComment.getByRole('button',{name:t.copyCommentLink}).click();
   const clipboard=()=>author.page.evaluate(()=>navigator.clipboard.readText());
-  await expect.poll(clipboard).toBe(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${id}`);
+  await expect.poll(clipboard).toBe(`${new URL(author.page.url()).origin}${frame}/c/${card}?comment=${id}`);
   const link=await clipboard();
   const visitor=await reader.context.newPage();
   await visitor.goto(link);
@@ -348,6 +348,17 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(linked).toHaveClass(/linked/);
   await expect(linked).toBeInViewport();
   await expect(visitor).toHaveURL(link);
+  // On a card opened from a filtered board, the comment's time is a place on the page as it is: the filter stays, and the
+  // page inside is the same document (#5009).
+  await visitor.goto(`${frame}/c/${card}?filter=keyword:launch`);
+  const time=linked.locator('a.time');
+  await expect(time).toBeVisible();
+  await expect(visitor).toHaveURL(url=>url.searchParams.get('filter')==='keyword:launch');
+  await inside(visitor).locator('html').evaluate(page=>page.setAttribute('data-kept','yes'));
+  await time.click();
+  await expect(linked).toHaveClass(/linked/);
+  await expect(visitor).toHaveURL(url=>url.searchParams.get('comment')===id&&url.searchParams.get('filter')==='keyword:launch');
+  await expect(inside(visitor).locator('html')).toHaveAttribute('data-kept','yes');
   await visitor.close();
 
   // The author deletes their own, once they confirm; it goes for both.
@@ -398,11 +409,26 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   // A link to a comment older than the first page opens the card at it too, reading the pages until it is in.
   const oldest=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}' order by made_at limit 1`))[0].id;
   const deepLink=await author.context.newPage();
-  await deepLink.goto(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${oldest}`);
+  // As a comment was linked to before #5006, in emails already sent.
+  await deepLink.goto(`${frame}/c/${card}#comment-${oldest}`);
   const atComment=inside(deepLink).locator(`[data-comment="${oldest}"]`);
   await expect(atComment).toHaveClass(/linked/);
   await expect(atComment).toBeInViewport();
+  await expect(deepLink).toHaveURL(`${frame}/c/${card}?comment=${oldest}`);
   await deepLink.close();
+  // Its link as the board copies it, opened signed out (from an email, on a phone whose session ended), is at the comment
+  // once signed in, and so is a reload (#5006).
+  await many.locator(`[data-comment="${oldest}"]`).getByRole('button',{name:t.copyCommentLink}).click();
+  await expect.poll(clipboard).toContain(oldest);
+  const {pathname,search,hash}=new URL(await clipboard());
+  const signedOut=await signedIn(browser,'manager@example.com',`${pathname}${search}${hash}`);
+  try {
+   const reached=inside(signedOut.page).locator(`[data-comment="${oldest}"]`);
+   await expect(reached).toHaveClass(/linked/);
+   await expect(reached).toBeInViewport();
+   await signedOut.page.reload();
+   await expect(reached).toBeInViewport();
+  } finally { await signedOut.context.close(); }
   await author.page.screenshot({path:test.info().outputPath(`plan-board-comments-en.png`)});
  } finally { await author.context.close(); await reader.context.close(); }
 });

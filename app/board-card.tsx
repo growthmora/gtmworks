@@ -13,12 +13,12 @@ import { ageWords, forWords } from '@/lib/board-age.mjs';
 // assistive technology reads. "On you" (the hand) marks a Card that waits on the reader (#841).
 type SymbolKind=CardSymbol['kind']|'onYou';
 const symbols:{[kind in SymbolKind]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|'mute'}}={
- working:{tone:'ok'},question:{icon:'ask',tone:'wait'},review:{icon:'needsReview',tone:'wait'},failed:{icon:'alert',tone:'bad'},stopped:{icon:'stop',tone:'mute'},scheduled:{icon:'clock',tone:'mute'},waits:{icon:'hourglass',tone:'mute'},
+ working:{tone:'ok'},question:{icon:'ask',tone:'wait'},review:{icon:'needsReview',tone:'wait'},reviewFailed:{icon:'needsReview',tone:'wait'},failed:{icon:'alert',tone:'bad'},stopped:{icon:'stop',tone:'mute'},scheduled:{icon:'clock',tone:'mute'},waits:{icon:'hourglass',tone:'mute'},
  // A review's outcome, which only the Card's own read knows (#839): no board Card carries one.
  sentBack:{icon:'sendBack',tone:'mute'},passed:{icon:'passed',tone:'ok'},
  onYou:{icon:'hand',tone:'wait'},
 };
-const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
+const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',reviewFailed:'symReviewFailed',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
 
 // A Task's box (the Engine's own page: the card's checkbox): `chosen`, and what a press does, which reads Shift for a range.
 type Pick={chosen:boolean,label:string,flip:(event:MouseEvent<HTMLInputElement>)=>void}|null;
@@ -122,14 +122,14 @@ export function BoardCardBody({card,href,open,pick=null,link,inLane=false}:{card
  const priority=card.priority??0; const linked=card.linked??0;
  const waits=card.waits;
  // What waits on the reader is said once: by the question or review symbol or by what blocks it, in the waiting colour, or by a tag when it has neither.
- const asks=symbol?.kind==='question'||symbol?.kind==='review';
+ const asks=symbol?.kind==='question'||symbol?.kind==='review'||symbol?.kind==='reviewFailed';
  const waitTag=waits?.mine?asks||block?null:<span className="kt-tag kt-tag--wait" data-sym="onYou">{t('boardTileWaitingYou')}</span>
   :waits?.person?<span className="kt-tag kt-tag--on">{t('boardWaitingOn',waits.person.name.trim().split(/\s+/)[0]||waits.person.name)}</span>:null;
  return <>
   <span className="kt-head">
    <a {...link} className="kcard__title authored-title" dir="auto" href={href} title={firstWords(card)} onClick={open}><strong>{card.title}</strong></a>
    {shown.length>0&&<span className="kt-syms">{shown.map(symbol=>{ const look=symbols[symbol.kind]; const mine=asks&&!!waits?.mine;
-    const name=mine?t(symbol.kind==='question'?'boardTileWaitingAnswer':'boardTileWaitingReview'):symbolName(t,symbol);
+    const name=mine&&symbol.kind!=='reviewFailed'?t(symbol.kind==='question'?'boardTileWaitingAnswer':'boardTileWaitingReview'):symbolName(t,symbol);
     return <span key={symbol.kind} className={`sym sym--${asks&&!mine?'mute':look.tone}`} data-sym={symbol.kind} data-mine={mine||undefined} role="img" aria-label={name} title={name}>
      {look.icon?<ShellIcon name={look.icon}/>:<span className="sym__dot"/>}{symbol.kind==='waits'&&symbol.count>1&&<span className="sym__n num" aria-hidden="true">{symbol.count}</span>}</span>; })}</span>}
    {priority>0&&<span className={`kt-pri num${priority>=3?' is-high':''}`} title={t('boardCardPriority',priority)}>{t('boardCardPriorityBadge',priority)}</span>}

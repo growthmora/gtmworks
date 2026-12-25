@@ -5,6 +5,7 @@ import { page } from 'vitest/browser';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import type { ConversationMessage } from '@/lib/conversations';
+import { fakeClock, untilDrawn } from './fake-clock';
 import { holdReads } from './held-reads';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -12,7 +13,7 @@ import '@/app/globals.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
 // #4455 (ADR 0063): a Team chat reads its newest page on a timer and its older pages on a press, and the two answers land in any
 // order. The newest page that no longer meets the page drawn takes its place whole (a whole page was missed while the tab was
@@ -20,14 +21,16 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.cl
 const messages = (from: number, to: number): ConversationMessage[] => Array.from({ length: to - from + 1 }, (_, n) => ({ id: from + n, author: 'person', author_name: 'Laila', body: `Message ${from + n}.`, created_at: '2026-12-24T09:00:00.000Z' }));
 const answer = (list: ConversationMessage[], more: boolean) => ({ messages: list, writing: false, failedMessage: null, more, runEnd: null, nextOffset: list.length });
 const drawn = () => [...document.querySelectorAll('.transcript .turn')].map(turn => Number(/Message (\d+)\./.exec(turn.textContent ?? '')?.[1]));
+const chat = (more: boolean) => <div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
+ <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={more} nextOffset={10}
+  record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: messages(51, 60), usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>;
+const newestPage = '/api/team-chat?company=co-1&agent=ag-1';
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, n) => from + n);
 
 test.for([['last', true], ['first', false]] as const)('a page of older messages asked before a newer window took the page\'s place leaves no hole, landing %s', async ([, late]) => {
  const held = holdReads();
- await render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more nextOffset={10}
-   record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: messages(51, 60), usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
- const newest = await held.nth('/api/team-chat?company=co-1&agent=ag-1', 1);
+ await render(chat(true));
+ const newest = await held.nth(newestPage, 1);
  const button = page.getByRole('button', { name: 'Load earlier messages' });
  await button.click();
  const older = await held.nth('&offset=10', 1);
@@ -45,4 +48,113 @@ test.for([['last', true], ['first', false]] as const)('a page of older messages 
  await button.click();
  (await held.nth('&offset=10', 2)).answer(answer(messages(191, 200), false));
  await expect.poll(drawn).toEqual(range(191, 210));
+});
+
+// #5017: an older page whose answer never comes kept the button on its loading words until a reload.
+test('a page of older messages that is never answered says so, and a second press loads it', async () => {
+ fakeClock(); const held = holdReads(); const older = () => held.of('&offset=10');
+ await render(chat(true));
+ const button = () => document.querySelector<HTMLButtonElement>('.transcript .note .link-btn')!;
+ button().click();
+ await untilDrawn(() => button().disabled, 'that the older page is loading');
+ // A slow answer may still come.
+ await vi.advanceTimersByTimeAsync(19999);
+ expect(button().disabled).toBe(true);
+ await vi.advanceTimersByTimeAsync(1);
+ await untilDrawn(() => document.querySelector('.transcript .note')!.textContent!.includes('That did not load.'), 'that the older page could not be loaded');
+ expect(button().disabled).toBe(false);
+ button().click();
+ await untilDrawn(() => older().length === 2, 'the second press');
+ await older()[1].answer(answer(messages(41, 50), false));
+ await untilDrawn(() => drawn()[0] === 41, 'the older page');
+ expect(drawn()).toEqual(range(41, 60));
+});
+
+// #5017: `AbortSignal.any` came in Firefox 124, and the app is built from Firefox 120 (`browserslist`).
+test('a browser with no AbortSignal.any reads what arrived in an open chat, and its older messages', async () => {
+ vi.spyOn(AbortSignal, 'any').mockImplementation(() => { throw new TypeError('AbortSignal.any is not a function'); });
+ const held = holdReads();
+ await render(chat(true));
+ await (await held.nth(newestPage, 1)).answer(answer(messages(51, 61), true));
+ await expect.poll(drawn).toEqual(range(51, 61));
+ await page.getByRole('button', { name: 'Load earlier messages' }).click();
+ await (await held.nth('&offset=10', 1)).answer(answer(messages(41, 50), false));
+ await expect.poll(drawn).toEqual(range(41, 61));
+});
+
+// #5012: a request whose answer never comes (a phone changed network, a computer slept) held the chat's next read for good.
+test('a read that is never answered does not hold the next, and changes nothing when it answers late', async () => {
+ fakeClock(); const held = holdReads(); const asked = () => held.of(newestPage).length;
+ await render(chat(false));
+ await vi.advanceTimersByTimeAsync(0);
+ expect(asked()).toBe(1);
+ // While its answer may still come it is the only one out.
+ await vi.advanceTimersByTimeAsync(4999);
+ expect(asked()).toBe(1);
+ await vi.advanceTimersByTimeAsync(1);
+ expect(asked()).toBe(2);
+ const [first, second] = held.of(newestPage);
+ await second.answer(answer(messages(201, 210), true));
+ await untilDrawn(() => drawn()[0] === 201, 'the second read');
+ await first.answer(answer(messages(61, 70), true));
+ expect(drawn()).toEqual(range(201, 210));
+ // Answers come again: the next read is asked once, five seconds after the last one drawn.
+ await vi.advanceTimersByTimeAsync(4999);
+ expect(asked()).toBe(2);
+ await vi.advanceTimersByTimeAsync(1);
+ expect(asked()).toBe(3);
+});
+
+test('a page that comes back to the front reads its chat at once, though a read is still out', async () => {
+ fakeClock(); const held = holdReads();
+ await render(chat(false));
+ await vi.advanceTimersByTimeAsync(0);
+ expect(held.of(newestPage)).toHaveLength(1);
+ const shown = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+ document.dispatchEvent(new Event('visibilitychange'));
+ await vi.advanceTimersByTimeAsync(20000);
+ expect(held.of(newestPage)).toHaveLength(1);
+ shown.mockReturnValue('visible');
+ document.dispatchEvent(new Event('visibilitychange'));
+ await vi.advanceTimersByTimeAsync(0);
+ expect(held.of(newestPage)).toHaveLength(2);
+ await held.of(newestPage)[1].answer(answer(messages(51, 61), false));
+ await untilDrawn(() => drawn().at(-1) === 61, 'the message of meanwhile');
+});
+
+// A network that answers nothing: how many of the chat's reads are out, and the most there were at once.
+const noAnswers = () => {
+ const reads = { asked: 0, out: 0, most: 0 };
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => new Promise<Response>((_, lost) => {
+  if (!url.startsWith(newestPage)) return;
+  reads.asked++; reads.most = Math.max(reads.most, ++reads.out);
+  init?.signal?.addEventListener('abort', () => { reads.out--; lost(init.signal!.reason); }, { once: true });
+ }));
+ return reads;
+};
+
+test('reads that are never answered are let go, and the page then says the chat cannot be read', async () => {
+ fakeClock(); const reads = noAnswers();
+ await render(chat(false));
+ // The third read, asked at ten seconds, is the third to fail.
+ await vi.advanceTimersByTimeAsync(29999);
+ expect(document.querySelector('[data-outcome="unread"]')).toBeNull();
+ await vi.advanceTimersByTimeAsync(1);
+ await untilDrawn(() => !!document.querySelector('[data-outcome="unread"]'), 'that the chat cannot be read');
+ // A browser opens six connections to one address: the reads never take them all.
+ await vi.advanceTimersByTimeAsync(60000);
+ expect(reads.most).toBeLessThanOrEqual(5);
+});
+
+test('a page that comes back to the front again and again keeps one read out, not one for each time', async () => {
+ fakeClock(); const reads = noAnswers();
+ await render(chat(false));
+ await vi.advanceTimersByTimeAsync(0);
+ range(1, 8).forEach(() => document.dispatchEvent(new Event('visibilitychange')));
+ expect(reads).toEqual({ asked: 9, out: 1, most: 1 });
+ // The last of them times the next, as any read does.
+ await vi.advanceTimersByTimeAsync(4999);
+ expect(reads.asked).toBe(9);
+ await vi.advanceTimersByTimeAsync(1);
+ expect(reads.asked).toBe(10);
 });

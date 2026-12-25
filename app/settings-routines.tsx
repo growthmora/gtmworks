@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
@@ -223,13 +224,16 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  // Its last result and its earlier runs are each read on a press, on a timer while a run goes on, and once the Agents were
  // updated: each in its own order, so an older answer never says that an ended run is still going (lib/read-order.ts).
  const [lastReads]=useState(readOrder); const [runReads]=useState(readOrder);
- const readLast=useCallback((until?:AbortSignal)=>lastReads.take(async()=>{
-  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store'}).catch(()=>null);
-  const body=await response?.json().catch(()=>null) as {error?:string,result?:Extract<LastRead,{state:'found'}>['result']}|null;
-  return response?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const,older:body?.error===agentsOlder};
+ const readLast=useCallback((until?:AbortSignal)=>lastReads.take(async asked=>{
+  const read=await withinLimit(asked,async signal=>{
+   const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store',signal});
+   return {ok:response.ok,body:await response.json() as {error?:string,result?:Extract<LastRead,{state:'found'}>['result']}|null};
+  }).catch(()=>null);
+  const body=read?.body;
+  return read?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const,older:body?.error===agentsOlder};
  },until),[company,agent,routine.id,lastReads]);
  const layLast=()=>void readLast().then(read=>{ if(read?.answer) setLastResult(read.answer); });
- const layRuns=()=>void runReads.ask(()=>readRuns(company,agent,routine.id),setLastRuns);
+ const layRuns=()=>void runReads.ask(signal=>readRuns(company,agent,routine.id,signal),setLastRuns);
  const showLast=()=>{
   if(lastResult) { if(lastResult.state!=='loading') setLastResult(null); return; }
   setLastResult({state:'loading'}); layLast();
@@ -459,8 +463,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const [theirs,setTheirs]=useState<string|null>(null);
  const [choices,setChoices]=useState<Choices>({state:'loading'}); const [reads]=useState(readOrder);
  useEffect(()=>{
-  const leave=reads.ask<Choices>(()=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
-   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; })
+  const leave=reads.ask<Choices>(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; }))
    .catch(()=>({state:'unread' as const})),setChoices);
   document.getElementById(`${idPrefix}-name`)?.focus();
   return leave;

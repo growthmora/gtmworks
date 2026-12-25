@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { mostTogether, readOf } from '../lib/together.mjs';
+import { mostTogether, read, readOf } from '../lib/together.mjs';
 import { routeAllowed, routePermissions } from '../lib/route-permissions.mjs';
 import { readsTogetherLine } from '../lib/diagnostics.mjs';
 import { asOneRequest, oneClient } from '../lib/one-request.mjs';
@@ -113,4 +114,41 @@ test('a route asked by itself shares nothing, beside a request of several or aft
 
 test('every read that goes together is a GET the permission table names',()=>{
  for(const path of Object.values(paths)) assert.ok(routePermissions[`app${path}/route.ts`]?.GET,path);
+});
+
+// #5020: a connection lost in the middle of an answer. The server here sends an answer's first bytes and keeps the rest until
+// it is told; `begun` is a task after the page was given the answer's head, so whoever asked has taken it, and `gone` is how the
+// request ended on the server.
+async function halfAnswered(t) {
+ let finish=()=>{},ended=()=>{},head=()=>{}; const gone=new Promise(done=>{ ended=done; }),begun=new Promise(done=>{ head=done; }); let requests=0;
+ const web=createServer((_,response)=>{ requests++; response.writeHead(200,{ 'Content-Type':'application/json' }); response.write('{"of":'); finish=()=>response.end('"whole"}'); response.on('close',()=>ended(response.writableFinished?'answered':'let go')); });
+ await new Promise(done=>web.listen(0,'127.0.0.1',done));
+ const ownFetch=globalThis.fetch,origin=`http://127.0.0.1:${web.address().port}`;
+ globalThis.fetch=async(address,options)=>{ const response=await ownFetch(new URL(address,origin),options); setImmediate(head); return response; };
+ t.after(()=>{ globalThis.fetch=ownFetch; web.closeAllConnections(); web.close(); });
+ return { begun,gone,finish:()=>finish(),requests:()=>requests };
+}
+const soon=(promise,what)=>{ let timer; return Promise.race([promise,new Promise((_,late)=>{ timer=setTimeout(()=>late(new Error(`${what} is still waited for`)),2000); })]).finally(()=>clearTimeout(timer)); };
+const answerOf=signal=>read(about(paths.labels),{ signal }).then(response=>response.json());
+
+test('a read asked alone is let go when its answer stops in the middle, and its request ends',async t=>{
+ const web=await halfAnswered(t); const leaves=new AbortController(),reason=new Error('out of time');
+ const answer=answerOf(leaves.signal); await web.begun; leaves.abort(reason);
+ await assert.rejects(soon(answer,'the answer'),error=>error===reason);
+ assert.equal(await soon(web.gone,'the end of the request'),'let go');
+});
+
+test('a part that leaves in the middle of an answer two parts asked leaves the other its whole answer',async t=>{
+ const web=await halfAnswered(t); const leaves=new AbortController();
+ const left=answerOf(leaves.signal),kept=answerOf(new AbortController().signal); await web.begun; leaves.abort();
+ await assert.rejects(soon(left,'the answer'),{ name:'AbortError' });
+ web.finish(); assert.deepEqual(await soon(kept,'the other answer'),{ of:'whole' });
+ assert.equal(await web.gone,'answered'); assert.equal(web.requests(),1);
+});
+
+test('an answer two parts asked is let go once both have left in the middle of it',async t=>{
+ const web=await halfAnswered(t); const parts=[new AbortController(),new AbortController()];
+ const answers=parts.map(({ signal })=>answerOf(signal)); await web.begun; for(const part of parts) part.abort();
+ const left=await soon(Promise.allSettled(answers),'an answer'); assert.deepEqual(left.map(one=>one.reason?.name),['AbortError','AbortError']);
+ assert.equal(await soon(web.gone,'the end of the request'),'let go');
 });

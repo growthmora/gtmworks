@@ -1,0 +1,5 @@
+{
+ "issue": 5006,
+ "date": "2026-12-24",
+ "en": { "title": "A link to a comment opens at it after you sign in", "body": "A comment’s link from an email, a notification or Copy link, opened when you are signed out, now takes you to that comment once you sign in, not to the top of its card." }
+}

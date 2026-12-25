@@ -99,8 +99,8 @@ open STDIN, '<', '/dev/null';
 $0 = 'work-shell';
 
 # sshd holds the other end of this process's output for as long as the session is open. Once it lets go, select() says so of
-# the end held here; nothing else ever makes the writing end of a pipe readable, so this sleeps until the command says
-# something, or it or its session ends. An output that is no pipe, a person's terminal or a file, says nothing of a session
+# the end held here; nothing else ever makes the writing end of a pipe readable, so this has nothing to do until the command
+# says something, or it or its session ends. An output that is no pipe, a person's terminal or a file, says nothing of a session
 # and is not asked.
 my ($background) = $text =~ m{> (/tmp/hermes_bg_\w+)\.pid\b};
 my ($status, $quiet, $closed, $until) = (undef, 0, 0);
@@ -109,8 +109,11 @@ until ($closed || defined $status && !@outputs) {
     vec($ready, fileno(STDOUT), 1) = 1 if -p STDOUT;
     vec($ready, fileno($ended), 1) = 1 unless defined $status;
     vec($ready, fileno($_->{from}), 1) = 1 for @outputs;
-    my $said = select($ready, undef, undef, defined $status ? 0.1 : undef);
-    next if $said < 0;
+    # Perl runs the handler of SIGCHLD between two of its steps, so an end that comes in the moment before select() sleeps is
+    # not noticed until it wakes. Nothing else may ever wake it, and the Engine waited for a command that was over until its
+    # time ran out (#5037): so it looks again after a second.
+    my $said = select($ready, undef, undef, defined $status ? 0.1 : 1);
+    next if $said < 0 || !$said && !defined $status;
     # Bash has ended, and what it left behind holds its output with nothing to say.
     if (!$said) { last if ++$quiet >= ($background ? 1 : 3); next }
     for my $output (grep { vec($ready, fileno($_->{from}), 1) } @outputs) {
@@ -121,6 +124,9 @@ until ($closed || defined $status && !@outputs) {
     $closed = 1 if vec($ready, fileno(STDOUT), 1);
     # Or it has something to say for ever. Bash's own last words were in the pipe when it ended, which one read empties.
     last if defined $until && time > $until;
+    # The signal comes for a command that stops itself too: unread, it would wake this loop without a pause until the command
+    # goes on. Read before bash is asked after, so an end that comes later is told anew.
+    if (vec($ready, fileno($ended), 1)) { sysread $ended, my $signals, 65536 }
     ($status, $until) = ($? & 127 ? 128 + ($? & 127) : $? >> 8, time + 1) if !defined $status && waitpid($command, 1) == $command;
 }
 if (!defined $status) {

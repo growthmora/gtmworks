@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { RoutineRow } from '@/app/settings-routines';
+import { fakeClock, untilDrawn } from './fake-clock';
 import { openRows } from './open-rows';
 import type { Routine, RoutineLook } from '@/lib/engine.mjs';
 import areas from '@/lib/messages/areas/settings-routines.en.json';
@@ -14,7 +15,7 @@ import '@/app/settings.css';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'rs-learning' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const routine = (look: RoutineLook | null): Routine => ({ id: 'abc123abc123', name: 'New sales', prompt: 'Say what is new', schedule: { kind: 'cron', expr: '0 * * * *', minutes: null, display: '0 * * * *' }, timezone: 'UTC', on: true,
  state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false }, look });
@@ -88,6 +89,25 @@ test('an Agent without the App is told where to connect it, and an App that does
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Odoo didn\'t answer. Try again');
  await screen.getByRole('button', { name: 'Try again' }).click();
  await expect.element(screen.getByText('This Agent doesn\'t have the Odoo app. Connect it for this Agent on the Apps screen first.')).toBeVisible();
+});
+// #5031: a read that is never answered (a phone changed network, a computer slept) held "Reading what Odoo has…" for good.
+test('an App\'s read that is never answered says so, once the server\'s own minute for the App is over, and may be asked again', async () => {
+ let asked = 0;
+ serve({ kinds: () => ++asked === 1 ? new Promise<Response>(() => {}) : json({ kinds }) });
+ const screen = await open(null);
+ fakeClock();
+ await screen.getByRole('checkbox', { name: 'Only when something is new' }).click();
+ const shown = (words: string) => document.body.textContent?.includes(words) ?? false;
+ await untilDrawn(() => shown('Reading what Odoo has…'), 'the loading line');
+ // The server gives the App up to a minute, so an answer a little after it is still taken.
+ await vi.advanceTimersByTimeAsync(65_000);
+ expect(shown('Reading what Odoo has…')).toBe(true);
+ await vi.advanceTimersByTimeAsync(10_000);
+ await untilDrawn(() => shown('Odoo didn\'t answer.'), 'the App that did not answer');
+ expect(shown('Reading what Odoo has…')).toBe(false);
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await untilDrawn(() => shown('Sales Order (sale.order)'), 'what the App has');
+ expect(asked).toBe(2);
 });
 test('a choice the App did not answer for stays in the form with why', async () => {
  serve({ save: () => json({ error: 'routineLookUnread' }, 502) });

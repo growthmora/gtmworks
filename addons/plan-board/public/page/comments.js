@@ -15,6 +15,7 @@ import { agentsOffered, commentEditor } from './comment-editor.js';
 import { cardOpening, writeTimer } from './timings.js';
 import { drawIn } from './draw-in.js';
 import { writtenIn } from './writing.js';
+import { commentPath } from './note-path.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -262,8 +263,9 @@ function drawComment(comment) {
     // A member Agent's own comment (#3421) is for nobody.
     comment.agent && comment.person?.id !== comment.agent.id ? el('span', { class: 'muted', text: `${t('agentFor', nameOf(comment.person))} ` }) : null,
     comment.copiedFrom ? el('span', { class: 'muted', text: `${t('copiedCommentBy', nameOf(comment.copiedFrom))} ` }) : null,
+    // Its time is a place on this page: the link takes the page's query, the board's filter, as it is pressed (#5009).
     comment.pending ? el('time', { class: 'time', datetime: comment.madeAt, text: when(comment.madeAt) })
-      : el('a', { class: 'time', href: commentAddress(id), 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
+      : el('a', { class: 'time', href: commentAddress(id), onclick: event => { event.currentTarget.search = location.search; }, 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
     comment.editedAt ? el('span', { class: 'muted', text: ` (${t('edited')})` }) : null);
   const parts = [meta];
   if (editingComment === id && editEditor) parts.push(editEditor.element);
@@ -462,7 +464,7 @@ function reply(comment) {
 }
 /** A comment's address, as gtmworks shows it (the frame's, not the Add-on's own), copied. */
 async function copyCommentLink(id) {
-  const link = new URL(commentAddress(id), document.baseURI).href.replace('/plan/addon/', '/plan/');
+  const link = new URL(commentPath(held.opened, id), document.baseURI).href.replace('/plan/addon/', '/plan/');
   try { await navigator.clipboard.writeText(link); notice(t('commentLinkCopied')); } catch { notice(link); }
 }
 /** The open card watched, or no longer: the person's own. */

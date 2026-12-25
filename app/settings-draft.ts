@@ -11,8 +11,9 @@ type Values = Record<string, string>;
 type DraftState = { agent: string, saved: Values, draft: Values, now?: Values };
 
 let state: DraftState | null = null;
-// A save answers the draft it started from: the generation moves whenever another Agent is seeded, the server reads a new
-// value, or Cancel puts the saved values back, so a late answer to an older draft is ignored rather than drawn.
+// A save answers the draft it started from: the generation moves whenever another Agent is seeded or Cancel puts the saved
+// values back, so a late answer to an older draft is ignored rather than drawn. A read that lands while the save is on its way
+// moves nothing (#4455): the save's answer is the newer of the two, and dropped, it left the bar saying "unsaved" for good.
 let generation = 0;
 let flashes = 0;
 // Why the draft's last save failed, as a message key, kept with the draft rather than by the bar that shows it: the bar may
@@ -55,7 +56,6 @@ export function seedDraft(agent: string, values: Values) {
   if (state.saved[key] === state.draft[key] && state.draft[key] !== values[key]) { draft[key] = values[key]; changed = true; }
   if (state.saved[key] !== values[key]) changed = true;
  }
- if (changed) generation += 1;
  if (changed || added) { state = { ...state, saved, draft, now }; if (!differs()) failure = null; emit(); }
 }
 
@@ -87,7 +87,7 @@ export function restoreDraft() {
 }
 
 // The Agent and the draft generation a request starts from. A request's answer is applied only while this still names the
-// draft on screen: another Agent's page, a newer read or Cancel moves it on.
+// draft on screen: another Agent's page or Cancel moves it on.
 /** @param {string} agent @returns {{agent:string,generation:number}|null} */
 export function draftStamp(agent: string) {
  return state?.agent === agent ? { agent, generation } : null;

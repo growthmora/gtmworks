@@ -476,18 +476,29 @@ if(step==='make') {
   assert.match(unmarkedRead.error,/Only an Administrator of this Company can see the team/);
   // gtmworks reads the plugin's record and writes each act into the Activity log with the Administrator as its actor.
   const on={plugin:{agentActs:options=>readAgentActs(connection,options),madeAgents:()=>readMadeAgents(connection)}};
+  // The worker's slow check writes the same acts every five minutes and can come before a read made here, which then
+  // writes none (#5019). So the log itself is read after each, as the Administrator reads it: it is closed to the service
+  // role. Imported here, not above: `settled` can also run in an older release's container, which does not have the file.
+  const {actsLoggedOnce}=await import(`${process.cwd()}/lib/install-acts-logged.mjs`);
+  const administrator=createClient('http://gateway:8080',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:{user}}=await administrator.auth.signInWithPassword({email:'proxy-owner@example.com',password:'proxy-owner-password'});
+  assert.equal(user?.id,ownerId,'the first Company\'s Administrator signs in');
+  const loggedOnce=async acts=>{
+   const {data:rows,error:logError}=await administrator.from('company_log').select('actor_id,action,details').eq('company_id',company.id).in('details->>act',acts.map(one=>one.id));
+   assert.equal(logError,null,JSON.stringify(logError));
+   actsLoggedOnce(acts,rows);
+  };
   const recorded=await adoptAgentActs(service,{company:company.id,from:{on,session:owner}});
-  assert.equal(recorded.written,4,'the four changes are read once');
   assert.ok(recorded.cursor>=4,`the reader keeps the act's place: ${recorded.cursor}`);
   assert.equal((await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor})).written,0,'and written once');
   // The plugin kept all four acts, and the make tool's own act naming the Administrator who asked for the Agent (#1353);
-  // the database wrote one row for each change, once (the row's actor and details are held by the database test, which
-  // the service role cannot read without a grant the product does not give it).
+  // the Activity log has one row for each change, with the Administrator as its actor.
   const kept=await readAgentActs(connection,{session:owner});
   assert.equal(kept.state,'found');
   assert.deepEqual(kept.acts.map(one=>one.setting).sort(),['agent.reasoning_effort','fallback_model','instructions','made','model']);
   assert.deepEqual(kept.acts.filter(one=>one.setting==='made').map(one=>[one.tool,one.agent_profile,one.person]),[[madeAgentTool,made.profile,ownerId]],
    'the make tool kept its act naming the Administrator');
+  await loggedOnce(kept.acts.filter(one=>one.tool===agentSettingTool));
   // #1135: the main Agent has a test App of each kind of sign-in the probe passed, added as gtmworks adds one: a header
   // key, a command server's key, run in the Work sandbox, and a browser sign-in. In the marked session it gives them to
   // the Agent it made, and an Agent it makes next starts with them: each key App works there (gtmworks's own test, and a
@@ -537,8 +548,8 @@ if(step==='make') {
    assert.deepEqual(kept.map(one=>[one.agent_profile,one.setting,one.new]).filter(one=>givenApps.includes(one[1])).sort(),
     [[made.profile,'given-command','working'],[made.profile,'given-key','working'],[made.profile,'given-signin','sign_in'],
      [analyst.profile,'given-command','working'],[analyst.profile,'given-key','working'],[analyst.profile,'given-signin','sign_in']].sort());
-   const logged=await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
-   assert.ok(logged.written>=6,`the Apps given are in the Activity log: ${logged.written}`);
+   await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
+   await loggedOnce(kept.filter(one=>givenApps.includes(one.setting)));
    assert.ok(((await readAgentActs(connection,{})).acts?.length??0)>actsBefore);
   } finally {
    // The test Apps go from every profile, so no later check meets a server whose address was this check's.
@@ -564,7 +575,11 @@ if(step==='make') {
   assert.ok(!(await profiles()).some(one=>one.name===made.profile),`${made.profile} is gone from the Engine`);
   const agentId=made.profile.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
   const removedRead=await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
-  assert.deepEqual([removedRead.written,removedRead.removed],[1,[agentId]],'gtmworks reads the removal once');
+  // The read that wrote the removal says which Agent left; when the worker wrote it first, this one wrote nothing.
+  assert.deepEqual([removedRead.written,removedRead.removed],removedRead.written===0?[0,[]]:[1,[agentId]],'gtmworks reads the removal once');
+  const removals=(await readAgentActs(connection,{session:owner})).acts.filter(one=>one.tool===agentRemovalTool);
+  assert.deepEqual(removals.map(one=>one.agent_profile),[made.profile],'the plugin kept one removal');
+  await loggedOnce(removals);
   const {data:left,error:leftError}=await service.from('hermes_agents').select('id').eq('id',agentId);
   assert.equal(leftError,null,JSON.stringify(leftError));
   assert.deepEqual(left,[],'the Agent\'s row is gone from gtmworks');

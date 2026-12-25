@@ -4,6 +4,8 @@ import { openSearchBox } from '@/app/command-search';
 import { ShellBell } from '@/app/shell-bell';
 import { writesAre } from '@/app/session-lost';
 import { planOpenEvent } from '@/lib/plan-board-open';
+import { useI18n } from '@/lib/i18n-client';
+import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
 import './plan-frame.css';
 
@@ -11,9 +13,11 @@ import './plan-frame.css';
 // loads is written into the address bar as the frame's address (/c/<slug>/plan/<page>), replacing the entry the browser
 // already made for the page inside, so back and forward walk the Add-on's pages once each and reload and a shared link
 // open the same one; a page that changes its address in place (an open Plan card, #1372) fires `planboard:address` on its
-// window, and the address bar follows it the same way; a fragment in the frame's address (a comment's link) is passed to the
-// page inside once it has loaded. Keyboard focus goes into the page once it has loaded, unless the person had put it elsewhere in
-// gtmworks's frame, so a key pressed reaches the Add-on; Tab reaches it from the frame as any control. A choice saved in
+// window, and the address bar follows it the same way. A comment's address is `?comment=<id>` here, which sign-in comes
+// back to, and `#comment-<id>` on the page inside (#5006); a fragment in the frame's address (a comment's link from
+// before that) is passed to the page inside once it has loaded.
+// Keyboard focus goes into the page once it has loaded, unless the person had put it elsewhere in gtmworks's frame, so a
+// key pressed reaches the Add-on; Tab reaches it from the frame as any control. A choice saved in
 // Settings › Your account while the page is open (`planboard:settings`, #3462) is passed on to the page inside, which
 // takes it at once (the Add-on's app.js); one saved while that page is still loading, before its script listens, is kept
 // and passed on once it has loaded. The person's Reduce motion and Show suggested actions (#3704, kept on their own row) are
@@ -27,6 +31,26 @@ const planFrameName='gw-plan';
 const drawsHead=(at:Window)=>Boolean(at.document.getElementById('work-tabs'));
 /** Whether an address of the Add-on's, below its own, is a card's (/c/<card>, #1372): the frame's guess until its page has loaded. */
 const cardAt=(path:string)=>/^\/c\//.test(path);
+/** The comment a page of the frame's address names, a card's `?comment=<id>` (#5006), or null. */
+function commentAt(page:string) {
+ const [path,search='']=page.split('?');
+ const comment=new URLSearchParams(search).get('comment');
+ return cardAt(path)&&isUuid(comment)?comment:null;
+}
+/** The page inside for a page of the frame's address: a card's `?comment=<id>` is the `#comment-<id>` it opens the card at (#5006). */
+function insideOf(page:string) {
+ const comment=commentAt(page);
+ if(!comment) return page;
+ const [path,search='']=page.split('?');
+ const query=new URLSearchParams(search);
+ query.delete('comment');
+ return `${path}${query.size?`?${query}`:''}#comment-${comment}`;
+}
+/** The query and fragment of the frame's address for the page inside's: insideOf, the other way. */
+function outsideOf(search:string,hash:string) {
+ const comment=hash.replace(/^#comment-/i,'');
+ return isUuid(comment)?`${search?`${search}&`:'?'}comment=${comment}`:`${search}${hash}`;
+}
 /** Whether the page inside draws an open card: a card gone since its link was made draws none at its address, and a card closed
  * by the board itself (deleted elsewhere) leaves the address as it was. A Table cell's editor is no card. */
 const showsCard=(at:Window)=>Boolean(at.document.querySelector('.card-backdrop:not([hidden]) > .card-back:not(.cell-host)'));
@@ -43,7 +67,7 @@ async function saveRest(event:Event) {
   for(const {url,init} of writes) { const answer=await fetch(url,init).catch(()=>null); await answer?.body?.cancel().catch(()=>{}); }
  } finally { if(!--saving) window.removeEventListener('beforeunload',stay); }
 }
-export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string}}) {
+export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell,signedOut=false}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string},signedOut?:boolean}) {
  const inside=useRef<HTMLIFrameElement>(null);
  // A Guest's page has no Shell to say whom it was drawn for (app/sidebar-live.tsx), and the board's writes go through this page.
  const guest=soloBell?.person;
@@ -56,6 +80,11 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  // top edge to the tab bar, as the approved layout's does (#3810), so gtmworks's own head row is not drawn above it
  // (plan-frame.css).
  const [card,setCard]=useState(()=>!alone&&cardAt(page));
+ // A public board's card read signed out at a comment's address (#5010): a visitor reads no comments (#1644), so a line over
+ // the card offers sign-in, which comes back to the same address, for as long as the page inside is at it.
+ const {t}=useI18n();
+ const [pageShown,setPageShown]=useState(page);
+ const offersSignIn=signedOut&&commentAt(pageShown)!==null;
  const cardWatch=useRef<MutationObserver|null>(null);
  useEffect(()=>()=>cardWatch.current?.disconnect(),[]);
  const unheard=useRef<Record<string,unknown>|null>(null);
@@ -72,8 +101,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
    window.location.assign(shown.href);
    return;
   }
-  // A link to a place on a page, a Plan card's comment (#1376), reaches the page inside: its address is the frame's, and
-  // only the page inside knows the place. The fragment is given to it before the address bar follows the page.
+  // A link to a place on a page, a Plan card's comment (#1376) as it was linked to before #5006, reaches the page inside:
+  // its address is the frame's, and only the page inside knows the place. The fragment is given to it before the address bar follows the page.
   if(window.location.hash&&!shown.hash) at.location.replace(`${shown.pathname}${shown.search}${window.location.hash}`);
   // The choices saved in Settings while it loaded, which its script was not there to take.
   const kept=unheard.current;
@@ -87,7 +116,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
    const inner=now.pathname.slice(addon.length);
    setBoard(!alone&&drawsHead(at));
    setCard(!alone&&showsCard(at));
-   const address=`${frame}${inner.replace(/^\/$/,'')}${now.search}${now.hash}`;
+   const outside=`${inner.replace(/^\/$/,'')}${outsideOf(now.search,now.hash)}`, address=`${frame}${outside}`;
+   setPageShown(outside);
    if(address!==`${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state,'',address);
   };
   follow();
@@ -122,16 +152,19 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   window.addEventListener('inbox:read',notes);
   return ()=>{ window.removeEventListener('planboard:settings',pass); window.removeEventListener('planboard:search',openSearchBox); window.removeEventListener('inbox:read',notes); };
  },[]);
- // Work or the Plan tab pressed while the Plan board is on screen (#4547): the router's page is this frame whatever the page
- // inside, so the page inside goes to the board itself, one entry in the browser's history as a link of its own makes. The
- // board already shown stays as it is.
+ // Work, the Plan tab (#4547), a notification or a search result (#5009) pressed while the Plan board is on screen: the
+ // router's page is this frame whatever the page inside, so the page inside goes there itself, one entry in the browser's
+ // history as a link of its own makes. The board or card already shown stays as it is, its filter too, and goes only to the
+ // comment asked for.
  useEffect(()=>{
   const open=(event:Event)=>{
    const address=(event as CustomEvent<string>).detail, at=inside.current?.contentWindow;
    if(!at||!(address===frame||address.startsWith(`${frame}/`))) return;
    try {
-    const to=`${addon}${address.slice(frame.length)}`;
-    if(at.location.pathname.replace(/\/$/,'')!==to) at.location.assign(to===addon?`${addon}/`:to);
+    const to=new URL(`${addon}${insideOf(address.slice(frame.length))||'/'}`,window.location.origin);
+    const shown=at.location.pathname.replace(/\/$/,'')===to.pathname.replace(/\/$/,'');
+    if(shown&&!to.search) to.search=at.location.search;
+    if(!shown||to.hash||to.search!==at.location.search) at.location.assign(to.href);
     event.preventDefault();
    } catch { /* not readable: the router opens it */ }
   };
@@ -142,8 +175,9 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  useEffect(()=>{
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }
  },[loaded]);
- return <main className={`plan-board-frame h-full min-h-0${soloBell?' has-solo-bell':''}`} data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
+ return <main className={`plan-board-frame h-full min-h-0${soloBell||offersSignIn?' has-head':''}`} data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
   {soloBell&&<header className="gw m-top solo-bell"><span className="m-title">{title}</span><div className="m-top-end"><div className="top-bell"><ShellBell slug={soloBell.slug} plan={soloBell.plan} preferences="here"/></div></div></header>}
-  <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${page}`} onLoad={loaded} className="block h-full w-full border-0"/>
+  {offersSignIn&&<p className="gw comment-sign-in"><a href={`/sign-in?next=${encodeURIComponent(`${frame}${pageShown}`)}`}>{t('planCommentSignIn')}</a></p>}
+  <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${insideOf(page)}`} onLoad={loaded} className="block h-full w-full border-0"/>
  </main>;
 }

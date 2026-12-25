@@ -301,7 +301,7 @@ test(`in the browser: @ offers the Agent beside the board's people, the card sho
   await expect(author.page.getByText(app.planRunState_completed)).toBeVisible();
   await expect(author.page.getByRole('main').locator('code',{hasText:/^gtmworks_plan_comment$/})).toBeVisible();
   await author.page.getByRole('link',{name:app.planRunBack}).click();
-  await expect(author.page).toHaveURL(new RegExp(`/c/rs-learning/plan/c/${card}#comment-`));
+  await expect(author.page).toHaveURL(new RegExp(`/c/rs-learning/plan/c/${card}\\?comment=`));
 
   // A Run that fails says so plainly, and opens the Run too.
   const again=inside(author.page).getByRole('dialog',{name:'Launch post'});

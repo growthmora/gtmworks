@@ -1,0 +1,41 @@
+import type { BrowserContext, Page, Request } from '@playwright/test';
+
+// What a test reads of the database after an act is read once the act was answered (#4772). A route acts on the Engine, then
+// writes its Activity line, then answers: a test that waited for the Engine's side of it, or for the page's first word, and
+// then read the line once, read it in between one run in many (#4123, `kanban-task-recovery`; `main-agent-makes-agent`).
+// A write is over when its answer has come, so `laneRowsAsync` and `laneRunAsync` (tests/fresh-seed.ts) wait until the
+// writes the test's own pages sent are answered, with nothing in the spec asking for it. A read of the page is none to
+// wait for, and neither is a write the server goes on with after its answer: a spec polls for that one (`expect.poll`).
+
+/** The longest a write is waited for, in milliseconds: one the test itself holds back is read beside, as it was before. */
+const patience = 2000;
+const out = new Map<Request, BrowserContext>();
+/** Who waits for the writes to end: two reads of the database at once each have a place. */
+const waiting = new Set<() => void>();
+// A service worker's request has no page.
+const pageOf = (request: Request) => { try { return request.frame().page(); } catch { return null; } };
+const over = (request: Request) => { if (out.delete(request) && !out.size) { const all = [...waiting]; waiting.clear(); for (const done of all) done(); } };
+
+/** Follows the writes the context's pages send (tests/offline-browser.ts calls it for each context). */
+export function watchWrites(context: BrowserContext) {
+  // The page's own report of an error is no act of the test's.
+  context.on('request', request => { if (!['GET', 'HEAD'].includes(request.method()) && !request.url().endsWith('/api/client-errors')) out.set(request, context); });
+  context.on('requestfinished', over);
+  context.on('requestfailed', over);
+  // A page that closes is told of none of its requests' ends.
+  const watchClose = (page: Page) => { page.on('close', () => { for (const [request, of] of [...out]) if (of === context && pageOf(request) === page) over(request); }); };
+  context.on('page', watchClose);
+  context.pages().forEach(watchClose);
+  context.on('close', () => { for (const [request, of] of [...out]) if (of === context) over(request); });
+}
+
+/** How many writes the pages of the test sent are still out. */
+export const writesOut = () => out.size;
+/** Resolves once every write a page of the test sent is answered. */
+export async function writesAnswered() {
+  if (!out.size) return;
+  await Promise.race([
+    new Promise<void>(done => { waiting.add(done); }),
+    new Promise<void>(done => AbortSignal.timeout(patience).addEventListener('abort', () => done())),
+  ]);
+}

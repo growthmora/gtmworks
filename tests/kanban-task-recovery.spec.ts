@@ -118,7 +118,7 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  await page.screenshot({path:'test-results/screenshots/task-window-warnings-1280.png'});
  // Reassign needs an Agent picked; the Agents are the ones the person sees, by name.
  const pick=warnings.getByRole('combobox',{name:'Reassign to'});
- expect(await pick.locator('option').allTextContents()).toEqual(expect.arrayContaining(['Pick an Agent','Ads','SEO']));
+ await expect.poll(()=>pick.locator('option').allTextContents()).toEqual(expect.arrayContaining(['Pick an Agent','Ads','SEO']));
  await warnings.getByRole('button',{name:'Reassign',exact:true}).click();
  await expect(warnings.getByText('Pick an Agent first.')).toBeVisible();
  expect(writes().filter(request=>pathOf(request).endsWith('/reassign'))).toHaveLength(0);

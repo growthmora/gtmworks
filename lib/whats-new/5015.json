@@ -1,0 +1,5 @@
+{
+ "issue": 5015,
+ "date": "2026-12-25",
+ "en": { "title": "The Kanban board keeps up after a lost connection", "body": "When a phone changes network or a computer sleeps while the board or an open task is loading, it now loads again by itself instead of staying as it was until you reload the page." }
+}

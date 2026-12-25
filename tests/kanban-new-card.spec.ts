@@ -146,8 +146,7 @@ test('the Agent menu offers only the Agents the maker sees, and none of the Comp
  await openForm(page,'ready','Ready');
  const dialog=page.getByRole('dialog',{name:'New task — Ready'});
  await dialog.getByRole('button',{name:'Agent: No one yet'}).click();
- const items=await dialog.getByRole('menuitemradio').allInnerTexts();
- expect(items).toEqual(['Ads','No one yet']);
+ await expect.poll(()=>dialog.getByRole('menuitemradio').allInnerTexts()).toEqual(['Ads','No one yet']);
  await dialog.getByRole('menuitemradio',{name:'Ads'}).click();
  await dialog.getByLabel('Title').fill('Shoot the reel at the office');
  await dialog.getByRole('button',{name:'Add task'}).click();
@@ -160,8 +159,7 @@ test('the Agent menu offers only the Agents the maker sees, and none of the Comp
   await signIn(ownerPage,'omar@example.com','/c/rs-learning/work/kanban');
   await ownerPage.getByRole('button',{name:'New task'}).click();
   await ownerPage.getByRole('dialog',{name:'New task'}).getByRole('button',{name:'Agent: No one yet'}).click();
-  const ownerItems=await ownerPage.getByRole('dialog',{name:'New task'}).getByRole('menuitemradio').allInnerTexts();
-  expect(ownerItems).toContain('Hidden');
+  await expect.poll(()=>ownerPage.getByRole('dialog',{name:'New task'}).getByRole('menuitemradio').allInnerTexts()).toContain('Hidden');
  } finally { await context.close(); }
 });
 

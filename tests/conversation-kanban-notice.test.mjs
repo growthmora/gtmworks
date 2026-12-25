@@ -48,6 +48,12 @@ test('a Task done with its result, and one blocked, each say so', () => {
  assert.equal(read([notice('blocked'),reply('It waits on you.')])[0].notice?.state,'blocked');
 });
 
+test('news that the Engine gave up on a Task is one line that says so, whatever retry its words promise (#5018)', () => {
+ const lines=read([notice('gaveUp'),reply('It stopped.')]).filter(message=>message.kind==='notice');
+ assert.deepEqual(lines.map(line=>line.notice),[{task:task.id,title:task.title,state:'gaveUp'}]);
+ assert.ok(!JSON.stringify(lines).includes('retry'));
+});
+
 test('a message the socket forwarded behind the Engine\'s own Turn is the person\'s, with its row and no Run of its own', () => {
  const sent={role:'user',content:'Is the file updated yet?',display_kind:'internal_notification',display_metadata:{submission_id:'desktop-forward-0c3cbfeaa1c04bb6941fd9bb166c7359'},...at()};
  const run={role:'user',content:'Plan the week',display_kind:'internal_notification',display_metadata:{submission_id:'run_92766fb2dab34d868231e0176826bfdf'},...at()};

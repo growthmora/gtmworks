@@ -97,6 +97,60 @@ function animationWaits(source) {
   return found;
 }
 
+// What a locator answers once, as the page is at that moment.
+const looks = /^(textContent|innerText|innerHTML|getAttribute|count|isVisible|isChecked|isEnabled|isDisabled|isEditable|inputValue|allTextContents|allInnerTexts)$/;
+// The looks that do not even wait for their element, so one kept in a value first (`const names = await rows.allTextContents()`)
+// is as early as one in the `expect` itself. `getAttribute`, `inputValue` and the like wait for the element, and are kept for a use of their own.
+const looksAtOnce = /^(count|isVisible|allTextContents|allInnerTexts)$/;
+/** The value a name was given by a `const` of the block it is read in, or of one around it. @param {ts.Identifier} name @returns {ts.Expression | undefined} */
+function kept(name) {
+  for (let node = name.parent; node; node = node.parent) {
+    if (!ts.isBlock(node) && !ts.isSourceFile(node)) continue;
+    for (const statement of node.statements) {
+      if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+      const found = statement.declarationList.declarations.find(one => ts.isIdentifier(one.name) && one.name.text === name.text);
+      if (found) return found.initializer;
+    }
+  }
+  return undefined;
+}
+/** Whether an expression is one look at the page, or made of it alone: `await row.textContent()`, `(await rows.allTextContents()).slice(0, 3)`, `Number(await badge.textContent())`, `[await a.count(), await b.count()]`, and `names.length` where `names` was kept from a look that waits for nothing. @param {ts.Node} node @param {RegExp} [which] @returns {boolean} */
+function looked(node, which = looks) {
+  if (ts.isParenthesizedExpression(node)) return looked(node.expression, which);
+  if (ts.isAwaitExpression(node)) return ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) && which.test(node.expression.expression.name.text);
+  if (ts.isArrayLiteralExpression(node)) return node.elements.some(one => looked(one, which));
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return looked(node.expression, which);
+  if (ts.isNewExpression(node)) return !!node.arguments?.some(one => looked(one, which));
+  if (ts.isCallExpression(node)) return (ts.isPropertyAccessExpression(node.expression) && looked(node.expression.expression, which)) || (ts.isIdentifier(node.expression) && node.expression.text === 'Number' && node.arguments.some(one => looked(one, which)));
+  if (ts.isIdentifier(node)) { const value = kept(node); return !!value && looked(value, looksAtOnce); }
+  return false;
+}
+
+/**
+ * A test's one look at the page (#4772), each as it is written: `expect(await row.textContent()).toBe('Launch')` reads the page
+ * once, before what it expects is drawn on one run in many, where `await expect(row).toHaveText('Launch')` or
+ * `await expect.poll(() => row.textContent()).toBe('Launch')` waits for it. A look that expects nothing there (`.not`, 0,
+ * null, false, an empty list) passes at once either way and is left as it is. One kept in a value first is seen
+ * when it waits for nothing at all (`count`, `allTextContents`); an address read off its element (`getAttribute`) waits for
+ * the element, and is kept to be asked for.
+ * @param {ts.SourceFile} source @returns {ts.CallExpression[]} the matchers' calls
+ */
+export function onceLooks(source) {
+  /** @type {ts.CallExpression[]} */
+  const found = [];
+  /** @param {ts.Node} node */
+  const visit = node => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isCallExpression(node.expression.expression)) {
+      const { name, expression: expected } = node.expression;
+      const nothing = /^toBe(Null|Falsy|Undefined)$/.test(name.text) || name.text !== 'toBeGreaterThan' && /^(0|null|false|undefined|''|\[\])$/.test(node.arguments[0]?.getText(source) ?? '');
+      if (ts.isIdentifier(expected.expression) && expected.expression.text === 'expect' && expected.arguments.length && looked(expected.arguments[0]) && !nothing) found.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 /**
  * The database's own sleeps one file's text writes in its SQL (#4772): a transaction that holds a lock for `pg_sleep(3)`
  * lets it go by the clock, before a slow machine has looked at what waits for it. `laneHeld` and `laneWaits`
@@ -125,8 +179,8 @@ function databaseSleeps(source) {
  * a loop that waits a fixed count of steps (`countedLoops`). A `setTimeout` with no delay is a task's turn, not a time,
  * and one neither in a promise nor awaited waits for nothing. A component test moves a fake clock on and holds no timer
  * sleep, so `timers: false` leaves the timer sleeps out for it. A test's own wait for motion to end (`animationWaits`) is
- * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait; and so is a
- * lock the database holds for a time (`databaseSleeps`).
+ * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait; and so are a lock the
+ * database holds for a time (`databaseSleeps`) and a one-time look at the page that expects something there (`onceLooks`).
  * @param {string} text @param {string} [file] @param {{ timers?: boolean }} [options] @returns {string[]}
  */
 export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
@@ -147,7 +201,9 @@ export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
     ts.forEachChild(node, child => visit(child, inPromise));
   };
   visit(source, false);
-  return [...found, ...countedLoops(source), ...animationWaits(source), ...databaseSleeps(source)];
+  // A component test's page is drawn by the test itself, and its looks have rules of their own (`vitest-browser`).
+  const once = timers ? onceLooks(source).map(node => node.getText(source).replace(/\s+/g, ' ')) : [];
+  return [...found, ...countedLoops(source), ...animationWaits(source), ...databaseSleeps(source), ...once];
 }
 
 /** Every browser test file and helper: each tracked .ts file under tests/ but the component tests, which fake timers. */
@@ -162,13 +218,30 @@ export function componentTestFiles() {
     .filter(file => file.endsWith('.ts') || file.endsWith('.tsx'));
 }
 
-/** @returns {Map<string, string[]>} each browser or component test file that waits a fixed time or a fixed count, with its waits */
+/**
+ * The line each of a file's fixed waits stands on: the first place its text is written that no earlier wait of the list took.
+ * @param {string} text @param {string[]} waits as `fixedWaits` gives them, their white space joined @returns {number[]}
+ */
+export function linesOf(text, waits) {
+  /** @type {Map<string, number>} */
+  const after = new Map();
+  return waits.map(wait => {
+    const written = new RegExp(wait.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'g');
+    written.lastIndex = after.get(wait) ?? 0;
+    const at = written.exec(text)?.index ?? 0;
+    after.set(wait, at + 1);
+    return text.slice(0, at).split('\n').length;
+  });
+}
+
+/** @returns {string[]} each fixed wait of the browser and component tests, as `file:line: the wait` */
 export function treeWaits() {
-  const waits = new Map();
+  /** @type {string[]} */
+  const waits = [];
   for (const [files, options] of /** @type {const} */ ([[browserTestFiles(), {}], [componentTestFiles(), { timers: false }]])) {
     for (const file of files) {
-      const found = fixedWaits(readFileSync(file, 'utf8'), file, options);
-      if (found.length) waits.set(file, found);
+      const text = readFileSync(file, 'utf8'), found = fixedWaits(text, file, options), lines = linesOf(text, found);
+      waits.push(...found.map((wait, at) => `${file}:${lines[at]}: ${wait}`));
     }
   }
   return waits;

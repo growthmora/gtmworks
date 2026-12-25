@@ -1,0 +1,5 @@
+{
+ "issue": 5020,
+ "date": "2026-12-25",
+ "en": { "title": "Settings no longer stays on “Reading…” after its first look is lost", "body": "A part of Settings first asks for what was last read of it. When the connection dropped in the middle of that answer the part stayed on “Reading…”; now it goes on after two seconds and reads the Engine itself." }
+}
