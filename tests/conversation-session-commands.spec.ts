@@ -198,7 +198,7 @@ test('a command with an attachment is not sent: the box says why, and the server
  // A catalogue that cannot be read cannot say whether the words name a command: with a link, nothing is sent (#1918).
  const sentBefore=(fake.settings.chat.submitted as unknown[]).length;
  fake.settings.chat.failCatalog=1;
- const unread=await page.request.post('/api/conversations',{data:{company,conversation,agent,sendKey:randomUUID(),message:'/personality helpful',links:['https://example.com/brief']}});
+ const unread=await page.request.post('/api/conversations',{failOnStatusCode:false,data:{company,conversation,agent,sendKey:randomUUID(),message:'/personality helpful',links:['https://example.com/brief']}});
  expect(unread.status()).toBe(502);
  expect((await unread.json()).error).toBe('conversationHermesFailed');
  expect((fake.settings.chat.submitted as unknown[]).length,'nothing reaches the Engine').toBe(sentBefore);

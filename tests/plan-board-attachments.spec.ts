@@ -44,8 +44,8 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  return {status:answer.status(),body:read(await answer.text())};
 }
 /** A file sent as the page sends it: its bytes as the body, its name in the upload header, its type as the request's. */
-async function send(request:APIRequestContext,path:string,name:string,type:string,bytes:Buffer,prefix=addon) {
- const answer=await request.fetch(`${prefix}/api/${path}`,{method:'POST',headers:{'content-type':type,'x-plan-board-upload':encodeURIComponent(name)},data:bytes});
+async function send(request:APIRequestContext,path:string,name:string,type:string,bytes:Buffer,prefix=addon,failOnStatusCode?:boolean) {
+ const answer=await request.fetch(`${prefix}/api/${path}`,{failOnStatusCode,method:'POST',headers:{'content-type':type,'x-plan-board-upload':encodeURIComponent(name)},data:bytes});
  return {status:answer.status(),body:read(await answer.text())};
 }
 /** The files of a Company in the storage bucket. */
@@ -394,7 +394,7 @@ test('a file whose answer the gate gave up on is kept when the Add-on\'s transac
   holding.stdin.write(`begin;\nselect id from plan_board.boards where id='${board}' for update;\nselect 'held';\n`);
   await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
   // The gate waits 30 seconds for the Add-on's answer, then answers 503: whether the file was taken is not known.
-  const answered=await send(request,`cards/${card}/attachments`,'late.png','image/png',png);
+  const answered=await send(request,`cards/${card}/attachments`,'late.png','image/png',png,addon,false);
   expect(answered.status).toBe(503);
   const [{file}]=(await laneRowsAsync(`select file from public.plan_board_file_drops where company_id='${company}' and upload`)) as {file:string}[];
   expect((await stored())).toContain(file);
