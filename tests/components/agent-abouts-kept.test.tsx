@@ -68,6 +68,9 @@ test('another person signed in on the tab never sees the Abouts read for the one
  await expect.element(screen.getByText('no about')).toBeVisible();
  await screen.rerender(drawn('co-1', 'p-1'));
  await expect.element(screen.getByText('no about')).toBeVisible();
+ // Its read is sent before the test ends: one still waiting for its moment (lib/together.mjs), on the real clock, would take
+ // the next test's read along, and that test's fake clock would never send it.
+ await waitFor(3);
 });
 
 // #5031: a read never answered (a phone changed network, a computer slept) was waited for by every page opened after it.
