@@ -20,7 +20,11 @@ import { ChatSay } from '@/app/conversation/request-box';
 import { CitePlace } from '@/app/conversation/cites';
 import { PageTalkPlace, type PageTalk } from '@/app/agent-made-page';
 import { referenceText } from '@/lib/reference-text.mjs';
-import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';
+import { MessageBox, type MessageBoxHandle, type Sent } from '@/app/conversation-composer';
+import { citesOf } from '@/lib/cites.mjs';
+import { isCommand, refusalKey, runSlash, slashSource } from '@/app/conversation/slash';
+import { addCommandNote } from '@/lib/command-notes';
+import type { TeamCommandRun } from '@/lib/team-chat-commands';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -39,6 +43,7 @@ import type { NotAnswered } from '@/lib/model-causes';
 // the words it puts in the box for the person to change or send.
 const starters=[['teamChatStarterPriorities','teamChatStarterPrioritiesWords'],['teamChatStarterCampaign','teamChatStarterCampaignWords'],['teamChatStarterReview','teamChatStarterReviewWords']] as const;
 
+const commandsRoute='/api/team-chat-commands';
 // An Agent's team chat (#1027, ADR 0037) drawn with the Conversation thread's own parts: the messages, the Member's name
 // over each of their own, and the composer. A turn's Steps are drawn live (#2081, ADR 0041) by the same parts a private
 // Conversation's Turn is, from gtmworks's own live read of the watch it holds on the chat (./team-live.ts), and the session
@@ -326,17 +331,21 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   <AskingCard company={company} conversation={agent.id} agent={{id:agent.id,name:agentName}} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
   {asking.settled?.by&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',asking.settled.by)}</p>}
  </Fragment>)}</>:undefined;
+ // The page's own copy of a message, under a number no stored message has.
+ const ownMessage=(message:string,more:Partial<ConversationMessage>={}):ConversationMessage=>{
+  const id=Math.min(nextId.current,...sentRef.current.map(one=>one.message.id-1)); nextId.current=id-1;
+  // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
+  // team chat turn is drawn live by the chat's own read (#2081).
+  return {id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...more};
+ };
  // `pressed` (#4565): the page whose button the Member pressed, whose words these are.
  const send=async(message:string,sendKey:string,files:File[]=[],pressed?:string):Promise<string|null>=>{
-  // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
- // team chat turn is drawn live by the chat's own read (#2081).
-  const id=Math.min(nextId.current,...sent.map(one=>one.message.id-1)); nextId.current=id-1;
   // A message's files are named under it at once (#2084), each by the name the page has and the line it would be sent as,
   // matched to the one the Engine kept it under once the session holds the message (sentAs).
   // An image is drawn from this browser's own copy from now on (#4534).
   keepSentImages(sendKey,files);
   const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name),own:sentImageName(sendKey,n)}));
-  const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...(pressed?{pressed}:{}),...(named.length?{files:named}:{})};
+  const mine=ownMessage(message,{...(pressed?{pressed}:{}),...(named.length?{files:named}:{})}); const {id}=mine;
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.
   const replaced=sent.filter(one=>one.end&&sentAs(one.message)===sentAs(mine));
@@ -371,6 +380,32 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return null;
  };
 
+ // "/" (#4476, ADR 0090): the Agent's Skills and the commands this Member may run here, in the private Conversation's own list.
+ const slash=useMemo(()=>slashSource(commandsRoute,{company,agent:agent.id}),[company,agent.id]);
+ // A message that begins with "/" is run first, when it names a command or a Skill. A refused one keeps its words with who can
+ // run it, one that did not run keeps them with why; a command's words are one quiet line only its Member sees; and a message
+ // it wrote is the Member's own in the chat, drawn in the words every Member reads it by, until the session holds it.
+ const typed=async(message:string,sendKey:string):Promise<Sent>=>{
+  const known=[...record.messages,...sent.map(one=>one.message)].map(each=>each.id); const after=record.messages.at(-1)?.id??null;
+  const offline=navigator.onLine===false;
+  const {failure,answer}=await runSlash<TeamCommandRun>(commandsRoute,{company,agent:agent.id,text:message.trim(),sendKey});
+  if(!answer) return failure??(offline?'teamChatCommandUnreached':'commandUnknown');
+  switch(answer.state) {
+  case 'words': return await send(message,sendKey);
+  case 'refused': return {blocked:t(refusalKey(answer.who),answer.name),name:answer.name};
+  case 'output': addCommandNote(agent.id,{name:answer.name,output:answer.output,after}); return null;
+  case 'whoami': addCommandNote(agent.id,{name:answer.name,output:'',after,said:{kind:'whoami',role:answer.role}}); return null;
+  case 'started': {
+   if(answer.notice) addCommandNote(agent.id,{name:answer.name,output:answer.notice,after});
+   const mine=ownMessage(answer.words);
+   run.current=answer.run; setFailedTurn(null); setOpen(true);
+   changeSent(list=>[...list.filter(one=>!(one.end&&sentAs(one.message)===sentAs(mine))),{message:mine,known,run:answer.run}]);
+   return null;
+  }
+  default: return 'teamChatCommandFailed';
+  }
+ };
+
  const box=useRef<MessageBoxHandle>(null); const say=useCallback((text:string)=>box.current?.say(text),[]);
  const cite=useCallback((cited:Selected)=>box.current?.cite(cited),[]);
  // A page in a reply (#4565): a press on its button is the message of the Member who pressed, and a spot marked on it is quoted
@@ -397,7 +432,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}
      {writer
-      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
+      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} send={(message,sendKey,files)=>!files.length&&!citesOf(message).cites.length&&isCommand(message.trim())?typed(message,sendKey):send(message,sendKey,files)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
     </div>
    </div>

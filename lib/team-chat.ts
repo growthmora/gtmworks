@@ -22,6 +22,7 @@ import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
 import { kanbanNotices } from './kanban-notice.mjs';
 import { pressMark, pressOf } from './page-press.mjs';
+import { commandInvocationText } from './skill-invocation.mjs';
 import { asTyped, asWords } from './reference-text.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
@@ -250,7 +251,9 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     const {assistant}=teamChatHeadOf(head[1]);
     // A press on a button of an Agent's page (#4565) carries its marker line after the head, said under it the same way.
     const said=rest.slice(head[0].length); const press=assistant?null:pressOf(said);
-    const words=clean(asTyped(press?.text??said));
+    // A Skill or a command run here (#4476) is stored as the Engine's instructions to the Agent: what its writer typed is drawn.
+    const typed=asTyped(press?.text??said);
+    const words=clean(press||assistant?typed:commandInvocationText(typed)??typed);
     const id=idOf(message); const files=attachedFiles(named,id,handed);
     // The Agent's own reaction to it (#4567), as the Engine keeps it on the message's row.
     return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...agentReaction(message.display_metadata)}];
