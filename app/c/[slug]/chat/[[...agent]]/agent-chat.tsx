@@ -182,7 +182,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // but where it left the Agent work there (a /loop), which the page goes to. Null: the words name no command, and go as a message.
  const runCommand=async(into:string,typed:string,sendKey:string,after:string):Promise<{sent:Sent}|null>=>{
   const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:into,...(current?{agent:current.id}:{}),...inProject,text:typed,sendKey});
-  if(!answer) { if(!failure) maybeBound.current=true; stay(); return {sent:failure??'conversationFailed'}; }
+  if(!answer) { if(!failure||failure==='commandUnknown') maybeBound.current=true; stay(); return {sent:failure??'conversationFailed'}; }
   if(answer.state==='words') return null;
   if(answer.state==='refused') { stay(); return {sent:{blocked:t(refusalKey(answer.who),answer.name),name:answer.name}}; }
   if(answer.state==='started') {

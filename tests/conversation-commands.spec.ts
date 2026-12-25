@@ -281,7 +281,7 @@ test('a Manager reviews a held Skill with /skills and approves it: the Agent has
 });
 
 // #4828: an Agent's new chat lists and runs the same, and its first message may be one.
-const newChat=async(page:Page,email:string,query='')=>{ await signIn(page,email,`/c/rs-learning/chat/${agent}${query}`); await expect(box(page)).toBeVisible({timeout:20000}); };
+const newChat=async(page:Page,email:string)=>{ await signIn(page,email,`/c/rs-learning/chat/${agent}`); await expect(box(page)).toBeVisible({timeout:20000}); };
 const conversationsOf=async(person:string)=>(await laneRowsAsync(`select id from public.conversations where person_id='${person}' and agent_id='${agent}'`)).map(row=>row.id as string);
 
 test('in an Agent\'s new chat a Contributor sees its Skills and their Role\'s commands, and a Skill sent first starts the Conversation',async({page})=>{
@@ -313,7 +313,9 @@ test('/bundles opened from the Learning tab\'s link says its answer in the new c
  test.setTimeout(120000);
  fake.settings.chat.outputs.set('bundles','No skill bundles installed.');
  const before=await conversationsOf(contributor);
- await newChat(page,'reviewer@example.com','?say=bundles');
+ // Signed in first: the way back from sign-in keeps no `say`.
+ await newChat(page,'reviewer@example.com');
+ await page.goto(`/c/rs-learning/chat/${agent}?say=bundles`);
  await expect(box(page)).toHaveValue('/bundles',{timeout:20000});
  await box(page).press('Escape');
  await box(page).press('Enter');
@@ -340,7 +342,8 @@ test('the Routines tab\'s check-in, sent from the new chat, sets the loop on a C
  test.setTimeout(120000);
  const before=await conversationsOf(manager);
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
- await newChat(page,'manager@example.com','?say=heartbeat');
+ await newChat(page,'manager@example.com');
+ await page.goto(`/c/rs-learning/chat/${agent}?say=heartbeat`);
  await expect(box(page)).toHaveValue('/loop --later --forever ',{timeout:20000});
  await run(page,'/loop --later --forever 1h check the inbox');
  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});

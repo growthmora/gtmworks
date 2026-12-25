@@ -328,7 +328,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   listedFor.current=slash; slashReads.fence(); slashRead.current=false; setSlashList(null); setList(null);
   if(!slash||!chips.length) return;
   slashReads.ask(()=>slash.read(),fresh=>{ if(!fresh) return; setSlashList(fresh); setChips(kept=>kept.filter(chip=>isListed(fresh,chip))); });
- },[slash]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the list's source changes
+ },[slash,chips,slashReads]);
  // #1509: the arguments asked for last (each change asks again, a moment after the last key, and only the latest answer
  // is drawn), and the "?" quick help closed while the "?" stays in the box.
  const argumentReads=useRef(0); const argumentTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
