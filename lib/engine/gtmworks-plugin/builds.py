@@ -179,11 +179,11 @@ def _read(server: str, arguments: dict, tools=("issue_read", "get_issue")) -> li
     if entry is None:
         return []
     said: list = []
-    context = contextvars.copy_context()
+    kept = contextvars.copy_context()
 
     def call():
         try:
-            said.append(context.run(entry.handler, arguments))
+            said.append(kept.run(entry.handler, arguments))
         except Exception:  # noqa: BLE001 - an issue that could not be read is taken as one that has the label
             logger.warning("gtmworks: a GitHub issue was not read", exc_info=True)
 
