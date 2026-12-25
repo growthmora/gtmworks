@@ -7417,7 +7417,7 @@ $$;
 ALTER FUNCTION public.log_agent_action(action text) OWNER TO postgres;
 
 --
--- Name: log_agent_build(uuid, uuid, uuid, boolean, text, bigint, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: supabase_admin
+-- Name: log_agent_build(uuid, uuid, uuid, boolean, text, bigint, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
 CREATE FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) RETURNS void
@@ -7440,10 +7440,10 @@ begin
   on conflict do nothing;
 end $_$;
 
-ALTER FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) OWNER TO supabase_admin;
+ALTER FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) OWNER TO postgres;
 
 --
--- Name: FUNCTION log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid); Type: COMMENT; Schema: public; Owner: supabase_admin
+-- Name: FUNCTION log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid); Type: COMMENT; Schema: public; Owner: postgres
 --
 
 COMMENT ON FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) IS 'One Activity row of a person''s press on a build an Agent asked for: who allowed or refused it, the repository, the issue''s number and its title (#5027); the server''s alone.';
@@ -24727,11 +24727,10 @@ REVOKE ALL ON FUNCTION public.log_addon(c uuid, addon text, act text, extra json
 REVOKE ALL ON FUNCTION public.log_agent_action(action text) FROM PUBLIC;
 
 --
--- Name: FUNCTION log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid); Type: ACL; Schema: public; Owner: supabase_admin
+-- Name: FUNCTION log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) TO postgres;
 GRANT ALL ON FUNCTION public.log_agent_build(c uuid, agent uuid, person uuid, allowed boolean, repository text, number bigint, title text, teller uuid, change uuid) TO service_role;
 
 --
