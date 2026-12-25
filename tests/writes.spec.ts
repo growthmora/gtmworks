@@ -57,3 +57,31 @@ test('a write the test holds back is waited for once, not again before each read
   expect(await again).toBe('at once');
   expect(writesOut()).toBe(1);
 });
+
+test('a page is left once the writes sent are answered, and one the test holds back is left behind', async ({ page, context }) => {
+  // The server says what is saved, and the write is answered a while after the test has seen it was asked.
+  let saved = false;
+  const held: Route[] = [];
+  await context.route('**/*', route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><p>${saved ? 'saved' : 'as before'}</p>` });
+    held.push(route);
+  });
+  await page.goto(origin);
+  for (const leave of [() => page.goto(origin), () => page.reload()]) {
+    saved = false;
+    await page.evaluate(() => { void fetch('/save', { method: 'POST' }); });
+    await expect.poll(() => held.length).toBe(1);
+    // The answer comes only once the page has been told to leave.
+    const left = leave();
+    await page.evaluate(() => 1).catch(() => {});
+    saved = true;
+    await held.pop()!.fulfill({ status: 204 }).catch(() => {});
+    await left;
+    await expect(page.locator('p')).toHaveText('saved');
+  }
+  await page.evaluate(() => { void fetch('/save', { method: 'POST' }); });
+  await expect.poll(() => held.length).toBe(1);
+  await page.goto(origin);
+  await expect(page.locator('p')).toHaveText('saved');
+});
