@@ -14712,7 +14712,7 @@ declare
  me uuid := auth.uid(); at bigint := board.seq + 1;
  act jsonb; put jsonb; item uuid; hangs uuid; was public.whiteboard_items; loops boolean; moved boolean;
 begin
- if board.archived_at is not null then raise exception 'whiteboardArchived' using errcode = '55000'; end if;
+ if board.archived_since is not null then raise exception 'whiteboardArchived' using errcode = '55000'; end if;
  if acts is null or jsonb_typeof(acts) <> 'array' or jsonb_array_length(acts) not between 1 and 500 then
   raise exception 'whiteboardInvalid' using errcode = '22023'; end if;
  for act in select value from jsonb_array_elements(acts) loop
@@ -14789,7 +14789,7 @@ CREATE FUNCTION public.whiteboard_archive(b uuid, away boolean) RETURNS void
     AS $$
 declare board public.whiteboards := public.whiteboard_to_change(b);
 begin
- update public.whiteboards set archived_at = case when away then coalesce(archived_at,now()) end, seq = board.seq + 1 where id = b;
+ update public.whiteboards set archived_since = case when away then coalesce(archived_since,now()) end, seq = board.seq + 1 where id = b;
 end $$;
 
 ALTER FUNCTION public.whiteboard_archive(b uuid, away boolean) OWNER TO postgres;
@@ -14805,10 +14805,11 @@ CREATE FUNCTION public.whiteboard_changes(b uuid, since bigint DEFAULT 0) RETURN
 declare board public.whiteboards := public.whiteboard_of(b);
 begin
  return jsonb_build_object(
-  'board', jsonb_build_object('id',board.id,'title',board.title,'shared',board.shared,'grows',board.grows,'root',board.root_id,
-   'seq',board.seq,'archived',board.archived_at is not null,'mine',board.made_by = auth.uid(),
+  'board', jsonb_build_object('id',board.id,'company',board.company_id,'title',board.title,'shared',board.shared,'grows',board.grows,'root',board.root_id,
+   'seq',board.seq,'archived',board.archived_since is not null,'mine',board.made_by = auth.uid(),
    'maker',(select p.name from public.people p where p.id = board.made_by),
-   'edits',board.archived_at is null and public.work_can_edit(board.company_id)),
+   'edits',board.archived_since is null and public.work_can_edit(board.company_id),
+   'restores',board.archived_since is not null and public.work_can_edit(board.company_id)),
   'items', coalesce((select jsonb_agg(case when i.removed then jsonb_build_object('id',i.id,'seq',i.seq,'removed',true)
     else jsonb_build_object('id',i.id,'seq',i.seq,'kind',i.kind,'parent',i.parent_id,'rank',i.rank,'x',i.x,'y',i.y,'data',i.data) end order by i.seq, i.id)
    from public.whiteboard_items i where i.board_id = b and i.seq > coalesce(since,0) and (coalesce(since,0) > 0 or not i.removed)), '[]'::jsonb));
@@ -14847,11 +14848,26 @@ CREATE FUNCTION public.whiteboard_delete(b uuid) RETURNS void
 declare board public.whiteboards := public.whiteboard_to_change(b);
 begin
  if board.made_by <> auth.uid() and not public.is_company_owner(board.company_id) then raise exception 'whiteboardNotYours' using errcode = '42501'; end if;
- if board.archived_at is null then raise exception 'whiteboardNotArchived' using errcode = '55000'; end if;
+ if board.archived_since is null then raise exception 'whiteboardNotArchived' using errcode = '55000'; end if;
  delete from public.whiteboards where id = b;
 end $$;
 
 ALTER FUNCTION public.whiteboard_delete(b uuid) OWNER TO postgres;
+
+--
+-- Name: whiteboard_kinds(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.whiteboard_kinds(b uuid, ids uuid[]) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare board public.whiteboards := public.whiteboard_of(b);
+begin
+ return coalesce((select jsonb_object_agg(i.id, i.kind) from public.whiteboard_items i where i.board_id = board.id and i.id = any(ids) and not i.removed), '{}'::jsonb);
+end $$;
+
+ALTER FUNCTION public.whiteboard_kinds(b uuid, ids uuid[]) OWNER TO postgres;
 
 --
 -- Name: whiteboard_list(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14861,7 +14877,7 @@ CREATE FUNCTION public.whiteboard_list(c uuid) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select coalesce(jsonb_agg(jsonb_build_object('id',w.id,'title',w.title,'topic',r.data ->> 'title','shared',w.shared,'archived',w.archived_at is not null,
+ select coalesce(jsonb_agg(jsonb_build_object('id',w.id,'title',w.title,'topic',r.data ->> 'title','shared',w.shared,'archived',w.archived_since is not null,
    'mine',w.made_by = auth.uid(),'maker',p.name,'changed',w.changed_at,
    'nodes',(select count(*) from public.whiteboard_items i where i.board_id = w.id and not i.removed),
    'deletes',public.work_can_edit(c) and (w.made_by = auth.uid() or public.is_company_owner(c))) order by w.changed_at desc, w.id),'[]'::jsonb)
@@ -14906,7 +14922,7 @@ CREATE TABLE public.whiteboards (
     made_at timestamp with time zone DEFAULT now() NOT NULL,
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
     last_opened_at timestamp with time zone,
-    archived_at timestamp with time zone,
+    archived_since timestamp with time zone,
     CONSTRAINT whiteboards_grows_check CHECK (((grows IS NULL) OR (grows = ANY (ARRAY['right'::text, 'left'::text, 'both'::text])))),
     CONSTRAINT whiteboards_seq_check CHECK ((seq > 0)),
     CONSTRAINT whiteboards_title_check CHECK (((title IS NULL) OR ((char_length(btrim(title)) >= 1) AND (char_length(btrim(title)) <= 200))))
@@ -27270,6 +27286,13 @@ GRANT ALL ON FUNCTION public.whiteboard_copy(b uuid, name text) TO authenticated
 
 REVOKE ALL ON FUNCTION public.whiteboard_delete(b uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.whiteboard_delete(b uuid) TO authenticated;
+
+--
+-- Name: FUNCTION whiteboard_kinds(b uuid, ids uuid[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.whiteboard_kinds(b uuid, ids uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.whiteboard_kinds(b uuid, ids uuid[]) TO authenticated;
 
 --
 -- Name: FUNCTION whiteboard_list(c uuid); Type: ACL; Schema: public; Owner: postgres

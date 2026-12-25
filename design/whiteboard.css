@@ -1,0 +1,21 @@
+/* Written by scripts/whiteboard-tokens.mjs from design/whiteboard.md: do not edit by hand. */
+.gw .wb {
+  --wb-blue: #6EA8FE;
+  --wb-green: #5CC689;
+  --wb-orange: #F2994A;
+  --wb-pink: #F27BAF;
+  --wb-teal: #3EC6C0;
+  --wb-purple: #A98CF5;
+  --wb-yellow: #E8C547;
+  --wb-red: #F0716B;
+  --wb-ink: #121212;
+  --wb-line: 2px;
+  --wb-line-main: 3px;
+  --wb-node-w: 260px;
+  --wb-main-w: 280px;
+  --wb-root-w: 340px;
+  --wb-gap-root-across: 72px;
+  --wb-gap-across: 44px;
+  --wb-gap-root-down: 28px;
+  --wb-gap-down: 12px;
+}

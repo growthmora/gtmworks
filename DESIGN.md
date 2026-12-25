@@ -378,6 +378,7 @@ This file keeps the shared system: the colours, type, spacing, radii, shadows an
 
 - **The Plan board** (the Trello look, its `pb-` tokens and `plan-board-` components), a part per area: `addons/plan-board/DESIGN.md` (the board, lists, cards, bars, popovers and menus, and its rules), `addons/plan-board/design/card.md` (the open card and the quick card editor), `addons/plan-board/design/home.md` (the boards home, workspace pages, settings, shortcuts, Automation and Power-Ups) and `addons/plan-board/design/views.md` (the views and the labels). All four are written into `addons/plan-board/public/tokens.css` by `scripts/plan-board-tokens.mjs`.
 - **Screen notes**: `design/screen-notes.md` keeps the layer's bar and its rules (`sn-` and `screen-notes-` names).
+- **Whiteboards**: `design/whiteboard.md` keeps the map's colours, its sizes and its rules (`wb-` and `whiteboard-` names), written into `design/whiteboard.css` by `scripts/whiteboard-tokens.mjs`.
 
 A new screen's part is a file beside the screen (an Add-on's folder, or `design/<screen>.md`) in the same shape: a front matter of the same sections and a body of its rules; add its line here and to `lib/design-parts.mjs`. A value two screens share belongs in this file, read by its `gw-` name.
 

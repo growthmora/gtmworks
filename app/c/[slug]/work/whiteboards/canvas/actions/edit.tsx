@@ -1,0 +1,7 @@
+import type { Action } from '../action';
+import { Icon } from '../icon';
+
+export const edit: Action = {
+ key: 'edit', keys: 'F2', label: (_, say) => say('editNode'), off: view => !view.chosen, run: map => map.edit(),
+ icon: () => <Icon><path d="M15.5 5.5l3 3L8 19l-4 1 1-4z" /><path d="M13.5 7.5l3 3" /></Icon>,
+};

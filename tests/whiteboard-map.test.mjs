@@ -12,7 +12,7 @@ import { linkOf } from '../lib/whiteboards/clean.mjs';
 // The mind map's own rules, with no page and no server (#5050): what each act does to the map, what an undo takes back when
 // another person changed the same board, where every node goes, and how a pasted list is read.
 /** @typedef {import('../lib/whiteboards/doc.mjs').State} State @typedef {import('../lib/whiteboards/doc.mjs').Act} Act */
-const head = { id: 'b', title: null, shared: true, grows: /** @type {'left'|'right'|'both'|null} */ (null), root: 'root', seq: 1, archived: false, mine: true, maker: 'A', edits: true };
+const head = { id: 'b', company: 'c', title: null, shared: true, grows: /** @type {'left'|'right'|'both'|null} */ (null), root: 'root', seq: 1, archived: false, mine: true, maker: 'A', edits: true, restores: false };
 const start = (title = 'Topic', grows = head.grows) => opened({ board: { ...head, grows }, items: [{ id: 'root', seq: 1, kind: 'topic', parent: null, rank: 0, x: null, y: null, data: { title } }] });
 /** A map from an outline: `{a:{b:{},c:{}}}`. @param {Record<string,any>} tree @param {State} [from] @returns {State} */
 const grown = (tree, from = start(), parent = 'root') => Object.entries(tree).reduce((state, [id, kids]) => grown(kids, play(state, acts.add(state, { id, parent, data: { title: id } })), id), from);

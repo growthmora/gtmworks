@@ -326,13 +326,14 @@ export const visibilityWords=/** @type {const} */({private:'visibilityPrivate',c
 /** The address of the Plan board in gtmworks's frame, the gate's prefix without its `/addon`. @param {import('./contract.mjs').GateAt} at */
 const frameOf=at=>at.prefix.replace(/\/addon$/,'');
 /**
- * The Work page's two tabs (#3702, design-reference-layout: Work › Plan), which start the page's one head row inside
+ * The Work page's tabs (#3702, #5050, design-reference-layout: Work › Plan), which start the page's one head row inside
  * gtmworks's Work page: a board's, and every other page's of a person's (#3704). Plan opens the board the person viewed last,
  * as gtmworks's Work does (#4547: /work sends it on). @param {(name:string,...values:string[])=>string} t
  * @param {import('./contract.mjs').GateAt} at
  */
 const workTabsOf=(t,at)=>`<nav class="work-tabs" id="work-tabs" aria-label="${escape(t('workTabsName'))}"><a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work'))}" target="_top" aria-current="page">${escape(t('workTabPlan'))}</a>`
- +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a></nav>`;
+ +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a>`
+ +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/whiteboards'))}" target="_top">${escape(t('workTabWhiteboards'))}</a></nav>`;
 export function boardPage(at,board,card,settings) {
  const t=wordsOf();
  const name=board.name;

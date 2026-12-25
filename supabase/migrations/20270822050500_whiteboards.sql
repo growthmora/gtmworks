@@ -16,7 +16,7 @@ create table public.whiteboards (
  made_at timestamptz not null default now(),
  changed_at timestamptz not null default now(),
  last_opened_at timestamptz,
- archived_at timestamptz,
+ archived_since timestamptz,
  unique (id, company_id)
 );
 create index whiteboards_company on public.whiteboards(company_id, changed_at desc);
@@ -91,10 +91,11 @@ language plpgsql stable security definer set search_path = '' as $$
 declare board public.whiteboards := public.whiteboard_of(b);
 begin
  return jsonb_build_object(
-  'board', jsonb_build_object('id',board.id,'title',board.title,'shared',board.shared,'grows',board.grows,'root',board.root_id,
-   'seq',board.seq,'archived',board.archived_at is not null,'mine',board.made_by = auth.uid(),
+  'board', jsonb_build_object('id',board.id,'company',board.company_id,'title',board.title,'shared',board.shared,'grows',board.grows,'root',board.root_id,
+   'seq',board.seq,'archived',board.archived_since is not null,'mine',board.made_by = auth.uid(),
    'maker',(select p.name from public.people p where p.id = board.made_by),
-   'edits',board.archived_at is null and public.work_can_edit(board.company_id)),
+   'edits',board.archived_since is null and public.work_can_edit(board.company_id),
+   'restores',board.archived_since is not null and public.work_can_edit(board.company_id)),
   'items', coalesce((select jsonb_agg(case when i.removed then jsonb_build_object('id',i.id,'seq',i.seq,'removed',true)
     else jsonb_build_object('id',i.id,'seq',i.seq,'kind',i.kind,'parent',i.parent_id,'rank',i.rank,'x',i.x,'y',i.y,'data',i.data) end order by i.seq, i.id)
    from public.whiteboard_items i where i.board_id = b and i.seq > coalesce(since,0) and (coalesce(since,0) > 0 or not i.removed)), '[]'::jsonb));
@@ -118,7 +119,7 @@ declare
  me uuid := auth.uid(); at bigint := board.seq + 1;
  act jsonb; put jsonb; item uuid; hangs uuid; was public.whiteboard_items; loops boolean; moved boolean;
 begin
- if board.archived_at is not null then raise exception 'whiteboardArchived' using errcode = '55000'; end if;
+ if board.archived_since is not null then raise exception 'whiteboardArchived' using errcode = '55000'; end if;
  if acts is null or jsonb_typeof(acts) <> 'array' or jsonb_array_length(acts) not between 1 and 500 then
   raise exception 'whiteboardInvalid' using errcode = '22023'; end if;
  for act in select value from jsonb_array_elements(acts) loop
@@ -239,7 +240,7 @@ create function public.whiteboard_archive(b uuid, away boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare board public.whiteboards := public.whiteboard_to_change(b);
 begin
- update public.whiteboards set archived_at = case when away then coalesce(archived_at,now()) end, seq = board.seq + 1 where id = b;
+ update public.whiteboards set archived_since = case when away then coalesce(archived_since,now()) end, seq = board.seq + 1 where id = b;
 end $$;
 revoke all on function public.whiteboard_archive(uuid,boolean) from public, anon, service_role;
 grant execute on function public.whiteboard_archive(uuid,boolean) to authenticated;
@@ -250,7 +251,7 @@ language plpgsql security definer set search_path = '' as $$
 declare board public.whiteboards := public.whiteboard_to_change(b);
 begin
  if board.made_by <> auth.uid() and not public.is_company_owner(board.company_id) then raise exception 'whiteboardNotYours' using errcode = '42501'; end if;
- if board.archived_at is null then raise exception 'whiteboardNotArchived' using errcode = '55000'; end if;
+ if board.archived_since is null then raise exception 'whiteboardNotArchived' using errcode = '55000'; end if;
  delete from public.whiteboards where id = b;
 end $$;
 revoke all on function public.whiteboard_delete(uuid) from public, anon, service_role;
@@ -270,7 +271,7 @@ grant execute on function public.whiteboard_opened(uuid) to authenticated;
 -- on it and what this person may do with it.
 create function public.whiteboard_list(c uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
- select coalesce(jsonb_agg(jsonb_build_object('id',w.id,'title',w.title,'topic',r.data ->> 'title','shared',w.shared,'archived',w.archived_at is not null,
+ select coalesce(jsonb_agg(jsonb_build_object('id',w.id,'title',w.title,'topic',r.data ->> 'title','shared',w.shared,'archived',w.archived_since is not null,
    'mine',w.made_by = auth.uid(),'maker',p.name,'changed',w.changed_at,
    'nodes',(select count(*) from public.whiteboard_items i where i.board_id = w.id and not i.removed),
    'deletes',public.work_can_edit(c) and (w.made_by = auth.uid() or public.is_company_owner(c))) order by w.changed_at desc, w.id),'[]'::jsonb)

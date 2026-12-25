@@ -8,7 +8,7 @@ import { add, remove, write } from '../lib/whiteboards/acts.mjs';
 // change arriving meanwhile. The server here plays acts and numbers them as public.whiteboard_apply does, whose own test is
 // supabase/tests/whiteboards.sql.
 /** @typedef {import('../lib/whiteboards/doc.mjs').Act} Act @typedef {import('../lib/whiteboards/doc.mjs').Answer} Answer @typedef {import('../lib/whiteboards/sync.mjs').Sent} Sent */
-const board = { id: 'b', title: null, shared: true, grows: /** @type {'right'} */ ('right'), root: 'root', seq: 1, archived: false, mine: true, maker: 'A', edits: true };
+const board = { id: 'b', company: 'c', title: null, shared: true, grows: /** @type {'right'} */ ('right'), root: 'root', seq: 1, archived: false, mine: true, maker: 'A', edits: true, restores: false };
 /** @type {Answer} */ const first = { board, items: [{ id: 'root', seq: 1, kind: 'topic', parent: null, rank: 0, x: null, y: null, data: { title: 'T' } }] };
 function server() {
   let state = opened(first); /** @type {Map<string,Answer['items'][number]>} */ const rows = new Map(first.items.map(item => [item.id, item])); let sends = 0;

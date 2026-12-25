@@ -1,0 +1,41 @@
+---
+name: gtmworks whiteboard part
+colors:
+  wb-blue: '#6EA8FE'
+  wb-green: '#5CC689'
+  wb-orange: '#F2994A'
+  wb-pink: '#F27BAF'
+  wb-teal: '#3EC6C0'
+  wb-purple: '#A98CF5'
+  wb-yellow: '#E8C547'
+  wb-red: '#F0716B'
+  wb-ink: '#121212'
+spacing:
+  wb-line: 2px
+  wb-line-main: 3px
+  wb-node-w: 260px
+  wb-main-w: 280px
+  wb-root-w: 340px
+  wb-gap-root-across: 72px
+  wb-gap-across: 44px
+  wb-gap-root-down: 28px
+  wb-gap-down: 12px
+---
+# Whiteboard part
+
+The mind map of a whiteboard (#5050, ADR 0090, ADR 0054). It reads the shared tokens of DESIGN.md for its bars, menus and
+words; what is the map's own is here, named `wb-`, and written into `design/whiteboard.css` by
+`node scripts/whiteboard-tokens.mjs write`.
+
+- **A colour per main branch.** The eight colours are given to the main branches in the order of `lib/whiteboards/colors.mjs`,
+  one each before any comes again. A branch and its lines keep the colour of its main branch, or the one a person picked.
+- **Three sizes of node.** The central topic is the one light, round node, the largest on the board. A main branch is filled
+  with its colour, its words in `wb-ink`. What is under it is tinted with the same colour, its words in the shell's own. A
+  node's words wrap at `wb-node-w`, `wb-main-w` or `wb-root-w`.
+- **Lines** are smooth curves in the branch's colour, `wb-line-main` from the central topic and `wb-line` after it.
+- **Room.** A main branch stands `wb-gap-root-across` from the central topic and `wb-gap-root-down` from the next; deeper
+  nodes `wb-gap-across` and `wb-gap-down`. `lib/whiteboards/layout.mjs` (`gaps`) holds the same numbers.
+- **Movement** is `gw-dur` (180 ms), nodes and lines together, and none with reduced motion. What a person is writing in
+  stays where it is on the screen.
+- **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
+  44 px and the node's tools lie along the bottom.
