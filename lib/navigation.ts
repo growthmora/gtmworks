@@ -26,7 +26,7 @@ export const railMore = (role: string) => railMoreAll.filter(([path]) => path !=
 // Every company section the page at /c/<slug>/<section> draws, and its title. The old sections the reference has no
 // place for are gone (#1335): an address with a newer place is sent on to it there, and the rest are not found. The board
 // is the Kanban board at work/kanban (#2154), and Inbox is its own page at approvals (ADR 0050, #3706: Waiting on you is its first view).
-export const sections: Record<string,string> = {home:'home', approvals:'inbox', 'work/kanban':'kanbanBoard', 'work/new':'newCard', skills:'skills', library:'library', settings:'settings'};
+export const sections: Record<string,string> = {home:'home', approvals:'inbox', 'work/kanban':'kanbanBoard', 'work/whiteboards':'workWhiteboards', 'work/new':'newCard', skills:'skills', library:'library', settings:'settings'};
 // The old sections with a newer place (#1335): an old bookmark is sent on to it, as /usage is to Settings › Usage.
 export const movedSections = (slug: string): Record<string,string> => ({history:`/c/${slug}/log`, connections:settingsHref(slug,'apps'), recurring:settingsHref(slug,'routines'),
  // The Members page is Settings › Members (#1351): every Member's Role, removal and change log are there.
@@ -38,6 +38,7 @@ const consentNext = /^\/oauth\/consent\?authorization_id=[A-Za-z0-9]{1,64}$/;
 export function safeNext(value: string | null) { return value && !value.startsWith('//') && !value.includes('\\') && (/^\/c\/[^/]+\//.test(value) || consentNext.test(value)) ? value : '/'; }
 // The page the Company switcher opens in another Company (#789, #3701): the same page while its address names nothing of
 // this Company's own; a chat, an Agent's Team chat or a Conversation opens the other Company's Chats, All conversations its
-// own list, and a Routine's result its Agents. The Plan board opens its Work, which is the Plan board where that is on.
+// own list, and a Routine's result its Agents. The Plan board opens its Work, which is the Plan board where that is on, and a whiteboard the list
+// of them (app/shell-place placeOf, #5050).
 const switched:Record<string,string> = {'all-conversations':'conversations', team:'chats', plan:'work'};
 export const switchedSection = (place: { section: string, chat: boolean }) => place.chat ? 'chats' : place.section.startsWith('routines/') ? 'agents' : switched[place.section] ?? place.section;

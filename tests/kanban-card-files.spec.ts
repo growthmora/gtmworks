@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync as query, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -9,7 +8,6 @@ import { signIn } from './sign-in';
 // refused before it is sent, with the cap named. A file the Agent named in its summary or a comment by a MEDIA line is
 // listed and downloads, read from the work sandbox; with the sandbox stopped it says it cannot be read now while the
 // person's still download. A Viewer downloads and cannot add, and someone outside a Company finds the missing page.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -24,7 +22,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
@@ -113,7 +111,7 @@ test('with the work sandbox stopped the Agent\'s files say they cannot be read n
   await expect(final.locator('.cw-fl__note')).toHaveText('Can’t be read now: the work sandbox is stopped.');
   await expect(final.getByRole('link')).toHaveCount(0);
   await expect(filesRow(page).locator('.cw-fl',{hasText:'frame.png'}).locator('.cw-thumb')).toHaveCount(0);
-  expect((await page.request.get(`/c/rs-learning/files/board/${reel}/s0`)).status()).toBe(503);
+  expect((await page.request.get(`/c/rs-learning/files/board/${reel}/s0`,{failOnStatusCode:false})).status()).toBe(503);
   const pdf=await page.request.get((await fileLink(page,'brief.pdf').getAttribute('href'))!);
   expect(pdf.status()).toBe(200);
   expect(await pdf.text()).toBe('%PDF the brief');

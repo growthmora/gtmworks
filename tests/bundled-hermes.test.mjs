@@ -622,7 +622,7 @@ test('the Engine management listener is on for web and worker with the Engine ke
  // event for an Agent's webhook, held to 1 MB (#4203); the webhook listener itself is never named here.
  assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web','web','web']);
  // The wake word's listener (#1506) is the third socket there (#3789).
- assert.match(gateway,/location ~ \^\/api\/\(display\/ws\|board\/events\|wake\/ws\|page-open\)\$ \{\s+set \$web web:3000;/);
+ assert.match(gateway,/location ~ \^\/api\/\(display\/ws\|board\/events\|wake\/ws\|whiteboards\/events\|page-open\)\$ \{\s+set \$web web:3000;/);
  assert.doesNotMatch(gateway,/gtmworks-engine-first|9119|8642|8644/);
  // The install job proves it on the real release: an Agent made through the contract, refused from outside.
  const install=installJob().steps.map(step=>step.run||'').join('\n');

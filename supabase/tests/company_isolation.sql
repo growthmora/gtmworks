@@ -24,6 +24,7 @@ insert into isolation_matrix(name) values
  ('note_runs'),('numbers_layouts'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_opens'),('team_chat_reactions'),('team_chat_stops'),('team_chat_writers'),
  ('unshared_profiles'),
  ('waiting_items'),
+ ('whiteboards'),('whiteboard_items'),
  ('work_projects');
 -- Values a table's own checks need, as SQL (RS Learning is 10000000-...-0001). The member row names a person of no
 -- Company, as naming the caller would make them a member of RS Learning, and a Contributor, so the Owner-only guard
@@ -115,6 +116,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- A team chat message's writer (#1027) is named by the Engine's delivery id, whose check its shape holds.
  ('team_chat_writers', $${"delivery_id": "'0123456789abcdef0123456789abcdef'"}$$),
  ('screen_notes', $${"words": "'Isolation'", "picked_kind": "'page'"}$$),
+ -- A thing on a whiteboard (#5050) names its kind.
+ ('whiteboard_items', $${"kind": "'topic'"}$$),
  ('waiting_items', $${"card_id": "1"}$$)
 ) v(name, fixed) where m.name = v.name;
 select plan((select 1 + 4 * count(*)::int from isolation_matrix));

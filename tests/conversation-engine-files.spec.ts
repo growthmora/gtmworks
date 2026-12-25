@@ -284,7 +284,7 @@ test('with the work sandbox stopped the Agent\'s file is listed and says it cann
   await expect(reply.locator('.msg-files--reply a')).toHaveCount(0);
   await expect(reply.locator('[data-outcome=file-not-now]').first()).toHaveText('report.pdf can’t be read now: the work sandbox is stopped.');
   const key=(await reply.locator('.msg-files--reply [data-file]').first().getAttribute('data-file'))!;
-  expect((await page.request.get(`/c/rs-learning/files/conversation/${conversation}/${key}`)).status()).toBe(503);
+  expect((await page.request.get(`/c/rs-learning/files/conversation/${conversation}/${key}`,{failOnStatusCode:false})).status()).toBe(503);
  } finally { fake.settings.sandboxDown=false; }
 });
 

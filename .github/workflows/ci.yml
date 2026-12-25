@@ -196,6 +196,8 @@ jobs:
           # known does, and the queue and main leave it to the whole suite.
           walk=false
           if [[ "$EVENT_NAME" == pull_request ]]; then walk=true; fi
+          # Whether the change was read and its browser specs were chosen from it, below.
+          read_change=false
           # Whether the app is run with the plugin of the main build before the change (#4491, scripts/ci-areas.mjs
           # `pluginBefore`): unless the change is known not to touch what that needs, or a run repeats named tests alone.
           plugin=true
@@ -252,6 +254,7 @@ jobs:
               # minutes (#3745), past which `ci.sh specs` repeats none. `specs` is the three-dot diff's answer and the list the merge commit's, so
               # either can hold a spec the other does not.
               if [[ "$EVENT_NAME" == pull_request ]]; then
+                read_change=true
                 bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"
                 over=$(node scripts/ci-areas.mjs --over-spec-budget < "$RUNNER_TEMP/repeated-specs") || over=true
                 if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true || $over != false ]]; then
@@ -266,6 +269,8 @@ jobs:
               fi
             fi
           fi
+          # A pull request whose change could not be read runs the first run and fresh install journeys (#5096): an empty list.
+          if [[ "$EVENT_NAME" == pull_request && $read_change == false ]]; then node scripts/area-specs.mjs plan < /dev/null; fi
           # The main build before this change, whose plugin the `plugin-before` job runs the app with (#4491): a pull
           # request's is its merge commit's first parent, a group's its base, a push's main's last green push.
           if [[ "$EVENT_NAME" == pull_request ]]; then echo 'plugin-base=HEAD^1' >> "$GITHUB_OUTPUT"; else echo "plugin-base=$BASE_SHA" >> "$GITHUB_OUTPUT"; fi
@@ -1403,7 +1408,8 @@ jobs:
   # The browser specs of the app areas, Add-ons, shared components and shared shell a pull request changes, each run once
   # (#3536, #3941): `changes` maps each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/`, `lib/<area>*` and
   # `addons/<name>/` to that area's specs, a shared component to the area whose specs cover it, and a shared-shell file to
-  # the cross-screen set, and adds the layout walk to a change that can alter what a screen draws (#4272)
+  # the cross-screen set, adds the layout walk to a change that can alter what a screen draws (#4272), and the first run and
+  # fresh install journeys to a change to any file the app is made of (#5096)
   # (scripts/area-specs.mjs, the one map, with the stage's time budget beside it), and passes the list here. A fault in a
   # spec the change breaks is caught on the pull request, never as a `Full suite after merge` p0. It
   # runs on a pull request only: the merge queue stays the fast gate (#2800, ADR 0055). It starts no image: the app is

@@ -62,7 +62,7 @@ const named = (entries, group) => entries.filter(entry => entry.group === group)
 test('an Administrator is offered every view, the Agents, the writing actions and every setting the Role opens', () => {
  const entries = offered('owner', true, true);
  // #3701: the rail's places first, then what its More holds.
- assert.deepEqual(named(entries, 'views'), ['chats', 'teamAgents', 'work', 'inbox', 'numbers', 'kanbanBoard', 'allConversations', 'activityLog', 'home', 'library', 'Lead', 'Mira']);
+ assert.deepEqual(named(entries, 'views'), ['chats', 'teamAgents', 'work', 'inbox', 'numbers', 'kanbanBoard', 'workWhiteboards', 'allConversations', 'activityLog', 'home', 'library', 'Lead', 'Mira']);
  assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
  assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
  assert.ok(named(entries, 'settings').includes('settingsBackup'));

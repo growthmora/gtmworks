@@ -204,7 +204,7 @@ test('a dictation writes one dictation_done line with its size, its state and th
   const log = await readFile(serverLogOf(), 'utf8');
   expect(log.slice(from), 'never the words').not.toContain(fake.settings.transcriptionTranscript);
   fake.settings.transcriptionDelayMs = 0; fake.settings.transcriptionStatus = 500; fake.settings.transcriptionDetail = 'Internal Server Error';
-  expect((await page.request.post('/api/dictation', { data: { company, agent, ...audio } })).status()).toBe(502);
+  expect((await page.request.post('/api/dictation', { data: { company, agent, ...audio }, failOnStatusCode: false })).status()).toBe(502);
   await expect.poll(async () => (await lines()).map(entry => entry.state)).toEqual(['transcribed', 'failed']);
  } finally {
   fake.settings.transcriptionDelayMs = 0; fake.settings.transcriptionStatus = 200; fake.settings.transcriptionDetail = detail;
