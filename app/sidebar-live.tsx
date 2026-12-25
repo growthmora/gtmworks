@@ -31,8 +31,13 @@ const redrawEvery=12;
 // read failed: the marks shown stay).
 // `projects`: a mark of each Agent's projects as the server last read them (#1692, lib/project-marks.mjs); an Agent not
 // read yet has none. The projects themselves are read by app/projects.tsx when a mark changes.
-export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,role?:string};
+export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,role?:string,tabs?:Record<string,SidebarChat|null>};
 type Live=SidebarNow;
+// The Conversations open as tabs (#5035, app/chat-tabs.tsx) go with the poll and come back in its answer's `tabs`, so a tab outside the
+// recent chats has its title too, with no request of its own; null is one the reader may no longer open, or archived.
+let tabbed:string[]=[];
+export const askForTabs=(conversations:string[])=>{ tabbed=conversations; };
+export const useSidebarTabs=()=>useLive(live=>live.tabs,undefined);
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
 // (a poll answer landing during the first load) makes React draw that page's part in the browser beside its streamed
 // copy (#172, #789). A store reaches only the parts that read it, once they are on the page.
@@ -132,7 +137,7 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const watching=openRef.current;
      const taken=await reads.take(async()=>{
-      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}`,{cache:'no-store',signal:AbortSignal.timeout(answerWithin)});
+      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}${tabbed.length?`&tabs=${tabbed.join(',')}`:''}`,{cache:'no-store',signal:AbortSignal.timeout(answerWithin)});
       return {status:response.status,now:response.ok?await response.json() as SidebarNow:null};
      });
      if(taken?.answer) session(taken.answer.status,words.current);
@@ -176,9 +181,10 @@ function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer
  const approvals=typeof answer.approvals==='number'?answer.approvals:prior.approvals;
  const team=answer.team&&typeof answer.team==='object'?answer.team:prior.team;
  const projects=answer.projects&&typeof answer.projects==='object'?answer.projects:prior.projects;
+ const tabs=answer.tabs&&typeof answer.tabs==='object'?answer.tabs:prior.tabs;
  const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team,
-  projects:same(prior.projects,projects)?prior.projects:projects};
- if(now.agents===prior.agents&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects) return was?.basis===basis?was:{basis,now:prior};
+  projects:same(prior.projects,projects)?prior.projects:projects,tabs:same(prior.tabs,tabs)?prior.tabs:tabs};
+ if(now.agents===prior.agents&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects&&now.tabs===prior.tabs) return was?.basis===basis?was:{basis,now:prior};
  return {basis,now};
 }
 

@@ -113,9 +113,9 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,roles:readyRoles(alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat',query,category}:null;
  markOpen('reads',timing); markOpen('firstByte',timing);
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
- // no Conversation id kept from a send that failed in the one before.
+ // no Conversation id kept from a send that failed in the one before. So is New agent beside a new chat: each is a tab (#5035).
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><NewChat key={inProject??''} owner={owner} readAt={pageReadAt()} project={inProject} slug={slug} lead={visible.find(row=>row.is_default)?.id??null} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={detailsRead} tab={pickTab(tab)} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} importable={!inProject}/></main>
+  <main className="convo-page h-full"><NewChat key={`${inProject??''}${newAgent&&back!=='chat'?'?new=agent':''}`} owner={owner} readAt={pageReadAt()} project={inProject} slug={slug} lead={visible.find(row=>row.is_default)?.id??null} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={detailsRead} tab={pickTab(tab)} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} importable={!inProject}/></main>
  </Page>;
 }
 
