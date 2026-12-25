@@ -5,12 +5,16 @@ import type { ComponentProps } from 'react';
 import { AgentWebhooks } from '@/app/agent-webhooks';
 import { AgentQuickCommands } from '@/app/agent-quick-commands';
 import { AgentRoutines } from '@/app/agent-routines';
+import { AgentMemoryPart } from '@/app/agent-details-parts';
+import { AgentNeeds } from '@/app/agent-usage';
 import { ToastHost } from '@/app/toast';
+import type { Routine } from '@/lib/engine.mjs';
+import { fakeClock, nextTask, untilDrawn } from './fake-clock';
 import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/agents/ag-1', useSearchParams: () => new URLSearchParams(), useParams: () => ({ slug: 'rs' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 // #4222: the parts of an Agent's page when their reads and acts go wrong: a part that could not be read is read again by its
 // button, one press makes one thing, and a lost answer says it may be done and shows the list as it is now.
@@ -77,4 +81,81 @@ test('Routines that can never be read there, answered 404, say so with no Try ag
  answers(() => Response.json({ error: 'routineFailed' }, { status: 502 }));
  const failed = await render(<AgentRoutines company="co-1" agent="ag-1" name="Lead" canManage canWrite/>);
  await expect.element(failed.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+// #5031: a read that is never answered (a phone changed network, a computer slept) held its part on its loading lines for
+// good, and its place among the four reads Settings and the details open at once.
+const says = (words: string) => document.body.textContent?.includes(words) ?? false;
+const memoryOf = (agent: string) => <AgentMemoryPart key={agent} company="co-1" agent={{ id: agent, name: agent }} canReset={false} canEdit={false} canForget={false}/>;
+const remembers = (text: string) => Response.json({ notes: [{ id: 'memory:memory:0:4d2c1b0a9f8e', text }], main: false });
+const unreadMemory = 'can’t be read right now';
+/** Each read's answer, given when the test says, whatever became of the read. */
+const held = () => {
+ const reads: { url: string, signal?: AbortSignal | null, answer: (response: Response) => void }[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => new Promise<Response>(answer => { reads.push({ url, signal: init?.signal, answer }); }));
+ return reads;
+};
+
+test('a part of the details whose read is never answered says so and asks again, and the first one\'s late answer changes nothing', async () => {
+ const reads = held(); fakeClock();
+ const screen = await render(memoryOf('ag-1'));
+ await untilDrawn(() => reads.length === 1, 'the read');
+ // A slow Engine's answer is still waited for.
+ await vi.advanceTimersByTimeAsync(55_000);
+ expect(says(unreadMemory)).toBe(false);
+ expect(reads[0].signal?.aborted).toBe(false);
+ await vi.advanceTimersByTimeAsync(5000);
+ await untilDrawn(() => says(unreadMemory), 'the part that could not be read');
+ expect(reads[0].signal?.aborted).toBe(true);
+ await vi.advanceTimersByTimeAsync(3000);
+ expect(reads).toHaveLength(2);
+ reads[1].answer(remembers('Prefers short subject lines.'));
+ await untilDrawn(() => says('Prefers short subject lines.'), 'the notes');
+ reads[0].answer(remembers('Prefers long subject lines.'));
+ for (let task = 0; task < 5; task++) await nextTask();
+ expect(says('Prefers long subject lines.')).toBe(false);
+ await screen.unmount();
+});
+
+test('an answer that stops before its body ends is given up on as one never answered', async () => {
+ const reads = held(); fakeClock();
+ const screen = await render(memoryOf('ag-1'));
+ await untilDrawn(() => reads.length === 1, 'the read');
+ reads[0].answer(new Response(new ReadableStream({ start: body => body.enqueue(new TextEncoder().encode('{"notes":[')) })));
+ await vi.advanceTimersByTimeAsync(60_000);
+ await untilDrawn(() => says(unreadMemory), 'the part that could not be read');
+ await screen.unmount();
+});
+
+test('four reads that are never answered do not hold the parts behind them, whose own time starts once they are sent', async () => {
+ const reads = held(); fakeClock();
+ const screen = await render(<>{['ag-1', 'ag-2', 'ag-3', 'ag-4', 'ag-5'].map(memoryOf)}</>);
+ await untilDrawn(() => reads.length === 4, 'the first four reads');
+ await vi.advanceTimersByTimeAsync(60_000);
+ expect(reads.map(read => new URL(read.url, 'http://gtmworks').searchParams.get('agent'))).toEqual(['ag-1', 'ag-2', 'ag-3', 'ag-4', 'ag-5']);
+ await vi.advanceTimersByTimeAsync(2000);
+ expect(reads[4].signal?.aborted).toBe(false);
+ reads[4].answer(remembers('Prefers short subject lines.'));
+ await untilDrawn(() => says('Prefers short subject lines.'), 'the fifth part');
+ await screen.unmount();
+});
+
+test('an Agent\'s Routines whose read is never answered say so, and what the page says of a failed one is asked again', async () => {
+ const reads = held(); fakeClock();
+ const failed = { id: 'r-1', name: 'Weekly report', prompt: 'Write it', lastStatus: 'failed' } as Routine;
+ const list = await render(<AgentRoutines company="co-1" agent="ag-1" name="Lead" canManage={false} canWrite={false}/>);
+ await vi.advanceTimersByTimeAsync(10);
+ expect(reads).toHaveLength(1);
+ await vi.advanceTimersByTimeAsync(60_000);
+ await untilDrawn(() => says('This agent’s routines can’t be read right now.'), 'the list that could not be read');
+ await list.unmount();
+ const needs = await render(<AgentNeeds company="co-1" agent="ag-1" slug="rs"/>);
+ await vi.advanceTimersByTimeAsync(10);
+ // The read given up on is not the one a part drawn after it shares.
+ expect(reads).toHaveLength(2);
+ await vi.advanceTimersByTimeAsync(63_010);
+ expect(reads).toHaveLength(3);
+ reads[2].answer(Response.json({ routines: [failed] }));
+ await untilDrawn(() => says('Weekly report'), 'the Routine that failed');
+ await needs.unmount();
 });
