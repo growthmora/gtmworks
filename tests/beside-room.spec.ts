@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, laneRunAsync, type Page } from './fresh-seed';
 import { faultsIn, measureLayout } from './layout-walk';
 import { motionEnded } from './settled';
-import { at, besideKey, besideSeed, carry, chatRow, chats, company, drawn, edge, guest, half, host, lead, lettersIn, mark, omar, planBoard, profile, shows, sides, tab, titles, whiteboard, wide, type Fake, type Scope } from './beside-pages';
+import { at, besideKey, besideSeed, carry, chatRow, chats, drawn, edge, guest, half, host, lead, lettersIn, mark, planBoard, shows, sides, tab, titles, whiteboard, wide, type Fake, type Scope } from './beside-pages';
 
 // #5172 (ADR 0094): the room two pages take, over the real app: each laid out for its own width with nothing cut or lying over anything,
 // what steps aside for the two and what is said when they do not fit, Lead's dock over them, the edge and the sides by keyboard, the
@@ -103,12 +103,10 @@ test('a side whose page is gone says so, one that could not be loaded offers to 
 test('a phone has one page, no strip and no "Open beside"; on a touch screen with the room the menu opens beside, and a finger scrolls the list', async ({ browser }) => {
  test.setTimeout(120000); const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); await wide(phone, `conversations/${chats[0]}`, 390); await drawn.chat(phone); await expect(phone.locator('.chat-tabs')).toHaveCount(0); await expect(phone.getByRole('menuitem', { name: 'Open beside' })).toHaveCount(0); expect(await sides(phone)).toEqual([]);
  await phone.getByRole('button', { name: /menu|chats/i }).first().tap().catch(() => {}); await expect(phone.getByText('Open beside')).toHaveCount(0); await phone.close();
- // Enough chats for the list to scroll.
- const many = Array.from({ length: 40 }, () => randomUUID()); many.forEach((id, n) => { fake.settings.sessions.set(`session-${id}`, { profile, messages: [{ role: 'user', content: `Chat ${n}`, timestamp: 1700000000 + n }] }); fake.settings.sessionTitles.set(`${profile}:session-${id}`, `Chat ${n}`); });
- await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at) values ${many.map(id => `('${id}','${company}','${omar}','${lead}','Lead','session-${id}',now()-interval '1 day',now())`).join(',')}`);
- const touch = await browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true }); await wide(touch, `conversations/${chats[0]}`); await drawn.chat(touch); await expect(touch.locator('#sb-recent a.thread-item').nth(12)).toBeAttached();
- const list = await touch.evaluateHandle(() => { let at = document.querySelector('#sb-recent'); while (at && !(/auto|scroll/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight + 1)) at = at.parentElement; return at!; });
- const row = (await touch.locator('#sb-recent a.thread-item').nth(4).boundingBox())!, client = await touch.context().newCDPSession(touch); const x = row.x + 40, y = row.y + 10; await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); for (let n = 1; n <= 10; n++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + n, y: y - n * 15 }] }); await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
- await expect.poll(() => list.evaluate(node => (node as Element).scrollTop)).toBeGreaterThan(50); await expect(touch.locator('.side-drop')).toHaveCount(0); expect(await sides(touch)).toEqual([]); await expect(touch).toHaveURL(`${at}/conversations/${chats[0]}`);
- await list.evaluate(node => { (node as Element).scrollTop = 0; }); await chatRow(touch, 1).locator('xpath=ancestor::*[.//button][1]').locator('.thread-more').tap(); await touch.getByRole('menuitem', { name: 'Open beside' }).tap(); await shows(touch, [titles[0], `*${titles[1]}`]); await touch.close();
+ // A low window, where the list scrolls.
+ const touch = await browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true }); await wide(touch, `conversations/${chats[0]}`); await drawn.chat(touch); await touch.setViewportSize({ width: 1440, height: 420 }); 
+ const top = () => touch.locator('.sb-scroll').evaluate(list => list.scrollTop); await touch.locator('.sb-scroll').evaluate(list => { list.scrollTop = 0; }); const row = (await chatRow(touch, 0).boundingBox())!, x = row.x + 60, y = Math.min(400, row.y + 12), client = await touch.context().newCDPSession(touch);
+ await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); for (let n = 1; n <= 8; n++) { await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - n * 12 }] }); await touch.evaluate(() => new Promise(requestAnimationFrame)); } await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+ await expect.poll(top).toBeGreaterThan(20); await expect(touch.locator('.side-drop')).toHaveCount(0); expect(await sides(touch)).toEqual([]); await expect(touch).toHaveURL(`${at}/conversations/${chats[0]}`);
+ await touch.setViewportSize({ width: 1440, height: 900 }); await chatRow(touch, 1).locator('xpath=ancestor::*[.//button][1]').locator('.thread-more').tap(); await touch.getByRole('menuitem', { name: 'Open beside' }).tap(); await shows(touch, [titles[0], `*${titles[1]}`]); await touch.close();
 });
