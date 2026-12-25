@@ -294,6 +294,50 @@ test('words typed before the page hydrates are kept for the person signed in, no
  } finally { act(() => root.unmount()); host.remove(); }
 });
 
+// #5205: a person quick to the box, as Ask Lead's cursor makes them, loses nothing they had left in it.
+test('words typed before the page hydrates follow the draft left there, and Undo takes the draft and leaves them', async () => {
+ keepDraft('p1', 'c1', 'Left from yesterday', ['one.png']);
+ await keepDraftFiles('p1', 'c1', [image('one.png')]);
+ const page = <div className="gw"><><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
+  <MessageBox placeholder="Write" draft="c1" attach send={async () => null}/>
+ </ComposerPlaceProvider></></div>;
+ const host = document.body.appendChild(document.createElement('div'));
+ host.innerHTML = renderToString(page);
+ const field = host.querySelector('textarea')!;
+ field.value = 'Typed early';
+ const root = await act(async () => hydrateRoot(host, page));
+ try {
+  await expect.poll(() => field.value).toBe('Left from yesterday\nTyped early');
+  await expect.poll(() => host.querySelectorAll('.file-chip').length).toBe(1);
+  expect(drafts().c1).toMatchObject({ text: 'Left from yesterday\nTyped early', files: ['one.png'] });
+  expect(lines({ container: host })).toContain('Restored your unsent message');
+  await userEvent.click([...host.querySelectorAll('button')].find(button => button.textContent === 'Undo')!);
+  await expect.poll(() => field.value).toBe('Typed early');
+  expect(host.querySelectorAll('.file-chip').length).toBe(0);
+  await expect.poll(() => drafts().c1).toMatchObject({ text: 'Typed early', files: [] });
+ } finally { act(() => root.unmount()); host.remove(); }
+});
+
+test('an Enter pressed before the page hydrates, with a draft left there, sends nothing: both are in the box', async () => {
+ keepDraft('p1', 'c1', 'Left from yesterday', []);
+ const send = vi.fn<Send>(async () => null);
+ const page = <div className="gw"><><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
+  <MessageBox placeholder="Write" draft="c1" send={send}/>
+ </ComposerPlaceProvider></></div>;
+ const host = document.body.appendChild(document.createElement('div'));
+ host.innerHTML = renderToString(page);
+ const field = host.querySelector('textarea')!;
+ field.value = 'Typed early'; field.setAttribute('data-early-send', 'Typed early');
+ const root = await act(async () => hydrateRoot(host, page));
+ try {
+  await expect.poll(() => field.value).toBe('Left from yesterday\nTyped early');
+  expect(lines({ container: host })).toContain('Restored your unsent message');
+  expect(send).not.toHaveBeenCalled();
+  field.focus(); await userEvent.keyboard('{Enter}');
+  await expect.poll(() => send.mock.calls.map(call => call[0])).toEqual(['Left from yesterday\nTyped early']);
+ } finally { act(() => root.unmount()); host.remove(); }
+});
+
 // #1417: the words typed after an early Enter are a message of their own, so they are kept with their own send key.
 test('words typed after an early Enter in a box that draws its message are kept with a key of their own', async () => {
  let answer: (failure: string | null) => void = () => {};
