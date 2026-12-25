@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
@@ -29,11 +30,11 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
  const [run,setRun]=useState(initial);
  const [at]=useState(()=>now??new Date().toISOString());
  const [reads]=useState(readOrder);
- const read=useCallback((until:AbortSignal)=>reads.take(async signal=>{
-  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&run=${encodeURIComponent(session)}`,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(answerWithin)])}).catch(()=>null);
-  const body=await response?.json().catch(()=>null) as {run?:RoutineRunData}|null;
-  return response?.ok&&body?.run?body.run:null;
- },until),[company,agent,routine,session,reads]);
+ const read=useCallback((until:AbortSignal)=>reads.take(asked=>withinLimit(asked,async signal=>{
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&run=${encodeURIComponent(session)}`,{cache:'no-store',signal});
+  const body=await response.json() as {run?:RoutineRunData}|null;
+  return response.ok&&body?.run?body.run:null;
+ },answerWithin),until),[company,agent,routine,session,reads]);
  useEffect(()=>{
   if(run.outcome!=='running') return;
   const left=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined;

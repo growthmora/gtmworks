@@ -2,6 +2,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CommandSearch, SearchBoxButton } from '@/app/command-search';
+import { planOpenEvent } from '@/lib/plan-board-open';
 import { takeComposerFocus } from '@/lib/composer-focus';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
 import { AppsContext } from '@/app/apps-sheet-open';
@@ -373,4 +374,16 @@ test('a name saved in this tab shows in the command search at once', async () =>
  await expect.poll(() => names(screen)).toContain('Docs DeskAgent');
  expect(names(screen).some(name => name?.includes('Mira'))).toBe(false);
  agentsRead(['lead','mira']);
+});
+
+test('with the Plan board on screen, a place on it found in the box is opened by the board itself, and by the router from any other page (#5009)', async () => {
+ await render(<CommandSearch slug="rs" company="co-1" person="p-plan" role="contributor" writer plan agents={agents} conversations={conversations} messages={messages}/>);
+ const choose = async () => { await userEvent.keyboard('{Control>}k{/Control}'); await userEvent.keyboard('Plan board'); await userEvent.keyboard('{Enter}'); };
+ const asked: string[] = [];
+ const board = (event: Event) => { asked.push((event as CustomEvent<string>).detail); event.preventDefault(); };
+ window.addEventListener(planOpenEvent, board);
+ try { await choose(); expect(asked).toEqual(['/c/rs/plan']); expect(push).not.toHaveBeenCalled(); }
+ finally { window.removeEventListener(planOpenEvent, board); }
+ await choose();
+ expect(push.mock.calls).toEqual([['/c/rs/plan']]);
 });

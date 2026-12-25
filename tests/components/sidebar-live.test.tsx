@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, useState, type ComponentProps, type ComponentType } from 'react';
 import { render } from 'vitest-browser-react';
-import { SidebarLive, AgentTile, useAgentLost } from '@/app/sidebar-live';
+import { SidebarLive, SidebarRegion, AgentTile, useAgentLost } from '@/app/sidebar-live';
 import { ShellPlace } from '@/app/shell-place';
 import { ToastHost } from '@/app/toast';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
@@ -13,7 +13,7 @@ const refresh = vi.hoisted(() => vi.fn());
 const segments = vi.hoisted(() => ({ now: [] as string[] }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => segments.now }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { refresh.mockClear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { refresh.mockClear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 const visibility = (state: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
 afterEach(() => visibility('visible'));
@@ -321,4 +321,62 @@ test('the Plan board\'s page is not drawn again for another Role while it is ope
  await screen.rerender(page());
  await next();
  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+});
+
+// #5014: the next read waited for the last one's answer, so one whose answer never came (a phone changed network, a computer
+// slept) left the sidebar as it was until a reload.
+test('a read that is never answered does not hold the next one, and changes nothing when it is answered late', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let late = () => {}; const landed = answer({ reach: 'stuck' });
+ const asked = vi.fn<(url: string) => Promise<Response>>(async () => answer({ reach: 'working' }));
+ asked.mockImplementationOnce(() => new Promise<Response>(resolve => { late = () => resolve(landed); }));
+ vi.stubGlobal('fetch', asked);
+ const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
+  <SidebarRegion aria-label="Agents"><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></SidebarRegion>
+ </SidebarLive>);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(asked).toHaveBeenCalledTimes(1);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(asked).toHaveBeenCalledTimes(2);
+ const working = screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' });
+ await expect.element(working).toBeVisible();
+ // The one still out is no longer waited for: the region is settled with the newer answer.
+ await expect.element(screen.getByRole('region', { name: 'Agents' })).toHaveAttribute('aria-busy', 'false');
+ late();
+ await vi.waitFor(() => expect(landed.bodyUsed).toBe(true));
+ await act(async () => {});
+ await expect.element(working).toBeVisible();
+});
+
+test('reads never answered are let go at their limit, so only a few are out at once', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ // The browser's own timeout runs on the real clock: here it runs on the page's.
+ vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { const stop = new AbortController(); setTimeout(() => stop.abort(new DOMException('Timed out', 'TimeoutError')), ms); return stop.signal; });
+ let out = 0; let most = 0; const asked = vi.fn();
+ vi.stubGlobal('fetch', (_url: string, init: RequestInit) => new Promise<Response>((_answer, refuse) => {
+  asked(); most = Math.max(most, ++out); init.signal!.addEventListener('abort', () => { out--; refuse(init.signal!.reason); });
+ }));
+ await sidebar();
+ // One every five seconds for two minutes, none put off by an older one that ended at its limit.
+ while (asked.mock.calls.length < 24) { const before = asked.mock.calls.length; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(before + 1)); }
+ expect(most).toBeLessThanOrEqual(4);
+});
+
+test('on a server slower than the poll, the regions settle as an answer is drawn, though the next read is out', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const land: ((state: string) => void)[] = [];
+ vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { land.push(state => resolve(answer({ reach: state }))); }));
+ const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
+  <SidebarRegion aria-label="Agents"><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></SidebarRegion>
+ </SidebarLive>);
+ const region = screen.getByRole('region', { name: 'Agents' });
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(region).toHaveAttribute('aria-busy', 'true');
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(land).toHaveLength(2);
+ land[0]('working');
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
+ await expect.element(region).toHaveAttribute('aria-busy', 'false');
+ land[1]('stuck');
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Stuck' })).toBeVisible();
 });

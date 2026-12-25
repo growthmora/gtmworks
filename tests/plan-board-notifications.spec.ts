@@ -416,6 +416,14 @@ test(`a Member reads their notifications in the app's one bell, grouped by card,
   await expect(reader.page).toHaveURL(new RegExp(`${frame}/c/${brief}\\?comment=[0-9a-f-]{36}$`));
   await expect(inside(reader.page).getByRole('dialog',{name:'Brief'})).toBeVisible();
   await expect(unreadCount(reader.page,2)).toBeVisible();
+  // The card closed and the same notification pressed again: the card opens again, at its comment (#5009).
+  await reader.page.keyboard.press('Escape');
+  await expect(inside(reader.page).getByRole('dialog',{name:'Brief'})).toBeHidden();
+  await unreadCount(reader.page,2).click();
+  await reader.page.getByRole('dialog',{name:t.bellLabel}).locator('.bell-note[data-kind="mentioned"] .bell-note__t').click();
+  await expect(inside(reader.page).getByRole('dialog',{name:'Brief'})).toBeVisible();
+  await expect(inside(reader.page).locator('.history-item.linked')).toBeInViewport();
+  await expect(reader.page).toHaveURL(new RegExp(`${frame}/c/${brief}\\?comment=[0-9a-f-]{36}$`));
   // The card closed, mark all as read: nothing unread is left, and the bell says only its name.
   await reader.page.keyboard.press('Escape');
   await expect(inside(reader.page).getByRole('dialog',{name:'Brief'})).toBeHidden();

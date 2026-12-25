@@ -178,17 +178,17 @@ test('a session already on the Agent\'s current model is sent even when no Provi
  } finally { fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models; }
 });
 
-test('what the Providers offer is asked only for a session that is not on its Agent\'s model, never as a rate limit\'s retry is scheduled',async()=>{
+test('what the Providers offer is read only for a session that is not on its Agent\'s model, or whose Provider is switched off, never as a rate limit\'s retry is scheduled',async()=>{
  const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
  try {
   const conversation=randomUUID();
   await openTurns(connection,{conversation,session:null});
-  let asked=0; const offer={off:async()=>{ asked++; return false; },offered:async()=>{ asked++; return [{provider:'openai-codex',model:'fake-model-b'}]; }};
+  let asked=0; let switches=0; const offer={off:async()=>{ switches++; return false; },offered:async()=>{ asked++; return [{provider:'openai-codex',model:'fake-model-b'}]; }};
   const lists=()=>fake.settings.managed.filter(call=>String(call.path).startsWith('/api/model/options')).length;
   const before=lists();
   const first=await sendTurn({conversation,text:'REPLY on the Agent\'s model',offer});
   assert.equal((await endOf(conversation,first.turn)).outcome,'done');
-  assert.deepEqual([asked,lists()-before],[0,0],'neither the offer nor a model list is read');
+  assert.deepEqual([switches,asked,lists()-before],[1,0,0],'the switch is asked once (#5014), and neither the offer nor a model list is read');
   // A limit's retry asks at its reset, by the server's own read (#4988): nothing is read of this send's for it.
   const limited=await sendTurn({conversation,text:'LIMIT 60\nREPLY later',offer});
   assert.equal((await endOf(conversation,limited.turn)).cause,'rateLimit');
@@ -466,4 +466,33 @@ test('a session on a custom endpoint, or on a Provider whose switch cannot be re
  };
  assert.deepEqual(await stays({provider:'custom',model:paid.model}),[]);
  assert.deepEqual(await stays(paid,true),[]);
+});
+
+// #5014: the same with the Agent left on that Provider: only the switch, kept in the database, says that a key is not paid for.
+test('a message, and its Try again, in a chat whose Agent is still on a key switched off is refused with its cause, and nothing is sent',async()=>{
+ const at=await onPaid({moved:paid});
+ try {
+  const first=await sendTurn({conversation:at.conversation,text:'REPLY before the switch',offer:await offerNow()});
+  assert.equal((await endOf(at.conversation,first.turn)).outcome,'done');
+  at.change();
+  const before=at.engine.settings.chat.submitted.length;
+  assert.deepEqual(await sendTurn({conversation:at.conversation,text:'REPLY never',offer:await offerNow()}),{state:'modelGone',cause:'model'});
+  assert.deepEqual(await rerunTurn({conversation:at.conversation,row:first.row,text:'REPLY never again',offer:await offerNow()}),{state:'modelGone',cause:'model'});
+  assert.deepEqual([at.engine.settings.chat.modelSets,at.engine.settings.chat.submitted.length],[[],before]);
+ } finally { await at.engine.close(); }
+});
+
+test('a message on its Agent\'s own Provider and model goes while another account of that Provider lists the model, and when the switch or what is offered cannot be read',async()=>{
+ const goes=async(start,off,offerAs=offer=>offer)=>{
+  const at=await onPaid({start,moved:start,lists:[other.model]});
+  try {
+   modelAccess.get(company).order=[{provider:off,account:'key',place:null,enabled:false}];
+   const {turn}=await sendTurn({conversation:at.conversation,text:'REPLY it goes',offer:offerAs(await offerNow())});
+   assert.equal((await endOf(at.conversation,turn)).outcome,'done');
+   return [at.engine.settings.chat.modelSets,at.answered('it goes')];
+  } finally { await at.engine.close(); }
+ };
+ assert.deepEqual(await goes(other,'anthropic'),[[],true],'the subscription still lists it');
+ assert.deepEqual(await goes(paid,'openrouter',offer=>({...offer,off:async()=>null})),[[],true],'the switch is not read');
+ assert.deepEqual(await goes(paid,'openrouter',offer=>({...offer,offered:async()=>null})),[[],true],'what is offered is not read');
 });
