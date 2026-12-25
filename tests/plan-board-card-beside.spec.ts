@@ -102,7 +102,7 @@ test('a control of the board closes the card and does what it says, and the bare
  } finally { await context.close(); }
 });
 
-test('the board moves beside the card, a list under it comes out, and Open full keeps the board out of reach',async({browser})=>{
+test('the board moves beside the card, a list under it comes out, and Open full and a phone keep the board out of reach',async({browser})=>{
  const {context,page}=await signedIn(browser);
  try {
   const {board}=await campaign(page.request,'Wide'), canvas=inside(page).locator('#canvas'), left=()=>canvas.evaluate(one=>one.scrollLeft);
@@ -127,27 +127,39 @@ test('the board moves beside the card, a list under it comes out, and Open full 
   await inert(page,true);
   await window(page,'Teaser').getByRole('button',{name:en.sidePeek}).click();
   await inert(page,false);
+  // A phone, where the card takes the screen.
+  await page.setViewportSize({width:390,height:844});
+  await inert(page,true);
  } finally { await context.close(); }
 });
 
-test('in the Table, Calendar and Timeline a press on another card\'s name opens it beside, and a Table cell opens its popover',async({browser})=>{
+test('in the Table, Calendar, Timeline and Map a press on another card opens it beside, and a Table cell opens its popover',async({browser})=>{
  const {context,page}=await signedIn(browser);
  try {
   const {board,ids}=await campaign(page.request,'Views');
   // This week's Monday: the week's last days stand under the open card in the Calendar.
   const monday=new Date(); monday.setHours(12,0,0,0); monday.setDate(monday.getDate()-monday.getDay()+1);
   for(const card of ['Tasting box','Launch email']) expect((await call(page.request,'PATCH',`cards/${ids[card]}`,{dates:{start:null,due:monday.toISOString(),repeat:null,reminder:null,zone:'UTC'}})).status).toBe(200);
+  // On the Map, the first pressed stands to the east: its card opens over that end.
+  expect((await call(page.request,'PATCH',`boards/${board}/features`,{feature:'map',on:true})).status).toBe(200);
+  for(const [card,lng] of [['Tasting box',32],['Launch email',30]] as const) expect((await call(page.request,'PUT',`cards/${ids[card]}/location`,{name:card,address:card,lat:30,lng})).status).toBe(200);
   const canvas=inside(page).locator('#canvas');
-  for(const view of ['table','calendar','timeline']) {
+  for(const view of ['table','calendar','timeline','map']) {
    await call(page.request,'PUT',`boards/${board}/view`,{view});
    await page.goto(`${frame}/b/${board}`);
-   const name=(card:string)=>canvas.locator('.row-name, .cal-open, .timeline-bar-name').filter({hasText:card}).first();
+   const name=(card:string)=>view==='map'?canvas.getByRole('button',{name:card}):canvas.locator('.row-name, .cal-open, .timeline-bar-name').filter({hasText:card}).first();
    // The name's first letters: a bar may run under the card.
    await name('Tasting box').click({position:{x:4,y:6}});
    await expect(window(page,'Tasting box'),view).toBeVisible();
    await name('Launch email').click({position:{x:4,y:6}});
    await expect(window(page,'Launch email'),view).toBeVisible();
    await expect(inside(page).locator('.card-window')).toHaveCount(1);
+   if(view==='map') {
+    // The bare map closes the card, and starts no card there.
+    await canvas.locator('.map-viewport').click({position:{x:40,y:300}});
+    await expect(inside(page).locator('.card-window')).toHaveCount(0);
+    await expect(canvas.locator('.map-composer')).toHaveCount(0);
+   }
    if(view!=='table') continue;
    await canvas.getByRole('row',{name:/Tasting box/}).locator('button.table-cell').first().click();
    await expect(inside(page).locator('.cell-host .popover')).toBeVisible();
