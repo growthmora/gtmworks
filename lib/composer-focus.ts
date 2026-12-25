@@ -14,9 +14,10 @@ export const atRest=(event:KeyboardEvent)=>!event.ctrlKey&&!event.altKey&&!event
 // unsent: the search box's "Ask Lead about …" (#1476).
 // `sentOn`, when given, names the addresses that path may send the person on to: the Administrator's first visit to the
 // main Agent's chat opens its opening Conversation instead (lib/lead-opening.mjs), whose box then takes the request.
-let pendingComposerFocus:string|null=null; let pendingWords=''; let pendingSentOn:string|null=null;
+// `paste`, when given, goes in that box as the same words pasted there would (a Routine's result, app/routine-ask.tsx).
+let pendingComposerFocus:string|null=null; let pendingWords=''; let pendingSentOn:string|null=null; let pendingPaste='';
 const listeners=new Set<()=>void>();
-export const askComposerFocus=(path:string,words='',sentOn:string|null=null)=>{ pendingComposerFocus=path; pendingWords=words; pendingSentOn=sentOn; listeners.forEach(listener=>listener()); };
+export const askComposerFocus=(path:string,words='',sentOn:string|null=null,paste='')=>{ pendingComposerFocus=path; pendingWords=words; pendingSentOn=sentOn; pendingPaste=paste; listeners.forEach(listener=>listener()); };
 // Offers a waiting request again: a composer that was out of reach when it came (behind the phone drawer) takes it now.
 export const offerComposerFocusAgain=()=>{ if(pendingComposerFocus!==null) listeners.forEach(listener=>listener()); };
 export const onComposerFocus=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
@@ -26,5 +27,7 @@ export const takeComposerFocus=(path:string):string|null=>{
  if(pendingComposerFocus===null||(pendingComposerFocus!==path&&!(pendingSentOn&&path.startsWith(pendingSentOn)))) return null;
  pendingComposerFocus=null; pendingSentOn=null; const words=pendingWords; pendingWords=''; return words;
 };
+// What waits to be pasted in the box that has just taken the focus.
+export const takeComposerPaste=():string=>{ const paste=pendingPaste; pendingPaste=''; return paste; };
 // Whether words wait for a composer: the frame then offers them again to the composer, which takes the focus with them.
-export const composerWordsWaiting=()=>!!pendingWords;
+export const composerWordsWaiting=()=>!!pendingWords||!!pendingPaste;

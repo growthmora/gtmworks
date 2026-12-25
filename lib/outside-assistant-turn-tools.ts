@@ -97,7 +97,7 @@ function pendingOf(asking:LiveAsking) {
   permission:{id:asking.id,...(asking.build?{description:`The Agent asks to start or change the build of ${asking.build.repository}#${asking.build.number}.`,issue:{title:asking.build.title,link:buildLink(asking.build)}}:{description:'The Agent asks to start or change a build.'}),choices:asking.choices},
   next:'Ask the person to open this Conversation in gtmworks, where an Administrator presses "Allow once" on it. It cannot be allowed from here. To refuse it, call answer_permission with this permission id and deny.'};
  return {state:'permission' as const,run:asking.run,permission:{id:asking.id,description:asking.description,command:asking.command,choices:asking.choices},
-  next:'Call answer_permission with this permission id and one of its choices: once, session (for the rest of this Conversation), always, or deny.'};
+  next:`${asking.cut?'Part of this call is not shown in the command: tell the person so before they choose. ':''}Call answer_permission with this permission id and one of its choices: once, session (for the rest of this Conversation), always, or deny.`};
 }
 
 /** Wait for the Turn the Conversation has open, as the browser's live read follows it, until it answers one of: the reply,

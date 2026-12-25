@@ -121,12 +121,12 @@ export function SkillPagePart({slug,company,agent,skill,canManage,stored,asked}:
 }
 
 // Every Routine of every Agent the reader sees (#31), read from each Agent's own Engine profile; gtmworks keeps no copy.
-export function RoutinesPart({company,canManage,asked,agent,routine}:{company:string,canManage:boolean,asked:number,agent?:string,routine?:string}) {
+export function RoutinesPart({company,canManage,canWrite,asked,agent,routine}:{company:string,canManage:boolean,canWrite:boolean,asked:number,agent?:string,routine?:string}) {
  const {t}=useI18n();
  const [now]=useState(()=>new Date().toISOString());
  const read=useSettingsPart<{state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[]|null}>(partUrl(company,'routines'),asked,data=>data?.state==='found'||data?.state==='noEngine');
  if(reading(read)) return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')}/><ReadingLine/></>;
- return <RoutinesSection company={company} state={read.data?.state??'failed'} agents={read.data?.agents??noRoutines} canManage={canManage} now={now} agent={agent} routine={routine}/>;
+ return <RoutinesSection company={company} state={read.data?.state??'failed'} agents={read.data?.agents??noRoutines} canManage={canManage} canWrite={canWrite} now={now} agent={agent} routine={routine}/>;
 }
 
 // The chosen part of the Company knowledge (#27): its text is the shared Skill company-knowledge in the Engine (#344),

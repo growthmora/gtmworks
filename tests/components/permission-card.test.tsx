@@ -208,6 +208,22 @@ test('a 39,000-character command with no reason has a plain title, folds its row
  }
 });
 
+// #5144: a held tool's call is told an argument to a line, so the change being allowed is on the card after Show all.
+test('a request for an App\'s tool is titled by the App and the tool and shows every argument after Show all; a call cut short says so', async () => {
+ const command = `advertiser_request: ${'It spends with no result. '.repeat(40)}\nfields: {"status":"PAUSED"}`;
+ const tool = { title: 'Meta Ads: update', description: 'Meta Ads: update', tool: 'mcp__meta_ads__update' };
+ const screen = await drawn(request({ ...tool, command }), async () => ({ state: 'closed', first: false }));
+ const group = screen.getByRole('group', { name: 'Approval request: Meta Ads: update' });
+ await expect.element(group).toBeVisible();
+ expect(group.element().querySelector('dt')?.textContent).toBe('Details');
+ await group.getByRole('button', { name: words.en.showAll }).click();
+ expect(group.element().querySelector('.pcmd__code')?.textContent?.split('\n').at(-1)).toBe('fields: {"status":"PAUSED"}');
+ expect(group.element().querySelector('.pcmd__cut')).toBeNull();
+ await screen.unmount();
+ const cut = await drawn(request({ ...tool, command: 'mcp__meta_ads__update {"advertiser_request": "It… (1069 chars)', cut: true }), async () => ({ state: 'closed', first: false }));
+ await expect.element(cut.getByText('Part of this request is not shown here.', { exact: true })).toBeVisible();
+});
+
 test('a request that arrives while the chat is open rises in, and one already there does not', async () => {
  const sheets = await Promise.all(['app/tokens.css', 'app/shell.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
  const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));

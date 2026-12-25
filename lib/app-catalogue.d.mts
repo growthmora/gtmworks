@@ -24,6 +24,8 @@ export type AppEnv={name:string,prompt:string,required:boolean};
  *  has no client of its own yet (#914), so nothing can be connected until its Owner adds one; `guide` says how. */
 /** `wayBack`: the address to name at the vendor, for an App that signs in with a client the Company makes there. */
 export type CompanyApp={key:string,wayBack?:string,name:string,mark:string,category:AppCategory,source:AppSource,url?:string,command?:string,args?:string[],keys?:string[],files?:string[],docs?:string,auth?:AppAuth,care?:'customers'|'money',fields?:AppEnv[],preset?:AppPreset,clientNeeded?:{guide:string},state:AppState,agents:AppAgent[]};
+// An App's tool as the Engine names it (`mcp__<server>__<tool>`): its App's name and its own, null for a tool of no App.
+export const appToolOf:(name:unknown)=>{app:string,tool:string}|null;
 export const appKey:RegExp;
 export const apps:readonly App[];
 export const appByKey:(key:unknown)=>App|undefined;

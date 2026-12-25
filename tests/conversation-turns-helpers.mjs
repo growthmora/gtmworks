@@ -66,6 +66,7 @@ export const stagedAt=`/opt/data/profiles/${PROFILE}/attachments`;
 // The Engine's own requests of a Turn (#1484): a question and a Permission request are the Conversation's events, kept
 // with the Turn whether or not anyone reads it, and answered by the Conversation's acts.
 export const asking=(conversation,kind)=>until(()=>turnEvents(conversation,0).findLast(event=>event.kind==='asking'&&event.ask.kind===kind),`the ${kind} to be asked`);
+export { heldCall } from './held-call.mjs';
 export const guarded=(key)=>({approval:()=>({command:'publish the post',description:'Publish to the page',pattern_key:key}),run:()=>({published:true})});
 // A sub-agent a Turn hands work to (#1488, the probe's section 8, lines 16.1 to 16.5): delegate_task answers at once, and the sub-agent's
 // events come on the Conversation's session after the Turn ended; the holder keeps each one's view by its id.

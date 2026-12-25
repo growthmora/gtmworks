@@ -21,7 +21,7 @@ function askingCard({card,settled,at}:Asking&{card:{kind:'question'|'permission'
   const asked={id,kind:'question' as const,title:card.text,question:card.text,choices:card.choices,multiple:card.multiple};
   return !settled?{...asked,state:'open'}:'answer' in settled?{...asked,state:'answered',answer:settled.answer}:'answers' in settled&&settled.answers[0]?{...asked,state:'answered',answer:settled.answers[0]}:{...asked,state:'closed'};
  }
- const asked={id,kind:'permission' as const,title:card.description,description:card.description,command:card.command,choices:card.choices,...(card.build?{build:card.build}:{})};
+ const asked={id,kind:'permission' as const,title:card.description,description:card.description,command:card.command,choices:card.choices,...(card.tool?{tool:card.tool}:{}),...(card.cut?{cut:card.cut}:{}),...(card.build?{build:card.build}:{})};
  return settled&&'choice' in settled&&at?{...asked,state:'decided',choice:settled.choice,at}:settled&&'closed' in settled?{...asked,state:'closed'}:{...asked,state:'open'};
 }
 export type AskingPost=(body:Record<string,unknown>)=>Promise<{ok:boolean,body:Record<string,unknown>}>;

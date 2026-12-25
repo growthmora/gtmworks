@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ConversationMessage, ReplyCard } from './conversations';
 import { askedOutcome } from './approval-asked.mjs';
-import { apps } from './app-catalogue.mjs';
+import { appToolOf } from './app-catalogue.mjs';
 import { bridgeCall, callsInside } from './engine/handle.mjs';
 import { questionsAt } from './conversation-questions';
 import type { SessionMessage } from './engine.mjs';
@@ -29,9 +29,8 @@ const repositoryPart=/^[A-Za-z0-9._-]{1,100}$/; const issueNumber=/^[1-9]\d{0,17
 function askedOf(name:unknown,raw:unknown):string {
  // The Engine's bridge carries calls inside its own and refuses several as one, so what was refused is named when all ask the same.
  if(name===bridgeCall) { const all=new Set(callsInside(raw).map(({tool,args})=>askedOf(tool,args))); return all.size===1?[...all][0]:''; }
- const server=/^mcp__(.+?)__/.exec(String(name))?.[1];
- if(!server) return '';
- const app=apps.find(one=>one.key.replaceAll('-','_')===server)?.name??server;
+ const app=appToolOf(name)?.app;
+ if(!app) return '';
  const args=record(parsed(raw))??{};
  const [owner,repo,number]=(args.parent_owner||args.parent_repo?['parent_owner','parent_repo','parent_issue_number']:['owner','repo','issue_number']).map(key=>String(args[key]??''));
  return repositoryPart.test(owner)&&repositoryPart.test(repo)&&issueNumber.test(number)?`${app}: ${owner}/${repo}#${number}`:app;
