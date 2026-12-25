@@ -1140,6 +1140,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // as its detail and writes nothing (hermes_cli/web_routers/skills.py create_skill, update_skill_content). A body in
   // place of the sentence is answered as it is, for a 400 that carries no sentence.
   skillTextRefusals:/** @type {Map<string,string|object>} */(new Map()),
+  // The Engine's own Skills on a profile (#5072): the essential one on each, and the one reviews need on each profile the make
+  // route seeded. A make whose seeding fails (`skillSeedFails`, the reason) answers ok with the reason in its `warnings` and
+  // gives neither. The install route gives back what the first profile, `default`, holds as `bundled`, but fails once for each
+  // name in `builtInFailsOnce`.
+  builtInFailsOnce:/** @type {Set<string>} */(new Set()),
+  skillSeedFails:/** @type {string|null} */(null),builtInSkills:/** @type {Map<string,Set<string>>} */(new Map([['default',new Set(['hermes-agent','sdlc-review'])]])),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile's background review wrote, whose learning graph node says
   // `createdBy:"agent"` (#180).
@@ -3607,7 +3613,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(url.pathname==='/api/profiles'&&request.method==='POST') {
     if(body?.name==='default'||settings.profiles.has(body?.name)) return send(response,400,{detail:`A profile named '${body.name}' already exists. Choose another name.`});
     settings.profiles.set(body.name,{soul:body.soul||'',provider:settings.seedModel?.provider||'auto',model:settings.seedModel?.model||'',key:null,config:{},credentials:{},display_name:null,description:typeof body.description==='string'?body.description:'',description_auto:true,bot_title:null});
-    return send(response,200,{ok:true,name:body.name,path:`/opt/data/profiles/${body.name}`,model_set:false,model_error:'No provider given',soul_set:Boolean(body.soul)});
+    const seeded=body.no_skills||!settings.skillSeedFails;
+    settings.builtInSkills.set(body.name,new Set(!seeded?[]:body.no_skills?['hermes-agent']:['hermes-agent','sdlc-review']));
+    return send(response,200,{ok:true,name:body.name,path:`/opt/data/profiles/${body.name}`,model_set:false,model_error:'No provider given',soul_set:Boolean(body.soul),warnings:seeded?[]:[settings.skillSeedFails]});
    }
    // A profile exported to a path on the Engine's disk (#3998; hermes_cli/web_routers/profiles.py export_profile_endpoint).
    const profileExport=url.pathname.match(/^\/api\/profiles\/([^/]+)\/export$/);
@@ -4063,6 +4071,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    settings.memory.set(named,files);
    return send(response,200,{ok:true,deleted});
  }
+ const builtInOn=(/** @type {string} */ name)=>[...(settings.builtInSkills.get(name)??['hermes-agent'])];
  // The skills hub (#1259; hermes_cli/web_routers/skills.py hub_router, docs/engine-probes/skills-hub.md): search across
  // the sources, the official catalogue, a Skill's preview and scan before any install, and an install, an uninstall or
  // an update of every hub Skill of the profile, each started as a background action read from /api/actions.
@@ -4089,6 +4098,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(hubPath[1]==='install') {
      const identifier=String(body?.identifier||'');
      return send(response,200,hubAction('install',identifier,()=>{
+      const own=identifier.replace(/^NousResearch\/hermes-agent\/skills\//,'');
+      if(settings.builtInFailsOnce.delete(own)) return 1;
+      if(settings.builtInSkills.get('default')?.has(own)) { settings.builtInSkills.set(scoped,new Set([...builtInOn(scoped),own])); return 0; }
       const one=settings.hubCatalogue.get(identifier);
       if(!one||one.policy==='block') return 1;
       const installed=settings.hubInstalled.get(scoped)||new Map(); settings.hubInstalled.set(scoped,installed);
@@ -4126,7 +4138,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     const owners=skillFolders(scoped);
     const listed=[
-     {name:'hermes-agent',owner:scoped,provenance:'bundled',description:'',category:null},
+     ...builtInOn(scoped).filter(name=>name==='hermes-agent'||!settings.skills.get(scoped)?.has(name)).map(name=>({name,owner:scoped,provenance:'bundled',description:'',category:null})),
      ...owners.flatMap((owner,at)=>[...(settings.skills.get(owner)||new Map())].filter(([name])=>name!=='hermes-agent').map(([name,content])=>({
       name,owner,content,provenance:at?'external':settings.skillProvenance.get(`${scoped}:${name}`)||'agent',...skillHeader(content)})))];
     const name=skillsPath[1]==='content'&&request.method==='GET'?url.searchParams.get('name'):body?.name;
@@ -4147,7 +4159,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      return send(response,200,{success:true,message:`Skill '${name}' created.`});
     }
     if(!found) return missing();
-    if(skillsPath[1]==='content'&&request.method==='GET') return send(response,200,{name,content:settings.skills.get(found.owner).get(name),path:`/opt/data/profiles/${found.owner}/skills/${name}/SKILL.md`});
+    if(skillsPath[1]==='content'&&request.method==='GET') return send(response,200,{name,content:settings.skills.get(found.owner)?.get(name)??`---\nname: ${name}\ndescription: A Skill the Engine ships.\n---\n`,path:`/opt/data/profiles/${found.owner}/skills/${name}/SKILL.md`});
     if(skillsPath[1]==='content'&&request.method==='PUT') { if(settings.skillWriteFail.has(name)) return send(response,500,{detail:'No space left on device'}); settings.skills.get(found.owner).set(name,body.content); if(settings.skillWriteLost.has(name)) return send(response,502,{detail:'Bad gateway'}); return send(response,200,{success:true,message:`Skill '${name}' updated.`}); }
     // The lock's sidecar can be unwritable (#1027): the write is refused and the flag stays as it was.
     if(skillsPath[1]==='lock'&&request.method==='PUT') { if(settings.skillLockFail||settings.skillLockFailOn.has(scoped)) return send(response,500,{detail:'Could not lock it: skills/.usage.json is not writable.'}); settings.skillLocks[body.locked?'add':'delete'](`${scoped}:${name}`); settings.skillLockRecords.set(`${scoped}:${name}`,body.locked===true); return send(response,200,{ok:true,name,locked:body.locked}); }

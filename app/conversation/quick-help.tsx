@@ -34,6 +34,8 @@ export function QuickHelp({id,commands,pick,close}:{id:string,commands:HelpComma
     {row(['Ctrl','K'],t('quickHelpSearch'))}{row(['Enter'],t('quickHelpSend'))}{row(['Shift','Enter'],t('quickHelpNewLine'))}
     {row(['↑','↓'],t('quickHelpMove'))}{row(['Tab'],t('quickHelpPick'))}{row(['Esc'],t('quickHelpEsc'))}
     {row(['T'],t('quickHelpNewTask'))}
+    {row(['Alt','T'],t('quickHelpTabNew'))}{row(['Alt','W'],t('quickHelpTabClose'))}{row(['Alt','Shift','T'],t('quickHelpTabReopen'))}
+    {row(['Alt',']','['],t('quickHelpTabStep'))}
     <p className="qhelp__note">{t('quickHelpMac')}</p>
    </div>
   </div>

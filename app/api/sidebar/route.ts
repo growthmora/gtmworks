@@ -7,10 +7,11 @@ import { refreshCompanyRoutines } from '@/lib/routine-runs.mjs';
 import { heldProjectMarks, refreshProjectMarks } from '@/lib/project-marks.mjs';
 import type { SidebarNow } from '@/app/sidebar-live';
 import { ReadFailed } from '@/lib/read-failed';
-import { recentChats } from '@/lib/sidebar-chats';
+import { chatsAndTabs } from '@/lib/sidebar-chats';
 import { approvalQueue } from '@/lib/approval-queue';
 import { teamChatMarks } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
+import { mostClosed, mostTabs } from '@/lib/chat-tabs.mjs';
 import { asOneRequest } from '@/lib/one-request.mjs';
 
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -38,8 +39,10 @@ async function read(request:NextRequest) {
   // The Routines each Agent's profile runs now (#1035): read behind this answer, at most once per 15 seconds, so the poll
   // never waits on the Engine. With nobody polling, nothing calls this and the Engine is asked nothing.
   void refreshCompanyRoutines(company);
-  const [faces,chats,waiting,team,writer]=await Promise.all([agentFaceStates(db,company),
-   recentChats(db,company,user.id),approvalQueue(db,company,user.id).then(({waiting,available})=>available?waiting:undefined,()=>undefined),teamChatMarks(db,company).catch(()=>null),
+  // The Conversations the reader has open as tabs (#5035): no more are read than a browser keeps (lib/chat-tabs.mjs).
+  const tabs=(request.nextUrl.searchParams.get('tabs')??'').split(',').filter(isUuid).slice(0,mostTabs+mostClosed);
+  const [faces,listed,waiting,team,writer]=await Promise.all([agentFaceStates(db,company),
+   chatsAndTabs(db,company,user.id,tabs),approvalQueue(db,company,user.id).then(({waiting,available})=>available?waiting:undefined,()=>undefined),teamChatMarks(db,company).catch(()=>null),
    // Projects are shown to a reader who writes Conversations (lib/conversation-projects.mjs, the same check): only their
    // poll asks for the projects' marks or is told them (#1692).
    Promise.resolve(db.rpc('conversation_can_write',{c:company})).then(({data})=>data===true,()=>false)]);
@@ -58,7 +61,7 @@ async function read(request:NextRequest) {
   const hidden=watch&&isUuid(watch)&&!(watch in faces.states)
    ?await db.rpc('agent_hidden_from',{c:company,agent:watch}).then(({data,error})=>!error&&data===true,()=>false)
    :false;
-  return reply({agents:faces.states,chats,approvals:waiting,team,projects,hidden,role:role??undefined} satisfies SidebarNow);
+  return reply({agents:faces.states,chats:listed?.chats??null,...(tabs.length&&listed?.tabs?{tabs:listed.tabs}:{}),approvals:waiting,team,projects,hidden,role:role??undefined} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.
   if(error instanceof ReadFailed) return reply({error:'sidebarUnavailable'},503);

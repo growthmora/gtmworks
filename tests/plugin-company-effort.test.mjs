@@ -38,7 +38,7 @@ module._same_tools(made, 'high')
 config = read(made / 'config.yaml')
 module.marks.mark('s-high', 'person', effort='high')
 module.marks.mark('s-bad', 'person', effort='max')
-print(json.dumps({'config': config, 'high': module.marks.read('s-high'), 'bad': module.marks.read('s-bad')}))
+print(json.dumps({'config': config, 'high': module.marks.held('s-high'), 'bad': module.marks.held('s-bad')}))
 `;
 test('the plugin writes the mark\'s Company default thinking level into a new profile, never the main Agent\'s own', () => {
  const dir=mkdtempSync(join(tmpdir(),'plugin-effort-'));

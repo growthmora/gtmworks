@@ -28,8 +28,7 @@ const addressOf=(section:string)=>new RegExp(`/c/aleem/settings\\?section=${sect
 async function movedAtAddress(page:Page,from:string,section:string) {
  await page.goto(`/c/aleem/settings${from?`?section=${from}`:''}`);
  const overlay=overlayOf(page);
- // A press made before the page has its script does nothing, so it is made again until the move is drawn.
- await expect(async()=>{ await overlay.locator(`#sov-nav-${section}`).click(); await expect(page).toHaveURL(addressOf(section),{timeout:2000}); }).toPass({timeout:30000});
+ await overlay.locator(`#sov-nav-${section}`).click(); await expect(page).toHaveURL(addressOf(section));
  await expect(overlay.locator(`#sov-nav-${section}`)).toHaveAttribute('aria-current','page');
  return overlay;
 }
@@ -81,8 +80,8 @@ test('a save at Settings\' address moves nothing of the person\'s: the page, the
   // After a move inside Settings: the Invite form is open with a name in it as another save of the same section reads the
   // page again; the page, the section and the field are the ones that held it, the field keeps what was typed, and the
   // made link is shown until Done.
-  await expect(async()=>{ await overlay.locator('#sov-nav-members').click(); await expect(page).toHaveURL(/\?section=members$/,{timeout:2000}); }).toPass({timeout:30000});
-  await expect(async()=>{ await overlay.getByRole('button',{name:'Make an invite link'}).click(); await expect(page.locator('#lnk-label')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+  await overlay.locator('#sov-nav-members').click(); await expect(page).toHaveURL(/\?section=members$/);
+  await overlay.getByRole('button',{name:'Make an invite link'}).click(); await expect(page.locator('#lnk-label')).toBeVisible();
   await page.locator('#lnk-label').fill(label);
   await kept(page,'.sov','moved-settings');
   await kept(page,'section[aria-labelledby="lnk-h"]','invite');
@@ -118,8 +117,7 @@ test('an Invite link made in Members loaded at Settings\' address, before any mo
  await signIn(page,'omar@example.com','/c/aleem/settings?section=members');
  const overlay=overlayOf(page);
  const label=`Kept ${Date.now()}`;
- // A press made before the page has its script does nothing, so it is made again until the form opens.
- await expect(async()=>{ await overlay.getByRole('button',{name:'Make an invite link'}).click(); await expect(page.locator('#lnk-label')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await overlay.getByRole('button',{name:'Make an invite link'}).click(); await expect(page.locator('#lnk-label')).toBeVisible();
  await page.locator('#lnk-label').fill(label);
  await page.locator('#lnk-role').selectOption('viewer');
  await drawnWithoutReload(page,async()=>{
@@ -256,7 +254,7 @@ test('the Company renamed in Settings opened from a page shows its new name on t
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   // Opened by the rail's More, its Company knowledge (#3701): the Settings page (#3812).
-  await expect(async()=>{ await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+  await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible();
   const overlay=overlayOf(page);
   await overlay.locator('#sov-nav-company').click();
   await expect(page).toHaveURL(addressOf('company'));

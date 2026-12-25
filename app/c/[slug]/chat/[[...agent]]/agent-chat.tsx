@@ -31,6 +31,7 @@ import { ImportFromApp } from '@/app/conversation-import';
 import { ProjectEmpty, ProjectHead, ProjectTitleOf, useProjects } from '@/app/projects';
 import { useConversationRecord } from '@/app/conversation/record';
 import { ConversationTurns } from '@/app/conversation/turns';
+import { newChatTab } from '@/app/chat-tabs-store';
 import { useSaidCommand } from '@/app/said-command';
 import { ProviderLimitLine } from '@/app/provider-limit';
 import type { ProviderLimits } from '@/lib/provider-limit';
@@ -81,6 +82,8 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  useEffect(()=>{ if(openedAgent&&!conversations.current.has(openedAgent)) conversations.current.set(openedAgent,conversation); },[openedAgent]); // eslint-disable-line react-hooks/exhaustive-deps -- seed once, with the id the page opened on
  // A send that may have stored something keeps the picker closed until it answers: its navigation must not be overtaken.
  const [sending,setSending]=useState(false);
+ // Whether the person has gone to another page, another chat's tab say, before the first message was answered (#5035).
+ const left=useRef(false); useEffect(()=>{ left.current=false; return ()=>{ left.current=true; }; },[]);
  const composer=useRef<HTMLDivElement>(null); const transcript=useRef<HTMLDivElement>(null); const picking=!!gallery; const wasPicking=useRef(picking);
  const box=useRef<MessageBoxHandle>(null);
  // A chat opened from an Agent's Learning tab with /learn or /bundles written in its box (#3707).
@@ -168,7 +171,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}
     {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null} back={gallery.back??false} query={gallery.query??null} category={gallery.category??null} providerLimit={providerLimit?.limits??null}/></Suspense>}
     {current&&(writer?<MessageBox key={boxKey} draft={draftPlace} ref={box} focus={opening&&!gallery} drawn anyFile links={false} agent={(named??current).name} mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
-    sentIn.current=true; setSending(true);
+    sentIn.current=true; setSending(true); const tab=newChatTab();
     // A first message sent again after a reload goes to the Conversation it was first sent to (#4239), whose server knows its key.
     const into=firstSentTo(sendKey,current.id,conversation);
     const answered=draw(sendKey,message,files);
@@ -186,6 +189,9 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     box.current?.took();
     sentIntoNewChat(into);
     handSent(into,{key:sendKey,body:message,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(after?{draft:after}:{})});
+    // Its tab is the Conversation's from now on; a person who went to another one meanwhile is left there.
+    tab?.becomes(into,current.id,left.current);
+    if(tab&&left.current) return new Promise<never>(()=>{});
     continuePage(`/c/${slug}/conversations/${into}`);
     router.push(`/c/${slug}/conversations/${into}`);
     return new Promise<never>(()=>{});

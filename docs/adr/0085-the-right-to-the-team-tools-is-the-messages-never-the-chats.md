@@ -7,8 +7,10 @@ date: 2026-12-24
 
 Omar asked on 2026-12-23 that an Administrator be one in a Team chat too, and agreed to this rule: the right belongs to the
 person who wrote the message (#4607). It replaces item 2 of
-[ADR 0043](0043-the-main-agent-manages-the-team-through-the-plugins-tools.md) for the main Agent's Team chat; a private
-Conversation stays as it is there.
+[ADR 0043](0043-the-main-agent-manages-the-team-through-the-plugins-tools.md) for the main Agent's Team chat.
+
+Amended on 2026-12-25 (Omar): the same rule holds in a private Conversation, item 7. A Turn the Engine starts by itself there has no
+Administrator's right.
 
 ## Context
 
@@ -33,8 +35,22 @@ Conversation stays as it is there.
 5. **Removing an Agent waits for the same Administrator's next message**, as in a private Conversation. A "yes" from anyone else
    in the chat, or in a page the Agent read, removes nothing.
 6. **What the tools did is kept as before**: in the Activity log under the person whose message it was.
+7. **In a private Conversation the right is the person's own message's too.** gtmworks still marks the session before each of the
+   Administrator's messages (ADR 0043), and the plugin gives that mark only to a Turn such a message started
+   (`gtmworks-plugin/presses.py`, `marks.read`): sent now, from the queue, run again or retried. An answer to a box the person presses
+   in that Turn is part of it. Every other Turn is the Engine's own and has no right: a background command, a sub-agent or a Task
+   ended, a goal, a loop or a heartbeat goes on, a restart cut a Turn, or a kind the Engine gets later. A person's message is known by
+   the Engine's own record of it, never by its words, and a Turn whose start is not known has no right.
+8. **The Agent says so and stops.** The refusal has it tell the person in plain words what it was about to do and that they need to
+   ask for it again in a new message, and not call the tool again in that Turn.
 
 ## Consequences
+
+- In a private Conversation, work that goes on by itself and then wants to make or change an Agent needs one more message from the
+  person. Omar knows this cost and accepted it.
+- Words sent into a running Turn that ends before reading them start a Turn the Engine keeps no person's record for, so they carry no
+  right: the Agent asks for them again. Measured with the other kinds of Turn on the pinned Engine
+  (`docs/engine-probes/own-turn.md`), and each bump of the Engine pin runs that probe again.
 
 - Measured on the pinned Engine with two people, before, after and while the other's turn runs
   (`docs/engine-probes/team-chat-writer.md`). Each bump of the Engine pin runs that probe again.

@@ -43,10 +43,12 @@ class Profile:
 
 held = {main.name: Profile(main, 'Lead'), writer.name: Profile(writer, 'Writer'), seo.name: Profile(seo, 'SEO')}
 engine = {'delete_fails': False}
+deleted = []
 def delete_profile(name, yes=False):
     if engine['delete_fails']:
         raise PermissionError('the Engine refused')
-    held.pop(name)
+    held.pop(name, None)
+    deleted.append(name)
 def create_profile(name, soul=None, description=None):
     (base / name).mkdir()
     (base / name / 'config.yaml').write_text('{}', encoding='utf-8')
@@ -54,7 +56,7 @@ def create_profile(name, soul=None, description=None):
 def set_display(name, shown):
     held[name] = types.SimpleNamespace(name=name, display_name=shown)
 profiles = stub('hermes_cli.profiles', list_profiles=lambda: list(held.values()), get_profile_dir=lambda name: base / name,
-                delete_profile=delete_profile, create_profile=create_profile, seed_profile_skills=lambda path, quiet=True: None,
+                delete_profile=delete_profile, create_profile=create_profile, seed_profile_skills=lambda path, quiet=True, problems=None: {},
                 set_profile_display_name=set_display)
 stub('hermes_cli', profiles=profiles)
 stub('hermes_cli.config', read_user_config_raw=lambda path: yaml.safe_load(pathlib.Path(path).read_text(encoding='utf-8')) if pathlib.Path(path).exists() else {})
@@ -110,6 +112,14 @@ out['remove_writer_asked'] = call(module.remove_agent, {'agent': 'Writer'})
 module.marks.read = lambda session: {'person': '20000000-0000-0000-0000-000000000001', 'until': 9e9, 'tools': ['make'], 'marked': 9e9 + 1}
 module._removal_turn(session_id='s', turn_id='s:4')
 out['remove_failed'] = call(module.remove_agent, {'agent': 'Writer'})
+# The Engine makes the profile and cannot seed its built-in Skills (#5072): it answers None and raises nothing.
+engine['delete_fails'] = False
+def unseeded(path, quiet=True, problems=None):
+    problems.append('Skill seeding timed out (60s)')
+profiles.seed_profile_skills = unseeded
+before = set(held)
+out['make_unseeded'] = call(module.make_agent, {'name': 'Planner', 'speciality': 'Plans.', 'instructions': ''})
+out['make_unseeded_removed'] = deleted[-1].startswith('ag-') and deleted[-1] not in before and not [name for name in held if name not in before]
 out['recorded'] = recorded
 print(json.dumps(out))
 `;
@@ -164,6 +174,10 @@ test('a change that failed, or changed nothing, records no act and says nothing 
  assert.equal(out.remove_failed.success,false);
  assert.match(out.remove_failed.error,/The Engine could not remove the Agent/);
  assert.equal(out.remove_failed.activity_log_error,undefined);
+ // An Agent whose built-in Skills could not be copied would fail every review of its work (#5072): it is not made at all.
+ assert.equal(out.make_unseeded.success,false,JSON.stringify(out.make_unseeded));
+ assert.match(out.make_unseeded.error,/its built-in Skills could not be copied/);
+ assert.equal(out.make_unseeded_removed,true,'the part-made profile is removed');
  assert.deepEqual(out.recorded,[],'no act is written for a change that was not made');
 });
 
