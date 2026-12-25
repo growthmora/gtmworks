@@ -150,6 +150,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/acts.py',
   'lib/engine/gtmworks-plugin/ad_spend.py',
   'lib/engine/gtmworks-plugin/app_read.py',
+  'lib/engine/gtmworks-plugin/app_reach.py',
   'lib/engine/gtmworks-plugin/app_sign_ins.py',
   'lib/engine/gtmworks-plugin/app_box.py',
   'lib/engine/gtmworks-plugin/apps.py',

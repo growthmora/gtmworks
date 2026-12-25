@@ -24,7 +24,8 @@ The server reads with an Odoo API key, made for a user that may only read. In Od
 `ODOO_YOLO=read` in the card's arguments also keeps the server from writing, even if the user it signs in as could.
 
 Change `ODOO_URL` in the arguments to the company's own address. If the Odoo server holds more than one database, add
-`ODOO_DB=<database>` as another argument before the `/usr/local/bin/uvx` line.
+`ODOO_DB=<database>` as another argument before the `/usr/local/bin/uvx` line. Leave `UV_PYTHON_PREFERENCE=only-system` as it is: it keeps the server on
+the sandbox's own Python, the one that can reach Odoo, whatever Python an Agent's work downloads there later.
 
 ## 2. Connect it
 
@@ -35,17 +36,21 @@ In gtmworks, open Apps, pick **Odoo**. The card is filled in:
 | Name | `odoo` |
 | How it connects | A command in the work sandbox |
 | Command | `env` |
-| Arguments | `ODOO_URL=https://your-company.odoo.com`, `ODOO_YOLO=read`, `ODOO_RPC_TRANSPORT=json2`, `/usr/local/bin/uvx`, `mcp-server-odoo==0.9.0`, one per line |
+| Arguments | `ODOO_URL=https://your-company.odoo.com`, `ODOO_YOLO=read`, `ODOO_RPC_TRANSPORT=json2`, `UV_PYTHON_PREFERENCE=only-system`, `/usr/local/bin/uvx`, `mcp-server-odoo==0.9.0`, one per line |
 | Keys | `ODOO_API_KEY` |
 
 Paste the API key beside `ODOO_API_KEY`. Pick the Agents who get it and press **Test**: it lists the server's tools.
-Press **Add**. Keys stay in the Engine (ADR 0061, spec #1019). The first Test downloads `mcp-server-odoo 0.9.0` with the
+Test also reads once from Odoo, and says so with the server's own reason when the server runs but cannot reach Odoo. Press
+**Add**. Keys stay in the Engine (ADR 0061, spec #1019). The first Test downloads `mcp-server-odoo 0.9.0` with the
 sandbox's own `uvx`, so it answers more slowly once. If Test lists nothing, `ODOO_URL` is not the company's address, or
 Odoo refused the key.
 
 An Odoo added before this card started the sandbox's own `uvx` starts `/home/pn/.local/bin/uvx`, and goes on working
 while that file is there. A backup does not hold it: if the App stops answering after a restore, remove it and add it
 again.
+
+An Odoo added before the card had `UV_PYTHON_PREFERENCE=only-system` stops reading once an Agent's work downloads a Python
+in the sandbox: it still lists its tools, and Numbers says **Could not be read**. Remove it and add it again.
 
 The server builds its own HTTPS connection to Odoo, and the sandbox image makes that connection go through the Company's
 exit: it tunnels Python's own `http.client` HTTPS connections through `HTTPS_PROXY` (the `sitecustomize` the image ships),
