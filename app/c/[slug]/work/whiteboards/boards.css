@@ -16,7 +16,7 @@
 @media (hover: hover) { .gw .wbl-row:hover { background: var(--gw-bg-hover); } }
 .gw .wbl-mark { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--gw-r-md); background: var(--gw-bg-active); color: var(--gw-accent); }
 .gw .wbl-what { flex: 1; min-width: 0; }
-.gw .wbl-name { display: block; width: fit-content; max-width: 100%; overflow: hidden; color: var(--gw-text-1); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-medium); line-height: 22px; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.gw .wbl-name { display: block; width: fit-content; min-width: 0; max-width: 100%; overflow: clip visible; color: var(--gw-text-1); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-medium); line-height: 22px; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 /* The whole row opens the board; its menu lies over it. */
 .gw a.wbl-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--gw-r-md); }
 .gw a.wbl-name:focus-visible { outline: none; } .gw a.wbl-name:focus-visible::after { outline: 2px solid var(--gw-focus); outline-offset: -2px; }

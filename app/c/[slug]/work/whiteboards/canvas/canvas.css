@@ -77,14 +77,14 @@
 @media (hover: hover) { .gw .wb-btn:not([aria-disabled="true"]):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .wb-swatch { box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid var(--wb-c, currentColor); border-radius: var(--gw-r-full); background: var(--wb-c, transparent); }
 .gw .wb-name__title { min-width: 0; margin: 0; overflow: hidden; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 24px; letter-spacing: normal; }
-.gw .wb-name__title > :is(button, span) { display: block; max-width: 100%; padding: 4px 6px; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: inherit; font: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .wb-name__title > :is(button, span) { display: block; max-width: 100%; padding: 4px 6px; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: inherit; font: inherit; text-align: start; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .gw .wb-name__title > button { cursor: text; }
 @media (hover: hover) { .gw .wb-name__title > button:hover { background: var(--gw-bg-hover); } }
 .gw .wb-name__field { min-width: 0; width: 240px; height: 32px; padding: 0 6px; border: 0; border-radius: var(--gw-r-sm); background: var(--gw-bg-input); color: inherit; font: inherit; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); }
 .gw .wb-state { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--gw-text-3); font-size: var(--gw-fs-xs); white-space: nowrap; }
 .gw .wb-state i { width: 6px; height: 6px; border-radius: var(--gw-r-full); background: var(--gw-ok); }
 .gw .wb-state[data-saving="saving"] i { background: var(--gw-text-3); } .gw .wb-state[data-saving="offline"] i { background: var(--gw-wait); }
-.gw .wb-by { overflow: hidden; color: var(--gw-text-3); font-size: var(--gw-fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.gw .wb-by { min-width: 0; overflow: clip visible; color: var(--gw-text-3); font-size: var(--gw-fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- what a button opens ---------- */
 .gw .wb-panel { position: absolute; z-index: 7; min-width: 220px; padding: 8px; border-radius: var(--gw-r-lg); background: var(--gw-bg-pop); box-shadow: var(--gw-shadow-popover); }
