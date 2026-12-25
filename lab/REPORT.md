@@ -5,10 +5,10 @@ For #4455 and #4772 (spec #2749). All times are UTC. Last written 2026-12-25.
 ## In short
 
 - **"Several reads" is closed at its source.** Every read that a screen draws goes through one order, `lib/read-order.ts`. `./ci.sh tree` names the file and line of one that does not. The list of old reads still waiting went from 95 to none.
-- **It had more forms, and all were real faults a person could meet:** an answer that is true of only a part (#5007), and a change's own answer lost to another answer (#5055).
-- **A third form turned up on 2026-12-25:** what a person has open is tied to a message's number, and a read gives the message a new one (#5088).
-- **"Test wait" was eight shapes, not one.** Six have a shared fix that every test gets without asking, or a check that refuses a new case. The table says which.
-- **Two failures that a retry hid were faults of the product.** The newest: marking notifications read could fail when an email went out at the same moment (#5073).
+- **It had more forms, and each was a real fault that a person could meet.** The table below lists eight, all fixed.
+- **"Test wait" was a dozen shapes, not one.** Most have a shared fix that every test gets without asking, or a check that refuses a new case. The table says which.
+- **Failures that a retry hid were often faults of the product.** Under the disorder of answers, 9 of the 21 failing tests were: a steer refused before the Agent had begun (#5112), words that waited behind the question they answered (#5114), and others in the tables below.
+- **Two faults were in this work's own waits.** One made some tests slower until they ran out of time (#5120). Both are fixed.
 - **An ordinary run hardly sees the order of reads.** With the order taken out of the app on purpose, 93 of 93 tests on six screens still passed. Under a disorder seed `team-chat.spec.ts` failed 4 times in five repeats; with the order put back, 155 of 155 passed.
 
 ## The shapes, and what became of each
@@ -19,18 +19,29 @@ For #4455 and #4772 (spec #2749). All times are UTC. Last written 2026-12-25.
 | Several reads, an answer about a part | Settings › Apps read "connected" while one Agent's test was not done, and asked no more | The page asks while any Agent of the App is checking: #5007 | No check can see it: the read is in order, its answer is incomplete. Component and server tests hold it |
 | Several reads, a change's own answer lost | A read that landed during a save made the page drop the save's answer, so "unsaved changes" stayed for good | A read no longer cancels a save, and a save drops the reads asked before it: #5055 | The disorder runs, which found it. The source check sees reads, not saves |
 | Several reads, what is open closed by a read | Regenerate writes a message on a new row. An editor opened before the page read it was closed, its words lost | The editor follows the message to its new number, and waits for the Regenerate: #5088 | The disorder runs, which found it, and a component test that lands the read in between |
+| Several reads, a read that comes late | A message just sent showed "Member" for its writer, and `@` offered no Agent, until a read landed | Both use what the page already knows: #5103 | The disorder runs, which found it |
+| Several reads, a redraw takes the focus | A card's redraw put the focus back on the card, out of the popover a person was typing in | The redraw leaves the focus inside a popover: #5107 | The disorder runs, and a test |
+| Several reads, two answers to "is a reply open?" | One part of the server had heard a Turn begin, another had not, so a steer was refused as ended | The steer waits for its Turn to begin: #5112 | The disorder runs, and a server test |
+| Several reads, a box one frame behind its card | Words sent at the moment a question appeared went to the queue, behind the Turn that waited for them | The box is handed the new state in the same drawing: #5114 | The disorder runs, and a browser test |
 | A measure in motion | A box was read while its element slid or was replaced | Every measure waits until the element is at rest: #4981 | Built into every browser test |
 | A press at an old place | A test measured a card, the board drew itself anew, the press landed beside it | The press goes to what was measured, where it stands now: #4993 | Built into every browser test |
 | A press at a place out of sight | The measured card had been cut off by its column, so the press landed on what covered it | The press first scrolls to what was measured: #5046 | Built into every browser test |
+| A measure of what has gone | An element was drawn anew between its rest and the read, and an element off the page is 0 wide | It is found and measured again: #5118 | Built into every browser test |
 | One look | A test read the page or the database once, before what it expected was there | Such reads now ask until it is there: #5001 | `scripts/fixed-waits.mjs` names file and line |
 | A lock held by the clock | A row was held for 3 seconds; on a slow machine it was let go before the test looked | Held until the other side is seen waiting: #4980 | `scripts/fixed-waits.mjs` refuses `pg_sleep` |
-| A failure nobody read | Some 300 calls that set a test up never read their answer, so a server's fault showed lines later as a wrong number | A call the server fails to answer fails the test there: branch `claude/flaky-4772-said-failures`, not merged yet | Built into every browser test |
+| A failure nobody read | Some 300 calls that set a test up never read their answer, so a server's fault showed lines later as a wrong number | A call the server fails to answer fails the test there: #5100 | Built into every browser test |
 | A next step before the last one was heard | A test waited for the address, not for the page, and its next step overtook the page's request | Fixed where it showed: #5046, #5073, #5089 | No check: the source does not say which signal is the last one |
+| An act made again until it takes | Some forty tests pressed again until it worked, which hides a lost press or undoes the first | Each acts once and waits for what it does: #5093 | `scripts/fixed-waits.mjs` names file and line |
+| A count of pauses, in the node tests | A test gave up after 200 pauses of 5 ms and went on without what it waited for (#4857) | One wait, `tests/until.mjs`, for all fifteen: #5119 | `scripts/fixed-waits.mjs` names file and line |
+| One pause that stands for a wait, in the node tests | `sleep(50)`, then what those 50 ms were for | Four found and fixed: #5119 | No check of the source can tell it from a pause that looks for nothing. `scripts/cut-pauses.mjs` tells them apart by a run |
+| Held, before it is | A test took a Turn as held once its session was there, or changed a Task and told nobody | #5115 | No check. Two whole runs of the specs that hold a Turn found no other |
+| A wait that never hears its end | A read of the database waits for the page's writes. The browser never says that a request ended when the page read only its status, so each read took 2 more seconds: 59 times in one file | A write is over once its answer has come: #5120 | Two tests of the wait itself |
+| A command line for each query | Twelve specs started a program for each query, 3 to 6 seconds on a busy runner. In nine of them the fake Engine could not answer meanwhile | #5122 | `tests/blocking-calls.json`, a list that can only shrink: from 11 files to 3 |
 | A limit on the machine's speed | An ordinary slow moment broke a promise in seconds | See "The named leads" | No check: a limit is a promise of the product |
 
 One more cause was found that is neither shape: a test looked for a process id's digits, `4242`, anywhere in an answer, and found them in the time `1798164242` (#5071).
 
-The nightly disorder run now also delays and turns round what the page hears from gtmworks's own API, on the Team chat, the Kanban board, the lists, Numbers, Settings and an Agent's parts (#4994).
+The nightly disorder run now also delays and turns round what the page hears from gtmworks's own API. Its five seeds go through every browser spec once a night, and the screens whose reads were put in order five times. A spec left out is named with its reason (#4994).
 
 ## The named leads
 
@@ -51,7 +62,7 @@ The nightly disorder run now also delays and turns round what the page hears fro
 | The order of reads taken out of the app | The disorder run, seed `s1` | `team-chat.spec.ts:989` failed 4 times in five repeats of the file; 155 of 155 with the order back |
 | The old press at a measured place | The disorder run, seed `s1` | `kanban-card-edit.spec.ts:336` carried the neighbouring card, 1 of 5 |
 
-## The disorder run on five seeds, twice
+## The disorder run
 
 First run (51674449482): two seeds green, 666 passed each, and six failures in the other three.
 
@@ -74,14 +85,43 @@ Third run (51711131979), with those fixes in: two seeds green, and one failure i
 | `conversation-list.spec.ts:196` | The test: it waited for one Conversation to leave, which can go early on its own | #5089 |
 | `kanban-bulk.spec.ts:243` | Neither: several hundred calls to the Engine in one test, whose delays add up past its minute in any order (5.5 s with no seed, 41 s here) | That one test is left out of the disorder run, with the reason beside the list (#4994) |
 
+Fourth run (51727647206): four seeds green. The fifth failed on `kanban-card.spec.ts:298` (the test: it changed a Task in the fake Engine and told nobody, #5115).
+
+**Every other spec.** Some 215 more files were then run by hand under seed `s1`: 927 passed and 6 failed. A repeat of the specs that hold a Turn, under `s1` and `s2`, added two.
+
+| Test | What it was | What became of it |
+|---|---|---|
+| `agent-made-page.spec.ts:121`, `plan-board-account-apps.spec.ts:130` | The product: a name, and the Agents under `@`, missing until a late read | #5103 |
+| `plan-board-board.spec.ts:338` | The product: a redraw took the focus | #5107 |
+| `outside-assistant-mcp.spec.ts:485`, `conversation-steer-turn.spec.ts:109` | The product: a steer refused before the Turn was heard to begin | #5112 |
+| `conversation-socket.spec.ts:526` | The product: words queued behind the question they answered | #5114 |
+| `lane-db.spec.ts:51` | The test: it timed the machine | #5115 |
+| `skill-hub.spec.ts:49` | Neither: an install was still under way at the 5 seconds a local run allows. CI allows 10 | Left as it is |
+
+Fifth run (51739443048), the first over every spec, some 890 tests a seed: four seeds green. The other failed on `plan-board-card-fronts.spec.ts:215` (the wait for rest: a measure of what had gone, #5118).
+
+Sixth run (51754131146), over every spec: two seeds green, three red, each for a cause of its own.
+
+| Seed | What failed | Cause | Became |
+|---|---|---|---|
+| 20261225-4 | `plan-board-board-menu.spec.ts:493`: a star pressed goes off again for good | The star and the watch were saved beside the board's writes, so a read asked before the press took them back | #5123, with a check that names such a save |
+| 20261225-2 | `plan-board-list-menu.spec.ts:233`: Move list moves nothing | The open form was built anew when the board was drawn again, and forgot the place chosen | Fixed on `claude/flaky-4455-panel-kept`; its pull request opens when one of the three open ones has merged |
+| 20261225-1 | `agent-archive.spec.ts:81`: a restored Conversation is not in the list | The test: it saw the Engine take the restore and left the page before the route had answered. 54 places are written that way | `page.goto`, `reload`, `goBack` and `goForward` wait for the writes sent, on `claude/flaky-4772-leave-answered` |
+
 Also found on the way: a second Shift+Arrow lost on the Kanban board (#4979, fixed in #5000).
 
 ## Numbers
 
 | | Before | After |
 |---|---|---|
-| Queue groups that failed on a flaky test | 14 of 716 (27 failed in all), 2026-12-20 00:00 to 2026-12-24 12:10 | Counted once as many groups have run |
-| Browser tests that passed only on a retry | 88 tests, 157 times, in 119 runs since 2026-12-14 | So far: 2 tests, once each, in 1 of 14 runs from 2026-12-24 19:20 to 2026-12-25 01:25, while the fixes were still landing. Both are explained and fixed in #5073. A run of 2026-12-25 02:24 had one more, `role-check.spec.ts`, its third since 2026-12-23: #5089 |
+| Queue groups that failed on a flaky test | 14 of 716 (27 failed in all), 2026-12-20 00:00 to 2026-12-24 12:10 | 1 of 212 (17 failed in all), 2026-12-24 12:10 to 2026-12-25 08:15 |
+| Full runs that needed a retry | 52 of 134, 2026-12-22 00:00 to 2026-12-24 19:00 | 4 of 26, 2026-12-24 19:00 to 2026-12-25 08:15 |
+| Browser tests that passed only on a retry | 88 tests, 157 times, in 119 runs since 2026-12-14 | 4 tests, 5 times, in those 26 runs |
+
+The after side is short: 212 groups against 716. The same count over 716 groups is still to come.
+
+- **The one group after** failed on digits looked for in a time (#5071, fixed). The other 16: nine on the image's worker not starting within 90 seconds, seven on this work's own new check while branches caught up with it.
+- **The four tests that needed a retry after:** two Plan board specs in one run (#5073), `role-check.spec.ts` (#5089) and `invite-link.spec.ts:355`, twice (#5120). Each is explained and fixed.
 
 By repetition, on one machine:
 
@@ -92,15 +132,20 @@ By repetition, on one machine:
 | `agent-groups`, seed `20261225-4`, 8 repeats | 1 failed and 1 not run, of 32 | 0 of 32 |
 | The 26 specs that looked once | failed now and then in CI only | 214 passed |
 | The held locks | 0 of 15 failed under 16 busy loops: **not reproduced here**, seen in CI run 51640275327 | 0 of 15 |
+| `invite-link.spec.ts`, one run of the file | 144 s, its longest test 54 s of its 60 | 22 s, that test 1.8 s |
+| `role-check`, 16 repeats | 1 failed | 0 of 16 |
+| The specs that acted until it took, beside 8 busy loops | not counted | 234 of 234 passed |
+| The app tests of #4857, held back 1.5 s | 1 of 1 failed, with the issue's own words | passed |
+| Eleven node test files, 5 runs each beside 12 busy loops | not counted | 55 of 55 |
 | Writers of many notifications, held at the oldest | 5 of 5 also held a newer one | 0 of 5; the three specs 88 of 88 under 12 busy loops |
 
 ## What is left, with its reason
 
 - **28 reads outside the order.** Each is named in `scripts/ordered-reads.mjs` with why no screen draws its answer: a file that is saved, a question whether the server is there, a live stream with an order of its own.
-- **12 measures made inside the page.** The wait for rest does not reach them, and none reads a moving place: they read fonts, colours or load times, record every frame on purpose, or count rows once the list is there. They are in `app`, `contrast`, `conversation-turn-layout`, `design-components`, `dictation`, `navigation`, `navigation-measure`, `sidebar-room` and `settings-engine-fanout`.
 - **One look at the fake Engine's own memory, or at what a route writes after it has answered.** No check can tell such a look from a fair one: it reads a plain variable.
 - **The server's clock is left ahead between spec files.** It was tried as a cause (49 of 49 passed with it 5 minutes ahead) and is not one so far.
-- **#4887 and #4857,** a flaky component test and a flaky node test, are one test each and have issues of their own.
+- **Tests near their limit.** In a full run of 2026-12-25, 6 test runs of 1,891 took more than half of their time limit, with `invite-link` and `install-quiet` (both fixed) set aside: in `chat-tabs`, `plan-board-board`, `sidebar-waiting`, `update-ready`, `layout-walk` and `plan-board-board-menu`. I read `sidebar-waiting` and found no wasted wait in it; the other five I did not take apart. A very slow runner can still end one.
+- **A checkout that hangs** holds a CI job for its whole limit (#5113). It is a fault of the runner, not of a test, and has its own ticket.
 
 ## Mistakes of this work that the runs caught
 
