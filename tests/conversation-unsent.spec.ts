@@ -1,6 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -10,7 +8,6 @@ import { settled } from './settled';
 // #1940: a send whose prompt.submit answer is lost and whose message the session never receives is drawn as not sent,
 // with "Send again" and a line saying it may then appear twice; nothing is sent on its own. A press sends the words and
 // the files this tab still holds once, as a new Turn, and after a reload the words are offered again.
-const query=(sql:string)=>promisify(execFile)('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -22,8 +19,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await query(`update public.people set language='en' where id='${omar}'`);
- await query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -48,7 +45,7 @@ const open=async(page:Page,conversation:string)=>{
 test('a lost send offers Send again with its words and file, sends only on the press, and offers its words again after a reload',async({page,context})=>{
  test.setTimeout(300000);
  const first=randomUUID(); const second=randomUUID();
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
   ('${first}','${company}','${omar}','${lead}','Lead',null),('${second}','${company}','${omar}','${lead}','Lead',null)`);
  const other=await context.newPage();
  await Promise.all([open(page,first),open(other,second)]);

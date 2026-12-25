@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -12,7 +11,6 @@ import { dropKept } from './drop-kept';
 // seen by it. This watches every change to the document, from its first byte, for an id two elements hold at once, on a
 // load, a reload and a client navigation to the part, the page slowed fourfold on every other round (a loaded lane).
 // The runs that found none, and on which builds, are written on #2564.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -31,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
   {type:'string',description:`Auxiliary → ${job==='vision'?'Vision':'Title Generation'} → ${part==='base_url'?'Base Url':part==='api_key'?'Api Key':part[0].toUpperCase()+part.slice(1)}`,category:'auxiliary'}])));
  fake.settings.configSchema={fields:auxiliary,category_order:[]};
  fake.settings.configDefaults={auxiliary:Object.fromEntries(['vision','title_generation'].map(job=>[job,{provider:'auto',model:'',base_url:'',api_key:''}]))};
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
