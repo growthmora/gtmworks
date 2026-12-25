@@ -5,12 +5,15 @@ import { vi } from 'vitest';
 // on its own task queue, so it still renders while the clock stands still.
 export const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
+/** Yields to the page once: what it has promised and drawn by then is done, and the fake clock has not moved. */
+export const nextTask = () => new Promise(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
+
 // Waits for what React draws next without moving the fake clock, as expect.poll would (it advances fake timers by its
 // interval). It yields to the page's tasks and gives up after five seconds of real time.
 export const untilDrawn = async (seen: () => boolean, what = 'the change') => {
  const deadline = performance.now() + 5000;
  while (!seen()) {
   if (performance.now() > deadline) throw new Error(`${what} was never drawn`);
-  await new Promise(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
+  await nextTask();
  }
 };
