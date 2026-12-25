@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { load } from 'js-yaml';
-import { disorderSpecs, nightSeeds, disorderFindings, disorderTitle, fileDisorder, replay, SEEDS } from '../scripts/disorder.mjs';
+import { LEFT_OUT, disorderSpecs, nightSeeds, disorderFindings, disorderTitle, fileDisorder, replay, SEEDS } from '../scripts/disorder.mjs';
 import { fakeGithub } from './fake-github-issues.mjs';
 import { kindOf } from '../scripts/finding.mjs';
 
@@ -23,6 +23,15 @@ test('the run takes every Conversation spec, every Settings › Apps spec, the P
   // Not the walks at every width, nor the ones whose promise is a time.
   for (const file of ['kanban-look', 'layout-walk', 'chat-steps', 'message-drawn', 'board-live', 'settings-engine-fanout', 'settings-memory']) assert.ok(!taken.includes(`tests/${file}.spec.ts`), file);
   assert.ok(taken.length >= 30, `${taken.length} specs`);
+});
+
+test('a test the run leaves out is one test of a file it takes, named by the opening of its title', () => {
+  for (const { file, title } of LEFT_OUT) {
+    assert.deepEqual(disorderSpecs([file]), [`tests/${file}`]);
+    assert.equal(readFileSync(`tests/${file}`, 'utf8').split(`test('${title}`).length, 2, title);
+    assert.match(title, /^[\w ]+$/, 'read as a pattern, it is itself');
+  }
+  assert.match(readFileSync('ci.sh', 'utf8'), /playwright test "\$\{files\[@\]\}" --grep-invert "\$left_out" --retries=0/);
 });
 
 test('each night runs five seeds of its own day, and a malformed day is refused', () => {

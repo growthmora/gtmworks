@@ -15,6 +15,7 @@ import { fileFindings, realGh, repositoryName } from './finding.mjs';
 // (tests/lane-hermes.ts) and draws its delays from the seed and what came before it in that file, so the command runs the
 // whole file.
 // Usage: node scripts/disorder.mjs files            prints each spec file the run takes, one per line
+//        node scripts/disorder.mjs left-out         prints the titles the run leaves out, as one pattern
 //        node scripts/disorder.mjs seeds <day>      prints the night's seeds, one per line (`<day>-1` … `<day>-5`)
 //        node scripts/disorder.mjs file <folder of disorder-<seed>/report.json> <sha> <run url>
 //                                                   files each failing test with `gh api` (GH_TOKEN, GITHUB_REPOSITORY);
@@ -37,6 +38,11 @@ const TAKEN = [/^conversations?(-[a-z0-9-]+)?\.spec\.ts$/, /^settings-apps(-[a-z
   /^(team-chat(-[a-z]+)?|board|kanban-(?!look)[a-z-]+|all-conversations|projects|numbers(-board)?|inbox)\.spec\.ts$/,
   /^settings-(engine-wait|models-once|models-parts|providers-reads|routines|voice|addons)\.spec\.ts$/,
   /^agent-(details(-[a-z-]+)?|groups|memory|quick-commands|screen|tools-overview|webhooks)\.spec\.ts$/];
+
+// The tests of those files the run leaves out, each by the opening of its title: one makes several hundred calls to the Engine,
+// one after another, so the seed's delays add up past the test's own minute whatever order the answers come in (41 s here and
+// over 60 s in CI under seed 20261225-2, 5.5 s with none). The rest of its file is taken.
+export const LEFT_OUT = [{ file: 'kanban-bulk.spec.ts', title: 'more Tasks than one call takes are moved and archived to the last' }];
 
 /** The spec files of the run, from the names of the files under tests/. */
 export function disorderSpecs(names) {
@@ -120,6 +126,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (command === 'files') {
     const names = execFileSync('git', ['ls-files', '-z', '--', 'tests/*.spec.ts'], { encoding: 'utf8' }).split('\0').filter(Boolean).map(file => file.slice('tests/'.length));
     for (const file of disorderSpecs(names)) console.log(file);
+  } else if (command === 'left-out') {
+    console.log(LEFT_OUT.map(({ title }) => title).join('|'));
   } else if (command === 'seeds') {
     for (const seed of nightSeeds(rest[0] ?? '')) console.log(seed);
   } else if (command === 'file') {
@@ -129,7 +137,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // A failure that could not be filed turns the job red, so it is seen on the run.
     if (failed.length) process.exit(1);
   } else {
-    console.error('usage: node scripts/disorder.mjs files | seeds <YYYYMMDD> | file <folder> <sha> <run url>');
+    console.error('usage: node scripts/disorder.mjs files | left-out | seeds <YYYYMMDD> | file <folder> <sha> <run url>');
     process.exit(2);
   }
 }
