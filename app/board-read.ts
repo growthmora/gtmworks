@@ -5,6 +5,7 @@ import { followBoard } from '@/app/board-live';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
 import { read as readRoute } from '@/lib/together.mjs';
 import { readOrder, type ReadOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 
 // The board's read in the browser (spec #831, #834; the Kanban board #2154): the Company's Engine's own Kanban board,
 // asked of gtmworks's own /api/board after the page has drawn (ADR 0030). One read for each Company is shared by
@@ -45,17 +46,6 @@ export type EveryBoardRead={cards:BoardCard[]|undefined,at?:number,archivedDone?
 // change reported while a read is on its way reads again once that read has answered.
 const againAfter=[3000,10000,30000];
 const slowRead=30000;
-// A read never answered (a phone changes network, a computer sleeps in the middle of it) is over at its limit and counts as
-// one that failed, its answer's body included, so it is asked again (#5015). The limit is as long as the install's proxy
-// waits for the server (nginx's default, scripts/install-nginx.conf), so a slow board is still read.
-const answerWithin=60000;
-export async function withinLimit<T>(signal:AbortSignal,read:(signal:AbortSignal)=>Promise<T>):Promise<T> {
- // One controller for both ends: `AbortSignal.any` came in Firefox 124, after the oldest this app is built for (package.json).
- const over=new AbortController();
- const ended=new Promise<never>((_,late)=>over.signal.addEventListener('abort',()=>late(over.signal.reason),{once:true}));
- const timer=setTimeout(()=>over.abort(),answerWithin); signal.addEventListener('abort',()=>over.abort(),{once:true});
- try { return await Promise.race([read(over.signal),ended]); } finally { clearTimeout(timer); }
-}
 // The stream opened: the board is read again only when the read it has, or the one on its way, began before the moment the
 // server names, as a change may have come between them (lib/board-stream.mjs, #4510). `answered` takes when a read that is
 // drawn began, and says whether it began too early for a stream that opened meanwhile.
