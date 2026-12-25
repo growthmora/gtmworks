@@ -8,6 +8,11 @@ import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // Built from its parts, as no test names a host outside (tests/provider-hosts.test.mjs).
+/**
+ * Whether an answer holds what it must not say. A number is looked for as a whole one: every answer holds times and ids,
+ * and at 1798164242 a search for the digits of pid 4242 found them in the clock (CI run 51706173234, #4772).
+ */
+const says=(answer,secret)=>/^\d+$/.test(secret)?new RegExp(`(?<![0-9a-f])${secret}(?![0-9a-f])`).test(JSON.stringify(answer)):JSON.stringify(answer).includes(secret);
 const docs=`https://${['hermes-agent','nousresearch','com'].join('.')}/docs/user-guide/features/kanban`;
 
 // Spec #831 (#835): a Card a Member opens is read whole from the Company's Engine (GET /tasks/{id}) through the Engine
@@ -642,8 +647,7 @@ test('each failed Run says its cause, and no process id, path or account of its 
   kanban.run(id,{profile:ad,status:'done',outcome:'completed',summary:'Three ads.',ended_at:1001});
   const read=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.deepEqual(read.card.runs.map(run=>run.cause),[...known.map(([,,cause])=>cause),null]);
-  const sent=JSON.stringify(read);
-  for(const secret of ['26214','26215','26216','26217','/opt/data','org_9f8e7d','owner@example.com','console.example','elapsed','protocol','exited']) assert.ok(!sent.includes(secret),secret);
+  for(const secret of ['26214','26215','26216','26217','/opt/data','org_9f8e7d','owner@example.com','console.example','elapsed','protocol','exited']) assert.ok(!says(read,secret),secret);
  } finally { await fake.close(); }
 });
 
@@ -668,8 +672,7 @@ test('a warning is sent as what it is, with its count and acts, and never the En
    {kind:'review_dependency_deadlock',severity:'error',count:1,cause:null,hours:null,tasks:2,...none},
    {kind:'other',severity:'critical',count:1,cause:null,hours:null,tasks:null,...none},
   ]);
-  const sent=JSON.stringify(read);
-  for(const secret of ['4242','/opt/data','org_9f8e7d','doctor','elsewhere','a_kind_of']) assert.ok(!sent.includes(secret),secret);
+  for(const secret of ['4242','/opt/data','org_9f8e7d','doctor','elsewhere','a_kind_of']) assert.ok(!says(read,secret),secret);
  } finally { await fake.close(); }
 });
 
@@ -702,6 +705,6 @@ test('the dispatcher\'s own steps come apart from the Activity, in kinds alone, 
   const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.deepEqual(card.steps.map(step=>step.kind),['spawned','stale','claim_rejected']);
   assert.ok(!card.activity.some(event=>['spawned','stale','claim_rejected'].includes(event.kind)));
-  assert.ok(!JSON.stringify(card).includes('4242'));
+  assert.ok(!says(card,'4242'));
  } finally { await fake.close(); }
 });

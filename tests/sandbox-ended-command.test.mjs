@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // sshd keeps a session open for as long as anything holds its output, so a script that left a server behind was waited for
@@ -51,6 +54,27 @@ print(json.dumps([state, spent, out.decode(), err.decode(), one.returncode]))`, 
   assert.equal(state, 'T');
   assert.ok(spent < 0.2, `${spent} s of CPU in 2 s`);
   assert.deepEqual([out, err, status], ['on\n', 'told\n', 4]);
+});
+
+// A stopped process does not act on TERM until it goes on: its own ending never ran, and KILL ended it five seconds later
+// (#5056).
+test('a stopped command whose session closes still gets to end by itself', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'stopped-')); t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'ended');
+  const ran = spawnSync('python3', ['-c', `import json, subprocess, sys, time
+one = subprocess.Popen(['perl', sys.argv[1], '-c', sys.argv[2]], stdin=-1, stdout=-1, stderr=-1)
+command = int(one.stdout.readline())
+while open(f'/proc/{command}/stat').read().rsplit(')', 1)[1].split()[0] != 'T': time.sleep(0.05)
+began = time.time()
+one.stdout.close(); one.stderr.close()
+status = one.wait()
+print(json.dumps([status, time.time() - began]))`, shell, `trap 'echo ended > ${file}; exit' TERM; echo $$; kill -STOP $$; sleep 20`], { encoding: 'utf8', timeout: 30_000 });
+  assert.equal(ran.stderr, '');
+  const [status, took] = JSON.parse(ran.stdout);
+  assert.ok(existsSync(file), `its own ending never ran, and it was ended after ${took} s`);
+  assert.equal(readFileSync(file, 'utf8'), 'ended\n');
+  assert.equal(status, 143);
+  assert.ok(took < 3, `${took} s`);
 });
 
 test('every byte a command wrote arrives, on each of its outputs, however late it is read', t => {
