@@ -134,7 +134,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499), and how they are sent, once however often the answer is lost (#4235) | `steer-in.tsx`, `steer-send.ts` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
 | The message box's "/" and "@" lists and the chips a pick leaves in it, in every box | `app/conversation-composer.tsx` | `box-menus.css` |
-| "/" of a chat's box and its server, for a private Conversation and a Team chat alike (#4476): the list, what can follow a command, one run, and the line for a refused one | `slash.ts` | |
+| "/" of a chat's box and its server, for a private Conversation, an Agent's new chat, whose first message may be a command (#4828), and a Team chat alike (#4476): the list, what can follow a command, one run, the line it leaves, and the line for a refused one | `slash.ts` | |
 | A Conversation's context gauge and own options, drawn in its Agent's Activity Conversations section (#3707, #4042): model, fast mode, show reasoning, Plan first, and its context count, each read once its row is on the screen, one at a time | `app/agent-conversations.tsx`, `chat-options.tsx` | `chat-options.css` |
 | A chat opened from an Agent's Learning tab with /refine, /learn or /bundles written in its box (`?say=`, #3707) | `app/said-command.ts`, `lib/said-command.mjs` | |
 | The queue above the box: its panel, a row's ⋯ menu (which a right-click on the row opens too, #2534), and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
