@@ -16,6 +16,11 @@ If only one is built, my pick is **Marks**: it needs no extra model use, both ve
 
 ## 2. The ten tasks
 
+> **The waiting figures in the four tables below are too high, before and now alike, and are being measured again.** The tool that
+> timed them looked at the page only every half second once 0.3 s had passed, so a wait of 0.35 s was written down as 0.8 s. Found
+> on 25 December, when an Agent's page that opens in 0.5 s was written down as 1.3 s. Presses, page changes and words typed again
+> are counted, not timed, and stand. So do the times given for #5212, which were read on the page's own clock.
+
 Measured on `main` at `991da0e67`, the production build, with the demo Company, as an Administrator, at 1440x900. Each task starts
 on the page the app opens on and takes the shortest way the product offers with its own controls. Three runs; waiting is the
 middle one. **An arrow is before and now**; now is `main` at `389901152` with the last two pull requests of section 3 on it, three

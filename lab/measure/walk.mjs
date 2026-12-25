@@ -11,7 +11,7 @@ export const answer=(when,say)=>fetch('http://127.0.0.1:8655/answer',{method:'PO
 export async function signIn(email='maya.chen@example.com') {
  const browser=await chromium.launch();
  const context=await browser.newContext({viewport:{width:1440,height:900},permissions:['clipboard-read','clipboard-write']});
- const page=await context.newPage(); page.setDefaultTimeout(process.env.LATENCY?20000:8000);
+ const page=await context.newPage(); lookOften(page); page.setDefaultTimeout(process.env.LATENCY?20000:8000);
  // LATENCY=100: a connection as a person has it, that many ms there and back and 20 Mbit/s, in place of this machine's own.
  if(process.env.LATENCY) { const net=await context.newCDPSession(page); await net.send('Network.enable'); await net.send('Network.emulateNetworkConditions',{offline:false,latency:Number(process.env.LATENCY),downloadThroughput:20e6/8,uploadThroughput:10e6/8}); }
  await page.goto(`${origin}/sign-in`); await page.waitForLoadState('networkidle');
@@ -21,6 +21,15 @@ export async function signIn(email='maya.chen@example.com') {
  if(await page.locator('#fr-mode-team').count()) { await page.locator('#fr-mode-team').check(); await page.locator('#fr-go').click(); await page.getByRole('button',{name:'Skip'}).click(); await page.waitForTimeout(500); }
  const news=page.getByRole('dialog',{name:'What’s new'}); if(await news.count()) await news.getByRole('button',{name:'Got it'}).click();
  return {browser,page};
+}
+// Playwright's own waitFor looks at 0, 20, 70, 170 and 270 ms and then only every 500 ms, so what was drawn after 300 ms
+// was written down as 800. This one looks again at once: what it says is within about 20 ms of when the thing was there.
+export function lookOften(page) {
+ const locator=Object.getPrototypeOf(page.locator('html')); if(locator.looksOften) return; locator.looksOften=true; const slow=locator.waitFor;
+ locator.waitFor=async function({state='visible',timeout=8000}={}) {
+  if(state!=='visible'&&state!=='hidden') return slow.call(this,{state,timeout});
+  for(const end=performance.now()+timeout;;) { if(await this.isVisible()===(state==='visible')) return; if(performance.now()>end) throw new Error(`${this} was not ${state} within ${timeout} ms`); await new Promise(next=>setTimeout(next,8)); }
+ };
 }
 const shownBy=(target,timeout=8000)=>typeof target==='function'?target():target.first().waitFor({state:'visible',timeout});
 
