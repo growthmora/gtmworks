@@ -204,3 +204,19 @@ for (const [part, drawnPart, unread, limit, found, shown] of [
  await failed.unmount();
  expect(reads[5].signal?.aborted, 'the read asked again of a part that was left').toBe(true);
 });
+
+test('the plugins read again after a switch are cancelled once their part is left', async () => {
+ const plugin = { name: 'notes', key: 'notes', title: 'Field notes', description: '', version: '1', tier: 'official', maintainer: '', on: true, why: '', trying: false, missing: [] };
+ const signals: (AbortSignal | null | undefined)[] = [];
+ vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') return Response.json({ state: 'off' });
+  signals.push(init?.signal);
+  return signals.length === 1 ? Response.json({ own: true, plugins: [plugin] }) : new Promise<Response>(() => {});
+ });
+ const screen = await render(<AgentPlugins company="co-1" agent="ag-1" name="Lead" owner/>);
+ await screen.getByRole('switch', { name: 'Field notes' }).click();
+ await vi.waitFor(() => expect(signals).toHaveLength(2));
+ expect(signals[1]?.aborted).toBe(false);
+ await screen.unmount();
+ expect(signals[1]?.aborted).toBe(true);
+});
