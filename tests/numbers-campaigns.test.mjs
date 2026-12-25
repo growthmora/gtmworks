@@ -131,6 +131,16 @@ test('visits that did not come whole are unread and leave the spend and the sale
   });
 });
 
+test('a Google Analytics that does not answer leaves its own columns unread, and the table is not held for it',async t=>{
+ const kept=campaigns.visitsWait.ms; campaigns.visitsWait.ms=50; t.after(()=>{ campaigns.visitsWait.ms=kept; });
+ let answer; const never=new Promise(resolve=>{ answer=resolve; });
+ await answering({'/gtmworks/analytics/campaigns':()=>never},async()=>{
+  const [,body]=await table('owner');
+  assert.deepEqual([body.analytics,body.total.visits,body.total.checkout,body.total.spend,body.total.sales],[{state:'unread'},{why:'unread'},{why:'unread'},egp('1005'),10]);
+ });
+ answer(visited);
+});
+
 test('the properties are an Administrator\'s to read and to choose from, asked of the Company\'s own Engine',async()=>answering({'/gtmworks/analytics/properties':()=>properties,'/gtmworks/analytics/properties/pick':()=>({state:'saved'})},async()=>{
  const before=asked(one).length;
  for(const role of ['manager','contributor','viewer']) assert.deepEqual([await property(role),await pick(role,{company:one,property:'12'})],[[403,{error:'numbersNotAllowed'}],[403,{error:'numbersNotAllowed'}]],role);

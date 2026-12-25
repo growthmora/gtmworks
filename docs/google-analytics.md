@@ -51,7 +51,7 @@ Agent's work downloads in the sandbox, not on the sandbox's own.
 **Campaigns** on **Numbers** then has two more columns between the spend and the leads: **Visits** and **Started checkout**.
 Spend with few visits is the ad's to fix; many visits and few started checkouts are the website's.
 
-- **Visits** are Google Analytics' sessions. **Started checkout** is the sessions counted over its own `begin_checkout` event alone, so
+- **Visits** are Google Analytics' sessions, which it gives as its own estimate. **Started checkout** is the sessions counted over its own `begin_checkout` event alone, so
   one that sends it twice counts once. A website that sends no such event in the period reads **Not recorded**, never 0.
 - **A campaign is found by its id, not its name.** Put `utm_id={{campaign.id}}` in the ad's link parameters in Meta Ads. Visits
   that bring no id, or one Meta Ads does not list, are in **No known campaign**, so each column adds up to its total.
@@ -61,4 +61,4 @@ Spend with few visits is the ad's to fix; many visits and few started checkouts 
   when that differs. It can still be adding to the last day or two.
 
 Google Analytics may withhold or merge rows of a report and say so with it. Such a report is not the whole of the visits, so
-both columns say **Could not be read**. The page only reads: it calls `get_account_summaries` and `run_report` and nothing else.
+both columns say **Could not be read**, as they do when it takes longer than ten seconds after the rest. The page only reads: it calls `get_account_summaries` and `run_report` and nothing else.

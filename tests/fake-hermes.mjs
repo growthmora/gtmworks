@@ -2157,10 +2157,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,act==='kinds'?{state:'read',kinds:settings.lookKinds}:{state:'read',fields:settings.lookFields});
    }
    // #4198, #4199, #5160: gtmworks's plugin's routes on the gateway's own listener. An install with none of the Apps has no figure; a test
-   // gives `adAnswers` a function of the body for the route it needs answered.
+   // gives `adAnswers` a function of the body for the route it needs answered, or a promise of the answer.
    if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales|analytics\/)/.test(request.url)) {
     const body=JSON.parse(raw||'{}'); settings.adAsked.push({path:request.url,body});
-    return send(response,200,settings.adAnswers[request.url]?.(body)??{state:'no_app'});
+    return void Promise.resolve(settings.adAnswers[request.url]?.(body)).then(answer=>send(response,200,answer??{state:'no_app'}));
    }
    if(request.method==='POST'&&request.url==='/gtmworks/work-faults'&&!settings.workFaultsGone) {
     const asked=JSON.parse(raw||'{}').profiles; settings.workAsked.push(asked);
