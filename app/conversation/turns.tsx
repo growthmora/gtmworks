@@ -23,7 +23,8 @@ import { requestOf, useReadNewReplies } from '@/app/read-aloud';
 import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { CommandLine } from '@/app/conversation/command-line';
 import { BackgroundEndNote, LimitLine, NoConnectionLine, RetryLine, StopNote } from '@/app/conversation/notes';
-import { useOpenRow, branchable } from '@/app/conversation/reply-row';
+import { useOpenRow, branchable, handable } from '@/app/conversation/reply-row';
+import { useHandOver } from '@/lib/hand-over-ask';
 import { useReactions, type KeepReaction } from '@/app/message-reactions';
 import { useSubagentRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
@@ -34,7 +35,7 @@ import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useZone } from '@/app/agent-made';
 import type { Branching } from '@/app/conversation-branch';
 import type { Rerun } from '@/app/conversation/rerun';
-import { Turn, arrivals, madeArrivals, profileLines, queuedBehind, type TurnProps } from '@/app/conversation/turn';
+import { Turn, arrivals, fileHrefOf, madeArrivals, profileLines, queuedBehind, type TurnProps } from '@/app/conversation/turn';
 
 const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='reply'?[card.card.id]:[])??[]);
 // A team chat's line for a message to or from a profile that is no Agent of the Company (#1031), by its kind.
@@ -78,7 +79,7 @@ export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:st
 // under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
 // `team` (#5083): what a Team chat's messages offer whoever writes in it: to be answered, and to be reacted to by its own route.
 export type TeamActs={answer:(message:ConversationMessage)=>void,keep:KeepReaction};
-export function ConversationTurns({slug,company,record,writer,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun,rerunning=false,team}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun,rerunning?:boolean,team?:TeamActs}) {
+export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun,rerunning=false,team}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun,rerunning?:boolean,team?:TeamActs}) {
  const {t}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const renamed=useAgentRenames();
  const {conversation:drawnConversation,messages:drawnMessages,pending,failed}=record;
@@ -197,13 +198,14 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  const landedSteers=engineLive.steers?.filter(steer=>steer.state==='landed')??[];
  const waitingSteers=engineLive.steers?.filter(steer=>steer.state==='waiting')??[];
  const liveParts=viewParts(live,landedSteers);
+ const steerIn=(steer:ShownSteer)=><SteerIn key={`steer${steer.id}`} steer={steer} slug={slug} href={fileHrefOf(slug,'conversation',conversation.id)}/>;
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;
   const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{view:part,agent:conversation.agent_name,face:conversation.face,open:landing.open,toggled:landing.toggled,
    reply:last?engineLive?.reply:undefined,thought:at===0?engineLive?.thought:undefined,thinking:at===0||last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
-  return last?[turn]:[turn,<SteerIn key={`steer${landedSteers[at].id}`} steer={landedSteers[at]}/>];
+  return last?[turn]:[turn,steerIn(landedSteers[at])];
  });
- const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steer=><SteerIn key={`steer${steer.id}`} steer={steer}/>),...turns.slice(liveShown)];
+ const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steerIn),...turns.slice(liveShown)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
@@ -217,6 +219,12 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  const onTap=useCallback((event:MouseEvent<HTMLElement>,key:string)=>tapRef.current(event,key),[]);
  const onReact=useCallback((reaction:MessageReaction,mine:Reaction|null)=>reactRef.current(reaction,mine),[]);
  const askBranch=useCallback((message:ConversationMessage)=>askRef.current?.(message),[]);
+ // A reply handed to an Agent (#5150): a private Conversation's goes to that Conversation, which the page then follows; a Team
+ // chat's, whose id is its Agent's, to a new one of the person's own.
+ const handOver=useHandOver(); const askedRef=useRef(asked); useEffect(()=>{ askedRef.current=asked; });
+ const {id:chat,agent_id:chatAgent,agent_name:chatName}=conversation;
+ const handReply=useCallback((message:ConversationMessage)=>handOver?.({kind:'reply',words:message.parts?.join('\n\n')??message.body,name:message.author_name,
+  ...(names?{team:true,href:`/c/${slug}/team/${chat}`}:{href:`/c/${slug}/conversations/${chat}`,conversation:{id:chat,agent:chatAgent,agentName:chatName},taken:()=>askedRef.current()})}),[handOver,names,slug,chat,chatAgent,chatName]);
  const sendAgain=useCallback((id:number)=>sendRef.current?.(id)?.(),[]);
  const laterAfter=useMemo(()=>{
   const out=new Array<boolean>(messages.length); let seen=false;
@@ -252,7 +260,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
     reaction:reacting.shown(message.reaction),artifactKey:message.author==='agent'?beforeKeys[index]:undefined,
     knowledge:message.id===newest?knowledgeLine:'',relay:message.subagents?.length?relay:undefined,drawnCards,
     canBranch:writer&&!!branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest),
-    branchMadeAt,
+    handed:writer&&handOver&&handable(message)?handReply:undefined,branchMadeAt,
     fromConversation:fromThis?.conversation,fromTitle:fromThis?.title,fromAt:fromThis?.at,
     tap:onTap,onReact,askBranch,onAnswer:team?.answer,setSaid,rerun,rises,sendAgain,
     // Whether it can be sent again is a value, so the turn is drawn again as it changes; the refs are for presses alone (#4350).

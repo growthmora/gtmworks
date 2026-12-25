@@ -96,7 +96,7 @@ const ConnectApps=lazy(()=>import('./plus-menu-apps'));
 // picked entry, a sentence put in, a recalled message and an emoji; a sent message starts it over. A `:shortcode:` turns
 // into its emoji as its closing colon is typed (lib/emoji-shortcodes.mjs), and an undo gives the shortcode back.
 // `later`: words given back to the person (a steer let go as Stop is on its way, #1837) go in once the box is free; a
-// suggestion pressed while it sends is left, as ever.
+// suggestion pressed while it sends is left, as ever. `files` (#5168): those the words went with come back beside them.
 // `read`: the words in the box now, as a queued message taken in to be edited leaves them aside (#1500). `took`: the message on
 // its way was taken, told by a page that leaves for its Conversation without ending the send (#4239): nothing of it is kept.
 // `start` puts a command first in a box opened for it (app/said-command.ts): an unsent message the box holds waits aside and
@@ -107,7 +107,7 @@ const ConnectApps=lazy(()=>import('./plus-menu-apps'));
 // `answer` (#5083): the message of a Team chat the box answers, held and kept the same way, one at a time.
 // `members` (#5084): the Members a Team chat's "@" lists before the Agents. One picked is mentioned while their name stays as it
 // was put in; the message holds them as it holds the one it answers (app/conversation/mentions.tsx).
-export type MessageBoxHandle={cite:(cite:Omit<Cite,'comment'>)=>void,answer:(to:Answered)=>void,insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,start:(command:string)=>void,read:()=>string,took:()=>void,say:(sentence:string)=>void};
+export type MessageBoxHandle={cite:(cite:Omit<Cite,'comment'>)=>void,answer:(to:Answered)=>void,insert:(sentence:string,later?:boolean,files?:readonly File[])=>void,fill:(sentence:string)=>void,start:(command:string)=>void,read:()=>string,took:()=>void,say:(sentence:string)=>void};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
 // reader's attention. With reduced motion there is none.
@@ -301,7 +301,7 @@ export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
 // the place has no Turn of its own to stop that way (a Card's sheet, the Team chat), and while the Turn waits on its
 // person's answer, which Esc must never throw away.
 const openBoxes=new Map<string,(words:string)=>void>();
-export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,teamAgent,members,escStops=false,ref}:{/** A Team chat's box: who may be mentioned in it (#5084). */ members?:MentionSource,/** A Team chat's box: the Agent's name over its message when it is the one answered (#5083). */ teamAgent?:string,placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],saidByChat?:boolean)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,teamAgent,members,escStops=false,ref}:{/** A Team chat's box: who may be mentioned in it (#5084). */ members?:MentionSource,/** A Team chat's box: the Agent's name over its message when it is the one answered (#5083). */ teamAgent?:string,placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],saidByChat?:boolean)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string,files:File[])=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -423,8 +423,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // (CodeRabbit on #1575); the ref stops an Enter pressed before that draw.
  const reading=useRef(false); const [readingFiles,setReadingFiles]=useState(false);
  // Steer (#1499; design-reference-conversation: .composer__steer): while a Turn runs and the box holds words, they can go
- // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
- const steerable=!!steer&&!!text.trim()&&!tooLong&&!files.length&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!cites.length&&!replyTo&&!stillBlocked&&!readingFiles;
+ // into that Turn, read by the Agent after its current Step, with the images and files beside them (#5168). A link, a reference or
+ // a Skill goes as a message.
+ const steerable=!!steer&&!!text.trim()&&!tooLong&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!cites.length&&!replyTo&&!stillBlocked&&!readingFiles;
  // "?" alone in the box opens the quick help (#1509, A40), in a private Conversation, whose commands it lists as "/" does
  // (read again each time it opens) and whose "@" it explains (a Team chat's box, #4476, and a new chat's, #4828, have "/" and no "@" list). Closed, it stays closed while the "?" stays; any other words let it open again.
  const helping=!!slash&&!!referenceSource&&(text==='?'||text==='؟')&&!helpShut&&!busy&&!editing;
@@ -538,7 +539,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
  function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); touched(); }
- const insertLater=useRef<string[]>([]);
+ const insertLater=useRef<string[]>([]); const filesLater=useRef<File[]>([]);
  // Cited while a message was on its way: held for the box to be free. The same words cited again open the tile they have.
  const citeLater=useRef<Omit<Cite,'comment'>[]>([]);
  function addCite(cite:Omit<Cite,'comment'>) {
@@ -573,8 +574,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(kept?.key) keepDraft(keepPerson,keepPlace,kept.text,kept.files,kept.key,[kept.after,words].filter(Boolean).join('\n'),kept.links,kept.chats);
   else { const next=answering.change(kept?.text??'',was=>{ const {words:held,cites:carried}=citesOf(was); return withCites(held.trim()?`${held.trimEnd()}\n${words}`:words,carried); }); keepDraft(keepPerson,keepPlace,next,kept?.files??[],undefined,kept?.after,kept?.links,kept?.chats); }
  }
- useImperativeHandle(ref,()=>({cite:addCite,answer:answerTo,insert(sentence,later=false) {
-  if(busy) { if(later) insertLater.current=[...insertLater.current,sentence]; return; }
+ useImperativeHandle(ref,()=>({cite:addCite,answer:answerTo,insert(sentence,later=false,given=[]) {
+  if(busy) { if(later) { insertLater.current=[...insertLater.current,sentence]; filesLater.current=[...filesLater.current,...given]; } return; }
+  if(given.length) setFiles(now=>[...now,...given]);
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
   put(next,next.length);
  },fill(sentence) {
@@ -590,6 +592,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const words=insertLater.current.join('\n'); const command=starting.current;
   if(busy||!words&&!command) return;
   insertLater.current=[]; starting.current='';
+  if(filesLater.current.length) { const given=filesLater.current; filesLater.current=[]; setFiles(now=>[...now,...given]); }
   if(command) {
    const held=[text.trim()&&text!==command?text:'',words,heldAfter.current].filter(Boolean).join('\n');
    if(held) { heldAfter.current=held; refused.current=null; setAside(held); }
@@ -1105,18 +1108,19 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const heard=(event:globalThis.KeyboardEvent)=>escaped.current(event);
   window.addEventListener('keydown',heard); return ()=>window.removeEventListener('keydown',heard);
  },[]);
- // The words steered into the running Turn leave the box once the Engine took them; refused, they stay, with the reason.
+ // The words steered into the running Turn leave the box, and their files, once the Engine took them; refused, they stay, with the reason.
  async function steerWords() {
   if(!steer||!steerable||busy||flying.current||reading.current) return;
   if(dictation.recording) dictation.finish(false);
-  const said=text.trim();
+  const said=text.trim(); const carried=files;
+  const problem=filesProblem(carried,said); if(problem) { setError(refusalLine(problem)); return; }
   flying.current=true; setBusy(true); setError(''); setList(null); touched();
-  const failure=await steer.run(said).finally(()=>{ flying.current=false; });
+  const failure=await steer.run(said,carried).finally(()=>{ flying.current=false; });
   setBusy(false);
   if(failure) { setError(failure); return; }
   // The words typed after an early Enter whose message was refused come back, as a send's would (#1837).
   const rest=heldAfter.current; heldAfter.current=''; setAside('');
-  setText(rest); undo.reset(); refused.current=null; field.current?.focus();
+  setText(rest); setFiles(now=>now.filter(file=>!carried.includes(file))); undo.reset(); refused.current=null; field.current?.focus();
  }
  // Floating out of its dock (#1507, app/floating-box.tsx): the box's own class and its grip or bar, in a private
  // Conversation only; any other box gets none.

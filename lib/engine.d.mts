@@ -37,7 +37,7 @@ export type SessionMessage={role:string,content?:unknown,timestamp?:number,tool_
 // The last messages of a session, a page at a time (#875). `prefix` is the page before the one asked for, when that one
 // starts in the middle of a turn: only its tool calls are read, so the first reply on the page still carries its steps.
 // `usage` is the session's token use, read beside the newest page only.
-export type SessionMessagesRead={state:'found',messages:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],more:boolean}|{state:'missing'|'refused'|'unreachable'|'older',messages:null,prefix:[],suffix:[],more:false,strayed?:true};
+export type SessionMessagesRead={state:'found',messages:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],rows:number,more:boolean}|{state:'missing'|'refused'|'unreachable'|'older',messages:null,prefix:[],suffix:[],more:false,strayed?:true};
 export type Agent={name:string,instructions:string,model:string|null,ready:boolean,displayName?:string|null,description?:string,descriptionAuto?:boolean,botTitle?:string|null};
 export type AgentRequest={name:string,instructions:string,model?:string|null};
 export type CreatedAgent={state:'created',agent:Agent}|{state:'exists'|'refused'|'unreachable'|'failed',agent:null};

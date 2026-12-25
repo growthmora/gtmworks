@@ -18,7 +18,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, the Engine's wait line (#2520), Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
 | Stop | `stop.mjs` |
-| Steer: a person's words sent into the running Turn, where each lands, or the next Turn (#1499) | `steer.mjs` |
+| Steer: a person's words sent into the running Turn, with their images and files (#5168, prepared by `prepareAttachments` in `lib/conversation-references.mjs`), where each lands, or the next Turn (#1499) | `steer.mjs` |
+| The messages that waited together and the Engine runs as one Turn (#5168): they begin and end with it | `joined.mjs` |
 | The rate limit's retry at its reset (#1493), sent only while the message's writer may still send (#4324, `lib/conversation-writers.mjs` writerMaySend), whose record goes with the message to its new row (`moveConversationWriter`, #4482), on a Provider still switched on at that moment (#4988, `lib/provider-models.mjs` providerSwitchOff, `lib/conversation-start.mjs` offeredAtReset), and the press that arms one a day or more away (#2520) | `retry.mjs` |
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
@@ -73,6 +74,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A private Conversation's newest messages read as its page is opened and drawn with it, before the browser's own read (#3028) | `lib/conversation-messages/first.ts` |
 | A Conversation's files: one read by its key, and the Files tab's list, drawn from the rows gtmworks's plugin picks out of the whole session (`readSessionFiles`, `gtmworks-plugin/session_reads.py` `files`, #4482); the Library (`lib/library.ts`) reads the same list (`sessionFiles`) of the Conversations the plugin says name a file (`readSessionsWithFiles`, `with_files`, #4814) | `lib/conversation-messages/files.ts` |
 | The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
+| A message the Engine queued, written in the session at once and marked (#5168): put after the reply in progress, and never the message a Turn answers | `lib/queued-rows.mjs` |
+| A stored message as a person reads it: its words, and the images, files, links and linked Conversations it carries (`messageParts`) | `lib/conversation-messages/parts.ts` |
 | A message the Engine folded its compaction summary into, a request it restated after one, and a summary alone: the reads of `lib/engine/sessions.mjs` go through `liveRows`, so a reader meets the live words (#4624); the Team chat reads the same | `lib/compaction-carrier.mjs` |
 | Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
 | The Steps a Team chat's reply keeps once it lands, and a stopped Turn's (`replySteps`), read from the page's own rows; one opened is `teamChatStep` in `lib/team-chat.ts`, behind `app/api/team-chat-step/route.ts` (#4530) | `lib/team-chat-steps.ts` |
@@ -107,6 +110,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Engine's messages as the page asks for them and this browser keeps them: the hook over the store (`useEnginePage`) | `engine-page.ts` | |
 | The open Turn as it happens on the page; its live question card left undrawn while the session's read already holds it settled (`sessionAheadOfLive`, #3225) | `engine-run.ts` | |
 | The live read's lines of sent messages that are this page's own send still on its way, so a message is drawn once (#2338) | `own-sends.ts` | |
+| What the Engine holds in its queue, drawn last as waiting, once beside the page's own sends (#5168) | `queued-rows.ts` | |
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
 | The placeholder's lines, which a page's loading frame draws too for a chat on its way (`app/frame.tsx`, #4909) | `placeholder-lines.tsx` | `thread.css` |
 | The first messages the page's server read drawn in its HTML until the page has hydrated, with their steps, the same on the server and in the browser's first draw; the transcript then takes their place (#3028, #4152) | `first-preview.tsx` | `thread.css` |
@@ -116,7 +120,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The reader's place: held while an older page is read, or kept at the transcript's end as it grows (`useReaderPlace`) | `scroll-place.ts` | |
 | That the chat is on this person's screen, said to the server while it is so its answer is told to none of their browsers, and a pressed notification's way to the newest message; a Team chat's page uses it too (#5081, `lib/looking.mjs`, `lib/agent-answer-push.mjs`) | `app/chat-told.ts` | |
 | The person's words asked again: Try again on a message left with no reply, with its images, and Send again on one not sent, each press's send key (`useAskAgain`) | `ask-again.ts` | |
-| A reply's row: its face, its actions and where it was branched from; its ⋯ menu, which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
+| A reply's row: its face, its actions and where it was branched from; its ⋯ menu (Branch, and Hand to an Agent, #5150, whose window is `app/hand-over.tsx`), which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
 | Regenerate and edit: their buttons, the editor in a message's place, the cut drawn while it runs (#1504) | `rerun.tsx` | `message-actions.css` |
 | A reply drawn as Markdown, and a long message folded (`app/reply-markdown.tsx`) | | `reply.css` |
 | A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`); the Company knowledge line, the first row of the newest reply's steps fold (`StepsList`'s `knowledge`, passed by `turns.tsx`, #2476) | | `steps.css` |
@@ -184,6 +188,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The person whose message it was told how it ended, and that it waits for them (#5081) | `conversation-turns-told.test.mjs` |
 | A Turn that ends before it begins: Stop while its Agent starts, an Agent that cannot start (#4183) | `conversation-turns-start.test.mjs` |
 | Steer | `conversation-turns-steer.test.mjs` |
+| Steer with images and files (#5168) | `conversation-turns-steer-files.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
 | A Team chat's watch: Steps live to every Member, a late joiner, no watch with nobody on the chat (#2081) | `conversation-turns-team-watch.test.mjs` |

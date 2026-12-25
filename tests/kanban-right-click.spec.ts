@@ -62,7 +62,7 @@ const rightClick=async(page:Page,id:string,options:{position?:{x:number,y:number
 
 // The menu of one Task (#4908): Open and Select, the Engine's triage acts, every move its workflow lets a person make from
 // that column (`GET /workflow`, `manual`: hermes_cli/kanban_workflow.py) and no other, then the acts of its window's menu.
-const own={first:['Open','Select'],last:['Archive','Copy the id']};
+const own={first:['Open','Select'],last:['Archive','Copy the id','Hand to an Agent']};
 const moves={ready:['→ Triage','→ Todo','→ Scheduled','Block','→ Review','Complete'],triage:['→ Todo','→ Ready'],
  running:['→ Triage','→ Todo','→ Scheduled','→ Ready','Block','→ Review','Complete'],blocked:['→ Triage','→ Todo','→ Scheduled','Unblock','Complete']};
 

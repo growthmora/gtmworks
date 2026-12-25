@@ -177,7 +177,7 @@ test('a read that finds no Turn open is told the steers let go with the last one
 // #2136 (ADR 0051): a steer an Outside assistant sends heads the Engine's text with the assistant's mark (#2135) and keeps
 // the words the person said beside it, so the readers' lines draw the words and the Engine's own row of the steer is read
 // back with the mark taken off by the thread.
-const rawRows=session=>fake.settings.sessions.get(session).messages.filter(row=>row.display_kind==='steer'||row.role==='user').map(row=>row.content);
+const rawRows=session=>fake.settings.sessions.get(session).messages.filter(row=>row.display_kind==='steer'||row.role==='user').map(row=>row.display_content??row.content);
 test('a steer with an assistant\'s mark tells readers its words and the Engine its marked text, landed after a Step',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});

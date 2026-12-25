@@ -8,6 +8,7 @@ import { isAsked, type ConversationMessage } from '@/lib/conversations';
 import { MessageActions } from '@/app/message-actions';
 import { ReactButton } from '@/app/message-reactions';
 import { ReplyMore } from '@/app/conversation-branch';
+import type { MoreMenuItem } from '@/app/more-menu';
 import { ReadAloudButton, ReadingTag, useReadingReply } from '@/app/read-aloud';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { useConversationText } from '@/app/conversation/text';
@@ -48,17 +49,19 @@ export function AnswerButton({run}:{run:()=>void}) {
 // The row under a reply (#1477, #1482, #1492; design-reference-conversation: .msg-acts): Copy, then Read aloud where it works
 // (a person's own Conversation, a reply with words to speak). It shows in full on the newest reply and while it reads.
 // React after them where the reply can take one (#1492), and ⋯ (#1491) holds Branch into a new Conversation, where the
-// reply can be branched from. Regenerate (#1504) comes after Copy, under the latest reply only (design: agentActs).
+// reply can be branched from, and Hand to an Agent (#5150). Regenerate (#1504) comes after Copy, under the latest reply only (design: agentActs).
 // Reply after Copy, in a Team chat (#5083).
-export function ReplyActions({message,readable,answer,react,branch,regenerate,...row}:{message:ConversationMessage,readable:boolean,answer?:()=>void,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},branch?:{label:string,run:()=>void},regenerate?:()=>void,c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
+export function ReplyActions({message,readable,answer,react,more,regenerate,...row}:{message:ConversationMessage,readable:boolean,answer?:()=>void,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},more?:{label:string,items:MoreMenuItem[]},regenerate?:()=>void,c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
  const reading=useReadingReply(message.id);
  return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{answer&&<AnswerButton run={answer}/>}{regenerate&&<RegenerateButton c={row.c} run={regenerate}/>}{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
   {react&&<ReactButton mine={react.mine} label={react.label} c={row.c} choose={react.choose}/>}
-  {branch&&<ReplyMore label={branch.label} item={row.c('conversationBranch')} run={branch.run}/>}</MessageActions>;
+  {!!more?.items.length&&<ReplyMore label={more.label} items={more.items}/>}</MessageActions>;
 }
 // A reply a Conversation can be branched from (#1491): an Agent's own answer in it, with words, neither stopped nor cut off
 // nor a question; the Engine carries the messages up to it.
-export const branchable=(message:ConversationMessage)=>message.author==='agent'&&!message.kind&&!message.stopped&&!message.cut&&!!message.body.trim()&&!isAsked(message);
+export const branchable=(message:ConversationMessage)=>message.author==='agent'&&!message.kind&&!message.stopped&&!message.cut&&(!!message.body.trim()||!!message.parts?.length)&&!isAsked(message);
+/** A reply that can be handed to an Agent (#5150): what an Agent said, or a Routine of its, with words. */
+export const handable=(message:ConversationMessage)=>message.author==='agent'&&(!message.kind||message.kind==='routine')&&(!!message.body.trim()||!!message.parts?.length)&&!isAsked(message);
 // The line after the reply a branch goes on from (#1491; design: the branch note), with the way back to the original.
 export function BranchedFrom({slug,from,agent,at}:{slug:string,from:{conversation:string,title:string},agent:string,at:string}) {
  const {c}=useConversationText();

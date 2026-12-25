@@ -1,0 +1,5 @@
+{
+ "issue": 5150,
+ "date": "2026-12-25",
+ "en": { "title": "Hand anything to an agent where it stands", "body": "A whiteboard node, a task, a Plan card and an agent's reply now have \"Hand to an Agent\" in their menu. Correct the words, then have it done in the background, made a goal or taught to the agent. On a reply in your own chat you can also ask on the side, without stopping the agent's work." }
+}

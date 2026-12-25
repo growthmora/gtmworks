@@ -440,7 +440,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // One before the page is judged with what was said between it and the page, which the page does not draw.
  const between=deliveredFrom>=0&&deliveredFrom<read.prefix.length?drawnBare(rows,deliveredFrom,read.prefix.length,true):[];
  const failedMessage=unansweredMessageId(rows,[...between,...messages],unansweredDelivery);
- return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
+ return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.rows,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
   // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
   writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))&&!silentRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,rows),

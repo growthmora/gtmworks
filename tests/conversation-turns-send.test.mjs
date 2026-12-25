@@ -189,13 +189,40 @@ test('a message queued behind a Turn is read at once as waiting, and its own Tur
  assert.equal(told?.text,'DELAY 1\nREPLY second');
  assert.equal(told?.row,null,'no row until the message\'s own Turn begins');
  const waiting=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content.startsWith('DELAY 1\nREPLY second'));
- assert.equal(waiting,undefined,'the Engine writes no row of it while it waits');
+ assert.equal(waiting?.display_metadata?._queued_prompt,true,'the Engine marks its row while it waits');
  await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'&&event.turn===second.turn),'the queued Turn to begin');
  const row=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content.startsWith('DELAY 1\nREPLY second'))?.id;
+ assert.notEqual(row,waiting?.id,'its own Turn writes it again');
  await until(()=>turnRow(conversation,second.turn)===row,'the Engine\'s row of the queued message');
  await until(()=>fake.settings.chat.release(liveOf(session).live),'the queued Turn\'s hold');
  await ended(conversation,2);
+});
+
+// #5168: the Engine runs every message that waits as one Turn, written as one row (probe line 24.9). The Turn is the first
+// one's; the second begins with it, so no page draws it as waiting any more, and ends with it.
+test('two messages queued behind a Turn begin and end together, as the Engine\'s one row holds them',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const second=await sendTurn({conversation,text:'DELAY 1\nREPLY second'});
+ const third=await sendTurn({conversation,text:'and this'});
+ const stop=new AbortController(); const lines=[]; const reading=(async()=>{ for await(const line of turnLines(conversation,stop.signal,[],{sends:true})) lines.push(line); })();
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ await reading;
+ const after=[]; const next=(async()=>{ for await(const line of turnLines(conversation,stop.signal,[],{sends:true})) after.push(line); })();
+ await until(()=>after.some(line=>line.sent?.joined),'the third message to be told as begun');
+ const row=fake.settings.sessions.get(session).messages.findLast(message=>message.role==='user');
+ assert.equal(row.content,'DELAY 1\nREPLY second\n\nand this');
+ assert.equal(openTurn(conversation),second.turn);
+ assert.deepEqual([turnRow(conversation,second.turn),turnRow(conversation,third.turn)],[row.id,row.id]);
+ assert.deepEqual(after.find(line=>line.sent?.joined).sent.turn,third.turn);
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the queued Turn\'s hold');
+ await next;
+ assert.deepEqual(after.at(-1).dropped,[third.turn],'its send ends with the Turn that answered it');
+ assert.equal(openTurn(conversation),null);
+ stop.abort();
 });
 
 // #1589: a queued message's Turn can end before the read of its row is answered. Its end then names the Engine's row once

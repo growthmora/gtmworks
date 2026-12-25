@@ -29,6 +29,7 @@ import { chooseWorkMode } from './work-mode-actions';
 import TaskNews from './task-news';
 import { ChatTabs } from './chat-tabs';
 import NewChatKey, { NewTaskKey } from './new-chat-key';
+import { HandOver } from './hand-over';
 import { CommandSearch } from './command-search';
 import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
 import { searchBoxPeople } from './search-box-actions';
@@ -190,11 +191,13 @@ export default async function Shell({company,companies,personId,personName,role,
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} plan={work!=='work/kanban'} conversations={searchBoxConversations} messages={searchBoxMessages} people={searchBoxPeople}/>:null;
+ // What a menu's "Hand to an Agent" opens (#5150), over any page, for a person whose Role runs commands and who sees an Agent.
+ const hand=writer&&company?.id&&agents.length?<HandOver slug={company.slug} company={company.id} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))}/>:null;
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
  const strip=slug&&agents.length?<AgentStrip slug={slug} owner={owner} writer={writer} team={team??{}} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))}/>:null;
  const notes=company&&slug?<ScreenNotesMount slug={slug} company={company.id} person={personId} admin={owner} agent={leadAgent?.id??null} version={process.env.GTMWORKS_VERSION||'source'}/>:null;
  const tabs=company?.id?<ChatTabs slug={company.slug} company={company.id} person={personId} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))} lead={lead} chats={chats} team={team??{}} writer={writer}/>:null;
- const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}<PageOpen/></>;
+ const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}{hand}<PageOpen/></>;
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work,alertsOf:owner?company?.id:undefined,mentionsOf:company?.id};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;

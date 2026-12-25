@@ -8,6 +8,11 @@ const resetIn=words=>{
  return exact?(Number(exact[1]??0)*60+Number(exact[2]))*60:rough?Number(rough[1])*3600:0;
 };
 
+// A message's stored words: the `@image:` lines the Engine adds for the images sent with it (18.18).
+const steerOpens='[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]';
+const steerCloses='[/OUT-OF-BAND USER MESSAGE]';
+const withImages=(words,images)=>images.length?`${words}\n${images.map(path=>`@image:${path}`).join('\n')}`:words;
+
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: a turn
 // as the pinned Engine plays one, and the methods that send, steer and stop it.
 
@@ -240,6 +245,20 @@ export function turnsOf(ctx) {
   return {success:true,mode:'read',session_id:id,link:`@session:${profile}/${id}`,message_count:messages.length,messages};
  }
 
+ // What waits in the session's queue begins as the turn before it ends: a sub-agent's result as its row and the Engine's
+ // answer to it, and a person's messages, every one waiting at once, as one turn (24.9). A message's row, written marked
+ // when it was taken, is written again at the end without the mark and with its images, and the marked one goes (24.8).
+ function nextWaiting(chat) {
+  const next=chat.queue.shift();
+  if(next===undefined) return undefined;
+  if(next.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
+  const batch=[next]; while(chat.queue.length&&!chat.queue[0].row) batch.push(chat.queue.shift());
+  const words=batch.map(each=>each.words).join('\n\n'); const images=batch.flatMap(each=>each.images);
+  const kept=store(chat); if(kept) kept.messages=kept.messages.filter(row=>!batch.some(each=>each.at===row.row_id));
+  chat.userRow=push(chat,{role:'user',content:withImages(words,images)});
+  return play(chat,words,undefined,images);
+ }
+
  // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
  async function play(chat,text,answer,images=undefined) {
   chat.running=true; chat.interrupted=false; chat.prompt=text;
@@ -305,7 +324,8 @@ export function turnsOf(ctx) {
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
     const steer=chat.steers.shift();
-    if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer,replyTo(steer)).reply; break; }
+    // The words as the model reads them, between the Engine's own lines, and as a person reads them (24.3).
+    if(steer!==undefined) { push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer}); reply=planOf(steer,replyTo(steer)).reply; break; }
    }
   }
   if(plan.partial&&plan.holdAfter&&!chat.interrupted) for(const word of plan.partial.match(/\S+\s*/g)??[]) emit(chat,'message.delta',{text:word});
@@ -336,11 +356,7 @@ export function turnsOf(ctx) {
   for(const job of chat.after.splice(0)) void job();
   const steer=chat.steers.shift();
   if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
-  const next=chat.queue.shift();
-  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it; a
-  // person's message as its row's words and the words its Turn reads.
-  if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
+  return nextWaiting(chat);
  }
 
  // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
@@ -365,11 +381,7 @@ export function turnsOf(ctx) {
   emit(chat,'session.info',infoOf(chat));
   const steer=chat.steers.shift();
   if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
-  const next=chat.queue.shift();
-  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it; a
-  // person's message as its row's words and the words its Turn reads.
-  if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
+  return nextWaiting(chat);
  }
 
  // The credential pool walked for a person's Turn, as the Run fake walks it for a Run (tests/fake-hermes.mjs, #621, #622,
@@ -425,6 +437,17 @@ export function turnsOf(ctx) {
  */
 export function turnCalls(ctx) {
  const {state,store,push,play,forward,emit,infoOf}=ctx;
+ // A message taken while a turn runs is written at once, in front of that turn's later rows, marked and with its words
+ // alone (24.7); one of words after another of words goes in the same row (24.9).
+ const queued=(chat,words,images)=>{
+  const last=chat.queue.at(-1);
+  if(last&&!last.row&&!last.images.length&&!images.length) {
+   last.words=`${last.words}\n\n${words}`;
+   const row=store(chat)?.messages.find(each=>each.row_id===last.at); if(row) row.content=last.words;
+   return;
+  }
+  chat.queue.push({words,images,at:push(chat,{role:'user',content:words,display_metadata:{_queued_prompt:true,presentation:'user'}})});
+ };
  return [
   [['prompt.submit'],async({ws,params,ok,fail,chatOf})=>{
    const holding=state.beforeSubmit; state.beforeSubmit=null;
@@ -450,13 +473,13 @@ export function turnCalls(ctx) {
    // The images staged for the session go with this message, a queued one included (line 18.1): its row keeps them as
    // `@image:` lines after the words (18.18).
    const images=chat.images; chat.images=[];
-   const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
+   const text=withImages(sent,images);
    state.submitted.push({live:chat.live,text,params});
    // The turn reads each `@file:`, `@folder:` and `@url:` reference as it begins (expanded).
    const read=sent;
    // The gateway runs a Turn of its own in the session (a Kanban wake, owner.mjs): the message goes to its queue (#2882).
    if(!cut&&forward(chat,text,ok)) return true;
-   if(chat.running) { chat.queue.push({text,read,images}); return ok({status:'queued'}),true; }
+   if(chat.running) { queued(chat,sent,images); return ok({status:'queued'}),true; }
    let survivors=null;
    if(cut) {
     const rows=store(chat)?.messages??[];
@@ -499,6 +522,11 @@ export function turnCalls(ctx) {
    const text=typeof params.text==='string'?params.text.trim():'';
    if(!text) return fail(4002,'text is required'),true;
    const chat=chatOf(); if(!chat) return true;
+   state.steered.push({live:chat.live,text,params});
+   // Taken while the session is being compacted (`compact`): the same answer, the words kept as a message that waits.
+   if(chat.running&&chat.compacting) { queued(chat,text,[]); return ok({status:'queued',text}),true; }
+   // Files beside the words are the shared image cache's alone: one of a named profile's is refused (24.1, 24.2).
+   if(params.attachments!==undefined) return fail(4002,'invalid attachments'),true;
    // A test may hold the answer (#1837): it is decided once the test lets it go, as an Engine busy elsewhere answers late.
    const answer=()=>{ if(!chat.running) return ok({status:'rejected',text}); chat.steers.push(text); ok({status:'queued',text}); };
    if(state.steerLater) { const later=state.steerLater; state.steerLater=null; later(answer); return true; }
@@ -510,7 +538,8 @@ export function turnCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    state.interrupts++;
    // The pinned Engine drops the messages queued behind the turn with it (`_interrupt_session_turn`,
-   // tui_gateway/session_lifecycle.py: queued_prompt and queued_prompts are cleared on every interrupt).
+   // tui_gateway/session_lifecycle.py: queued_prompt and queued_prompts are cleared on every interrupt). Their rows stay
+   // in the session, marked, for good (24.10).
    chat.queue=[];
    if(chat.starting) { chat.starting=null; chat.running=false; emit(chat,'error',{message:'Turn cancelled before the agent was ready'}); return ok({status:'interrupted'}),true; }
    if(chat.running) {

@@ -32,7 +32,7 @@ const hiddenProfile = `ag-${hidden.replaceAll('-', '')}`;
 const viewerPerson = '20000000-0000-0000-0000-000000000004';
 const engineText = async (conversation: string) => {
  const [held] = (await read(`select hermes_session_id from public.conversations where id='${conversation}'`)) as Array<{ hermes_session_id: string | null }>;
- return { session: held?.hermes_session_id || '', rows: ((fake.settings.sessions.get(held?.hermes_session_id || '')?.messages || []) as Array<{ role: string; content: string; display_kind?: string }>) };
+ return { session: held?.hermes_session_id || '', rows: ((fake.settings.sessions.get(held?.hermes_session_id || '')?.messages || []) as Array<{ role: string; content: string; display_kind?: string; display_content?: string }>) };
 };
 const query = (sql: string) => laneRunAsync(sql);
 /** The rows one SQL query reads, without blocking this process, so the fake Engine it hosts goes on answering (#2659). */
@@ -522,7 +522,7 @@ test('a steer lands in the running Turn with the assistant\'s mark, and a stop s
   fake.settings.chat.release(held(session).live);
   expect(await waiting).toMatchObject({ state: 'ended', run: started.run, reply: { body: 'steered' } });
   // The Engine holds the steer with the assistant's mark at its head; the page reads it as the person's own words with the mark under it.
-  expect((await engineText(conversation)).rows.filter(row => row.display_kind === 'steer').map(row => row.content)).toEqual(['[from Claude]\nMake it shorter.\nREPLY steered']);
+  expect((await engineText(conversation)).rows.filter(row => row.display_kind === 'steer').map(row => row.display_content)).toEqual(['[from Claude]\nMake it shorter.\nREPLY steered']);
   const page1 = await call(client, 'read_messages', { conversation });
   const steered = page1.messages.find((message: { steer?: boolean }) => message.steer);
   expect(steered).toMatchObject({ author: 'person', body: 'Make it shorter.\nREPLY steered', via: 'Claude' });

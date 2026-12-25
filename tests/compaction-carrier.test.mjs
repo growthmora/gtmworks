@@ -178,9 +178,9 @@ test('a person who quotes the Engine\'s words is drawn as they wrote it',()=>{
  for(const words of ['[CONTEXT COMPACTION what is this?',`Why do I see "${summary}"?`,`${header} what is this?`]) {
   assert.deepEqual(said(team([person(`Message from Omar: ${words}`)])),[['person',words]]);
   assert.deepEqual(said(conversation([person(words)])),[['person',words]]);
-  // The Engine sends `display_content` for other rows too (a steered message, a prompt it withheld): none of them is a carrier.
+  // The Engine sends `display_content` for other rows too: a steered message is no carrier, and is read as its own words.
   const steered=person(`[OUT-OF-BAND USER MESSAGE] ${words}`,{display_kind:'steer',display_content:words});
-  assert.deepEqual(liveRows([steered]),[steered]);
+  const {display_content:_shown,...row}=steered; assert.deepEqual(liveRows([steered]),[{...row,content:words}]);
  }
 });
 

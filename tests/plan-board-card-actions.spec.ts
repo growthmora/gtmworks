@@ -613,7 +613,7 @@ test.setTimeout(180_000);
   await expect(open).toBeVisible();
   const menu=open.getByRole('group',{name:en.actions});
   await open.getByRole('button',{name:en.actions,exact:true}).click();
-  await expect(menu.getByRole('button')).toHaveText([en.join,en.moveAction,en.copyAction,en.mirrorAction,en.makeTemplate,en.watch,en.shareAction,en.archiveCard,en.mergeAction]);
+  await expect(menu.getByRole('button')).toHaveText([en.join,en.moveAction,en.copyAction,en.mirrorAction,en.makeTemplate,en.watch,en.shareAction,en.handOverCard,en.archiveCard,en.mergeAction]);
 
   // Voting: the board has it on; the vote shows on the card and its front.
   await open.getByRole('button',{name:en.vote,exact:true}).click();
@@ -813,7 +813,7 @@ test.setTimeout(180_000);
   await expect(card.getByRole('textbox',{name:en.cardTitle})).toHaveCount(0);
   await expect(card.getByRole('group',{name:en.addToCard})).toHaveCount(0);
   await card.getByRole('button',{name:en.actions,exact:true}).click();
-  await expect(card.getByRole('group',{name:en.actions}).getByRole('button')).toHaveText([en.shareAction,en.sendToBoard,en.delete]);
+  await expect(card.getByRole('group',{name:en.actions}).getByRole('button')).toHaveText([en.shareAction,en.handOverCard,en.sendToBoard,en.delete]);
   await page.keyboard.press('Escape');
   await expect(card.getByRole('group',{name:en.actions})).toHaveCount(0);
   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Week 1 brief']);

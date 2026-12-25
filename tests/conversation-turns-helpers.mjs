@@ -75,7 +75,7 @@ export const subOf=(conversation,id)=>subagents(conversation).find(sub=>sub.id==
 // A rate limit's reset (#1493): the Engine ends a Turn whose model calls the provider refused for its rate limit with the
 // moment the limit lifts (section 15 of the probe). The holder retries it then, as Hermes Desktop's Retry does: the
 // session cut before the person's message and its words sent again, so the Conversation holds it once.
-export const rows=session=>fake.settings.sessions.get(session).messages.filter(row=>['user','assistant'].includes(row.role)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''} ${row.content.split('\n').at(-1)}`);
+export const rows=session=>fake.settings.sessions.get(session).messages.filter(row=>['user','assistant'].includes(row.role)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''} ${(row.display_content??row.content).split('\n').at(-1)}`);
 // #1486: a Turn lives on the Engine, not in gtmworks's process. forgetTurns() is that process starting again: every
 // socket is closed and nothing it held is kept, while the fake Engine runs on.
 export const restartHolder=()=>forgetTurns();
