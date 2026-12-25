@@ -15,7 +15,7 @@
 .gw .wb-side__head li { display: flex; align-items: center; min-width: 0; max-width: 220px; color: var(--gw-text-3); }
 .gw .wb-side__head li:not(:last-child)::after { content: "/" / ""; }
 .gw .wb-side__go { display: block; min-width: 0; max-width: 100%; min-height: 28px; padding: 4px 8px; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: var(--gw-text-2); font: inherit; text-align: start; cursor: pointer; }
-.gw .wb-side__head .wb-side__go span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .wb-side__head .wb-side__go span { display: block; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .gw .wb-side__kids .wb-side__go { width: calc(100% + 16px); max-width: none; margin-inline: -8px; color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .wb-side__x { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: var(--gw-text-2); cursor: pointer; }
 .gw .wb-side__x .gw-icon { width: 18px; height: 18px; }
