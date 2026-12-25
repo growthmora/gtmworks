@@ -28,18 +28,20 @@ const clockSlack=5000;
 type Read={boards?:unknown,clock:number}|null;
 /** What an address answers, or null when it cannot be read in time: the places need nothing of it. `clock`: how far the
  * server's clock is ahead of this browser's, which a board opened here is put in order with the Plan's boards by; nothing when they agree to
- * within `clockSlack`, for an answer tells its hour in whole seconds and has been on its way. */
-const read=(address:string,asked:AbortSignal):Promise<Read>=>withinLimit(asked,async signal=>{
+ * within `clockSlack`, for an answer tells its hour in whole seconds and has been on its way. An answer for another person,
+ * who signed in in another tab while this one still shows the first, is none. */
+const read=(address:string,person:string,asked:AbortSignal):Promise<Read>=>withinLimit(asked,async signal=>{
  const answer=await fetch(address,{cache:'no-store',signal}); if(!answer.ok) return null;
  const clock=Date.parse(answer.headers.get('date')??'')-Date.now();
- return {...await answer.json(),clock:Math.abs(clock)>clockSlack?clock:0};
+ const told=await answer.json() as {boards?:unknown,person?:string}; if(told.person!==person) return null;
+ return {boards:told.boards,clock:Math.abs(clock)>clockSlack?clock:0};
 },lastBoardPatience).catch(()=>null);
 const listed=<T,>(answer:Read)=>Array.isArray(answer?.boards)?answer.boards as T[]:[];
 
 /** The boards the person opened last, the latest first: only those the Plan board and the whiteboards say are theirs to see now. */
 async function boardsOpened({slug,company,person,plan}:Who,untitled:string,signal:AbortSignal):Promise<Board[]> {
  const mine=new Map(whiteboardsOpened(person,company).map(one=>[one.id,one.at]));
- const [plans,whiteboards]=await Promise.all([plan?read(`/c/${slug}/plan/addon${recentBoardsPath}?limit=${boardsShown}`,signal):null,mine.size?read(`/api/whiteboards?company=${company}`,signal):null]);
+ const [plans,whiteboards]=await Promise.all([plan?read(`/c/${slug}/plan/addon${recentBoardsPath}?limit=${boardsShown}`,person,signal):null,mine.size?read(`/api/whiteboards?company=${company}`,person,signal):null]);
  return [
   ...listed<{id:string,name:string,viewedAt:string}>(plans).map(({id,name,viewedAt}):Board=>({id,kind:'plan',name,at:Date.parse(viewedAt),href:planAddress(slug,id)})),
   ...listed<{id:string,title:string|null,topic:string|null,archived:boolean}>(whiteboards).filter(one=>!one.archived&&mine.has(one.id))

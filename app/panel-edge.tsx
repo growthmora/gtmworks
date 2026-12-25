@@ -51,6 +51,8 @@ function Edge({part,controls,store}:{part:PanelPart,controls:string,store:WidthS
   const watch=new ResizeObserver(()=>{ if(panel.offsetWidth) setShown(panel.offsetWidth); if(around?.clientWidth) setMost(Math.max(least,around.clientWidth-least)); });
   watch.observe(panel); if(around) watch.observe(around); return ()=>watch.disconnect();
  },[part,least]);
+ // A panel closed under the drag (Escape on the dock) hears no end of it: the width it had is put back, as its cookie still says.
+ useEffect(()=>()=>{ const at=drag.current; drag.current=null; if(at&&at.to!==null) store.set(part,at.kept,false); },[store,part]);
  const settle=(to:number,from:number,was:number|null)=>{
   flushSync(()=>set(to,false));
   const now=panelWidth(); if(now===from) set(was,false); else set(now,true);

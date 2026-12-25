@@ -22,14 +22,14 @@ const [omar, sara] = [id(901), id(902)], company = id(900);
 const long = 'خطة إطلاق فرع المعادي الجديد مع كل ما يلزم من التجهيزات والحملات الإعلانية قبل أول أسبوع';
 const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
 const white = (n: number, title: string | null, more = {}) => ({ id: id(n), title, topic: null, archived: false, ...more });
-let answers: { plans: () => unknown, whiteboards: () => unknown }; let asked: string[]; let hold: Promise<void> | null;
+let answers: { plans: () => unknown, whiteboards: () => unknown }; let asked: string[]; let signedIn: string; let hold: Promise<void> | null;
 beforeEach(() => {
- asked = []; pressed.hrefs = []; hold = null; every.cards = [];
+ asked = []; signedIn = omar; pressed.hrefs = []; hold = null; every.cards = [];
  answers = { plans: () => ({ boards: [{ id: id(1), name: 'Launch plan', viewedAt: at(3) }, { id: id(2), name: long, viewedAt: at(30) }] }), whiteboards: () => ({ boards: [white(11, 'Coffee shop'), white(12, 'Old map', { archived: true }), white(13, null), white(14, 'A colleague opened this')] }) };
  vi.stubGlobal('fetch', async (input: string) => {
   asked.push(input); await hold;
   const body = input.includes('/plan/addon/') ? answers.plans() : answers.whiteboards();
-  return body === null ? new Response('no', { status: 500 }) : new Response(JSON.stringify(body));
+  return body === null ? new Response('no', { status: 500 }) : new Response(JSON.stringify({ ...body, person: signedIn }));
  });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -145,12 +145,21 @@ test('boards that could not be read leave the places, one kind failing leaves th
 
 test('another person signed in on the same browser finds none of the first one\'s whiteboards, and no more than five boards show', async () => {
  opened(); expect(whiteboardsOpened(omar, company)).toHaveLength(4); expect(whiteboardsOpened(sara, company)).toEqual([]);
- const { work, screen } = await show(sara); await work.hover();
+ signedIn = sara; const { work, screen } = await show(sara); await work.hover();
  await expect.poll(items).toEqual(['Plan', 'Kanban', 'Whiteboards', 'Launch plan', long]);
- expect(asked).toHaveLength(1); await screen.unmount();
+ expect(asked).toHaveLength(1); await screen.unmount(); signedIn = omar;
  answers.plans = () => ({ boards: Array.from({ length: 5 }, (_, n) => ({ id: id(20 + n), name: `Plan ${n}`, viewedAt: at(n * 2) })) });
  const mine = await show(); await mine.work.hover();
  await expect.poll(items).toEqual(['Plan', 'Kanban', 'Whiteboards', 'Plan 0', 'Coffee shop', 'Plan 1', 'Plan 2', 'Plan 3']);
+});
+
+test('a sign-in in another tab, and one in this page, leave no board of one person in the list of the other', async () => {
+ opened(); signedIn = sara; const { work, screen, list } = await show(); await work.hover(); await expect.element(list).toBeVisible();
+ await expect.poll(() => asked.length).toBe(2); await wait(100); expect(items()).toEqual(['Plan', 'Kanban', 'Whiteboards']);
+ // The page is Sara's now, the pointer still on Work: Omar's open list is gone with what it held.
+ await screen.getByRole('button', { name: 'On the page' }).hover(); await expect.element(list).not.toBeInTheDocument();
+ signedIn = omar; await work.hover(); await expect.poll(items).toContain('Coffee shop');
+ await screen.rerender(rail(sara)); expect(document.querySelector('.work-list')).toBeNull();
 });
 
 test('the number of Tasks stays in sight beside the open list, and a finger opens nothing', async () => {

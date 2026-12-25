@@ -59,11 +59,12 @@ function Place({slug,company,keyName,path,label,icon,lead,count,work,person,tab=
  const {t}=useI18n(); const waiting=useWaitingCount(company,count); const {running,ready}=useGoing(company); const going=keyName==='work'?running+ready:0;
  const named=keyName==='inbox'&&waiting?t('railInboxWaiting',waiting):going?t('railWorkGoing',running,ready):t(label);
  const plan=keyName==='work'&&work!==kanban;
+ // Another person signed in, or the Plan board turned off, starts its list anew: nothing read before is shown to them.
  // Beside the rail's Work its list opens (#5147), which says what the tooltip does, and the tooltip would lie over it.
  const entry=(doors?:WorkDoors)=><SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'&&!plan?work:path,lead)} {...plan?{open:openWork(slug),opening:placeHref(slug,work)}:{}} entry={placeEntry(keyName,path,lead)} aria-label={named} title={going&&!doors?.['aria-expanded']?named:undefined} data-place={keyName} {...doors}>
   <span className="rail-well"><ShellIcon name={icon}/>{keyName==='inbox'&&<InboxBadge company={company} count={count}/>}{going>0&&<span className="rail-badge rail-badge--quiet" aria-hidden="true">{going}</span>}</span><span className="rail-name">{t(label)}</span>
  </SidebarEntry>;
- return keyName==='work'&&person?<WorkList key={slug} slug={slug} company={company} person={person} plan={plan} going={going?named:undefined}>{entry}</WorkList>:entry();
+ return keyName==='work'&&person?<WorkList key={`${slug} ${person} ${plan}`} slug={slug} company={company} person={person} plan={plan} going={going?named:undefined}>{entry}</WorkList>:entry();
 }
 
 /** A menu the rail opens beside it (More, You), or above the tab bar on a phone: a button, then its items while open. */

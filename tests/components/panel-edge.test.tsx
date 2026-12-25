@@ -196,6 +196,15 @@ test('while an edge is dragged no page in a frame takes the pointer, and the mes
  expect(box.element()).toBe(node); await expect.element(box).toHaveValue('Make it shorter');
 });
 
+test('a panel closed while its edge is dragged opens again at the width it had, as its cookie says', async () => {
+ const { edge, wide, screen } = await beside('dock', 1600, 400); expect(wide()).toBe(400);
+ const element = edge.element() as HTMLElement; element.setPointerCapture = () => {};
+ const send = (type: string, x: number) => element.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: 100 }));
+ send('pointerdown', 800); send('pointermove', 700); await expect.poll(wide).toBe(500);
+ await userEvent.keyboard('{Escape}'); await expect.poll(() => place('#lead-dock .panel-edge')).toBeNull();
+ await screen.getByRole('button', { name: 'Ask Lead' }).click(); await expect.poll(() => place('#lead-dock')?.offsetWidth).toBe(400); expect(kept('dock')).toBeUndefined();
+});
+
 test('below 768 px no edge is drawn, and none on the details while they cover the chat', async () => {
  const { screen } = await beside('details', 1023); const seen = () => [...document.querySelectorAll<HTMLElement>('.panel-edge')].filter(edge => edge.getClientRects().length).map(edge => edge.getAttribute('aria-label'));
  expect(seen()).toEqual(['Side panel width']);
