@@ -338,6 +338,7 @@ export const NO_BROWSER_SPECS = [
   'lib/wake-stream.mjs',
   'lib/whole-answer.mjs',
   'lib/wired.tsx',
+  'lib/within-limit.ts',
   'lib/zip-stored.mjs',
 ];
 
