@@ -59,6 +59,14 @@ async function away(browser:Browser,email:string) {
  return page;
 }
 
+/** The person leaves the chat, and the server has heard it: words said after the page's last one, on the same way, are heard after it
+ * (agent-answers.spec.ts). A browser closed on the chat may take that last word with it, and its person then counts as looking at the
+ * chat for `lookingFor` (lib/looking.mjs), so a mention of them in the next test is read already. */
+async function leaves(page:Page) {
+ const origin=new URL(page.url()).origin; await page.goto('about:blank');
+ for(const at of [1,2]) expect((await page.request.post(`${origin}/api/looking`,{data:{chat:randomUUID(),tab:randomUUID(),at,looking:false},headers:{Origin:origin}})).status()).toBe(204);
+}
+
 test('a Member mentioned by keyboard is told once in the bell and on their browser, and each leads to the message far back in the chat',async({page,browser})=>{
  test.setTimeout(180000);
  const [colleague]=await Promise.all([away(browser,'manager@example.com'),signIn(page,'omar@example.com',chat)]);
@@ -134,14 +142,12 @@ test('with the chat open and visible the mention is read already and no notifica
  expect(await rows(reviewer)).toEqual([]);
 
  // Mentioned oneself, and the same send asked again: nobody new is told, and nobody twice.
- // The Viewer has left the chat by then: words said after its page's last one, on the same way, are heard after it (agent-answers.spec.ts).
- await watcher.goto('about:blank'); const origin=new URL(page.url()).origin;
- for(const at of [1,2]) expect((await watcher.request.post(`${origin}/api/looking`,{data:{chat:randomUUID(),tab:randomUUID(),at,looking:false},headers:{Origin:origin}})).status()).toBe(204);
+ await leaves(watcher);
  const again={company,agent,message:`@Omar and @${long}: once more`,sendKey:randomUUID(),mentions:[omar,viewer]};
  for(let n=0;n<2;n++) expect((await page.request.post('/api/team-chat',{data:again})).ok()).toBe(true);
  await expect.poll(async()=>(await rows(viewer)).length,{timeout:20000}).toBe(2); await expect.poll(tried,{timeout:20000}).toBe(before+2);
  expect(await (await page.request.get(`/api/team-chat-mentions?company=${company}`)).json()).toEqual({unread:0,mentions:[]});
- await colleague.context().close(); await watcher.context().close();
+ await leaves(colleague); await colleague.context().close(); await watcher.context().close();
 });
 
 test('the list, a sent mention and the bell are right at 390, 900 and 1440 px; a Member who left keeps their name in the old messages and is in no list',async({page})=>{
@@ -162,6 +168,7 @@ test('the list, a sent mention and the bell are right at 390, 900 and 1440 px; a
  await page.reload(); await expect(said(page,'راجعوا').locator('.mention').last()).toHaveText(`@${long}`,{timeout:20000});
  await box(page).pressSequentially('@'); await expect(options(page).filter({hasText:'Omar'})).toBeVisible(); await expect(options(page).filter({hasText:long})).toHaveCount(0);
  await laneRunAsync(`update public.members set removed_at=null where company_id='${company}' and person_id='${viewer}'`);
+ await leaves(page);
 });
 
 test('on a phone, by finger: a tap on a name in the list mentions them, and a tap on the bell\'s line opens the message',async({browser})=>{

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(37);
 -- #5084: who mentioned whom in an Agent's Team chat is one row for a message and a person, written by gtmworks's server alone and read
 -- by that person alone. RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Lead is everyone's, Nour the Owner's and the
 -- Contributor's; another Company's Member (b5084…) reads nothing here.
@@ -21,6 +21,10 @@ create function pg_temp.readers(agent int, company int default 1) returns text l
 create function pg_temp.bell() returns text language sql as $$
  select (b->>'unread')||':'||coalesce((select string_agg((n->>'message')||' '||(n->>'agentName')||' '||right(n->>'by',1)||case when (n->>'read')::boolean then ' read' else '' end,', ' order by place) from jsonb_array_elements(b->'mentions') with ordinality m(n,place)),'')
   from public.my_team_chat_mentions('10000000-0000-0000-0000-000000000001') b; $$;
+-- Whether this transaction holds the place a mention of the person and their opening of the Agent's chat take one at a time.
+create function pg_temp.holds(who uuid, agent int default 1) returns boolean language sql as $$
+ select exists(select 1 from pg_catalog.pg_locks l where l.locktype='advisory' and l.pid=pg_backend_pid() and l.granted and l.objsubid=1
+  and (l.classid::bigint<<32|l.objid::bigint)=hashtextextended('team_chat_seen:a5084000-0000-0000-0000-00000000000'||agent||':'||who,0)); $$;
 create function pg_temp.sign_in(who uuid) returns text language sql as $$ select set_config('request.jwt.claim.sub',who::text,true); $$;
 grant execute on all functions in schema pg_temp to service_role, authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
@@ -43,6 +47,7 @@ reset role;
 set local role service_role;
 select is(pg_temp.told(70,3,array[1,4,3],1,now()-interval '2 minutes'),'1,4','each person mentioned is told, a Viewer too, and the writer of themselves is not');
 select is(pg_temp.told(70,3,array[1,4,3],1,now()-interval '2 minutes'),null,'the same message sent again tells nobody');
+select ok(pg_temp.holds(pg_temp.person(1)),'and an opening of the chat by one of them waits until the mention is written');
 select is(pg_temp.told(70,3,array[2,1],1,now()-interval '2 minutes'),'2','and one named once more in it only those not told yet');
 select is(pg_temp.told(71,1,array[2,3],2),'3','one who may not see the Agent is not told');
 select is((select count(*)::int from public.team_chat_mentions where message_id=71),1,'and no row says so');
@@ -92,6 +97,12 @@ select is((select b-'browsers' from public.team_chat_mention_browsers('10000000-
 select is(public.team_chat_mention_browsers('10000000-0000-0000-0000-000000000001',pg_temp.person(3),'a5084000-0000-0000-0000-000000000002',pg_temp.person(1)),null,'none for an Agent they no longer see');
 select is(public.team_chat_mention_browsers('10000000-0000-0000-0000-000000000001',pg_temp.person(4),'a5084000-0000-0000-0000-000000000001',pg_temp.person(1)),null,'nor for a Member who left');
 select is(public.team_chat_mention_browsers('10000000-0000-0000-0000-000000000001',pg_temp.person(2),'a5084000-0000-0000-0000-000000000001',pg_temp.person(1)),null,'nor for one who turned on no browser');
+reset role;
+
+-- An opening waits for a mention of its reader being written, as the mention waited for it above.
+set local role authenticated;
+select pg_temp.sign_in(pg_temp.person(1));
+select ok(not pg_temp.holds(pg_temp.person(1),2) and public.open_team_chat('10000000-0000-0000-0000-000000000001','a5084000-0000-0000-0000-000000000002') and pg_temp.holds(pg_temp.person(1),2),'an opening takes the place a mention of its reader takes');
 reset role;
 select * from finish();
 rollback;

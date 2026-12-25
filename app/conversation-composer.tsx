@@ -362,7 +362,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   return (typed?[typed[1],referencesSent,typed[2]]:[chip,referencesSent,words.trim()]).filter(Boolean).join(' ');
  };
  // The whole message, its cites after the words (#5034) and the message it answers after them (#5083) and the Members it mentions (#5084): what is sent, kept, measured against the limit and keyed.
- const withAll=(words:string)=>answering.carry(citing.carry(withPicked(words)),mentioning.carried());
+ const withAll=(words:string)=>answering.carry(citing.carry(withPicked(words)),mentioning.carried(words));
  const usesOf=()=>place?.person?commandUses(place.person):{};
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
  const field=useRef<HTMLTextAreaElement>(null);
@@ -794,8 +794,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(chosen.reference) { const picked=chosen.reference; setReferences(current=>[...current.filter(each=>each.kind!==picked.kind||each.value!==picked.value),picked]); referenceRead.current=null; }
   // A Skill leaves its chip in the box in place of the token (#1490): one Skill to a message.
   if(chosen.entry?.skill) setChips([chosen.entry.name]);
-  // The next "/" reads the list again.
-  slashRead.current=false;
+  // The next "/" and the next "@" read their lists again.
+  slashRead.current=false; mentioning.closed();
   put(next.value,next.caret);
   if(chosen.member) mentioning.pick(next.value,chosen.member,list.token.start);
   // A command written whole asks for what can follow it, as typing its space does; a Skill's chip asks for none (#1918).
@@ -1049,7 +1049,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // The words a send takes name the Agent they go to, even when an early Enter sends words the box no longer holds (#3238).
   reportCall(answering.words(said));
   flying.current=true; sends.current+=1; walk.current=notWalking;
-  setBusy(true); setError(''); setList(null); slashRead.current=false; touched();
+  setBusy(true); setError(''); setList(null); slashRead.current=false; mentioning.closed(); touched();
   flights.fly(sendButton.current);
   const key=keyFor(said,carried,linked,chats.map(chat=>chat.id)); setOpened(null); setLinkField(false);
   // The words waiting aside go with the message as `rest`, and wait nowhere else meanwhile: a refusal sets them aside again.

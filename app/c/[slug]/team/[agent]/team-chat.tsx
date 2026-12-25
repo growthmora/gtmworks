@@ -365,7 +365,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const send=async(boxed:string,sendKey:string,files:File[]=[],pressed?:string):Promise<string|null>=>{
   const {words:message,to,mentions}=pressed?{words:boxed,to:null,mentions:[]}:marksOf(boxed);
   // Whom it mentions (#5084), by their ids: the server reads their names itself and refuses one who may not read this chat.
-  const people=mentions.flatMap(({ref})=>ref?[ref]:[]);
+  const people=[...new Set(mentions.flatMap(({ref})=>ref?[ref]:[]))];
   // A message's files are named under it at once (#2084), each by the name the page has and the line it would be sent as,
   // matched to the one the Engine kept it under once the session holds the message (sentAs).
   // An image is drawn from this browser's own copy from now on (#4534).

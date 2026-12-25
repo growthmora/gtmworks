@@ -73,6 +73,20 @@ test('a message behind another Turn tells once its own begins, and a database th
  } finally { fake.settings.questions=questions; }
 });
 
+test('a database away for longer than the message is looked for loses nobody',async()=>{
+ down=60; await send([omar]);
+ await until(()=>told.length,'the mention'); assert.equal(asked.length,61); assert.equal(told.length,1);
+ await until(()=>giveTeamRuns().runs.size===0,'nothing left to follow');
+});
+
+test('a push service that is slow to take a mention holds up no other answer',async()=>{
+ /** @type {string[]} */ const answered=[]; tellWith(async one=>{ answered.push(one.person); return 1; });
+ let taking=false; mentionWith((one,sent)=>keepMentions(one,sent,{db,tell:()=>{ taking=true; return new Promise(()=>{}); }}));
+ await send([omar]); await until(()=>taking,'the push to begin');
+ answered.length=0; const run=await engine.botChat.send({session,input:`Message from Nour: ${randomUUID()} hello`,idempotencyKey:`team-chat:${randomUUID()}`}); followTeamRun({run,company,agent,profile,person:nour});
+ await until(()=>answered.includes(nour),'the other answer');
+});
+
 test('a message still to be told goes with the Turns to the process that takes over',async()=>{
  enter('lent'); await send([omar]); await quiet(); assert.deepEqual(told,[]);
  const given=structuredClone(giveTeamRuns()); enter('follower'); await until(()=>giveTeamRuns().runs.size===0,'the one that gave to follow no more');

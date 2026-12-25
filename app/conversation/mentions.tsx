@@ -46,8 +46,9 @@ export function whole(people:readonly Picked[],text:string):readonly Picked[] {
  const stands=({at,name}:Picked)=>!goesOn.test(text.slice(at+1+name.length))&&!comesOf.test(text.slice(0,at));
  return people.every(stands)?people:people.filter(stands);
 }
-/** Whom the words mention, each with their id, as the box keeps and sends them: in the order of the words, each person once. */
-const carried=(people:readonly Picked[]):Mentioned[]=>[...people].sort((a,b)=>a.at-b.at).filter((one,at,all)=>all.findIndex(other=>other.person===one.person)===at).map(({person,name})=>({name,ref:person}));
+/** Whom the words mention, each with their id, as the box keeps them: one for each "@name" in the order of the words, a person named
+ * twice included, so two of one name are put back where each stood. */
+const carried=(people:readonly Picked[]):Mentioned[]=>[...people].sort((a,b)=>a.at-b.at).map(({person,name})=>({name,ref:person}));
 /** The other way: the places of the Members a kept message mentions, in its words. */
 function placed(words:string,mentions:readonly Mentioned[]):Picked[] {
  let at=0;
@@ -68,7 +69,8 @@ export function useMentions(text:string,source?:MentionSource) {
  return {people,
   /** Every one picked, for the undo. */
   kept,
-  carried:()=>carried(people),
+  /** Whom `words` mention: the box's own, or what a dictation just made of them, before they are drawn. */
+  carried:(words:string)=>carried(whole(followed(kept,text,words),words)),
   /** Whom a sent or kept message mentions, taken in with its words. */
   take:(words:string,mentions:readonly Mentioned[])=>setHeld({text:words,people:placed(words,mentions)}),
   /** The words after an edit that left the caret at `caret`. */
@@ -84,7 +86,7 @@ export function useMentions(text:string,source?:MentionSource) {
     reading.current=true;
     reads.ask(()=>source.read(),fresh=>{ readers.current=fresh; if(reading.current) landed(); });
    }
-   const full=carried(people).length>=mentionsMost;
+   const full=new Set(people.map(one=>one.person)).size>=mentionsMost;
    return readers.current.filter(one=>holdsWords(one.shown,q)&&(!full||people.some(picked=>picked.person===one.person)));
   },
   /** "@" is no longer being written: the next one reads the list again. */

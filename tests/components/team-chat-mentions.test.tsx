@@ -153,6 +153,26 @@ test('unsent words keep whom they mention through a reload, with a file, and one
  await userEvent.keyboard('{Enter}'); await expect.poll(() => world.sent).toHaveLength(2); expect(world.sent[1].mentions).toEqual([id(3)]);
 });
 
+test('a name picked three times for two people is still each one\'s after a reload, and each person is sent once', async () => {
+ const { screen, draw, world } = await open(); await box(screen).click();
+ for (const second of [false, true, false]) { await userEvent.keyboard('@kar'); await expect.poll(offered).toHaveLength(2); await userEvent.keyboard(`${second ? '{ArrowDown}' : ''}{Enter}`); }
+ await expect.poll(() => Object.values(localStorage).join('').split(id(2)).length).toBe(3);
+ for (const one of drawn.splice(0)) await one.unmount();
+ const again = await draw(); await expect.element(box(again)).toHaveValue('@Karim Adel @Karim Adel @Karim Adel ');
+ await box(again).click(); (box(again).element() as HTMLTextAreaElement).setSelectionRange(0, 24); await userEvent.keyboard('{Delete}{Enter}');
+ await expect.poll(() => world.sent).toHaveLength(1); expect(world.sent[0].mentions).toEqual([id(2)]);
+ await box(again).click(); for (let n = 0; n < 2; n++) { await userEvent.keyboard('@lai'); await expect.poll(offered).toHaveLength(1); await userEvent.keyboard('{Enter}'); }
+ await userEvent.keyboard('{Enter}'); await expect.poll(() => world.sent).toHaveLength(2); expect(world.sent[1].mentions).toEqual([id(1)]);
+});
+
+test('the list is read again for an "@" typed right after a pick, and for one typed after a send', async () => {
+ const { screen, world } = await open(); await box(screen).click();
+ await userEvent.keyboard('@lai'); await expect.poll(offered).toEqual(['Laila']); await userEvent.keyboard('{Enter}@'); await expect.poll(() => world.read).toBe(2);
+ await userEvent.keyboard('kar'); await expect.poll(offered).toHaveLength(2); expect(world.read).toBe(2);
+ await screen.getByRole('button', { name: 'Send' }).click(); await expect.poll(() => world.sent).toHaveLength(1);
+ await box(screen).click(); await userEvent.keyboard('@'); await expect.poll(() => world.read).toBe(3);
+});
+
 test('a command with a mention waits, with one press that keeps the words and mentions nobody', async () => {
  const { screen, world } = await open();
  await box(screen).click(); await userEvent.keyboard('/version '); await userEvent.keyboard('@lai'); await expect.poll(offered).toEqual(['Laila']); await userEvent.keyboard('{Enter}');

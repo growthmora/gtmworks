@@ -51,6 +51,10 @@ grant execute on function public.team_chat_readers(uuid,uuid) to authenticated;
 -- chat since the message was written. Answers those to be told: a row new here and not read, so the same message again tells nobody.
 create function public.write_team_chat_mentions(c uuid, agent uuid, message bigint, at timestamptz, writer uuid, people uuid[], looking uuid[]) returns setof uuid
 language sql security definer set search_path='' as $$
+ -- One at a time with an opening of the chat by each of them (open_team_chat), so one of the two sees the other: a chat opened as this
+ -- is written leaves the mention read and tells nobody. The people are taken in one order, so two messages never wait on each other.
+ select pg_advisory_xact_lock(hashtextextended('team_chat_seen:'||write_team_chat_mentions.agent||':'||p.person,0))
+  from (select distinct n.person from unnest(people) n(person) order by n.person) p;
  with written as (
   insert into public.team_chat_mentions(company_id,agent_id,message_id,person_id,by_person,place,message_at,read_at)
    select c, write_team_chat_mentions.agent, write_team_chat_mentions.message, n.person, writer, n.place-1, write_team_chat_mentions.at,
@@ -123,6 +127,8 @@ language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not exists(select 1 from public.hermes_agents h where h.id=open_team_chat.agent and h.company_id=c)
   or not public.can_see_agent(c, open_team_chat.agent) then return false; end if;
+ -- One at a time with a mention of the reader being written (write_team_chat_mentions).
+ perform pg_advisory_xact_lock(hashtextextended('team_chat_seen:'||open_team_chat.agent||':'||auth.uid(),0));
  insert into public.team_chat_opens(company_id, person_id, agent_id, opened_at)
   values (c, auth.uid(), open_team_chat.agent, least(coalesce(open_team_chat.seen, now()), now()))
   on conflict (person_id, agent_id) do update set opened_at=greatest(public.team_chat_opens.opened_at, excluded.opened_at);
