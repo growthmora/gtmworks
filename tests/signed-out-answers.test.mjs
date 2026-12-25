@@ -30,6 +30,7 @@ function load(file,{user=true,permission='allowed',unread=false}) {
   '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
   '@/lib/diagnostics.mjs':{logActionFailure:()=>{}},
   '@/lib/attachments.mjs':require('../lib/attachments.mjs'),
+  '@/lib/message-reactions.mjs':require('../lib/message-reactions.mjs'),
   '@/lib/outside-assistant.mjs':require('../lib/outside-assistant.mjs'),
   '@/lib/team-chat':new Proxy({teamChatChoices:['once','session','deny']},{get:(own,each)=>own[each]??stub('@/lib/team-chat')[each]}),
  };
@@ -50,6 +51,7 @@ const acts=[
  ['app/api/team-chat-commands/route.ts','a command typed in a Team chat',posted('/api/team-chat-commands',{company,agent,sendKey:key,text:'/plan'}),'teamChatCommandUnreached','teamChatNotAllowed'],
  ['app/api/team-chat-live/route.ts','a Team chat\'s live read',read(`/api/team-chat-live?company=${company}&agent=${agent}`),'teamChatUnread','teamChatNotAllowed'],
  ['app/api/team-chat-stop/route.ts','a Team chat\'s Stop',posted('/api/team-chat-stop',{company,agent}),'teamChatStopFailed','teamChatNotAllowed'],
+ ['app/api/team-chat-react/route.ts','a reaction in a Team chat',posted('/api/team-chat-react',{company,agent,message:7,reaction:'good'}),'teamChatReactFailed','teamChatNotAllowed'],
  ['app/api/team-chat-answer/route.ts','an answer to a Team chat\'s card',posted('/api/team-chat-answer',{company,agent,prompt:'q-1',parts:[{text:'Yes'}]}),'teamChatAnswerFailed','teamChatNotAllowed'],
 ];
 for(const [file,what,ask,unchecked,refused] of acts) test(`${what}: signed out, could not be checked and refused are three answers, and none of them acts`,async()=>{
