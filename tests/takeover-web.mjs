@@ -12,6 +12,9 @@ import { chooseTurn, openTurn, rerunTurn, runSide, steerTurn, stopTurn } from '.
 import { held } from '../lib/open-turns.mjs';
 import { guardUpgrades, webUpgrade } from '../scripts/web-requests.mjs';
 import { webUpgrades } from '../lib/web-upgrades.mjs';
+import { teller } from '../lib/engine/turns/told.mjs';
+import { followTeamRun, following, tellWith } from '../lib/team-chat-told.mjs';
+import { isLooking, looks } from '../lib/looking.mjs';
 import { screenStreamPath, screenStreams } from '../lib/screen-stream.mjs';
 import { boardStreamPath, boardStreams } from '../lib/board-stream.mjs';
 
@@ -28,22 +31,33 @@ const lines=(/** @type {import('node:http').ServerResponse} */ response,/** @typ
  response.writeHead(200,{'content-type':'application/x-ndjson'});
  void (async()=>{ for await(const line of source) response.write(`${JSON.stringify(line)}\n`); response.end(); })();
 };
+// Who is told that an Agent answered (#5081), said in this process's output in place of the push.
+const tells=async(/** @type {any} */ what)=>{ if(!isLooking(what.person,what.conversation??what.agent)) console.log(`told ${JSON.stringify(what)}`); return 1; };
+teller.tell=tells; tellWith(tells); following.every=50;
 const engineAt=async(/** @type {any} */ at)=>/** @type {any} */((await companyEngine(at.company))?.on(at.profile));
 async function send(/** @type {any} */ body) {
- const {company,agent,conversation,session=null,text,key,idle=false}=body;
+ const {company,agent,conversation,session=null,text,key,idle=false,person}=body;
  const kept=takenSend(conversation,key); if(kept) return {...await kept,again:true};
  const answer=(async()=>{
   const engine=await engineAt(body);
   const opened=await engine.turns.open({conversation,session,of:{company,agent}});
   if(opened.state!=='open') return opened;
   const writer={company,conversation,sendKey:key,person:'00000000-0000-4000-8000-000000000001'};
-  const sent=await engine.turns.send({conversation,text,key,idle,onRow:Object.assign(()=>{},{writer})});
+  const sent=await engine.turns.send({conversation,text,key,idle,person,onRow:Object.assign(()=>{},{writer})});
   return {...sent,session:opened.session};
  })();
  sends.set(`${conversation}:${key}`,{at:Date.now(),answer});
  return answer;
 }
-const acts=/** @type {Record<string,(body:any)=>Promise<unknown>>} */({send,rerun:rerunTurn,steer:steerTurn,stop:stopTurn,side:runSide,choose:chooseTurn});
+/** A Team chat's message, as lib/team-chat.ts sendTeamChat sends it and follows its Run. @param {any} body */
+async function team({company,agent,profile,person,text,key}) {
+ const engine=await engineAt({company,profile}); const {session}=await engine.botChat.open({name:'Lead'});
+ const run=await engine.botChat.send({session,input:text,idempotencyKey:`team-chat:${key}`});
+ followTeamRun({run,company,agent,profile,person});
+ return {run,session};
+}
+const looking=async(/** @type {any} */ word)=>{ looks(word); return {}; };
+const acts=/** @type {Record<string,(body:any)=>Promise<unknown>>} */({send,rerun:rerunTurn,steer:steerTurn,stop:stopTurn,side:runSide,choose:chooseTurn,team,looking});
 const server=createServer(holdingDoor(async(request,response)=>{
  const url=new URL(request.url??'/','http://web'); const query=Object.fromEntries(url.searchParams);
  const gone=new AbortController(); response.once('close',()=>gone.abort());

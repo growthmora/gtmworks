@@ -307,6 +307,37 @@ test('a message sent again at a limit\'s reset just before the takeover has its 
  await release(on.session);
 });
 
+/** What was told by these processes, whichever told it (#5081). @param {Web[]} webs @returns {any[]} */
+const toldBy=(...webs)=>webs.flatMap(({said})=>[...said.join('').matchAll(/^told (.*)$/gm)].map(([,what])=>JSON.parse(what)));
+test('a Turn that changes hands is told once to the person whose message it answers, in a private Conversation and in a Team chat (#5081)',async()=>{
+ const a=await web('owner'), b=await web('page'); const person=randomUUID(), other=randomUUID();
+ const {approvals}=fake.settings; fake.settings.approvals=(/** @type {string} */ text)=>text.includes('asks first')?[{command:'publish',description:'Publish'}]:[];
+ try {
+  const on=await sends(a,'DELAY 1\nREPLY over there',{person}), seenThere=await sends(a,'DELAY 1\nREPLY read as it came',{person});
+  // The chat a page shows as the Turn changes hands is still shown: its next word comes only later.
+  await act(a,'looking',{person,chat:seenThere.conversation,tab:'t',at:1,looking:true});
+  // On a profile of its own, so no other test's Bot Chat is here before it.
+  const theirs=`ag-${randomUUID().replaceAll('-','')}`; fake.settings.profiles.set(theirs,{...fake.settings.profiles.get(profile)});
+  const team=await act(a,'team',{company,agent,profile:theirs,person:other,text:'asks first',key:randomUUID()});
+  await until(()=>toldBy(a).length===1,'the Team chat to be told that it waits');
+  assert.equal(await takeOver(b,a),'took');
+  await release(on.session); await release(seenThere.session);
+  Object.assign(fake.settings.runs.find((/** @type {any} */ run)=>run.id===team.run).approvals[0],{settled:'answered',choice:'once'});
+  await until(()=>toldBy(b).length===2,'both to be told');
+  // One Turn begun and ended under the new process, and one given back to the first.
+  const back=await sends(b,'DELAY 1\nREPLY back again',{person});
+  const gone=b.stop(); await gone;
+  assert.equal((await seen(a)).phase,'holder');
+  await release(back.session);
+  await until(()=>toldBy(a).length===2,'the Turn given back to be told');
+  await new Promise(resolve=>setTimeout(resolve,400));
+  assert.deepEqual(toldBy(a),[{company,agent,person:other,what:'waits'},{company,agent,person,conversation:back.conversation,what:'answered'}]);
+  const there=toldBy(b); assert.equal(there.length,2);
+  assert.deepEqual(there.find(one=>one.conversation),{company,agent,person,conversation:on.conversation,what:'answered'});
+  assert.deepEqual(there.find(one=>!one.conversation),{company,agent,person:other,what:'answered'});
+ } finally { fake.settings.approvals=approvals; }
+});
+
 test('a new process that dies before it said it has the record changes nothing: the old one holds again, and what waited is done there',async()=>{
  const a=await web('owner');
  const on=await sends(a,'DELAY 1\nREPLY still here');
