@@ -1,0 +1,28 @@
+[
+ {
+  "n": 36,
+  "who": "maya",
+  "name": "Go through what waits on me, one after the other",
+  "presses": 9,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 2.5,
+  "longest": {
+   "at": "The first one",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Inbox · 367 ms",
+   "The first one · 624 ms",
+   "Pass · 102 ms",
+   "Close it · 5 ms",
+   "Close · 267 ms",
+   "The next one · 566 ms",
+   "Unblock · 169 ms",
+   "Close it · 17 ms",
+   "Close · 352 ms"
+  ]
+ }
+]

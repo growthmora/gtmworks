@@ -94,6 +94,27 @@ These runs showed one wait that no table had named: the first time a dialog is o
 
 Run it again: `up.sh` and `team.sh` as above, then `node lab/measure/third.mjs`.
 
+### The fourth ten, work begun again and questions between people
+
+In the same Company of sixteen Agents. Before is `main` at `fa50630fc`; now adds #5216, #5219 and #5225 below. Three runs of each, the middle one.
+
+| | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
+|---|---|---|---|---|---|---|
+| 31 | Find a finished Task and read its result | 2 | 1 | 0.8 | 0 | nothing |
+| 32 | Change what an Agent is told to do | 5 | 2 | 2.3 → 2.2 | 0 | the wait: more than a second of it is the Agent's own page |
+| 33 | See which Agent was used most this month | 2 | 1 | 1.4 | 0 | nothing |
+| 34 | Ask a teammate about a card, on the card | 6 | 3 | 1.7 | 0 | nothing |
+| 35 | Answer a teammate's question on a card | 4 | 1 | 2.7 → 2.9 | 0 | the bell's wait, as in task 17 |
+| 36 | Go through what waits on me, one after the other | 7 | 1 | 2.5 → **1.1** | 0 | nothing now, and Enter and Escape are enough; before, Escape closed nothing after an answer |
+| 37 | Write a Routine, with a look at a chat halfway | 9 | 4 | 3.6 → 3.5 | 49 letters → **0** | nothing now; before, its words were gone after the look |
+| 38 | Put a fact right in what the Agents know | 4 | 1 | 1.3 → 1.6 | 0 | nothing |
+| 39 | Put a link from elsewhere on a card | 3 | 2 | 1.2 | 0 | nothing: it is pasted on the open card |
+| 40 | Start the next campaign from this month's board | 6 → **4** | 2 | 2.0 → 1.7 | 0 | nothing now; before, the new name was typed in front of the old one unless that was chosen first |
+
+A few tenths either way is the machine. In task 36 my walk pressed Escape twice for nothing before, and its files say 9; the table counts a person who knows to press Close.
+
+Run it again: `node lab/measure/fourth.mjs`.
+
 ## 3. What merged
 
 | Pull request | What a person gains | Measured |
@@ -111,14 +132,17 @@ Run it again: `up.sh` and `team.sh` as above, then `node lab/measure/third.mjs`.
 | [#5201](https://github.com/growthmora/gtmworks/pull/5201) (#5200) | The Calendar opens on today's week, and a board's page no longer slides under its bar when a card is dragged past its foot. | Task 21: 6 presses to 5 |
 | [#5208](https://github.com/growthmora/gtmworks/pull/5208) (#5205) | Ctrl+J opens Ask Lead with the cursor in its box, from a board too, and what is typed at once is kept. Before, "new numbers please" typed on Numbers left the page and ended as "mbers please" in another chat. A draft left in a box is no longer lost to words typed as it opens. | Task 30: 4 presses to 3 |
 | [#5212](https://github.com/growthmora/gtmworks/pull/5212) (#5210) | New task, Edit tiles, a board's Orchestration settings and Connect apps come as soon as their code does, the first time they are opened. | from about 360 ms after the press to between 60 and 145 |
+| [#5216](https://github.com/growthmora/gtmworks/pull/5216) (#5214) | Going through the Inbox: a Task that waits opens over the same page. After an answer, a pass or a move, Escape closes it and the next one has the keyboard, so Enter opens it. Before, each Task loaded the whole page again, and each act left the keyboard on nothing, on the board too. | Task 36: 2.5 s of waiting to 1.1; Enter and Escape alone take a person through the list |
+| [#5219](https://github.com/growthmora/gtmworks/pull/5219) (#5218) | Copy board, Create board from template, a label's, an attachment's and a chat's name open with the old name chosen, so the new one is typed over it. Before, a copy came out as "Winter CampaignAutumn Campaign". | Task 40: 6 presses to 4 |
 
 On its way, merged by its checks:
 
 | Pull request | What a person gains | Measured |
 |---|---|---|
-| [#5216](https://github.com/growthmora/gtmworks/pull/5216) (#5214) | Going through the Inbox: a Task that waits opens over the same page. After an answer, a pass or a move, Escape closes it and the next one has the keyboard, so Enter opens it. Before, each Task loaded the whole page again, and each act left the keyboard on nothing, on the board too. | from about 600 ms to about 240 to open one; Enter and Escape alone take a person through the list |
+| [#5225](https://github.com/growthmora/gtmworks/pull/5225) (#5222) | A Routine half written is still there after a look at another page or a reload, and so are an Agent's memory note, a Skill, your note, your bio and the company's description. Before, all six were lost and nothing was said. | Task 37: 49 letters typed again to none |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
+
 
 ## 4. What was left, and questions
 
@@ -139,7 +163,8 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the third ten and found sound: a new Agent from the ready-made ones, a file given to an Agent, a conversation put off, a Routine moved to another day, the board's filter, the Library. In a message being corrected, Enter writes a new line and Ctrl+Enter reruns it: left on purpose, since a rerun drops what came after it.
 - Walked on a slow connection (100 ms each way, 20 Mbit/s) and found sound: the first ten cost 0.1 to 0.2 s more at most steps. The longest wait is the first message of a new chat, 1.1 s until its page is drawn, and the person's own words show 60 ms after Enter.
 - Pressed twice by an impatient person, with 400 ms on each request: a Task, a private and a Team message, a Task's comment, a Plan card and its comment were each made once.
-- All 46 kinds of link on 23 pages open in the same page, but for the Inbox's Tasks (#5216).
+- All 46 kinds of link on 23 pages open in the same page, the Inbox's Tasks since #5216.
+- What is typed and then left, on every form that takes a sentence: a Task, a message, a card and Company knowledge keep it, an Agent's settings ask first, and the six of #5225 keep it now. Left as it is: a Business line's two short fields. Escape in Company knowledge and in a Task's description is Cancel, on purpose, and drops the words.
 
 ## 5. What could not be judged here
 

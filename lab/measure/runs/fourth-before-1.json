@@ -1,0 +1,223 @@
+[
+ {
+  "n": 31,
+  "who": "maya",
+  "name": "Find a finished Task and read its result",
+  "presses": 2,
+  "typed": 11,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.8,
+  "longest": {
+   "at": "Open it",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Search · 210 ms",
+   "types “autumn menu”",
+   "It is found · 28 ms",
+   "Open it · 598 ms"
+  ]
+ },
+ {
+  "n": 32,
+  "who": "maya",
+  "name": "Change what an Agent is told to do",
+  "presses": 5,
+  "typed": 34,
+  "again": 0,
+  "pages": 2,
+  "waited": 2.3,
+  "longest": {
+   "at": "Its settings",
+   "seconds": 1.5
+  },
+  "carried": [],
+  "steps": [
+   "The Agent · 516 ms",
+   "Its settings · 1491 ms",
+   "How it works · 53 ms",
+   "To its end · 16 ms",
+   "Save · 202 ms"
+  ]
+ },
+ {
+  "n": 33,
+  "who": "maya",
+  "name": "See which Agent was used most this month",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.4,
+  "longest": {
+   "at": "Usage",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 355 ms",
+   "Usage · 1036 ms"
+  ]
+ },
+ {
+  "n": 34,
+  "who": "maya",
+  "name": "Ask a teammate about a card, on the card",
+  "presses": 6,
+  "typed": 29,
+  "again": 0,
+  "pages": 3,
+  "waited": 1.7,
+  "longest": {
+   "at": "The board",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 567 ms",
+   "The board · 632 ms",
+   "The card · 320 ms",
+   "Write a comment · 130 ms",
+   "The name is offered · 22 ms",
+   "Pick it · 11 ms",
+   "Save · 63 ms"
+  ]
+ },
+ {
+  "n": 35,
+  "who": "jonah",
+  "name": "Answer a teammate’s question on a card",
+  "presses": 4,
+  "typed": 30,
+  "again": 0,
+  "pages": 1,
+  "waited": 2.7,
+  "longest": {
+   "at": "The question",
+   "seconds": 1.4
+  },
+  "carried": [],
+  "steps": [
+   "The bell · 1144 ms",
+   "The question · 1360 ms",
+   "Reply · 130 ms",
+   "Save · 54 ms"
+  ]
+ },
+ {
+  "n": 36,
+  "who": "maya",
+  "name": "Go through what waits on me, one after the other",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1,
+  "longest": {
+   "at": "The first one",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "Inbox · 258 ms",
+   "The first one · 656 ms",
+   "Pass · 107 ms"
+  ],
+  "failed": "locator.waitFor: Timeout 8000ms exceeded. Call log: \u001b[2m  - waiting for locator('dialog.cw') to be hidden\u001b[22m \u001b[2m    19 × locator resolved to visible <dialog open=\"\" class=\"cw\" data-card=\"t_1a249fd2\" aria-labelledby=\"cw-title\">…</dialog>\u001b[22m"
+ },
+ {
+  "n": 37,
+  "who": "maya",
+  "name": "Write a Routine, with a look at a chat halfway",
+  "presses": 9,
+  "typed": 49,
+  "again": 49,
+  "pages": 4,
+  "waited": 3.4,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 362 ms",
+   "Routines · 344 ms",
+   "Add a routine · 227 ms",
+   "types “Read last week’s orders and name one bean to push”",
+   "Chats · 411 ms",
+   "The chat · 798 ms",
+   "Settings · 405 ms",
+   "Routines · 173 ms",
+   "Add a routine · 386 ms",
+   "types again “Read last week’s orders and name one bean to push”",
+   "Add · 314 ms"
+  ]
+ },
+ {
+  "n": 38,
+  "who": "maya",
+  "name": "Put a fact right in what the Agents know",
+  "presses": 4,
+  "typed": 25,
+  "again": 0,
+  "pages": 1,
+  "waited": 1,
+  "longest": {
+   "at": "Company knowledge",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 384 ms",
+   "Company knowledge · 416 ms",
+   "Edit · 145 ms",
+   "Save · 63 ms"
+  ]
+ },
+ {
+  "n": 39,
+  "who": "maya",
+  "name": "Put a link from elsewhere on a card",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.2,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 625 ms",
+   "The card · 311 ms",
+   "Paste · 284 ms"
+  ]
+ },
+ {
+  "n": 40,
+  "who": "maya",
+  "name": "Start the next campaign from this month’s board",
+  "presses": 6,
+  "typed": 15,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.9,
+  "longest": {
+   "at": "Copy it",
+   "seconds": 0.9
+  },
+  "carried": [],
+  "steps": [
+   "Work · 711 ms",
+   "The board’s menu · 139 ms",
+   "Copy board · 114 ms",
+   "The name · 69 ms",
+   "Select it all · 8 ms",
+   "types “Winter Campaign”",
+   "Copy it · 885 ms"
+  ]
+ }
+]
