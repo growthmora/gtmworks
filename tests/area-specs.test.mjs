@@ -334,7 +334,7 @@ test('a change to any file the app is drawn, routed or built from runs the first
     'lib/uuid.mjs', 'app/api/numbers/route.ts', 'app/settings.css', 'lib/messages/areas/settings.en.json', 'components/not-mapped-yet.tsx',
     'addons/plan-board/public/app.js', 'lib/zz-new.ts',
     // What the app is served and set up from, outside those folders.
-    'server.js', 'worker/index.mjs', 'tsconfig.json', 'next.config.mjs', 'public/logos/x.svg', 'supabase/migrations/20990101000000_x.sql', 'package-lock.json',
+    'server.js', 'worker/index.mjs', 'tsconfig.json', 'next.config.mjs', 'scripts/web.sh', 'scripts/web-server.mjs', 'scripts/web-requests.mjs', 'public/logos/x.svg', 'supabase/migrations/20990101000000_x.sql', 'package-lock.json',
   ]) {
     const { run } = selectSpecs([path]);
     assert.deepEqual(run.filter(spec => journeys.includes(spec)), journeys, path);

@@ -115,7 +115,7 @@ const screenSource = path => !isDocument(path) && /^(app|components|lib|addons)\
  * route can load, the worker, what the app serves and is built and started from, and the database it is set up on.
  * @param {string} path
  */
-export const appSource = path => screenSource(path) || (/^(public|worker|supabase\/migrations)\/|^(server\.js|(proxy|instrumentation)\.ts|(next|postcss)\.config\.mjs|(package(-lock)?|tsconfig)\.json|scripts\/web-server\.mjs)$/.test(path) && !path.endsWith('.verify.sql'));
+export const appSource = path => screenSource(path) || (/^(public|worker|supabase\/migrations)\/|^(server\.js|(proxy|instrumentation)\.ts|(next|postcss)\.config\.mjs|(package(-lock)?|tsconfig)\.json|scripts\/web(-[\w-]+\.mjs|\.sh))$/.test(path) && !path.endsWith('.verify.sql'));
 
 /**
  * Whether a pull request's change can break the cloud walk (`npm run cloud:verify`), which opens the app's main pages one
