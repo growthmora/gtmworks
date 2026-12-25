@@ -143,16 +143,16 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
  // A page that is out of sight holds its place and its words, and takes no key.
  const hidden=guestShows&&!both;
  return <div ref={box} className="sides" data-split={both?'':undefined} data-over={hidden?'guest':undefined} style={both?{'--gw-share':`${share.now*100}%`} as CSSProperties:undefined}>
-  <section className="side side--host" id={both?'side-host':undefined} data-at={both?hostSide:undefined} data-narrow={both?share.widthOf(hostSide):undefined} data-used={both&&used==='window'||undefined} aria-label={both?hostName.title:undefined} tabIndex={guest?-1:undefined}
+  <div className="side side--host" role={both?'region':undefined} id={both?'side-host':undefined} data-at={both?hostSide:undefined} data-narrow={both?share.widthOf(hostSide):undefined} data-used={both&&used==='window'||undefined} aria-label={both?hostName.title:undefined} tabIndex={guest?-1:undefined}
    onPointerDownCapture={()=>putInUse('window')} onFocusCapture={()=>putInUse('window')}>
    {both&&head('window',hostName)}
    {children}
-  </section>
+  </div>
   {both&&<SideEdge share={share} keep={(next,done)=>store.set({share:next},done)}/>}
-  {guests.map(one=>{ const here=one===guest, two=here&&both; return <section key={one.id} className="side side--guest" id={two?'side-guest':undefined} hidden={!here||!guestShows} data-closing={!here||undefined} data-at={two?side:undefined} data-used={two&&used==='guest'||undefined} aria-label={here?guestName.title:undefined}>
+  {guests.map(one=>{ const here=one===guest, two=here&&both; return <div key={one.id} className="side side--guest" role="region" id={two?'side-guest':undefined} hidden={!here||!guestShows} data-closing={!here||undefined} data-at={two?side:undefined} data-used={two&&used==='guest'||undefined} aria-label={here?guestName.title:undefined}>
    {two&&head('guest',guestName)}
    <GuestFrame id={one.id} src={one.src} now={`/c/${slug}/${one.page}`} name={here?guestName.title:''} frameRef={frame}/>
-  </section>; })}
+  </div>; })}
   {!asGuest&&<DropSides box={box} view={view} own={own} here={path.split('/').slice(3).join('/')} beside={beside} edge={share.now} drop={(page,at)=>tell.current(page,openBeside(page,at))}/>}
   {!asGuest&&<span className="sr-only" role="status">{said&&t(said.as==='opened'?'besideOpened':'besideHere',nameFor(said.key).title,t(said.side==='left'?'besideLeft':'besideRight'))}</span>}
   {asGuest&&<BesideGuest own={own}/>}
