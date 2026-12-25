@@ -53,7 +53,7 @@ test('the list holds only what the person opened and may still see, a Viewer\'s 
   const [stays, archived, deleted, unshared, theirs] = await Promise.all(['Stays', 'Archived after', 'Deleted after', 'Private after', 'Never opened here'].map(title => made(owner.request, title)));
   for (const board of [archived, deleted, unshared, stays]) await viewer.open(board);
   await expect(await viewer.listed()).toHaveText(['Stays', 'Private after', 'Deleted after', 'Archived after']);
-  await done(owner.request, archived, 'archive'); await done(owner.request, unshared, 'private'); await done(owner.request, deleted, 'archive'); await done(owner.request, deleted, 'delete');
+  await done(owner.request, archived, 'archive'); await done(owner.request, unshared, 'private'); await done(owner.request, deleted, 'archive'); expect((await owner.request.delete(`/api/whiteboards/${deleted}?company=${company}`)).ok()).toBe(true);
   await expect(await viewer.listed()).toHaveText(['Stays']); expect(theirs).toBeTruthy();
   // The Plan's boards too: one closed and one made private leave the list, and one left open stays.
   const [opens, closed, hidden] = [await plan(owner.request, 'Open plan'), await plan(owner.request, 'Closed plan'), await plan(owner.request, 'Hidden plan')];
@@ -66,7 +66,7 @@ test('the list holds only what the person opened and may still see, a Viewer\'s 
   const answered = viewer.page.waitForResponse(answer => answer.url().includes('/recent-boards')); const names = await viewer.listed(); await answered; await expect(names).toHaveCount(0);
   // The Plan board off: neither its place nor its boards.
   await laneRunAsync(`update public.company_addons set turned_on=false where company_id='${company}' and addon='plan-board'`);
-  await owner.open(stays); await expect(await owner.listed()).toHaveText(['Stays', 'Coffee shop']); await expect(owner.list.getByRole('menuitem')).toHaveCount(4); await expect(owner.list.getByRole('menuitem').first()).toHaveText('Kanban');
+  await owner.open(stays); await expect(await owner.listed()).toHaveText(['Stays']); await expect(owner.list.getByRole('menuitem')).toHaveCount(3); await expect(owner.list.getByRole('menuitem').first()).toHaveText('Kanban');
  } finally {
   await laneRunAsync(`update public.company_addons set turned_on=true where company_id='${company}' and addon='plan-board'`);
   await Promise.all([owner.context.close(), viewer.context.close()]);

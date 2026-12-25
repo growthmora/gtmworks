@@ -76,7 +76,9 @@ test('the edge beside a board gives it more room: the board keeps its zoom and i
  const sight = () => page.evaluate(() => { const home = document.querySelector<HTMLElement>('.wb')!; const at = new DOMMatrix(getComputedStyle(home.querySelector('.react-flow__viewport')!).transform); return { zoom: at.a, middle: Math.round((home.clientWidth / 2 - at.e) / at.a), top: Math.round(at.f), wide: home.clientWidth }; });
  const before = await sight(); const x = (await edge.boundingBox())!.x + 4; await page.mouse.move(x, 450); await page.mouse.down();
  for (const by of [120, -60, 180, -90]) { await page.mouse.move(x + by, 450, { steps: 5 }); await expect.poll(async () => { const { middle, zoom, top } = await sight(); return Math.abs(middle - before.middle) <= 1 && zoom === before.zoom && top === before.top; }).toBe(true); }
- await page.mouse.up(); const kept = Number(await edge.getAttribute('aria-valuenow')); expect((await sight()).wide).toBeGreaterThan(before.wide + 80);
+ await page.mouse.up(); const kept = Number(await edge.getAttribute('aria-valuenow')); expect((await sight()).wide).toBeGreaterThan(before.wide);
+ // The last drag asked for more than there is: the chat keeps its 360 px.
+ expect(await page.evaluate(() => document.querySelector('.convo')!.clientWidth - document.getElementById('made')!.offsetWidth)).toBe(360);
  await expect(box).toHaveValue('Make it shorter, please'); expect(await box.evaluate(node => (window as unknown as { box: unknown }).box === node)).toBe(true);
  await page.reload(); await expect(card(page)).toBeVisible({ timeout: 30000 });
  await page.evaluate(() => { const seen: number[] = []; Object.assign(window, { widths: seen }); const look = () => { const wide = document.getElementById('made')?.offsetWidth; if (wide && !seen.includes(wide)) seen.push(wide); requestAnimationFrame(look); }; look(); });

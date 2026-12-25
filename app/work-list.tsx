@@ -24,12 +24,15 @@ const kinds={plan:{icon:'calendar',word:'workListPlanBoard'},whiteboard:{icon:'b
 // (`stopFor`), so that a person who only comes to press Work has nothing asked beside the board their press asks for.
 const stopFor=120, restFor=400, crossFor=250;
 
+const clockSlack=5000;
 type Read={boards?:unknown,clock:number}|null;
 /** What an address answers, or null when it cannot be read in time: the places need nothing of it. `clock`: how far the
- * server's clock is ahead of this browser's, which a board opened here is put in order with the Plan's boards by. */
+ * server's clock is ahead of this browser's, which a board opened here is put in order with the Plan's boards by; nothing when they agree to
+ * within `clockSlack`, for an answer tells its hour in whole seconds and has been on its way. */
 const read=(address:string,signal:AbortSignal):Promise<Read>=>fetch(address,{cache:'no-store',signal}).then(async answer=>{
  if(!answer.ok) return null;
- return {...await answer.json(),clock:Date.parse(answer.headers.get('date')??'')-Date.now()||0};
+ const clock=Date.parse(answer.headers.get('date')??'')-Date.now();
+ return {...await answer.json(),clock:Math.abs(clock)>clockSlack?clock:0};
 }).catch(()=>null);
 const listed=<T,>(answer:Read)=>Array.isArray(answer?.boards)?answer.boards as T[]:[];
 
