@@ -351,12 +351,12 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   ;;
  disorder)
   # The disorderly fake Engine (#2756, tests/fake-hermes-disorder.mjs) and Plan board (#3082, addons/plan-board/disorder.mjs):
-  # the Conversation, Settings › Apps and Plan board specs (scripts/disorder.mjs files) under one seed, with no retry, so a race in the page fails with the seed that replays it.
+  # the Conversation, Settings › Apps and Plan board specs, and the seed's share of the rest (scripts/disorder.mjs files) under one seed, with no retry, so a race in the page fails with the seed that replays it.
   # Its Playwright report is playwright-report/disorder-<seed>/report.json, which the nightly workflow turns into issues.
   shift
   seed=${1:-}
   [[ $seed =~ ^[A-Za-z0-9-]+$ ]] || { echo 'the disorder stage takes a seed: letters, digits and dashes' >&2; exit 2; }
-  mapfile -t files < <(node scripts/disorder.mjs files)
+  mapfile -t files < <(node scripts/disorder.mjs files "$seed")
   left_out=$(node scripts/disorder.mjs left-out); [[ -n $left_out ]] || { echo 'scripts/disorder.mjs names no test to leave out' >&2; exit 1; }
   ((${#files[@]})) || { echo 'scripts/disorder.mjs names no spec file' >&2; exit 1; }
   load_images

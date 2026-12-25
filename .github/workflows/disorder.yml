@@ -1,4 +1,5 @@
-# The disorderly fake Engine, nightly (#2756, spec #2749): the Conversation and Settings › Apps specs, each seed a run of
+# The disorderly fake Engine, nightly (#2756, spec #2749): the Conversation and Settings › Apps specs and the other screens
+# that read most, with a fifth of the rest under each seed (scripts/disorder.mjs files), each seed a run of
 # its own, with the fake Engine delaying its answers and its chat socket's frames from that seed and swapping the frames of
 # different reads, as a real Engine on a slow network can (tests/fake-hermes-disorder.mjs). A race in the page fails here
 # as a plain failure with a seed, before it reaches the merge queue as a flake. Each night runs new seeds (the day and a

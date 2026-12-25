@@ -66,7 +66,7 @@ running full run holds such an edit.
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-lane` | the install lane by hand on one runner: with `install_room` its floor (#3681), one complete `./ci.sh install` sampled for the free space its Docker keeps, judged by `scripts/install-lane-room.mjs`; with `install_area` one area alone, as `pair-handoff` (#3694); the sample and the pair proof's evidence kept as artifacts | never | never | never | never | with `install_room` or `install_area` |
-| `Disorderly Engine` (`disorder.yml`) | the Conversation and Settings › Apps specs with the fake Engine delaying and reordering its answers and frames from a seed (#2756) | when the mode or its run changes | never | never | five seeds of the night's own day; each failing test is a finding on `area:tests`'s findings ticket (`scripts/finding.mjs`, #2903, #3130) | |
+| `Disorderly Engine` (`disorder.yml`) | every spec that promises no time and walks no screen, the ones that read most under every seed and a fifth of the rest under each, with the fake Engine delaying and reordering its answers and frames from a seed (#2756) | when the mode or its run changes | never | never | five seeds of the night's own day; each failing test is a finding on `area:tests`'s findings ticket (`scripts/finding.mjs`, #2903, #3130) | |
 | `Clock ahead` (`clock-ahead.yml`) | a test holds no calendar date the calendar will pass: the node and component tests with the runner's clock 3 days ahead (#3773) | when the run or its scripts change | never | never | one finding on `area:tests`'s findings ticket for a red night (`scripts/finding.mjs`) | |
 | `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits, the body's boxes are ticked and no quarantined test's issue is closed with its entry kept or its entry removed without its issue closed (#2747) and no flaky issue it closes leaves its shape unknown (#2757) | yes | yes | | |
 | `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
@@ -460,7 +460,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   failed (#2576), and a page that is gone or does not answer in 3 s is not a duplicate. A
   duplicate is fixed in the page, never allowed in a test.
 - The nightly `Disorderly Engine` workflow (`disorder.yml`, #2756, spec #2749) runs the Conversation and Settings › Apps
-  specs (`node scripts/disorder.mjs files`) once per seed, five seeds a night made from the day (`20261211-1` …), each
+  specs, and the screens that read their state more than once, under every seed, and a fifth of the other specs under each,
+  so a night goes through them all (`node scripts/disorder.mjs files <seed>`, #4455; the ones it never takes stand there
+  with why), once per seed, five seeds a night made from the day (`20261211-1` …), each
   seed a job running `./ci.sh disorder <seed>` with no retry. `FAKE_ENGINE_DISORDER=<seed>` puts the fake Engine in its
   disorderly mode (`tests/fake-hermes-disorder.mjs`): each HTTP answer and each frame of its chat socket may come up to
   250 ms late, so the answers of two calls and the frames of two sessions reach the page in either order, while the events
