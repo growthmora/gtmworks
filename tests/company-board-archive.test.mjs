@@ -6,6 +6,7 @@ import { archiveCompanyCards, readArchivedCards, restoreCompanyCards } from '../
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
+import { until } from './until.mjs';
 
 // Spec #831 (#842): a person clears the board without losing anything. Archiving is the Engine's archived status, read
 // and written through the Engine handle on the wire fake, as the reader may see the board: a Card leaves the board and
@@ -321,8 +322,7 @@ test('a Card with no Agent fails closed: during a restore a Member who cannot se
   const now=()=>kanban.tasks.find(task=>task.id===secret);
   fake.settings.managedDelay=(method,path)=>method==='PATCH'&&path.startsWith(`/api/plugins/kanban/tasks/${secret}`)&&now().status==='ready'&&now().assignee===null?400:null;
   const restoring=restore(reader(everyone,{rows:[idea]}),{company,me,cards:[secret]});
-  for(let tries=0;tries<100&&!(now().status==='ready'&&now().assignee===null);tries++) await new Promise(done=>setTimeout(done,5));
-  assert.deepEqual([now().status,now().assignee],['ready',null],'the restore holds the Card with no Agent');
+  await until(()=>now().status==='ready'&&now().assignee===null,'the restore to hold the Card with no Agent');
   const during={board:await shown(contributor()),archived:(await readArchivedCards(contributor(),{company,me})).cards.map(card=>card.id)};
   fake.settings.managedDelay=null;
   assert.deepEqual(await restoring,{state:'restored',restored:[secret],left:[],unlogged:[]});

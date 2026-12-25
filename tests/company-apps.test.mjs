@@ -17,6 +17,7 @@ import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
 import { forgetKept, measuredRead } from '../lib/settings-part-kept.mjs';
+import { until } from './until.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
 
@@ -1291,8 +1292,7 @@ test('a Company\'s app tests reach its Engine one at a time, from two tabs at on
   const tab=()=>keys.map(app=>withDriver(DRIVER,driverAt(fake),()=>testCompanyApp(someone.db,{company,app})));
   const tested=[...tab(),...tab()];
   const otherTested=withDriver(DRIVER,driverAt(otherFake),()=>testCompanyApp(elsewhere.db,{company:other,app:'klaviyo'}));
-  for(let wait=0;!(fake.settings.appTestsOpen.size&&otherFake.settings.appTestsOpen.size)&&wait<1000;wait++) await new Promise(resolve=>setTimeout(resolve,5));
-  assert.ok(fake.settings.appTestsOpen.size&&otherFake.settings.appTestsOpen.size,'two Companies are tested at the same time');
+  await until(()=>fake.settings.appTestsOpen.size&&otherFake.settings.appTestsOpen.size,'two Companies to be tested at the same time');
   // The list is drawn while the tests wait their turn.
   const listed=await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(someone.db,{company,test:false}));
   assert.deepEqual(keys.map(key=>listed?.find(app=>app.key===key)?.state),['checking','checking','checking']);
