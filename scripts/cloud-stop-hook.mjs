@@ -22,7 +22,7 @@ const REASON = [
   "If it truly waits, say why in your reply and name the running proof or check it is still waiting on.",
 ].join(' ');
 
-// One time budget for every call, inside the 60 seconds `.claude/settings.json` gives the hook; a call past it throws, and the stop passes.
+// One time budget for every call, inside the 60 seconds `.claude/settings.json` gives the hook; a call past it throws.
 // CLOUD_STOP_HOOK_BUDGET_MS shortens it for tests/cloud-stop-hook.test.mjs only (#2577).
 const deadline = Date.now() + (Number(process.env.CLOUD_STOP_HOOK_BUDGET_MS) || 45000);
 const run = (command, args) => {
@@ -60,7 +60,7 @@ function lastQueueEvent(number) {
 }
 
 // Null when the branch's work is where AGENTS.md wants it: merged, or a ready pull request that auto-merge or the queue
-// holds. Otherwise the state of its pull requests, as a line of the record says it; the queue event's id tells a second
+// holds. Otherwise the state of its pull requests (an empty list when it has none), as a line of the record says it; the queue event's id tells a second
 // removal from the first.
 function unfinishedPulls({ branch, head }) {
   const pulls = ghList(`repos/{owner}/{repo}/pulls?head={owner}:${encodeURIComponent(branch)}&state=all&per_page=30`);
@@ -77,18 +77,18 @@ function unfinishedPulls({ branch, head }) {
   return states;
 }
 
-// The result of the head's newest `check` run; `waiting` while it has none. The block does not depend on it, so a read that
-// fails is `unknown`, a state of its own, never a pass.
+// The result of the head's newest `check` run; `waiting` while it has none, or when it cannot be read
+// (GitHub does not know a head that is not pushed yet): the block does not depend on it, so a failed read is never a pass.
 function checkResult(head) {
   try {
     const { check_runs: runs } = JSON.parse(run('gh', ['api', `repos/{owner}/{repo}/commits/${head}/check-runs?check_name=check&per_page=100`]));
     return runs.reduce((newest, one) => (newest && newest.id > one.id ? newest : one), null)?.conclusion ?? 'waiting';
-  } catch { return 'unknown'; }
+  } catch { return 'waiting'; }
 }
 
-// True when an earlier stop was blocked in this state; else records it. A record that cannot be read or written is no
+// True when an earlier stop was blocked in this state; else records it as blocked now. A record that cannot be read or written is no
 // record, so the stop is blocked.
-function alreadyBlocked(state) {
+function blockedBefore(state) {
   try {
     const record = join(run('git', ['rev-parse', '--absolute-git-dir']).trim(), 'cloud-stop-hook');
     let blocked = '';
@@ -109,7 +109,7 @@ function main() {
     work = branchState();
     pulls = work && unfinishedPulls(work);
   } catch { return; }
-  if (!pulls || alreadyBlocked(JSON.stringify([work.branch, work.head, pulls, checkResult(work.head)]))) return;
+  if (!pulls || blockedBefore(JSON.stringify([work.branch, work.head, pulls, checkResult(work.head)]))) return;
   process.stdout.write(`${JSON.stringify({ decision: 'block', reason: REASON })}\n`);
 }
 

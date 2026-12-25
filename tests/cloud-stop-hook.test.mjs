@@ -191,12 +191,16 @@ test('a pull request that left the merge queue a second time blocks again (#5098
  } finally { s.done(); }
 });
 
-test('a `check` the hook cannot read is one more state: it blocks once (#5098)',()=>{
+test('a `check` the hook cannot read counts as waiting: it blocks once, and a success read later blocks again (#5098)',()=>{
  const s=session();
  try {
   s.pull({draft:true}); writeFileSync(join(s.dir,'checks.json'),'not json');
   assert.equal(s.run().decision,'block');
   passes(s.run());
+  s.check(null);
+  passes(s.run());
+  s.check('success');
+  assert.equal(s.run().decision,'block');
  } finally { s.done(); }
 });
 
