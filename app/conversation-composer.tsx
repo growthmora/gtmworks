@@ -273,7 +273,7 @@ type SuggestionList={token:{type:string,q:string,start:number,end:number},items:
 // or holding an image it could not let go (#1761), and the main Agent still answering another person here (#3903). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationImageStray','conversationOthersTurn']);
 const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
-// `slash` (#1490): the box of a private Conversation, whose "/" also lists the Engine's commands and the Agent's Skills the
+// `slash` (#1490): the box of a private Conversation or of a Team chat (#4476), whose "/" also lists the Engine's commands and the Agent's Skills the
 // person may run (SlashSource). A Skill picked from it is a chip at the box's top (design-reference-conversation:
 // .boxchips), sent before the words as "/skill words"; a command is written at the start of the message. A command sent
 // that the person's Role does not allow comes back to the box with the line that says who can run it (`blocked`), and
@@ -402,8 +402,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
  const steerable=!!steer&&!!text.trim()&&!tooLong&&!files.length&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!cites.length&&!stillBlocked&&!readingFiles;
  // "?" alone in the box opens the quick help (#1509, A40), in a private Conversation, whose commands it lists as "/" does
- // (read again each time it opens). Closed, it stays closed while the "?" stays; any other words let it open again.
- const helping=!!slash&&(text==='?'||text==='؟')&&!helpShut&&!busy&&!editing;
+ // (read again each time it opens) and whose "@" it explains (a Team chat's box has "/" and no "@" list, #4476). Closed, it stays closed while the "?" stays; any other words let it open again.
+ const helping=!!slash&&!!referenceSource&&(text==='?'||text==='؟')&&!helpShut&&!busy&&!editing;
  const [helpText,setHelpText]=useState(text);
  if(helpText!==text) { setHelpText(text); setHelpShut(false); }
  useEffect(()=>{

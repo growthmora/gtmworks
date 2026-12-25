@@ -160,6 +160,8 @@ export function watchOf(ctx) {
     asked.settled='answered'; asked.answer=String(params.answer??'');
     return ok({status:'resolved',prompt_id:asked.prompt_id}),true;
    }],
+   // A command or a Skill on a Bot Chat (#4476), as the plugin's route runs one (./commands.mjs).
+   [['command.dispatch'],call=>ctx.botChatCommand(call,chatFor(call.params.session_id).running)],
    // The box closed by a viewer (tui_gateway/methods_connectors.py connection.respond): by the card's own id, for the session
    // that opened it.
    [['connection.respond'],({params,ok,fail})=>{

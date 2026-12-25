@@ -47,7 +47,7 @@ export { labelsOf } from './fake-hermes-socket/model.mjs';
 /**
  * The chat half of the fake Engine's /api/ws.
  * @param {any} settings the fake's settings: `sessions` (the profiles' session store), `profiles`
- * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,readFile:(path:string)=>string|null,writeFile:(path:string,text:string)=>void,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any,addSkill?:(profile:string,name:string,content:string)=>void}} engine
+ * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,botChats:()=>Map<string,{id:string,title:string}>,readFile:(path:string)=>string|null,writeFile:(path:string,text:string)=>void,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any,addSkill?:(profile:string,name:string,content:string)=>void}} engine
  */
 export function chatSocket(settings,engine) {
  const ctx=/** @type {any} */({settings,engine});
