@@ -6,27 +6,27 @@ import { useSearchParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { messageParam, soughtWords } from '@/lib/team-chat-sought';
 import { toast } from '@/app/toast';
-import { useGoToMessage } from './cites';
+import { useGoTo } from './cites';
 
 /** Drawn inside a chat's CitePlace. */
 export function ArriveAtMessage() {
- const {t}=useI18n(); const go=useGoToMessage(); const asked=useSearchParams()?.get(messageParam)??null;
+ const {t}=useI18n(); const go=useGoTo(); const asked=useSearchParams()?.get(messageParam)??null;
  const [state,setState]=useState<'finding'|'unread'|null>(null); const asks=useRef(0);
  const seek=async(id:string|null)=>{
   const mine=++asks.current;
   // The address names none, by Back: one still looked for is let go.
   if(id===null) return setState(null);
   setState('finding');
-  const found=/^\d{1,16}$/.test(id)?await go?.(Number(id),soughtWords(Number(id)),()=>mine===asks.current).catch(()=>'unread' as const):'gone';
+  const found=/^\d{1,16}$/.test(id)?await go?.(Number(id),{typed:soughtWords(Number(id)),wanted:()=>mine===asks.current}).catch(()=>'unread' as const):'gone';
   // Another message was asked for since: this one says nothing more. A cite pressed meanwhile (`left`) ends it as an arrival does.
   if(!found||mine!==asks.current) return;
   setState(found==='unread'?'unread':null);
-  if(found==='gone') toast(t('teamChatMessageGone'),{icon:'alert',time:6000});
+  if(found==='gone') toast(t('teamChatReplyGone'),{icon:'alert',time:6000});
   // The address is the chat's own again, so the same result pressed later is another opening.
   const address=new URL(location.href);
   if(found!=='unread'&&address.searchParams.get(messageParam)===id) { address.searchParams.delete(messageParam); window.history.replaceState(window.history.state,'',address); }
  };
  const latest=useRef(seek); useEffect(()=>{ latest.current=seek; });
  useEffect(()=>{ void latest.current(asked); },[asked]);
- return state&&<p className="note arrive" role="status">{state==='finding'?t('teamChatFinding'):<>{t('teamChatFindingUnread')} <button type="button" className="link-btn" onClick={()=>void seek(asked)}>{t('tryAgain')}</button></>}</p>;
+ return state&&<p className="note arrive" role="status">{state==='finding'?t('teamChatReplyLooking'):<>{t('teamChatFindingUnread')} <button type="button" className="link-btn" onClick={()=>void seek(asked)}>{t('tryAgain')}</button></>}</p>;
 }

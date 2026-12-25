@@ -118,8 +118,7 @@ jobs:
       area-specs: ${{ steps.classify.outputs.area-specs }}
       area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
-      flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
-      flaky-marks: ${{ steps.flaky.outputs.flaky-marks }}
+      flaky-runners: ${{ steps.flaky.outputs.flaky-runners }}
       flaky-on-head: ${{ steps.flaky.outputs.flaky-on-head }}
       repeat: ${{ steps.repeat.outputs.repeat }}
       repeat-shards: ${{ steps.repeat.outputs.repeat-shards }}
@@ -1530,9 +1529,12 @@ jobs:
   # no flaky issue skips this job. A closing line added later gets its verdict from the edit's own run, which repeats only
   # the tests no run on the head answers for (#4674): the name carries a mark for each test repeated (`markOf`,
   # scripts/flaky-repeat.mjs), so an edit reads from the head's check runs which tests a run repeated and how it ended.
+  # The plan shares the 50 between runners of 15 planned minutes each (#5097, `planRunners`); on one runner two slow tests
+  # took 51 minutes. The matrix's one result is red when any runner is, and a runner that fails stops no other, so each
+  # ends with its own answer.
   # It is a job of its own because `specs` already runs into its limit (#2530).
   flaky-repeat:
-    name: flaky-repeat${{ needs.changes.outputs.flaky-marks }}
+    name: flaky-repeat ${{ matrix.runner.name }}
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.flaky-repeat == 'true' }}
     runs-on: ubuntu-latest
@@ -1541,6 +1543,10 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.changes.outputs.flaky-runners || '[{}]') }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
@@ -1606,7 +1612,7 @@ jobs:
       # The tests come from the issues' titles and bodies, so they reach the script as a file, never inside a command.
       - name: flaky-repeat
         env:
-          FLAKY_TESTS: ${{ needs.changes.outputs.flaky-tests }}
+          FLAKY_TESTS: ${{ toJSON(matrix.runner.tests) }}
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: |
@@ -1617,14 +1623,14 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-flaky-repeat
+          name: playwright-report-flaky-repeat-${{ matrix.runner.shard }}
           path: playwright-report/html*/
           retention-days: 30
       - name: upload the lanes' server logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-logs-flaky-repeat
+          name: lane-server-logs-flaky-repeat-${{ matrix.runner.shard }}
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14

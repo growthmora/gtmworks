@@ -29,4 +29,5 @@ export function readSessionImage(connection:import('../engine.mjs').EngineConnec
 export function deleteSession(connection:import('../engine.mjs').EngineConnection,session:string):Promise<'deleted'|'busy'|'refused'|'unreachable'>;
 export function exportSession(connection:import('../engine.mjs').EngineConnection,session:string):Promise<{state:'found',body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'tooLarge'}>;
 export function importSessions(connection:import('../engine.mjs').EngineConnection,payload:{requestId:string,expectedRevision?:number,sessions:object[]}):Promise<{state:'imported',session:string,imported:number,skipped:number}|{state:'refused',detail:string}|{state:'failed'|'unreachable'}>;
-export function plainLine(text: unknown): string;
+export const bridgeCall:string;
+export function callsInside(raw:unknown):{tool:string,args:unknown,position:number}[];

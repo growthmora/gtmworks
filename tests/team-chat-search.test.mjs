@@ -7,6 +7,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { searchSessions } from '../lib/engine/sessions.mjs';
 import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 import { withCites } from '../lib/cites.mjs';
+import { withMarks } from '../lib/team-chat-marks.mjs';
 
 // #5082: the one search box finds the words said in Team chats. The box's own server action runs here as it is: the Engine is
 // the fake Hermes, and who is asking, their Conversations and the Agents they are shown are played (`world`), as the database
@@ -100,7 +101,7 @@ test('another person\'s private Conversation is never found, though the Agent\'s
  assert.deepEqual(other.items.map(item=>item.id),['monas']);
 }));
 
-test('a tool\'s output, a call, the Engine\'s own notes, a file\'s name and a cited reply are not what was said',withFake(async fake=>{
+test('a tool\'s output, a call, the Engine\'s own notes, a file\'s name, a cited reply and a message answered are not what was said',withFake(async fake=>{
  const call={id:'c1',type:'function',function:{name:'terminal',arguments:'{"command":"heron"}'}};
  chat(fake,lead,[
   reply('Looking for the heron.',{tool_calls:[call],finish_reason:'tool_calls'}),{role:'tool',tool_call_id:'c1',tool_name:'terminal',content:'heron: found',timestamp:started},
@@ -108,6 +109,7 @@ test('a tool\'s output, a call, the Engine\'s own notes, a file\'s name and a ci
   {role:'user',content:'heron, from the Engine itself',timestamp:started,message_uid:'plain'},
   said('good morning','a','Heron Smith'),
   said(withCites('make it shorter',[{reply:1,at:0,quote:'The heron plan',comment:''}])),
+  said(withMarks('yes, go on',{to:{id:1,own:true,name:'',quote:'The heron plan'},told:[{message:1,reaction:'good',names:['Omar'],quote:'The heron plan'}]})),
   said('@file:/work/a/x.pdf','a','Mona',{content:'@file:/work/a/heron.pdf\n\nMessage from Mona: read it'}),
  ]);
  assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],failed:false});

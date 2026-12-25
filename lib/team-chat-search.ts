@@ -1,7 +1,7 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import type { searchSessions } from './engine/sessions.mjs';
-import { plainLine } from './engine/handle.mjs';
+import { plainLine } from './plain-line.mjs';
 import { perGroup } from './command-search.mjs';
 import { citesOf } from './cites.mjs';
 import { teamFiles } from './team-chat-files';

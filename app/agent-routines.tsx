@@ -121,8 +121,8 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
      {canWrite&&suggest&&<button type="button" className="rt-try" onClick={()=>suggest(example)}><span className="rt-try__l">{t('agentRoutineTry')}</span><span className="rt-try__t"><bdi>{example}</bdi></span></button>}
     </div></div>}
    </>}
-  {/* Work that repeats inside one chat rather than on a schedule (#3707): /loop repeats a prompt there and /heartbeat checks
-      in on it, both a Manager's to send; /suggestions asks the Agent for the automations the Engine suggests. Each opens
+  {/* Work that repeats inside one chat rather than on a schedule (#3707): /loop repeats a prompt there and, with no
+      run limit, checks in on it regularly, both a Manager's to send; /suggestions asks the Agent for the automations the Engine suggests. Each opens
       the Agent's chat with the command in its box, for the person to finish and send. */}
   {(canManage||canWrite)&&slug&&<div className="panel-card rt-chats" aria-labelledby="dp-rt-chat-h">
    <h4 className="rt-chats__h" id="dp-rt-chat-h">{t('routineInChat')}</h4>

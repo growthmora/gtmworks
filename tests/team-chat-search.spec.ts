@@ -66,7 +66,7 @@ for(const [width,height] of [[1440,900],[900,900],[390,844]] as const) {
   await expect(rows.filter({hasText:'أزرق'})).not.toContainText('**');
   await rows.filter({hasText:'أزرق'}).click();
   await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
-  const said=page.locator('li[data-reply] .bubble--agent').filter({hasText:'أزرق'});
+  const said=page.locator('li[data-reply]').filter({has:page.locator('.bubble--agent',{hasText:'أزرق'})});
   await expect(said).toHaveAttribute('data-cited','',{timeout:30000});
   expect(await lit(page)).toBe('heron');
   await expect(said.locator('strong')).toBeInViewport();

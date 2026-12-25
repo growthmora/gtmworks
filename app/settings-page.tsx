@@ -167,8 +167,8 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   }):null,
   // The Company's short name, website, description, logo and AI switch (#3704); a read that fails draws the part as unread.
   section==='company'?db.from('companies').select('short_name,website,description,logo,ai_enabled').eq('id',company.id).maybeSingle().then(({data,error})=>error||!data?null:{shortName:(data.short_name as string|null)??'',website:(data.website as string|null)??'',description:(data.description as string|null)??'',logo:companyLogoHref(company.id,data.logo as string|null),ai:data.ai_enabled!==false}):null,
-  // The person's own Reduce motion and Show suggested actions (#3704); a read that fails draws the part as unread.
-  section==='account'?db.from('people').select('reduce_motion,show_suggestions').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{reduceMotion:data.reduce_motion===true,showSuggestions:data.show_suggestions!==false}):null,
+  // The person's own Reduce motion, Show suggested actions (#3704) and When an Agent answers (#5081); a read that fails draws the part as unread.
+  section==='account'?db.from('people').select('reduce_motion,show_suggestions,answers_told').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{reduceMotion:data.reduce_motion===true,showSuggestions:data.show_suggestions!==false,answersTold:data.answers_told!==false}):null,
   // The Company's default thinking level for a new Agent (#3986), kept on its own row; a read that fails still shows the reference's Medium.
   section==='models'?readCompanyEffort(db,company.id).then(level=>level??effortDefault):effortDefault,
   // The Engine's API address for Settings › Apps' Editors and the API, read only for that section (#3707).
@@ -308,8 +308,8 @@ function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleNam
    :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread} canSetUp={canWrite}/>}
   <DensityChoice/>
   <BehaviourChoices person={userId} initial={choices}/>
-  {/* This browser's notifications (#4439): the Plan board's, and an Administrator's alerts with it off too. */}
-  {(planBoard||administrator&&pushInstall()!==null)&&<DeviceNotifications slug={slug} alerts={administrator}/>}
+  {/* This browser's notifications (#4439): the Plan board's, an Administrator's alerts, and an Agent's answers (#5081) to anyone. */}
+  {(planBoard||pushInstall()!==null)&&<DeviceNotifications slug={slug} alerts={administrator} person={userId} answers={pushInstall()===null?undefined:choices?.answersTold??null}/>}
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
   {planBoard&&<PlanBoardChoices slug={slug} person={userId}/>}
   <MemberNote company={company} note={memberNote}/>

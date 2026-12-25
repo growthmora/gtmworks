@@ -44,36 +44,37 @@ async function open(query: string, newest = from(100, 30), earlier = true) {
  const view = screen.container.querySelector<HTMLElement>('.transcript')!;
  Object.assign(view.style, { height: '400px', overflowY: 'auto', flex: 'none' });
  const bubble = (id: number) => view.querySelector<HTMLElement>(`[data-prompt="${id}"] .bubble, [data-reply="${id}"] .bubble`);
+ const row = (id: number) => view.querySelector<HTMLElement>(`li:is([data-prompt="${id}"], [data-reply="${id}"])`);
  const inView = (element: Element | Range) => { const at = element.getBoundingClientRect(), frame = view.getBoundingClientRect(); return at.top >= frame.top && at.top < frame.bottom; };
- return { screen, view, bubble, inView, read, refuse: (yes: boolean) => { refuses = yes; }, refuseNewest: (yes: boolean) => { unread = yes; }, hold: (until: Promise<void>) => { held = until; }, lands: (...more: ConversationMessage[]) => { now = [...now, ...more]; } };
+ return { screen, view, row, bubble, inView, read, refuse: (yes: boolean) => { refuses = yes; }, refuseNewest: (yes: boolean) => { unread = yes; }, hold: (until: Promise<void>) => { held = until; }, lands: (...more: ConversationMessage[]) => { now = [...now, ...more]; } };
 }
 const lit = () => [...(CSS.highlights.get('gw-cited') ?? [])].map(range => String(range));
 
 test('the chat reads back to the message, lights it with the words searched for, and the address is its own again', async () => {
  seekWords(41, 'heron plan');
  const chat = await open('message=41');
- await expect.poll(() => chat.bubble(41)?.dataset.cited).toBe('');
+ await expect.poll(() => chat.row(41)?.dataset.cited).toBe('');
  expect(chat.read).toEqual([30, 60]);
  expect(lit()).toEqual(['heron', 'plan']);
  // A long reply is gone into, to the words themselves.
  await expect.poll(() => chat.inView([...CSS.highlights.get('gw-cited')!][0] as Range)).toBe(true);
- expect(document.activeElement).toBe(chat.bubble(41));
+ expect(document.activeElement).toBe(chat.row(41));
  expect(place.query).toBe('');
  // Lit for a moment.
- await expect.poll(() => chat.bubble(41)?.dataset.cited, { timeout: 4000 }).toBeUndefined();
+ await expect.poll(() => chat.row(41)?.dataset.cited, { timeout: 4000 }).toBeUndefined();
  expect(lit()).toEqual([]);
  // Another result, a person's message, pressed while the chat is open; then the same one again.
  asks('message=70');
- await expect.poll(() => chat.bubble(70)?.dataset.cited).toBe('');
+ await expect.poll(() => chat.row(70)?.dataset.cited).toBe('');
  await expect.poll(() => chat.inView(chat.bubble(70)!)).toBe(true);
  expect(place.query).toBe('');
  asks('message=41');
- await expect.poll(() => chat.bubble(41)?.dataset.cited).toBe('');
+ await expect.poll(() => chat.row(41)?.dataset.cited).toBe('');
 });
 
 test('a message that is gone says so with the chat open, and one that could not be looked for can be tried again', async () => {
  const chat = await open('message=5');
- await expect.element(chat.screen.getByText(en.teamChatMessageGone)).toBeInTheDocument();
+ await expect.element(chat.screen.getByText(en.teamChatReplyGone)).toBeInTheDocument();
  expect(chat.bubble(129)).not.toBeNull();
  expect(place.query).toBe('');
  // An address that names no message is one that is not there.
@@ -89,7 +90,7 @@ test('an earlier page that cannot be read is said, and Try again goes on from th
  await expect.element(said).toBeVisible();
  chat.refuse(false);
  await said.getByRole('button', { name: 'Try again' }).click();
- await expect.poll(() => chat.bubble(41)?.dataset.cited).toBe('');
+ await expect.poll(() => chat.row(41)?.dataset.cited).toBe('');
  await expect.element(said).not.toBeInTheDocument();
 });
 
@@ -97,10 +98,10 @@ test('a message said since the page last read the chat is gone to, and one of fi
  const chat = await open('');
  chat.lands(message(130), { ...message(132), body: '@file:/work/a/heron.pdf' });
  asks('message=130');
- await expect.poll(() => chat.bubble(130)?.dataset.cited).toBe('');
+ await expect.poll(() => chat.row(130)?.dataset.cited).toBe('');
  expect(chat.read, 'nothing earlier is read for it').toEqual([]);
  asks('message=132');
- await expect.poll(() => chat.view.querySelector<HTMLElement>('li [data-cited=""], li[data-cited=""]')?.closest('li')?.dataset.prompt).toBe('132');
+ await expect.poll(() => chat.row(132)?.dataset.cited).toBe('');
 });
 
 test('a newer message whose read fails is not called gone, and Try again finds it', async () => {
@@ -109,10 +110,10 @@ test('a newer message whose read fails is not called gone, and Try again finds i
  asks('message=130');
  const said = chat.screen.getByRole('status').filter({ hasText: en.teamChatFindingUnread });
  await expect.element(said).toBeVisible();
- expect(chat.screen.getByText(en.teamChatMessageGone).query()).toBeNull();
+ expect(chat.screen.getByText(en.teamChatReplyGone).query()).toBeNull();
  chat.refuseNewest(false);
  await said.getByRole('button', { name: 'Try again' }).click();
- await expect.poll(() => chat.bubble(130)?.dataset.cited).toBe('');
+ await expect.poll(() => chat.row(130)?.dataset.cited).toBe('');
 });
 
 test('Back while a message is looked for lets it go: the chat stays where it is', async () => {
@@ -120,14 +121,14 @@ test('Back while a message is looked for lets it go: the chat stays where it is'
  const { promise, resolve } = Promise.withResolvers<void>();
  chat.hold(promise);
  asks('message=71');
- await expect.element(chat.screen.getByText(en.teamChatFinding)).toBeInTheDocument();
+ await expect.element(chat.screen.getByText(en.teamChatReplyLooking)).toBeInTheDocument();
  await expect.poll(() => chat.read).toEqual([30]);
  asks('');
- await expect.element(chat.screen.getByText(en.teamChatFinding)).not.toBeInTheDocument();
+ await expect.element(chat.screen.getByText(en.teamChatReplyLooking)).not.toBeInTheDocument();
  resolve();
  await expect.poll(() => chat.bubble(71)).not.toBeNull();
  await new Promise(done => setTimeout(done, 300));
- expect(chat.bubble(71)!.dataset.cited).toBeUndefined();
+ expect(chat.row(71)!.dataset.cited).toBeUndefined();
  expect(chat.inView(chat.bubble(71)!)).toBe(false);
 });
 
@@ -137,10 +138,10 @@ test('a cite pressed while a message is looked for goes to its words, and nothin
  const { promise, resolve } = Promise.withResolvers<void>();
  chat.hold(promise);
  asks('message=41');
- await expect.element(chat.screen.getByText(en.teamChatFinding)).toBeInTheDocument();
+ await expect.element(chat.screen.getByText(en.teamChatReplyLooking)).toBeInTheDocument();
  chat.view.querySelector<HTMLElement>('li[data-prompt="128"] .cite-card, li[data-prompt="128"] button')!.click();
  await expect.poll(() => lit().join()).toBe('Message 101');
  resolve();
- await expect.element(chat.screen.getByText(en.teamChatFinding)).not.toBeInTheDocument();
+ await expect.element(chat.screen.getByText(en.teamChatReplyLooking)).not.toBeInTheDocument();
  expect(place.query).toBe('');
 });

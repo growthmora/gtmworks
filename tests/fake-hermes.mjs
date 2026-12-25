@@ -3464,6 +3464,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(page&&!page.ok) return send(response,page.status,page.body);
     return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?page.body:null});
    }
+   // The profile's Bot Chat messages whose Turn waits for a person (#5081, gtmworks-plugin/waiting.py). `waitingGone`: a plugin
+   // from before it.
+   if(url.pathname==='/api/plugins/gtmworks/waiting'&&request.method==='GET') {
+    const profile=url.searchParams.get('profile')??'';
+    if(settings.waitingGone) return send(response,404,{detail:'Not Found'});
+    if(!settings.profiles.has(profile)) return send(response,404,{detail:`Profile '${profile}' does not exist.`});
+    return send(response,200,{waiting:settings.runs.filter(run=>run.botChat&&run.profile===profile&&!run.stopped&&!run.cancelled&&!run.liveDone).flatMap(run=>[...run.asked.filter(each=>each.live&&!each.settled).map(each=>each.prompt_id),
+     ...run.approvals.filter(each=>each.live&&!each.settled).map(each=>each.request_id)].map(prompt=>({prompt,delivery:run.deliveryId})))});
+   }
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
     // A dashboard whose profile has no gtmworks plugin loaded (or an earlier one) serves no such route (#3534 review).

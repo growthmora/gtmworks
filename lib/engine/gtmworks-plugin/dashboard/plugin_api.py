@@ -99,6 +99,7 @@ settings_files = _beside("settings_files")
 warm = _beside("warm")
 routine_history = _beside("routine_history")
 routine_week = _beside("routine_week")
+waiting = _beside("waiting")
 
 router = APIRouter()
 
@@ -585,6 +586,17 @@ async def bot_chat(profile: str = Query(min_length=1, max_length=64), limit: int
     session, read = await asyncio.to_thread(session_store.read, profile, found)
     name = await asyncio.to_thread(teamchat.name_in, engine_sessions._history_profile_home(profile))
     return {"name": name, "session": session, "page": await _page_shown(profile, read, limit, 0, True) if read else None}
+
+
+# The messages of an Agent's Team chat whose Turn waits for a person's answer now, by the delivery each came as (#5081,
+# waiting.py): read beside the Runs whose Members are told. No word of what is asked is in it.
+@router.get("/waiting")
+def waiting_now(profile: str = Query(min_length=1, max_length=64)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    with _config_profile_scope(profile):
+        return {"waiting": waiting.now()}
 
 
 # One message of a session as `session-messages` shows it, by the number gtmworks draws it under or by its row, with how many

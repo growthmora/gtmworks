@@ -257,6 +257,7 @@ export function drawCard() {
   const { card, list } = found; if (held.cell) return drawCell(card, list); // a Table cell's popover (table-cells.js): alone, under its cell
   // Focus inside the card stays on the control drawn in its place, or else on the card itself.
   const hadFocus = cardWindow.contains(document.activeElement);
+  const inPopover = hadFocus && Boolean(document.activeElement.closest('.popover')); // it stays in it, its control named or not (#4455)
   // A checklist or an item saved meanwhile has its id in place of the one it had on the page.
   const focused = hadFocus ? (document.activeElement.dataset.focus?.replace(/pending-\d+/g, id => savedAs.get(id) ?? id) ?? null) : null;
   // A title being typed goes on in the title drawn in its place, when it is the same card's: it is the person's, and a title
@@ -303,7 +304,7 @@ export function drawCard() {
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
       // With an attachment open in the viewer, a redraw keeps the focus in the viewer, not on the card behind it.
-      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || (held.viewing && cardWindow.querySelector('.viewer')) || box).focus();
+      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || (inPopover && shown?.querySelector('input, select, button')) || (held.viewing && cardWindow.querySelector('.viewer')) || box).focus();
       if (typing && document.activeElement.matches('textarea, input[type="text"]')) document.activeElement.setSelectionRange(...typing);
     }
     if (keptAt) { const again = box.querySelector('.popover input[type="search"]'); again?.focus(); again?.setSelectionRange(...keptAt); }

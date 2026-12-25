@@ -46,7 +46,7 @@ export async function POST(request:NextRequest) {
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'conversationNotAllowed'},403);
   // The words escaped at worst and 5,000 characters for the other fields (lib/message-length.mjs, #1585).
   const raw=await request.text(); if(raw.length>messageJsonChars+5000) return reply({error:'conversationTooLong'},400);
-  const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,agent?:unknown,text?:unknown,sendKey?:unknown,intent?:unknown}|null;
+  const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,agent?:unknown,text?:unknown,sendKey?:unknown,intent?:unknown,project?:unknown}|null;
   // `complete` (#1509): `text` is the message up to the caret, a command and the words after it.
   const completing=body?.intent==='complete';
   if(!isUuid(body?.company)||!isUuid(body.conversation)||!completing&&!isUuid(body.sendKey)||body.agent!==undefined&&!isUuid(body.agent)) return reply({error:'conversationFailed'},400);
@@ -60,6 +60,9 @@ export async function POST(request:NextRequest) {
    return reply({items:completed.items,from:completed.from});
   }
   if(typeof body.text!=='string'||!body.text.trim()) return reply({error:'conversationFailed'},400);
+  // A new chat of one of its Agent's projects (#4828): the project by the Engine's own id, as the message route takes it. The
+  // holder reads it on the Engine and refuses one the Agent does not hold.
+  if(body.project!==undefined&&!(typeof body.project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(body.project))) return reply({error:'conversationFailed'},400);
   if(messageTooLong(body.text)) return reply({error:'conversationTooLong'},400);
   // A command's words that would read back as an image the Engine attached are refused as a message's are (#1632).
   if(imageMarkerWords(body.text)) return reply({error:imageMarkerRefusal},400);
@@ -67,7 +70,7 @@ export async function POST(request:NextRequest) {
   if(allowed==='failed') return reply({error:'conversationFailed'},503);
   if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);
   const ran=await runConversationCommand(db,service(),{company:body.company,person:user.id,conversation:body.conversation,
-   ...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.text,sendKey:body.sendKey as string});
+   ...(typeof body.agent==='string'?{agent:body.agent}:{}),...(typeof body.project==='string'?{project:body.project}:{}),text:body.text,sendKey:body.sendKey as string});
   if(ran.state==='failed') {
    const [error,status]=ran.code?refusals[ran.code]??['conversationFailed',500]:[ran.error??'conversationFailed',ran.status??500];
    return reply({error},status);

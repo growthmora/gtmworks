@@ -8,5 +8,5 @@ export function popoverHead(title, close, back = null) {
   return el('div', { class: 'popover-head' },
     back ? el('button', { type: 'button', class: 'back', 'aria-label': t('back'), 'data-focus': 'popover-back', onclick: back }, icon('chevLeft')) : el('span', { 'aria-hidden': 'true' }),
     el('h3', { text: title }),
-    el('button', { type: 'button', class: 'close', 'aria-label': t('close'), onclick: close }, icon('close')));
+    el('button', { type: 'button', class: 'close', 'aria-label': t('close'), 'data-focus': 'popover-close', onclick: close }, icon('close')));
 }
