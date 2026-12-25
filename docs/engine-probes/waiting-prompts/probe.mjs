@@ -58,6 +58,12 @@ await main(async()=>{
  await until('its end',async()=>!['running','unreachable'].includes((await read(third)).status));
  await until('it to be gone',async()=>(await waiting())?.length===0);
  answer('W7 its Run ends as stopped, and nothing waits',[(await read(third)).status,await waiting()],['cancelled',[]]);
+ const fourth=await send('DELAY 6\nREPLY too late');
+ await until('it to run',async()=>(await read(fourth)).status==='running');
+ let stopped; await until('the stop to find the Turn',async()=>{ stopped=(await stopTeamChatTurn(agent,conn)).state; return stopped!=='none'; });
+ answer('W8 a Turn stopped as it works on its reply',stopped,'stopped');
+ await until('its end',async()=>!['running','unreachable'].includes((await read(fourth)).status));
+ answer('W8 its Run ends as stopped too',(await read(fourth)).status,'cancelled');
  watch.leave(); forgetWatches();
  if(bad) fail(`${bad} answer(s)`,'something else than recorded');
  console.log('every answer is as recorded');

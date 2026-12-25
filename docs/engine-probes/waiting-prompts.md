@@ -16,6 +16,7 @@ The messages are sent, answered and stopped as gtmworks does it, on an Agent's o
 | W5 | The message behind it asks a question while a page has the chat open? | It waits, with that message's own delivery. |
 | W6 | Answered? | Nothing waits after it. |
 | W7 | A Turn stopped at its question? | The Run ends as `cancelled`, and nothing waits. |
+| W8 | A Turn stopped as it works on its reply? | The Run ends as `cancelled` too. |
 
 ## What it means for the notification
 

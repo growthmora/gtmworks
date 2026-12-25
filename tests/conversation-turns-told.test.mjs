@@ -77,11 +77,11 @@ test('a Turn the person stopped is told to nobody, a message queued behind it ne
  assert.deepEqual(said(conversation),['sara failed']);
 });
 
-test('a Turn a rate limit ended says it could not finish, and its retry at the reset that it answered',async()=>{
+test('a Turn a rate limit ended is told once its retry at the reset ended, never first that it could not finish',async()=>{
  const {conversation}=await opened();
  await sendTurn({conversation,person:sara,text:'LIMIT 1\nREPLY after the reset'});
- await until(()=>said(conversation).length===2,'the retry to end');
- assert.deepEqual(said(conversation),['sara failed','sara answered']);
+ await until(()=>said(conversation).length,'the retry to end');
+ assert.deepEqual(said(conversation),['sara answered']);
 });
 
 test('a Turn run again, a steer that became the next Turn and a background task are told to the person who asked',async()=>{

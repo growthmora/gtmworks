@@ -38,6 +38,14 @@ export function DensityChoice() {
  </section>;
 }
 
+/** Saves what the person changed of their own choices, and answers what is kept now. Throws the message key that says why not. */
+async function saveChoices<Kept>(person:string,change:Partial<OwnChoices>,whole:(body:Partial<Kept>)=>body is Kept):Promise<Kept> {
+ const answer=await fetch('/api/my-choices',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({person,...change})}).catch(()=>null);
+ const body=await answer?.json().catch(()=>null) as Partial<Kept>&{error?:string}|null|undefined;
+ if(!answer?.ok||!body||!whole(body)) throw new Error(body?.error==='profileOtherPerson'?'accountPlanBoardOtherPerson':'accountChoicesNotSaved');
+ return body;
+}
+
 // The person's two choices of how gtmworks behaves for them (#3704): Reduce motion, which drops the animations of gtmworks's own
 // interface at once (`<html data-reduce-motion>`, app/reduce-motion.css) and of the Plan board open beside Settings, and Show
 // suggested actions, which the Plan board reads (`<html data-suggestions="off">`). Both are kept on the person's own row
@@ -56,16 +64,14 @@ export function BehaviourChoices({person,initial}:{person:string,initial:OwnChoi
   const before=choices; const next={...choices,...change}; setChoices(next); setError('');
   if(change.reduceMotion!==undefined) applyReduceMotion(next.reduceMotion);
   try {
-   const answer=await fetch('/api/my-choices',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({person,...change})});
-   const body=await answer.json().catch(()=>({})) as {reduceMotion?:boolean,showSuggestions?:boolean,error?:string};
-   if(!answer.ok||typeof body.reduceMotion!=='boolean'||typeof body.showSuggestions!=='boolean') throw new Error(body.error??'accountChoicesNotSaved');
+   const body=await saveChoices<{reduceMotion:boolean,showSuggestions:boolean}>(person,change,(body):body is {reduceMotion:boolean,showSuggestions:boolean}=>typeof body.reduceMotion==='boolean'&&typeof body.showSuggestions==='boolean');
    setChoices({reduceMotion:body.reduceMotion,showSuggestions:body.showSuggestions});
    window.dispatchEvent(new CustomEvent('planboard:settings',{detail:{reduceMotion:body.reduceMotion,suggestions:body.showSuggestions}}));
    // The page the browser keeps shows the choice as it was before.
    redraw.inPlace();
   } catch(failure) {
    setChoices(before); applyReduceMotion(before.reduceMotion);
-   setError(failure instanceof Error&&failure.message==='profileOtherPerson'?'accountPlanBoardOtherPerson':'accountChoicesNotSaved');
+   setError((failure as Error).message);
   }
  }); };
  const row=(name:'reduceMotion'|'showSuggestions',label:string)=><div className="panel-row">
@@ -85,8 +91,6 @@ async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object)
  return await answer.json() as T;
 }
 
-// The one switch of this browser's notifications: the Plan board's, where this Company has it on, and, for an Administrator,
-// the alerts that the Agents stopped (#4439), so it is drawn for them with the Plan board off too.
 // When an Agent answers (#5081): the person's own, whichever browsers they turned on; the Plan board's notifications and the
 // alerts are not its. `initial` is null when it could not be read.
 function AnswersSwitch({person,initial}:{person:string,initial:boolean|null}) {
@@ -97,14 +101,11 @@ function AnswersSwitch({person,initial}:{person:string,initial:boolean|null}) {
  const change=()=>{ if(!pending) startTransition(async()=>{
   const next=!on; setOn(next); setError('');
   try {
-   const answer=await fetch('/api/my-choices',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({person,answersTold:next})});
-   const body=await answer.json().catch(()=>({})) as {answersTold?:boolean,error?:string};
-   if(!answer.ok||typeof body.answersTold!=='boolean') throw new Error(body.error??'accountChoicesNotSaved');
-   setOn(body.answersTold);
+   setOn((await saveChoices<{answersTold:boolean}>(person,{answersTold:next},(body):body is {answersTold:boolean}=>typeof body.answersTold==='boolean')).answersTold);
    // The page the browser keeps shows the choice as it was before.
    redraw.inPlace();
   } catch(failure) {
-   setOn(!next); setError(failure instanceof Error&&failure.message==='profileOtherPerson'?'accountPlanBoardOtherPerson':'accountChoicesNotSaved');
+   setOn(!next); setError((failure as Error).message);
   }
  }); };
  return <div className="panel-row">
@@ -113,6 +114,8 @@ function AnswersSwitch({person,initial}:{person:string,initial:boolean|null}) {
   {error&&<span className="set-err" role="alert">{t(error)}</span>}
  </div>;
 }
+// The one switch of this browser's notifications: the Plan board's, where this Company has it on, and, for an Administrator,
+// the alerts that the Agents stopped (#4439), so it is drawn for them with the Plan board off too.
 /** `answers`: whether the person is told when an Agent answers; absent on an install that sends none. */
 export function DeviceNotifications({slug,alerts,person,answers}:{slug:string,alerts:boolean,person:string,answers?:boolean|null}) {
  const {t}=useI18n(); const id=useId();

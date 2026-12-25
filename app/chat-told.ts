@@ -1,18 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { lookEvery } from '@/lib/looking.mjs';
 
-/**
- * A chat with an Agent, private or a Team chat, as the notifications of its answers know it (#5081).
- *
- * While the page shows it, the server is told so, again and again, and once when it no longer does: its answer is then told to
- * none of the person's browsers (api/looking). A word that does not arrive is said again by the next; a last one that does not is
- * forgotten on the server (lib/looking.mjs).
- *
- * Pressing a notification of this chat brings a page that has it open to the front (addons/plan-board/public/sw.js), which
- * tells it here: `newest` takes the reader to the newest message, as the chat opens.
- * `chat`: the Conversation, or for a Team chat its Agent.
- */
-export function useChatTold(chat:string,newest:()=>void) {
+// A chat with an Agent, private or a Team chat, as the notifications of its answers know it (#5081).
+
+/** While the page shows `chat` (a Conversation, or for a Team chat its Agent), the server is told so, again and again, and once
+ * when it no longer does: its answer is then told to none of the person's browsers (api/looking). A word that does not arrive is
+ * said again by the next; a last one that does not is forgotten on the server (lib/looking.mjs). */
+export function useLooking(chat:string) {
  useEffect(()=>{
   const tab=crypto.randomUUID(); let at=0; let said=false;
   const say=(looking:boolean)=>{
@@ -31,6 +25,11 @@ export function useChatTold(chat:string,newest:()=>void) {
    leave();
   };
  },[chat]);
+}
+
+/** Pressing a notification of a chat brings a page that has it open to the front (addons/plan-board/public/sw.js), which tells it
+ * here: `newest` takes the reader to the newest message, as the chat opens. */
+export function useBroughtToNewest(newest:()=>void) {
  const go=useRef(newest);
  useEffect(()=>{ go.current=newest; });
  useEffect(()=>{

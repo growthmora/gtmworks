@@ -35,7 +35,7 @@ import { repliedInRead, sessionAheadOfLive, useEngineRun, useLimitElsewhere, typ
 import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 import { useTypedRetry } from '@/app/conversation/typed-retry';
-import { useChatTold } from '@/app/chat-told';
+import { useBroughtToNewest } from '@/app/chat-told';
 import { useReaderPlace } from '@/app/conversation/scroll-place';
 import { useAskAgain } from '@/app/conversation/ask-again';
 
@@ -396,7 +396,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  useEffect(()=>{ release(sent.held.map(each=>each.id)); },[sent.held.map(each=>each.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
  const placeholder=!engine.page&&engine.mode==='reading';
  const {box,older,scrolled,newest,followEnd}=useReaderPlace({engine,run,messages:shown.messages,placeholder});
- useChatTold(conversation.id,newest);
+ useBroughtToNewest(newest);
  const welcome=!shown.messages.length&&agent?.main;
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876), as
  // it does the open Turn's reply its live read has not told yet (#3028).
