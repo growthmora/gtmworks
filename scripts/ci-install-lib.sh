@@ -43,6 +43,20 @@ area_setup() {
   remove_failing_migration
   trap 'status=$?; if [ "$status" -ne 0 ]; then bash scripts/install-diagnostics.sh || true; fi; exit "$status"' EXIT
 }
+# The updater of the install in this folder, run again while the Company of Engine folder $1 waits because an Agent works or
+# its Engine could not be read, as the timer does on an install: an Engine up for a moment may answer neither way yet
+# (#5217). It returns once that Company waits for neither, or after $2 seconds (180); what runs then is the caller's to check.
+updater_until_read() {
+  local until=$((SECONDS + ${2:-180})) why
+  while :; do
+    GTMWORKS_ENGINE_WAIT=120 gtmworks updater || return 1
+    why=$(awk -v engine="$1" '$1 == engine { print $5 }' .gtmworks-agents-waiting) || return 1
+    case "$why" in working|unread) ;; *) return 0;; esac
+    [ "$SECONDS" -lt "$until" ] || return 0
+    echo "The updater looks again: the Company of $1 waits ($why)."
+    sleep 5
+  done
+}
 # The updater's timer the line put on this machine (get.sh install_updater), stopped while an area puts an install's
 # files in place by hand and started again after (#3393): it runs every minute and would act on the files mid-way, as it
 # does on a person's (get.sh drop_gone_addons). A systemd user timer stops; a cron line leaves the table, kept in
