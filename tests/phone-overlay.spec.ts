@@ -202,3 +202,97 @@ test('a row\'s sheet joins the one overlay owner: the drawer gives way to it, th
  await page.goBack();
  await expect(page).toHaveURL(/\/c\/rs-learning\/approvals/);
 });
+
+// The dock's keyboard (#5205). On a computer its chat's message box has the cursor as soon as it is drawn, with what was
+// typed until then, and the app's own keys work from inside it. On a phone the box waits for the finger; a Viewer has none.
+test('on a computer Ask Lead puts the cursor and the words typed at once in its message box, and Ctrl+J and Ctrl+K stay the app\'s there (#5205)',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+ const dock=page.locator('.lead-dock'), box=dockFrame(page).locator('textarea.composer__input'), opener=page.locator('.top-lead');
+ await expect(opener).toBeVisible();
+ // "N" is the page's key for a new chat: here it is the message's first letter.
+ await page.keyboard.press('Control+KeyJ');
+ await page.keyboard.type('new numbers please');
+ await expect(box).toHaveValue('new numbers please');
+ await expect(box).toBeFocused();
+ expect(new URL(page.url()).pathname).toBe('/c/rs-learning/approvals');
+ // The app's search, over the page and not inside the dock.
+ await page.keyboard.press('Control+KeyK');
+ const search=page.getByRole('combobox',{name:'Search'}).or(page.getByRole('dialog',{name:'Search'})).first();
+ await expect(search).toBeVisible();
+ await expect(dockFrame(page).getByRole('dialog')).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await expect(search).toBeHidden();
+ // Closed, it gives the cursor back to the box, and Ctrl+J from there closes the dock it was opened with.
+ await expect(box).toBeFocused();
+ await page.keyboard.press('Control+KeyJ');
+ await expect(dock).toHaveCount(0);
+ // By its button too, with the words left there, and the keyboard back on it after; the other chat takes the cursor as it is chosen.
+ await opener.click();
+ await expect(box).toBeFocused();
+ await page.keyboard.press('Control+KeyJ');
+ await expect(opener).toBeFocused();
+ await opener.press('Enter');
+ await expect(box).toBeFocused();
+ // This lane's Engine has no Team chat: a page with the box alone stands for it.
+ await page.route(`**/c/rs-learning/team/${lead}`,route=>route.fulfill({contentType:'text/html',body:'<textarea class="composer__input" aria-label="Message"></textarea>'}));
+ await dock.getByRole('button',{name:'Team',exact:true}).click();
+ await expect(page.locator('iframe.dock-frame')).toHaveAttribute('src',`/c/rs-learning/team/${lead}`);
+ await expect(box).toBeFocused();
+ await page.keyboard.type('now');
+ await expect(box).toHaveValue('now');
+ await page.keyboard.press('Escape');
+ await expect(dock).toHaveCount(0);
+ expect(new URL(page.url()).pathname).toBe('/c/rs-learning/approvals');
+ // A chat slow to come: what is typed meanwhile waits for its box, an Arabic keyboard's letters too, and follows the words left there.
+ let draw=()=>{}; let held=Promise.resolve();
+ const hold=()=>{ held=new Promise<void>(done=>{ draw=done; }); };
+ await page.route(`**/c/rs-learning/chat/${lead}`,async route=>{ await held; await route.continue(); });
+ hold(); await page.keyboard.press('Control+KeyJ');
+ await expect(dock).toBeFocused();
+ await page.keyboard.type(' next: ');
+ // Playwright's keyboard has no Arabic layout: a real one's press, by its letter.
+ for(const key of 'خطة') await dock.dispatchEvent('keydown',{key,bubbles:true,cancelable:true});
+ draw();
+ await expect(box).toHaveValue(/^new numbers please\n? next: خطة$/);
+ await expect(box).toBeFocused();
+ await page.keyboard.press('Control+KeyJ');
+ await expect(dock).toHaveCount(0);
+ // Whoever goes elsewhere before the box is drawn stays there, and what they had typed goes nowhere.
+ hold(); await page.keyboard.press('Control+KeyJ');
+ await expect(dock).toBeFocused();
+ await page.keyboard.type('lost');
+ await opener.focus(); draw();
+ await expect(box).toBeVisible();
+ await expect(box).toHaveValue(/^new numbers please\n? next: خطة$/);
+ await expect(opener).toBeFocused();
+});
+
+// The Plan board is a page in a frame too, and its keys come out of it the same way.
+test('Ctrl+J pressed in the Plan board opens Ask Lead over it, and pressed again gives the board its keys back (#5205)',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com','/c/rs-learning/plan');
+ const dock=page.locator('.lead-dock'), box=dockFrame(page).locator('textarea.composer__input'), board=page.locator('.plan-board-frame iframe');
+ await expect(board.contentFrame().getByRole('main')).toBeVisible();
+ await expect(board).toBeFocused();
+ await page.keyboard.press('Control+KeyJ');
+ await page.keyboard.type('new board please');
+ await expect(box).toHaveValue('new board please');
+ await expect(box).toBeFocused();
+ await page.keyboard.press('Control+KeyJ');
+ await expect(dock).toHaveCount(0);
+ await expect(board).toBeFocused();
+});
+
+test('on a phone the dock opens with its message box at rest, and a Viewer\'s dock keeps the focus (#5205)',async({page})=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${writer}`);
+ await page.locator('.m-lead').click();
+ await expect(dockFrame(page).locator('textarea.composer__input')).toBeVisible();
+ await expect(page.locator('.lead-dock')).toBeFocused();
+ await page.context().clearCookies();
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'viewer@example.com','/c/rs-learning/approvals');
+ await page.keyboard.press('Control+KeyJ');
+ await expect(dockFrame(page).locator('main')).toBeVisible();
+ await expect(page.locator('.lead-dock')).toBeFocused();
+});
