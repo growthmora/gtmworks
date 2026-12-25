@@ -98,7 +98,9 @@ export function drawTitle(card) {
 
 /** A card's dates (#2355): its due date in its state, a tick for done, and the button that opens the Dates form. */
 export function drawDates(card, editable) {
-  if (!card.start && !card.due) return el('p', { class: 'empty card-dates-empty', text: t('noDates') });
+  // What stands where the date goes opens the Dates form, with no date yet too (#5153).
+  const opens = { type: 'button', 'data-focus': 'dates', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'dates'), onclick: () => openPopover('dates') };
+  if (!card.start && !card.due) return el(editable ? 'button' : 'p', { class: 'empty card-dates-empty', ...editable && opens, text: t('noDates') });
   const at = card.due ? new Date(card.due) : null;
   const state = !at ? null : card.complete ? 'done' : at < new Date() ? 'over' : at.getTime() - Date.now() < 86400000 ? 'soon' : 'due';
   const lozenge = { soon: ['card-lozenge soon', t('dueSoonLoz')], over: ['card-lozenge over', t('overdue')], done: ['card-lozenge done', t('complete')] }[state];
@@ -110,8 +112,8 @@ export function drawDates(card, editable) {
       onchange: event => { const now = current(card); now.complete = event.target.checked; saveCard(now, '', 'PATCH', { complete: now.complete, due: shownDue }); } }))
     : null;
   const shown = [el('span', { class: 'card-due-text', dir: 'auto', text }), lozenge && el('span', { class: lozenge[0], text: lozenge[1] })];
-  const shownButton = editable && card.due
-    ? el('button', { type: 'button', class: 'card-due-button', 'data-focus': 'dates', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'dates'), onclick: () => openPopover('dates') }, ...shown, icon('chevDown', 12))
+  const shownButton = editable
+    ? el('button', { class: 'card-due-button', ...opens }, ...shown, icon('chevDown', 12))
     : el('span', { class: 'card-due-button' }, ...shown);
   // The repeat and reminder are read under the date, as the card always read them; Trello keeps them in its Dates form.
   const extra = [];

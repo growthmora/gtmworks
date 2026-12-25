@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { subjectWords } from '../mail-in.mjs';
+import { cardWords } from '../public/card-words.mjs';
 import { boardFor, idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoardOf } from './access.mjs';
 import { fileAttached } from './attachments.mjs';
 import { addOne, changeOne, memberOn } from './cards.mjs';
@@ -31,7 +31,7 @@ import { emailEventKinds, emailsKind, inOneOrder, noteColumns, noteFrom, noteOf,
 // A message's files (#1834) are the card's attachments, or the attachments of the card a comment is emailed into, each
 // stored by the gate in the address's Company first and attached as an upload is, as the sender, in the transaction that
 // makes the card or comment. A comment's sender who may not change the card has the comment taken without its files. A
-// card's subject names, with `@`, people of the board put on it and, with `#`, its labels (mail-in.mjs subjectWords).
+// card's subject names, with `@`, people of the board put on it and, with `#`, its labels (../public/card-words.mjs).
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Note} Note */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
@@ -264,7 +264,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
     const people=await db.query(`select p.person_id as id,p.email,p.name from plan_board.people p
      where exists(select 1 from plan_board.members m where m.board_id=$1 and m.company_id=p.company_id and m.person_id=p.person_id) and ${readsBoardOf('$1')}`,[found.board]);
     const labels=await db.query('select id,name,colour from plan_board.labels where board_id=$1 order by created_at,id',[found.board]);
-    const said=subjectWords(message.subject,{people,labels});
+    const said=cardWords(message.subject,{people,labels});
     const name=cardName(said.name,message.text);
     if(!name) throw new Refused(422,'nameNeeded');
     const made=await addOne(db,by,list.id,{name,at:found.position==='top'?'top':'end'},{emailed:true});

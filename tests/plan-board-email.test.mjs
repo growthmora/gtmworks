@@ -7,7 +7,8 @@ import { largestMessage } from '../addons/plan-board/contract.mjs';
 import { mailOut, notesMail } from '../addons/plan-board/mail-out.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { composeMail, emailAddress, mailSettings, sendMail } from '../addons/plan-board/smtp.mjs';
-import { addressesOf, filesOf, headerWords, mostFiles, ownText, readMessage, subjectWords } from '../addons/plan-board/mail-in.mjs';
+import { addressesOf, filesOf, headerWords, mostFiles, ownText, readMessage } from '../addons/plan-board/mail-in.mjs';
+import { cardWords } from '../addons/plan-board/public/card-words.mjs';
 import { planBoardEmailIn } from '../lib/plan-board-email.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 
@@ -173,15 +174,15 @@ test('an emailed subject\'s @ names one person of the board and # its labels, ta
   people:[{id:sara,email:'Sara@example.com',name:'Sara Ali'},{id:omar,email:'omar@example.com',name:'Omar'},{id:sam,email:'sam@other.example.com',name:'Omar'}],
   labels:[{id:'l1',name:'Urgent',colour:'red'},{id:'l2',name:'Needs review',colour:'blue'},{id:'l3',name:'',colour:'green_subtle'}],
  };
- assert.deepEqual(subjectWords('Launch plan @sara #urgent',board),{name:'Launch plan',people:[sara],labels:['l1']});
- assert.deepEqual(subjectWords('Launch plan @nobody #nothing',board),{name:'Launch plan @nobody #nothing',people:[],labels:[]});
+ assert.deepEqual(cardWords('Launch plan @sara #urgent',board),{name:'Launch plan',people:[sara],labels:['l1']});
+ assert.deepEqual(cardWords('Launch plan @nobody #nothing',board),{name:'Launch plan @nobody #nothing',people:[],labels:[]});
  // By a name with its spaces out, a label's name with `_` for its spaces, an unnamed label's colour; any case.
- assert.deepEqual(subjectWords('@SARAALI Brief #needs_review #Green_Subtle',board),{name:'Brief',people:[sara],labels:['l2','l3']});
+ assert.deepEqual(cardWords('@SARAALI Brief #needs_review #Green_Subtle',board),{name:'Brief',people:[sara],labels:['l2','l3']});
  // `@omar` is one person's address and another's name: more than one, so it stays. A bare `@` or `#` stays too, and an
  // address in the subject is no `@` word.
- assert.deepEqual(subjectWords('Ask @omar about # and sara@example.com',board),{name:'Ask @omar about # and sara@example.com',people:[],labels:[]});
+ assert.deepEqual(cardWords('Ask @omar about # and sara@example.com',board),{name:'Ask @omar about # and sara@example.com',people:[],labels:[]});
  // A subject of words alone leaves an empty name, which the text's first line takes (store/email.mjs).
- assert.deepEqual(subjectWords('@sara #urgent',board),{name:'',people:[sara],labels:['l1']});
+ assert.deepEqual(cardWords('@sara #urgent',board),{name:'',people:[sara],labels:['l1']});
 });
 
 test('a message of 1 MiB written to be slow to read is read in well under a second (#1836)',()=>{
