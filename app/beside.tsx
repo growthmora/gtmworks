@@ -7,6 +7,7 @@ import { besideKind, leastSide, nothingKept, shareWithin, type Side, type Who } 
 import { atRest } from '@/lib/composer-focus';
 import { noChange } from '@/lib/hydrated';
 import { sizesToldLate } from '@/lib/client-errors';
+import { passAppKeys } from '@/lib/frame-keys';
 import { useI18n } from '@/lib/i18n-client';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 import { boardGoes } from '@/lib/plan-board-open';
@@ -110,8 +111,8 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
  // What the page beside asks of this window (lib/side-frame.ts).
  useLayoutEffect(()=>{
   if(asGuest||window.top!==window.self) return;
-  window.gtmworksBeside={ready:guestReady,moved:guestMoved,is:guestIs,press:pressFromGuest,search:openSearchBox,refresh:()=>refresh?.(),
-   use:from=>{ if(from===frame.current?.contentWindow) putInUse('guest'); },tabKey:pressTabKey,key:pressedInGuest,look:lookForUse,
+  window.gtmworksBeside={ready:(from,page)=>{ guestReady(from,page); passAppKeys(from,['KeyJ','KeyK']); },moved:guestMoved,is:guestIs,press:pressFromGuest,search:openSearchBox,refresh:()=>refresh?.(),
+   use:from=>{ if(from===frame.current?.contentWindow) putInUse('guest'); },tabKey:pressTabKey,look:lookForUse,
    newChat:()=>{ const key=besideNow().guest?.key; return key?{becomes:(conversation,agent)=>chatTabs(person,company).became(key,{key:`conversations/${conversation}`,agent})}:null; }};
   window.addEventListener('blur',lookForUse);
   return ()=>{ delete window.gtmworksBeside; window.removeEventListener('blur',lookForUse); };
@@ -164,14 +165,6 @@ const windowKey=(event:KeyboardEvent)=>(event.altKey||event.ctrlKey&&event.metaK
 /** The keys a page acts on wherever it is pressed: Space, Delete, `/`, a step undone or done again, and the microphone's. */
 const pageKey=(event:KeyboardEvent)=>['Delete','Backspace','/'].includes(event.key)||event.code==='Space'&&!(event.target instanceof Element&&event.target.closest('a,button,[role="button"],[role="separator"]')&&!event.ctrlKey&&!event.metaKey)
  ||(event.ctrlKey||event.metaKey)&&['KeyZ','KeyY','KeyA','KeyC','KeyV','KeyX','KeyD'].includes(event.code);
-/** A key the page beside let pass: the search box's and Lead's dock's are heard here as if pressed here. */
-function pressedInGuest(event:KeyboardEvent) {
- if(!['KeyK','KeyJ'].includes(event.code)||!(event.ctrlKey||event.metaKey)) return false;
- const {code,key,ctrlKey,metaKey,altKey,shiftKey}=event;
- const same=new KeyboardEvent('keydown',{code,key,ctrlKey,metaKey,altKey,shiftKey,bubbles:true,cancelable:true});
- document.dispatchEvent(same); return same.defaultPrevented;
-}
-
 // How the two share the room, in the box as wide as it is now.
 function useShare(box:React.RefObject<HTMLDivElement|null>,kept:number|null,on:boolean) {
  const [width,setWidth]=useState(0);

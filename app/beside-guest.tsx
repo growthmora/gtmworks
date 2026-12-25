@@ -35,8 +35,6 @@ export function BesideGuest({own}:{own:string|null}) {
   document.addEventListener('pointerdown',used,all); document.addEventListener('focusin',used,all);
   window.addEventListener('blur',()=>host.look(),{signal:off.signal});
   document.addEventListener('keydown',pressTabKey,all);
-  // What the page itself did not take: the search box's and Lead's dock's.
-  window.addEventListener('keydown',event=>{ if(event.isTrusted&&!event.defaultPrevented&&host.key(event)) event.preventDefault(); },{signal:off.signal});
   return ()=>{ off.abort(); writes.stop(); };
  },[]);
  return null;

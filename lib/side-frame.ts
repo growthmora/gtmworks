@@ -30,8 +30,8 @@ export type SideHost={
  newChat:()=>NewChat|null,
  /** A page asked for in it: whether the window took it, for the other side or for the whole of itself. */
  press:(address:string,asked:ComposerAsked|null)=>boolean,
- /** A key pressed in it that may be the strip's, before the page takes it, and one the page left, which may be the window's: whether that took it. */
- tabKey:(event:KeyboardEvent)=>void,key:(event:KeyboardEvent)=>boolean,
+ /** A key pressed in it that may be the strip's, before the page takes it. */
+ tabKey:(event:KeyboardEvent)=>void,
  search:()=>void,
  /** Asks the side panel's poll at once: the page beside has none of its own. */
  refresh:()=>void,

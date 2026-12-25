@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fresh-seed';
-import { at, besideKey, besideSeed, carry, chatRow, chats, drawn, guest, half, host, lead, lettersIn, mark, planBoard, shows, sides, tab, titles, whiteboard, wide, workList, type Fake, type Scope } from './beside-pages';
+import { at, besideKey, besideSeed, carry, chatRow, chats, drawn, guest, half, host, lead, lettersIn, mark, planBoard, sessionOf, shows, sides, tab, titles, whiteboard, wide, workList, type Fake, type Scope } from './beside-pages';
 
 // #5172 (ADR 0094): a chat or a board opens beside the page that is open, over the real app: every kind beside every other by each way there
 // is, the half that is marked over a page that keeps the pointer, and where a press goes while two are open.
@@ -49,7 +49,9 @@ for (const ways of [['row', 'tab'], ['menu', 'key']] as const) test(`each kind o
 
 test('the marked half follows the pointer over the Plan board, a page an Agent made and a whiteboard, and Escape or a drop on the strip changes nothing', async ({ page }) => {
  test.setTimeout(120000); await wide(page, `conversations/${chats[0]}`); const [, , kanban, plan, map] = await every(page);
- for (const under of [plan, map]) {
+ fake.settings.sessions.get(sessionOf(2))!.messages.push({ role: 'assistant', content: 'Here it is.\n```html title="page.html"\n<!doctype html><title>Made page</title><style>main{height:560px;background:var(--card)}</style><main><h2>Made page</h2></main>\n```', timestamp: Math.floor(Date.now() / 1000) });
+ const made = { name: titles[2], page: `conversations/${chats[2]}`, drawn: async (scope: Scope) => { const page = scope.locator('iframe.apage').last(); await expect(page.contentFrame().locator('iframe').contentFrame().getByRole('heading', { name: 'Made page' })).toBeVisible({ timeout: 25000 }); } };
+ for (const under of [plan, map, made]) {
   await page.goto(`${at}/${under.page}`); await under.drawn(page); const link = tab(page, kanban.page).locator('a');
   await carry(page, link, await half(page, 'right')); await expect(mark(page)).toHaveAttribute('data-at', 'right'); await expect(mark(page)).toHaveText('Open on the right');
   const left = await half(page, 'left'); await page.mouse.move(left.x, left.y, { steps: 4 }); await expect(mark(page)).toHaveAttribute('data-at', 'left'); await page.mouse.move(left.x + 20, left.y + 300, { steps: 4 }); await expect(mark(page)).toHaveAttribute('data-at', 'left');
