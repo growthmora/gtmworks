@@ -32,7 +32,9 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const replies=(page:Page)=>page.locator('li[data-author=agent][data-reply] .bubble--agent');
-const send=async(page:Page,text:string,says:string)=>{ fake.settings.reply=()=>says; const before=await replies(page).count(); await box(page).fill(text); await box(page).press('Enter'); await expect(replies(page)).toHaveCount(before+1,{timeout:30000}); };
+/** Sends and waits for the reply that ends with `ends`, words no other reply of the chat says: a count would take a reply the page
+ * only now draws, as after a reload, for the new one. */
+const send=async(page:Page,text:string,says:string,ends:string)=>{ fake.settings.reply=()=>`${says} ${ends}`; await box(page).fill(text); await box(page).press('Enter'); await expect(replies(page).filter({hasText:ends})).toHaveCount(1,{timeout:30000}); };
 /** Selects from the first `from` to the first `to` after it in the newest reply that says `plan`, as a mouse or a finger leaves it. */
 const select=(page:Page,from:string,to:string)=>page.evaluate(([first,last])=>{
  const reply=[...document.querySelectorAll('li[data-author=agent][data-reply] .bubble--agent')].findLast(each=>each.textContent!.includes('second point'))!;
@@ -62,8 +64,9 @@ for(const kind of ['private','team'] as const) for(const [width,height] of [[144
   await mkdir('test-results/screenshots',{recursive:true});
   await page.setViewportSize({width,height});
   await signIn(page,'omar@example.com',kind==='team'?`/c/rs-learning/team/${agent}`:'/c/rs-learning/chat');
-  const asked=`${kind} ${width}`;
-  await send(page,`Plan ${asked}`,`${plan} for ${asked}`);
+  // A Team chat is one chat, so a run said again finds the last one's words in it.
+  const asked=`${kind} ${width} ${randomUUID().slice(0,8)}`;
+  await send(page,`Plan ${asked}`,plan,`for ${asked}`);
   if(kind==='private') await page.waitForURL(/\/conversations\/[0-9a-f-]{36}/);
   await cite(page,'خطة','this week','Why now?');
   await cite(page,'Channel','second point','رتّبها');
@@ -73,7 +76,7 @@ for(const kind of ['private','team'] as const) for(const [width,height] of [[144
   await expect(page.locator('.att')).toHaveCount(2,{timeout:20000});
   await expect(page.getByRole('button',{name:/^Cited: خطة الإطلاق this week\. Comment: Why now\?/})).toBeVisible();
   await page.screenshot({path:`test-results/screenshots/cites-${kind}-${width}-box.png`});
-  await send(page,`Answer both ${asked}`,`${'A long answer.\n\n'.repeat(40)}Done ${asked}`);
+  await send(page,`Answer both ${asked}`,'A long answer.\n\n'.repeat(40),`Done ${asked}`);
   await expect(page.locator('.att')).toHaveCount(0);
 
   // What the Agent was told: the person's words, the line on what a quote is, each quote with its comment.
@@ -104,7 +107,7 @@ test('a cite whose reply is further back than what is loaded reads the earlier m
  test.setTimeout(150000);
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
- await send(page,'Plan the far one',`${plan} far`);
+ await send(page,'Plan the far one',plan,'far');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}/);
  const id=page.url().match(/conversations\/([0-9a-f-]{36})/)![1];
  fake.settings.reply=()=>'The first one.';
