@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { usePathname } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -11,9 +11,9 @@ import { chatSections, placeOf, useShellPlace } from './shell-place';
 import { usePageBeingOpened } from '@/lib/page-opening';
 import { opensHere } from '@/lib/opens-here';
 import { sections } from '@/lib/navigation';
-import { panelCookies } from '@/lib/panel-cookies';
+import { panelCookies, type PanelWidths } from '@/lib/panel-cookies';
 import { DetailsHold } from './details-panel';
-import { PanelEdge } from './panel-edge';
+import { PanelEdge, useKeptWidths, WidthsHold } from './panel-edge';
 import { UnreadTitle, useStandingCount } from './unread-count';
 import { openSearchBox } from './command-search';
 import { useOverlayBack } from './overlay-back';
@@ -59,10 +59,10 @@ export function OnlyAt({narrow,children}:{narrow:boolean,children:ReactNode}) {
 type ShellFrame={panel:boolean,foldable:boolean,togglePanel:()=>void,dock:boolean,covers:boolean,setDock:(open:boolean,leaving?:boolean)=>void,sheet:string|null,setSheet:((row:string|null)=>void)|null};
 const ShellFrameContext=createContext<ShellFrame>({panel:true,foldable:true,togglePanel:()=>{},dock:false,covers:false,setDock:()=>{},sheet:null,setSheet:null});
 export const useShellFrame=()=>useContext(ShellFrameContext);
-// `width`: how wide the person dragged the panel (#4436), null for its own width.
+// `widths`: how wide the person dragged each panel (#4436, #5146), null for its own width.
 // `details`: whether an Agent's details stand open beside its chat (app/details-panel.tsx).
-export type PanelKept={rest:boolean,work:boolean,width?:number|null,details?:boolean};
-const keepPanel=(name:string,value:number|null)=>{ document.cookie=`${name}=${value??''}; path=/; max-age=${value===null?0:31536000}; samesite=lax`; };
+export type PanelKept={rest:boolean,work:boolean,widths?:Partial<PanelWidths>,details?:boolean};
+const keepPanel=(name:string,value:number)=>{ document.cookie=`${name}=${value}; path=/; max-age=31536000; samesite=lax`; };
 const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
 
 /**
@@ -183,8 +183,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerT
  const opening=target&&late===target?target.slice(company!.length):null;
  const value=useMemo(()=>({open,setOpen,covered,overlay,menu,opening}),[open,setOpen,covered,overlay,opening]);
  const [panels,setPanels]=useState(kept);
- const [width,setWidth]=useState(kept.width??null);
- const setPanelWidth=(next:number|null,keep:boolean)=>{ setWidth(next); if(keep) keepPanel(panelCookies.width,next); };
+ const {store:widths,style}=useKeptWidths(kept.widths);
  const work=isWork(place.section);
  // The Agents place and Settings have no context panel (#3707, #3812; design-reference-layout: app/agents.js and
  // app/r5-pages.js, noPanel): each page holds its own list (the Agents, the Settings sections), so there is nothing to
@@ -201,18 +200,18 @@ export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerT
   document.addEventListener('keydown',key);
   return ()=>document.removeEventListener('keydown',key);
  },[dock,setDockOpen]);
- return <ShellFrameContext value={frame}><DetailsHold open={kept.details!==false}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel?'1':'0'} data-dock={dock&&dockOpen?'1':'0'} data-overlay={covered?overlay:undefined} style={width===null?undefined:{'--gw-panel-kept':`${width}px`} as CSSProperties}>
+ return <ShellFrameContext value={frame}><DetailsHold open={kept.details!==false}><WidthsHold store={widths}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel?'1':'0'} data-dock={dock&&dockOpen?'1':'0'} data-overlay={covered?overlay:undefined} style={style}>
   {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
   <UnreadTitle/>
   {rail}
   {top}
-  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={open&&narrow?'dialog':undefined} aria-modal={open&&narrow||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}{rail&&<PanelEdge kept={width} set={setPanelWidth}/>}</aside>
+  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={open&&narrow?'dialog':undefined} aria-modal={open&&narrow||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}{rail&&<PanelEdge part="side" controls="sidebar"/>}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
   <div ref={shell} className="shell">{tabs}<DrawerContext value={value}>{children}</DrawerContext></div>
   {agentStrip}
   {dock&&dockOpen&&dock}
   {tabbar&&<div className="contents" inert={covered}>{tabbar}</div>}
- </div></DetailsHold></ShellFrameContext>;
+ </div></WidthsHold></DetailsHold></ShellFrameContext>;
 }
 
 // A page inside the frame: its top bar (the menu button that opens the drawer, and the page's title or its trail) and

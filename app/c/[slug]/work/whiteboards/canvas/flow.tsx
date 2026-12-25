@@ -62,6 +62,14 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
   if (view.state.board.edits && view.state.things.size === 1 && !view.state.things.get(view.state.board.root)?.data.title) map.edit(view.state.board.root);
  }, [ready, map, flow, box]);
 
+ // A board made wider or narrower keeps its zoom and what is in the middle of it (#5146).
+ useEffect(() => {
+  const home = box.current; if (!ready || !home) return;
+  let was = home.clientWidth;
+  const watch = new ResizeObserver(() => { const now = home.clientWidth; if (!now || now === was) return; const { x, y, zoom } = flow.getViewport(); void flow.setViewport({ x: x + (now - was) / 2, y, zoom }); was = now; });
+  watch.observe(home); return () => watch.disconnect();
+ }, [ready, flow, box]);
+
  // The node a person goes to is brought into sight when it is out of it.
  useEffect(() => {
   const home = box.current; const view = map.get(); const node = chosen && view.nodes.get(chosen); if (!home || !ready || !node || moving.current) return;

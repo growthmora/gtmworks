@@ -13,6 +13,18 @@ export type MoreMenuItem={key:string,icon:ShellIconName,label:string,run:()=>voi
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 const acrossMoves:typeof moves={...moves,ArrowRight:moves.ArrowDown,ArrowLeft:moves.ArrowUp};
 
+/** The items of an open menu, in order. */
+export const menuItems=(menu:HTMLElement)=>[...menu.querySelectorAll<HTMLElement>(itemSelector)];
+/** The keys of an open menu: `back` closes it and gives the focus back (Escape), `shut` closes it alone (Tab moves on). */
+export function menuKeys(event:KeyboardEvent<HTMLElement>,{shut,back,across=false}:{shut:()=>void,back:()=>void,across?:boolean}) {
+ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); back(); return; }
+ if(event.key==='Tab') { shut(); return; }
+ const move=(across?acrossMoves:moves)[event.key]; if(!move) return;
+ event.preventDefault();
+ const list=menuItems(event.currentTarget);
+ list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+}
+
 type Box={top:number,bottom:number,left:number,right:number};
 // How long a finger rests, and how far it may wander, for a long press (the half second of a phone's own menu).
 const holdMs=500; const wander=10;
@@ -236,14 +248,7 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
   if(document.activeElement===document.body) item.current?.focus();
  });
  const close=()=>{ setOpen(false); if(at) giveBack(); else button.current?.focus(); };
- const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
-  if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
-  if(event.key==='Tab') { setOpen(false); return; }
-  const move=(across?acrossMoves:moves)[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>(itemSelector)];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
- };
+ const keys=(event:KeyboardEvent<HTMLDivElement>)=>menuKeys(event,{shut:()=>setOpen(false),back:close,across});
  // The ⋯ button opens the menu under itself, or moves one opened at the pointer there.
  const toggle=()=>{ if(other.current) { other.current(); return; } if(open&&!at) { setOpen(false); return; } setAt(null); setOpens(was=>was+1); setOpen(true); };
  const under=open&&!at;

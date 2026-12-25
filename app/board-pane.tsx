@@ -6,6 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import type { OpenedBoard } from '@/app/artifact-area';
 import { useRoom } from '@/app/artifact-pane';
 import { useDetailsPlace } from '@/app/details-panel';
+import { PanelEdge } from '@/app/panel-edge';
 import { useReads } from '@/app/settled';
 import { OpenBoard } from '@/app/c/[slug]/work/whiteboards/open-board';
 import { sizesToldLate } from '@/lib/client-errors';
@@ -29,7 +30,7 @@ export default function BoardPane({what,from,close,c}:{what:OpenedBoard,from:Ref
   closeButton.current?.focus({preventScroll:true}); from.current?.scrollIntoView({block:'nearest'}); return takePlace(close);
  },[over,close,from,takePlace]);
  if(!room||over) return null;
- return createPortal(<aside className="made made--board" aria-label={c('boardKind')} tabIndex={-1}>
+ return createPortal(<aside id="made" className="made made--board" aria-label={c('boardKind')} tabIndex={-1}>
   <header className="made__head"><div className="made__titles"><h2 className="made__t">{c('boardKind')}</h2></div>
    <div className="made__acts">
     <Link className="circle-btn" href={`/c/${slug}/work/whiteboards/${board}`} aria-label={c('boardOpenPage')} title={c('boardOpenPage')}><ShellIcon name="external"/></Link>
@@ -38,5 +39,6 @@ export default function BoardPane({what,from,close,c}:{what:OpenedBoard,from:Ref
    :read==='closed'?<p className="made__note" role="status">{c('boardClosed')}</p>
    :read==='failed'?<p className="made__note" role="alert">{c('boardFailed')} <button type="button" className="link-btn" onClick={()=>{ setRead(null); ask(); }}>{c('boardAgain')}</button></p>
    :<OpenBoard company={company} slug={slug} person={read.person} first={read} back={null} gone={()=>setRead('closed')}/>}</div>
+  <PanelEdge part="beside" controls="made"/>
  </aside>,room.at);
 }

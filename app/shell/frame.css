@@ -24,11 +24,20 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
    panel takes, the Agent's details give, down to 264px, so the chat keeps its column and its gutters. */
 @media (min-width: 768px) { .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-w)), max(var(--gw-panel-w), 100vw - var(--gw-rail-w) - var(--gw-strip-w) - 320px)); } }
 @media (min-width: 1024px) { .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-w)), max(var(--gw-panel-w), 100vw - var(--gw-rail-w) - var(--gw-strip-w) - var(--gw-details-w) - 320px)); } }
+/* The Agent's details (#5146): their own width, or the one the person dragged them to (`--gw-details-kept`), which gives way on a
+   narrower window so the chat keeps 320px, down to 264px. A folded side panel leaves its room to both. */
+.gw.app-layout.has-rail { --gw-details-own: var(--gw-details-w); --gw-panel-beside: var(--gw-panel-now); }
+.gw.app-layout.has-rail[data-panel="0"] { --gw-panel-beside: 0px; }
+.gw.app-layout.has-rail { --gw-details-now: clamp(var(--gw-details-least-w), var(--gw-details-kept, var(--gw-details-own)), max(var(--gw-details-least-w), 100vw - var(--gw-rail-w) - var(--gw-panel-beside) - var(--gw-strip-w) - 320px)); }
 @media (min-width: 1280px) {
   .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-wide-w)), var(--gw-panel-most-w)); }
-  .gw.app-layout.has-rail[data-panel="1"] { --gw-details-now: clamp(var(--gw-details-least-w), 100vw - var(--gw-rail-w) - var(--gw-panel-now) - var(--gw-strip-w) - var(--gw-chat-col) - 32px, var(--gw-details-w)); }
+  .gw.app-layout.has-rail[data-panel="1"] { --gw-details-own: clamp(var(--gw-details-least-w), 100vw - var(--gw-rail-w) - var(--gw-panel-now) - var(--gw-strip-w) - var(--gw-chat-col) - 32px, var(--gw-details-w)); }
 }
 .gw .panel-edge { position: absolute; z-index: 20; inset-block: 0; inset-inline-end: -6px; width: 8px; cursor: col-resize; touch-action: none; user-select: none; outline: none; }
+/* At the start of a panel that stands at the page's end (#5146). It lies in the panel, off the chat's own scroll bar. */
+.gw .panel-edge--start { inset-inline: -2px auto; }
+/* The page in a frame under the pointer (a chat, a board, a made page) is not told of it, so it cannot take it. */
+.gw.app-layout:has(.panel-edge.is-dragging) iframe { pointer-events: none; }
 .gw .panel-edge::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 1px; width: 2px; transition: background-color var(--gw-dur-fast) var(--gw-ease-out); }
 @media (hover: hover) { .gw .panel-edge:hover::after { background: var(--gw-border-1); } }
 .gw .panel-edge.is-dragging::after { background: var(--gw-text-3); }
@@ -157,6 +166,9 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .rail-pop { position: fixed; inset-inline-start: calc(var(--gw-rail-w) + 4px); min-width: 220px; z-index: 60; }
 .gw .rail-nav .rail-pop { top: 96px; }
 .gw .rail-foot .rail-pop { bottom: 12px; top: auto; }
+/* Work's list (#5147): one width, so the boards that arrive move nothing; its place down the window is app/work-list.tsx's. */
+.gw .work-list { width: 260px; }
+.gw .work-list__n { white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; }
 
 /* ---------- the top bar ---------- */
 .gw .shell-top {
@@ -263,8 +275,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 @media (max-width: 767px) { .gw .work-tab { min-width: 44px; min-height: 44px; justify-content: center; } .gw .work-tabs { height: auto; } }
 
 /* ---------- Lead's dock ---------- */
+/* 360px, or as wide as the person dragged it (#5146), and never past the page's own start. */
+.gw.has-rail > .lead-dock { --gw-dock-now: clamp(var(--gw-dock-least-w), var(--gw-dock-kept, var(--gw-dock-w)), max(var(--gw-dock-w), 100%)); position: relative; }
 .gw .lead-dock {
-  display: flex; flex-direction: column; width: var(--gw-dock-w); min-height: 0; background: var(--gw-bg-raise); border-inline-start: 1px solid var(--gw-line-2);
+  display: flex; flex-direction: column; width: var(--gw-dock-now, var(--gw-dock-w)); min-height: 0; background: var(--gw-bg-raise); border-inline-start: 1px solid var(--gw-line-2);
   animation: gw-dock-in var(--gw-dur-slow) var(--gw-ease-out); outline: none;
 }
 @keyframes gw-dock-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }

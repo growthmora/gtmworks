@@ -2,7 +2,7 @@ import './tokens.css';
 import './shell.css';
 import { i18n } from '@/lib/i18n.mjs';
 import { signedInUser, supabase } from '@/lib/supabase';
-import { keptPanelWidth, panelCookies } from '@/lib/panel-cookies';
+import { keptWidths, panelCookies } from '@/lib/panel-cookies';
 import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
 import { recentChats } from '@/lib/sidebar-chats';
@@ -180,7 +180,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;
  const drawerFoot=slug?<>{company&&<OnlyAt narrow><div className="drawer-update"><UpdateReady person={personId} installOwner={installOwner}/></div></OnlyAt>}
   <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><ScreenNotesMenuButton/><SettingsGear slug={slug}/></div></>:null;
- const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1',width:keptPanelWidth(jar.get(panelCookies.width)?.value),details:jar.get(panelCookies.details)?.value!=='0'}),()=>({rest:true,work:false,width:null,details:true}));
+ const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1',widths:keptWidths(name=>jar.get(name)?.value),details:jar.get(panelCookies.details)?.value!=='0'}),()=>({rest:true,work:false,details:true}));
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.
  const asking=!!company?.id&&owner&&workMode===null;

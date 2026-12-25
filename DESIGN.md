@@ -239,6 +239,8 @@ spacing:
   gw-sidebar-w: 300px
   gw-details-w: 320px
   gw-details-least-w: 264px
+  gw-details-most-w: 480px
+  gw-beside-least-w: 360px
   gw-chat-col: 720px
   gw-head-h: 44px
   gw-strip-w: 48px
@@ -249,6 +251,8 @@ spacing:
   gw-drawer-w: 344px
   gw-top-h: 40px
   gw-dock-w: 360px
+  gw-dock-least-w: 320px
+  gw-dock-most-w: 640px
   gw-peek-w: 600px
   gw-row: 28px
   gw-row-lg: 32px

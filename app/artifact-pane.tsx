@@ -11,6 +11,7 @@ import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.
 import { parseReply } from '@/lib/reply-markdown.mjs';
 import { roomForBoth, type Made } from '@/app/artifact-area';
 import { useDetailsPlace } from '@/app/details-panel';
+import { PanelEdge } from '@/app/panel-edge';
 import { AgentPage, usePageTalk } from '@/app/agent-made-page';
 import { SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
 import { MarkdownBlocks, replyDirection } from '@/app/reply-markdown';
@@ -159,5 +160,5 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
  return createPortal(over
   ?<dialog ref={dialog} className="made made--over" aria-label={title} onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
     onCancel={event=>{ event.preventDefault(); close(); }}>{inside}</dialog>
-  :<aside className="made" aria-label={title} tabIndex={-1} onKeyDown={event=>{ if(event.key==='Escape') { event.stopPropagation(); close(); } }}>{inside}</aside>,room.at);
+  :<aside id="made" className="made" aria-label={title} tabIndex={-1} onKeyDown={event=>{ if(event.key==='Escape') { event.stopPropagation(); close(); } }}>{inside}<PanelEdge part="beside" controls="made"/></aside>,room.at);
 }

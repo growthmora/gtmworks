@@ -8,6 +8,9 @@
 .gw .details[hidden] { display: none; }
 .gw .dp-top { display: flex; align-items: center; gap: 4px; height: var(--gw-head-h); padding: 12px; }
 .gw .dp-top .dp-close { margin-inline-start: auto; }
+/* Beside the chat its edge drags it (#5146); over the chat it has none. */
+@media (min-width: 1024px) { .gw .details { position: relative; } }
+@media (max-width: 1023px) { .gw .details > .panel-edge { display: none; } }
 /* Beside the chat the panel has no X: the top bar's button, the Agent's face and the chat's title hide it (#4548). */
 @media (min-width: 1024px) { .gw .dp-top .dp-close { display: none; } }
 .gw .dp-scroll { overflow-y: auto; min-height: 0; padding-bottom: 32px; }
