@@ -1,6 +1,7 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { later } from '@/lib/later';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -47,7 +48,7 @@ import { PersonFace } from '@/app/person-face';
 import type { Answered } from '@/lib/team-chat-marks.mjs';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
-const ConnectApps=lazy(()=>import('./plus-menu-apps'));
+const ConnectApps=later(()=>import('./plus-menu-apps'),file=>file.default);
 
 // The reference's composer (design-reference: composerHTML): one rounded box with the "+" button, the text, the
 // microphone and the send arrow. The microphone dictates (#160, app/composer-mic.tsx) for the Agent named by `voice`; a
@@ -1322,7 +1323,7 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
    {linkTarget&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); setPicking(true); }}>
     <ShellIcon name="chat"/><span className="menu__t">{t('chatLinkPickItem')}</span></button>}
    {/* design-reference: plusMenuHTML's open-apps item, opened for the Agent this box writes to (#2704). */}
-   {place&&<Suspense fallback={null}><ConnectApps place={place} agent={agent} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
+   {place&&<ConnectApps place={place} agent={agent} close={()=>setOpen(false)} opener={()=>button.current}/>}
    {(attach||place)&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
    {agents.map(agent=><button key={agent.id} type="button" className="menu__item menu__item--agent" role="menuitem" title={agent.name} onClick={()=>pick(`@${agent.name} `)}>
