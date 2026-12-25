@@ -382,7 +382,13 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // never re-renders them for nothing (#2215).
  const {follow}=run;
  const live=useMemo<Parameters<LiveStore['set']>[0]>(()=>({record:shown,asked:(turn?:string)=>follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}),[shown,follow,sending,steer,busy,held]);
- useEffect(()=>{ const frame=requestAnimationFrame(()=>store.set(live)); return ()=>cancelAnimationFrame(frame); },[live,store]);
+ // The first is a frame late, as the page may still stream in (live-store.ts). Each one after it goes with the drawing it
+ // is about: a frame behind, a question's card was drawn while the box still queued the words that answer it, and the
+ // Turn waited for them for ever (#4455).
+ useLayoutEffect(()=>{
+  if(store.get()) { store.set(live); return; }
+  const frame=requestAnimationFrame(()=>store.set(live)); return ()=>cancelAnimationFrame(frame);
+ },[live,store]);
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);
