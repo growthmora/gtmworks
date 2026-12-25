@@ -98,12 +98,26 @@ export async function whereMeasuredIsNow(page: Page, point: { x: number, y: numb
     .sort((one, other) => one.box.width * one.box.height - other.box.width * other.box.height)[0];
   const [element, another] = held ? await held.what.elementHandles() : [];
   if (!element || another) return point;
-  const now = await element.boundingBox();
-  if (!now || (Math.abs(now.x - held.box.x) < 1 && Math.abs(now.y - held.box.y) < 1)) return point;
-  const there = await held.what.boundingBox();
-  if (!there) return point;
   const inside = (at: number, size: number) => Math.min(Math.max(at, 1), Math.max(size - 1, 1));
-  return { x: there.x + inside(point.x - held.box.x, there.width), y: there.y + inside(point.y - held.box.y, there.height) };
+  const place = (box: Box) => Math.abs(box.x - held.box.x) < 1 && Math.abs(box.y - held.box.y) < 1 ? point
+    : { x: box.x + inside(point.x - held.box.x, box.width), y: box.y + inside(point.y - held.box.y, box.height) };
+  let now = await element.boundingBox();
+  if (!now) return point;
+  if (place(now) !== point) now = await held.what.boundingBox();
+  // Its list may cut it off there (a card scrolled to, and then the window made larger): the pointer would press what holds
+  // the list. A person scrolls to the card first, and so does the press.
+  if (now && await element.evaluate(cutOff, place(now)).catch(() => false)) { await held.what.scrollIntoViewIfNeeded(); now = await held.what.boundingBox(); }
+  return now ? place(now) : point;
+}
+/** In the page: whether something that scrolls or clips around the element, or the window, leaves the point out of sight. */
+function cutOff(element: Element, { x, y }: { x: number, y: number }) {
+  if (element.contains(document.elementFromPoint(x, y))) return false;
+  if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true;
+  for (let around = element.parentElement; around; around = around.parentElement) {
+    const style = getComputedStyle(around), box = around.getBoundingClientRect();
+    if (style.overflowX !== 'visible' && (x < box.left || x >= box.right) || style.overflowY !== 'visible' && (y < box.top || y >= box.bottom)) return true;
+  }
+  return false;
 }
 
 const installed = Symbol('measures wait until at rest');

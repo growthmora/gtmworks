@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-export type Skill={name:string,description:string,category:string|null,locked:boolean,provenance:string,shared:boolean,enabled:boolean};
+export type Skill={name:string,description:string,category:string|null,locked:boolean,provenance:string,shared:boolean,enabled:boolean,needed?:true};
 export type AgentSkill=Skill&{learned:boolean};
 export type SkillAgent={id:string,name:string,own:boolean,skills:Skill[]|null};
 export type AgentSkills={state:'found'|'missing'|'refused'|'unreachable'|'failed',own:boolean,skills:AgentSkill[]|null};
-type Refusal='invalid'|'notOwn'|'shared'|'essential'|'notAllowed'|'secret'|'noEngine'|'refused'|'unreachable'|'failed';
+type Refusal='invalid'|'notOwn'|'shared'|'essential'|'needed'|'notAllowed'|'secret'|'noEngine'|'refused'|'unreachable'|'failed';
 export function readCompanySkills(db:SupabaseClient,request:{company:string}):Promise<SkillAgent[]|null>;
 export function readSkillsPage(db:SupabaseClient,request:{company:string}):Promise<import('./skills-page.mjs').AgentSkills[]|null>;
 export function readAgentSkills(db:SupabaseClient,request:{company:string,agent:string}):Promise<AgentSkills|null>;

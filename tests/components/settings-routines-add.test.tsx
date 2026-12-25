@@ -1,10 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { RoutinesSection } from '@/app/settings-routines';
+import { RoutineRow, RoutinesSection } from '@/app/settings-routines';
+import { i18n } from '@/lib/i18n.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
 import type { Routine } from '@/lib/engine.mjs';
+import { fakeClock, untilDrawn } from './fake-clock';
+import { openRows } from './open-rows';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -16,7 +19,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); toast.mockClear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); toast.mockClear(); });
 
 const routine = (id: string, on: boolean): Routine => ({ id, name: `Routine ${id}`, prompt: 'Write the weekly recap.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on,
  state: on ? 'scheduled' : 'paused', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false} });
@@ -132,3 +135,29 @@ test('when the new row does not arrive, Add keeps the focus', async () => {
  await addToAds(screen);
  await expect.poll(() => document.activeElement?.id).toBe('rt-add-a2');
 });
+
+// #5031: a form opened on a read that is never answered (a phone changed network, a computer slept) kept its loading line
+// until it was closed and opened again.
+const says = (words: string) => document.body.textContent?.includes(words) ?? false;
+const row = () => render(<ul className="gw"><RoutineRow t={i18n().t} company="co" agent="a1" agentName="Lead" routine={routine('1', true)} canManage now={new Date().toISOString()}/></ul>);
+const choicesUnread = 'The models and skills can’t be read right now. You can still change the name and the text.';
+for (const [form, opened, loading, unread] of [
+ ['a Routine\'s text', async () => { const screen = await row(); await openRows(); fakeClock(); await screen.getByRole('button', { name: 'Edit “Routine 1”' }).click(); }, 'Reading the models and skills…', choicesUnread],
+ ['how a Routine runs', async () => { const screen = await row(); await openRows(); fakeClock(); await screen.getByRole('button', { name: 'How Routine 1 runs' }).click(); }, 'Reading the models and skills…', choicesUnread],
+ ['a Routine from a blueprint', async () => { const screen = await view(true); fakeClock(); await screen.getByRole('button', { name: 'Start from a blueprint' }).click(); }, 'Reading the blueprints…', 'The blueprints can\'t be read right now.'],
+] as const) {
+ test(`the form of ${form} says its choices could not be read when their read is never answered`, async () => {
+  const reads = vi.fn<typeof fetch>(() => new Promise(() => {}));
+  vi.stubGlobal('fetch', reads);
+  await opened();
+  await untilDrawn(() => says(loading), 'the loading line');
+  // A slow Engine's answer is still waited for.
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(says(loading)).toBe(true);
+  expect(reads).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(5000);
+  await untilDrawn(() => says(unread), 'the form without its choices');
+  expect(says(loading)).toBe(false);
+  expect(reads.mock.calls[0][1]?.signal?.aborted).toBe(true);
+ });
+}

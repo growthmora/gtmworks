@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { VoiceSettings } from '@/app/settings-voice';
 import { ToastHost } from '@/app/toast';
 import type { CompanyVoice } from '@/lib/company-speech.mjs';
+import { fakeClock, untilDrawn } from './fake-clock';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -10,7 +11,7 @@ import '@/app/settings.css';
 // #863: Settings → Voice. Hermes's own speech-to-text options for the whole Company, read by the page after it is
 // drawn: the Owner changes each at once, a Manager reads them, and the choices are the ones Hermes offers the provider.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
 const voice = (over: Partial<CompanyVoice> = {}): CompanyVoice => ({ provider: 'openai', keys: ['openai', 'groq'], language: 'en', model: 'whisper-1', prompt: '', trimSilence: true,
@@ -54,6 +55,22 @@ test('leaving Voice while its read\'s answer is still arriving leaves no unhandl
   await new Promise(done => setTimeout(done, 50));
   expect(unhandled.map(String)).toEqual([]);
  } finally { window.removeEventListener('unhandledrejection', recordUnhandled); }
+});
+
+// #5022: a read never answered (a phone changed network, a computer slept) kept Voice on "Reading…" for good, and held its
+// place among the four reads the page opens at once.
+test('Voice whose read is never answered says it could not be read', async () => {
+ fakeClock();
+ let asked: AbortSignal | null | undefined;
+ vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => { asked = init?.signal; return new Promise<Response>(() => {}); });
+ const screen = await voicePage();
+ await untilDrawn(() => !!asked, 'the read');
+ // A slow Engine's answer is still waited for.
+ await vi.advanceTimersByTimeAsync(55_000);
+ expect(asked?.aborted).toBe(false);
+ await expect.element(screen.getByText('Reading…')).toBeVisible();
+ await vi.advanceTimersByTimeAsync(5000);
+ await untilDrawn(() => document.body.textContent?.includes('Couldn’t read the voice settings right now.') ?? false, 'the read that failed');
 });
 
 test('the Owner sets the language to Automatic once, and the page says it saved for every Agent', async () => {

@@ -6,6 +6,7 @@
 // team chat when asked, as an add's does; the Engine's other delivery choices are the row's to change afterwards. The
 // Engine's suggested automations have no form: "Ask for suggestions" opens the Agent's chat with /suggestions in its box.
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, useTransition } from 'react';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
@@ -34,8 +35,8 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
  const [toChat,setToChat]=useState(true);
  const [failed,setFailed]=useState<{key:string,reason?:string}|null>(null);
  useEffect(()=>{
-  return reads.ask(()=>fetch(`/api/agent-routines/blueprints?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(who)}`,{cache:'no-store'})
-   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.blueprints)?{state:'found' as const,blueprints:body.blueprints as RoutineBlueprint[]}:{state:'unread' as const}; })
+  return reads.ask(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/blueprints?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(who)}`,{cache:'no-store',signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.blueprints)?{state:'found' as const,blueprints:body.blueprints as RoutineBlueprint[]}:{state:'unread' as const}; }))
    .catch(()=>({state:'unread' as const})),setRead);
  },[company,who,reads]);
  useEffect(()=>{ document.getElementById('rt-bp-pick')?.focus(); },[read.state]);

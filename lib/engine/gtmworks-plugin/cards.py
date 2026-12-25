@@ -11,7 +11,7 @@ its Runs, and the Tasks it is linked to. No description, comment, attachment, di
 
 The Library lists the files Agents made on every Task the reader sees (lib/company-card.mjs ``readTaskLibrary``), and each Task
 was read whole to find that most have none. ``with_files`` names those that may have one, archived ones too, by where such a file
-is told: a Run's summary (the newest is the Task's own), a comment, what a worker handed in as it finished, and an attachment
+is told: a Run's summary (the newest is the Task's own), a comment, what a worker handed in as it finished or asked for a review, and an attachment
 an Agent added. It reads the Engine's own tables for that: ``task_runs``, ``task_comments``, ``task_events`` and
 ``task_attachments``.
 """
@@ -55,7 +55,7 @@ def with_files(board: str, names_file, kanban=None):
         told = {row[0] for row in conn.execute("SELECT DISTINCT task_id, uploaded_by FROM task_attachments")
                 if PROFILE.fullmatch((row[1] or "").strip()) and row[1].strip() != "dashboard"}
         told.update(row[0] for row in conn.execute(
-            "SELECT DISTINCT task_id FROM task_events WHERE kind = 'completed' AND payload LIKE '%\"artifacts\"%'"))
+            "SELECT DISTINCT task_id FROM task_events WHERE kind IN ('completed', 'review_requested') AND payload LIKE '%\"artifacts\"%'"))
         for words in ("SELECT task_id, summary FROM task_runs WHERE summary IS NOT NULL", "SELECT task_id, body FROM task_comments"):
             told.update(row[0] for row in conn.execute(words) if row[0] not in told and names_file(row[1]))
     return sorted(told)

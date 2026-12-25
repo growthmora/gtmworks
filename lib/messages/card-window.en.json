@@ -117,6 +117,7 @@
   "cwStartTip": "Start",
   "cwStopFailed": "It wasn’t stopped. Try again.",
   "cwNotRunning": "It isn’t working on the task now.",
+  "cwReviewFailedWhy": "The agent reviewing it failed, so it waits for a person to decide.",
   "cwPass": "Pass",
   "cwSendBack": "Send back",
   "cwReason": "The reason",

@@ -125,6 +125,28 @@ test('Send back needs a reason; the reason is a comment under the person\'s name
  expect(taskOf(id)?.assignee).toBe(adsProfile);
 });
 
+test('a Card whose reviewing Agent failed reads as handed in, and a person passes one and sends another back (#5018)',async({page})=>{
+ const kanban=fake.settings.kanban;
+ const failed=(title:string)=>{ const id=handedIn(title); for(let tries=0;tries<2;tries++) { kanban.claimReview(id); kanban.reviewerFails(id); } return id; };
+ const passed=failed('Landing page for the course'), returned=failed('Landing page for the diploma');
+ await signIn(page,'omar@example.com',`${board}?card=${passed}`);
+ const mark='Handed in, its reviewing agent failed';
+ await expect(column(page,'blocked').locator(`.kcard[data-card="${passed}"]`).getByRole('img',{name:mark})).toBeVisible();
+ const sheet=windowOf(page); const callout=sheet.getByRole('region',{name:mark});
+ await expect(callout.locator('.cw-call__q')).toHaveText('Wrote the article, 1,850 words.');
+ await expect(callout.locator('.cw-call__why')).toHaveText('The agent reviewing it failed, so it waits for a person to decide. Its worker stopped.');
+ await callout.getByRole('button',{name:'Pass'}).click();
+ await expect(sheet.locator('.cw-status')).toContainText('Done');
+ await expect(sheet.locator('.cw-review')).toHaveText('Passed by عمر');
+ await page.goto(`${board}?card=${returned}`);
+ await callout.getByRole('button',{name:'Send back'}).click();
+ await callout.getByRole('textbox',{name:'The reason'}).fill('Use the new price.');
+ await callout.getByRole('button',{name:'Send back'}).click();
+ await expect(sheet.locator('.cw-review__by')).toHaveText('Sent back by عمر');
+ await expect(callout).toHaveCount(0);
+ expect([taskOf(passed)?.status,taskOf(returned)?.status]).toEqual(['done','running']);
+});
+
 test('a reviewing Agent that returns or passes the work on the Engine is named on the Card the same way',async({page})=>{
  const kanban=fake.settings.kanban;
  const id=handedIn('Google Ads numbers for October');

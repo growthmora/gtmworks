@@ -95,3 +95,18 @@ test('a press at a place the test measured goes to what it measured, though the 
   await page.mouse.click(again.x + 5, again.y + 5);
   expect((await said()).at(-1)).toBe('new1 5,5');
 });
+
+test('a press at a place the test measured scrolls to what it measured when its list cuts it off there, and only then', async ({ page }) => {
+  await page.setContent(page_('#list{width:200px;height:100px;overflow:auto}#list div{height:40px}#over{position:absolute;left:0;top:0;width:200px;height:60px}', '<div id="list"><div id="a"></div><div id="b"></div><div id="c"></div><div id="d"></div></div>'));
+  await page.evaluate(() => { const said: string[] = []; Object.assign(window, { said }); addEventListener('mousedown', event => said.push(`${(event.target as Element).id} ${event.offsetX},${event.offsetY}`)); });
+  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+  // The third row is in sight as far as its first 20 pixels: a place 30 pixels down it is under the list's edge.
+  const row = (await page.locator('#c').boundingBox())!;
+  await page.mouse.move(row.x + 10, row.y + 30); await page.mouse.down(); await page.mouse.up();
+  expect(await said()).toEqual(['c 10,30']);
+  // What lies over it is pressed, as a person would press it: only what is cut off is scrolled to.
+  await page.locator('#list').evaluate(list => { list.scrollTop = 0; list.insertAdjacentHTML('afterend', '<div id="over"></div>'); });
+  const covered = (await page.locator('#a').boundingBox())!;
+  await page.mouse.click(covered.x + 10, covered.y + 5);
+  expect((await said()).at(-1)).toBe('over 10,5');
+});
