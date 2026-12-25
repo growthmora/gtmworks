@@ -51,6 +51,8 @@ function ConversationNotRead({again,company,needsNewer}:{again:()=>void,company:
  return <p className="note convo-status" role="alert" data-outcome="unread">{t('conversationUnread')} <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></p>;
 }
 
+// What a drawn message is known by: its Run's stamp, or the Engine's row or uid of it, or a uid it stands for.
+type Named=Pick<ConversationMessage,'run'|'row'|'uid'|'standsFor'>;
 // What a first read that failed draws while the page follows a Turn (#1921): nothing read yet.
 const emptyPage={messages:[],nextOffset:0,hasMore:false};
 
@@ -250,8 +252,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   // message is drawn, so the words stand alone. The original may be on an older page not read yet: then the retry's row
   // is the only copy and stays drawn until the person scrolls to it.
   // A retry's row is named by its Run's stamp, or by the Engine's row number or uid for a Turn on its socket (#1473, #4477).
-  const retryOf=(message:{run?:string,row?:number,uid?:string,standsFor?:string[]})=>!!message.run&&retryRuns.has(message.run)||message.row!==undefined&&retryRuns.has(`row:${message.row}`)||uidsOf(message).some(uid=>retryRuns.has(`uid:${uid}`));
-  const original=(message:{author:string,body:string,run?:string,row?:number,uid?:string,standsFor?:string[]})=>message.author==='person'&&!retryOf(message);
+  const retryOf=(message:Named)=>!!message.run&&retryRuns.has(message.run)||message.row!==undefined&&retryRuns.has(`row:${message.row}`)||uidsOf(message).some(uid=>retryRuns.has(`uid:${uid}`));
+  const original=(message:Named&{author:string,body:string})=>message.author==='person'&&!retryOf(message);
   const drawn=new Set((drawnPage?.messages??[]).filter(original).map(message=>message.body));
   // One retry row per message stands in while the original is off-page: a chain of retries keeps its first copy drawn and
   // hides the rest, and all of them go once the original is drawn.
@@ -449,7 +451,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const cutAgain=idle&&said?.author==='agent'&&!!said.cut&&retried?.author==='person';
  // The message a Run or Turn that did not finish answered: by the Run's stamp on its row, or the Engine's row number a
  // Turn on its socket names (#1473), or the message's uid (#4477).
- const answers=(message:{run?:string,row?:number,uid?:string,standsFor?:string[]}|undefined,end:{run?:string,row?:number,uid?:string})=>!!message&&(message.run===end.run||end.row!==undefined&&sameMessage(message,end));
+ const answers=(message:Named|undefined,end:{run?:string,row?:number,uid?:string})=>!!message&&(message.run===end.run||end.row!==undefined&&sameMessage(message,end));
  const {asking,askAgain,resending,sendAgainOf}=useAskAgain({slug,company,conversation:conversation.id,writer,said,retried,remember:rememberRetry,
   cut:id=>setRetriedCuts(current=>new Set([...current,id])),follow:run.follow,sent:sentHereList,sending,release});
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing

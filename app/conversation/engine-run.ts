@@ -301,7 +301,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        // A steer keeps its place among the others as a read again tells it once more; one that moved on leaves the Turn.
        else if('steer' in line) {
         const {id,text,files,state,after}=line.steer;
-        // A read again plays the Turn from its start: a `waiting` line it plays again leaves a steer that landed as it is.
+        // A read again tells each steer once more: a `waiting` line leaves a steer that landed as it is.
         if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,...(files?{files:files.map((name,at)=>({id:at,name,own:sentImageName(steerKey(id),at)}))}:{}),state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
         // A steer let go goes back to the box only on a page that held it: a read that opens after its Turn ended is told
         // too (#1837), and a page that never drew it has nothing to give back.

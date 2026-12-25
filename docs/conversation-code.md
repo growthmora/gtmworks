@@ -34,6 +34,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Skill a box offers, read from the card's row and from the session's step (#4563) | `skill-offers.mjs` |
 | The plugin a box offers, read the same way (#4564); its install, its switch and its proof in both processes of the Engine are `../agent-plugins.mjs` | `agent-plugin-offers.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
+| The live read's lines (`turnLines`), and the few a reader who opens in the middle of a Turn is told in place of all of them (`foldedLines`, #5220) | `lib/conversation-live.mjs`, `lib/live-steps.mjs` |
 | The beat the live read writes while a Turn is silent, so the gateway's 60 s read timeout never cuts it (#2512; the page skips it in `app/conversation/engine-run.ts`) | `lib/live-beat.mjs` |
 | An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts`, `lib/outside-assistant-reply.mjs` (the reply of one Turn from a page of messages) |
 | Commands and Skills "/" offers, and one run (#1490); an open list told once the Engine says they changed (`commandsMoved`, #5068), which the socket hears (`turns/socket.mjs`) | `turns/commands.mjs` |
