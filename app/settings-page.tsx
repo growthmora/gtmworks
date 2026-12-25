@@ -210,7 +210,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   :section==='profile'?<><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{ownProfile?<YourProfile profile={ownProfile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>
   :section==='account'?<AccountSection t={t} slug={slug} userId={userId} choices={ownChoices} planBoard={planBoardOn} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread} canWrite={canWrite}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<OwnVoice preferences={ownVoice} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
-  :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt} agent={query.agent} routine={query.routine}/></>
+  :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} canWrite={canWrite} asked={readAt} agent={query.agent} routine={query.routine}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,
   // read by the browser after the page is drawn (ADR 0030).

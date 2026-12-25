@@ -5,3 +5,4 @@ export function formOf(expr: unknown): ScheduleForm | null;
 export function onceFormOf(iso: unknown): ScheduleForm | null;
 export function scheduleLabel(t: T, schedule: { kind?: string, expr: string | null, display: string | null }): string;
 export function whenOf(t: T, locale: string, iso: string, zone: string | null, now?: Date): string;
+export function fullTimeOf(locale: string, iso: string | null | undefined, zone: string | null): string;

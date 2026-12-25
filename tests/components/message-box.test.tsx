@@ -21,7 +21,7 @@ type Send = (text: string, sendKey: string, files: File[]) => Promise<string | n
 // What the Engine's profile list holds as each Agent's description, the About the list shows under a name (#2104).
 const engineAbouts = { a1: 'General', a2: 'Runs Meta ads', a3: 'الكتابة' };
 // `administrator`: the composer is in a Company whose Administrator writes, the only one offered Commands (#1202).
-const box = ({ administrator, ...props }: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean, mention?: ComponentProps<typeof MessageBox>['mention'] }) =>
+const box = ({ administrator, ...props }: { send: Send, attach?: boolean, anyFile?: boolean, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean, mention?: ComponentProps<typeof MessageBox>['mention'] }) =>
  render(<><AgentAboutsValue abouts={engineAbouts}><CallableAgentsProvider agents={props.seen ?? []}><ComposerPlaceProvider place={administrator === undefined ? null : { company: 'co-1', owner: administrator }}><MessageBox placeholder="Write" {...props}/></ComposerPlaceProvider></CallableAgentsProvider></AgentAboutsValue></>);
 
 // #154, the "@" and "/" suggestion list (design-reference: tokenAtCaret, updatePop, mentionMenu, the composer's keys).
@@ -70,6 +70,31 @@ test('words asked for while a failed message waits leave it and its send key as 
  await screen.getByRole('button', { name: 'Send' }).click();
  await expect.poll(() => send.mock.calls.length).toBe(2);
  expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+});
+
+// #5155: what is brought to the box (a Routine's result) goes in as a paste of it would: words in an empty box, else a file.
+test('words brought to be pasted go in an empty box as words, and beside words or when long as a file', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await box({ send, attach: true, anyFile: true });
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ act(() => askComposerFocus('', '', null, 'From your Routine:\n\n> 22 leads\n\n'));
+ await expect.element(message).toHaveValue('From your Routine:\n\n> 22 leads\n\n');
+ await expect.element(message).toHaveFocus();
+ await userEvent.keyboard('Why?{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(send.mock.calls[0][0]).toBe('From your Routine:\n\n> 22 leads\n\nWhy?');
+ await expect.element(message).toHaveValue('');
+ await userEvent.type(message, 'my own words');
+ act(() => askComposerFocus('', '', null, '> 23 leads'));
+ await expect.element(screen.getByRole('button', { name: /^Preview .*Pasted content/ })).toBeVisible();
+ await expect.element(message).toHaveValue('my own words');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(await send.mock.calls[1][2][0].text()).toBe('> 23 leads');
+ await expect.element(message).toHaveValue('');
+ act(() => askComposerFocus('', '', null, 'x'.repeat(3001)));
+ await expect.element(screen.getByRole('button', { name: /^Preview .*Pasted content/ })).toBeVisible();
+ await expect.element(message).toHaveValue('');
 });
 
 test('a new text gets a new send key', async () => {
