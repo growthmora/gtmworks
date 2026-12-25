@@ -325,12 +325,17 @@ export function delegationOpen(stored:SessionMessage[]):boolean {
  return false;
 }
 
+/** Where the message a Run delivered is among these stored rows, or -1. */
+const deliveredAt=(stored:SessionMessage[],delivery:string|undefined)=>delivery?stored.findIndex(message=>message?.role==='user'&&deliveryOf(message)===delivery):-1;
+// How a Run ends that gave no reply.
+const endedUnanswered=['failed','stopped','lost'];
+
 /** The drawn message a Run delivered, by the delivery id its record names and the stored message carries as `bot:<delivery_id>`,
  * when nothing the Agent wrote answers it before the next person's message (#3250). In a shared chat the newest message can be
  * another Member's, written after it: the failed turn is the Run's own message, never the newest. Null when the Run names no
- * delivery or the page does not hold its message. A question's or Permission request's card is no reply. */
-export function unansweredMessageId(stored:SessionMessage[],messages:ConversationMessage[],delivery:string|undefined):number|null {
- const own=delivery?stored.find(message=>message?.role==='user'&&deliveryOf(message)===delivery):undefined;
+ * delivery or these rows do not hold its message. A question's or Permission request's card is no reply. */
+export function unansweredMessageId(stored:SessionMessage[],messages:readonly Omit<ConversationMessage,'steps'>[],delivery:string|undefined):number|null {
+ const own=stored[deliveredAt(stored,delivery)];
  if(!own) return null;
  const id=idOf(own);
  const at=messages.findIndex(message=>message.id===id);
@@ -346,17 +351,18 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
  return id;
 }
 
-/** The end of the Run a page names: `unstored` when it ended with no reply and the page holds no message it delivered, as a
+/** The end of the Run a page names: `unstored` when it ended with no reply and the rows read hold no message it delivered, as a
  * Run that fails before its model call never stores the one it carried (#4397), with the cause when the Engine named one a
  * retry cannot fix. */
 export type TeamRunEnd={unstored:boolean}&NotAnswered;
 /** Null while the Run is open, and for one that could not be read, which says nothing of its message (#4214).
- * shortcut: a Run whose record names no delivery, or whose message is older than the newest page, reads as unstored too; the
- * page marks only a copy the session never gave it, so upgrade if a stored message is ever seen marked twice. */
+ * shortcut: a Run whose record names no delivery, or whose message is older than the pages the read goes back through (#5179),
+ * reads as unstored too; the page marks only a copy the session never gave it, so upgrade if a stored message is ever seen
+ * marked twice. */
 export function runEndOf(held:{state:string,delivery?:string,noModel?:boolean,modelRefused?:keyof typeof refusalCause,resetsAt?:string}|null,stored:SessionMessage[]):TeamRunEnd|null {
- if(!held||!['completed','failed','stopped','lost'].includes(held.state)) return null;
+ if(!held||held.state!=='completed'&&!endedUnanswered.includes(held.state)) return null;
  const cause=held.noModel?'noModel':held.modelRefused?refusalCause[held.modelRefused]:undefined;
- return {unstored:held.state!=='completed'&&!(held.delivery&&stored.some(message=>message?.role==='user'&&deliveryOf(message)===held.delivery)),
+ return {unstored:held.state!=='completed'&&deliveredAt(stored,held.delivery)<0,
   ...(cause?{cause}:{}),...(cause&&held.resetsAt?{resets:held.resetsAt}:{})};
 }
 
@@ -394,7 +400,10 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // An older page reaches back until it draws enough messages, however many calls stand between them (#5142); the newest, which an
  // open chat reads every few seconds, stays the newest rows.
  const enough=(rows:SessionMessage[],from:number)=>wordsIn(drawn({messages:rows.slice(from),context:rows,from,newest:false,names:new Map(),agentName:row.name,agents:otherAgents(shown,row.id),waits:new Map(),files:teamFiles(target.engine.profile)}))>=earlierLeast;
- const read=await target.engine.botChat.read(opened.session,{offset,limit:50,first,...(offset>0?{enough}:{})});
+ // A long Turn pushes the message that began it off the newest page (#5179): the pages before it, a bounded number, are read
+ // beside it until they hold the message of a Run that ended without a reply.
+ const looked=heldRun&&endedUnanswered.includes(heldRun.state)?heldRun.delivery:undefined;
+ const read=await target.engine.botChat.read(opened.session,{offset,limit:50,first,...(offset>0?{enough}:{}),...(looked?{wants:rows=>deliveredAt(rows,looked)<0}:{})});
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
  const {engine}=target; const names=await writerNames(db,{company,agent,deliveries});
@@ -425,11 +434,14 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
  // says whether it is still open and which message of theirs it ended without a reply to (#3250); without one (another
  // Member's page), a turn whose last stored message is not the Agent's and is under ten minutes old is taken as open.
- const failedMessage=heldRun&&['failed','stopped','lost'].includes(heldRun.state)?unansweredMessageId(read.messages,messages,heldRun.delivery):null;
+ const rows=[...read.prefix,...read.messages]; const deliveredFrom=deliveredAt(rows,looked);
+ // One before the page is judged with what was said between it and the page, which the page does not draw.
+ const between=deliveredFrom>=0&&deliveredFrom<read.prefix.length?drawn({messages:read.prefix.slice(deliveredFrom),context:rows,from:deliveredFrom,newest:true,names:new Map(),agentName:row.name,agents:otherAgents(shown,row.id),waits:new Map(),files:teamFiles(engine.profile)}):[];
+ const failedMessage=unansweredMessageId(rows,[...between,...messages],looked);
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
   // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
-  writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))&&!silentRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,read.messages),
+  writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))&&!silentRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,rows),
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false},
   reacted:reactions&&{at:reactions.at,older:[...reactions.of].filter(([id])=>!inPage.has(id))}};
 }

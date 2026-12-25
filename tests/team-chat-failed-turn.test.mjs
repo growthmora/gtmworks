@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { fakeHermes } from './fake-hermes.mjs';
+import { readBotChat } from '../lib/engine/bot-chat.mjs';
 
 // #3250: a Team chat Run the sender's page names that ended with no reply is tied to the message it delivered, by the
 // delivery id the Run's record names and the stored message carries as `bot:<delivery_id>`; never to the chat's newest
@@ -10,13 +12,15 @@ import { pathToFileURL } from 'node:url';
 // The reader imports its neighbours without `.ts`, as Next resolves them, and `server-only` is Next's.
 const root=pathToFileURL(`${process.cwd()}/`);
 const file=url=>existsSync(url)&&statSync(url).isFile();
+const handle=new URL('lib/engine/handle.mjs',root).href;
 registerHooks({resolve(specifier,context,next) {
  if(specifier==='server-only') return {url:'data:text/javascript,export {};',shortCircuit:true};
  const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
+ if(base?.href===handle&&/\/lib\/team-chat(-made)?\.ts$/.test(context.parentURL)) return {shortCircuit:true,url:`data:text/javascript,${encodeURIComponent(`export * from ${JSON.stringify(handle)}; export const agentEngine=async()=>globalThis.failedTurnTarget; export const seenAgents=async()=>[]; export const companyEngine=async()=>null;`)}`};
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
  return next(specifier,context);
 }});
-const {drawn,openTurn,runEndOf,unansweredMessageId}=await import('../lib/team-chat.ts');
+const {drawn,openTurn,runEndOf,teamChatPage,unansweredMessageId}=await import('../lib/team-chat.ts');
 const {teamFiles}=await import('../lib/team-chat-files.ts');
 
 const start=Date.UTC(2026,11,13,10,0,0)/1000;
@@ -95,4 +99,53 @@ test('a Run that ended with no reply and whose message the session never stored 
 test('a Run still open, paused or not read now, or none named, says nothing of its message',()=>{
  for(const state of ['running','paused','unreachable']) assert.equal(runEndOf({state},[]),null,state);
  assert.equal(runEndOf(null,[]),null);
+});
+
+// #5179: the page is the chat's newest 50 rows, tool calls included, so a long Turn pushes the message that began it off it.
+/** What the chat's newest page says of the Run it names, read from the fake Engine by the real reader. `failed`: the words the
+ * chat's pages draw under the id it names, as the browser marks it. `requests`: how many the newest page cost. */
+async function endOf(session,held) {
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('bot-1',{profile:'co-test',messages:session});
+  const connection={address:fake.address,managementAddress:fake.managementAddress,profile:'co-test',key:fake.settings.key};
+  const company='10000000-0000-4000-8000-000000000001', agent='30000000-0000-4000-8000-000000000001';
+  globalThis.failedTurnTarget={state:'found',agent:{agent,name:'Mona',profile:'co-test'},engine:{profile:'co-test',files:{},runs:{read:async()=>held},
+   botChat:{find:async()=>({state:'found',session:'bot-1'}),read:(id,page)=>readBotChat(connection,id,page)}}};
+  const db={from:()=>({}),rpc:async name=>({data:name==='conversation_can_write'?true:[],error:null})};
+  const page=await teamChatPage(db,{company,agent,make:false,run:'run-1'});
+  assert.equal(page.state,'found');
+  const requests=fake.settings.managementRequests.length; const thread=[...page.record.messages];
+  for(let last=page;page.failedMessage!==null&&last.more;) { last=await teamChatPage(db,{company,agent,make:false,offset:last.nextOffset}); assert.equal(last.state,'found'); thread.push(...last.record.messages); }
+  const failed=page.failedMessage===null?null:thread.find(message=>message.id===page.failedMessage)?.body??'?';
+  return {failed,runEnd:page.runEnd,drawn:page.record.messages.map(message=>message.body),requests};
+ } finally { await fake.close(); }
+}
+const steps=(count,seconds)=>Array.from({length:count},(_,n)=>{ const id=`step-${seconds}-${n}`; return [
+ {id:++row,role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id,type:'function',function:{name:'web_search',arguments:'{"query":"q"}'}}],timestamp:start+seconds},
+ {id:++row,role:'tool',tool_call_id:id,tool_name:'web_search',content:'{"success":true}',timestamp:start+seconds}]; }).flat();
+
+test('a Run that ended without a reply after more rows than a page holds still names its message, which the session stored',async()=>{
+ for(const state of ['failed','stopped','lost']) {
+  const {failed,runEnd,drawn}=await endOf([person('Nour','my hello',nourDelivery,0),reply('Hello.',5),person('Omar','the long job',omarDelivery,10),...steps(40,20)],{state,delivery:omarDelivery});
+  assert.deepEqual({failed,runEnd},{failed:'the long job',runEnd:{unstored:false}},state);
+  assert.deepEqual(drawn,[],'the page stays the newest rows');
+ }
+});
+
+test('its message is found past another Member\'s long Turn, and one the Agent answered before the page is no failed turn',async()=>{
+ const asked=person('Omar','lost hello',omarDelivery,0);
+ const after=[person('Nour','my hello',nourDelivery,30),...steps(40,40),reply('Got it, Nour.',50)];
+ const lost=await endOf([asked,...steps(3,10),...after],{state:'failed',delivery:omarDelivery,modelRefused:'credit'});
+ assert.deepEqual([lost.failed,lost.runEnd],['lost hello',{unstored:false,cause:'noCredit'}]);
+ const answered=await endOf([asked,reply('Your request was not processed.',12),...after],{state:'failed',delivery:omarDelivery});
+ assert.deepEqual([answered.failed,answered.runEnd],[null,{unstored:false}]);
+});
+
+test('a message found nowhere stays unstored, looked for over a bounded number of pages, and only for a Run that ended so',async()=>{
+ const long=[person('Nour','my hello',nourDelivery,0),...steps(600,10),person('Nour','and this',nourDelivery,20),...steps(30,30),reply('Done.',40)];
+ const gone=await endOf(long,{state:'failed',delivery:omarDelivery});
+ assert.deepEqual([gone.failed,gone.runEnd],[null,{unstored:true}]);
+ assert.ok(gone.requests<=11,`${gone.requests} requests`);
+ for(const state of ['running','completed']) assert.ok((await endOf(long,{state,delivery:omarDelivery})).requests<=3,state);
 });
