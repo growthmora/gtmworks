@@ -5,6 +5,7 @@ import { pressTabKey } from '@/app/chat-tabs-store';
 import { openSearchBox } from '@/app/command-search';
 import { ShellBell } from '@/app/shell-bell';
 import { writesAre } from '@/app/session-lost';
+import { passAppKeys } from '@/lib/frame-keys';
 import { planOpenEvent, setPlanBoardShown } from '@/lib/plan-board-open';
 import { useI18n } from '@/lib/i18n-client';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -137,6 +138,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   cardWatch.current?.disconnect();
   cardWatch.current=alone?null:new (at as Window&typeof globalThis).MutationObserver(()=>setCard(showsCard(at)));
   cardWatch.current?.observe(at.document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+  // ⌘J opens Lead's dock over the board too (#5205); ⌘K the board passes on itself (planboard:search), since its editor has its own.
+  if(!alone) passAppKeys(at,['KeyJ']);
   // A page that changes its own address without loading again (an open Plan card, #1372) says so, and the frame follows.
   at.addEventListener('planboard:address',follow);
   // The strip's keys, pressed in the page inside, before it takes them (#5171).
