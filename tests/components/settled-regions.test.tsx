@@ -52,6 +52,15 @@ test('the helper follows a locator to the region that replaced the stand-in it f
  await expect(settled(region, 'the swapped region', { timeout: 100 })).rejects.toThrow('the swapped region never settled: its aria-busy is "true" after 100 ms');
 });
 
+// #4772: Playwright runs the page's wait a little after the helper's own limit began, so the helper's ends first. A failure
+// then still says what the region said, "true" for one that read all along, not that it never says it reads.
+test('a region that read until the time was up is named as still reading, though the page\'s own wait began later', async () => {
+ const screen = await render(<div><section id="reading" aria-busy="true"/><section id="unsaid"/></div>);
+ const later = (id: string) => ({ evaluate: async <R, A>(run: (element: Element, arg: A) => R | Promise<R>, arg: A) => { await new Promise<void>(next => { requestAnimationFrame(() => requestAnimationFrame(() => next())); }); return run(screen.container.querySelector(id)!, arg); } }) as unknown as Parameters<typeof settled>[0];
+ await expect(settled(later('#reading'), 'the reading list', { timeout: 100 })).rejects.toThrow('the reading list never settled: its aria-busy is "true" after 100 ms');
+ await expect(settled(later('#unsaid'), 'the unsaid list', { timeout: 100 })).rejects.toThrow('the unsaid list never settled: its aria-busy is missing, so it never says it reads');
+});
+
 test('the helper waits for the change itself, and a region already settled returns at once', async () => {
  const screen = await render(<div><section id="late" aria-busy="true"/><section id="done" aria-busy="false"/></div>);
  const late = screen.container.querySelector('#late')!;
