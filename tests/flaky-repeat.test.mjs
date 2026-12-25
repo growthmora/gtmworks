@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { judge, report, waitFor } from '../scripts/pr-edit-code-result.mjs';
-import { closedIssues, issuesToRead, markOf, repeatCounts, REPEATS, resultOnHead, splitOnHead, testOf, testsToRepeat } from '../scripts/flaky-repeat.mjs';
+import { closedIssues, issuesToRead, markOf, planRunners, repeatCounts, REPEATS, resultOnHead, RUNNER_SECONDS, runnerSeconds, splitOnHead, testOf, testsToRepeat } from '../scripts/flaky-repeat.mjs';
 
 // A pull request that closes a `flaky` issue repeats that issue's tests 50 times with no retry before it can merge (#2545).
 // This is the pure part: a pull request body and the issues it closes become the tests to repeat, each as the file and the
@@ -261,6 +261,82 @@ test('a test keeps its mark whichever issue names it, and a mark is read whole',
   assert.equal(resultOnHead([cut], markOf(second), EDIT)?.conclusion, 'failure', 'and hides no failure');
 });
 
+// #5097: the 50 repeats are shared between runners planned at 15 minutes or less each, by each test's own measured time.
+const planned = (...names) => names.map((name, index) => ({ issue: index + 1, ...testOf(`Flaky browser test: ${name}`) }));
+const totals = runners => {
+  const each = {};
+  for (const item of runners.flatMap(runner => runner.tests)) each[item.title] = (each[item.title] ?? 0) + item.each;
+  return each;
+};
+
+test('two slow tests share their repeats between runners planned at 15 minutes or less each, 50 of each in total', () => {
+  const pair = planned('member-load.spec.ts › a deliberately delayed or missing event fails the right measure', "layout-walk.spec.ts › the Plan board's pages around the board, Administrator at 1440");
+  const runners = planRunners(pair);
+  assert.equal(RUNNER_SECONDS, 15 * 60);
+  assert.ok(runners.length > 1, 'one runner took 51 minutes');
+  for (const { name, tests } of runners) assert.ok(runnerSeconds(tests) <= RUNNER_SECONDS, `${name}: ${runnerSeconds(tests)} s`);
+  assert.deepEqual(totals(runners), Object.fromEntries(pair.map(item => [item.title, 50])));
+  // Each runner is named by its place and by the marks of its own tests alone.
+  runners.forEach(({ shard, name, tests }, index) => {
+    assert.equal(shard, index + 1);
+    assert.equal(name, `${index + 1}/${runners.length} (${tests.map(markOf).join(' ')})`);
+  });
+});
+
+test('a quick test of a slow file is planned by its own time, and every plan gives each test its 50 repeats', () => {
+  const times = { 'a.spec.ts': { quick: 5, slow: 900, 'cut short': 200 }, 'b.spec.ts': 40 };
+  const [quick, slow] = planned('a.spec.ts › group › quick', 'a.spec.ts › slow');
+  assert.equal(planRunners([quick], times).length, 1);
+  // One pass of the slow one is longer than a runner: a repeat is not split, so each runner takes one pass.
+  const passes = planRunners([slow], times);
+  assert.deepEqual([passes.length, Math.max(...passes.map(({ tests }) => tests[0].each))], [13, 4]);
+  // A cut title is planned by the tests it starts, one no longer measured by its file's mean, a new file by the middle one.
+  assert.ok(planRunners(planned('a.spec.ts › cut…'), times).length > 1);
+  const all = [quick, slow, ...planned('a.spec.ts › cut…', 'a.spec.ts › renamed', 'b.spec.ts › whole', 'new.spec.ts › unmeasured')];
+  for (const measured of [times, {}]) assert.deepEqual(Object.values(totals(planRunners(all, measured))), all.map(() => 50));
+  assert.deepEqual(planRunners([]), []);
+  assert.throws(() => planRunners(Array.from({ length: 20 }, () => slow), times), /260 runners, past GitHub's 256/);
+});
+
+// One run's runners on the head, as `[tests, status, conclusion]` each.
+const runnersOf = (run, id, ...parts) => parts.map(([tests, status, conclusion], index) => checkRun(run, id + index, `flaky-repeat ${index + 1}/${parts.length} (${tests.map(markOf).join(' ')})`, status, conclusion));
+
+test('an edit reads a test from every runner that repeated it: one failure is its answer, and a pass needs them all', async () => {
+  const passed = await edit([first, second], [...suites, ...runnersOf(1, 10, [[first]], [[first, second]])]);
+  assert.deepEqual([passed.repeat, passed.verdict.state], [[], 'green']);
+  // Whichever runner failed, first or last, beside a pass or one still running, every edit stays red and repeats nothing.
+  for (const parts of [[[[first], 'completed', 'failure'], [[first]]], [[[first]], [[first], 'completed', 'failure']], [[[first], 'completed', 'failure'], [[first], 'in_progress']]]) {
+    const { repeat, verdict } = await edit([first], [...suites, ...runnersOf(1, 10, ...parts)]);
+    assert.deepEqual([repeat, verdict.state], [[], 'red']);
+  }
+  // A failure is of the tests its runner names; the other test of the run passed.
+  const apart = await edit([second], [...suites, ...runnersOf(1, 10, [[first], 'completed', 'failure'], [[second]])]);
+  assert.deepEqual([apart.repeat, apart.verdict.state], [[], 'green']);
+  // One still running holds the edit; one cancelled leaves the 50 unproven, so the edit repeats the test.
+  const open = await edit([first], [...suites, ...runnersOf(1, 10, [[first], 'in_progress'], [[first]])]);
+  assert.deepEqual([open.repeat, open.verdict.state], [[], 'open']);
+  assert.deepEqual((await edit([first], [...suites, ...runnersOf(1, 10, [[first]], [[first], 'completed', 'cancelled'])])).repeat, [first]);
+  // A re-run of the failed runner alone answers for it, beside the passes of the first attempt.
+  const failed = runnersOf(1, 10, [[first]], [[first], 'completed', 'failure']);
+  assert.equal((await edit([first], [...suites, ...failed, { ...failed[1], id: 900, conclusion: 'success' }])).verdict.state, 'green');
+  // A newer run's pass answers over an older run's failure, and an older pass is not lost to a newer cancelled runner.
+  assert.equal((await edit([first], [...suites, ...failed, ...runnersOf(2, 95, [[first]], [[first]])])).verdict.state, 'green');
+  assert.deepEqual((await edit([first], [...suites, ...runnersOf(1, 10, [[first]], [[first]]), ...runnersOf(2, 95, [[first]], [[first], 'completed', 'cancelled'])])).repeat, []);
+});
+
+test('a run whose runners are not all on the head yet has not answered, and a runner\'s cut name hides no failure', async () => {
+  const all = runnersOf(1, 10, [[first]], [[first], 'in_progress']);
+  assert.equal(resultOnHead(all.slice(0, 1), markOf(first), EDIT), null);
+  let polled = 0;
+  const waited = await splitOnHead([first], { runId: EDIT, fetchRuns: () => [{ id: 1, status: 'in_progress' }], fetchChecks: () => (++polled < 3 ? all.slice(0, 1) : all), ...clock() });
+  assert.deepEqual([waited.repeat, polled], [[], 3]);
+  const cut = (status, conclusion) => [all[0], { ...checkRun(1, 11, `flaky-repeat 2/2 (${markOf(second)} ${markOf(first).slice(0, 5)}...`, status, conclusion) }];
+  assert.equal(resultOnHead(cut('completed', 'failure'), markOf(first), EDIT).conclusion, 'failure');
+  assert.equal(resultOnHead(cut('in_progress'), markOf(first), EDIT).status, 'in_progress');
+  assert.equal(resultOnHead(cut('completed', 'cancelled'), markOf(first), EDIT), null);
+  assert.equal(resultOnHead(cut('completed', 'success'), markOf(first), EDIT).conclusion, 'success');
+});
+
 // The command lines, with a stand-in `gh` and `npx` first on the PATH: the plan reads each closed issue once and writes
 // its two answers; the run repeats each test 50 times with no retry and says how many repeats ran and failed.
 const stubbed = (name, script) => {
@@ -295,15 +371,17 @@ test('plan reads each closed issue once and answers flaky-repeat and the tests, 
   const closing = plan({ PR_BODY: 'Closes #5, closes #6 and closes #404' });
   assert.equal(closing.status, 0, closing.log);
   assert.deepEqual(closing.reads, [5, 6, 404].map(number => `repos/example/app/issues/${number}`), 'one read per closed issue');
-  const [flag, tests, name, onHead] = closing.output.trim().split('\n');
-  const marks = JSON.parse(tests.replace('flaky-tests=', '')).map(markOf);
-  assert.equal(name, `flaky-marks= (${marks.join(' ')})`, 'the job\'s name carries each test\'s mark');
+  const [flag, runners, onHead] = closing.output.trim().split('\n');
+  const [runner, ...more] = JSON.parse(runners.replace('flaky-runners=', ''));
+  assert.deepEqual(more, [], 'two quick tests share one runner');
+  const marks = runner.tests.map(markOf);
+  assert.equal(runner.name, `1/1 (${marks.join(' ')})`, 'the runner\'s name carries each test\'s mark');
   assert.equal(onHead, 'flaky-on-head=');
   assert.equal(flag, 'flaky-repeat=true');
-  assert.deepEqual(JSON.parse(tests.replace('flaky-tests=', '')).map(item => item.title), ['board.spec.ts › archive › a card is archived', 'board.spec.ts › archive › a card is archived in Arabic']);
+  assert.deepEqual(runner.tests.map(item => [item.title, item.each]), [['board.spec.ts › archive › a card is archived', 50], ['board.spec.ts › archive › a card is archived in Arabic', 50]]);
   assert.match(closing.log, /#5 is labelled flaky: 2 test\(s\) to repeat 50 times/);
   const none = plan({ PR_BODY: 'Closes #6' });
-  const nothing = 'flaky-repeat=false\nflaky-tests=[]\nflaky-marks=\nflaky-on-head=\n';
+  const nothing = 'flaky-repeat=false\nflaky-runners=[]\nflaky-on-head=\n';
   assert.equal(none.output, nothing);
   assert.deepEqual(none.reads, [`repos/example/app/issues/${6}`]);
   // A pull request with no closing line, the queue and main read nothing at all.
@@ -315,9 +393,9 @@ test('plan reads each closed issue once and answers flaky-repeat and the tests, 
   assert.equal(edited({ CHECKS: '' }).output, closing.output, 'an empty head answers for nothing');
   const passed = JSON.stringify(checkRun(1, 10, `flaky-repeat (${marks[0]})`));
   const rest = edited({ CHECKS: passed });
-  assert.match(rest.output, new RegExp(`^flaky-repeat=true\n.*in Arabic.*\nflaky-marks= \\(${marks[1]}\\)\nflaky-on-head=${marks[0]}\n$`));
+  assert.match(rest.output, new RegExp(`^flaky-repeat=true\n.*"1/1 \\(${marks[1]}\\)".*in Arabic.*\nflaky-on-head=${marks[0]}\n$`));
   assert.ok(rest.reads.includes('repos/example/app/commits/abc/check-runs?per_page=100&filter=all'), rest.reads.join('\n'));
-  assert.equal(edited({ CHECKS: JSON.stringify(checkRun(1, 10, `flaky-repeat (${marks.join(' ')})`)) }).output, `flaky-repeat=false\nflaky-tests=[]\nflaky-marks=\nflaky-on-head=${marks.join(' ')}\n`);
+  assert.equal(edited({ CHECKS: JSON.stringify(checkRun(1, 10, `flaky-repeat (${marks.join(' ')})`)) }).output, `flaky-repeat=false\nflaky-runners=[]\nflaky-on-head=${marks.join(' ')}\n`);
   // Check runs that cannot be read fail the plan; a push, and an edit that retargets the pull request, never read them.
   assert.notEqual(edited({}).status, 0);
   for (const env of [{}, { EVENT_ACTION: 'edited', BASE_FROM: 'main' }]) assert.equal(plan({ PR_BODY: 'Closes #5', CHECKS: passed, ...env }).output, closing.output);
@@ -347,9 +425,9 @@ test('run repeats each test 50 times with no retry, says how many repeats ran an
     process.exit(failing ? 1 : 0);`);
   const calls = join(dir, 'calls');
   const file = join(dir, 'tests.json');
-  const repeat = items => {
+  const repeat = (items, share = {}) => {
     writeFileSync(calls, '');
-    writeFileSync(file, JSON.stringify(items.map((item, index) => ({ issue: index + 1, ...testOf(item) }))));
+    writeFileSync(file, JSON.stringify(items.map((item, index) => ({ issue: index + 1, ...testOf(item), ...share }))));
     const result = spawnSync(process.execPath, [script, 'run', file], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, CALLS: calls } });
     return { status: result.status, log: result.stdout + result.stderr, calls: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
   };
@@ -364,6 +442,12 @@ test('run repeats each test 50 times with no retry, says how many repeats ran an
   assert.equal(broken.status, 1);
   assert.match(broken.log, /50 of 50 repeats ran, 1 failed/);
   assert.match(broken.log, /\| #2 \| b\.spec\.ts › breaks \| failed \| 50 \| 1 \|/);
+  // A runner repeats its own share of the 50 (#5097), with no retry either, and one failed repeat of it fails the runner.
+  const share = repeat(['a.spec.ts › holds'], { each: 12 });
+  assert.equal(share.status, 0, share.log);
+  assert.match(share.log, /12 of 12 repeats ran, 0 failed/);
+  assert.ok(share.calls.some(call => call.includes('--repeat-each=12 --retries=0')), share.calls.join('\n'));
+  assert.equal(repeat(['b.spec.ts › breaks'], { each: 12 }).status, 1);
   // A test that no longer exists has nothing to repeat: it is named in a warning and fails nothing.
   const gone = repeat(['a.spec.ts › gone']);
   assert.equal(gone.status, 0, gone.log);

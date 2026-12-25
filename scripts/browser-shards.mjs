@@ -18,9 +18,9 @@
 //   node scripts/browser-shards.mjs times <report.json>...
 //                                                  writes tests/browser-shard-times.json from Playwright JSON reports
 //
-// The times are each file's seconds summed over its tests and their retries, the mean over the runs given, and for a file
-// in parallel mode each of its tests' by title; a file with none counts as the middle measured one, a test with none as
-// the mean of its file's. Shard 1 also counts the proxy suite it runs first. Refresh them from a run's `browser-times-<i>` artifacts (each shard's `times.json`) when the
+// The times are each test's seconds by title in its file, retries included, the mean over the runs given: a shard counts a
+// file's together, and the `flaky-repeat` plan counts one test's (#5097). A file with none counts as the middle measured
+// one, a test with none as the mean of its file's. Shard 1 also counts the proxy suite it runs first. Refresh them from a run's `browser-times-<i>` artifacts (each shard's `times.json`) when the
 // shards drift apart.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -44,7 +44,7 @@ function measured(path = TIMES) {
 }
 const sumOf = seconds => (typeof seconds === 'object' ? Math.round(Object.values(seconds).reduce((a, b) => a + b, 0)) : seconds);
 
-/** Each spec file's measured seconds, a file in parallel mode its tests' together. */
+/** Each spec file's measured seconds, its tests' together. */
 export const shardTimes = path => Object.fromEntries(Object.entries(measured(path)).map(([file, seconds]) => [file, sumOf(seconds)]));
 
 // Whether a spec file runs in parallel mode, and whether it has a hook that runs once for all of its tests.
@@ -85,6 +85,15 @@ const middleOf = times => {
   const known = Object.values(times).map(sumOf).sort((a, b) => a - b);
   return known.length ? known[Math.floor((known.length - 1) / 2)] : 1;
 };
+
+/** The measured seconds of a spec file's tests whose title `is` says yes to, together; the mean of its file's when none is
+ * measured, and the middle file's for a file with none (#5097). */
+export function testSeconds(file, is, times = measured()) {
+  const known = times[file] ?? middleOf(times);
+  if (typeof known !== 'object') return known;
+  const own = Object.entries(known).filter(([title]) => is(title)).map(([, seconds]) => seconds);
+  return own.length ? own.reduce((a, b) => a + b, 0) : sumOf(known) / Math.max(1, Object.keys(known).length);
+}
 
 // The seconds a run of these spec files (`tests/`-relative names, a name once per run of it, repeats included) plans on
 // `lanes` lanes, each run whole on the first free lane, or shared by all of them when the file runs in parallel mode, by
@@ -133,15 +142,15 @@ function eachSpec(report, onSpec) {
   for (const suite of report.suites ?? []) visit(suite);
 }
 
-// Each spec file's seconds from Playwright JSON reports: every result of every test, retries included, as the shard
-// spends them, and each test's by title for the files `parallel` says yes to, whose pieces the reports of one run's shards
-// may hold between them; a file or test in the reports of more than one run counts its mean.
-export function measuredTimes(reports, parallel = () => false) {
+// Each spec file's tests' seconds by title from Playwright JSON reports: every result of a test, retries included, as the
+// shard spends them. The reports of one run's shards may hold a file between them; a test in the reports of more than one
+// run counts its mean.
+export function measuredTimes(reports) {
   const runs = {};
   for (const report of reports) {
     const seconds = {};
     eachSpec(report, (file, spec) => {
-      const key = parallel(file) ? JSON.stringify([file, spec.title]) : JSON.stringify([file]);
+      const key = JSON.stringify([file, spec.title]);
       for (const run of spec.tests ?? []) for (const result of run.results ?? []) seconds[key] = (seconds[key] ?? 0) + result.duration / 1000;
     });
     for (const [key, s] of Object.entries(seconds)) (runs[key] ??= []).push(s);
@@ -149,9 +158,7 @@ export function measuredTimes(reports, parallel = () => false) {
   const times = {};
   for (const key of Object.keys(runs).sort((a, b) => a.localeCompare(b))) {
     const [file, title] = JSON.parse(key);
-    const mean = Math.max(1, Math.round(runs[key].reduce((a, b) => a + b, 0) / runs[key].length));
-    if (title === undefined) times[file] = mean;
-    else (times[file] ??= {})[title] = mean;
+    (times[file] ??= {})[title] = Math.max(1, Math.round(runs[key].reduce((a, b) => a + b, 0) / runs[key].length));
   }
   return times;
 }
@@ -164,7 +171,7 @@ export function timesOf(paths) {
     return shard === undefined || /^\d+$/.test(shard);
   });
   if (numbered.length === 0) throw new Error('times needs one or more numbered shards\' Playwright JSON reports');
-  return measuredTimes(numbered.map(path => JSON.parse(readFileSync(path, 'utf8'))), parallelMode);
+  return measuredTimes(numbered.map(path => JSON.parse(readFileSync(path, 'utf8'))));
 }
 
 // The specs of the `alone` project (chat-steps, message-drawn, face-frames and settings-engine-fanout) and of the `measured` one (navigation) run
