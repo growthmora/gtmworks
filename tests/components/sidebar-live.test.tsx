@@ -361,3 +361,22 @@ test('reads never answered are let go at their limit, so only a few are out at o
  while (asked.mock.calls.length < 24) { const before = asked.mock.calls.length; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(before + 1)); }
  expect(most).toBeLessThanOrEqual(4);
 });
+
+test('on a server slower than the poll, the regions settle as an answer is drawn, though the next read is out', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const land: ((state: string) => void)[] = [];
+ vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { land.push(state => resolve(answer({ reach: state }))); }));
+ const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
+  <SidebarRegion aria-label="Agents"><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></SidebarRegion>
+ </SidebarLive>);
+ const region = screen.getByRole('region', { name: 'Agents' });
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(region).toHaveAttribute('aria-busy', 'true');
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(land).toHaveLength(2);
+ land[0]('working');
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
+ await expect.element(region).toHaveAttribute('aria-busy', 'false');
+ land[1]('stuck');
+ await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Stuck' })).toBeVisible();
+});
