@@ -1,5 +1,5 @@
 {
  "issue": 5124,
  "date": "2026-12-25",
- "en": { "title": "A press on a reply's button always lands", "body": "Press Open, or any other button in an agent's reply, just as the reply finishes, and it does what you asked." }
+ "en": { "title": "A press on a reply's button always lands", "body": "Press Open, or any other button in an agent's reply, just as the reply finishes, and it does what you asked. On a phone, a tap on a message opens that message, not the one that moved into its place." }
 }

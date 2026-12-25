@@ -1,6 +1,9 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
+import { cdp, page } from 'vitest/browser';
+// Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
+import type {} from '@vitest/browser-playwright';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -141,6 +144,39 @@ test('a press on a button the thread slid from under the pointer is done once, a
  expect(press(60, 0, 'pointerup', { ctrlKey: true }), 'a press with a key held').toBe(0);
  expect(press(60, 0)).toBe(1);
  expect(press(0, 0), 'nothing is left of the press before').toBe(1);
+});
+
+// A reply that lands moves the messages over it, so another one can come under a finger already down on the first.
+test('on a phone a tap on a message opens that message\'s row when the thread slides under the finger, and never the row of the one that came in its place', async () => {
+ await page.viewport(390, 844);
+ onTestFinished(() => page.viewport(414, 896));
+ const chat = await open([person(1, 'Plan the week'), agent(2, 'Here is the week'), person(3, 'And the budget'), agent(4, 'It is split'), person(5, 'Thanks'), agent(6, 'Any time')]);
+ const turns = chat.screen.container.querySelector<HTMLElement>('.turns')!;
+ const messages = [...turns.querySelectorAll<HTMLElement>(':scope > li.msg')];
+ const opened = () => messages.flatMap((message, at) => message.classList.contains('is-on') ? [at] : []);
+ const tap = async (on: Element, slide: number) => {
+  turns.style.translate = '0 0';
+  const box = on.getBoundingClientRect(); const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // On the window, so once the page has heard the press.
+  window.addEventListener('pointerdown', () => { turns.style.translate = `0 ${slide}px`; }, { once: true });
+  const clicked = vi.fn(); window.addEventListener('pointerup', clicked, { once: true });
+  await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await vi.waitUntil(() => clicked.mock.calls.length);
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+ };
+ const over = (from: number, to: number) => { const [a, b] = [from, to].map(at => messages[at].querySelector('.bubble')!.getBoundingClientRect()); return a.y + a.height / 2 - b.y - b.height / 2; };
+ const reply = messages[1].querySelector('.bubble')!;
+ await tap(reply, 0);
+ expect(opened(), 'a message that stayed').toEqual([1]);
+ await tap(reply, 0);
+ expect(opened(), 'a second tap shuts it').toEqual([]);
+ await tap(reply, over(1, 3));
+ expect(opened(), 'the thread slid, and the next reply is under the finger').toEqual([1]);
+ await tap(messages[3].querySelector('.bubble')!, 0);
+ expect(opened(), 'nothing is left of the tap before').toEqual([3]);
+ await tap(messages[2].querySelector('.bubble')!, over(2, 1));
+ expect(opened(), 'a person\'s own message, slid the other way').toEqual([2]);
 });
 
 // #5134: the page's own read of the session can hold the stored reply before its live turn's end is read.
