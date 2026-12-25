@@ -724,7 +724,7 @@ test('a chat its Engine compacted shows one closed line for the summary, and the
  await expect(page.locator('main .turns')).not.toContainText('three suppliers');
 });
 
-test('a chat longer than one page opens on its newest and reads earlier messages when asked',async({page})=>{
+test('a chat longer than one page opens on its newest and reads earlier messages on scrolling up',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  const chat=chatOf();
@@ -735,10 +735,9 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  const earlier=page.getByRole('button',{name:'Load earlier messages'});
  await expect(earlier).toBeVisible();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(0);
- // The button is drawn by the server: a click before React hydrated it was lost, and the older page never asked for (1 of
- // 10 repeats in #3235's CI, the button still idle ten seconds later); the click waits for its handlers (tests/wired.ts).
- await earlier.click();
- await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
+ // No press (#5142): the wheel is turned until the page answers it, as a scroll before React hydrated the transcript asks for nothing.
+ await page.locator('.transcript').hover();
+ await expect(async()=>{ await page.mouse.wheel(0,-4000); await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(1,{timeout:1000}); }).toPass({timeout:20000});
 });
 
 test('a starter fills the box with its words for the Agent, and sends nothing until the Member does (#3706)',async({page})=>{

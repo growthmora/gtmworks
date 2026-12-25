@@ -49,9 +49,6 @@ export function withEarlierFiles<Reply extends {files?:NamedFile[]}>(reply:Reply
  return earlier.length?{...reply,files:[...earlier,...reply.files??[]]}:reply;
 }
 
-/** Whether an Agent's message says anything: words, or a file it named. */
-export const says=(message:{body:string,files?:unknown[],missed?:unknown[]})=>!!message.body||!!message.files?.length||!!message.missed?.length;
-
 /** Of the files a drawn page named alone, those their folders hold, each folder listed once by the Engine of the Agent that
  * named it (`engineOf`); null when the page named none. */
 export async function heldBesideIn({beside}:TeamFiles,company:string,engineOf:(profile:string)=>Promise<{profile:string,files:FolderFiles}|null>):Promise<HeldByProfile|null> {

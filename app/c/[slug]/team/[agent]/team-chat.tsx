@@ -25,6 +25,7 @@ import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle, type Sent } from '@/app/conversation-composer';
 import { citesOf } from '@/lib/cites.mjs';
 import { answered, marksOf } from '@/lib/team-chat-marks.mjs';
+import { earlierLeast, wordsIn } from '@/lib/team-chat-earlier.mjs';
 import type { KeepReaction } from '@/app/message-reactions';
 import type { Reacted } from '@/lib/team-chat-reactions';
 import { isCommand, refusalKey, runSlash, slashSource } from '@/app/conversation/slash';
@@ -298,28 +299,43 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return body.writing&&!ownFailed?'again':'read';
  }});
 
- // One page of older messages, read when the Member asks for it; a failure, an answer that never comes included (#5017),
- // says so and keeps the button.
- const earlier=async():Promise<boolean>=>{
-  if(!more||older) return false;
-  setOlder(true); setMoreFailed(false);
-  const taken=await olderReads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${cursor.current}`,{cache:'no-store',signal})
-   .then(async response=>response.ok?await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number}:null),answerWithin));
-  setOlder(false);
-  if(!taken) return false;
-  const body=taken.answer; if(!body) { setMoreFailed(true); return false; }
-  hold();
-  setRecord(current=>{
-   const known=new Set(current.messages.map(message=>message.id));
-   return {...current,messages:[...body.messages.filter(message=>!known.has(message.id)),...current.messages]};
-  });
-  cursor.current=body.nextOffset; setMore(body.more);
-  return true;
+ // One load of older messages (#5142), asked for by the reader's scroll, by a chat too short to scroll (`filling`), by the button
+ // and by a cite's jump, one at a time: it goes on until it drew a few messages or reached the chat's start. A failure, an answer
+ // that never comes included (#5017), says so and leaves the next load to a press.
+ const loading=useRef<Promise<boolean>|null>(null); const failed=useRef(false);
+ const loadEarlier=async(filling:boolean):Promise<boolean>=>{
+  const known=new Set(record.messages.map(message=>message.id));
+  for(let words=0;;) {
+   const from=cursor.current;
+   const taken=await olderReads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${from}`,{cache:'no-store',signal})
+    .then(async response=>response.ok?await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number}:null),answerWithin)
+    .then(async body=>{ await settled(); return body; }));
+   if(!taken) return false;
+   const body=taken.answer;
+   // An answer that passes nothing and promises more would be asked for without end.
+   if(!body||body.more&&body.nextOffset<=from) { failed.current=true; setMoreFailed(true); return false; }
+   const fresh=body.messages.filter(message=>!known.has(message.id));
+   if(fresh.length) {
+    for(const {id} of fresh) known.add(id);
+    hold(filling);
+    setRecord(current=>{ const held=new Set(current.messages.map(message=>message.id)); return {...current,messages:[...fresh.filter(message=>!held.has(message.id)),...current.messages]}; });
+   }
+   cursor.current=body.nextOffset; setMore(body.more); words+=wordsIn(fresh);
+   if(!body.more||words>=earlierLeast) return true;
+  }
  };
+ const earlier=(filling=false):Promise<boolean>=>{
+  if(!more) return Promise.resolve(false);
+  if(loading.current) return loading.current;
+  failed.current=false; setOlder(true); setMoreFailed(false);
+  return loading.current=loadEarlier(filling).finally(()=>{ loading.current=null; setOlder(false); });
+ };
+ useEffect(()=>()=>{ olderReads.fence(); },[olderReads]);
 
  // The reader's place, as an open Conversation keeps it: at the end until they leave it, then where they read.
  const unstored=sent.filter(one=>one.end).length;
- const {box:transcript,scrolled,hold,newest,followEnd}=useTeamPlace({oldest:record.messages[0]?.id,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost});
+ const {box:transcript,scrolled,hold,settled,newest,followEnd}=useTeamPlace({oldest:record.messages[0]?.id,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost,
+  earlier:more&&!older?filling=>{ if(!failed.current) void earlier(filling); }:null});
  useLooking(agent.id); useBroughtToNewest(newest);
 
  // A copy this tab kept through a reload is not drawn beside the stored message the page came with, before any read lets it go.
@@ -460,14 +476,14 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     <CitePlace box={transcript} older={earlier} hasOlder={more} reading={older} follow={followEnd} newest={async()=>(await syncRef.current())?.messages.map(message=>message.id)??null} cite={writer?cite:undefined}><div className="transcript" ref={transcript} onScroll={scrolled}>
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
-      {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
+      {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} aria-disabled={older||undefined}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button> <span role="status">{moreFailed&&t('teamChatEarlierFailed')}</span></p>}
       <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card,asks:live.asking.some(one=>!one.settled)}} names team={writer?{answer,keep}:undefined} details={!!details}/></ChatSay></PageTalkPlace>
      </div>
     </div><ArriveAtMessage/></CitePlace>
     <div className="composer-area">
      {unread&&<p className="note convo-status" role="alert" data-outcome="unread">{t('teamChatUnread')} <button type="button" className="link-btn" onClick={()=>void sync()}>{t('tryAgain')}</button></p>}
      {writing&&!live.working&&<WorkingLine view={null} writing agent={agentName} face={agent.id} c={c} cb={cb}/>}
-     {writer&&shown.messages.length===0&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
+     {writer&&shown.messages.length===0&&!more&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}
      {writer

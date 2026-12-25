@@ -2407,7 +2407,7 @@
   },
   "team-chat.spec.ts": {
     "a chat its Engine compacted shows one closed line for the summary, and the Member's message carried with it under their name": 2,
-    "a chat longer than one page opens on its newest and reads earlier messages when asked": 2,
+    "a chat longer than one page opens on its newest and reads earlier messages on scrolling up": 2,
     "a command typed while a Turn runs, or that the Engine does not take, says what happened and keeps the words (#4476)": 2,
     "a Contributor types \"/\" in the Team chat, runs a Skill, and a second Member reads it under their name with the Agent's reply (#4476)": 3,
     "a failed turn is said under its own message, while another Member's newer message goes on being answered": 3,
