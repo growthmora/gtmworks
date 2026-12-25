@@ -27,3 +27,4 @@ export function NoModelHint({owner,slug}:{owner:boolean,slug:string}) {
  return <div className="new-hint" role="note" data-no-model><ShellIcon name="cpu" className="new-hint__ic"/><p className="new-hint__t">{t('noModelLine')}{!owner&&` ${t('noModelAskOwner')}`}</p>
   {owner&&<Link className="link-btn new-hint__alt" href={settingsHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>;
 }
+// #5096: a throwaway line, taken out before the merge, so that a run of area-specs shows the journeys.
