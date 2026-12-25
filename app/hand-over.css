@@ -4,7 +4,7 @@
 .gw.modal.hand-over .modal__body { display: grid; align-content: start; gap: var(--s4); }
 .gw.modal.hand-over .set-textarea { display: block; height: auto; min-height: 60px; line-height: 1.6; resize: vertical; }
 .hand-over .hand-over__from { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); margin-top: 4px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
-.hand-over .hand-over__from bdi { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gw-text-1); }
+.hand-over .hand-over__from bdi { max-width: 100%; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; color: var(--gw-text-1); }
 .hand-over .hand-over__note { margin-top: 6px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
 .hand-over .hand-over__where { font-size: var(--gw-fs-base); line-height: 1.5; }
 .hand-over .hand-over__failed { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-danger-text); }
