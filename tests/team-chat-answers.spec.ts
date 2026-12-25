@@ -145,7 +145,7 @@ test('two Members react at the same moment and both see both by name without a r
   await expect(page.locator('.rx-who')).toHaveText(nour); await expect.poll(()=>inside(page)).toBe(true);
   // A Member's message has its reactions where its words start, as the Agent's has.
   const put=(await chip(page,'Write the launch plan','Love it').boundingBox())!, bubble=(await said(page,'Write the launch plan').locator('.bubble').boundingBox())!; expect(Math.abs(put.x-bubble.x)).toBeLessThanOrEqual(1);
-  await page.locator('.rx-who').evaluate(who=>Promise.all(who.getAnimations().map(each=>each.finished)));
+  await expect(page.locator('.rx-who')).toHaveCSS('opacity','1');
   await page.screenshot({path:`test-results/screenshots/team-chat-reactions-${width}.png`});
   await page.keyboard.press('Escape'); await expect(page.locator('.rx-who')).toHaveCount(0);
  }

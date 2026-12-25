@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ConversationMessage, ReplyCard } from './conversations';
 import { askedOutcome } from './approval-asked.mjs';
 import { apps } from './app-catalogue.mjs';
-import { bridgeCall, callsInside } from './engine/sessions.mjs';
+import { bridgeCall, callsInside } from './engine/handle.mjs';
 import { questionsAt } from './conversation-questions';
 import type { SessionMessage } from './engine.mjs';
 
