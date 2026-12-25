@@ -27,7 +27,7 @@ import { leftWork, silentRow } from './silent-turn';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotices, taskTitle } from './kanban-notice.mjs';
 import { conversationWriters } from './conversation-writers.mjs';
-import { engineNote } from './engine-notes.mjs';
+import { engineNote } from './engine-notes.mjs'; import { queuedRow, stillQueued } from './queued-rows.mjs';
 import { agentRowSummary, carriedId, carriedSummary, liveRows, summaryAlone, summaryIn } from './compaction-carrier.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
@@ -347,7 +347,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(compactedMessage(message)) { compacted(message,turn); continue; }
    const {files,via,pressed}=namedFiles(message,idOf(message),reader);
    // A Skill or a command run from "/" is drawn as the person typed it, never the whole message it wrote (#1490, #5068).
-   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:commandInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(silent()?{silent:true as const}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
+   if(body.trim()||files.length) { const run=runOf(message); const waits=queuedRow(message); const row=run||waits?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:commandInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(silent()?{silent:true as const}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{}),...(newest&&waits&&stillQueued(all,index)?{queued:true as const}:{})}); }
    continue;
   }
   const compaction=agentRowSummary(message);
@@ -544,9 +544,9 @@ export async function conversationMessagesPage(db:Database,company:string,found:
     return who?{...message,author_id:who.id,author_name:who.name,author_photo:who.photo}:message;
    });
   }
-  const hasMore=read.more&&read.messages.length>0;
+  const hasMore=read.more&&read.rows>0;
   const opening=hasMore?null:await openingOf(db,company,found);
-  return {state:'found',messages:opening?[opening,...named]:named,nextOffset:offset+read.messages.length,hasMore};
+  return {state:'found',messages:opening?[opening,...named]:named,nextOffset:offset+read.rows,hasMore};
  }
  if(!found.hermes_session_id&&found.lead_opening) {
   const opening=await openingOf(db,company,found);

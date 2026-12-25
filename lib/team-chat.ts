@@ -422,7 +422,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // says whether it is still open and which message of theirs it ended without a reply to (#3250); without one (another
  // Member's page), a turn whose last stored message is not the Agent's and is under ten minutes old is taken as open.
  const failedMessage=heldRun&&['failed','stopped','lost'].includes(heldRun.state)?unansweredMessageId(read.messages,messages,heldRun.delivery):null;
- return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
+ return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.rows,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
   // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
   writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))&&!silentRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,read.messages),

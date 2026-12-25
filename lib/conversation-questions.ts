@@ -13,6 +13,7 @@
 import { askedChoices, askedText } from './engine/handle.mjs';
 import { askedOutcome } from './approval-asked.mjs';
 import { engineNote } from './engine-notes.mjs';
+import { queuedRow } from './queued-rows.mjs';
 
 export const questionTool='clarify';
 type SessionMessage={role?:unknown,content?:unknown,tool_calls?:unknown,tool_call_id?:unknown};
@@ -50,9 +51,9 @@ export function questionsAt(all:readonly SessionMessage[],index:number,newest:bo
  if(message?.role!=='assistant') return [];
  const calls=parsed(message.tool_calls);
  if(!Array.isArray(calls)) return [];
- // The session went on past this message: a person wrote again or the Agent said more. The Engine's own note is neither (#4477).
+ // The session went on past this message: a person wrote again or the Agent said more. The Engine's own note is neither (#4477), nor is a message that waits in its queue (#5168).
  const after=all.slice(index+1);
- const movedOn=!newest||after.some(each=>each?.role==='user'&&!engineNote(each)||each?.role==='assistant');
+ const movedOn=!newest||after.some(each=>each?.role==='user'&&!engineNote(each)&&!queuedRow(each)||each?.role==='assistant');
  return calls.flatMap(each=>{
   const call=record(each); const fn=record(call?.function);
   if(fn?.name!==questionTool||typeof call?.id!=='string') return [];
