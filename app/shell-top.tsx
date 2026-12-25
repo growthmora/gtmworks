@@ -27,7 +27,7 @@ export function ShellTop({slug,lead,viewer,face,bell,alertsOf}:{slug:string,lead
   <button type="button" className="top-btn" aria-label={t('topForward')} title={t('topForward')} onClick={()=>router.forward()}><ShellIcon name="arrowLtr"/></button>
   <div className="top-mid"><SearchBoxButton/></div>
   <div className="top-end">
-   {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span className="top-lead__t">{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t(mac?'askLeadKeyMac':'askLeadKey')}</kbd></button>}
+   {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span className="top-lead__t" title={lead}>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t(mac?'askLeadKeyMac':'askLeadKey')}</kbd></button>}
    <div className="top-notes"><ScreenNotesButton/></div>
    {(bell||alertsOf)&&!narrow&&<div className="top-bell"><ShellBell slug={slug} plan={bell} alertsOf={alertsOf}/></div>}
    {onChat&&<button type="button" className="top-btn top-details" id="btn-details" aria-pressed={details.expanded} aria-controls="details" aria-label={t(details.expanded?'chatDetailsHide':'chatDetailsShow')} title={t(details.expanded?'chatDetailsHide':'chatDetailsShow')} onClick={event=>details.toggle(event.currentTarget)}><ShellIcon name="panel"/></button>}
