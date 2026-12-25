@@ -1,0 +1,5 @@
+{
+ "issue": 5179,
+ "date": "2026-12-25",
+ "en": { "title": "A team chat says when a long piece of work got no reply", "body": "When an agent stops or fails after many steps, your message now says it was not answered, as it already did after a short one." }
+}
