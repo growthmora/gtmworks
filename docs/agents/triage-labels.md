@@ -57,13 +57,14 @@ An area is one of these labels (Omar, decision 0178, 2026-12-12). A new area is 
 | `area:apps` | Settings › Apps, Connect apps, own tools (MCP) and Token Apps |
 | `area:ci` | Workflows, `check`, CI scripts, flaky tooling, build and release pipeline |
 | `area:conversation` | A Conversation, All conversations and the sidebar |
-| `area:docs` | `ROADMAP.md` and the docs |
+| `area:docs` | ROADMAP and the docs |
 | `area:install` | The install, updates, images and the release to a live copy |
 | `area:kanban-board` | The Kanban board: Tasks and their Runs |
+| `area:layout` | The app's frame: its shell, sidebar, tabs and what every page loads |
 | `area:outside-assistant` | The outside assistant |
 | `area:plan-board` | The Plan board Add-on |
 | `area:providers` | Settings › Providers: keys and models |
+| `area:screen-notes` | Screen notes: the mode, the list and its tools |
 | `area:settings` | Every other Settings section |
-| `area:screen-notes` | Screen notes |
 | `area:team-chat` | The Team chat |
 | `area:tests` | Test helpers and specs |
