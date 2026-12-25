@@ -12,13 +12,13 @@ export declare function handMoves(workflow: Workflow | null, columns: string[]):
 /** Why a move the board does not take is refused, in the board's words. */
 export declare function refusalKey(workflow: Workflow | null, from: string, to: string): string;
 // 'sentBack' and 'passed' are a review's outcome, which only a Task's own read knows (lib/company-card.mjs, #839).
-export type CardSymbol = {kind:'working'|'question'|'review'|'failed'|'stopped'|'scheduled'|'sentBack'|'passed'} | {kind:'waits', count:number};
-export declare function cardSymbol(card: {status:string, failures:number, parents:number, stopped?:boolean, blockLoop?:boolean}): CardSymbol | null;
+export type CardSymbol = {kind:'working'|'question'|'review'|'reviewFailed'|'failed'|'stopped'|'scheduled'|'sentBack'|'passed'} | {kind:'waits', count:number};
+export declare function cardSymbol(card: {status:string, failures:number, parents:number, stopped?:boolean, blockLoop?:boolean, reviewFailed?:boolean}): CardSymbol | null;
 /** The Tasks "Stopped tasks" counts (#1554). */
 export declare function stoppedCount(cards: readonly {symbol: CardSymbol | null | undefined}[]): number;
 /** Whom a Task of the Engine's board waits on (#841): a person by id, every Administrator and Manager, or no one. */
 export type CardWaits = {person:string} | {leads:true};
-export declare function waitsOn(card: {status:string, maker:string|null, blockLoop?:boolean, failures?:number}, members: Set<string>): CardWaits | null;
+export declare function waitsOn(card: {status:string, maker:string|null, blockLoop?:boolean, reviewFailed?:boolean, failures?:number}, members: Set<string>): CardWaits | null;
 export declare function waitsOnReader(waits: CardWaits | null, reader: {me:string, role:string|null|undefined}): boolean;
 export declare function chatPlace(slug: string, item: {kind:string, id:number, conversation_id:string|null}): string | null;
 /** The message key of a column's name; null for one no catalogue names. */

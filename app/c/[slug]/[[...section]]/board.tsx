@@ -138,10 +138,10 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  });
  const pickFilter=(next:BoardFilter)=>{ searchChanged.current=true; setFilter(next); };
  const flipColumn=(column:string)=>collapsedColumns.write(company,collapsed.includes(column)?collapsed.filter(one=>one!==column):[...collapsed,column]);
- const accept=(answer:{orchestrator?:unknown,cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,
+ const accept=(answer:{at?:unknown,orchestrator?:unknown,cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,
   ...answer.orchestrator!==undefined?{orchestrator:answer.orchestrator as {auto:boolean}|null}:{},
   ...Array.isArray(answer.lines)?{lines:answer.lines as BoardLine[]}:{},...Array.isArray(answer.columns)?{columns:answer.columns as import('@/app/board-read').BoardColumn[]}:{},
-  ...answer.manual&&typeof answer.manual==='object'?{manual:answer.manual as Record<string,string[]>}:{}}); };
+  ...answer.manual&&typeof answer.manual==='object'?{manual:answer.manual as Record<string,string[]>}:{}},answer.at); };
  // The Tasks chosen for the bulk bar (#2160), and the one the last press chose, where Shift's range starts. Archive (#842): the
  // archived list in place of the columns with its search, and how many Tasks are archived once the list has said. `version`
  // reads the list again after a change.

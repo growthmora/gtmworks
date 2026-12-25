@@ -1268,8 +1268,23 @@ grep -q '"screen":{"running":true,"display":":20","placement":"terminal:ssh"}' s
 screen_xvnc "$sandbox" || fail "the Screen's X server runs in the Company's sandbox"
 if screen_xvnc "$engine_id"; then fail "no Screen runs on the Engine"; fi
 [[ $(docker exec "$sandbox" cat "/work/$first/$screen_marker-screen.html") == *"SCREEN-$screen_marker"* ]] || fail "the page the Agent opened is in its own folder of the work folder"
+# Each read of the Screen is a short command over the Engine's one ssh connection. One never came back, and by the time the
+# step had failed it was gone, so nothing said what it had waited on (#5037): what runs is written down while the step waits,
+# and the last of it is printed when it fails. A `<defunct>` under a work-shell is a command that ended unnoticed.
+screen_waits() {
+  local list='ps -eo pid=,ppid=,etimes=,stat=,wchan:20=,args='
+  while sleep 4; do
+    date -u +%T
+    docker exec "$engine_id" sh -c "$list | grep -E '[s]sh ' | cut -c1-300" || true
+    docker exec "$sandbox" sh -c "$list | grep -E '[s]shd|[w]ork-shell|[b]ash -c|[d]efunct' | cut -c1-300" || true
+  done
+}
+screen_waits > screen-waits.log 2>&1 &
+screen_waits_pid=$!
 engine_node "$engine_key" - screen-sleep "$screen_marker" < scripts/check-install-profiles.mjs | tee screen-sleep.log \
-  || { screen_logs; fail 'the idle Screen goes to sleep by itself'; }
+  || { screen_logs; tail -n 120 screen-waits.log >&2; kill "$screen_waits_pid" 2> /dev/null; fail 'the idle Screen goes to sleep by itself'; }
+kill "$screen_waits_pid" 2> /dev/null || true
+wait "$screen_waits_pid" 2> /dev/null || true
 grep -q '"screen":{"running":false' screen-sleep.log || fail 'display.status reads the idle Screen asleep'
 if screen_xvnc "$sandbox"; then fail "the asleep Screen's X server is stopped"; fi
 engine_node "$engine_key" - screen-wake "$screen_marker" < scripts/check-install-profiles.mjs | tee screen-wake.log \
