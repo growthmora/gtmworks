@@ -1256,6 +1256,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   sessionListStatus:/** @type {number|null} */(null),
   // The status the full-text search of a profile's sessions answers with instead (#1551): an Engine busy or stopped.
   sessionSearchStatus:/** @type {number|null} */(null),
+  // The profiles whose plugin's search does not answer (#5082), and a plugin from before a Team chat was searched.
+  sessionSearchFails:/** @type {Set<string>} */(new Set()),chatSearchGone:false,chatSearchFails:false,
   // Sessions the list leaves out while the Engine still holds them (#881): one that moved to a page already read while a
   // paged list was taken.
   listSkips:/** @type {Set<string>} */(new Set()),
@@ -3184,7 +3186,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // was said, each named as it was asked for.
    const forSearch=url.pathname==='/api/plugins/gtmworks/session-search'&&request.method==='POST';
    if(forSearch&&(settings.pluginRouteGone||!pluginLoaded(settings,String(body?.profile??'')))) return send(response,404,{detail:'Plugin not found'});
-   if(forSearch&&!(Array.isArray(body?.sessions)&&body.sessions.length)) return send(response,422,{detail:'sessions'});
+   // With `chat` it answers the words said in the profile's Bot Chat too, a message each (#5082). `chatSearchGone`: a plugin from
+   // before that, which wants a session named and takes no notice of `chat`. `chatSearchFails`: that part alone could not be read.
+   const forChat=forSearch&&body?.chat===true;
+   if(forSearch&&!(Array.isArray(body?.sessions)&&body.sessions.length)&&(!forChat||settings.chatSearchGone)) return send(response,422,{detail:settings.chatSearchGone?[{type:'too_short',loc:['body','sessions']}]:'sessions'});
+   if(forSearch&&settings.sessionSearchFails.has(String(body?.profile??''))) return send(response,503,{detail:'Search failed'});
    if(url.pathname==='/api/sessions/search'&&request.method==='GET'||forSearch) {
     if(settings.sessionSearchStatus) return send(response,settings.sessionSearchStatus,{detail:'Search failed'});
     const profile=(forSearch?body.profile:url.searchParams.get('profile'))||'default';
@@ -3229,7 +3235,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       last_active:Math.max(session.started_at??times[0]??0,...times),session_started:session.started_at??times[0]??0,
       archived:settings.archivedSessions.has(`${profile}:${id}`),profile});
     }
-    return send(response,200,forSearch?{hits:results.map(({session_id,snippet,role})=>({session:session_id,snippet,role}))}:{results});
+    // A person's row is found by the words after its opening, and a row the Engine wrote, or an Agent's with a call, by none.
+    const opening=/^(?:(?:@file:[^\n]+\n)+\n)?(?:Message from [^:\n]{1,320}: ?|\[Cronjob "[^\n]{1,200}?" output —[^\]\n]{0,400}\]\s*)/u;
+    const saidIn=message=>{ const text=textOf(message.content); return message.role==='assistant'?(message.tool_calls?.length?'':text):message.role==='user'&&opening.test(text)&&message.display_kind!=='hidden'?text.replace(opening,''):''; };
+    const chatId=forChat&&!settings.chatSearchGone?settings.botChats.get(profile)?.id:undefined;
+    const said=(chatId?settings.sessions.get(walkTip(settings,chatId))?.messages??[]:[]).filter(message=>words.length&&words.every(word=>wordAt(saidIn(message),word)>=0)).slice(0,20)
+     .map(message=>({snippet:snippetOf(saidIn(message)),message:shownRow(message.message_uid==null&&message.id==null?{...message,message_uid:uidOf(message)}:message)}));
+    return send(response,200,forSearch?{hits:results.map(({session_id,snippet,role})=>({session:session_id,snippet,role})),...(forChat&&!settings.chatSearchGone?{said:settings.chatSearchFails?null:said}:{})}:{results});
    }
    // The list of a profile's sessions (#881; hermes_cli/web_routers/sessions.py get_sessions): newest activity first
    // with `order=recent`, `archived` exclude (the default), only or include, at most 100 a page from `offset`, with the

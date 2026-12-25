@@ -1,5 +1,5 @@
 export type BoxGroup = 'conversations' | 'messages' | 'views' | 'boards' | 'cards' | 'tasks' | 'people' | 'actions' | 'apps' | 'roles' | 'settings';
-export type BoxEntry = { group: BoxGroup, id: string, name: string, href: string, line?: string, icon?: string, face?: string, at?: string, words?: string, app?: string, person?: string };
+export type BoxEntry = { group: BoxGroup, id: string, name: string, href: string, line?: string, icon?: string, face?: string, at?: string, words?: string, app?: string, person?: string, said?: { who: string, message: number } };
 export const perGroup: number;
 export function findInBox<T extends { group: string, name: string }>(entries: T[], query: unknown): { words: string[], groups: { group: BoxGroup, items: T[] }[], items: T[] };
 export function matchSpan(name: string, word: unknown): [number, number] | null;

@@ -1,0 +1,8 @@
+{
+ "issue": 5082,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Search finds what was said in Team chats",
+  "body": "Type a few words in the search box and it also finds messages in the Team chats of the Agents you can see, from you, your teammates or the Agent. Press one and the chat opens at that message, with your words lit up."
+ }
+}

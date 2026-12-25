@@ -81,6 +81,7 @@ class Store:
     def titled(self, title): return self.row if title == 'Bot Chat' else None
 rows = {'held': {'id': 's1', 'source': 'api_server'}, 'none': None, 'archived': {'id': 's1', 'archived': 1}, 'internal': {'id': 's1', 'source': 'Tool'}}
 out = {name: chat.chat_in(Store(row), ('kanban', 'tool')) for name, row in rows.items()}
+out['retired'] = [chat.chat_in(Store(rows[name]), ('kanban', 'tool'), archived=True) for name in ('archived', 'internal')]
 home = pathlib.Path(tempfile.mkdtemp())
 out['noFile'] = chat.name_in(home)
 for name, text in {'named': json.dumps({'ui_meta': {'hermes-bots': {'title': 'Sara'}}}), 'unnamed': '{"ui_meta": null}', 'list': '[]', 'broken': '{', 'number': json.dumps({'ui_meta': {'hermes-bots': {'title': 7}}})}.items():
@@ -89,5 +90,5 @@ print(json.dumps(out))
 `;
  const ran=spawnSync('python3',['-c',script,'lib/engine/gtmworks-plugin/teamchat.py'],{encoding:'utf8'});
  assert.equal(ran.status,0,ran.stderr);
- assert.deepEqual(JSON.parse(ran.stdout),{held:'s1',none:null,archived:null,internal:null,noFile:null,named:'Sara',unnamed:null,list:null,broken:null,number:null});
+ assert.deepEqual(JSON.parse(ran.stdout),{held:'s1',none:null,archived:null,internal:null,retired:['s1',null],noFile:null,named:'Sara',unnamed:null,list:null,broken:null,number:null});
 });
