@@ -1,0 +1,8 @@
+{
+ "issue": 5193,
+ "date": "2026-12-25",
+ "en": {
+  "title": "A word you remember opens the message it was in",
+  "body": "In the search box, a task or a card that only holds the word in the middle of its title no longer takes Enter from the message above it."
+ }
+}

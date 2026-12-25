@@ -246,6 +246,19 @@ test('the row highlighted first is the name typed whole, else the first name, an
  assert.equal(firstChoice([], 'copy'), undefined);
 });
 
+test('a word inside a Task\'s or a card\'s title, or of a setting\'s other words, leaves the highlight to the first message (#5193)', () => {
+ const message = { group: 'messages', name: 'Last week’s ad spend' }, task = { group: 'tasks', name: 'Pause the weaker carousel' }, card = { group: 'cards', name: 'أول كاروسيل للحملة' };
+ const setting = { group: 'settings', name: 'Providers', words: 'models carousel' }, person = { group: 'people', name: 'Omar Carousel' };
+ assert.equal(firstChoice([message, card, task, setting], 'carousel'), message);
+ assert.equal(firstChoice([message, card], 'كاروسيل'), message);
+ // A title that begins with it is the name typed, and so is a person's or an Agent's name by any of its words.
+ assert.equal(firstChoice([message, card, task], 'pause the'), task);
+ assert.equal(firstChoice([message, card], 'اول'), card);
+ assert.equal(firstChoice([message, task, setting, person], 'carousel'), person);
+ // With no message, the first row found.
+ assert.equal(firstChoice([card, task, setting], 'carousel'), card);
+});
+
 test('a message\'s words begin near the one looked for when it stands far into them (#5174)', () => {
  const far = 'We should first agree on the budget, the dates and who is in the room, then film the video on Sunday.';
  assert.equal(fromMatch(far, 'video'), '…is in the room, then film the video on Sunday.');
