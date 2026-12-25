@@ -80,7 +80,6 @@ test('arrows that go round are named, whatever they go round by', () => {
 test('a node that has its Task is not made again, and those after it wait for it', () => {
   const drawn = board('launch\n  a=task:default:t1\n  b\n  c');
   const made = plan(drawn, ['launch']); assert.deepEqual(waits(made), { b: 'a', c: 'b' }); assert.equal(made.rows[1].join, 'task:default:t1'); assert.equal(made.rows[1].ticked, false);
-  assert.deepEqual(waits(plan(drawn, ['launch'], { passed: new Set(['a']) })), { b: '', c: 'b' }, 'the person goes past it');
   assert.deepEqual(waits(plan(board('launch\n  a\n  b=task:default:t1\n  c'), ['launch'])), { a: '', c: 'a b' }, 'a Task that is there takes no new link, so what comes after waits for both');
   const works = { 'task:other:t1': found() };
   const elsewhere = plan(board('launch\n  a=task:other:t1\n  b\n  c\n  d\n  e'), ['launch'], { beside: true, leave: ['e'] }, { works }); assert.deepEqual(elsewhere.order, ['b', 'c', 'd']);
@@ -96,9 +95,20 @@ test('going on after a stop gives the links one press would have', () => {
   assert.deepEqual(waits(plan(board('launch\n  a=task:default:t1\n  b=task:default:t2\n  c\n  d'), ['launch'], { made })), { c: 'b', d: 'c' });
 });
 
+test('after a reload the Engine says what the Tasks that are there wait for, and the links are those of one press', () => {
+  const works = { 'task:default:t1': found(), 'task:default:t2': { ...found(), after: ['task:default:t1', 'task:default:t9'] } };
+  assert.deepEqual(waits(plan(board('launch\n  a=task:default:t1\n  b=task:default:t2\n  c\n  d'), ['launch'], {}, { works })), { c: 'b', d: 'c' });
+});
+
+test('a heading folded away keeps the order its nodes stand in', () => {
+  const state = board('launch\n  a\n  b\n  c'); const c = /** @type {any} */ (state.things.get('c')); state.things.set('c', { ...c, x: 400, y: -900 });
+  const launch = /** @type {any} */ (state.things.get('launch')); state.things.set('launch', { ...launch, data: { ...launch.data, folded: true } }); assert.deepEqual(plan(state, ['launch']).order, ['c', 'a', 'b']);
+});
+
 test('an arrow from outside the branch: its Task is waited for, and without one it is said', () => {
   const joined = plan(board('launch\n  a\n  b\nbrief=task:default:t1\nbrief>a'), ['launch']);
   assert.deepEqual(waits(joined), { a: 'brief', b: 'a' }); assert.deepEqual([joined.rows[0].id, joined.rows[0].outside], ['brief', true]);
+  const through = plan(board('launch\n  a\n  b\nmid\nb>mid\nmid>a'), ['launch']); assert.deepEqual([waits(through), through.unmet], [{ b: '', a: 'b' }, []], 'a node with no Task between two that have one holds them');
   const without = plan(board('launch\n  a\nbrief\nbrief>a'), ['launch']); assert.deepEqual([waits(without), without.unmet], [{ a: '' }, [{ from: 'brief', to: 'a' }]]);
 });
 
@@ -117,6 +127,7 @@ test('a branch larger than one press ticks its first fifty in order, and what th
   const many = Array.from({ length: 63 }, (_, index) => `  n${index}`).join('\n');
   const first = plan(board(`launch\n${many}`), ['launch']); assert.equal(mostTasks, 50); assert.deepEqual(first.order, Array.from({ length: 50 }, (_, index) => `n${index}`));
   const drawn = plan(board(`launch\n${many}\nn62>n0`), ['launch'], { beside: true }); assert.equal(drawn.order.length, 50); assert.ok(drawn.order.indexOf('n62') < drawn.order.indexOf('n0') || !drawn.order.includes('n0'));
+  const round = plan(board(`launch\n${many}\nn60>n61\nn61>n60`), ['launch']); assert.equal(round.circles.length, 1, 'a circle past the first fifty is named'); assert.equal(round.rows.filter(row => row.ticked).length, 50);
 });
 
 test('a board as large as one can be is read at once', () => {

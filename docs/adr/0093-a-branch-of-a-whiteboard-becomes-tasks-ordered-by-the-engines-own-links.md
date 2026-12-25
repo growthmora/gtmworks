@@ -19,7 +19,8 @@ many Tasks with an order between them (#5149). This records what decides that or
    the board; a switch does them side by side. An arrow wins over both. A node left out lets the order through. Arrows that go round
    are named, and nothing is made until one is gone.
 4. **The order is the Engine's links between Tasks**, written with each Task as it is made (`parents`), and kept nowhere else. The
-   Engine starts what waits for nothing and makes the next one ready by itself.
+   Engine starts what waits for nothing and makes the next one ready by itself. What the Tasks already there wait for is read back from
+   the Engine with their status, so going on after a reload gives the links one press would have.
 5. **One request makes one Task**, in order, each after all it waits for, so the window can say how far it came and go on. A Task whose
    predecessor was not made is not made: the server refuses it too. At most 50 in one press.
 6. **A node is made into a Task once.** The server reads the board before it makes one, takes the requests for one node in turn, and
@@ -39,4 +40,6 @@ many Tasks with an order between them (#5149). This records what decides that or
 
 - Changing the drawing later changes no Task, and changing a Task no drawing, but for the mark a joined node already has.
 - Tasks are linked within one Kanban board. What waits for a node whose Task is on another board is not made, and the window says so.
+- A Task made whose join could not be written is found again by the next press on the same Kanban board. Asked for on another board
+  instead, it is made there: the Engine looks a key up on one board alone.
 - A Task without an Agent is made and waits for one.

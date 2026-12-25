@@ -77,9 +77,17 @@ test('an answer that does not come is asked for again; when none comes it stops,
  online = true; const before = asked.length; await make('Go on with 2 Tasks'); await expect.poll(dialog, { timeout: 5000 }).toBeNull(); expect(asked.slice(before).map(one => [one.node, one.after])).toEqual([[id(4), [id(3)]], [id(5), [id(4)]]]);
 });
 
+test('a node somebody else made in between is not said to be made here', async () => {
+ how = node => node === id(4) ? Response.json({ joined: true, changes: { board: { id: 'b', company: 'c', root, seq: 1, edits: true }, items: [] } }) : node === id(5) ? Response.json({ error: 'cardInvalid' }, { status: 400 }) : 'make';
+ await open(); await press(); await make('Make 3 Tasks'); await expect.element(page.getByText(/^1 of 2 Tasks were made\./)).toBeVisible(); expect(rows()[2]).toMatch(/^Draft: Made/); expect(rows()[3]).not.toContain('Made');
+});
+test('an Engine that does not answer is said, and is not called a lost answer', async () => {
+ how = () => Response.json({ error: 'boardUnreachable' }, { status: 503 }); await open(); await press(); await make('Make 3 Tasks'); await expect.element(page.getByText(/^0 of 3 Tasks were made\. The Engine did not answer/), { timeout: 12000 }).toBeVisible(); expect(asked).toHaveLength(3);
+});
+
 test('Escape while it makes stops after the one it is at, and a Task refused leaves those after it unmade', async () => {
  let answer = () => {}; how = node => node === id(3) ? new Promise(done => { answer = () => done('make'); }) : 'make';
- await open(); await press(); await make('Make 3 Tasks'); await expect.poll(() => asked.length).toBe(1); await userEvent.keyboard('{Escape}'); await expect.element(button('Stopping…')).toBeVisible(); expect(dialog()).not.toBeNull(); answer();
+ await open(); await press(); (document.querySelector('.wb-tasks .btn--primary') as HTMLElement).focus(); await userEvent.keyboard('{Enter}'); await expect.poll(() => asked.length).toBe(1); await expect.element(button('Making 1 of 3…')).toBeVisible(); await userEvent.keyboard('{Enter}{Escape}'); await expect.element(button('Stopping…')).toBeVisible(); expect(dialog()).not.toBeNull(); answer();
  await expect.element(page.getByText('1 of 3 Tasks were made. Stopped. The others were not made.')).toBeVisible(); expect(asked).toHaveLength(1);
  how = () => Response.json({ error: 'cardAssigneeInvalid' }, { status: 400 }); await make('Go on with 2 Tasks'); await expect.element(page.getByText('0 of 2 Tasks were made. Those that were not made say why.')).toBeVisible();
  expect(rows().slice(3)).toEqual(['*Check: Not made: this Agent is not there any more', '*Film: Not made, because Check is not made']); expect(asked).toHaveLength(2);
@@ -90,10 +98,9 @@ test('arrows in a circle are named and hold the press until one is gone', async 
  await expect.element(page.getByText('These arrows go round in a circle: Draft to Film, Film to Draft. Take one of them away on the whiteboard to go on.')).toBeVisible(); await expect.element(button('Make 3 Tasks')).toBeDisabled();
 });
 
-test('a node that has its Task is shown so and not made again, and the person may go past it', async () => {
+test('a node that has its Task is shown so and not made again, and those after it wait for it', async () => {
  await open(branch.map(one => one.id === id(3) ? { ...one, data: { ...one.data, join: 'task:default:t_1' } } : one)); await press();
  await expect.poll(() => rows()[2]).toBe('Draft: Task: To do'); expect(rows()[3]).toBe('*Check: Waits for Draft · No Agent, so it will not start'); await expect.element(page.getByLabelText('Make a Task of Draft')).not.toBeInTheDocument();
- await userEvent.click(button('Do not wait for Draft')); expect(rows()[3]).toBe('*Check: No Agent, so it will not start'); await userEvent.click(button('Wait for Draft'));
  await make('Make 2 Tasks'); await expect.poll(dialog).toBeNull(); expect(asked.map(one => [one.node, one.after])).toEqual([[id(4), [id(3)]], [id(5), [id(4)]]]);
 });
 
@@ -107,7 +114,7 @@ test('the whole of it by the keyboard: open, order, title, Agent and press', asy
  await open(); await userEvent.click(element(2)); (document.querySelector('.wb-btn[data-act="branchTasks"]') as HTMLElement).focus(); await userEvent.keyboard('{Enter}'); await expect.poll(dialog, { timeout: 15000 }).not.toBeNull();
  expect(document.activeElement).toBe(document.querySelector('.wb-tasks__all select')); const till = async (name: string) => { for (let at = 0; at < 30; at += 1) { if (document.activeElement?.getAttribute('aria-label') === name || document.activeElement?.textContent === name) return; await userEvent.keyboard('{Tab}'); } throw new Error(`${name} is not reached`); };
  await till('Move Check up'); await userEvent.keyboard('{Enter}'); expect(rows().map(row => row.split(':')[0])).toEqual(['Words', '*Check', '*Draft']); expect(document.activeElement?.getAttribute('aria-label')).toBe('Move Check down'); await expect.element(page.getByText('Check is now 1 of 2')).toBeInTheDocument();
- await till('Title of the Task from Draft'); await userEvent.keyboard('{Control>}a{/Control}Again'); await till('Make 2 Tasks'); await userEvent.keyboard('{Enter}'); await expect.poll(dialog).toBeNull(); expect(asked.map(one => one.title)).toEqual(['Check', 'Again']);
+ await till('Agent for Check'); await userEvent.keyboard('{ArrowDown}'); await till('Title of the Task from Draft'); await userEvent.keyboard('{Control>}a{/Control}Again'); await till('Make 2 Tasks'); await userEvent.keyboard('{Enter}'); await expect.poll(dialog).toBeNull(); expect(asked.map(one => [one.title, one.assignee])).toEqual([['Check', `agent:${lead}`], ['Again', '']]);
 });
 
 for (const width of [1440, 900, 390]) test(`long Arabic and English titles stay in the window at ${width}, and what is pressed is large enough`, async () => {
@@ -116,6 +123,7 @@ for (const width of [1440, 900, 390]) test(`long Arabic and English titles stay 
  const box = dialog()!; const body = box.querySelector('.modal__body')!; expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth); expect(box.getBoundingClientRect().right).toBeLessThanOrEqual(width);
  for (const one of box.querySelectorAll('.wb-tasks__list :is(input, select, button, span, small)')) { const at = one.getBoundingClientRect(); expect(at.right, one.className).toBeLessThanOrEqual(body.getBoundingClientRect().right); }
  if (width === 390) for (const one of box.querySelectorAll<HTMLElement>('select, input[type="text"], .circle-btn[data-way], .modal__foot .btn')) expect(one.getBoundingClientRect().height).toBeGreaterThan(43.9);
+ if (width === 390) { const { width: across, height } = box.querySelector('label.wb-tasks__tick')!.getBoundingClientRect(); expect(Math.min(across, height)).toBeGreaterThan(43.9); const near = box.querySelector('.switch')!.getBoundingClientRect(); expect(document.elementFromPoint(near.left + 10, near.top - 9)?.className).toBe('switch'); }
  for (const row of box.querySelectorAll('.wb-tasks__list > li[data-ticked]')) { const [title, agent] = ['input[type="text"]', '.wb-tasks__agent'].map(one => row.querySelector(one)!.getBoundingClientRect()); expect(title.right <= agent.left || title.bottom <= agent.top).toBe(true); }
  expect(box.querySelector<HTMLInputElement>('input[type="text"]')!.dir).toBe('auto');
 });

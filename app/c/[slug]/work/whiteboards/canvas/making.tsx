@@ -4,7 +4,7 @@ import { useReads } from '@/app/settled';
 import { toast } from '@/app/toast';
 import { boardQuery, useBoardChoice, type BoardLine } from '@/app/board-read';
 import { joinCard, joinTask } from '@/lib/whiteboards/joins.mjs';
-import { say } from '../words';
+import { backTo, say } from '../words';
 import { useBoard, useBoardMap, useMap } from './use-map';
 
 const NewTask = dynamic(() => import('@/app/c/[slug]/[[...section]]/new-card'), { ssr: false });
@@ -18,7 +18,7 @@ export function Making() {
  if (branch) return <BranchTasks chosen={branch} close={() => { map.branch(null); map.focus(); }} />;
  if (!making) return null;
  const { state } = map.get(); const data = state.things.get(making.node)?.data ?? {}; const board = state.board.id;
- const words = { title: String(data.title ?? '').slice(0, 500), description: [data.note, say('cardFrom', `${location.origin}/c/${slug}/work/whiteboards/${board}`)].filter(Boolean).join('\n\n'), place: `whiteboard:${board}:${making.node}` };
+ const words = { title: String(data.title ?? '').slice(0, 500), description: [data.note, backTo(slug, board)].filter(Boolean).join('\n\n'), place: `whiteboard:${board}:${making.node}` };
  const close = () => { map.make(null); map.focus(); }; const joined = (join: string | null) => { if (join) { map.joinWork(making.node, join); toast(say('nowJoined')); } };
  return making.kind === 'task' ? <Task company={company} person={person} start={words} close={close} joined={joined} />
   : <NewPlanCard slug={slug} person={person} start={words} close={close} made={id => joined(joinCard(id))} />;

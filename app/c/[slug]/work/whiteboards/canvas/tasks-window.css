@@ -8,7 +8,7 @@
 .gw.wb-tasks .wb-tasks__beside { display: flex; align-items: flex-start; gap: var(--s3); font-size: var(--gw-fs-sm); }
 .gw.wb-tasks .wb-tasks__beside label { display: block; cursor: pointer; color: var(--gw-text-1); }
 .gw.wb-tasks :is(.wb-tasks__beside small, .wb-tasks__on, .wb-tasks__note, .wb-tasks__what small, .wb-tasks__says p:not(.set-err)) { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
-.gw.wb-tasks .wb-tasks__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.gw.wb-tasks .wb-tasks__list { outline: none; list-style: none; margin: 0; padding: 0; display: grid; }
 .gw.wb-tasks .wb-tasks__list > li {
   display: grid; grid-template-columns: 20px minmax(0, 1fr) 180px 64px; gap: 4px var(--s2); align-items: start; padding-block: var(--s2); padding-inline-start: calc(var(--depth) * 20px); border-block-start: 0.5px solid var(--gw-border-2);
 }
@@ -19,7 +19,6 @@
 .gw.wb-tasks li:not([data-ticked]) > .wb-tasks__what { grid-column: 2 / span 2; }
 .gw.wb-tasks .wb-tasks__name { min-height: 34px; padding-block: 7px; font-size: var(--gw-fs-sm); line-height: 20px; color: var(--gw-text-2); }
 .gw.wb-tasks .wb-tasks__what small.is-bad { color: var(--gw-danger-text); }
-.gw.wb-tasks .wb-tasks__what .link-btn { justify-self: start; min-height: 24px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-1); text-decoration: underline; cursor: pointer; }
 .gw.wb-tasks .wb-tasks__agent { grid-column: 3; }
 .gw.wb-tasks .wb-tasks__move { grid-column: 4; display: flex; }
 .gw.wb-tasks .wb-tasks__move .circle-btn { width: 32px; height: 34px; }
@@ -30,8 +29,11 @@
 .gw.wb-tasks .wb-tasks__says p:empty { display: none; }
 @media (max-width: 767px) {
   .gw.wb-tasks .wb-tasks__list > li { grid-template-columns: 44px minmax(0, 1fr) 44px; padding-inline-start: calc(var(--depth) * 8px); column-gap: 4px; }
-  .gw.wb-tasks :is(.wb-tasks__tick, .wb-tasks__name, .wb-tasks__what .link-btn) { min-height: 44px; }
+  .gw.wb-tasks :is(.wb-tasks__tick, .wb-tasks__name) { min-height: 44px; }
   .gw.wb-tasks .wb-tasks__tick input { width: 22px; height: 22px; }
+  /* The switch keeps its size, with an invisible ring that makes its tap area 44px (PRODUCT.md). */
+  .gw.wb-tasks .switch { position: relative; }
+  .gw.wb-tasks .switch::before { content: ""; position: absolute; inset: -12px -6px; }
   .gw.wb-tasks .wb-tasks__name { padding-block: 12px; }
   .gw.wb-tasks li:not([data-ticked]) > .wb-tasks__what { grid-column: 2; }
   .gw.wb-tasks .wb-tasks__agent { grid-column: 2; }

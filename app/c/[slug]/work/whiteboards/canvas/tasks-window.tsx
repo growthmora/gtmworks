@@ -7,7 +7,7 @@ import { toast } from '@/app/toast';
 import { useI18n } from '@/lib/i18n-client';
 import { branchTasks, firstTicks, headingsOf, mostTasks, type Row } from '@/lib/whiteboards/branch-tasks.mjs';
 import type en from '@/lib/messages/whiteboards.en.json';
-import { counted, cutAt, say } from '../words';
+import { backTo, counted, cutAt, say } from '../words';
 import { Icon } from './line-icon';
 import { makeTasks, type End, type Job, type Why } from './make-tasks';
 import { useBoard, useBoardMap, useMap } from './use-map';
@@ -20,7 +20,7 @@ type Agent = { id: string, name: string };
 /** A sentence with a person's own words in it, each kept in its own direction. */
 function said(key: keyof typeof en, ...values: ReactNode[]) { return cutAt(key).map((part, at) => <Fragment key={at}>{at % 2 ? <bdi>{values[Number(part)]}</bdi> : part}</Fragment>); }
 const cut = (words: string, most = 60) => { const all = [...words]; return all.length > most ? `${all.slice(0, most).join('')}…` : words; };
-const ends: Record<Exclude<End, 'done'>, keyof typeof en> = { stopped: 'tasksStopped', lost: 'tasksLost', unsaved: 'tasksUnsaved', refused: 'tasksRefused' };
+const ends: Record<Exclude<End, 'done'>, keyof typeof en> = { stopped: 'tasksStopped', lost: 'tasksLost', engine: 'tasksEngine', unsaved: 'tasksUnsaved', refused: 'tasksRefused' };
 
 /** A branch of the board, or several nodes of it, made into Tasks that wait for each other (#5149): what would be made is shown first,
  * read off the board as it is now, and corrected here; one press makes them in order. Nothing is made or kept before that press, and
@@ -31,10 +31,10 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
  const kanban = useBoardChoice(company); const known = useBoards(company)?.boards; const on = { state, kids, nodes, works, kanban };
  const [agents, setAgents] = useState<Agent[] | 'failed' | null>(null); const [board, setBoard] = useState<{ lines: BoardLine[], name: string }>({ lines: [], name: '' }); const [reads, reading] = useReads(true); const [names] = useReads();
  // What the person said of the list: nothing of it is on the board.
- const [first, setFirst] = useState(() => firstTicks(on, chosen)); const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set(first)); const [passed, setPassed] = useState<ReadonlySet<string>>(new Set()); const [order, setOrder] = useState<ReadonlyMap<string, readonly string[]>>(new Map()); const [beside, setBeside] = useState(false);
+ const [first, setFirst] = useState(() => firstTicks(on, chosen)); const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set(first)); const [order, setOrder] = useState<ReadonlyMap<string, readonly string[]>>(new Map()); const [beside, setBeside] = useState(false);
  const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map()); const [everyone, setEveryone] = useState(''); const [own, setOwn] = useState<ReadonlyMap<string, string>>(new Map()); const [line, setLine] = useState('');
  // How the making goes: the node it is at, what was made in this window and what each was made to wait for, and what was not.
- const [at, setAt] = useState<string | null>(null); const [press, setPress] = useState<{ count: number, done: number } | null>(null); const [made, setMade] = useState<ReadonlyMap<string, readonly string[]>>(new Map()); const [not, setNot] = useState<ReadonlyMap<string, Why>>(new Map());
+ const [at, setAt] = useState<string | null>(null); const [press, setPress] = useState<{ count: number, at: number } | null>(null); const [made, setMade] = useState<ReadonlyMap<string, readonly string[]>>(new Map()); const [not, setNot] = useState<ReadonlyMap<string, Why>>(new Map());
  const [end, setEnd] = useState<{ how: End, made: number, of: number } | null>(null); const [told, setTold] = useState(''); const [stopping, setStopping] = useState(false); const stop = useRef(false); const gone = useRef(false); const keep = useRef<{ id: string, way: 'up' | 'down' } | null>(null);
 
  useLayoutEffect(() => { const dialog = box.current; if (dialog && !dialog.open) dialog.showModal(); all.current?.focus(); gone.current = false; return () => { gone.current = true; stop.current = true; }; }, []);
@@ -43,10 +43,12 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
   const [read, boards] = await Promise.all([`/api/board?company=${encodeURIComponent(company)}&${boardQuery(company, kanban)}`, `/api/board/boards?company=${encodeURIComponent(company)}&${boardQuery(company, kanban)}`].map(address => fetch(address, { cache: 'no-store', signal }).then(response => response.ok ? response.json() : null)));
   return { lines: (read?.lines ?? []) as BoardLine[], name: String((boards?.boards as { slug: string, name: string }[] | undefined)?.find(one => one.slug === kanban)?.name ?? '') };
  }, setBoard), [company, kanban, names]);
+ // The button that was pressed is held while they are made, so the keyboard goes to the list, and not to Stop, which a second Enter would press.
+ const making = press !== null; useEffect(() => { if (making) list.current?.focus({ preventScroll: true }); }, [making]);
  // A row that moved keeps the keyboard on the button that moved it, or on the other one where it can go no further.
  useEffect(() => { const moved = keep.current; if (!moved) return; keep.current = null; const row = list.current?.querySelector(`[data-row="${moved.id}"]`); (row?.querySelector<HTMLElement>(`[data-way="${moved.way}"]:not(:disabled)`) ?? row?.querySelector<HTMLElement>('[data-way]:not(:disabled)'))?.focus(); });
 
- const plan = branchTasks(on, chosen, { ticked, passed, order, beside, made }); const busy = press !== null; const rows = new Map(plan.rows.map(row => [row.id, row]));
+ const plan = branchTasks(on, chosen, { ticked, order, beside, made }); const busy = making; const rows = new Map(plan.rows.map(row => [row.id, row]));
  const wordsOf = (node: string) => String(state.things.get(node)?.data.title ?? ''); const nameOf = (node: string) => cut(wordsOf(node) || say('untitledNode'));
  const titleOf = (node: string) => titles.get(node) ?? wordsOf(node); const offered = Array.isArray(agents) ? agents : [];
  const agentOf = (node: string) => { const asked = own.get(node) ?? everyone; return offered.some(one => one.id === asked) ? asked : ''; }; const into = board.lines.some(one => one.slug === line) ? line : '';
@@ -56,38 +58,37 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
  const every = wanted.map(row => agentOf(row.id)); const mixed = every.some(one => one !== every[0]); const shared = mixed ? 'mixed' : every[0] ?? everyone;
  const untitled = wanted.some(row => !titleOf(row.id).trim()); const over = count - mostTasks; const ready = count > 0 && over <= 0 && !untitled && !plan.circles.length && !busy;
  const larger = plan.rows.filter(row => !row.heading && !row.join && !row.outside).length; const again = end !== null && end.how !== 'done' || not.size > 0;
- const waitedFor = new Set(plan.rows.flatMap(row => row.after));
 
  const change = <T,>(from: ReadonlyMap<string, T>, node: string, to: T) => new Map(from).set(node, to); const flip = (from: ReadonlySet<string>, node: string) => { const next = new Set(from); if (!next.delete(node)) next.add(node); return next; };
  const move = (row: Row, by: 1 | -1) => {
-  const beside = plan.rows.filter(one => !one.outside && one.under === row.under).map(one => one.id); const place = beside.indexOf(row.id); const other = place + by; if (place < 0 || other < 0 || other >= beside.length) return;
-  [beside[place], beside[other]] = [beside[other], beside[place]]; keep.current = { id: row.id, way: by < 0 ? 'up' : 'down' }; setOrder(change(order, row.under ?? '', beside)); setTold(say('tasksMoved', nameOf(row.id), other + 1, beside.length));
+  const list = plan.rows.filter(one => !one.outside && one.under === row.under).map(one => one.id); const place = list.indexOf(row.id); const other = place + by; if (place < 0 || other < 0 || other >= list.length) return;
+  [list[place], list[other]] = [list[other], list[place]]; keep.current = { id: row.id, way: by < 0 ? 'up' : 'down' }; setOrder(change(order, row.under ?? '', list)); setTold(say('tasksMoved', nameOf(row.id), other + 1, list.length));
  };
  const describe = (node: string) => {
   // The node's words, its note and a link back, under the headings it stands under: the nearest of them, when they are too many.
   const words = wordsOf(node); const over = headingsOf(on, node).join(' › ');
-  return [over && say('tasksUnder', over.length > 4000 ? `…${over.slice(-4000)}` : over), titleOf(node).trim() !== words.trim() && words && say('tasksWords', words), state.things.get(node)?.data.note, say('cardFrom', `${location.origin}/c/${slug}/work/whiteboards/${state.board.id}`)].filter(Boolean).join('\n\n');
+  return [over && say('tasksUnder', over.length > 4000 ? `…${over.slice(-4000)}` : over), titleOf(node).trim() !== words.trim() && words && say('tasksWords', words), state.things.get(node)?.data.note, backTo(slug, state.board.id)].filter(Boolean).join('\n\n');
  };
  const make = async () => {
   if (!ready) return; const jobs: Job[] = plan.order.map(node => ({ node, after: rows.get(node)?.after ?? [], title: titleOf(node).trim(), description: describe(node), assignee: agentOf(node) && `agent:${agentOf(node)}`, line: into || null }));
-  stop.current = false; setStopping(false); setNot(new Map()); setEnd(null); setPress({ count: jobs.length, done: 0 }); let done = 0; let failed = 0;
-  const how = await makeTasks(jobs, { map, company, kanban, stopped: () => stop.current, begins: node => { setAt(node); setTold(say('tasksMaking', done + failed + 1, jobs.length)); },
-   made: job => { done += 1; setMade(before => change(before, job.node, job.after)); setPress({ count: jobs.length, done }); }, not: (node, why) => { failed += 1; setNot(before => change(before, node, why)); } });
-  map.askWorks(); if (gone.current) return; setAt(null); setPress(null);
+  stop.current = false; setStopping(false); setNot(new Map()); setEnd(null); setPress({ count: jobs.length, at: 1 }); let done = 0; let failed = 0; let theirs = 0;
+  const how = await makeTasks(jobs, { map, company, kanban, stopped: () => stop.current, begins: node => { const now = done + failed + theirs + 1; setAt(node); setPress({ count: jobs.length, at: now }); setTold(say('tasksMaking', now, jobs.length)); }, had: () => { theirs += 1; },
+   made: job => { done += 1; setMade(before => change(before, job.node, job.after)); }, not: (node, why) => { failed += 1; setNot(before => change(before, node, why)); } });
+  map.askWorks(); if (gone.current) return; setAt(null); setPress(null); setStopping(false);
   if (how === 'done' && !failed) {
    const { state: now, kids: under, nodes: placed } = map.get(); // Only a branch larger than one press has more to make; a node the person left out is not one.
    const next = larger > mostTasks ? firstTicks({ ...on, state: now, kids: under, nodes: placed }, chosen).filter(node => !first.includes(node)) : [];
-   if (!next.length) { toast(counted('tasksMadeOne', 'tasksMadeMany', done)); box.current?.close(); return; }
+   if (!next.length) { toast([done > 0 && counted('tasksMadeOne', 'tasksMadeMany', done), theirs > 0 && counted('tasksHadOne', 'tasksHadMany', theirs)].filter(Boolean).join(' · ')); box.current?.close(); return; }
    setFirst([...first, ...next]); setTicked(new Set(next)); setTold(say('tasksNext', done)); return;
   }
-  setEnd({ how, made: done, of: jobs.length }); setTold('');
+  setEnd({ how, made: done, of: jobs.length - theirs }); setTold('');
  };
  const halt = () => { stop.current = true; setStopping(true); };
 
  const status = (row: Row): { words: ReactNode, bad?: boolean } | null => {
   const why = not.get(row.id); const work = row.join ? works.get(row.join) : undefined;
   if (at === row.id) return { words: say('tasksMakingThis') };
-  if (row.join) return { words: <>{made.has(row.id) ? `${say('tasksMadeThis')} · ` : ''}{workSaid(row.join, work)}{row.passed ? ` · ${say('tasksPassed')}` : ''}</> };
+  if (row.join) return { words: <>{made.has(row.id) ? `${say('tasksMadeThis')} · ` : ''}{workSaid(row.join, work)}</> };
   if (!row.ticked) return row.heading ? { words: say('tasksHeading') } : null;
   if (row.stuck) return { words: said(row.stuck.why === 'elsewhere' ? 'tasksElsewhere' : row.stuck.why === 'closed' ? 'tasksClosed' : 'tasksBefore', nameOf(row.stuck.by)), bad: true };
   if (why) return { words: why.why === 'before' ? said('tasksBefore', nameOf(why.by)) : say(`tasksWhy_${why.why}`), bad: true };
@@ -100,7 +101,7 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}>{say('tasksTitle')}</h2>
      <p className="wb-tasks__count" id={`${id}-count`}>{counted('tasksWillOne', 'tasksWillMany', count)}, {starts ? counted('tasksStartOne', 'tasksStartMany', starts) : say('tasksStartNone')}</p></div>
-    <button type="button" className="circle-btn" aria-label={t('close')} title={t('close')} onClick={() => busy ? halt() : box.current?.close()}><ShellIcon name="x" /></button></header>
+    <button type="button" className="circle-btn" aria-label={busy ? say('tasksStop') : t('close')} title={busy ? say('tasksStop') : t('close')} onClick={() => busy ? halt() : box.current?.close()}><ShellIcon name="x" /></button></header>
    <div className="modal__body" aria-busy={reading}><div className="nc-form">
     <div className="wb-tasks__all">
      <div className="nc-field"><label className="nc-label" htmlFor={`${id}-agent`}>{say('tasksAgentAll')}</label>
@@ -114,14 +115,13 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
     {agents === 'failed' && <p className="set-err" role="alert">{say('tasksReadFailed')}</p>}
     {larger > mostTasks && <p className="wb-tasks__note">{say('tasksLarger', larger, mostTasks, mostTasks)}</p>}
     {plan.unmet.map(({ from, to }) => <p key={`${from}>${to}`} className="wb-tasks__note">{said('tasksUnmet', nameOf(from), nameOf(to))}</p>)}
-    <ul ref={list} className="wb-tasks__list" aria-label={say('tasksList')}>{plan.rows.map(row => {
+    <ul ref={list} tabIndex={-1} className="wb-tasks__list" aria-label={say('tasksList')}>{plan.rows.map(row => {
      const how = status(row); const name = nameOf(row.id); const title = titleOf(row.id); const empty = row.ticked && !title.trim(); const mayTick = !row.join && row.id !== state.board.root;
      return <li key={row.id} data-row={row.id} data-ticked={row.ticked || undefined} style={{ '--depth': Math.min(row.depth, 4) } as React.CSSProperties}>
-      <span className="wb-tasks__tick">{mayTick ? <input type="checkbox" aria-label={say('tasksTick', name)} checked={row.ticked} disabled={busy} onChange={() => setTicked(flip(ticked, row.id))} /> : row.join ? <ShellIcon name="check" /> : null}</span>
+      <label className="wb-tasks__tick">{mayTick ? <input type="checkbox" aria-label={say('tasksTick', name)} checked={row.ticked} disabled={busy} onChange={() => setTicked(flip(ticked, row.id))} /> : row.join ? <ShellIcon name="check" /> : null}</label>
       <div className="wb-tasks__what">{row.ticked ? <input type="text" className="set-input" dir="auto" autoComplete="off" maxLength={500} aria-label={say('tasksName', name)} aria-invalid={empty || undefined} aria-describedby={`${id}-${row.id}`} value={title} disabled={busy} onChange={event => setTitles(change(titles, row.id, event.target.value))} />
         : <span className="wb-tasks__name" dir="auto">{wordsOf(row.id) || say('untitledNode')}</span>}
-       <small id={`${id}-${row.id}`} className={how?.bad || empty ? 'is-bad' : undefined}>{row.outside && `${say('tasksOutside')} · `}{empty ? say('tasksUntitled') : how?.words}</small>
-       {row.join && (row.passed || waitedFor.has(row.id)) && !busy && <button type="button" className="link-btn" aria-label={say(row.passed ? 'tasksHold' : 'tasksPass', name)} onClick={() => setPassed(flip(passed, row.id))}>{say(row.passed ? 'tasksHoldShort' : 'tasksPassShort')}</button>}</div>
+       <small id={`${id}-${row.id}`} className={how?.bad || empty ? 'is-bad' : undefined}>{row.outside && `${say('tasksOutside')} · `}{empty ? say('tasksUntitled') : how?.words}</small></div>
       {row.ticked && <select className="set-input wb-tasks__agent" aria-label={say('tasksAgent', name)} value={agentOf(row.id)} disabled={busy} onChange={event => setOwn(change(own, row.id, event.target.value))}><option value="">{say('tasksNoAgent')}</option>{offered.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}</select>}
       {!row.outside && (row.up || row.down) && <span className="wb-tasks__move">{(['up', 'down'] as const).map(way => <button key={way} type="button" className="circle-btn" data-way={way} aria-label={say(way === 'up' ? 'tasksUp' : 'tasksDown', name)} title={say(way === 'up' ? 'tasksUp' : 'tasksDown', name)} disabled={busy || !row[way]} onClick={() => move(row, way === 'up' ? -1 : 1)}><Icon><path d={way === 'up' ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} /></Icon></button>)}</span>}
      </li>;
@@ -134,8 +134,8 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
      {end && <p className="set-err" role="alert">{say('tasksMadeOf', end.made, end.of)} {say(end.how === 'done' ? 'tasksSome' : ends[end.how])}</p>}
      <p role="status">{told}</p>
     </div>
-    {busy ? <button type="button" className="btn btn--secondary" disabled={stopping} onClick={halt}>{say(stopping ? 'tasksStopping' : 'tasksStop')}</button> : <button type="button" className="btn btn--secondary" onClick={() => box.current?.close()}>{say('cancel')}</button>}
-    <button type="button" className="btn btn--primary" disabled={!ready} onClick={() => void make()}>{busy ? say('tasksMaking', press.done, press.count) : counted(again ? 'tasksGoOnOne' : 'tasksMakeOne', again ? 'tasksGoOnMany' : 'tasksMakeMany', count)}</button>
+    {busy ? <button type="button" className="btn btn--secondary" aria-disabled={stopping || undefined} onClick={halt}>{say(stopping ? 'tasksStopping' : 'tasksStop')}</button> : <button type="button" className="btn btn--secondary" onClick={() => box.current?.close()}>{say('cancel')}</button>}
+    <button type="button" className="btn btn--primary" disabled={!ready} onClick={() => void make()}>{busy ? say('tasksMaking', press.at, press.count) : counted(again ? 'tasksGoOnOne' : 'tasksMakeOne', again ? 'tasksGoOnMany' : 'tasksMakeMany', count)}</button>
    </footer>
   </div>
  </dialog>;

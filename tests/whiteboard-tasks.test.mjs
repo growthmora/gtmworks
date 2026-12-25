@@ -55,17 +55,20 @@ test('each node becomes its Task, joined to it, waiting for several others as li
 test('a second press, two people at once and a lost answer never make a Task twice', async () => {
   const fake = await engineServing(company);
   try {
-    const { kanban } = fake.settings; const one = person();
+    const { kanban } = fake.settings; const one = person({ count: 5 });
     const both = await Promise.all([make(one, 1), make(one, 1, [], { title: 'Theirs' })]); assert.deepEqual(both.map(made => made.state), ['made', 'joined']); assert.equal(kanban.tasks.length, 1);
     // The Task is made and the node could not be told: the same press again takes that Task, with what it waits for.
     one.next.fail = 'whiteboard_apply'; assert.equal((await make(one, 2, [1])).state, 'notJoined'); assert.equal(one.node(2).data.join, undefined); assert.equal(kanban.tasks.length, 2);
     assert.equal((await make(one, 2, [1], { title: 'Renamed since' })).state, 'made'); assert.equal(kanban.tasks.length, 2); assert.equal(taskOf(one.node(2).data.join), kanban.tasks[1].id);
     // Made before it had to wait for another: the link is added, so it is not left without it.
     one.next.fail = 'whiteboard_apply'; await make(one, 3, [], { assignee: '' }); assert.equal((await make(one, 3, [2], { assignee: '' })).state, 'made'); assert.deepEqual(kanban.detail(taskOf(one.node(3).data.join)).links.parents, [taskOf(one.node(2).data.join)]);
+    // Refused by the Engine, for this one would wait for what waits for it: it is not joined as if it waited. One whose work has begun is.
+    one.next.fail = 'whiteboard_apply'; await make(one, 5, [], { assignee: '' }); const five = kanban.tasks.at(-1); kanban.link(five.id, taskOf(one.node(3).data.join)); assert.equal((await make(one, 5, [3], { assignee: '' })).state, 'parentInvalid'); assert.equal(one.node(5).data.join, undefined);
+    five.status = 'running'; assert.equal((await make(one, 5, [3], { assignee: '' })).state, 'made');
     // Made by one person whose answer was lost, and asked for again by another: it is the first one's still, and is joined.
     one.next.fail = 'whiteboard_apply'; await make(one, 4); assert.equal((await make(one, 4, [], { person: mona })).state, 'made'); assert.deepEqual(one.rows.filter(row => row.task_id === taskOf(one.node(4).data.join)).map(row => row.made_by), [omar]); assert.equal(one.logged.some(row => row.maker === mona), false);
     // Unjoined by a person, a node becomes a Task of its own again.
-    const was = one.node(1).data.join; one.node(1).data = { title: 'N1', past: was }; await make(one, 1); assert.notEqual(one.node(1).data.join, was); assert.equal(kanban.tasks.length, 5);
+    const was = one.node(1).data.join; one.node(1).data = { title: 'N1', past: was }; await make(one, 1); assert.notEqual(one.node(1).data.join, was); assert.equal(kanban.tasks.length, 6);
   } finally { await fake.close(); }
 });
 
