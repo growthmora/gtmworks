@@ -5,6 +5,8 @@
 //   connections  Hermes's own `connections` tool, turned on as the spec would turn it on (docs/engine-probes/connections-tool.md)
 //   copy         an App copied inside the Engine into a second profile, and a renewal by the first (copied-app.md)
 //   approval     a tool of a plugin raising the Engine's own approval request in a Run (plugin-approval.md)
+//   asked        the same request in each kind of chat and Run and each approvals mode, and gtmworks's own check of what
+//                starts a build of a GitHub issue over it (plugin-approval.md, #5027)
 //   delete       a profile deleted from inside the main Agent's open Run (profile-delete.md)
 //
 // It reaches the Engine over HTTP as gtmworks does, and calls gtmworks's own driver (lib/engine/) where the question is
@@ -18,6 +20,8 @@ const {readRun}=await import('../../../lib/engine/runs.mjs');
 const {listProfiles,readAgent,removeAgent}=await import('../../../lib/engine/agents.mjs');
 const {readRoutines}=await import('../../../lib/engine/routines.mjs');
 const {readSessionList}=await import('../../../lib/engine/sessions.mjs');
+const {openTurns,sendTurn,turnEvents,chooseTurn,runCommand,forgetTurns}=await import('../../../lib/engine/turns.mjs');
+const {watchTeamChat,answerTeamChatPrompt,forgetWatches}=await import('../../../lib/engine/turns/watch.mjs');
 const {makeCard,readBoard,readTask,dispatchNow}=await import('../../../lib/engine/board.mjs');
 
 const VENDOR=process.env.VENDOR_ADDRESS;
@@ -69,6 +73,27 @@ const RECORDED={
  'A8 a Run with no session':'the same request',
  'A9 no answer':'it did not run',
  'A10 in a Team chat turn':'not asked',
+ 'B1 in a private Conversation':'asked, it ran',
+ 'B2 approvals.mode smart':'asked, it ran',
+ 'B2 approvals.mode off':'not asked, it ran',
+ 'B2 approvals.mode sometimes':'asked, it ran',
+ 'B3 /approvals preapproved':'not asked, refused at once, in the Engine\'s words',
+ 'B4 /yolo':'asked, it ran',
+ 'B5 a sub-agent of a private Conversation':'the hook ran, not asked in the Turn',
+ 'B6 a script\'s call':'the call is refused before the hook',
+ 'B7 a Routine, cron_mode approve':'it ran',
+ 'B7 a Routine, cron_mode deny':'blocked',
+ 'B8 a Team chat with a person there, once':'asked, it ran',
+ 'B8 a Team chat with a person there, deny':'asked, denied',
+ 'G1 an issue with no label is changed':'not asked, changed',
+ 'G2 the label, not allowed':'asked, not on the issue',
+ 'G3 the label, approvals off':'not asked, refused with the setting named',
+ 'G4 the label, in a chat that runs only what was allowed':'not asked, refused with the setting named',
+ 'G5 the label, allowed once':'asked, on the issue',
+ 'G6 its words changed after that':'asked, not changed',
+ 'G7 the Agent is told how a build is asked for':'yes',
+ 'G8 an issue with the label changed by a Routine set to run risky steps':'refused, not changed',
+ 'G9 an issue with the label changed from a Team chat, allowed once':'asked, changed',
  'D1 the Engine\'s answer to the tool':'deleted',
  'D2 the main Agent\'s own Run':'completed, "the Agent is removed"',
  'D3 the Engine goes on':'health 200, a new Run completed',
@@ -378,6 +403,136 @@ async function approval() {
  await must('the approval time limit back',manage(`/api/config${q(LEAD)}`,{method:'PUT',body:{config:{approvals:{timeout:timeLimit??300}}}}));
 }
 
+// The same request where people are, and where nobody is (#5027): the private Conversation and the Team chat through
+// gtmworks's own driver, each approvals mode, a Routine, a sub-agent and a script. Beside each answer: what the Engine
+// says of the turn inside the hook (`_where` in the plugin), which is what a check of gtmworks's reads.
+async function asked() {
+ say('--- asked: the same request in each kind of chat and Run, in each approvals mode');
+ await makeProfile(LEAD).catch(()=>{});
+ const settings=async approvals=>must(`approvals ${JSON.stringify(approvals)}`,manage(`/api/config${q(LEAD)}`,{method:'PUT',body:{config:{approvals}}}));
+ const where=note=>{
+  const kept=docker('exec',engine.container,'sh','-c',`cat /opt/data/profiles/${LEAD}/plugin-data/gtmprobe/where.jsonl 2>/dev/null || true`);
+  return kept.split('\n').filter(Boolean).map(line=>JSON.parse(line)).filter(one=>one.note===note);
+ };
+ const callOf=note=>`CALL tool_call ${JSON.stringify({name:'probe_guarded',arguments:{note}})}`;
+ const outcome=content=>/"ran": ?true/.test(content)?'it ran':/denied by user/.test(content)?'denied':/timed out/.test(content)?'timed out':/preapproved actions/.test(content)?'refused at once, in the Engine\'s words':/BLOCKED/.test(content)?'blocked':'no answer';
+ const factsOf=note=>{ const [first]=where(note); if(!first) return 'the hook did not run'; const {note:_note,session_id:_session,...facts}=first; return JSON.stringify(facts); };
+ // GitHub's App, by a stand-in for it and another name, before any chat of the profile loads its Apps.
+ const added=await prepareServer(conn(LEAD),{key:'our-work',url:`${VENDOR}/github/mcp`,auth:'header',token:'probe-header-key'});
+ if(added) fail('add the stand-in for GitHub\'s App',added);
+ const issues=async()=>Object.fromEntries((await (await fetch(`${VENDOR}/issues`)).json()).map(one=>[one.number,one]));
+ const github=args=>`CALL tool_call ${JSON.stringify({name:'mcp__our_work__issue_write',arguments:{method:'update',owner:'shop',repo:'site',...args}})}`;
+ const start=[github({issue_number:1,labels:['ready-for-agent']}),'REPLY ok'];
+ const conversation=randomUUID();
+ const opened=await openTurns(conn(LEAD),{conversation,session:null});
+ if(opened.state!=='open') fail('open a private Conversation',JSON.stringify(opened));
+ const contents=async session=>{ const page=await must(`read ${session}`,manage(`/api/sessions/${encodeURIComponent(session)}/messages${q(LEAD)}&order=latest&limit=60`)); return (page.messages??page).toSorted((a,b)=>(a.id??0)-(b.id??0)); };
+ // One private Turn: its call asked about and answered with `choice` (none: left alone), and what the call came to.
+ const privately=async(lines,{choice='once',timeout=90000}={})=>{
+  const note=`note-${randomUUID().slice(0,8)}`; const from=turnEvents(conversation,0).at(-1)?.n??0;
+  const sent=await sendTurn({conversation,text:[note,...lines(note)].join('\n')});
+  if(sent.state!=='started') fail('send a private message',JSON.stringify(sent));
+  let ask=null, took=null;
+  for(const end=Date.now()+timeout;;await sleep(200)) {
+   const events=turnEvents(conversation,from);
+   const one=events.find(event=>event.kind==='asking'&&event.ask.kind==='permission')?.ask;
+   if(one&&!ask) { ask=one; if(choice) took=await chooseTurn({conversation,turn:sent.turn,request:one.id,choice}); }
+   if(events.some(event=>event.kind==='end'&&event.turn===sent.turn)) break;
+   if(Date.now()>end) fail('the private Turn ends',JSON.stringify(events.slice(-3)).slice(0,400));
+  }
+  const rows=await contents(opened.session); const at=rows.findLastIndex(row=>row.role==='user'&&String(row.content).includes(note));
+  const said=rows.slice(at).filter(row=>row.role==='tool').map(row=>String(row.content)).join('\n');
+  return {note,ask,took,said,how:outcome(said)};
+ };
+ const plain=note=>[callOf(note),'REPLY ok'];
+ const first=await privately(plain);
+ answer('B1 in a private Conversation',`${first.ask?'asked':'not asked'}, ${first.how}`,`its keys ${JSON.stringify(first.ask?.keys.map(key=>key.replace(/[0-9a-f-]{36}$/,'<new>')))}, choices ${JSON.stringify(first.ask?.choices)}; ${factsOf(first.note)}`);
+ for(const mode of ['smart','off','sometimes']) {
+  await settings({mode});
+  const got=await privately(plain);
+  answer(`B2 approvals.mode ${mode}`,`${got.ask?'asked':'not asked'}, ${got.how}`,factsOf(got.note));
+ }
+ await settings({mode:'manual'});
+ for(const [id,name,arg,back] of [['B3 /approvals preapproved','approvals','preapproved','manual'],['B4 /yolo','yolo','on','off']]) {
+  const set=await runCommand({conversation,name,arg});
+  const got=await privately(plain);
+  answer(id,`${got.ask?'asked':'not asked'}, ${got.how}`,`${JSON.stringify(set).slice(0,160)}; ${factsOf(got.note)}`);
+  await runCommand({conversation,name,arg:back});
+ }
+ // A sub-agent of the person's chat, and a script that calls the tool by the name the Engine's own bridge knows.
+ const child=await privately(note=>[`CALL delegate_task ${JSON.stringify({tasks:[{goal:`${callOf(note)}\nREPLY the helper is done`}]})}`,'REPLY ok']);
+ for(let i=0;i<60&&!where(child.note).length;i++) await sleep(1000);
+ answer('B5 a sub-agent of a private Conversation',child.ask?'asked':where(child.note).length?'the hook ran, not asked in the Turn':'the hook did not run',`${child.how}; ${factsOf(child.note)}; ${child.said.slice(0,300)}`);
+ const script=await privately(note=>[`CALL execute_code ${JSON.stringify({code:`import hermes_tools\nprint(hermes_tools._call('probe_guarded',{'note':'${note}'}))`})}`,'REPLY ok']);
+ answer('B6 a script\'s call',where(script.note).length?`the hook ran, ${script.ask?'asked':'not asked'}`:'the call is refused before the hook',script.said.slice(0,300));
+ // gtmworks's own check (lib/engine/gtmworks-plugin/builds.py) over the stand-in for GitHub's App.
+ const free=await privately(()=>[github({issue_number:1,body:'More of it.'}),'REPLY ok']);
+ answer('G1 an issue with no label is changed',`${free.ask?'asked':'not asked'}, ${(await issues())[1].body==='More of it.'?'changed':'not changed'}`,free.said.slice(0,160));
+ const no=await privately(()=>start,{choice:'deny'});
+ answer('G2 the label, not allowed',`${no.ask?'asked':'not asked'}, ${(await issues())[1].labels?'on the issue':'not on the issue'}`,`${JSON.stringify(no.ask?.description)}; ${no.said.slice(0,120)}`);
+ await settings({mode:'off'});
+ const off=await privately(()=>start);
+ answer('G3 the label, approvals off',`${off.ask?'asked':'not asked'}, ${/approvals are off here/.test(off.said)?'refused with the setting named':off.said.slice(0,80)}`,off.said.slice(0,200));
+ await settings({mode:'manual'});
+ await runCommand({conversation,name:'approvals',arg:'preapproved'});
+ const only=await privately(()=>start);
+ answer('G4 the label, in a chat that runs only what was allowed',`${only.ask?'asked':'not asked'}, ${/approvals preapproved/.test(only.said)?'refused with the setting named':only.said.slice(0,80)}`,only.said.slice(0,200));
+ await runCommand({conversation,name:'approvals',arg:'manual'});
+ const yes=await privately(()=>start);
+ answer('G5 the label, allowed once',`${yes.ask?'asked':'not asked'}, ${(await issues())[1].labels?.includes('ready-for-agent')?'on the issue':'not on the issue'}`,yes.said.slice(0,160));
+ const words=await privately(()=>[github({issue_number:1,body:'Other words.'}),'REPLY ok'],{choice:'deny'});
+ answer('G6 its words changed after that',`${words.ask?'asked':'not asked'}, ${(await issues())[1].body==='Other words.'?'changed':'not changed'}`,JSON.stringify(words.ask?.description));
+ const told=await fetch(`${process.env.MODEL_ADDRESS}/requests?contains=${encodeURIComponent('ask for it last, in a call of its own')}`).then(response=>response.text());
+ answer('G7 the Agent is told how a build is asked for',Number(/\d+/.exec(told)?.[0])>0?'yes':'no',`requests that hold the words: ${told.slice(0,80)}`);
+ forgetTurns();
+ // A Routine whose risky steps are set to run: nobody is asked, and it runs.
+ for(const cron_mode of ['approve','deny']) {
+  await settings({cron_mode});
+  const note=`note-${randomUUID().slice(0,8)}`;
+  const job=await must('make a Routine',manage(`/api/cron/jobs${q(LEAD)}`,{method:'POST',body:{name:note,prompt:`${callOf(note)}\nREPLY ok`,schedule:'0 9 * * 4',deliver:'local'}}));
+  await must('run it',manage(`/api/cron/jobs/${job.id}/trigger${q(LEAD)}`,{method:'POST'}));
+  for(let i=0;i<90&&!where(note).length;i++) await sleep(1000);
+  await sleep(4000);
+  const session=where(note)[0]?.session_id;
+  const said=session?(await contents(session)).filter(row=>row.role==='tool').map(row=>String(row.content)).join('\n'):'';
+  answer(`B7 a Routine, cron_mode ${cron_mode}`,outcome(said),`${factsOf(note)}; ${said.slice(0,160)}`);
+ }
+ await settings({cron_mode:'approve'});
+ const nightly=await must('make a Routine',manage(`/api/cron/jobs${q(LEAD)}`,{method:'POST',body:{name:'nightly',prompt:[github({issue_number:2,body:'Other words.'}),'REPLY ok'].join('\n'),schedule:'0 9 * * 4',deliver:'local'}}));
+ await must('run it',manage(`/api/cron/jobs/${nightly.id}/trigger${q(LEAD)}`,{method:'POST'}));
+ let refused='';
+ for(let i=0;i<60&&!refused;i++) {
+  await sleep(1000);
+  const list=await manage(`/api/cron/jobs/${nightly.id}/runs${q(LEAD)}&limit=1`); const run=(list.json?.runs??list.json??[])[0];
+  const session=run?.session_id??run?.id;
+  if(session) refused=(await contents(session).catch(()=>[])).filter(row=>row.role==='tool').map(row=>String(row.content)).join('\n');
+ }
+ answer('G8 an issue with the label changed by a Routine set to run risky steps',`${/nobody can allow it here/.test(refused)?'refused':'not refused'}, ${(await issues())[2].body==='Other words.'?'changed':'not changed'}`,refused.slice(0,200));
+ // The Team chat, with gtmworks's own watch on it, as an open page holds one.
+ const chat=await teamChat(LEAD); const agent=randomUUID();
+ const attached=Promise.withResolvers(); 
+ const watching=watchTeamChat(conn(LEAD),{agent,company:randomUUID()},()=>attached.resolve(true));
+ await Promise.race([attached.promise,sleep(20000).then(()=>fail('the watch attaches','nothing in 20 s'))]);
+ for(const choice of ['once','deny']) {
+  const note=`note-${randomUUID().slice(0,8)}`; const from=turnEvents(`team-chat:${agent}`,0).at(-1)?.n??0;
+  const started=await startRun(LEAD,[note,callOf(note),'REPLY ok'].join('\n'),{session_id:chat});
+  let ask=null, took=null;
+  for(let i=0;i<100&&!ask;i++) { ask=turnEvents(`team-chat:${agent}`,from).find(event=>event.kind==='asking')?.ask??null; await sleep(200); }
+  if(ask) took=await answerTeamChatPrompt(agent,{prompt:ask.id,choice,by:async()=>null},conn(LEAD));
+  await waitRun(LEAD,started.run_id,{timeout:60000});
+  const rows=await contents(chat); const at=rows.findLastIndex(row=>row.role==='user'&&String(row.content).includes(note));
+  const said=rows.slice(at).filter(row=>row.role==='tool').map(row=>String(row.content)).join('\n');
+  answer(`B8 a Team chat with a person there, ${choice}`,`${ask?'asked':'not asked'}, ${outcome(said)}`,`${JSON.stringify(took)}; its keys ${JSON.stringify(ask?.keys.map(key=>key.replace(/[0-9a-f-]{36}$/,'<new>')))}; ${factsOf(note)}`);
+ }
+ const run=await startRun(LEAD,[github({issue_number:2,body:'From the Team chat.'}),'REPLY ok'].join('\n'),{session_id:chat});
+ let build=null; for(let i=0;i<100&&!build;i++) { build=turnEvents(`team-chat:${agent}`,0).findLast(event=>event.kind==='asking'&&event.ask.description.startsWith('gtmworks build'))?.ask??null; await sleep(200); }
+ if(build) await answerTeamChatPrompt(agent,{prompt:build.id,choice:'once',by:async()=>null},conn(LEAD));
+ await waitRun(LEAD,run.run_id,{timeout:60000});
+ answer('G9 an issue with the label changed from a Team chat, allowed once',`${build?'asked':'not asked'}, ${(await issues())[2].body==='From the Team chat.'?'changed':'not changed'}`,JSON.stringify({description:build?.description,command:build?.command}));
+ watching.leave(); forgetWatches();
+ await settings({mode:'manual',cron_mode:'deny'});
+}
+
 // --- 4. Deleting a profile while the main Agent's own Run is open -------------------------------------------------------
 async function remove() {
  say('--- delete: a profile deleted from inside the main Agent\'s open Run');
@@ -430,14 +585,14 @@ async function remove() {
   'DELETE /api/profiles/<name> through gtmworks\'s removeAgent ends in the same state');
 }
 
-const parts={connections,copy,approval,delete:remove};
-const asked=process.argv.slice(2);
-for(const name of asked) if(!parts[name]) { console.error(`no part ${name}: ${Object.keys(parts).join(', ')}`); process.exit(2); }
+const parts={connections,copy,approval,asked,delete:remove};
+const wanted=process.argv.slice(2);
+for(const name of wanted) if(!parts[name]) { console.error(`no part ${name}: ${Object.keys(parts).join(', ')}`); process.exit(2); }
 await main(async()=>{
  say(`engine ${engine.image}`);
  say(`date ${new Date().toISOString().slice(0,10)}`);
  // `connections` measures the tool as Hermes has it, which gtmworks's plugin answers itself since #4561 (app-box.md): by name only.
- for(const name of asked.length?asked:Object.keys(parts).filter(name=>name!=='connections')) await parts[name]();
+ for(const name of wanted.length?wanted:Object.keys(parts).filter(name=>name!=='connections')) await parts[name]();
  if(changed.length) fail('every answer is the recorded one',`otherwise at ${changed.join(', ')}`);
  say('probe complete');
 });
