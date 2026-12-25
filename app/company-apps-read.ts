@@ -231,7 +231,8 @@ type TestedAgent={id:string,state:AppState|null,reason?:string};
 type Tested={state:AppState,agents:TestedAgent[]};
 // A test that fails is asked again after a pause, longer each time, a few times, while its list still waits for it. One
 // never answered is over at its limit (lib/within-limit.ts, #5042), counted from when Settings' queue sends it, so it fails as
-// any other does and its place in the queue is free. An app no test answered stays as its list read it, checking, not a kept
+// any other does and its place in the queue is free. An app no test answered is given up on as `unchecked`
+// ("Couldn’t check", which offers another try), each Agent its list read `checking` with it: never checking for good, nor a kept
 // state no test confirmed.
 const testAgain=[3000,10000,30000];
 // A test is sent only while it still speaks for its reader and its list still waits for the app (#3272): a retry whose list was
@@ -249,7 +250,7 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  }).catch(()=>null);
  if(dropped||!stillFor(reader,asked)) return;
  // A test answered for another person says nothing of this one's app: it is a test that failed (#3261), asked again a few times,
- // then the app is left as its list read it and no longer awaited.
+ // then the app is left unchecked and no longer awaited.
  const answer=read!==null&&readFor(reader,read)?read:null;
  const entry=held.get(key);
  // A newer read listed the apps again: its own tests answer it, and this one's answer is dropped.
@@ -262,9 +263,11 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  const listed=entry.testing.get(app);
  if(!tested&&!listed) return;
  // An older test's answer shows its state, and the app stays awaited (in `testing`) for the newer test still on its way.
- const testing=new Map(entry.testing); if(latestTests.get(id)===mine) testing.delete(app);
+ const testing=new Map(entry.testing); const last=latestTests.get(id)===mine; if(last) testing.delete(app);
+ // Given up on, the app is unchecked; one a newer test still waits for stays as it was listed, checking.
+ const unanswered=(item:AppItem)=>last?withAgentStates(item,new Map(item.agents.filter(agent=>agent.state==='checking').map(agent=>[agent.id,{state:'unchecked'}]))):item;
  // The Engine's own short reason goes with the Agent it refused, and is dropped when that Agent no longer has one (#947, #1025).
- const answered=(item:AppItem)=>tested?{...withAgentStates(item,new Map(tested.agents.map(agent=>[agent.id,agent]))),state:tested.state}:listed!;
+ const answered=(item:AppItem)=>tested?{...withAgentStates(item,new Map(tested.agents.map(agent=>[agent.id,agent]))),state:tested.state}:unanswered(listed!);
  held.set(key,{...entry,testing,apps:entry.apps.map(item=>item.key!==app?item:answered(item))});
  listeners.forEach(listener=>listener());
 }

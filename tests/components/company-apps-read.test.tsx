@@ -489,7 +489,7 @@ test('an app\'s test answered for another person each time ends, after its retri
   await render(<><Show/></>);
   await expect.poll(() => asked.mock.calls.length, { timeout: 4000 }).toBe(6);
   await expect.poll(() => document.querySelector('[data-retried]')?.getAttribute('data-busy'), { timeout: 2000 }).toBe('false');
-  expect(document.querySelector('[data-retried]')?.textContent, 'the app stays as its list read it').toBe('checking');
+  expect(document.querySelector('[data-retried]')?.textContent, 'the app no test answered for this person is not left checking').toBe('unchecked');
  } finally { quick.mockRestore(); }
 });
 
@@ -666,6 +666,22 @@ test('an App whose test is never answered is asked again and shows that answer, 
  asked.answers[0](tested('attention'));
  for (let task = 0; task < 5; task++) await nextTask();
  expect(stateOf('linear')).toBe('connected');
+});
+
+test('an App whose every test is never answered reads as unchecked in the end, keeping the Agents its list knew, and is no longer awaited', async () => {
+ const asked = engine([halfway([['a-1', 'checking'], ['a-2', 'waiting']], 'checking')]); fakeClock();
+ const Show = states({ company: `c-silent-every-${++companies}`, person: '' });
+ await render(<Show/>);
+ await untilDrawn(() => asked.answers.length === 1, 'the first test');
+ // Six tests, each a minute, with the pauses between them: 3 s, 10 s and three of 30 s.
+ await vi.advanceTimersByTimeAsync(6 * 60_000 + 103_000 - 1000);
+ expect(asked.tests).toHaveLength(6);
+ expect(shown()).toBe('checking: checking waiting');
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => shown() === 'waiting: unchecked waiting', 'the App no test answered');
+ expect(document.querySelector('[data-state]')?.getAttribute('aria-busy')).toBe('false');
+ await vi.advanceTimersByTimeAsync(120_000);
+ expect(asked.tests).toHaveLength(6);
 });
 
 test('a test whose answer stops before its body ends is given up on as one never answered', async () => {
