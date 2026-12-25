@@ -435,11 +435,13 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(!helping||!slash) return;
   return slashReads.ask(()=>slash.read(),setSlashList);
  },[helping]); // eslint-disable-line react-hooks/exhaustive-deps -- read once each time it opens
- function restore() {
+ // `typed`: words written before this code arrived (#5205). They follow what was kept, on a line of their own, and Undo leaves them.
+ const typedFirst=useRef('');
+ function restore(typed='') {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
-  if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
+  if(!keepPerson||!keepPlace||!kept) { setText(current=>current||typed); setKeeping(true); setKeepingFiles(true); return; }
   // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
-  putSaid(kept.text); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; if(kept.after&&!kept.key) setAside(kept.after); setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
+  typedFirst.current=typed; putSaid(kept.text&&typed?`${kept.text}\n${typed}`:kept.text||typed); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; if(kept.after&&!kept.key) setAside(kept.after); setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
   const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
@@ -496,7 +498,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  linkAdded.current=()=>{ touched(); if(field.current?.closest('[inert]')) askComposerFocus(location.pathname+location.search); else field.current?.focus(); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undoDraft() {
-  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; setAside(''); refused.current=null; setText(''); setFiles([]); setLinks([]); citing.clear(); answering.clear(); linking.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; setAside(''); refused.current=null; setText(typedFirst.current); typedFirst.current=''; setFiles([]); setLinks([]); citing.clear(); answering.clear(); linking.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
@@ -516,8 +518,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const box=field.current; if(!box||taken.current) return; taken.current=true;
   const typed=box.value; const early=box.getAttribute(earlyEnterKept); box.removeAttribute(earlyEnterKept);
   if(keepPerson&&keepPlace) claimDrafts(keepPerson);
-  // An empty box brings back what was kept; words typed before this code arrived are newer, and are kept in its place.
-  if(early===null) { if(typed) { setText(current=>current||typed); setKeeping(true); setKeepingFiles(true); } else restore(); return; }
+  // What was kept comes back, before the words typed until this code arrived (#5205). An Enter pressed over it sends nothing:
+  // the person had not seen it, and a send of their new words alone would have lost it.
+  if(early===null||keepPerson&&keepPlace&&readDraft(keepPerson,keepPlace)) { restore(typed); return; }
   setKeeping(true); setKeepingFiles(true);
   // Words changed after the Enter leave it nothing to send: the box keeps what it now holds, and sends it on the next press.
   if(!typed.startsWith(early)) { setText(current=>current||typed); return; }

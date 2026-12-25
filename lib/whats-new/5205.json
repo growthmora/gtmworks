@@ -1,0 +1,8 @@
+{
+ "issue": 5205,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Press Ctrl+J and write",
+  "body": "Ask Lead opens with the cursor in its message box, over a board too, and what you type at once is kept. Ctrl+J closes it again and puts you back where you were."
+ }
+}
