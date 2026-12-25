@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { SettingRow } from './settings-models-rows';
@@ -14,10 +15,11 @@ type Read={state:'reading'|'found'|'failed',configured:string,blockedReason:stri
 export function SubagentRouting({company}:{company:string}) {
  const {t}=useI18n();
  const [read,setRead]=useState<Read>({state:'reading',configured:'',blockedReason:null,backends:[]}); const [reads]=useState(readOrder);
- useEffect(()=>reads.ask(signal=>fetch(`/api/subagent-routing?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
+ // A read never answered is over at its limit, and the row says it could not be read (lib/within-limit.ts, #5060).
+ useEffect(()=>reads.ask(asked=>withinLimit(asked,signal=>fetch(`/api/subagent-routing?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
    .then(async response=>{ const body=await response.json().catch(()=>({})) as {configured?:string,blockedReason?:string|null,backends?:Backend[]};
     if(!response.ok||!Array.isArray(body.backends)) return null;
-    return {state:'found' as const,configured:body.configured??'default',blockedReason:body.blockedReason??null,backends:body.backends}; }),
+    return {state:'found' as const,configured:body.configured??'default',blockedReason:body.blockedReason??null,backends:body.backends}; })),
   setRead,{failed:()=>setRead({state:'failed',configured:'',blockedReason:null,backends:[]})}),[company,reads]);
  const chosen=read.backends.find(backend=>backend.name===read.configured);
  return <SettingRow id="md-routing" title={t('settingsSubagentRouting')} value={read.state==='found'?chosen?.label??read.configured:read.state==='failed'?t('settingsSubagentRoutingUnread'):'—'}>
