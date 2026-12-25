@@ -73,6 +73,9 @@ const pollFor=5*60*1000;
 const answerWithin=20000;
 // How many reads in a row may fail before the page says the chat cannot be read (#4214): one is a moment on the network.
 const unreadAfter=3;
+// How many pages before the newest a read goes back through for the last message seen (#5161), each at least `earlierLeast`
+// messages long: a chat that moved on by more starts again on its newest page.
+const reachBack=3;
 // The wait before a send whose answer never came is asked again under its key: the Engine answers the Run it started.
 const askAgainAfter=1000;
 // The server's clean() of a stored body: control characters become spaces (a tab, LF and CR of a paste included), then
@@ -116,8 +119,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const cursor=useRef(offsetAtFirst);
  // The moment the last read told of the Members' reactions (#5083): the next is told of those changed since.
  const reactedAt=useRef<string|null>(null);
- // The newest message the page last read: a poll whose page does not hold it missed a whole page while the tab was
- // closed or hidden, so the transcript starts again on the newest page and the way back is offered.
+ // The newest message the page last read: a poll whose page does not hold it reads the pages before it (#5161), as one long
+ // Turn is enough to push it off. Where a few of them do not hold it either, the tab was hidden for long, so the transcript
+ // starts again on the newest page and the way back is offered.
  const newestSeen=useRef<number|null>(first.messages.at(-1)?.id??null);
  // The message a Run of this reader's ended without a reply to, as the server ties it by the Run's delivery (#3250): said under
  // it until the reader's next send.
@@ -166,6 +170,21 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   handImagesOver(mine.files,one.files); setOwn(ids=>new Set(ids).add(one.id));
  })]);
 
+ // The newest page with the few before it, back to the last message seen, as one page; the newest alone when they do not
+ // reach it. Null when one of them could not be read: nothing is drawn, and the next read tries again.
+ const reached=async(newest:ChatRead,signal:AbortSignal):Promise<ChatRead|null>=>{
+  const seen=newestSeen.current; let {messages,more,nextOffset}=newest;
+  const holds=()=>messages.some(message=>message.id===seen);
+  if(!messages.length||holds()) return newest;
+  for(let pages=0;more&&pages<reachBack;pages++) {
+   const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${nextOffset}`,{cache:'no-store',signal});
+   if(!response.ok) return null;
+   const page=await response.json() as ChatRead; const known=new Set(messages.map(message=>message.id));
+   messages=[...page.messages.filter(message=>!known.has(message.id)),...messages]; ({more,nextOffset}=page);
+   if(holds()) return {...newest,messages};
+  }
+  return newest;
+ };
  // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
  // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
  const sync=async(until?:AbortSignal):Promise<ChatRead|null>=>{
@@ -178,15 +197,15 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // A read made while nobody looks at this tab says so: it is no opening of the chat (#5084).
   const looked=document.visibilityState==='visible';
   const taken=await reads.take(asked=>withinLimit(asked,signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${looked?'':'&hidden=1'}${named?`&run=${encodeURIComponent(named)}`:''}${reactedAt.current?`&reacted=${encodeURIComponent(reactedAt.current)}`:''}`,{cache:'no-store',signal})
-   .then(async response=>response.ok?await response.json() as ChatRead:null),answerWithin),until);
+   .then(async response=>response.ok?await reached(await response.json() as ChatRead,signal):null),answerWithin),until);
   if(!taken) return last.current;
   const body=taken.answer;
   if(!body) { if(++missed.current>=unreadAfter) setUnread(true); return null; }
   missed.current=0; setUnread(false); last.current=body; if(looked) tellTeamChatSeen(agent.id); if(body.reacted) reactedAt.current=body.reacted.at;
   const gap=!!body.more&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
   if(gap) {
-   // The page no longer reaches the last one read: a whole page was missed. The newest page is drawn whole and the
-   // older one is asked for, rather than a transcript with a hole in it.
+   // Nor do the pages before it reach the last one read (`reached`): the newest page is drawn whole and the older one is
+   // asked for, rather than a transcript with a hole in it.
    setRecord(current=>({...current,messages:body.messages}));
    // A page of older messages still on its way was asked from the window this one replaced: it does not join it.
    olderReads.fence();
