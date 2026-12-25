@@ -28,7 +28,9 @@ function made(name:string):Store {
  let held:{tab:ChatTab,at:number}|null=null; let became:{from:string,to:string}|null=null;
  let waiting:ChatTab[]=[];
  const listeners=new Set<()=>void>();
- const read=()=>{ try { const raw=localStorage.getItem(name); kept=raw?readTabs(JSON.parse(raw)):noTabs; } catch { /* storage is the browser's to refuse: this visit's list stands */ } };
+ const read=()=>{ try { const raw=localStorage.getItem(name); kept=raw?readTabs(JSON.parse(raw)):noTabs; } catch { /* storage is the browser's to refuse: this visit's list stands */ }
+  // Opened again by the other window: it is the list's own once more.
+  if(held&&kept.tabs.some(tab=>tab.key===held!.tab.key)) held=null; };
  const holds=(state:ChatTabs)=>held&&!state.tabs.some(tab=>tab.key===held!.tab.key)?{...state,tabs:state.tabs.toSpliced(held.at,0,held.tab)}:state;
  const at=()=>became&&became.from===here?became.to:here;
  const draw=()=>{ shown={...holds(kept),here:at(),waiting}; };

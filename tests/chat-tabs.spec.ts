@@ -9,6 +9,8 @@ import { signIn } from './sign-in';
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001';
 const arabic='خطة محتوى الموسم الجديد بكل حملاته ومنشوراته ومقاطعه القصيرة وما يتبعها';
+// A chat of the Manager's, which an Administrator may open.
+const theirs={id:randomUUID(),title:'The Manager\'s brief'};
 const lead=randomUUID(), chats=Array.from({length:24},(_,n)=>({id:randomUUID(),title:n===0?arabic:`Plan ${n}`}));
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
@@ -22,6 +24,8 @@ test.beforeAll(async({},testInfo)=>{
   fake.settings.sessions.set(`session-${id}`,{profile,messages:[{role:'user',content:title,timestamp:now+n*10},{role:'assistant',content:`Done with ${n}.`,timestamp:now+n*10+1}]});
   fake.settings.sessionTitles.set(`${profile}:session-${id}`,title);
  });
+ fake.settings.sessions.set(`session-${theirs.id}`,{profile,messages:[{role:'user',content:theirs.title,timestamp:now},{role:'assistant',content:'Done.',timestamp:now+1}]});
+ fake.settings.sessionTitles.set(`${profile}:session-${theirs.id}`,theirs.title);
  await laneRunAsync(`do $$ begin
   update public.people set language='en' where id='${omar}';
   delete from public.conversations where company_id='${company}';
@@ -29,7 +33,8 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at) values
-   ${chats.map(({id},n)=>`('${id}','${company}','${omar}','${lead}','Lead','session-${id}',to_timestamp(${now+n*10}),now())`).join(',')};
+   ${chats.map(({id},n)=>`('${id}','${company}','${omar}','${lead}','Lead','session-${id}',to_timestamp(${now+n*10}),now())`).join(',')},
+   ('${theirs.id}','${company}','20000000-0000-0000-0000-000000000002','${lead}','Lead','session-${theirs.id}',to_timestamp(${now}),now());
   insert into public.sidebar_views(person_id,company_id,view,revision) values ('${omar}','${company}','{"conversations":{"group":"day"}}',1)
    on conflict (person_id,company_id) do update set view=excluded.view;
  end $$;`);
@@ -96,6 +101,10 @@ test('at 1440 px a chat opens in a tab, closes, reopens and moves, and the tabs 
  await shows(page,['*Plan 22','Launch week',arabic,brief]);
  await menu(23,'Done'); await shows(page,['*Plan 22',arabic,brief]);
  await laneRunAsync(`delete from public.conversations where id='${chats[0].id}'`); await shows(page,['*Plan 22',brief]);
+
+ // Another person's chat, which the Administrator's own list does not hold, has its title too.
+ await page.goto(`/c/${slug}/conversations/${theirs.id}`); await shows(page,['Plan 22',brief,`*${theirs.title}`]);
+ await page.keyboard.press('Alt+KeyW'); await shows(page,['Plan 22',`*${brief}`]);
 
  // Another person on the same browser finds none of them, and the first person finds theirs again.
  const session=await page.context().storageState(); await page.context().clearCookies();

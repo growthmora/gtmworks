@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -28,6 +28,8 @@ import { askForTabs, useAgentStates, useSidebarChats, useSidebarRefresh, useSide
 // panel's own poll. Hermes Desktop's strip (components/pane-shell/tree), but for one thing Omar asked for: there a plain press takes
 // the place of the chat on screen, and here each chat gets its tab. The list itself is app/chat-tabs-store.ts.
 type Agent={id:string,name:string,is_default:boolean};
+// A press that opens the page here, not in another browser tab or window.
+const plainPress=(event:MouseEvent)=>!event.metaKey&&!event.ctrlKey&&!event.shiftKey;
 const tabDrag='application/x-gtmworks-chat-tab';
 
 type Company={slug:string,company:string,person:string,agents:readonly Agent[],lead?:string,chats:SidebarChat[]|null,team:Record<string,string>,writer:boolean};
@@ -52,12 +54,12 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  // Whether a tab's chat is still the person's to open: the list or the poll's answer holds it, or its Agent is one they see.
  const chatOf=(key:string)=>{ const id=tabConversation(key); return id?list?.find(chat=>chat.id===id)??answered?.[id]??undefined:undefined; };
  const agentOf=(tab:ChatTab)=>chatOf(tab.key)?.agent??tabAgent(tab.key)??(isNewChat(tab.key)?lead:tab.agent);
- const stands=(tab:ChatTab):'known'|'unknown'|'gone'=>{
+ const availability=(tab:ChatTab):'known'|'unknown'|'gone'=>{
   const id=tabConversation(tab.key);
   if(id) return answered?.[id]===null?'gone':chatOf(tab.key)?'known':'unknown';
   return !agents.length?'unknown':agents.some(agent=>agent.id===agentOf(tab))?'known':'gone';
  };
- const tabs=kept.filter(tab=>stands(tab)!=='gone'&&(tabConversation(tab.key)||agents.length));
+ const tabs=kept.filter(tab=>availability(tab)!=='gone'&&(tabConversation(tab.key)||agents.length));
 
  useLayoutEffect(()=>{ store.show({key:own}); },[store,own]);
  useLayoutEffect(()=>()=>store.show(null),[store]);
@@ -65,8 +67,8 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  const asked=[...new Set([...waiting,...kept,...closed].flatMap(tab=>tabConversation(tab.key)??[]))].join(' ');
  useLayoutEffect(()=>{ askForTabs(asked?asked.split(' '):[]); return ()=>askForTabs([]); },[asked]);
  useEffect(()=>{
-  store.settle(waiting.filter(tab=>stands(tab)==='known'),waiting.filter(tab=>stands(tab)==='gone'&&tab.key!==here).map(tab=>tab.key));
-  const lost=[...kept,...closed].filter(tab=>stands(tab)==='gone').map(tab=>tab.key);
+  store.settle(waiting.filter(tab=>availability(tab)==='known'),waiting.filter(tab=>availability(tab)==='gone'&&tab.key!==here).map(tab=>tab.key));
+  const lost=[...kept,...closed].filter(tab=>availability(tab)==='gone').map(tab=>tab.key);
   if(lost.length) store.lose(lost);
  });
  // A chat nobody has told this page of yet is asked for at once, once; one just opened is asked for by the list (app/recent-chats.tsx).
@@ -116,12 +118,12 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  const titleOf=(tab:ChatTab)=>tabConversation(tab.key)?chatOf(tab.key)?.title||nameOf(tab.agent)
   :isNewChat(tab.key)?t(tab.key.endsWith('?new=agent')?'newAgent':'newChat'):t('chatTabsTeam',nameOf(agentOf(tab)));
  // The open tab stays in view: when it changes, when the titles beside it are read, and when the window is made narrower.
- const wide=tabs.map(titleOf).join('\n');
- useLayoutEffect(()=>{ linkOf(current)?.parentElement?.scrollIntoView({block:'nearest',inline:'nearest'}); },[current,wide]);
+ const titles=tabs.map(titleOf).join('\n');
+ useLayoutEffect(()=>{ linkOf(current)?.parentElement?.scrollIntoView({block:'nearest',inline:'nearest'}); },[current,titles]);
  useEffect(()=>{
-  const list=strip.current; if(!list) return;
-  const watch=new ResizeObserver(()=>list.querySelector('.is-current')?.scrollIntoView({block:'nearest',inline:'nearest'}));
-  watch.observe(list); return ()=>watch.disconnect();
+  const all=strip.current; if(!all) return;
+  const watch=new ResizeObserver(()=>all.querySelector('.is-current')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+  watch.observe(all); return ()=>watch.disconnect();
  },[]);
  // How a chat stands, as the list marks it. The one on screen is never unread, nor one just left, until a newer list says so.
  const [left,setLeft]=useState<{here:string|null,over:unknown,keys:(string|null)[]}>({here,over:list,keys:[]});
@@ -141,7 +143,7 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   const once=(run:()=>void)=>()=>{ if(!event.repeat) run(); }; const step=(by:number)=>()=>{ if(tabs.length) goTo(tabs[at<0?0:(at+by+tabs.length)%tabs.length].key); };
   if(event.code==='KeyT') return event.shiftKey?once(reopen):writer?once(()=>goTo(newChatOf({tabs,closed}))):null;
   if(event.shiftKey) return null;
-  return event.code==='KeyW'?once(()=>{ if(current) close([current]); }):event.code==='BracketRight'?step(1):event.code==='BracketLeft'?step(-1):null;
+  return event.code==='KeyW'?once(()=>{ if(at>=0) close([tabs[at].key]); }):event.code==='BracketRight'?step(1):event.code==='BracketLeft'?step(-1):null;
  }; });
  useEffect(()=>{
   const key=(event:KeyboardEvent)=>{ const run=act.current(event); if(!run) return; event.preventDefault(); event.stopPropagation(); run(); };
@@ -186,13 +188,13 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
      onDragStart={event=>{ event.dataTransfer.setData(tabDrag,tab.key); event.dataTransfer.effectAllowed='move'; setCarried({key:tab.key,to:null}); }} onDragEnd={()=>setCarried(null)}
      onMouseDown={event=>{ if(event.button===1) event.preventDefault(); }} onAuxClick={event=>{ if(event.button!==1) return; event.preventDefault(); close([tab.key]); }}>
      <Link href={hrefOf(tab.key)} draggable={false} title={title} aria-current={index===at?'page':undefined} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" onKeyDown={keys(tab,index)}
-      onClick={event=>{ if(!event.metaKey&&!event.ctrlKey&&!event.shiftKey) setPressed(tab.key); }}>
+      onClick={event=>{ if(plainPress(event)) setPressed(tab.key); }}>
       <AgentFace agent={tab.key===here&&isNewChat(tab.key)?place.agent??agentOf(tab):agentOf(tab)} size={16}/>
       <bdi dir="auto" className="chat-tab__t">{title}</bdi><StandingMark stands={how}/></Link>
      <button type="button" className="chat-tabs__btn chat-tab__x" aria-label={t('chatTabsCloseOne',title)} title={t('chatTabsClose')} onClick={()=>close([tab.key])}><ShellIcon name="x"/></button>
     </li>; })}
   </ul>
-  {writer&&<Link className="chat-tabs__btn" href={hrefOf(fresh)} aria-label={t('newChat')} title={t('newChat')} aria-keyshortcuts={chord('T')} onClick={event=>{ if(!event.metaKey&&!event.ctrlKey&&!event.shiftKey) askComposerFocus(hrefOf(fresh)); }}><ShellIcon name="plus"/></Link>}
+  {writer&&<Link className="chat-tabs__btn" href={hrefOf(fresh)} aria-label={t('newChat')} title={t('newChat')} aria-keyshortcuts={chord('T')} onClick={event=>{ if(plainPress(event)) askComposerFocus(hrefOf(fresh)); }}><ShellIcon name="plus"/></Link>}
   <div ref={box} className="more-menu chat-tabs__menu">
    <button ref={button} type="button" className="chat-tabs__btn" aria-label={t('chatTabsMore')} title={t('chatTabsMore')} aria-haspopup="menu" aria-expanded={under} aria-controls={menuOpen?menuId:undefined} onClick={toggle}><ShellIcon name="dots"/></button>
    {menuOpen&&<div ref={pop} className="menu more-menu__pop" id={menuId} role="menu" aria-label={t('chatTabsMore')} onKeyDown={menuKeys}><MoreMenuItems items={items} close={closeMenu}/></div>}

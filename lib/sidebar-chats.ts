@@ -61,10 +61,10 @@ export async function chatsAndTabs(db:Db,company:string,person?:string,tabs:stri
  const all=admin&&(everyone||people.length>0);
  const listedOnes=await (all?personConversations(db,company,t,{person,all}).catch(()=>null):own);
  if(!listedOnes) return null;
- // Another person's chat open as a tab is found among the Company's, which the reader's own list does not hold; unread, nothing is said of the tabs.
- const beyond=admin&&!all&&tabs.some(id=>!listedOnes.some(chat=>chat.id===id));
- const everyones=beyond?await personConversations(db,company,t,{person,all:true}).catch(()=>null):null;
- const conversations=everyones??listedOnes;
+ // Another person's chat open as a tab is not in the reader's own list: those alone are read; unread, nothing is said of the tabs.
+ const missing=admin&&!all?tabs.filter(id=>!listedOnes.some(chat=>chat.id===id)):[];
+ const beyond=missing.length?await personConversations(db,company,t,{person,all:true,among:missing}).catch(()=>null):[];
+ const conversations=[...listedOnes,...beyond??[]];
  const inView=(owner:string)=>!admin?owner===person:people.length?people.includes(owner):everyone||owner===person;
  // The reader's own are read with the people they chose too: what waits on them is counted whatever the list is filtered to.
  const kept=conversations.filter(chat=>inView(chat.owner)||chat.owner===person||tabs.includes(chat.id));
@@ -94,5 +94,5 @@ export async function chatsAndTabs(db:Db,company:string,person?:string,tabs:stri
  const drawn=(chat:typeof asking[number]):SidebarChat=>{ const said=words.get(chat.id); const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,line:chat.line,agent:chat.agent,owner:chat.owner,status:chat.status,
   ...(!own?{ownerName:face?.name??'',ownerPhoto:face?.photo??null}:{}),
   ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(own&&chat.snoozedUntil?{snoozedUntil:chat.snoozedUntil}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{}),...(said?.asks?{asks:true}:{}),...(said?.words?{last:said.words}:{})}; };
- return {chats:listed.map(drawn),...(beyond&&!everyones?{}:{tabs:Object.fromEntries(tabs.map(id=>{ const chat=asking.find(one=>one.id===id&&!one.archived); return [id,chat?drawn(chat):null]; }))})};
+ return {chats:listed.map(drawn),...(!beyond?{}:{tabs:Object.fromEntries(tabs.map(id=>{ const chat=asking.find(one=>one.id===id&&!one.archived); return [id,chat?drawn(chat):null]; }))})};
 }

@@ -107,6 +107,23 @@ test('the menu closes the others, those to the right and all, and closing the la
  await userEvent.click(getByRole('button', { name: 'More for open chats' })); await userEvent.click(getByRole('menuitem', { name: 'Close all' })); await expect.poll(tabs).toEqual(['*New chat']);
 });
 
+test('a right-click on the open tab opens the ⋯ menu\'s own items, for a Viewer too (ADR 0053)', async () => {
+ for (const writer of [true, false]) {
+  at.go(conversation(1)); const { tabs, getByRole, container, unmount } = await show({ writer }); await expect.poll(tabs).toEqual(['*Chat 1']);
+  const items = async () => { await expect.element(getByRole('menu')).toBeVisible(); const all = [...container.querySelectorAll('[role="menuitem"]')].map(item => item.textContent); await userEvent.keyboard('{Escape}'); await expect.poll(() => container.querySelector('[role="menu"]')).toBeNull(); return all; };
+  await userEvent.click(getByRole('button', { name: 'More for open chats' })); const dots = await items();
+  await userEvent.click(container.querySelector('.chat-tab')!, { button: 'right' }); expect(await items()).toEqual(dots); expect(dots).toHaveLength(7);
+  await unmount();
+ }
+});
+
+test('the closing key on a chat with no tab, an archived one, closes nothing and goes nowhere', async () => {
+ server.tabs = { [id(9)]: null };
+ const { tabs } = await show(); await openAll(tabs); at.go(conversation(9)); await expect.poll(tabs).toEqual(['New chat', 'Chat 1', 'Chat 2', 'Chat 3']);
+ document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', altKey: true, bubbles: true, cancelable: true }));
+ await new Promise(resolve => requestAnimationFrame(resolve)); expect(at.get()).toBe(conversation(9)); expect(tabs()).toHaveLength(4);
+});
+
 test('Alt and an arrow move a tab, the focus stays on it, and a screen reader is told its new place', async () => {
  const { tabs, getByRole, container } = await show(); await openAll(tabs);
  container.querySelectorAll<HTMLElement>('.chat-tab > a')[1].focus();
@@ -154,7 +171,11 @@ test('the tabs are the person\'s own, and two windows change one list without wi
  at.go(`/c/acme/team/${lead}`); await expect.poll(kept).toEqual(['chat', `conversations/${id(2)}`, `conversations/${id(3)}`, `team/${ads}`, `chat/${ads}`, `team/${lead}`]);
  // The one on screen, closed by the other window, stays here until the person leaves it.
  const without = JSON.parse(localStorage[key]); without.tabs = without.tabs.filter((tab: { key: string }) => tab.key !== `team/${lead}`); localStorage[key] = JSON.stringify(without); window.dispatchEvent(new StorageEvent('storage', { key }));
- await expect.poll(first.tabs).toContain('*Lead · Team'); at.go('/c/acme/chat'); await expect.poll(first.tabs).not.toContain('Lead · Team');
+ await expect.poll(first.tabs).toContain('*Lead · Team');
+ // Opened again by the other window, a change made here leaves it in the list.
+ const back = JSON.parse(localStorage[key]); back.tabs.push({ key: `team/${lead}` }); localStorage[key] = JSON.stringify(back); window.dispatchEvent(new StorageEvent('storage', { key }));
+ await userEvent.click(first.getByRole('button', { name: 'Close Chat 2' })); await expect.poll(kept).toEqual(['chat', `conversations/${id(3)}`, `team/${ads}`, `chat/${ads}`, `team/${lead}`]);
+ localStorage[key] = JSON.stringify(without); window.dispatchEvent(new StorageEvent('storage', { key })); await expect.poll(first.tabs).toContain('*Lead · Team'); at.go('/c/acme/chat'); await expect.poll(first.tabs).not.toContain('Lead · Team');
  await first.unmount();
  // Back in Chats, what another window closed meanwhile is gone, and the chat on screen has its tab.
  localStorage[key] = JSON.stringify({ tabs: [{ key: `team/${ads}` }], closed: [] });
@@ -163,12 +184,12 @@ test('the tabs are the person\'s own, and two windows change one list without wi
 });
 
 test('a new chat\'s first message makes its tab the Conversation\'s, and a person who left it for another tab stays there', async () => {
- const { tabs, person } = await show(); await expect.poll(tabs).toEqual(['*New chat']);
+ const { tabs } = await show(); await expect.poll(tabs).toEqual(['*New chat']);
  newChatTab()!.becomes(id(1), ads, false); await expect.poll(tabs).toEqual(['*Chat 1']);
  at.go(conversation(1)); await expect.poll(tabs).toEqual(['*Chat 1']);
  at.go('/c/acme/chat'); await expect.poll(tabs).toEqual(['Chat 1', '*New chat']);
  const sent = newChatTab()!; at.go(`/c/acme/team/${ads}`); await expect.poll(tabs).toHaveLength(3);
- sent.becomes(id(2), ads, true); await expect.poll(tabs).toEqual(['Chat 1', 'Chat 2', '*Ads · Team']); expect(person).toBeTruthy();
+ sent.becomes(id(2), ads, true); await expect.poll(tabs).toEqual(['Chat 1', 'Chat 2', '*Ads · Team']);
 });
 
 test('a phone has no strip and keeps no tab, and a Viewer has no "+"', async () => {
