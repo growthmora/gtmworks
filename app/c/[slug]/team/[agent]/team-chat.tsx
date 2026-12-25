@@ -147,7 +147,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // After a reload the Run of the latest send comes from what the tab kept, and is followed on once the session holds its message.
   run.current=going.at(-1)?.run??run.current;
   const named=going[0]?.run??run.current;
-  const taken=await reads.take(()=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal:AbortSignal.timeout(answerWithin)})
+  const taken=await reads.take(signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(answerWithin)])})
    .then(async response=>response.ok?await response.json() as ChatRead:null));
   if(!taken) return last.current;
   const body=taken.answer;
@@ -202,7 +202,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // otherwise, so another Member's message or a Routine's result shows without a reload. A page of history already loaded
  // stays, and the newest page is laid over it. An open turn's Steps come live (useTeamLive), whose end is
  // read at once, so the reply is in with its own Steps before the live parts go.
- // One read is out at a time while answers come: the next is timed from the last answer. One still out after five seconds
+ // The timer keeps one read out at a time while answers come: the next is timed from the last answer. One still out after five seconds
  // no longer holds the next back (#5012), and the order of reads drops its answer if it lands after the newer one's. A page
  // that comes back to the front asks at once.
  // shortcut: a turn still open after five minutes stops being followed by this read until the page is opened again (its
@@ -210,11 +210,11 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The page opens with its messages drawn: the details beside them read after this read is asked (app/details-after.ts).
  useChatRead(chatRead,true);
  useEffect(()=>{
-  let gone=false; let timer:ReturnType<typeof setTimeout>; let newest=0;
+  let gone=false; let timer:ReturnType<typeof setTimeout>; let polls=0;
   const started=Date.now();
   const read=async()=>{
    if(gone) return;
-   clearTimeout(timer); newest+=1; const mine=newest;
+   clearTimeout(timer); polls+=1; const mine=polls;
    if(document.visibilityState==='visible') {
     timer=setTimeout(read,pollIdle);
     try {
@@ -234,7 +234,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     } catch { /* The next read tries again. */ }
    }
    // A read asked after this one times the next.
-   if(gone||mine!==newest) return;
+   if(gone||mine!==polls) return;
    clearTimeout(timer); timer=setTimeout(read,open?pollEvery:pollIdle);
   };
   const back=()=>{ if(document.visibilityState==='visible') void read(); };
