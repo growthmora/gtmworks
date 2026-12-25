@@ -61,5 +61,7 @@
   "leaveCompanyHint": "An Administrator of {0} can add you back.",
   "membersAgents": "Agents: {0} of {1}",
   "changeLogNewest": "Showing the newest {0} of {1} changes.",
-  "changeLogAll": "See every change in the Activity log"
+  "changeLogAll": "See every change in the Activity log",
+  "membersOneAdministrator": "You’re the only Administrator. Make another member one too, so invites and apps don’t stop while you’re away.",
+  "membersOneAdministratorGo": "Change a Role"
 }

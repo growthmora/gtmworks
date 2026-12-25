@@ -1,6 +1,7 @@
 'use client';
 import { PersonFace } from './person-face';
-import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, useTransition, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { inviteeName } from '@/lib/invitee-name.mjs';
@@ -168,11 +169,15 @@ export function PendingLinks({links,cancelLink}:{links:TeamLink[],cancelLink:Can
 // Agents grows down instead of off the side. The switch says the name itself.
 const AgentName=({agent}:{agent:TeamAgent})=><span className="ta-ag" aria-hidden="true"><AgentFace agent={agent.id} size={20}/><bdi>{agent.name}</bdi></span>;
 
+// The Role control of a Member's row, reached from outside it: the row opens and its Role select takes the focus (#4796).
+type RoleControl={focus:()=>void};
+
 // One Member's row. Closed: who they are, their Role, when they were last active, and how many of the Company's Agents they
 // work with (every one for an Administrator; the main Agent counts, as it is shown to all). Opened: whatever the reader may
 // change of them. The opened part stays in the page while closed, so a save under way there outlives a close.
-function MemberRow({company,member,hidden,agents,allowed,self,owner,save,makeLink,made,change}:{company:string,member:TeamMember,hidden:boolean,agents:TeamAgent[],allowed:ReadonlySet<string>,self:boolean,owner:boolean,save:SaveSwitch,makeLink?:MakePasswordLink,made:(link:MadePasswordLink)=>void,change?:ChangeMember}) {
- const {t}=useI18n(); const {open,toggle,body:opened}=useOpenRow<HTMLTableCellElement>();
+function MemberRow({roleRef,company,member,hidden,agents,allowed,self,owner,save,makeLink,made,change}:{roleRef?:Ref<RoleControl>,company:string,member:TeamMember,hidden:boolean,agents:TeamAgent[],allowed:ReadonlySet<string>,self:boolean,owner:boolean,save:SaveSwitch,makeLink?:MakePasswordLink,made:(link:MadePasswordLink)=>void,change?:ChangeMember}) {
+ const {t}=useI18n(); const {open,toggle,show,body:opened}=useOpenRow<HTMLTableCellElement>();
+ useImperativeHandle(roleRef,()=>({focus:()=>{ flushSync(show); opened.current?.querySelector('select')?.focus(); }}));
  const fullName=member.people?.name||t('member'), name=fullName.split(' ')[0], body=`member-${member.person_id}-body`;
  const others=agents.filter(agent=>!agent.is_default), administrator=member.role==='owner';
  const sees=(agent:TeamAgent)=>administrator||!!agent.is_default||allowed.has(`${member.person_id}:${agent.id}`);
@@ -208,10 +213,17 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  // The search, sort and filter of Settings' long lists (#3427, app/settings-members-list.tsx): the Members it finds, in
  // the order chosen. A Member it leaves out stays drawn, hidden, so a save under way on their row, its answer and a
  // password link being made outlive the search (one link at a time per Member). The ended invitations and the pending Invite links are no Members, so they show only in the whole list.
- const {ordered,hides,narrowed,bar,none}=useMembersList(members);
- return <>{bar}<div className="table-wrap"><table className="table ta-table">
+ const {ordered,hides,narrowed,bar,none,reset}=useMembersList(members);
+ // The Company's only Administrator, with another Member to give the Role to, is told to name a second (#4796): alone, their
+ // absence stops invites and Apps. The link opens the first other Member's Role control (the page lists the strongest Role
+ // first, so a Manager's where there is one), a search or filter emptied first so its row shows; who gets the Role, and
+ // saving it, stay theirs.
+ const roleControl=useRef<RoleControl>(null);
+ const administrators=members.filter(member=>member.role==='owner');
+ const next=change&&administrators.length===1&&administrators[0].person_id===userId?members.find(member=>member.role!=='owner'):undefined;
+ return <>{next&&<p className="set-hint ta-second">{t('membersOneAdministrator')} <button type="button" className="link-btn" onClick={()=>{ flushSync(reset); roleControl.current?.focus(); }}>{t('membersOneAdministratorGo')}</button></p>}{bar}<div className="table-wrap"><table className="table ta-table">
   <thead className="sr-only"><tr><th scope="col">{t('settingsMember')}</th><th scope="col">{t('agents')}</th></tr></thead>
-  <tbody>{ordered.map(member=><MemberRow key={member.person_id} company={company} member={member} hidden={hides(member)} agents={agents} allowed={allowed} self={member.person_id===userId} owner={owner} save={save}
+  <tbody>{ordered.map(member=><MemberRow key={member.person_id} roleRef={member===next?roleControl:undefined} company={company} member={member} hidden={hides(member)} agents={agents} allowed={allowed} self={member.person_id===userId} owner={owner} save={save}
    makeLink={linkFor(member)} made={setPasswordLink} change={changeFor(member)}/>)}</tbody>
   {/* An email invitation from before Invite links (#953), ended by the migration: its name, Role and why it is done. */}
   {!narrowed&&ended.length>0&&<Group cols={2} heading={t('settingsInviteEnded')}>{ended.map(invitation=>{const name=inviteeName(invitation.email); return <tr key={invitation.id}><th scope="row" colSpan={2}><span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(name)}</span><span className="od-field"><span className="ta-name"><bdi>{name}</bdi></span><span className="ta-role">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span></span></span></th></tr>;})}</Group>}
