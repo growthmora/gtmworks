@@ -63,7 +63,10 @@ function landed() {
 }
 function withPair(state:unknown,url?:string|URL|null) {
  if(pending&&url) {
-  const {host,page:other,side:at}=pending, to=pageOf(String(url)); if(to!==null&&keyOf(to)===host) { pending=null; queueMicrotask(()=>{ mount(other); set({side:at,used:'window'}); write('replace'); }); }
+  const {host,page:other,side:at}=pending, to=pageOf(String(url)); const comes=to===null?null:keyOf(to);
+  // Another page asked for meanwhile: the pair is not opened after all.
+  const from=pageOf(window.location.href); if(comes!==host&&comes!==(from===null?null:keyOf(from))) pending=null;
+  if(comes===host) { pending=null; queueMicrotask(()=>{ mount(other); set({side:at,used:'window'}); write('replace'); }); }
  }
  const {guest,side,leaving}=store.get();
  if(guest&&!landing) { landing=true; queueMicrotask(landed); }
@@ -78,7 +81,7 @@ const write=(how:'push'|'replace')=>{
 };
 function back(event:PopStateEvent) {
  const kept=hostPage()===null?null:pairIn(event.state), {guest}=store.get();
- set({leaving:false});
+ pending=null; set({leaving:false});
  if(!kept) { if(guest) drop(); return; }
  if(!guest) { mount(kept.page); set({side:kept.side}); return; }
  const changed=kept.page!==guest.page; set({side:kept.side,used:changed?'guest':'window'});
@@ -109,8 +112,8 @@ function go(page:string) {
  set({guest:{...guest,page,key:null}});
  if(guestPage) guestPage.go(addressOf(page),given); else { mount(page); asked=given; }
 }
-/** The frame of the guest, as it is put in the page and as it is taken out. */
-export const guestFrame=(id:number,frame:HTMLIFrameElement|null)=>{ if(store.get().guest?.id!==id) return; guestWindow=frame?.contentWindow??null; if(!frame) guestPage=null; };
+/** The frame of the guest, as it is put in the page, as it is taken out, and as it lost the page it had. */
+export const guestFrame=(id:number,frame:HTMLIFrameElement|null)=>{ if(store.get().guest?.id!==id) return; guestWindow=frame?.contentWindow??null; guestPage=null; };
 const isGuest=(from:Window)=>from===guestWindow;
 export function guestReady(from:Window,page:SideGuest) {
  if(!isGuest(from)) return;
@@ -174,11 +177,14 @@ export function guestLanded() { const {leaving,guest}=store.get(); const page=ho
 export const tellRoom=(room:boolean)=>{ if(store.get().room!==room) set({room}); };
 export const tellHost=(host:string|null)=>{ if(store.get().host!==host) set({host}); };
 
+/** The Kanban's own address opens the board looked at last: the one on screen, where there is one. */
+export const namedPage=(page:string)=>page==='work/kanban'?[hostKey(),guestKey()].find(key=>key?.startsWith('work/kanban?board='))??page:page;
 /** What became of a page asked for beside: it stands in a side now, was on screen already, or opens alone, for want of room or because
  * the page that is open stands beside nothing. */
 export type OpenedBeside={as:'beside'|'here',who:Who}|{as:'noRoom'|'notHere'};
 /** Opens a page beside the one that is open, at a side or, with none said, beside the one in use. The caller opens it itself where the answer says it is not beside. */
-export function openBeside(page:string,at?:Side):OpenedBeside {
+export function openBeside(asks:string,at?:Side):OpenedBeside {
+ const page=namedPage(asks);
  const {guest,side,used,room}=store.get(), here=hostKey(), key=keyOf(page);
  if(here===null||!besideKind(page)) return {as:'notHere'};
  if(!guest) {
@@ -206,7 +212,7 @@ function put(who:Who,page:string) {
 export function takenBeside(address:string):boolean {
  const host=sideHost(); if(host) { const given=takeComposerAsked(); const took=host.press(new URL(address,window.location.href).href,given); if(!took&&given) askComposerFocus(...given); return took; }
  const {guest}=store.get(); if(!guest) return false;
- const page=pageOf(address), here=hostKey(); if(!besideKind(page)||here===null) return false;
+ const asks=pageOf(address), page=asks&&namedPage(asks), here=hostKey(); if(!besideKind(page)||here===null) return false;
  const key=keyOf(page!), who=sideFor({host:here,guest:guestKey()!,used:store.get().used,page:key,same:(one,other)=>one===other});
  // The page itself, where nothing in it is asked for, is only gone to.
  if(key===(who==='window'?here:guestKey())&&page===key&&!composerAsked()) { focusSide(who); return true; }
@@ -220,21 +226,22 @@ export function pairNow():{left:string,right:string}|null {
  const {guest,side}=store.get(), host=hostKey(), beside=guestKey(); if(!guest||!host||!beside||!isTab(host)||!isTab(beside)) return null;
  return side==='left'?{left:beside,right:host}:{left:host,right:beside};
 }
-/** Opens both pages of a pair, each in its side, and draws neither again that is on screen already. */
-export function openPair({left,right}:{left:string,right:string}) {
- const {guest}=store.get(), host=hostKey(), beside=guestKey(); const other=(key:string)=>key===left?right:left, at=(key:string):Side=>key===left?'left':'right';
+/** Opens both pages of a pair, each in its side, and draws neither again that is on screen already. In a window with no room for two only the left one opens: false. */
+export function openPair({left,right}:{left:string,right:string}):boolean {
+ const {guest,room}=store.get(); if(!room) { openPage(addressOf(left)); return false; }
+ const host=hostKey(), beside=guestKey(); const other=(key:string)=>key===left?right:left, at=(key:string):Side=>key===left?'left':'right';
  const mine=host===left||host===right?host:null, theirs=beside===left||beside===right?beside:null;
  if(mine) {
   const page=other(mine); set({side:at(page),used:'window'});
-  if(theirs===page) { write('replace'); return; }
+  if(theirs===page) { write('replace'); return true; }
   if(guest) go(page); else mount(page);
-  write('push'); return;
+  write('push'); return true;
  }
- if(theirs) { set({side:at(theirs),used:'window'}); push(addressOf(other(theirs))); return; }
- pending={host:left,page:right,side:'right'}; push(addressOf(left));
+ if(theirs) { set({side:at(theirs),used:'window'}); push(addressOf(other(theirs))); return true; }
+ pending={host:left,page:right,side:'right'}; push(addressOf(left)); return true;
 }
 /** Opens an address where the rule says, from a control that is no link of gtmworks's own. */
-export const openPage=(address:string)=>{ if(!takenBeside(address)) push(address); };
+export const openPage=(address:string,go=push)=>{ if(!takenBeside(address)) go(address); };
 /** A page asked for in the guest: whether the window took it. What waits for a message box goes with it. */
 export function pressFromGuest(address:string,given:ComposerAsked|null):boolean {
  const {guest}=store.get(); if(!guest) return false;

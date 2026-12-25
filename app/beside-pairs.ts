@@ -31,7 +31,7 @@ export function usePairs({person,company}:{person:string,company:string}) {
   }
   const pair=pairs.find(one=>idOf(one)===id); if(!pair) return;
   const left=[pair.left,pair.right].filter(key=>!gone(key));
-  if(left.length===2) { store.set({share:pair.share}); openPair(pair); return; }
+  if(left.length===2) { if(openPair(pair)) store.set({share:pair.share}); else toast(t('besidePairNoRoom',nameFor(pair.left).title),{icon:'beside'}); return; }
   if(left.length) openPage(`/c/${location.pathname.split('/')[2]}/${left[0]}`);
   toast(t(left.length?'besidePairHalf':'besidePairGone'),{icon:'beside'});
  };

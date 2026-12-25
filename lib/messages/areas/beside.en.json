@@ -33,6 +33,7 @@
   "besidePairRemove": "Remove the saved pair {0}",
   "besidePairRemoved": "Saved pair removed",
   "besidePairHalf": "One page of this pair is not here any more, so the other opened alone",
+  "besidePairNoRoom": "The window is too narrow for two pages, so only {0} opened",
   "besidePairGone": "Neither page of this pair is here any more",
   "besideDropAlone": "Open in a tab: only a chat or a board has a page beside it"
 }

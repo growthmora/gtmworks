@@ -5,7 +5,7 @@ import './command-search.css';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { takenBeside } from '@/app/beside-store';
+import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { noChange } from '@/lib/hydrated';
 import { locale } from '@/lib/i18n.mjs';
@@ -223,7 +223,7 @@ export function CommandSearch(who:Who) {
   if(entry.app) { openApps?.(null,entry.app); return; }
   if(entry.id==='action:new-chat') askComposerFocus(entry.href);
   // Work opens the board the person viewed last, asked now as the rail's own does (#4547).
-  if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>router.push(address)); return; }
+  if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>openPage(address,router.push)); return; }
   // A board or a card, while the Plan board is on screen, is opened by the board itself (#5009).
   if(!openOnBoard(entry.href)) router.push(entry.href);
  };
@@ -238,7 +238,7 @@ export function CommandSearch(who:Who) {
   if(here) { askComposerFocus(location.pathname+location.search,wanted); return; }
   const href=`/c/${slug}/chat`;
   // A new chat with the main Agent may open its opening Conversation instead, on an Administrator's first visit.
-  askComposerFocus(href,wanted,`/c/${slug}/conversations/`); if(!takenBeside(href)) router.push(href);
+  askComposerFocus(href,wanted,`/c/${slug}/conversations/`); openPage(href,router.push);
  };
  const clear=()=>{ setQuery(''); setSelected(null); field.current?.focus(); };
 

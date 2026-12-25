@@ -2,7 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { takenBeside } from '@/app/beside-store';
+import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { noChange } from '@/lib/hydrated';
 import { counted } from '@/lib/i18n.mjs';
@@ -113,7 +113,7 @@ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,c
  // A new Conversation in a project makes it the Agent's active one in the Engine, as the Desktop's sidebar does.
  const startIn=(project:{agent:string,id:string})=>{
   void act({agent:project.agent,act:'active',id:project.id,on:true}).then(()=>refresh());
-  const at=`/c/${slug}/chat/${project.agent}?project=${encodeURIComponent(project.id)}`; if(!takenBeside(at)) router.push(at);
+  const at=`/c/${slug}/chat/${project.agent}?project=${encodeURIComponent(project.id)}`; openPage(at,router.push);
  };
  const remove=async(project:Placed)=>{
   setDeleting(null);

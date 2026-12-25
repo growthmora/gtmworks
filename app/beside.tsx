@@ -14,7 +14,8 @@ import { boardGoes } from '@/lib/plan-board-open';
 import { inSideFrame, sideFrameName } from '@/lib/side-frame';
 import { carriedPage, linkBox, openBesideAsks, pageNames, type Carried, type PageName } from './beside-carry';
 import { BesideGuest } from './beside-guest';
-import { besideAtFirst, besideInUse, besideKept, besideNow, closeSide, guestBox, guestFrame, guestIs, guestLanded, guestMoved, guestReady, keyInGuest, lendBeside, lookForUse, onBeside, openAlone, openBeside, pressFromGuest, swapSides, takenBeside, tellHost, putInUse, type BesideNow, type OpenedBeside } from './beside-store';
+import { narrowNow } from './frame';
+import { besideAtFirst, besideInUse, besideKept, besideNow, closeSide, guestBox, guestFrame, guestIs, guestLanded, guestMoved, guestReady, keyInGuest, lendBeside, lookForUse, namedPage, onBeside, openAlone, openBeside, openPage, pressFromGuest, swapSides, tellHost, putInUse, type BesideNow, type OpenedBeside } from './beside-store';
 import { chatTabs, pressTabKey } from './chat-tabs-store';
 import { openSearchBox } from './command-search';
 import { useOwnTab } from './own-tab';
@@ -79,7 +80,7 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
  const sideOf=(who:Who):Side=>{ const now=besideNow(); return !now.guest||who==='guest'?now.side:now.side==='left'?'right':'left'; };
  const tellOf=(page:string,did:OpenedBeside)=>{
   if(did.as==='noRoom'||did.as==='notHere') {
-   const address=`/c/${slug}/${page}`; if(!takenBeside(address)) router.push(address);
+   const address=`/c/${slug}/${page}`; openPage(address,router.push);
    toast(t(did.as==='noRoom'?'besideNoRoom':'besideNotHere'),{icon:'beside'}); return;
   }
   setSaid({as:did.as==='beside'?'opened':'here',key:page,side:sideOf('who' in did?did.who:'guest')});
@@ -148,9 +149,9 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
    {children}
   </section>
   {both&&<SideEdge share={share} keep={(next,done)=>store.set({share:next},done)}/>}
-  {guests.map(one=>{ const here=one===guest, two=here&&both; return <section key={one.id} className="side side--guest" id={two?'side-guest':undefined} hidden={!here||!guestShows} data-at={two?side:undefined} data-used={two&&used==='guest'||undefined} aria-label={here?guestName.title:undefined}>
+  {guests.map(one=>{ const here=one===guest, two=here&&both; return <section key={one.id} className="side side--guest" id={two?'side-guest':undefined} hidden={!here||!guestShows} data-closing={!here||undefined} data-at={two?side:undefined} data-used={two&&used==='guest'||undefined} aria-label={here?guestName.title:undefined}>
    {two&&head('guest',guestName)}
-   <GuestFrame id={one.id} src={one.src} name={here?guestName.title:''} frameRef={frame}/>
+   <GuestFrame id={one.id} src={one.src} now={`/c/${slug}/${one.page}`} name={here?guestName.title:''} frameRef={frame}/>
   </section>; })}
   {!asGuest&&<DropSides box={box} view={view} own={own} here={path.split('/').slice(3).join('/')} beside={beside} edge={share.now} drop={(page,at)=>tell.current(page,openBeside(page,at))}/>}
   {!asGuest&&<span className="sr-only" role="status">{said&&t(said.as==='opened'?'besideOpened':'besideHere',nameFor(said.key).title,t(said.side==='left'?'besideLeft':'besideRight'))}</span>}
@@ -158,7 +159,6 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
  </div>;
 }
 
-const narrowNow=()=>window.matchMedia('(max-width: 767px)').matches;
 /** The keys that are the window's own from either page: the strip's, search's, Lead's dock's, a new chat's and a new Task's. */
 const windowKey=(event:KeyboardEvent)=>(event.altKey||event.ctrlKey&&event.metaKey)&&['KeyT','KeyW','BracketLeft','BracketRight','Enter'].includes(event.code)
  ||(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&['KeyK','KeyJ'].includes(event.code)||['Tab','Escape'].includes(event.key)||['KeyN','KeyT'].includes(event.code)&&atRest(event);
@@ -216,9 +216,10 @@ function SideEdge({share,keep}:{share:Share,keep:(share:number|null,done:boolean
 
 // How long the page beside may take to be ready before it is said that it could not be loaded.
 const readyWithin=30000;
-/** The page beside. What it could not load, or a page of the browser's own in its place, is said here, with a way to try again. */
-function GuestFrame({id,src,name,frameRef}:{id:number,src:string,name:string,frameRef:React.RefObject<HTMLIFrameElement|null>}) {
- const {t}=useI18n(); const [tried,setTried]=useState(0); const [state,setState]=useState<'opening'|'ready'|'failed'>('opening');
+/** The page beside. What it could not load, or a page of the browser's own in its place, is said here, with a way to try again. `now`: the
+ * page it shows since it was opened at `src`, which is the one tried again. */
+function GuestFrame({id,src,now,name,frameRef}:{id:number,src:string,now:string,name:string,frameRef:React.RefObject<HTMLIFrameElement|null>}) {
+ const {t}=useI18n(); const [tried,setTried]=useState({times:0,src}); const [state,setState]=useState<'opening'|'ready'|'failed'>('opening');
  const take=useCallback((node:HTMLIFrameElement|null)=>{ if(node||besideNow().guest?.id===id) frameRef.current=node; guestFrame(id,node); },[id,frameRef]);
  useEffect(()=>{
   if(state!=='opening') return;
@@ -228,11 +229,11 @@ function GuestFrame({id,src,name,frameRef}:{id:number,src:string,name:string,fra
   return ()=>{ clearInterval(look); clearTimeout(late); };
  },[state,tried,frameRef]);
  // Loaded with nothing of gtmworks in it: the server or the network did not give the page.
- const loaded=()=>{ let ours=false; try { ours=frameRef.current?.contentDocument?.documentElement.hasAttribute('data-wired')===true; } catch { /* another origin's: the browser's own page */ } setState(was=>ours?was==='failed'?'opening':was:'failed'); };
+ const loaded=()=>{ let ours=false; try { ours=frameRef.current?.contentDocument?.documentElement.hasAttribute('data-wired')===true; } catch { /* another origin's: the browser's own page */ } if(!ours) guestFrame(id,frameRef.current); setState(was=>ours?was==='failed'?'opening':was:'failed'); };
  return <>
-  {state==='failed'?<div className="side-failed" role="alert"><p className="side-failed__t">{t('besideFailed',name)}</p><p>{t('besideFailedLine')}</p><button type="button" className="sbtn" onClick={()=>{ setTried(tried+1); setState('opening'); }}>{t('tryAgain')}</button></div>
+  {state==='failed'?<div className="side-failed" role="alert"><p className="side-failed__t">{t('besideFailed',name)}</p><p>{t('besideFailedLine')}</p><button type="button" className="sbtn" onClick={()=>{ setTried({times:tried.times+1,src:now}); setState('opening'); }}>{t('tryAgain')}</button></div>
    :state==='opening'&&<span className="sr-only" role="status">{t('besideOpening',name)}</span>}
-  <iframe key={tried} ref={take} className="side-frame" name={sideFrameName} src={src} title={name} hidden={state==='failed'} onLoad={loaded}/>
+  <iframe key={tried.times} ref={take} className="side-frame" name={sideFrameName} src={tried.src} title={name} hidden={state==='failed'} onLoad={loaded}/>
  </>;
 }
 
@@ -242,7 +243,7 @@ type Over={at:Side|'all',words:string,none?:boolean}|{box:Who}|null;
 function DropSides({box,view,own,here,beside,edge,drop}:{box:React.RefObject<HTMLDivElement|null>,view:'both'|Who,own:string|null,here:string,beside:BesideNow,edge:number,drop:(page:string,at?:Side)=>void}) {
  const {t}=useI18n(); const carried=useSyncExternalStore(carriedPage.subscribe,carriedPage.get,()=>null); const [over,setOver]=useState<Over>(null); const nameFor=useNameOf();
  if(!carried&&over) setOver(null);
- const {guest,side,room}=beside; const both=!!guest&&view==='both';
+ const {guest,side,room}=beside; const asked=carried&&namedPage(carried.page); const both=!!guest&&view==='both';
  const hostKey=own; const guestKey=guest&&(guest.key??guest.page);
  const boxOf=(who:Who)=>who==='window'?linkBox():guestBox();
  const chat=carried?.page.startsWith('conversations/')?{id:carried.page.slice('conversations/'.length),title:carried.name}:null;
@@ -261,21 +262,21 @@ function DropSides({box,view,own,here,beside,edge,drop}:{box:React.RefObject<HTM
   if(narrowNow()) return null;
   const at:Side=x-all.left<all.width*(both?edge:0.5)?'left':'right';
   if(!besideKind(here)) return {at:'all',words:t('besideDropAlone')};
-  if(!guest) return carried.page===hostKey?{at:'all',words:t('besideDropStay'),none:true}:!room?{at:'all',words:t('besideDropNoRoom')}:{at,words:t(at==='left'?'besideDropLeft':'besideDropRight')};
+  if(!guest) return asked===hostKey?{at:'all',words:t('besideDropStay'),none:true}:!room?{at:'all',words:t('besideDropNoRoom')}:{at,words:t(at==='left'?'besideDropLeft':'besideDropRight')};
   if(!both) return {at:'all',words:t('besideDropNoRoom')};
-  const who:Who=at===side?'guest':'window', shown=carried.page===hostKey?'window':carried.page===guestKey?'guest':null;
+  const who:Who=at===side?'guest':'window', shown=asked===hostKey?'window':asked===guestKey?'guest':null;
   return shown===who?{at,words:t('besideDropStay'),none:true}:shown?{at,words:t('besideDropSwap')}:{at,words:t('besideDropFor',nameFor(who==='window'?hostKey:guestKey).title)};
  };
  const same=(one:Over,other:Over)=>JSON.stringify(one)===JSON.stringify(other);
  const move=(event:ReactDragEvent)=>{ event.preventDefault(); const next=what(event); hold(next&&'box' in next?next.box:null); event.dataTransfer.dropEffect=next&&'box' in next?'link':next?.none?'none':'move'; if(!same(next,over)) setOver(next); };
- const let_=(event:ReactDragEvent)=>{
+ const onDrop=(event:ReactDragEvent)=>{
   event.preventDefault(); event.stopPropagation(); const at=what(event), {page}=carried as Carried; hold(null); carriedPage.set(null); 
   if(!at) return;
   if('box' in at) { boxOf(at.box)?.add(chat!); return; }
   if(!at.none) drop(page,at.at==='all'?undefined:at.at);
  };
  const mark=over&&!('box' in over)?over:null;
- return <div className="side-drop" aria-hidden="true" onDragEnter={move} onDragOver={move} onDragLeave={()=>{ hold(null); setOver(null); }} onDrop={let_}>
+ return <div className="side-drop" aria-hidden="true" onDragEnter={move} onDragOver={move} onDragLeave={()=>{ hold(null); setOver(null); }} onDrop={onDrop}>
   {mark&&<div className={`side-drop__at${mark.none?' is-none':''}`} data-at={mark.at} style={{'--gw-share':`${(both?edge:0.5)*100}%`} as CSSProperties}><span className="side-drop__t">{mark.words}</span></div>}
  </div>;
 }

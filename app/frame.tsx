@@ -25,7 +25,8 @@ import { ChatLines, SkeletonLine } from './conversation/placeholder-lines';
 const narrowQuery='(max-width: 767px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
 /** Whether the window is a phone's width; the server snapshot is a computer's. */
-export function useNarrow() { return useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false); }
+export const narrowNow=()=>window.matchMedia(narrowQuery).matches;
+export function useNarrow() { return useSyncExternalStore(subscribe,narrowNow,()=>false); }
 
 // The reference's frame: the sidebar beside the page, and below 768px a drawer that slides in over a scrim.
 // One sidebar is rendered for both, so its links and menus exist once. The frame is drawn once by the Company's layout

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { takenBeside } from '@/app/beside-store';
+import { openPage } from '@/app/beside-store';
 import { inDockFrame } from '@/lib/early-frame';
 import { typingAMessage, watchMessageBox } from '@/lib/message-letters';
 import { askComposerFocus, startsNewChat } from '@/lib/composer-focus';
@@ -20,7 +20,7 @@ export default function NewChatKey({href}:{href:string}) {
    if(away&&typingAMessage()) return;
    event.preventDefault();
    askComposerFocus(href);
-   if(away&&!takenBeside(href)) router.push(href);
+   if(away) openPage(href,router.push);
   };
   document.addEventListener('keydown',press); return ()=>document.removeEventListener('keydown',press);
  },[href,router]);
@@ -34,7 +34,7 @@ export function NewTaskKey({slug}:{slug:string}) {
   const press=(event:KeyboardEvent)=>{
    if(!startsNewTask(event)) return;
    event.preventDefault();
-   const form=`/c/${slug}/work/new`; if(!askNewTask()&&!takenBeside(form)) router.push(form);
+   const form=`/c/${slug}/work/new`; if(!askNewTask()) openPage(form,router.push);
   };
   document.addEventListener('keydown',press); return ()=>document.removeEventListener('keydown',press);
  },[slug,router]);

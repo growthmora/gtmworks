@@ -45,12 +45,12 @@ export function BesideGuest({own}:{own:string|null}) {
 function countWrites() {
  const plain=window.fetch; let going=0; let quiet:ReturnType<typeof setTimeout>|undefined; const waits=new Set<()=>void>();
  // A board sends its writes one after another: the next leaves once the last has been read.
- const answered=()=>{ going--; clearTimeout(quiet); quiet=setTimeout(()=>{ if(going) return; for(const then of [...waits]) then(); waits.clear(); },1000); };
+ const answered=()=>{ going--; clearTimeout(quiet); quiet=setTimeout(()=>{ quiet=undefined; if(going) return; for(const then of [...waits]) then(); waits.clear(); },1000); };
  const counted:typeof fetch=(input,init)=>{
   const answer=plain(input,init); const how=(init?.method??(input instanceof Request?input.method:'GET')).toUpperCase();
   if(how!=='GET'&&how!=='HEAD') { going++; void answer.then(answered,answered); }
   return answer;
  };
  window.fetch=counted;
- return {stop:()=>{ if(window.fetch===counted) window.fetch=plain; },saved:(then:()=>void)=>{ if(!going) return false; waits.add(then); return true; }};
+ return {stop:()=>{ if(window.fetch===counted) window.fetch=plain; },saved:(then:()=>void)=>{ if(!going&&quiet===undefined) return false; waits.add(then); return true; }};
 }

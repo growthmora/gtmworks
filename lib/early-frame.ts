@@ -15,7 +15,7 @@ const alone='.gw.app-layout{grid-template-columns:minmax(0,1fr)!important;grid-t
 // A page beside the open one (#5172, lib/side-frame.ts) keeps its own heads, and its address is written over the one before it: the
 // open window writes the browser's history for both, so that a step of it is one change of one page, and a frame that is gone leaves none.
 export const earlyFrameScript=`(function(){try{if(window.top===window.self)return;
-if(window.name==='${sideFrameName}'){${hides('data-side-frame',`.shell-rail,.shell-top,.m-top,#sidebar,.scrim,.shell-tabbar,.chat-tabs,.astrip,.lead-dock{display:none!important}.gw.app-layout.has-rail{--gw-rail-w:0px;--gw-strip-w:0px;--gw-panel-beside:0px}.gw .chat__top .dp-toggle{display:inline-flex!important}${alone}`)}
+if(window.name==='${sideFrameName}'){${hides('data-side-frame',`.shell-rail,.shell-top,.m-top,#sidebar,.scrim,.shell-tabbar,.chat-tabs,.astrip,.lead-dock{display:none!important}.gw.app-layout.has-rail{--gw-rail-w:0px;--gw-strip-w:0px;--gw-panel-beside:0px}.gw .chat__top .dp-toggle{display:inline-flex!important}.gw .team-chat .composer__row{gap:0!important}${alone}`)}
 var write=history.replaceState.bind(history),says=function(how){return function(state,title,url){write(state,title,url);try{window.parent.gtmworksBeside.moved(window,location.href,how)}catch(e){}}};
 history.pushState=says('push');history.replaceState=says('replace');return}
 if(window.name!=='${dockFrameName}')return;

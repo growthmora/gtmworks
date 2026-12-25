@@ -43,8 +43,8 @@ export async function whiteboard(page: Page, title: string, nodes = ['One', 'Two
 export const wide = async (page: Page, path: string, width = 1440, email = 'omar@example.com') => { page.setDefaultTimeout(15000); await page.setViewportSize({ width, height: 900 }); await signIn(page, email, `${at}/${path}`); };
 
 // ---- the two sides ----
-export const host = (page: Page) => page.locator('.side--host'); export const guestSide = (page: Page) => page.locator('.side--guest');
-export const guest = (page: Page) => page.frameLocator('iframe[name="gw-side"]');
+export const host = (page: Page) => page.locator('.side--host'); export const guestSide = (page: Page) => page.locator('.side--guest:not([data-closing])');
+export const guest = (page: Page) => page.frameLocator('.side--guest:not([data-closing]) iframe[name="gw-side"]');
 export const tab = (page: Page, key: string) => page.locator(`.chat-tabs [data-tab="${key}"]`);
 export const chatRow = (page: Page, n: number) => page.locator(`#sb-recent a.thread-item[href$="${chats[n]}"]`);
 /** The names of the pages from left to right, the one in use with a star before it; of a page alone, nothing. */
