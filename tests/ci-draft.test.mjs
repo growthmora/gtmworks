@@ -262,6 +262,14 @@ test('a pull request that changes sign-in starts the whole suite, and the queue 
   assert.deepEqual(started({ event: 'merge_group', files }), [...gateJobs, 'plugin-before'].sort());
 });
 
+// #5096: a change list the step cannot read still runs the journeys, or `check` would pass with neither them nor a word of it.
+test('a pull request whose change cannot be read runs the first run and fresh install journeys', () => {
+  const specs = ['tests/first-owner.spec.ts', 'tests/first-run.spec.ts', 'tests/fresh-install-journey.spec.ts'];
+  const answers = classify('pull_request', ['app/x.tsx'], '', '', {}, [...specs, 'tests/numbers.spec.ts'], { unreadable: true });
+  assert.equal(answers['area-specs'], specs.join(' '));
+  assert.ok(started({ event: 'pull_request', draft: false, files: ['app/x.tsx'], answers }).includes('area-specs'));
+});
+
 // #3557: the area specs leave out exactly the specs the `specs` stage repeats, from that stage's own list (the merge commit
 // against its first parent), never from the three-dot diff: a spec edit main already has is repeated by neither otherwise.
 test('a changed area\'s spec main already has is run by the area specs stage, and one the specs stage repeats is not', () => {
@@ -302,7 +310,7 @@ test('a push to main runs the fast gate for a code change, and none of the heavy
 // #1219, #1071: main takes pull requests through the merge queue, so the workflow runs for a group of it, by a push's
 // rule: every suite unless every file of the group's change is a document. The first job's real step is run here, over
 // a throwaway repository whose main is the group's base, with the event GitHub sends for a group.
-function classify(event, files, action = '', baseFrom = '', extra = {}, baseFiles = [], { mainFiles = [], mainRenames = [] } = {}) {
+function classify(event, files, action = '', baseFrom = '', extra = {}, baseFiles = [], { mainFiles = [], mainRenames = [], unreadable = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ci-group-'));
   try {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', ...args], { cwd: dir, encoding: 'utf8' }).trim();
@@ -370,6 +378,8 @@ function classify(event, files, action = '', baseFrom = '', extra = {}, baseFile
         ? { github: { event: {}, sha: head } }
         : { github: { event: { merge_group: { base_sha: base, head_sha: head } }, sha: head } };
     for (const name of ['BASE_SHA', 'HEAD_SHA']) env[name] = evaluate(step.env[name], context) ?? '';
+    // A base commit the checkout lacks: the step can read no change list.
+    if (unreadable) env.BASE_SHA = 'f'.repeat(40);
     execFileSync('bash', ['-e', '-o', 'pipefail', '-c', step.run], { cwd: dir, env, encoding: 'utf8' });
     const answers = Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map(line => line.split('=')));
     // The commit whose plugin the app is run with (#4491), a throwaway commit's hash but on a pull request.
