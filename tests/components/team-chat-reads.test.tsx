@@ -119,9 +119,11 @@ test('a page that comes back to the front again and again keeps one read out, no
  fakeClock(); const reads = noAnswers();
  await render(chat(false));
  await vi.advanceTimersByTimeAsync(0);
- for (let n = 0; n < 8; n++) { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(100); }
+ range(1, 8).forEach(() => document.dispatchEvent(new Event('visibilitychange')));
  expect(reads).toEqual({ asked: 9, out: 1, most: 1 });
  // The last of them times the next, as any read does.
- await vi.advanceTimersByTimeAsync(4900);
+ await vi.advanceTimersByTimeAsync(4999);
+ expect(reads.asked).toBe(9);
+ await vi.advanceTimersByTimeAsync(1);
  expect(reads.asked).toBe(10);
 });
