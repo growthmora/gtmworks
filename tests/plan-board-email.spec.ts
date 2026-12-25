@@ -274,7 +274,8 @@ test('whoever writes many of a person\'s notifications at once takes them in one
  const person=people.manager, by={company,person,role:'member' as const};
  const member=await signedIn(browser,'manager@example.com');
  const board=(await call(member.request,'POST','boards',{name:'In one order'})).body.id as string;
- const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`);
+ // An install that sends email: these writes hand it none.
+ const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`,{mail:async()=>{}});
  const choose=(frequency:string)=>query(`insert into plan_board.email_settings(company_id,person_id,frequency) values ('${company}','${person}','${frequency}')
   on conflict (company_id,person_id) do update set frequency=excluded.frequency`);
  try {
