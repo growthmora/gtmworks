@@ -16,6 +16,7 @@ import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import { refreshOnceReached } from './refresh-reached';
 import { whileSaving } from './while-saving';
+import { partsSaved } from './settings-part-read';
 
 // An Agent's page in Settings (#161, #176, #180; design-reference: settingsHTML's About, How it works and Skills, and
 // sovAgentHTML's save bar). The fields hold a draft until Save, and the bar appears at the bottom of the page as soon as
@@ -173,8 +174,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
  // While a save is on its way there is nothing to go back to yet (#4220): the Engine may hold the new values already.
  const discard=()=>{ if(saving) return; setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
  const write=async()=>{
-  // The request belongs to this Agent's draft as it is now: a response that arrives after another Agent was opened, a
-  // newer read or Cancel is dropped, and the values it carried are the snapshot a later edit is compared with.
+  // The request belongs to this Agent's draft as it is now: a response that arrives after another Agent was opened
+  // or Cancel is dropped, and the values it carried are the snapshot a later edit is compared with.
   const changed=changedValues(agent);
   const stamp=draftStamp(agent);
   const changes:Record<string,unknown>=Object.fromEntries(Object.entries(changed).filter(([key])=>!key.startsWith('voice.')&&!key.startsWith('archive.')));
@@ -214,7 +215,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
      sent[key]=changed[key];
     }
    }
-   if(Object.keys(patch).length) commitDraft(patch,sent,stamp);
+   if(Object.keys(patch).length) { commitDraft(patch,sent,stamp); partsSaved(company,agent); }
    // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
    if('about' in patch) invalidateAgentAbouts();
    // Someone else saved a text this page also changed (#4292): nothing was written over it, and the page shows both.
