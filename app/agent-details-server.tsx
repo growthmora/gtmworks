@@ -80,14 +80,14 @@ export async function agentDetailsParts(db:Db,{company,companyName,agent,name:na
  // The Agent's Screen (#712): read in the browser after the panel is drawn; Wake it is for a Member who is not a Viewer.
  const parts:DetailsParts={t,slug,agent,agentName:name,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,needs:<AgentNeeds key={`needs-${agent}`} company={company} agent={agent} slug={slug}/>,usage:<AgentUsagePart key={`usage-${agent}`} company={company} agent={agent} asked={asked}/>,conversations:<AgentConversations key={`conversations-${agent}-${conversation??''}`} company={company} agent={agent} agentName={name} slug={slug} writer={writer} asked={asked} ownChat={own?conversation:undefined}/>,activity,tools:<ConnectedTools company={company} agent={agent} owner={roleAtLeast(role,'owner')} tests={tests===true} slug={appLinks?slug:undefined} canOpen={writer}/>,
    // The Agent's Routines (#205): read in the browser too; the Owner and Managers change them, as in Settings (#31).
-   routines:<AgentRoutines key={agent} company={company} agent={agent} name={name} canManage={roleAtLeast(role,'manager')} canWrite={writer}/>,
+   routines:<AgentRoutines key={agent} company={company} person={me} agent={agent} name={name} canManage={roleAtLeast(role,'manager')} canWrite={writer}/>,
    // Its standing permissions (#166) and its memory (#350) are its own Engine profile's: each is read from the browser
    // when shown (#769, ADR 0030), so the details never wait on the Engine and no part holds another.
    permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} agent={agent} canRevoke={roleAtLeast(role,'manager')}/>,tasks:tasksTab,library,
    // The files of the Conversation it is opened from (#1331): read from the browser when shown, from the Conversation's
    // Engine session, as the thread's own files are (#880).
    files:conversation?<ConversationFilesPart key={`files-${conversation}`} slug={slug} conversation={conversation} agentName={name}/>:undefined,
-   memory:<AgentMemoryPart key={agent} company={company} agent={{id:agent,name}} canReset={roleAtLeast(role,'owner')} canEdit={roleAtLeast(role,'manager')} canForget={roleAtLeast(role,'owner')} knowledgeHref={companyKnowledgeHref(slug,role)} introAsHelp={memoryAsHelp}/>,
+   memory:<AgentMemoryPart key={agent} company={company} person={me} agent={{id:agent,name}} canReset={roleAtLeast(role,'owner')} canEdit={roleAtLeast(role,'manager')} canForget={roleAtLeast(role,'owner')} knowledgeHref={companyKnowledgeHref(slug,role)} introAsHelp={memoryAsHelp}/>,
    log,logCount:count??rows.length};
  return {status:faceOf(agent).state,parts};
 }

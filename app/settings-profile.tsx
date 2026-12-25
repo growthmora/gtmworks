@@ -6,6 +6,7 @@ import { useSettingsRedraw } from './settings-redraw';
 import { PersonFace } from './person-face';
 import { toast } from './toast';
 import { focusBack, whileSaving } from './while-saving';
+import { useKeptField } from './kept-text';
 
 // Settings › Your profile (#3418, GLOSSARY: Your profile): the person's own name, username, bio and photo, changed by them
 // alone. The name, username and bio are sent to app/api/profile/route.ts (the name alone when only it changed, so a person
@@ -35,8 +36,10 @@ function draw(canvas:HTMLCanvasElement,crop:Crop,side:number) {
 
 export function YourProfile({profile}:{profile:OwnProfile}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
- const [name,setName]=useState(profile.name); const [username,setUsername]=useState(profile.username??''); const [bio,setBio]=useState(profile.bio??'');
+ const [name,setName]=useState(profile.name); const [username,setUsername]=useState(profile.username??'');
  const [kept,setKept]=useState(profile);
+ // Typed over the one saved, it is kept in the person's browser until it is saved (#5222).
+ const about=useKeptField(profile.person,'bio',kept.bio??''); const bio=about.value;
  const [error,setError]=useState(''); const [photoError,setPhotoError]=useState('');
  const [photo,setPhoto]=useState(profile.photo);
  const [crop,setCrop]=useState<Crop|null>(null);
@@ -57,7 +60,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    const answer=await response.json() as {name?:string,username?:string,bio?:string|null,error?:string};
    if(!response.ok) { setError(answer.error||'profileSaveFailed'); return; }
    const now={...kept,...('name' in answer?{name:answer.name!}:{}),...('username' in answer?{username:answer.username!,bio:answer.bio??null}:{})};
-   setKept(now); setName(now.name); setUsername(now.username??''); setBio(now.bio??''); setError('');
+   setKept(now); setName(now.name); setUsername(now.username??''); about.saved(bio); setError('');
    focusBack(document.getElementById('pf-name'),saveButton.current); toast(t('profileSaved')); redraw.inPlace();
   } catch { setError('profileSaveFailed'); }
  }); };
@@ -149,7 +152,8 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
      <input className="set-input" id="pf-username" name="username" type="text" dir="ltr" maxLength={30} autoComplete="username" spellCheck={false} readOnly={pending} value={username} onChange={event=>{ setUsername(event.target.value); setError(''); }}/>
      </div>
     <label className="set-field"><span className="set-label">{t('profileBio')}</span>
-     <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} readOnly={pending} value={bio} onChange={event=>{ setBio(event.target.value); setError(''); }}/></label>
+     <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} readOnly={pending} value={bio} onChange={event=>{ about.type(event.target.value); setError(''); }}/></label>
+    {about.restored&&<p className="set-hint" role="status">{t('settingsSaveBar')}</p>}
     {error&&<p className="set-err" role="alert">{t(`profileError.${error}`)}</p>}
     <div><button type="submit" className="btn btn--primary btn--sm" ref={saveButton} disabled={!pending&&(!name.trim()||!(nameChanged||aboutChanged))} {...whileSaving(pending)}>{t('profileSave')}</button></div>
    </div>
