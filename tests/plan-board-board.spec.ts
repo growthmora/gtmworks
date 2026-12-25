@@ -1715,6 +1715,20 @@ test('an answer pasted in a new Plan card, or on a list, is one card: its first 
   await page.keyboard.press('Control+v');
   await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Script',description:'- Script\n- Shoot\n- Cut'});
   expect(await read()).toHaveLength(2);
+  // A paragraph is titled by its first sentence (#5197), pasted on the list or in the box; changed by hand there, it is the person's own title.
+  const lead='Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads', advice=`${lead}. Then wait five days before changing the budget again.`;
+  await copy(advice);
+  await page.keyboard.press('Control+v');
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:lead,description:advice});
+  await inner.getByRole('button',{name:en.addCard}).click();
+  for(const [more,made] of [['',{name:lead,description:advice}],[' Agreed.',{name:`${advice} Agreed.`,description:''}]] as const) {
+   const before=(await read()).length;
+   await title.press('Control+v');
+   if(more) await title.pressSequentially(more);
+   await title.press('Enter');
+   await expect.poll(async()=>(await read()).length).toBe(before+1);
+   expect((await read()).at(-1)).toMatchObject(made);
+  }
  } finally { await context.close(); }
 });
 

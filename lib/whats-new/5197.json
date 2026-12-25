@@ -1,0 +1,8 @@
+{
+ "issue": 5197,
+ "date": "2026-12-25",
+ "en": {
+  "title": "A pasted paragraph gets a short title",
+  "body": "Paste an answer of one long paragraph as a new task or a plan card: its first sentence is the title, and the whole paragraph is the description."
+ }
+}
