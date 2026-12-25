@@ -75,7 +75,7 @@ function useWriting(node: string, field: 'details' | 'link', now: string) {
  return {
   text: writing?.text ?? null, busy: Boolean(writing) && busy, at: () => setBusy(true), behind: Boolean(writing && writing.from !== now && writing.text !== now),
   start: () => { setBusy(true); setWriting({ from: now, text: now }); },
-  change: (text: string) => { const from = writing?.from ?? now; setWriting({ from, text }); if (text === from) kept.clear(); else kept.write(text, from); },
+  change: (text: string) => { const from = writing?.from ?? now; setWriting({ from, text }); kept.write(text, from); },
   end: () => { setBusy(false); setWriting(null); kept.clear(); },
  };
 }
