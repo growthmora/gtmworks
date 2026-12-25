@@ -106,3 +106,18 @@ test('both of a person\'s hellos, the board\'s and /live\'s, say the Add-on\'s v
  assert.equal(bell.frames()[0].version,version);
  board.socket.destroy(); bell.socket.destroy();
 });
+
+test('a person put on a board they have open has their socket closed, so the next says their new role, and nobody else\'s is (#5189)',{timeout:10000},async()=>{
+ for(const kind of ['member.added','member.joined']) {
+  const mine=await opened(voter,`/live?board=${shown.id}`), theirs=await opened(other,`/live?board=${shown.id}`);
+  let closed=false;
+  mine.socket.once('end',()=>{ closed=true; });
+  handed(shown,{entry:{id:31,kind,at:'2026-12-25T00:00:00.000Z',list:null,card:null,person:{id:other,name:'Other'},agent:null,before:null,after:{person:voter,role:'member'}},page:null});
+  await until(()=>closed);
+  // They were told of the change first; the other, told of it too, goes on hearing the board.
+  assert.equal(mine.frames()[1].entry.kind,kind);
+  handed(shown,vote(shown,32,'card.voted'));
+  await until(()=>theirs.frames().length>=3);
+  mine.socket.destroy(); theirs.socket.destroy();
+ }
+});
