@@ -318,7 +318,12 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
  const sheet=reply.locator('.steps__list .step').nth(0), notion=reply.locator('.steps__list .step').nth(1);
  await expect(sheet.locator('.sdet')).toContainText('Pricing sheet');
  await expect(notion.locator('.sdet')).toHaveCount(0);
+ // The live turn told this Step's detail too, so the session's own answer is read beside what the panel shows.
+ const read=page.waitForResponse(response=>response.url().includes('/api/conversation-step?'));
  await reply.getByRole('button',{name:'Notion · search pages'}).click();
+ const answer=await (await read).json();
+ expect(answer.state).toBe('found');
+ expect(JSON.stringify(answer.detail)).toContain('pricing notes');
  await expect(notion.locator('.sdet')).toContainText('pricing notes',{timeout:20000});
  // Its panel is beneath its name and state at every width, the side panel open or folded, and on a right-to-left page (#4474).
  await notion.locator('.step__open').click();
