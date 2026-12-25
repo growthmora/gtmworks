@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { takenBeside } from '@/app/beside-store';
 import Link from '@/lib/link';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
@@ -89,7 +90,7 @@ function HandOverWindow({slug,company,agents,thing,close}:Place&{thing:Handed,cl
   const chat=said.state==='background'?said.conversation:send.conversation;
   if(here&&said.state==='started') thing.taken?.(said.run);
   refreshList?.();
-  toast(t('handOverSent',name),{action:{label:t('handOverOpen'),run:()=>router.push(`/c/${slug}/conversations/${chat}`)}});
+  toast(t('handOverSent',name),{action:{label:t('handOverOpen'),run:()=>{ const at=`/c/${slug}/conversations/${chat}`; if(!takenBeside(at)) router.push(at); }}});
   box.current?.close();
  };
  const shut=()=>box.current?.close();

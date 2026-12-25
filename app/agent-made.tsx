@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { noChange } from '@/lib/hydrated';
 import { useRouter } from 'next/navigation';
+import { takenBeside } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
 import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
@@ -31,7 +32,7 @@ export function AgentMadeToast({company,slug,agent}:{company:string,slug:string,
   // (the first answer would otherwise be dropped after the record was already marked).
   void fetch('/api/agent-toast',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,agent:agent.id}),cache:'no-store'})
    .then(response=>response.ok?response.json() as Promise<{shown?:boolean}>:null)
-   .then(result=>{ if(result?.shown===true) toast(t('agentMadeToast',agent.name),{action:{label:t('agentMadeOpen',agent.name),run:()=>{ dismissToast(); router.push(`/c/${slug}/chat/${agent.id}`); }}}); })
+   .then(result=>{ if(result?.shown===true) toast(t('agentMadeToast',agent.name),{action:{label:t('agentMadeOpen',agent.name),run:()=>{ dismissToast(); const chat=`/c/${slug}/chat/${agent.id}`; if(!takenBeside(chat)) router.push(chat); }}}); })
    .catch(()=>{});
  },[company,slug,agent.id,agent.name,t,router]);
  return null;

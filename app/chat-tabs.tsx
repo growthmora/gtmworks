@@ -1,12 +1,12 @@
 'use client';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from '@/lib/link';
-import { openOnBoard, usePlanBoardShown } from '@/lib/plan-board-open';
+import { boardGoes } from '@/lib/plan-board-open';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
-import { afterClosing, boardComes, closeTabs, isNewChat, isTab, moveTab, newChatOf, openTab, reopenTab, tabAgent, tabBoard, tabConversation, tabKey, type ChatTab } from '@/lib/chat-tabs.mjs';
+import { afterClosing, closeTabs, isNewChat, isTab, moveTab, newChatOf, openTab, reopenTab, tabAgent, tabBoard, tabConversation, type ChatTab } from '@/lib/chat-tabs.mjs';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { inDockFrame } from '@/lib/early-frame';
 import { noChange } from '@/lib/hydrated';
@@ -14,7 +14,13 @@ import { pageBeingOpened, setPageBeingOpened, usePageBeingOpened } from '@/lib/p
 import { standingOf, type Standing } from '@/lib/sidebar.mjs';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 import { shownName, useAgentRenames } from './agent-renames';
+import { besideKept, closeSide, takenBeside } from './beside-store';
+import { nothingKept } from '@/lib/beside.mjs';
+import { useBeside } from './beside';
+import { pageNames, type PageName } from './beside-carry';
+import { useBesideItem } from './beside-item';
 import { useBoards } from './board-kept';
+import { useOwnTab } from './own-tab';
 import { chatTabs, keepTabsDrawn, nothingShown, takeTabKeys } from './chat-tabs-store';
 import { useMac } from './command-search';
 import { useAddressItems } from './conversation-address';
@@ -53,13 +59,14 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  const store=chatTabs(person,company);
  const {tabs:kept,closed:keptClosed,here:shown,waiting,read}=useSyncExternalStore(store.subscribe,store.get,()=>nothingShown);
  // The tab of the page on screen, by its address, or by what the Plan board's page inside says it shows. `comes`: a board not named yet.
- const path=usePathname(), search=useSearchParams(); const planBoard=usePlanBoardShown();
- const onPlan=path===`/c/${slug}/plan`||path.startsWith(`/c/${slug}/plan/`), onKanban=path===`/c/${slug}/work/kanban`;
- const own=onPlan&&planBoard!==undefined?planBoard&&`plan/b/${planBoard}`:tabKey(path,search,lead); const comes=!own&&(!onPlan||planBoard===undefined)&&boardComes(path,search);
+ const path=usePathname(); const onPlan=path===`/c/${slug}/plan`||path.startsWith(`/c/${slug}/plan/`), onKanban=path===`/c/${slug}/work/kanban`;
+ const {own,comes}=useOwnTab(slug,lead);
  const here=comes?null:shown;
+ // The page beside it (#5172, app/beside.tsx) has its tab too, and the pages of the pairs kept have their names read with the tabs'.
+ const {guest,used,leaving}=useBeside(); const other=guest?.key??null; const pairsKept=besideKept(person,company); const {pairs}=useSyncExternalStore(pairsKept.subscribe,pairsKept.get,()=>nothingKept);
  const place=useShellPlace(); const renamed=useAgentRenames(); const states=useAgentStates();
  const polled=useSidebarChats(); const list=polled!==undefined?polled:drawnChats; const answered=useSidebarTabs();
- const news=useSidebarTeam()??drawnTeam; const refresh=useSidebarRefresh(); const boards=useSidebarBoards(); const listed=useBoards(company)?.boards; const planOn=useAddonOn(company,'plan-board',plan); const addressItems=useAddressItems('chatTabsBrowserTab');
+ const news=useSidebarTeam()??drawnTeam; const refresh=useSidebarRefresh(); const boards=useSidebarBoards(); const listed=useBoards(company)?.boards; const planOn=useAddonOn(company,'plan-board',plan); const addressItems=useAddressItems('chatTabsBrowserTab'), besideItem=useBesideItem();
 
  // Whether a tab's chat is still the person's to open: the list or the poll's answer holds it, or its Agent is one they see; and a
  // board, as the poll's answer says. The Kanban page on screen has read its boards' names itself.
@@ -78,8 +85,10 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
 
  useLayoutEffect(()=>{ if(!comes) store.show(own?{key:own}:null); },[store,own,comes]);
  useLayoutEffect(()=>()=>store.show(null),[store]);
+ useLayoutEffect(()=>{ if(other) store.beside(other); },[store,other]);
  // The Conversations and the boards asked for with the side panel's poll: every tab's, what may be opened again, and one just opened.
- const every=[...waiting,...kept,...closed].filter(drawable);
+ const paired=pairs.flatMap(pair=>[pair.left,pair.right]).map((key):ChatTab=>({key}));
+ const every=[...waiting,...kept,...closed,...paired].filter(drawable);
  const asked=[...new Set(every.flatMap(tab=>tabConversation(tab.key)??[]))].join(' '), askedBoards=[...new Set(every.flatMap(tab=>tabBoard(tab.key)?[tab.key]:[]))].join(' ');
  useLayoutEffect(()=>{ askForTabs(asked?asked.split(' '):[],askedBoards?askedBoards.split(' '):[]); return ()=>askForTabs([],[]); },[asked,askedBoards]);
  const lost=useRef(new Set<string>());
@@ -106,17 +115,18 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  // The tab pressed is marked at once, while its page is on its way.
  const hrefOf=useCallback((key:string)=>`/c/${slug}/${key}`,[slug]); const pathOf=(key:string)=>hrefOf(key).split('?')[0];
  const [pressed,setPressed]=useState<string|null>(null); const opening=usePageBeingOpened();
- const current=pressed&&opening===pathOf(pressed)?pressed:here; const at=tabs.findIndex(tab=>tab.key===current);
+ const current=pressed&&opening===pathOf(pressed)?pressed:used==='guest'&&other?other:here; const at=tabs.findIndex(tab=>tab.key===current);
  const [going,startGoing]=useTransition(); const gone=useRef<string|null>(null);
  // A page asked for from here has landed or was given up, as a link's (lib/link.tsx).
  useEffect(()=>{ if(going||!gone.current) return; if(pageBeingOpened()===gone.current) setPageBeingOpened(null); gone.current=null; },[going]);
  // A board opened from the page that shows its kind already: the Plan board's page inside goes there itself (lib/plan-board-open), and
  // the Kanban page changes its address alone, as its own switcher does. Not while another page is on its way: it is the router's to give up.
- const leaving=opening!==null&&opening!==path;
- const inPlace=(key:string)=>!leaving&&(onPlan?key==='plan'||tabBoard(key)?.kind==='plan':onKanban&&key.startsWith('work/kanban?'));
+ const away=opening!==null&&opening!==path;
+ const inPlace=(key:string)=>!away&&(onPlan?key==='plan'||tabBoard(key)?.kind==='plan':onKanban&&key.startsWith('work/kanban?'));
  const goHere=(key:string)=>{
+  if(takenBeside(hrefOf(key))) return true;
   if(!inPlace(key)) return false;
-  if(onPlan) return openOnBoard(hrefOf(key));
+  if(onPlan) return boardGoes(hrefOf(key));
   if(hrefOf(key)!==`${location.pathname}${location.search}`) history.pushState(null,'',hrefOf(key));
   return true;
  };
@@ -124,9 +134,9 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   if(key===current) return;
   // What is being written in a box is left as a press on the tab leaves it: a name typed there is saved.
   for(const page of [document,document.activeElement instanceof HTMLIFrameElement?document.activeElement.contentDocument:null]) { const box=page?.activeElement; if(box&&box!==page?.body&&!strip.current?.contains(box)) (box as HTMLElement).blur?.(); }
-  if(goHere(key)) return;
-  if(leaving||pathOf(key)!==path) { setPressed(key); setPageBeingOpened(pathOf(key)); gone.current=pathOf(key); }
   if(isNewChat(key)) askComposerFocus(hrefOf(key));
+  if(goHere(key)) return;
+  if(away||pathOf(key)!==path) { setPressed(key); setPageBeingOpened(pathOf(key)); gone.current=pathOf(key); }
   startGoing(()=>router.push(hrefOf(key)));
  };
 
@@ -138,6 +148,12 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
 
  const close=(keys:string[])=>{
   if(!keys.length) return;
+  // A page of the two on screen (#5172): its side goes with its tab, and the other page stays.
+  if(other&&!leaving) {
+   const both=!!here&&keys.includes(here);
+   if(keys.includes(other)) closeSide('guest'); else if(both) { store.change(state=>closeTabs(state,keys)); closeSide('host'); return; }
+   if(!both) { store.change(state=>closeTabs(state,keys)); return; }
+  }
   const next=afterClosing({tabs,closed},keys,current);
   if(strip.current?.contains(document.activeElement)) focus.current=next;
   store.change(state=>{ const left=closeTabs(state,keys); return next&&isTab(next)&&keys.includes(current??'')?openTab(left,{key:next}):left; });
@@ -156,6 +172,9 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  const boardTitle=(tab:ChatTab)=>{ const name=boardName(tab.key), kind=kindOf(tab.key); return kind&&(name||(name===''&&kind===boardKinds.whiteboard?t('workListUntitled'):t(kind.word))); };
  const titleOf=(tab:ChatTab)=>boardTitle(tab)||(tabConversation(tab.key)?chatOf(tab.key)?.title||nameOf(tab.agent)
   :isNewChat(tab.key)?t(tab.key.endsWith('?new=agent')?'newAgent':'newChat'):t('chatTabsTeam',nameOf(agentOf(tab))));
+ // What the two sides and the search box call each page (app/beside-carry.ts).
+ const called:Record<string,PageName>=Object.fromEntries([...every,...[here,other].flatMap(key=>key?[{key}]:[])].map(tab=>[tab.key,{title:titleOf(tab),icon:kindOf(tab.key)?.icon,agent:agentOf(tab),...(availability(tab)==='gone'?{gone:true}:{})}])); const calledNow=JSON.stringify(called);
+ useLayoutEffect(()=>pageNames.set(JSON.parse(calledNow) as Record<string,PageName>),[calledNow]);
  // A page that is neither a chat nor a board has no strip while no tab is open; until this browser's list is read, it has what the server was told.
  const drawn=!!own||comes||(read?tabs.length>0:hadTabs);
  // The open tab stays in view: when it changes, when the titles beside it are read, and when the window is made narrower.
@@ -174,7 +193,7 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  const readSince=(key:string)=>left.over.has(key)&&left.over.get(key)===heardOf(key);
  if(left.here!==here) setLeft({here,over:new Map([...[...left.over.keys()].filter(readSince),...(left.here?[left.here]:[])].map(key=>[key,heardOf(key)]))});
  const standing=(tab:ChatTab):Standing=>{
-  const read=tab.key===here||readSince(tab.key); const chat=chatOf(tab.key);
+  const read=tab.key===here||tab.key===other||readSince(tab.key); const chat=chatOf(tab.key);
   if(chat) return standingOf({...chat,unread:!read&&chat.unread},person);
   if(tabConversation(tab.key)||isNewChat(tab.key)||tabBoard(tab.key)) return '';
   const agent=agentOf(tab)??'', state=states(agent);
@@ -225,15 +244,16 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   {key:'all',icon:'x',label:t('chatTabsCloseAll'),off:!tabs.length,run:()=>close(tabs.map(tab=>tab.key))},
   {key:'reopen',icon:'restore',label:t('chatTabsReopen'),off:!closed.length,apart:true,run:reopen},
   ...(ofAt<0?[]:addressItems(hrefOf(tabs[ofAt].key)))];
+ if(ofAt>=0) items.unshift(...besideItem(tabs[ofAt].key));
  const fresh=newChatOf({tabs,closed}); const chord=(key:string)=>`${mac?'Meta+Control':'Alt'}+${key}`;
  if(!drawn) return null;
  return <nav className="chat-tabs" aria-label={t('chatTabs')}>
-  <ul ref={strip} className="chat-tabs__list" onDragOver={over} onDrop={drop} onWheel={event=>{ if(!event.deltaX&&!event.shiftKey) event.currentTarget.scrollLeft+=event.deltaY; }}>
+  <ul ref={strip} className="chat-tabs__list" onDragOver={over} onDrop={drop} onDragLeave={event=>{ if(carried&&!event.currentTarget.contains(event.relatedTarget as Node|null)) setCarried({...carried,to:null}); }} onWheel={event=>{ if(!event.deltaX&&!event.shiftKey) event.currentTarget.scrollLeft+=event.deltaY; }}>
    {tabs.map((tab,index)=>{ const title=titleOf(tab), how=standing(tab), kind=kindOf(tab.key);
-    return <li key={tab.key} data-tab={tab.key} draggable className={`chat-tab${index===at?' is-current':''}${carried?.key===tab.key?' is-carried':''}${carried?.to===index?' is-before':''}${carried?.to===tabs.length&&index===tabs.length-1?' is-after':''}`}
+    return <li key={tab.key} data-tab={tab.key} data-beside={tab.key} data-beside-name={title} draggable className={`chat-tab${index===at?' is-current':''}${tab.key!==current&&(tab.key===other||guest&&tab.key===here)?' is-beside':''}${carried?.key===tab.key?' is-carried':''}${carried?.to===index?' is-before':''}${carried?.to===tabs.length&&index===tabs.length-1?' is-after':''}`}
      onDragStart={event=>{ event.dataTransfer.setData(tabDrag,tab.key); event.dataTransfer.effectAllowed='move'; setCarried({key:tab.key,to:null}); }} onDragEnd={()=>setCarried(null)}
      onMouseDown={event=>{ if(event.button===1) event.preventDefault(); }} onAuxClick={event=>{ if(event.button!==1) return; event.preventDefault(); close([tab.key]); }}>
-     <Link href={hrefOf(tab.key)} draggable={false} title={title} aria-current={index===at?'page':undefined} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" onKeyDown={keys(tab,index)}
+     <Link href={hrefOf(tab.key)} draggable={false} title={title} aria-current={index===at?'page':tab.key===other||guest&&tab.key===here?'true':undefined} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" onKeyDown={keys(tab,index)}
       onClick={event=>{ if(plainPress(event)) setPressed(tab.key); }} {...inPlace(tab.key)?{open:async()=>goHere(tab.key)?null:hrefOf(tab.key)}:{}}>
       {kind?<ShellIcon name={kind.icon}/>:<AgentFace agent={tab.key===here&&isNewChat(tab.key)?place.agent??agentOf(tab):agentOf(tab)} size={16}/>}
       <bdi dir="auto" className="chat-tab__t">{title}</bdi>{kind&&title!==t(kind.word)&&<span className="sr-only">{t(kind.word)}</span>}<StandingMark stands={how}/></Link>

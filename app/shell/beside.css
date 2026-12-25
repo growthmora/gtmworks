@@ -1,0 +1,89 @@
+/* Pulled in by app/shell.css after the strip of tabs: two pages beside each other (#5172; app/beside.tsx, DESIGN.md "Two pages"). The
+   open page's box is drawn from the start and stands aside while it is alone, so it is the same box with a page beside it, and neither
+   page is drawn again as they open, change places or close. */
+.gw .sides { position: relative; flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gw .side--host { display: contents; }
+.gw .side { outline: none; }
+.gw .sides[data-split] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, var(--gw-share)) minmax(0, 1fr); }
+.gw .sides[data-split] > .side { grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gw .side[data-at="left"] { grid-column: 1; }
+.gw .side[data-at="right"] { grid-column: 2; box-shadow: -1px 0 0 var(--gw-line-2); }
+.gw .side--guest[hidden] { display: none; }
+/* Room for one alone: the page beside in the open one's place, under a phone's bar. */
+.gw .sides[data-over] > .side--host > :not(.m-top) { display: none; }
+.gw .sides[data-over] > .side--guest { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
+.gw .side-frame { flex: 1 1 0; width: 100%; min-height: 0; border: 0; background: var(--gw-bg-pane); }
+.gw .side-frame[hidden] { display: none; }
+.gw .side-head {
+  flex: none; display: flex; align-items: center; gap: 2px; height: var(--gw-tabs-h); min-width: 0; padding: 0 8px 0 12px;
+  background: var(--gw-bg-sidebar); border-bottom: 1px solid var(--gw-line-1); font-family: var(--gw-font); font-size: var(--gw-fs-sm); color: var(--gw-text-3);
+}
+.gw .side-head > :first-child { flex: none; width: 16px; height: 16px; margin-inline-end: 6px; }
+.gw .side-head__t { flex: 1 1 0; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: left; }
+.gw .side-head.is-used { color: var(--gw-text-1); }
+.gw .side-head.is-used .side-head__t { font-weight: var(--gw-fw-medium); }
+.gw .side-head button:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
+.gw .panel-edge.side-edge { inset-inline: calc(var(--gw-share) - 4px) auto; }
+.gw .panel-edge.side-edge::after { inset-inline-start: 3px; }
+.gw .side-failed { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .side-failed p { margin: 0; }
+.gw .side-failed .side-failed__t { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+/* The open page laid out for its own side, as a page in a narrower window is: the page beside is in a window of its own and needs none of
+   this. The Agent's details cover the chat, in its side alone, and the chat's own head has the press for them. */
+.gw .sides[data-split] > .side--host { position: relative; }
+.gw .side[data-at] .convo { grid-template-columns: minmax(0, 1fr); }
+.gw .side[data-at] .chat__top .dp-toggle { display: inline-flex; }
+.gw[data-beside="both"] .top-details { display: none; }
+.gw .side[data-at] .details {
+  position: absolute; inset-block: var(--gw-tabs-h) 0; inset-inline-end: 0; z-index: 40; width: min(340px, 92%); box-shadow: var(--gw-shadow-modal); visibility: hidden;
+}
+.gw .side[data-at] .details.is-open { visibility: visible; }
+.gw .side[data-at] .details > .panel-edge { display: none; }
+.gw .side[data-at] .dp-top .dp-close { display: inline-flex; }
+.gw .side[data-at] .dp-scrim { display: block; position: absolute; inset: var(--gw-tabs-h) 0 0; z-index: 39; background: var(--gw-bg-scrim); }
+/* A chat keeps its gutters where its column fills its side. */
+.gw .side[data-narrow] .team-chat .composer-area { padding-inline: 16px; }
+/* The Kanban board's tools go under the Work tabs in a side too narrow for one row, with its choices in the one Filter menu, as in a small
+   window (app/board.css, app/kanban-look.css). */
+.gw .side[data-narrow] .frame-head:has(.work-head-tools) { flex-wrap: wrap; row-gap: 0; height: auto; }
+.gw .side[data-narrow] .frame-head:has(.work-head-tools) .contents > .heading { order: 1; }
+.gw .side[data-narrow] .frame-head .topbar__actions:has(> .work-head-tools) { order: 3; flex: 1 1 100%; border-top: 1px solid var(--gw-line-1); }
+.gw .side[data-narrow] .board-view--head .bt-lead { padding-inline-start: 0; border-inline-start: 0; }
+.gw .side[data-narrow] .board-view .board-tools { position: relative; padding-block: 8px; }
+.gw .side[data-narrow] .board-view .board-tools :is(.bt-desk, .board-nav), .gw .side[data-narrow] .board-view :is(.board-nav__pos, .bt-new__t) { display: none; }
+.gw .side[data-narrow] .board-view .board-tools .bf-pick.bt-filter { display: inline-flex; position: static; }
+.gw .side[data-narrow] .board-view .bt-filter .bf-menu { inset-inline: 8px; top: calc(100% - 4px); width: auto; }
+.gw .side[data-narrow] .board-view--head .bt-search.is-open { position: absolute; inset: 4px 0; z-index: 6; background: var(--gw-bg-chrome); }
+.gw .side[data-narrow] .board-view--head .bt-search.is-open input { width: 100%; }
+/* A row or a tab carried over the pages: the half it would take is marked, and says what will happen. */
+.gw .side-drop { position: absolute; inset: 0; z-index: 60; }
+.gw .side-drop__at {
+  position: absolute; inset-block: 0; inset-inline: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: color-mix(in srgb, var(--gw-focus) 14%, transparent); box-shadow: inset 0 0 0 2px var(--gw-focus); pointer-events: none;
+}
+.gw .side-drop__at[data-at="left"] { inset-inline-end: calc(100% - var(--gw-share)); }
+.gw .side-drop__at[data-at="right"] { inset-inline-start: var(--gw-share); }
+.gw .side-drop__at.is-none { background: none; box-shadow: inset 0 0 0 1px var(--gw-line-2); }
+.gw .side-drop__t {
+  max-width: 100%; padding: 8px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-pop); color: var(--gw-text-1); box-shadow: var(--gw-shadow-popover);
+  font-family: var(--gw-font); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); line-height: 1.5; text-align: center; overflow-wrap: anywhere; unicode-bidi: plaintext;
+}
+/* With two pages open the side panel gives way to them, down to its least (lib/beside.mjs roomFor). */
+@media (min-width: 768px) { .gw.app-layout.has-rail[data-beside="both"] { --gw-panel-now: var(--gw-panel-for-two); } }
+/* Lead's dock opens under the heads of the two, over the end of the right one. */
+.gw.has-rail[data-beside="both"]:has(> .shell > .chat-tabs) > .lead-dock { margin-top: calc(var(--gw-head-h) + 2 * var(--gw-tabs-h)); }
+/* The other of the two on the strip of tabs. */
+.gw .chat-tab.is-beside { box-shadow: inset 0 0 0 1px var(--gw-line-2); color: var(--gw-text-1); }
+/* The press at the end of a board in the list beside Work, and an Agent's ⋯. */
+.gw .work-list__row { position: relative; display: flex; }
+.gw .work-list__row > .menu__item:first-child { flex: 1 1 0; min-width: 0; }
+.gw .work-list__row > .work-list__beside { flex: none; width: auto; padding-inline: 8px; color: var(--gw-text-2); opacity: 0; }
+.gw .work-list__row:is(:hover, :focus-within) > .work-list__beside { opacity: 1; }
+.gw .agent-cell__menu { position: absolute; inset-block: 0; inset-inline-end: 4px; display: flex; align-items: center; }
+.gw .agent-cell__more { width: 24px; height: 24px; opacity: 0; background: var(--gw-bg-pane); color: var(--gw-text-2); }
+.gw .agent-cell__more .gw-icon { width: 14px; height: 14px; }
+.gw .agent-cell:is(:hover, :has(:focus-visible)) .agent-cell__more, .gw .agent-cell__more[aria-expanded="true"] { opacity: 1; }
+.gw .agent-cell:has(.agent-cell__more) .agent-cell__pen { inset-inline-end: 30px; }
+.gw .agent-cell__menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; width: max-content; }
+.gw .is-faces .agent-cell__more { display: none; }
+@media (hover: none) { .gw :is(.work-list__row > .work-list__beside, .agent-cell__more) { opacity: 1; } .gw .agent-grid:not(.is-faces) .agent-cell:has(.agent-cell__more) .agent-tile { padding-inline-end: 60px; } }

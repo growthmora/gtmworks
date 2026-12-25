@@ -12,19 +12,20 @@ import { maxLinkedChats } from '@/lib/attachments.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { startsWords } from '@/lib/arabic-search.mjs';
 import { toast } from '@/app/toast';
-import { chatDragType, chatLinkStore, useChatLinkStore, type LinkedChat } from '@/app/conversation/linked-chat-row';
+import { offerLinkBox } from '@/app/beside-carry';
+import { chatLinkStore, type LinkedChat } from '@/app/conversation/linked-chat-row';
 
 export type { LinkedChat };
 
 // A Conversation linked in a message (#1505, spec #1460 story 69, A16; design-reference-conversation: 1-box-draft-attachments,
-// "Dragging onto the box"), the box's side: a row of the person's list (linked-chat-row.tsx) dropped anywhere on the
-// Conversation or linked from its ⋯ menu is held in the box as a filled tile, and the message carries it to the Agent as
+// "Dragging onto the box"), the box's side: a row of the person's list (linked-chat-row.tsx) dropped on the
+// message box (app/beside.tsx) or linked from its ⋯ menu is held in the box as a filled tile, and the message carries it to the Agent as
 // Hermes Desktop's `@session:` reference, which the server writes after checking the Conversation is the sender's own
 // (lib/conversation-links.mjs). The open Conversation cannot be linked into itself. A linked Conversation is a reference,
 // not a file, so it does not count toward a message's files.
 
 /**
- * The box's Conversations linked: added by a row dropped anywhere on the Conversation, or by a row's menu, at most
+ * The box's Conversations linked: added by a row or a tab dropped on the box, or by a row's menu, at most
  * maxLinkedChats and each once, never the Conversation the box is in. `on` is a box that takes them: a private
  * Conversation's on the Engine's socket. While it is, the list's rows can be dragged and linked. `said` is the line a
  * screen reader hears as one is linked, or is linked already.
@@ -32,14 +33,13 @@ export type { LinkedChat };
 export function useChatLinks({on,conversation,box,busy,added}:{on:boolean,conversation:string|null,box:RefObject<HTMLElement|null>,busy:boolean,added:()=>void}) {
  const {t}=useI18n();
  const [chats,setChats]=useState<LinkedChat[]>([]);
- const [over,setOver]=useState(false);
+ const [over,setOver]=useState<LinkedChat|null>(null);
  const [said,setSaid]=useState('');
  // What the box holds now, for a row linked from a menu or dropped: every change of it goes through set and add.
  const held=useRef<LinkedChat[]>([]);
  // The words are read as a Conversation is linked, so a new render's reader does not register the box again.
  const text=useRef(t);
  useEffect(()=>{ text.current=t; },[t]);
- const {dragged}=useChatLinkStore();
  // The person's own Conversations, as their list holds them now, read when one is linked.
  const chatsListed=useOwnSidebarChats(); const listed=useRef(chatsListed);
  useEffect(()=>{ listed.current=chatsListed; },[chatsListed]);
@@ -57,30 +57,15 @@ export function useChatLinks({on,conversation,box,busy,added}:{on:boolean,conver
    added();
   };
   chatLinkStore.set({target:conversation}); chatLinkStore.asks.add(add);
-  const carries=(event:DragEvent)=>!!event.dataTransfer&&[...event.dataTransfer.types].includes(chatDragType);
-  const area=()=>box.current?.closest('.chat')??box.current?.parentElement??null;
-  let depth=0;
-  const enter=(event:DragEvent)=>{ if(!carries(event)) return; depth++; setOver(true); };
-  const overIt=(event:DragEvent)=>{ if(!carries(event)) return; event.preventDefault(); if(event.dataTransfer) event.dataTransfer.dropEffect=area()?.contains(event.target as Node)?'link':'none'; };
-  const leave=(event:DragEvent)=>{ if(!carries(event)) return; depth=Math.max(0,depth-1); if(!depth) setOver(false); };
-  const drop=(event:DragEvent)=>{
-   if(!carries(event)) return; event.preventDefault(); depth=0; setOver(false); chatLinkStore.set({dragged:null});
-   if(!area()?.contains(event.target as Node)) return;
-   try { const chat=JSON.parse(event.dataTransfer!.getData(chatDragType)) as LinkedChat; if(typeof chat?.id==='string'&&typeof chat.title==='string') add(chat); } catch { /* Not a row of the list. */ }
-  };
-  const end=()=>{ depth=0; setOver(false); chatLinkStore.set({dragged:null}); };
-  document.addEventListener('dragenter',enter); document.addEventListener('dragover',overIt); document.addEventListener('dragleave',leave); document.addEventListener('drop',drop); document.addEventListener('dragend',end);
-  return ()=>{
-   chatLinkStore.asks.delete(add); if(chatLinkStore.read().target===conversation) chatLinkStore.set({target:null});
-   document.removeEventListener('dragenter',enter); document.removeEventListener('dragover',overIt); document.removeEventListener('dragleave',leave); document.removeEventListener('drop',drop); document.removeEventListener('dragend',end);
-  };
+  const taken=offerLinkBox({conversation,at:()=>box.current?.getBoundingClientRect()??null,over:setOver,add});
+  return ()=>{ taken(); setOver(null); chatLinkStore.asks.delete(add); if(chatLinkStore.read().target===conversation) chatLinkStore.set({target:null}); };
  },[on,conversation,box,busy,added]);
  const set=(next:LinkedChat[])=>{ held.current=next; setChats(next); };
  return {chats,set,remove:(id:string)=>set(held.current.filter(each=>each.id!==id)),clear:()=>set([]),said,
-  layer:over&&dragged&&dragged.id!==conversation?dragged:null};
+  layer:over};
 }
 
-// The dashed layer over the box while a row is dragged over the Conversation, naming it.
+// The dashed layer over the box while a chat is held over it, naming it.
 export function ChatDropLayer({chat,agent}:{chat:LinkedChat,agent:string}) {
  const {t}=useI18n();
  return <div className="drop" aria-hidden="true" data-drop="chat"><span className="drop__ic"><ShellIcon name="link"/></span><span className="drop__txt"><span className="drop__t">{t('chatLinkDrop')}</span>

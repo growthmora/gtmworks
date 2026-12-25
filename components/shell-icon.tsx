@@ -164,6 +164,9 @@ const paths = {
  inbox: <><path d="M3 13h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/></>,
  help: <><circle cx="12" cy="12" r="9"/><path d="M9.2 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4.2"/><path d="M12 17.5h.01"/></>,
  panel: <><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M10 4v16"/></>,
+ // Two pages beside each other, and the two changing places (#5172).
+ beside: <><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M12 5v14"/></>,
+ swap: <><path d="M4 8.5h15"/><path d="M15.5 5l3.5 3.5L15.5 12"/><path d="M20 15.5H5"/><path d="M8.5 12L5 15.5 8.5 19"/></>,
  grid: <><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></>,
 };
 export type ShellIconName = keyof typeof paths;

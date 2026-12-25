@@ -34,7 +34,7 @@ import { CommandSearch } from './command-search';
 import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
 import { searchBoxPeople } from './search-box-actions';
 import { readyRoleNames } from '@/lib/ready-roles';
-import { Frame, OnlyAt, PhoneTopContext } from './frame';
+import { Frame, OnlyAt, PhoneTopContext, WindowOnly } from './frame';
 import { ShellRail, ShellTabBar } from './shell-rail';
 import { ShellTop } from './shell-top';
 import { LeadDock } from './lead-dock';
@@ -143,7 +143,6 @@ export default async function Shell({company,companies,personId,personName,role,
  const chatsPanel=<>
   {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2>{/* A Viewer cannot write in a chat, so none is offered them (#4185). */}
    {writer&&<div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div>}</div>}
-  {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('chats')}>{slug&&<>
    {/* The sections below come in the reader's own order, each shown or hidden as they chose (#3426, app/sidebar-view). */}
    <SidebarSections parts={{
@@ -165,8 +164,8 @@ export default async function Shell({company,companies,personId,personName,role,
   </>}</nav>
  </>;
  // Inbox has its own panel (#3706): Waiting on you, Mentions and Board updates, the person's own.
- // What a person hears of their Tasks and "T" stand beside both panels, so every page has them (#4908).
- const sidebar=<>{slug&&id&&<TaskNews slug={slug} company={id} person={personId}/>}{slug&&writer&&<NewTaskKey slug={slug}/>}<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel></>;
+ // What a person hears of their Tasks stands beside both panels, so every page has it (#4908).
+ const sidebar=<>{slug&&id&&<TaskNews slug={slug} company={id} person={personId}/>}<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel></>;
  const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
  const viewer=!!slug&&!writer;
  const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;
@@ -198,7 +197,10 @@ export default async function Shell({company,companies,personId,personName,role,
  const notes=company&&slug?<ScreenNotesMount slug={slug} company={company.id} person={personId} admin={owner} agent={leadAgent?.id??null} version={process.env.GTMWORKS_VERSION||'source'}/>:null;
  // A failed read of the Add-ons hides no Plan board's tab (#5171).
  const tabs=company?.id?<ChatTabs slug={company.slug} company={company.id} person={personId} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))} lead={lead} chats={chats} team={team??{}} writer={writer} plan={work!=='work/kanban'||addonsReadAt===null&&planBoardRuns()} hadTabs={kept.tabs}/>:null;
- const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}{hand}<PageOpen/></>;
+ // The keys that start a chat and a Task are heard in the page the person is in, one beside another too (#5172).
+ const keys=slug&&writer?<><NewChatKey href={`/c/${slug}/chat`}/><NewTaskKey slug={slug}/></>:null;
+ const beside=company?.id?{slug:company.slug,company:company.id,person:personId,lead}:undefined;
+ const framedPage=<>{keys}<Frame beside={beside} agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes&&<WindowOnly>{notes}</WindowOnly>}{children}</Frame>{hand}<WindowOnly>{search}<PageOpen/></WindowOnly></>;
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work,alertsOf:owner?company?.id:undefined,mentionsOf:company?.id};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;

@@ -297,6 +297,7 @@
 @media (max-width: 767px) {
   .gw .team-chat .composer-area { padding: 0 16px 12px; }
   .gw .composer__shortcuts button { min-height: 44px; }
+  .gw .team-chat .composer__row { gap: 0; }
   .gw .team-chat .chat-starters__btn { min-height: 44px; }
   .gw .team-chat .composer__btn, .gw .team-chat .composer__send { width: 44px; height: 44px; }
 }
