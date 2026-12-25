@@ -55,7 +55,7 @@ new area named by the rule adds no row.
 | The board's filter: which cards a board shows, kept in its address (`../card-filter.mjs`, text folded by `../folded.mjs`) | | | `filter.js` (its look `../filter.css`); `lists.js`, `card-keys.js` and `drag.js` ask `shown` |
 | Everyone's changes, as they happen | `frame.mjs` (sent once committed), `boards.mjs` (`watch`) | `../live.mjs` (the socket) | `changes.js`, `live.js`; `upgraded.js` (a page drawn by another Add-on than its hello names offers a non-blocking Refresh choice while later and withdraws it on rollback, #3074, #3505) |
 | A board's lists and their menu, and the composer that adds a card (the people and labels its title names: `card-words.js`, by the rule an emailed card's subject is read by, `../card-words.mjs`) | `lists.mjs` | `lists.mjs` | `list-menu.js`, `card-words.js` |
-| A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js`; `card-size.js` (the side peek or open full, kept per browser) and `card-drop.js` (files dropped or pasted on it); its new look `../work-card.css` |
+| A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js`; `card-size.js` (the side peek or open full, kept per browser), `card-beside.js` (what of the board stays in use beside the open card) and `card-drop.js` (files dropped or pasted on it); its new look `../work-card.css` |
 | The open card's actions: copy, mirror, merge, votes, delete, export, share | `card-actions.mjs` | `card-actions.mjs` | `card-popovers.js` |
 | Labels | `labels.mjs` | `labels.mjs` | `labels.js` |
 | A card's description and its images | `description-files.mjs` | `description-files.mjs` | `description.js` |

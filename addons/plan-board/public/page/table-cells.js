@@ -1,5 +1,6 @@
 import { canvas, el, t } from './shared.js';
-import { boardInert, cardWindow, drawCard } from './card.js';
+import { cardWindow, drawCard } from './card.js';
+import { boardInert } from './card-beside.js';
 import { drawPopover } from './card-popovers.js';
 import { placePopover } from './popover-place.js';
 import { held } from './state.js';

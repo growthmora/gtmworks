@@ -1477,8 +1477,13 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await expect(page).toHaveURL(`${frame}/b/${board}`);
   await page.goForward();
   await expect(open).toBeVisible();
-  // While it is open the board behind is inert, and Tab and Shift+Tab go round the card's own controls.
+  // Open full puts the board behind it out of reach, the side peek leaves it in use (#5170), and Tab and Shift+Tab go
+  // round the card's own controls.
+  await open.getByRole('button',{name:en.openFull}).click();
   await expect(inner.locator('#canvas')).toHaveJSProperty('inert',true);
+  await open.getByRole('button',{name:en.sidePeek}).click();
+  await expect(inner.locator('#canvas')).toHaveJSProperty('inert',false);
+  await open.focus();
   await page.keyboard.press('Shift+Tab');
   await expect(open.locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Tab');
