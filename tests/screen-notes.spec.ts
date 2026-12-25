@@ -640,6 +640,8 @@ test.describe('on a phone', () => {
  test('while picking the bar folds to the button that ends it, the page\'s head row can be picked, and the whole bar comes back', async ({ page }) => {
   test.setTimeout(120000);
   await page.setViewportSize({ width: 384, height: 798 });
+  // Lead's team chat is made on its profile in the Engine.
+  fake.settings.profiles.set(`co-${company.replaceAll('-', '')}`, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
   await signIn(page, 'omar@example.com', `/c/rs-learning/team/${lead}`);
   await layerShown(page);
   const name = 'New private conversation with Lead';
@@ -650,7 +652,7 @@ test.describe('on a phone', () => {
   await expect(bar.getByRole('button')).toHaveCount(1);
   await expect(pickButton).toHaveAttribute('aria-pressed', 'true');
   const here = page.url();
-  await tapNote(page, { selector: `a[aria-label="${name}"]` }, name, 'A link in the head row');
+  await tapNote(page, { selector: '.head-pen' }, name, 'A link in the head row');
   expect(page.url()).toBe(here);
   // Saved, picking goes on and the bar is folded again; pressed, it pauses and every control is back.
   await expect(bar.getByRole('button')).toHaveCount(1);
