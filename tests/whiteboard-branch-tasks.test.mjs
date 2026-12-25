@@ -132,5 +132,6 @@ test('a branch larger than one press ticks its first fifty in order, and what th
 
 test('a board as large as one can be is read at once', () => {
   const lines = Array.from({ length: 900 }, (_, index) => `  n${index}`); const arrows = Array.from({ length: 900 }, (_, index) => `n${(index * 37) % 900}>n${(index * 53 + 1) % 900}`);
-  const drawn = board(['launch', ...lines, ...arrows].join('\n')); const start = performance.now(); plan(drawn, ['launch']); assert.ok(performance.now() - start < 2000, `${performance.now() - start} ms`);
+  // The processor's time, which is the plan's own: by the clock a full runner's other tests are in it too.
+  const drawn = board(['launch', ...lines, ...arrows].join('\n')); const start = process.cpuUsage(); plan(drawn, ['launch']); const { user, system } = process.cpuUsage(start); const spent = (user + system) / 1000; assert.ok(spent < 1000, `${spent} ms`);
 });
