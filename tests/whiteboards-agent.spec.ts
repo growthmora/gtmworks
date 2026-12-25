@@ -71,6 +71,23 @@ test('the board opens beside the chat; what the Agent adds arrives while the per
  await pane.getByRole('button', { name: 'Close' }).click(); await expect(pane).toHaveCount(0); await expect(page.locator('[data-card=whiteboard]').first().getByRole('link')).toBeFocused();
 });
 
+test('the edge beside a board gives it more room: the board keeps its zoom and its middle, the message its words, and the width kept is the one it opens at', async ({ page }) => {
+ test.setTimeout(120000); await page.setViewportSize({ width: 1440, height: 900 }); await chat(page); await draw(page, 'Coffee shop'); await card(page).getByRole('link', { name: 'Open' }).click(); await ready(page);
+ const box = page.getByLabel('Message', { exact: true }); await box.fill('Make it shorter, please'); await box.evaluate(node => { (window as unknown as { box: unknown }).box = node; });
+ const edge = page.getByRole('separator', { name: 'Width beside the chat' });
+ // The zoom, and where the middle of the board's box lies on the board.
+ const sight = () => page.evaluate(() => { const home = document.querySelector<HTMLElement>('.wb')!; const at = new DOMMatrix(getComputedStyle(home.querySelector('.react-flow__viewport')!).transform); return { zoom: at.a, middle: Math.round((home.clientWidth / 2 - at.e) / at.a), top: Math.round(at.f), wide: home.clientWidth }; });
+ const before = await sight(); const x = (await edge.boundingBox())!.x + 4; await page.mouse.move(x, 450); await page.mouse.down();
+ for (const by of [120, -60, 180, -90]) { await page.mouse.move(x + by, 450, { steps: 5 }); await expect.poll(async () => { const { middle, zoom, top } = await sight(); return Math.abs(middle - before.middle) <= 1 && zoom === before.zoom && top === before.top; }).toBe(true); }
+ await page.mouse.up(); const kept = Number(await edge.getAttribute('aria-valuenow')); expect((await sight()).wide).toBeGreaterThan(before.wide);
+ // The last drag asked for more than there is: the chat keeps its 360 px.
+ expect(await page.evaluate(() => document.querySelector('.convo')!.clientWidth - document.getElementById('made')!.offsetWidth)).toBe(360);
+ await expect(box).toHaveValue('Make it shorter, please'); expect(await box.evaluate(node => (window as unknown as { box: unknown }).box === node)).toBe(true);
+ await page.reload(); await expect(card(page)).toBeVisible({ timeout: 30000 });
+ await page.evaluate(() => { const seen: number[] = []; Object.assign(window, { widths: seen }); const look = () => { const wide = document.getElementById('made')?.offsetWidth; if (wide && !seen.includes(wide)) seen.push(wide); requestAnimationFrame(look); }; look(); });
+ await card(page).getByRole('link', { name: 'Open' }).click(); await ready(page); expect(await page.evaluate(() => (window as unknown as { widths: number[] }).widths)).toEqual([kept]); await edge.dblclick(); await expect.poll(async () => (await sight()).wide).toBe(before.wide);
+});
+
 for (const [width, height] of [[900, 900], [390, 844]] as const) test(`at ${width} the card opens the board's own page, where nodes arrive without a reload and the turn is taken back`, async ({ browser }, testInfo) => {
  test.setTimeout(120000); const phone = width === 390; const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, ...(phone ? { hasTouch: true, isMobile: true } : {}) }); const page = await context.newPage(); const session = await chat(page); const title = 'خطة افتتاح محل القهوة في وسط البلد مع كل ما يلزم من التجهيزات قبل أول أسبوع'; const board = await draw(page, title);
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true); await page.screenshot({ path: testInfo.outputPath(`card-${width}.png`) }); await testInfo.attach(`card-${width}`, { path: testInfo.outputPath(`card-${width}.png`), contentType: 'image/png' });

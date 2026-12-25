@@ -5,7 +5,7 @@
 /* One line of authored words that may be cut: the line takes the words' own direction and stays at the left edge, so a long
    Arabic name keeps its first word and loses its last. A bdi inside such a line would isolate the words, and the line
    would stay left to right and cut an Arabic text from its start; so it isolates nothing there. */
-[dir="ltr"] .gw :is(.page-title, .m-title, .head-pill__title, .od-truncate, .thread-item__who, .lib-1l, .me__name, .ta-name, .bsw__label, .bsw__name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name) { unicode-bidi: plaintext; text-align: left; }
+[dir="ltr"] .gw :is(.page-title, .m-title, .head-pill__title, .od-truncate, .thread-item__who, .lib-1l, .me__name, .ta-name, .bsw__label, .bsw__name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name, .work-list__n) { unicode-bidi: plaintext; text-align: left; }
 [dir="ltr"] .gw :is(.page-title, .m-title, .od-truncate, .lib-1l, .me__name, .ta-name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name) > bdi:not([dir="ltr"]) { unicode-bidi: normal; }
 [dir="ltr"] .gw .od-truncate > a > bdi { unicode-bidi: normal; }
 /* A row's own name stays beside its face, picture or icon too, never at the row's far end. */

@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const asked = await caller(request, request.nextUrl.searchParams.get('company'), (db, company, person) => routePermission(db, file, 'GET', company, person));
   if ('refused' in asked) return asked.refused;
   const { data, error } = await listBoards(asked.db, asked.company);
-  return error ? refused(error) : reply({ boards: data });
+  return error ? refused(error) : reply({ boards: data, person: asked.person });
  } catch (error) { return refused(error); }
 }
 export async function POST(request: NextRequest) {
