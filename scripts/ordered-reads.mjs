@@ -207,6 +207,32 @@ export function unorderedReads(texts, { page = false } = {}) {
   return [...found.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
+/**
+ * The Plan board page's changes of the board it holds that are saved beside the board's writes: a function that sets a part of
+ * `held.board` and saves it with `api('PUT', …)`. The board's own `write` (page/board.js) is what a read of the board on its
+ * way asks about; a save beside it is unknown to that read, which then takes the change back as it lands (#4455).
+ * @param {Map<string, string>} texts each file's text by its path @returns {Found[]}
+ */
+export function savedBeside(texts) {
+  /** @type {Found[]} */
+  const found = [];
+  for (const [file, text] of texts) for (const unit of unitsOf(parse(file, text), file)) {
+    let sets = false;
+    /** @type {Found[]} */
+    const saves = [];
+    const look = (/** @type {ts.Node} */ node) => {
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && /^held\.board\??\./.test(node.left.getText(unit.source))) sets = true;
+      if (ts.isCallExpression(node) && node.expression.getText(unit.source) === 'api' && /^'(POST|PUT|PATCH|DELETE)'$/.test(node.arguments[0]?.getText(unit.source) ?? '')) {
+        saves.push({ file, line: lineOf(node, unit.source), reads: `api(${node.arguments.slice(0, 2).map(given => given.getText(unit.source)).join(', ')})` });
+      }
+      ts.forEachChild(node, look);
+    };
+    look(unit.node);
+    if (sets) found.push(...saves);
+  }
+  return found;
+}
+
 const list = (/** @type {string[]} */ ...places) => execFileSync('git', ['ls-files', '-z', '--', ...places], { encoding: 'utf8' }).split('\0').filter(Boolean);
 const texts = (/** @type {string[]} */ files) => new Map(files.map(file => [file, readFileSync(file, 'utf8')]));
 
