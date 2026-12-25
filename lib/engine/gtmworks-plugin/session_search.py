@@ -150,6 +150,21 @@ def _said_words(row) -> str:
     return content[opening.end():] if opening else ""
 
 
+def _cut(content):
+    """A message's content with no words past the first `SAID_WORDS`, of one written in parts too."""
+    if isinstance(content, str):
+        return content[:SAID_WORDS]
+    if not isinstance(content, list):
+        return content
+    left, parts = SAID_WORDS, []
+    for part in content:
+        if isinstance(part, dict) and isinstance(part.get("text"), str):
+            part = {**part, "text": part["text"][:left]}
+            left -= len(part["text"])
+        parts.append(part)
+    return parts
+
+
 def said(db, text: str, chat: str, *, most: int = MOST_SAID, page: int = SAID_PAGE, walked: int = SAID_WALKED) -> list:
     """The best hits in one Team chat, those before its compressions among them, each with the Engine's snippet and the message
     it is in, `most` at most."""
@@ -166,9 +181,9 @@ def said(db, text: str, chat: str, *, most: int = MOST_SAID, page: int = SAID_PA
                 words, snippet = _said_words(row).casefold(), hit.get("snippet") or ""
                 if not any(one.casefold() in words for one in MARKED.findall(snippet)):
                     continue
-                content = row.get("content")
-                if isinstance(content, str) and len(content) > SAID_WORDS:
-                    row = {**row, "content": content[:SAID_WORDS], "cut": True}
+                content = _cut(row.get("content"))
+                if content != row.get("content"):
+                    row = {**row, "content": content, "cut": True}
                 found.append({"snippet": snippet, "row": row})
                 if len(found) == most:
                     break

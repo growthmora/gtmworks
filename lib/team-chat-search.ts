@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import type { searchSessions } from './engine/sessions.mjs';
+import { plainLine, type searchSessions } from './engine/sessions.mjs';
 import { perGroup } from './command-search.mjs';
 import { citesOf } from './cites.mjs';
 import { teamFiles } from './team-chat-files';
@@ -18,8 +18,8 @@ export type TeamChatHit={agent:string,message:number,who:string,at:string,snippe
 
 // How many messages of Team chats the box shows: two whole chats' worth, one from each chat in turn.
 const most=perGroup*2;
-// How much of a message stands before the word found, and in all.
-const before=40, whole=160;
+// How much of a message stands before the word found, few enough that a phone's row still shows the word, and in all.
+const before=16, whole=160;
 
 /** The words of `body` round the ones the Engine matched, on one line, where the most of them stand together; null when it says
  * none of them. */
@@ -37,21 +37,23 @@ export function saidAround(body:string,matched:string[]):string|null {
 }
 
 /** The messages found in the Team chats of the Agents the reader is shown (`shown`, read as them), four of a chat at most, one of
- * each chat in turn. `failed`: a chat of theirs could not be searched; the others' are as they are.
+ * each chat in turn. `failed`: a chat of theirs could not be searched; the others' are as they are. `older`: one could not
+ * because its Engine runs the plugin of an earlier release, which is no failure (lib/engine/older-plugin.mjs).
  * @param {Database} db */
-export async function teamChatHits(db:Database,{company,shown,reads}:{company:string,shown:Shown,reads:ReadonlyMap<string,Read>}):Promise<{items:TeamChatHit[],failed:boolean}> {
- let failed=false;
+export async function teamChatHits(db:Database,{company,shown,reads}:{company:string,shown:Shown,reads:ReadonlyMap<string,Read>}):Promise<{items:TeamChatHit[],failed:boolean,older:boolean}> {
+ let failed=false, older=false;
  const chats=shown.flatMap(agent=>{
   if(typeof agent.profile!=='string') return [];
   const read=reads.get(agent.profile);
-  if(read?.state!=='found'||!read.said) { failed=true; return []; }
+  if(read?.state!=='found') { failed=true; return []; }
+  if(!read.said) { older=true; return []; }
   const seen=new Set<number>();
   const hits=read.said.flatMap(({message,matched,snippet})=>{
    // Whose words they are is what the page draws: a line of the Engine's, a Task's news or a summary, is nobody's.
    const said=drawn({messages:[message],context:[message],from:0,newest:false,names:new Map(),agentName:agent.name,agents:otherAgents(shown,agent.agent),waits:new Map(),files:teamFiles(agent.profile!)})
     .find(one=>one.author!=='engine');
    if(!said||seen.has(said.id)) return [];
-   const around=saidAround(said.author==='person'?citesOf(said.body).words:said.body,matched)??(message.cut===true&&said.author==='agent'?snippet:null);
+   const around=saidAround(said.author==='person'?citesOf(said.body).words:plainLine(said.body),matched)??(message.cut===true&&said.author==='agent'?snippet:null);
    if(!around) return [];
    seen.add(said.id);
    return [{agent:agent.agent,message:said.id,who:said.author_name??'',at:said.created_at,snippet:around,delivery:said.author==='person'?deliveryOf(message):null}];
@@ -62,5 +64,5 @@ export async function teamChatHits(db:Database,{company,shown,reads}:{company:st
  // The Member's name over each, through the rows gtmworks keeps, asked for the messages shown alone.
  const agents=[...new Set(items.flatMap(hit=>hit.delivery?[hit.agent]:[]))];
  const names=new Map(await Promise.all(agents.map(async agent=>[agent,await writerNames(db,{company,agent,deliveries:items.flatMap(hit=>hit.agent===agent&&hit.delivery?[hit.delivery]:[])})] as const)));
- return {items:items.map(({delivery,...hit})=>({...hit,who:(delivery&&names.get(hit.agent)?.get(delivery))||hit.who})),failed};
+ return {items:items.map(({delivery,...hit})=>({...hit,who:(delivery&&names.get(hit.agent)?.get(delivery))||hit.who})),failed,older};
 }

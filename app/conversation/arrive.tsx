@@ -11,12 +11,12 @@ import { useGoToMessage } from './cites';
 /** Drawn inside a chat's CitePlace. */
 export function ArriveAtMessage() {
  const {t}=useI18n(); const go=useGoToMessage(); const asked=useSearchParams()?.get(messageParam)??null;
- const [state,setState]=useState<'finding'|'unread'|null>(null);
+ const [state,setState]=useState<'finding'|'unread'|null>(null); const asks=useRef(0);
  const seek=async(id:string)=>{
-  setState('finding');
+  const mine=++asks.current; setState('finding');
   const found=/^\d{1,16}$/.test(id)?await go?.(Number(id),soughtWords(Number(id))).catch(()=>'unread' as const):'gone';
-  // Another message was asked for since, or the chat was left: this one says nothing more.
-  if(!found||found==='left') return;
+  // Another message was asked for since: this one says nothing more. A cite pressed meanwhile (`left`) ends it as an arrival does.
+  if(!found||mine!==asks.current) return;
   setState(found==='unread'?'unread':null);
   if(found==='gone') toast(t('teamChatMessageGone'),{icon:'alert',time:6000});
   // The address is the chat's own again, so the same result pressed later is another opening.

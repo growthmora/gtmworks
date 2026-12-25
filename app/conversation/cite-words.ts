@@ -90,6 +90,6 @@ export function typedRanges(bubble:HTMLElement,typed:string) {
  return typed.split(/\s+/).flatMap(word=>{ const span=matchSpan(drawn.text,word); return span?[{start:span[0],end:span[1]}]:[]; })
   .sort((one,other)=>one.start-other.start).flatMap(found=>rangesOf(drawn,found));
 }
-/** The words of a person's message or an Agent's, by its number. */
-export const messageBubble=(chat:HTMLElement,id:number)=>chat.querySelector<HTMLElement>(`li:is([data-prompt="${id}"],[data-reply="${id}"]) :is(.bubble--user,.bubble--agent)`);
+/** The words of a person's message or an Agent's, by its number; the message's row for one of files alone, which draws no words. */
+export const messageBubble=(chat:HTMLElement,id:number)=>{ const row=chat.querySelector<HTMLElement>(`li:is([data-prompt="${id}"],[data-reply="${id}"])`); return row?.querySelector<HTMLElement>(':is(.bubble--user,.bubble--agent)')??row; };
 export const replyBubble=(chat:HTMLElement,reply:number)=>chat.querySelector<HTMLElement>(`li[data-author="agent"][data-reply="${reply}"] .bubble--agent`);

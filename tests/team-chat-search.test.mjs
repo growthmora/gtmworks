@@ -5,6 +5,7 @@ import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { fakeHermes } from './fake-hermes.mjs';
 import { searchSessions } from '../lib/engine/sessions.mjs';
+import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 import { withCites } from '../lib/cites.mjs';
 
 // #5082: the one search box finds the words said in Team chats. The box's own server action runs here as it is: the Engine is
@@ -59,10 +60,10 @@ const lines=answer=>answer.team.map(hit=>[hit.agent===lead.agent?'Lead':'Reach',
 const withFake=run=>async()=>{ const fake=await fakeHermes(); try { await run(fake); } finally { await fake.close(); } };
 
 test('a Member\'s words and the Agent\'s are each found by another Member who may read the chat, under the numbers its page draws',withFake(async fake=>{
- const asked=said('Which reels fit the heron launch?'); const told=reply('Three reels for the Heron launch are ready.');
+ const asked=said('Which reels fit the heron launch?'); const told=reply('Three reels for the **Heron** launch are ready.');
  chat(fake,lead,[asked,told]);
  const answer=await ask(fake,'heron');
- assert.deepEqual(lines(answer),[['Lead','Mona Adel','Which reels fit the heron launch?'],['Lead','Lead','Three reels for the Heron launch are ready.']]);
+ assert.deepEqual(lines(answer),[['Lead','Mona Adel','…reels fit the heron launch?'],['Lead','Lead','…reels for the Heron launch are ready.']]);
  assert.equal(answer.failed,false);
  const page=drawn({messages:[asked,told],context:[asked,told],from:0,newest:true,names:new Map(),agentName:'Lead',agents:new Map(),waits:new Map(),files:teamFiles(lead.profile)});
  assert.deepEqual(answer.team.map(hit=>[hit.message,hit.at]),page.map(message=>[message.id,message.created_at]));
@@ -129,11 +130,11 @@ test('one Agent whose Engine does not answer, or a plugin from before this, leav
  const partly=await ask(fake,'heron',{conversations});
  assert.deepEqual([partly.items.map(item=>item.id),lines(partly),partly.failed],[['own'],[['Lead','Mona Adel','the heron plan']],true]);
  fake.settings.sessionSearchFails.clear();
- // A plugin that takes no notice of a Team chat finds the person's own as it did.
- fake.settings.chatSearchGone=true;
+ // A plugin that takes no notice of a Team chat finds the person's own as it did, and that is no failed read.
+ fake.settings.chatSearchGone=true; fake.settings.earlierPlugin={revision:'0123456789ab',lacks:[]}; forgetOlderPlugins();
  const earlier=await ask(fake,'heron',{conversations});
- assert.deepEqual([earlier.items.map(item=>item.id),earlier.team,earlier.failed],[['own'],[],true]);
- fake.settings.chatSearchGone=false;
+ assert.deepEqual([earlier.items.map(item=>item.id),earlier.team,earlier.failed,earlier.older],[['own'],[],false,true]);
+ fake.settings.chatSearchGone=false; fake.settings.earlierPlugin=null; forgetOlderPlugins();
  const none=await ask(fake,'heron',{conversations,engine:false});
  assert.deepEqual(none,{items:[],team:[],failed:true});
  // An Agent whose Team chat nobody has opened yet has nothing to find, and nothing failed.
@@ -141,15 +142,15 @@ test('one Agent whose Engine does not answer, or a plugin from before this, leav
  assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],failed:false});
 }));
 
-test('a few Agents are asked at a time, and an Engine that answers none of them is not waited on for each',async t=>{
+test('a few Agents are asked at a time, and those that do not answer hold back neither the others nor the person\'s own',async()=>{
  const shown=Array.from({length:9},(_,n)=>agent(n+1,`Agent ${n}`)); let asking=0,most=0; const asked=[];
- const search=waits=>async connection=>{ asked.push(connection.profile); most=Math.max(most,++asking); await waits(); asking--; return {state:'unreachable',hits:null}; };
+ const search=waits=>async connection=>{ asked.push(connection.profile); most=Math.max(most,++asking); await waits(connection.profile); asking--; return {state:'unreachable',hits:null}; };
  await ask({},'heron',{shown,search:search(()=>new Promise(resolve=>setImmediate(resolve)))});
  assert.deepEqual([asked.length,most],[9,3]);
- // Each waits a whole request: the three asked first, and no other.
- asked.length=0; let now=0; t.mock.method(performance,'now',()=>now);
- const answer=await ask({},'heron',{shown,search:search(async()=>{ await new Promise(resolve=>setImmediate(resolve)); now=5001; })});
- assert.deepEqual([asked.length,answer.team,answer.failed],[3,[],true]);
+ // The first three hang until every other was asked.
+ asked.length=0; const all=Promise.withResolvers();
+ const answer=await ask({},'heron',{shown,search:search(async profile=>{ if(asked.length===9) all.resolve(); if(shown.findIndex(one=>one.profile===profile)<3) await all.promise; })});
+ assert.deepEqual([asked.length,answer.team,answer.failed],[9,[],true]);
 });
 
 test('the words round a match are one line, cut between words, where most of the words typed stand together',()=>{

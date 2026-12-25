@@ -34,16 +34,18 @@ function light(bubble:HTMLElement,ranges:Range[],whole=false) {
 }
 
 /** Around a chat's transcript: `cite` puts the selected words in the person's box, absent for a reader who writes nothing here.
- * `older` reads the messages before the oldest (`hasOlder`; `reading`: one is on its way), as the transcript's own way up does. */
-export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Transcript&{cite?:(cite:Selected)=>void,children:ReactNode}) {
+ * `older` reads the messages before the oldest (`hasOlder`; `reading`: one is on its way), as the transcript's own way up does;
+ * `newest` those said since the page last read them, asked first for a message sought that is not drawn. */
+export function CitePlace({box,older,hasOlder,reading,follow,newest,cite,children}:Transcript&{newest?:()=>Promise<unknown>,cite?:(cite:Selected)=>void,children:ReactNode}) {
  const latest=useRef<Transcript>({box,older,hasOlder,reading,follow});
  useLayoutEffect(()=>{ latest.current={box,older,hasOlder,reading,follow}; });
  const press=useRef(0);
  useEffect(()=>()=>{ press.current++; putOut?.(); },[]);
  // The message is looked for among those drawn, an older page read at a time while there is one. `lit`: the words of it to light,
  // null when it no longer says them.
- const go=async(find:(view:HTMLElement)=>HTMLElement|null,lit:(bubble:HTMLElement)=>Range[]|null,whole=false):Promise<Outcome>=>{
+ const go=async(find:(view:HTMLElement)=>HTMLElement|null,lit:(bubble:HTMLElement)=>Range[]|null,message=false):Promise<Outcome>=>{
   const mine=++press.current;
+  if(message&&newest&&box.current&&!find(box.current)) { await newest().catch(()=>null); await drawn(); }
   for(;;) {
    const view=latest.current.box.current; if(!view||mine!==press.current) return 'left';
    const bubble=find(view);
@@ -51,7 +53,7 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
     const ranges=lit(bubble);
     if(!ranges) return 'changed';
     latest.current.follow?.(false);
-    scrollToQuote(view,ranges[0]??wholeOf(bubble)); light(bubble,ranges,whole);
+    scrollToQuote(view,ranges[0]??wholeOf(bubble),message); light(bubble,ranges,message);
     // The keyboard goes with them, until it leaves the reply.
     bubble.tabIndex=-1; bubble.focus({preventScroll:true});
     bubble.addEventListener('blur',()=>bubble.removeAttribute('tabindex'),{once:true});
@@ -69,11 +71,13 @@ export function CitePlace({box,older,hasOlder,reading,follow,cite,children}:Tran
 const wholeOf=(bubble:HTMLElement)=>{ const range=document.createRange(); range.selectNodeContents(bubble); return range; };
 // A quote is brought to the upper part of the transcript, under the head and the line that keeps a prompt in view; one drawn past
 // the edge of a wide table or a line of code is brought into it.
-function scrollToQuote(view:HTMLElement,range:Range) {
+// `atOnce` for a message come to from another page: a slow scroll from the chat's end is still at the end when the line that says it
+// is looked for goes, and the place kept there takes the reader back (../c/[slug]/team/[agent]/team-place.ts).
+function scrollToQuote(view:HTMLElement,range:Range,atOnce=false) {
  const inside=range.startContainer.parentElement?.closest<HTMLElement>('.table-wrap,pre');
  if(inside) { const at=range.getBoundingClientRect(), frame=inside.getBoundingClientRect(); if(at.left<frame.left||at.left>frame.right-24) inside.scrollLeft+=at.left-frame.left-24; }
  const top=view.scrollTop+range.getBoundingClientRect().top-view.getBoundingClientRect().top-Math.max(view.clientHeight*0.25,parseFloat(getComputedStyle(view).paddingTop)+48);
- view.scrollTo({top:Math.max(0,top),behavior:prefersReducedMotion()?'auto':'smooth'});
+ view.scrollTo({top:Math.max(0,top),behavior:atOnce||prefersReducedMotion()?'auto':'smooth'});
 }
 
 // The bar by the words selected: over them for a mouse or the keyboard, under them where a finger's own menu is over them.

@@ -68,7 +68,7 @@ type Work={kanban:{slug:string,name:string}[],tasks:{id:string,title:string,boar
 // Whether this opening's read of them is back: until it is, or when it failed, the box never says there is nothing.
 type ReadState='reading'|'read'|'failed';
 type PlanFound={q:string,failed?:boolean,boards:{id:string,name:string}[],cards:{id:string,name:string,list?:{name:string},board?:{name:string}}[]};
-type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,plan?:boolean,people?:(company:string)=>Promise<BoxPerson[]|null>,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],team?:BoxTeamMessage[],failed:boolean}|null>};
+type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,plan?:boolean,people?:(company:string)=>Promise<BoxPerson[]|null>,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],team?:BoxTeamMessage[],failed:boolean,older?:boolean}|null>};
 export function CommandSearch(who:Who) {
  const {slug,company,person,role,writer,installOwner,plan=false,agents:drawnAgents,roles,conversations:readConversations,messages:readMessages,people:readPeople}=who;
  // A name saved at Settings' own address shows here at once (#3173); a read of the layout replaces these Agents.
@@ -84,7 +84,7 @@ export function CommandSearch(who:Who) {
  const [selected,setSelected]=useState<string|null>(null);
  const [conversations,setConversations]=useState<BoxConversation[]|null|undefined>(undefined);
  // The Engine's hits inside messages, kept with the words they answer: typing on makes them another query's, not shown.
- const [messages,setMessages]=useState<{q:string,items:BoxMessage[],team:BoxTeamMessage[],failed:boolean}|null>(null);
+ const [messages,setMessages]=useState<{q:string,items:BoxMessage[],team:BoxTeamMessage[],failed:boolean,older?:boolean}|null>(null);
  // The work and the people (#3701): the Kanban boards and their Tasks, and the Members, read as the person each time the
  // box opens; the Plan board's boards and cards are the Add-on's own search, as the person types (as "In messages").
  const [work,setWork]=useState<Work>({kanban:[],tasks:[],people:[]});
@@ -147,7 +147,7 @@ export function CommandSearch(who:Who) {
  useEffect(()=>{
   if(!open||!notice) return;
   let leave=()=>{};
-  const timer=setTimeout(()=>{ leave=reads.messages.ask(()=>readMessages(company,notice),found=>setMessages({q:notice,items:found.items??[],team:found.team??[],failed:found.failed}),{failed:()=>setMessages({q:notice,items:[],team:[],failed:true})}); },250);
+  const timer=setTimeout(()=>{ leave=reads.messages.ask(()=>readMessages(company,notice),found=>setMessages({q:notice,items:found.items??[],team:found.team??[],failed:found.failed,older:found.older}),{failed:()=>setMessages({q:notice,items:[],team:[],failed:true})}); },250);
   return ()=>{ leave(); clearTimeout(timer); };
  },[open,notice,company,readMessages,reads]);
  // The Plan board's own search (#1390), through its gate as the person, from the first letter typed, after a pause.
@@ -180,7 +180,7 @@ export function CommandSearch(who:Who) {
   // After them the Team chats' (#5082), as many as the server chose, each a message with who said it, under today's name of its Agent.
   const team=(answered?.team??[]).flatMap((hit):BoxEntry[]=>{
    const agent=agents.find(one=>one.id===hit.agent);
-   return agent?[{group:'messages',id:`team-message:${hit.agent}:${hit.message}`,name:agent.name,line:hit.snippet,who:hit.who||t('teamChatMember'),message:hit.message,href:`/c/${slug}/team/${hit.agent}?${messageParam}=${hit.message}`,face:hit.agent,at:hit.at}]:[];
+   return agent?[{group:'messages',id:`team-message:${hit.agent}:${hit.message}`,name:agent.name,line:hit.snippet,said:{who:hit.who||t('teamChatMember'),message:hit.message},href:`/c/${slug}/team/${hit.agent}?${messageParam}=${hit.message}`,face:hit.agent,at:hit.at}]:[];
   });
   return [...own,...team];
  },[answered,conversations,found,slug,agents,t]);
@@ -204,8 +204,8 @@ export function CommandSearch(who:Who) {
  const go=(entry:BoxEntry)=>{
   if(held()) return;
   // A message is no page of its own to come back to, and what was said in it is not kept in the browser.
-  if(entry.message===undefined) try { localStorage.setItem(recentKey,JSON.stringify(keepRecent(recent,entry))); } catch { /* storage off: Recent stays as it was */ }
-  else seekWords(entry.message,wanted);
+  if(!entry.said) try { localStorage.setItem(recentKey,JSON.stringify(keepRecent(recent,entry))); } catch { /* storage off: Recent stays as it was */ }
+  else seekWords(entry.said.message,wanted);
   // Opening something goes there; the focus is the page's, not the button's that opened the box.
   returnTo.current=null; hide();
   // An App opens Connect apps on its own page, over the page that is open (#3075).
@@ -237,15 +237,15 @@ export function CommandSearch(who:Who) {
   const day=recentDay(entry.at);
   return {yesterday:day==='yesterday',day:t(day),time:new Date(entry.at).toLocaleString(locale,day==='earlier'?{day:'numeric',month:'short',...yearSaid(entry.at)}:{hour:'numeric',minute:'2-digit'})};
  };
- const lineOf=(entry:BoxEntry)=>{ if(entry.message!==undefined) return entry.line??''; const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
+ const lineOf=(entry:BoxEntry)=>{ if(entry.said) return entry.line??''; const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
-  title={[entry.name,entry.who?`${t('teamChat')} · ${entry.who}: ${line}`:line].filter(Boolean).join(' · ')}
+  title={[entry.name,entry.said?`${t('teamChat')} · ${entry.said.who}: ${line}`:line].filter(Boolean).join(' · ')}
   onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(entry.id); }} onClick={()=>go(entry)}>
   <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:entry.person?<PersonFace person={entry.person} name={entry.name}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
-  {entry.who?<span className="pal__t"><span className="pal__said"><bdi dir="auto">{entry.name}</bdi> <span className="pal__kind">{t('teamChat')}</span></span>
-   <span className="pal__d pal__said"><bdi dir="auto" className="pal__who">{entry.who}</bdi><span>: </span><bdi dir="auto">{line}</bdi></span></span>
+  {entry.said?<span className="pal__t"><span className="pal__said"><bdi dir="auto">{entry.name}</bdi> <span className="pal__kind">{t('teamChat')}</span></span>
+   <span className="pal__d pal__said"><bdi dir="auto" className="pal__who">{entry.said.who}</bdi><span>: </span><bdi dir="auto">{line}</bdi></span></span>
   :<span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>}
-  {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{entry.who&&when(entry)?.yesterday?t('yesterday'):when(entry)?.time}</time>}
+  {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{entry.said&&when(entry)?.yesterday?t('yesterday'):when(entry)?.time}</time>}
   <span className="pal__go wide-only" aria-hidden="true"><kbd className="kbd">↵</kbd></span>
  </div>;
  let body:ReactNode;
@@ -285,7 +285,7 @@ export function CommandSearch(who:Who) {
       <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}
     {conversations===null&&<p className="pal__note">{t('searchConversationsNotRead')}</p>}
     {wanted&&missed&&<p className="pal__note">{t('searchWorkNotRead')}</p>}
-    {answered?.failed&&<p className="pal__note">{t('searchMessagesNotRead')}</p>}
+    {(answered?.failed||answered?.older)&&<p className="pal__note">{t(answered.failed?'searchMessagesNotRead':'searchTeamChatsOlder')}</p>}
     <p className={wanted&&!items.length&&reading?'pal__note':'sr-only'} role="status">{wanted?(items.length?t('searchBoxCount',items.length):reading?t('searchBoxReading'):t('searchNothing',wanted)):''}</p>
    </div>
    <div className="pal__foot wide-only" aria-hidden="true">

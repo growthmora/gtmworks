@@ -137,7 +137,8 @@ out['most'] = [len(found([reply('heron')] * 30, most=5)[0]), found([reply('heron
 rows, store = found([person('good morning', 'Heron')] * 9 + [reply('heron')], page=2, walked=6)
 out['walked'] = [rows, len(store.asked)]
 long = search.said(Store([reply('heron ' + 'x' * 90000)]), 'heron', 'chat-1')[0]['row']
-out['long'] = [len(long['content']), long.get('cut')]
+parts = search.said(Store([reply([{'type': 'text', 'text': 'heron ' + 'x' * 90000}, {'type': 'text', 'text': 'more'}])]), 'heron', 'chat-1')[0]['row']
+out['long'] = [len(long['content']), long.get('cut'), [len(part['text']) for part in parts['content']], parts.get('cut')]
 print(json.dumps(out))
 `;
 test('the words said in a Team chat are found with their messages, and nothing nobody said', () => {
@@ -152,5 +153,5 @@ test('the words said in a Team chat are found with their messages, and nothing n
  // It ends once enough are found, and after so many hits nobody said.
  assert.deepEqual(out.most, [5, ['chat-2', 4]]);
  assert.deepEqual(out.walked, [[], 3]);
- assert.deepEqual(out.long, [20000, true]);
+ assert.deepEqual(out.long, [20000, true, [20000, 0], true]);
 });

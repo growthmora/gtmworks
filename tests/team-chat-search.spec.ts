@@ -14,7 +14,7 @@ const longNames={person:'عبد الرحمن محمد عبد العزيز الش
 const started=Math.floor(Date.now()/1000)-400*60; const delivery=randomUUID().replaceAll('-','');
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
-test.use({actionTimeout:15000});
+test.use({actionTimeout:15000,deviceScaleFactor:2});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
@@ -29,7 +29,9 @@ test.beforeAll(async({},testInfo)=>{
  await laneRunAsync(`do $$ begin
   update public.people set name='${longNames.person}' where id='${manager}';
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','${longNames.agent}',false,'${profile}'),('${writer}','${company}','${randomUUID()}','Writer',false,'${writers}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true) on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${lead}','${company}',true),('${writer}','${company}',true);
+  insert into public.team_chat_writers(company_id,agent_id,delivery_id,person_id) values ('${company}','${lead}','${delivery}','${manager}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${lead}'),('${company}','${contributor}','${writer}') on conflict do nothing;
  end $$;`);
 });
@@ -53,19 +55,22 @@ for(const [width,height] of [[1440,900],[900,900],[390,844]] as const) {
   const rows=group.getByRole('option').filter({hasText:longNames.agent});
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({hasText:'which heron fits the launch poster?'})).toContainText('Team chat');
-  // Nothing runs out of the row, whatever the names' lengths: the end of the row is told whole, and the words have room.
+  await expect(rows.filter({hasText:'which heron fits the launch poster?'})).toContainText(longNames.person);
+  // Nothing runs out of the row, whatever the names' lengths, and the word found is in sight.
   const drawn=await rows.evaluateAll(all=>all.map(row=>{ const inside=row.getBoundingClientRect(); const parts=[...row.querySelectorAll('.pal__kind,time,.pal__said bdi')].map(part=>part.getBoundingClientRect());
-   return {fits:parts.every(part=>part.left>=inside.left-1&&part.right<=inside.right+1),words:row.querySelector('.pal__d bdi:last-child')!.getBoundingClientRect().width}; }));
-  for(const row of drawn) { expect(row.fits).toBe(true); expect(row.words).toBeGreaterThan(100); }
+   return {fits:parts.every(part=>part.left>=inside.left-1&&part.right<=inside.right+1),
+    word:(()=>{ const words=row.querySelector('.pal__d bdi:last-child')!, text=words.firstChild as Text, at=text.data.indexOf('heron'); const range=document.createRange(); range.setStart(text,at); range.setEnd(text,at+5); const found=range.getBoundingClientRect(), seen=words.getBoundingClientRect(); return found.left>=seen.left-1&&found.right<=seen.right+1; })()}; }));
+  for(const row of drawn) { expect(row.fits).toBe(true); expect(row.word,'the word found is in sight').toBe(true); }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:`test-results/screenshots/team-chat-search-${width}.png`});
+  await expect(rows.filter({hasText:'أزرق'})).not.toContainText('**');
   await rows.filter({hasText:'أزرق'}).click();
   await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
   const said=page.locator('li[data-reply] .bubble--agent').filter({hasText:'أزرق'});
   await expect(said).toHaveAttribute('data-cited','',{timeout:30000});
   expect(await lit(page)).toBe('heron');
-  await page.screenshot({path:`test-results/screenshots/team-chat-message-${width}.png`});
   await expect(said.locator('strong')).toBeInViewport();
+  await page.screenshot({path:`test-results/screenshots/team-chat-message-${width}.png`});
   await expect(page).toHaveURL(new RegExp(`/c/rs-learning/team/${lead}$`));
   // The chat is open: another of its results goes to its own message.
   await (await search(page,'poster')).getByRole('option').first().click();

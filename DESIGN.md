@@ -537,7 +537,7 @@ Words a person selects in an Agent's reply and answers (#5034; `app/conversation
 
 ### A Team chat's message in the search box
 
-Under "In messages", after the person's own Conversations (#5082; `app/command-search.css`): the Agent's still face, the Agent's name with "Team chat" beside it in `gw-text-3`, and under them who said it in `gw-text-2`, then the words round the match. The time stands at the row's end, the day in its place for an earlier one. The Agent's name and the words are cut with an ellipsis; "Team chat" and the time never are, and who said it takes two fifths of the line at most.
+Under "In messages", after the person's own Conversations (#5082; `app/command-search.css`): the Agent's still face, the Agent's name with "Team chat" beside it in `gw-text-3`, and under them who said it in `gw-text-2`, then the words round the match. The time stands at the row's end, the day in its place for an earlier one. The Agent's name and the words are cut with an ellipsis; "Team chat" and the time never are, and who said it takes 30% of the line at most, so a phone still shows the word found.
 
 ### Panels / Containers
 

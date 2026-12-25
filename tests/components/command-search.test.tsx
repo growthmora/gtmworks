@@ -106,6 +106,15 @@ test('four names cannot hide the hit inside a message', async () => {
  await expect.poll(() => names(screen).length).toBe(5);
 });
 
+// #5082: Agents of an earlier release cannot search their Team chats yet, which is no read that failed.
+test('Team chats that wait for the Agents to be updated are said so, with what was found', async () => {
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-older" role="viewer" writer={false} agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron' }], team: [], failed: false, older: true })}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'heron');
+ await expect.element(screen.getByText('Messages in Team chats can be searched once your Company’s Agents are updated.')).toBeInTheDocument();
+ expect(names(screen)).toEqual(['Weekly planmy own heron · Earlier']);
+});
+
 // #5082: after the person's own Conversations, the messages of Team chats, each with its Agent, what chat it is, who said it and
 // their words; pressed, it opens that chat at that message and leaves nothing of it in this browser.
 test('a message of a Team chat says its Agent, who said it and the words, and opens the chat at it', async () => {

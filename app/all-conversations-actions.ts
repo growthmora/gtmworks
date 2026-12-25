@@ -11,7 +11,6 @@ import { ownMessageHits } from '@/lib/conversation-search.mjs';
 import { teamChatHits, type TeamChatHit } from '@/lib/team-chat-search';
 import { companyEngine, seenAgents } from '@/lib/engine/handle.mjs';
 import type { searchSessions } from '@/lib/engine/sessions.mjs';
-import { requestTime } from '@/lib/engine/wire.mjs';
 import { inLanes } from '@/lib/upkeep-schedule.mjs';
 
 // A page of All conversations (#673): the next one after `after`, or the first of a search, a filter or an order (#1495).
@@ -56,9 +55,9 @@ export const searchBoxConversations=withActionLog('searchBoxConversations',async
 // searches nothing. Any Member searches their own; the rows are read as them. A failed read of the rows finds nothing of
 // theirs, and says so.
 // How many profiles are asked at a time: the Engine's one process answers 20 Agents a third sooner three at a time than all at once.
-// An Engine that answers none of them is not waited on for each: none is asked once a whole request's time has passed.
-const searchedAtOnce=3;
-type BoxMessageSearch={items:{id:string,snippet:string}[],team:TeamChatHit[],failed:boolean};
+// One that does not answer holds the next back for `heldFor` ms alone, and is still waited for.
+const searchedAtOnce=3, heldFor=400;
+type BoxMessageSearch={items:{id:string,snippet:string}[],team:TeamChatHit[],failed:boolean,older?:boolean};
 export const searchBoxMessages=withActionLog('searchBoxMessages',async function searchBoxMessages(company:string,q:string):Promise<BoxMessageSearch|null> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user||!await actionAllowed(db,'searchBoxMessages',company,undefined,user.id)) return null;
@@ -69,15 +68,15 @@ export const searchBoxMessages=withActionLog('searchBoxMessages',async function 
  const own=(conversations??[]).filter(chat=>!chat.archived&&chat.session&&chat.profile);
  const chats=new Set((shown??[]).flatMap(agent=>agent.profile?[agent.profile]:[]));
  const profiles=[...new Set([...own.flatMap(chat=>chat.profile?[chat.profile]:[]),...chats])];
- const reads=new Map<string,Awaited<ReturnType<typeof searchSessions>>>(profiles.map(profile=>[profile,{state:'unreachable',hits:null}]));
- const began=performance.now();
- await inLanes(engine?profiles:[],searchedAtOnce,async profile=>{
-  const handle=engine?.on(profile);
-  if(!handle||performance.now()-began>requestTime) return;
+ const asked:[string,ReturnType<typeof searchSessions>][]=[];
+ await inLanes(profiles,searchedAtOnce,async profile=>{
   const sessions=own.flatMap(chat=>chat.profile===profile&&chat.session?[chat.session]:[]);
-  reads.set(profile,await handle.sessions.search(text,sessions,{chat:chats.has(profile)}));
+  const search=engine?.on(profile)?.sessions.search(text,sessions,{chat:chats.has(profile)})??Promise.resolve({state:'unreachable' as const,hits:null});
+  asked.push([profile,search]);
+  let timer:ReturnType<typeof setTimeout>|undefined; await Promise.race([search,new Promise(done=>{ timer=setTimeout(done,heldFor); })]); clearTimeout(timer);
  });
+ const reads=new Map(await Promise.all(asked.map(async([profile,search])=>[profile,await search] as const)));
  const mine=ownMessageHits([...reads.values()],conversations??[]);
  const team=await teamChatHits(db,{company,shown:shown??[],reads});
- return {items:mine.items,team:team.items,failed:mine.failed||team.failed||!conversations||!shown};
+ return {items:mine.items,team:team.items,failed:mine.failed||team.failed||!conversations||!shown,...(team.older?{older:true}:{})};
 });
