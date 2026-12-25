@@ -45,7 +45,9 @@ const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`$
 // `removedFrom` names the Company when the board's read found the person no longer a Member of it (#3423): the form
 // stays as it was left, its fields and its request key, for a read that finds them a Member again, but sends nothing,
 // says why, and shows none of the Agents it read before; they are read again once the person is back.
-export default function NewCard({company,person='',column='',columnName='',line:filteredBy='',lines=[],tasks=[],removedFrom,onClose,onMade,onOpen}:{company:string,person?:string,column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],removedFrom?:string,onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
+// `start` is what the form opens with where the Task is made of something else (#5053, a whiteboard's node): its title, its
+// description and the place its request key waits in, so an answer lost there is asked for again there and nowhere else.
+export default function NewCard({company,person='',start,column='',columnName='',line:filteredBy='',lines=[],tasks=[],removedFrom,onClose,onMade,onOpen}:{company:string,person?:string,start?:{title:string,description:string,place:string},column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],removedFrom?:string,onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const titleField=useRef<HTMLInputElement>(null); const pick=useRef<HTMLButtonElement>(null); const linePick=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const menuId=useId(); const lineMenuId=useId();
@@ -53,9 +55,12 @@ export default function NewCard({company,person='',column='',columnName='',line:
  // form: its Triage switch) makes the Task in Triage from any column, its Agent the Specifier; it starts on for Triage's "+".
  const [specifies,setSpecifies]=useState(column==='triage');
  const triage=specifies;
- const lostKey=useKeptText(person,`new-task:${company}:key`); const [ownKey]=useState(()=>crypto.randomUUID()); const key=lostKey.text||ownKey;
+ const lostKey=useKeptText(person,`new-task:${company}${start?`:${start.place}`:''}:key`); const [ownKey]=useState(()=>crypto.randomUUID()); const key=lostKey.text||ownKey;
  const [read,setChoices]=useState<Choices|null>(null); const removed=removedFrom!==undefined; const choices=removed?null:read; const [reads]=useState(readOrder);
- const {text:title,write:setTitle,clear:clearTitle}=useKeptText(person,`new-task:${company}:title`); const {text:description,write:setDescription,clear:clearDescription}=useKeptText(person,`new-task:${company}:description`);
+ const keptTitle=useKeptText(person,`new-task:${company}:title`); const keptDescription=useKeptText(person,`new-task:${company}:description`);
+ const [started,setStarted]=useState({title:start?.title??'',description:start?.description??''});
+ const title=start?started.title:keptTitle.text; const description=start?started.description:keptDescription.text;
+ const setTitle=(next:string)=>start?setStarted({...started,title:next}):keptTitle.write(next); const setDescription=(next:string)=>start?setStarted({...started,description:next}):keptDescription.write(next);
  const [assignee,setAssignee]=useState(''); const [priority,setPriority]=useState('0'); const [skills,setSkills]=useState('');
  const [workspaceKind,setWorkspaceKind]=useState('scratch'); const [typedPath,setWorkspacePath]=useState<string|null>(null);
  const board=useBoardChoice(company); const boards=useBoards(company)?.boards;
@@ -142,7 +147,7 @@ export default function NewCard({company,person='',column='',columnName='',line:
  const lineItem=(value:string,label:ReactNode)=><button key={value||'whole'} type="button" className="menu__item" role="menuitemradio" aria-checked={line===value}
   onClick={()=>chooseLine(value)}><ShellIcon name="folder"/><span className="menu__t">{label}</span>{line===value&&<ShellIcon name="check"/>}</button>;
  const close=()=>box.current?.close();
- const forget=()=>{ clearTitle(); clearDescription(); lostKey.clear(); };
+ const forget=()=>{ if(!start) { keptTitle.clear(); keptDescription.clear(); } lostKey.clear(); };
  async function save() {
   if(removed) return;
   if(saving) return;

@@ -110,8 +110,8 @@ function ActivityLine({view,senderAbove=false,writing,thinking=false,wait='',wor
 // `thought` (#1487): a socket Turn's thinking so far, above its Steps, live while the model reasons now (`thinking`).
 // Called by Turn (app/conversation/turn.tsx), never drawn as a component of its own: the stored reply is the same Turn, so
 // what is pressed or open in the live one stays (#5124).
-export type LiveReply={view:LiveRun|null,agent:string,face:string,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,children?:ReactNode};
-export function liveReply({view,agent,face,open,toggled,reply,thought,thinking=false,before,details,children}:LiveReply,c:StepsText,cb:StepsBidiText) {
+export type LiveReply={view:LiveRun|null,agent:string,face:string,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,boards?:ReactNode,children?:ReactNode};
+export function liveReply({view,agent,face,open,toggled,reply,thought,thinking=false,before,details,boards,children}:LiveReply,c:StepsText,cb:StepsBidiText) {
  const written=wordsOf(reply);
  // The call made now, drawn running at the end of the list where its view names it (#1475).
  const running=details&&view?.now?.call?view.now:null;
@@ -121,7 +121,7 @@ export function liveReply({view,agent,face,open,toggled,reply,thought,thinking=f
   steps={(!!view?.steps.length||!!running)&&<StepsList steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
    opening={details?{live:step=>step.call?details.get(step.call):undefined,since:running?.since,until:view?.until}:undefined}/>}
   // Drawn as Markdown as it is written (#1474), whole (#4169).
-  words={!!written&&<AgentBubble text={written} c={c} writing before={before}/>}>{children}</ReplyTurn>;
+  words={!!written&&<AgentBubble text={written} c={c} writing before={before}/>} boards={boards}>{children}</ReplyTurn>;
 }
 // Its face is 24px and alive, in the state the chat's head and the sidebar show (#700): thinking until the Run's first
 // step, working after it. Past replies are 20px and still.

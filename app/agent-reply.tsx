@@ -12,10 +12,10 @@ import type { MessageFile } from '@/lib/conversations';
 // Conversation and the Team chat (ConversationTurns) and for the reply being written (liveReply).
 
 // An Agent's turn, being written or stored (#5124): one root with one place for each part, so the stored reply that takes
-// the live one's key keeps its elements, and a press that went down before the reply was stored still lands. `after`: the
-// lines under the turn, outside its item.
-export function ReplyTurn({sender,thought,steps,words,after,children,...item}:Omit<ComponentProps<'li'>,'className'>&{className:string,sender:ReactNode,thought:ReactNode,steps:ReactNode,words:ReactNode,after?:ReactNode}) {
- return <><li {...item} data-author="agent"><div className="sender">{sender}</div>{thought}{steps}{words}{children}</li>{after}</>;
+// the live one's key keeps its elements, and a press that went down before the reply was stored still lands. `under`: what
+// a stored reply has between its words and its whiteboards (`boards`). `after`: the lines under the turn, outside its item.
+export function ReplyTurn({sender,thought,steps,words,under,boards,after,children,...item}:Omit<ComponentProps<'li'>,'className'>&{className:string,sender:ReactNode,thought:ReactNode,steps:ReactNode,words:ReactNode,under?:ReactNode,boards?:ReactNode,after?:ReactNode}) {
+ return <><li {...item} data-author="agent"><div className="sender">{sender}</div>{thought}{steps}{words}{under}{boards}{children}</li>{after}</>;
 }
 
 type Text=(key:string,...values:unknown[])=>string;

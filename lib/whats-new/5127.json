@@ -1,0 +1,5 @@
+{
+ "issue": 5127,
+ "date": "2026-12-25",
+ "en": { "title": "An agent's pencil no longer opens nothing", "body": "When your agents' looks could not be read, the pencil on an agent's face and the button to change its look are left out until they can be." }
+}

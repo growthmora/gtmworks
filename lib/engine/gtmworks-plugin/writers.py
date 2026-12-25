@@ -40,6 +40,12 @@ def now() -> str:
     return found if AUTHOR.match(found) else ""
 
 
+def named() -> bool:
+    """Whether the work running now has an author at all: a person's, another Agent's, or anybody's."""
+    from gateway.session_ingress import admission_author
+    return isinstance(admission_author.get(), dict)
+
+
 def key(message: str) -> str:
     """The name a message's mark is kept under, which no session of the Engine's has."""
     return f"team-chat:{message}"

@@ -1,0 +1,86 @@
+/* What is placed anywhere on an open whiteboard (#5052): sticky notes, shapes, words, frames, images and the arrows between
+   them, the bar they come from, and the work a node is joined to (#5053). Its colours are design/whiteboard.md's (`--wb-`). */
+.gw .wb-card { position: relative; box-sizing: border-box; color: var(--gw-text-1); font-size: var(--gw-fs-msg); line-height: 1.35; }
+.gw .wb-card[data-chosen] { outline: 2px solid var(--gw-focus); outline-offset: 3px; }
+.gw .wb-card[data-dragged] { opacity: .85; }
+.gw .wb-card__words { position: absolute; inset: 0; box-sizing: border-box; display: grid; align-content: safe center; overflow: hidden; }
+.gw .wb-card__words[data-over] { overflow-y: auto; }
+/* Arabic and English in one note each read their own way, line by line. */
+.gw .wb-card__text { display: block; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
+.gw .wb-card__text[data-empty] { opacity: .6; }
+.gw .wb-card__text.wb-write { display: grid; } .gw .wb-card__text .wb-write__field { unicode-bidi: plaintext; }
+
+.gw .wb-note-card { border-radius: var(--gw-r-sm); background: var(--wb-c, var(--gw-text-2)); color: var(--wb-ink); box-shadow: var(--gw-shadow-popover); }
+.gw .wb-note-card .wb-card__words { padding: 14px; }
+
+.gw .wb-shape { border: 2px solid var(--wb-c, var(--gw-text-3)); background: color-mix(in srgb, var(--wb-c, var(--gw-text-3)) 16%, var(--gw-bg-pane)); }
+.gw .wb-shape .wb-card__words { inset: 6px 12px; } .gw .wb-shape .wb-card__text { text-align: center; }
+.gw .wb-shape[data-shape="rounded"] { border-radius: var(--gw-r-lg); }
+.gw .wb-shape[data-shape="circle"] { border-radius: 50%; } .gw .wb-shape[data-shape="circle"] .wb-card__words { inset: 14.7%; }
+.gw .wb-shape[data-shape="diamond"] { border: 0; background: none; } .gw .wb-shape[data-shape="diamond"] .wb-card__words { inset: 25%; }
+.gw .wb-shape__diamond { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in srgb, var(--wb-c, var(--gw-text-3)) 16%, var(--gw-bg-pane)); stroke: var(--wb-c, var(--gw-text-3)); stroke-width: 2px; stroke-linejoin: round; }
+
+.gw .wb-text { min-height: 28px; color: var(--wb-c, var(--gw-text-1)); font-size: var(--gw-fs-lg); }
+.gw .wb-text .wb-card__words { position: static; padding: 2px 4px; }
+
+/* A press inside a frame is a press on the board: its title and its edge are what is held. */
+.gw .wb .react-flow__node-frame { pointer-events: none !important; }
+.gw .wb-frame { border: 2px solid var(--wb-c, var(--gw-text-3)); border-radius: var(--gw-r-md); background: color-mix(in srgb, var(--wb-c, var(--gw-text-3)) 5%, transparent); }
+.gw .wb-frame .wb-card__words { inset: auto auto 100% 0; max-width: 100%; padding: 6px 4px; pointer-events: all; }
+.gw .wb-frame .wb-card__text { overflow: hidden; color: var(--wb-c, var(--gw-text-1)); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); }
+.gw .wb-frame__edge { position: absolute; pointer-events: all; } .gw .wb-frame__edge[data-at="top"] { inset: -8px 0 auto; height: 16px; } .gw .wb-frame__edge[data-at="bottom"] { inset: auto 0 -8px; height: 16px; } .gw .wb-frame__edge[data-at="left"] { inset: 0 auto 0 -8px; width: 16px; } .gw .wb-frame__edge[data-at="right"] { inset: 0 -8px 0 auto; width: 16px; }
+
+.gw .wb-image { border-radius: var(--gw-r-sm); } .gw .wb-image img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: contain; pointer-events: none; }
+.gw .wb-image__none { display: grid; place-items: center; width: 100%; height: 100%; border: 1px dashed var(--gw-text-3); border-radius: inherit; color: var(--gw-text-3); font-size: var(--gw-fs-sm); text-align: center; }
+.gw .wb-image .wb-card__words { display: none; } .gw .wb-image[data-editing] .wb-card__words { display: grid; inset: auto 0 0; padding: 6px 10px; border-radius: 0 0 var(--gw-r-sm) var(--gw-r-sm); background: var(--gw-bg-pop); font-size: var(--gw-fs-sm); }
+
+/* ---------- a corner that resizes ---------- */
+.gw .wb-corner { position: absolute; z-index: 1; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--gw-focus); border-radius: var(--gw-r-full); background: var(--gw-bg-pane); pointer-events: all; touch-action: none; }
+.gw .wb-corner::before { content: ""; position: absolute; inset: -10px; }
+.gw .wb-corner[data-x="0"] { left: -10px; } .gw .wb-corner[data-x="1"] { right: -10px; } .gw .wb-corner[data-y="0"] { top: -10px; } .gw .wb-corner[data-y="1"] { bottom: -10px; }
+.gw .wb-corner:is([data-corner="cornerTopLeft"], [data-corner="cornerBottomRight"]) { cursor: nwse-resize; } .gw .wb-corner:is([data-corner="cornerTopRight"], [data-corner="cornerBottomLeft"]) { cursor: nesw-resize; }
+@media (pointer: coarse) { .gw .wb-corner::before { inset: -18px; } }
+
+/* ---------- the arrows ---------- */
+.gw .wb-arrows { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 11000; }
+.gw .wb-arrows path { fill: none; stroke: var(--wb-c, var(--gw-text-2)); stroke-width: var(--wb-line); stroke-linecap: round; stroke-linejoin: round; }
+.gw .wb-arrows g[data-chosen] path { stroke-width: var(--wb-line-main); }
+.gw .wb-arrows .wb-arrow__press { stroke: transparent; stroke-width: 20px !important; pointer-events: stroke; cursor: pointer; } .gw .wb-flow[data-tool] .wb-arrow__press { pointer-events: none; }
+.gw .wb-label { max-width: var(--wb-node-w); transform: translateY(-50%); padding: 2px 8px; border-radius: var(--gw-r-sm); background: var(--gw-bg-sunken); color: var(--wb-c, var(--gw-text-1)); font-size: var(--gw-fs-sm); line-height: 20px; }
+.gw .wb-label[data-bare] { padding: 0; pointer-events: none; } .gw .wb-label[data-chosen] { outline: 2px solid var(--gw-focus); }
+.gw .wb-label__words { overflow-wrap: anywhere; white-space: pre-wrap; } .gw .wb-label__words[data-empty] { opacity: .6; }
+
+/* ---------- the tool in the hand, a box round several, pasted lines ---------- */
+.gw .wb-bar--place { top: 50%; left: 12px; flex-direction: column; transform: translateY(-50%); }
+.gw .wb-bar--place .wb-panel { top: 0; left: calc(100% + 10px); }
+.gw .wb .wb-flow[data-tool] :is(.react-flow__pane, .react-flow__node) { cursor: crosshair; }
+.gw .wb-marquee { position: absolute; inset: 0; z-index: 5; cursor: crosshair; touch-action: none; }
+.gw .wb-marquee i { position: absolute; border: 1px solid var(--gw-focus); background: color-mix(in srgb, var(--gw-focus) 14%, transparent); }
+.gw .wb-hand, .gw .wb-offer, .gw .wb-agent { top: 68px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding-inline-start: 14px; gap: 8px; color: var(--gw-text-1); }
+.gw .wb-btn[data-strong] { background: var(--gw-primary); color: var(--gw-on-primary); padding: 0 12px; }
+@media (hover: hover) { .gw .wb-btn[data-strong]:hover { background: var(--gw-primary); color: var(--gw-on-primary); } }
+.gw .wb-agent { padding-inline-start: 8px; } .gw .wb-agent .wb-btn[data-words] { padding-inline: 10px; } .gw .wb-agent > span { min-width: 0; overflow-wrap: anywhere; }
+.gw .wb-edges { display: flex; gap: 2px; } .gw .wb-choice:disabled { opacity: .45; cursor: default; }
+
+/* The Agent that put a thing there. */
+.gw .wb-added { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--gw-text-2); font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
+
+/* The frames a picture can be made of. */
+.gw .wb-frames { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
+
+/* ---------- the work a node is joined to ---------- */
+/* Under the title, whose words keep the node's whole width. */
+.gw .wb-node:has(> .wb-work) { display: grid; grid-template-columns: minmax(0, auto); justify-content: start; gap: 6px 8px; } .gw .wb-node:has(> .wb-work) > .wb-node__marks { grid-area: 1 / 2; }
+.gw .wb-work { grid-area: 2 / 1; justify-self: start; display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 180px; padding: 1px 8px 1px 5px; border-radius: var(--gw-r-full); background: var(--gw-bg-pop); color: var(--gw-text-1); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium); line-height: 20px; text-decoration: none; }
+.gw .wb .wb-work .gw-icon { width: 14px; height: 14px; }
+.gw .wb-work__status, .gw .wb-work__who { min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; } .gw .wb-work__who { flex: 0 2 auto; color: var(--gw-text-3); }
+.gw .wb-work:not([data-state="found"]) { max-width: 220px; color: var(--gw-text-3); } .gw .wb-work:not([data-state="found"]) .wb-work__status { white-space: normal; }
+.gw .wb-worked { display: grid; gap: 4px; padding: 6px 10px; } .gw .wb-worked b { overflow-wrap: anywhere; font-weight: var(--gw-fw-medium); } .gw .wb-worked small { color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+
+/* A Viewer is given no tool. */
+.gw .wb-bar:empty { display: none; }
+@container wb (max-width: 640px) {
+  .gw .wb-bar--place { top: 60px; left: 8px; padding: 0; transform: none; } .gw .wb-bar--place .wb-act { position: relative; }
+  .gw .wb-hand, .gw .wb-offer, .gw .wb-agent { top: auto; bottom: 112px; left: 8px; right: auto; max-width: calc(100% - 16px); transform: none; flex-wrap: wrap; padding: 4px 4px 4px 12px; }
+  .gw .wb-act[data-roomy] { display: none; }
+}

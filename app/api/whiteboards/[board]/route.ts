@@ -2,6 +2,8 @@ import type { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { applyChange, changeWhole, copyBoard, readBoard, sinceOf } from '@/lib/whiteboards/server.mjs';
+import { copyBoardImages } from '@/lib/whiteboards/images.mjs';
+import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { caller, refused, reply } from '@/lib/whiteboards/caller';
 
 // One whiteboard (#5050, ADR 0091): what is on it, or came after the change a page holds (GET), a change of it (PATCH), what a
@@ -15,7 +17,7 @@ export async function GET(request: NextRequest, { params }: At) {
   const asked = await caller(request, request.nextUrl.searchParams.get('company'), (db, company, person) => routePermission(db, file, 'GET', company, person));
   if ('refused' in asked) return asked.refused;
   const read = await readBoard(asked.db, board, sinceOf(request.nextUrl.searchParams.get('since')));
-  return 'error' in read ? refused(read.error) : reply(read.answer);
+  return 'error' in read ? refused(read.error) : reply({ ...read.answer, person: asked.person });
  } catch (error) { return refused(error); }
 }
 export async function PATCH(request: NextRequest, { params }: At) {
@@ -36,7 +38,10 @@ export async function POST(request: NextRequest, { params }: At) {
   if ('refused' in asked) return asked.refused;
   if (body?.do === 'copy') {
    const { data, error } = await copyBoard(asked.db, board, typeof body.name === 'string' ? body.name : '');
-   return error ? refused(error) : reply({ id: data }, 201);
+   if (error) return refused(error);
+   // An image that could not come along is said so where it is; the copy is made.
+   await copyBoardImages(asked.db, board, data).catch(failed => logActionFailure('whiteboard images', failed));
+   return reply({ id: data }, 201);
   }
   // Its end has a method of its own.
   const { error } = await changeWhole(asked.db, board, body?.do === 'delete' ? null : body?.do);

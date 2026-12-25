@@ -19,6 +19,10 @@ class Node {
     this.listeners = new Map(); this.textContent = ''; this.value = ''; this.hidden = false; this.inert = false;
     this.classList = { set: new Set(), add: (...names) => names.forEach(n => this.classList.set.add(n)), remove: (...names) => names.forEach(n => this.classList.set.delete(n)), toggle: (n, on) => { const want = on ?? !this.classList.set.has(n); if (want) this.classList.set.add(n); else this.classList.set.delete(n); return want; }, contains: n => this.classList.set.has(n) };
     this.scrollTop = 0; this.scrollLeft = 0; this.offsetWidth = 0; this.offsetHeight = 0; this.clientWidth = 0; this.clientHeight = 0; this.scrollWidth = 0; this.scrollHeight = 0;
+    // A select's value is its chosen option's, as in a browser: options put in anew forget the choice made among those before.
+    if (tag === 'select') Object.defineProperty(this, 'value', { configurable: true,
+      get: () => (this.options.find(one => one === this.chosen) ?? this.options.findLast(one => one.hasAttribute('selected')) ?? this.options[0])?.value ?? '',
+      set: value => { this.chosen = this.options.find(one => one.value === String(value)) ?? null; } });
   }
   get isConnected() { let at = this.parentNode ?? this; while (at.parentNode) at = at.parentNode; return at === globalThis.document?.documentElement || at === globalThis.document; }
   /** A form's controls by their name. */

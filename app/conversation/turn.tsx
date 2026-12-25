@@ -20,6 +20,7 @@ import { CiteCards } from '@/app/conversation/cites';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
+import { BoardCards } from '@/app/conversation/board-card';
 import { AppBoxes } from '@/app/conversation/app-box';
 import { PluginBoxes } from '@/app/conversation/plugin-box';
 import { SkillBoxes } from '@/app/conversation/skill-box';
@@ -201,7 +202,10 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    // The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133).
    words={(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} before={before} agent={message.author_name}/>}
    after={<>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise}/>):[])}
-  {branches&&message.author==='agent'&&<BranchedFrom slug={slug} from={{conversation:branches.conversation,title:branches.title}} agent={message.author_name} at={clockOf(branches.at,zone)}/>}</>}>
+  {branches&&message.author==='agent'&&<BranchedFrom slug={slug} from={{conversation:branches.conversation,title:branches.title}} agent={message.author_name} at={clockOf(branches.at,zone)}/>}</>}
+   // The whiteboards it drew (#5051).
+   boards={<BoardCards steps={message.steps?.list} company={company} slug={slug}/>}
+   under={<>
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
    {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">
@@ -224,6 +228,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={lead} may={permit}/>)}
+   </>}>
    {/* The Apps the reply asked to connect (#4561): each in its box, to press now or later. */}
    {agentId&&message.steps?.list.some(step=>step.apps)&&<AppBoxes steps={message.steps.list} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}
    {/* The Skills it offered (#4563), the same way. */}

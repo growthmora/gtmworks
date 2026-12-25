@@ -155,7 +155,7 @@ export function turnsOf(ctx) {
    const answer=await box.answer; state.cards.delete(box.op);
    return chat.interrupted?{stopped:true}:{answer};
   }
-  if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
+  if(!tool) { const answer=await engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored,asked:store(chat)?.messages.findLast((/** @type {any} */ row)=>row.role==='user')}); return {answer:answer??{success:true}}; }
   // A tool that opens a connection card, as `manage_connections` does on every socket session (#1511; the pinned
   // Engine's tui_gateway/agent_callbacks.py connection_callback, tools/connectors/run.py): the card is an event, not a
   // request, and the tool waits until the card's connection.respond settles it, or its deadline passes; its answer then

@@ -7,6 +7,7 @@ import { locale } from '@/lib/i18n.mjs';
 import { knowledgeParts } from '@/lib/company-knowledge.mjs';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
 import { MadeArea } from '@/app/artifact-area';
+import { BoardCards } from '@/app/conversation/board-card';
 import { useConversationText } from '@/app/conversation/text';
 import { partUrl } from '@/app/settings-part-read';
 import { readAloudable, isAsked, type ConversationMessage, type MessageReaction, type Thought } from '@/lib/conversations';
@@ -199,7 +200,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;
   const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{view:part,agent:conversation.agent_name,face:conversation.face,open:landing.open,toggled:landing.toggled,
-   reply:last?engineLive?.reply:undefined,thought:at===0?engineLive?.thought:undefined,thinking:at===0||last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,children:last?engineLive?.card:undefined}}/>;
+   reply:last?engineLive?.reply:undefined,thought:at===0?engineLive?.thought:undefined,thinking:at===0||last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
   return last?[turn]:[turn,<SteerIn key={`steer${landedSteers[at].id}`} steer={landedSteers[at]}/>];
  });
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steer=><SteerIn key={`steer${steer.id}`} steer={steer}/>),...turns.slice(liveShown)];

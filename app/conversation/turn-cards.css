@@ -147,6 +147,8 @@
 .gw .made__titles { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
 .gw .made__t { min-width: 0; margin: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); }
 .gw .made__steps { display: inline-flex; align-items: center; color: var(--gw-text-2); font-size: var(--gw-fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A whiteboard beside the chat (#5051, app/board-pane.tsx): the board scrolls by itself. */
+.gw .made__body[data-kind="whiteboard"] { overflow: hidden; }
 .gw .made .circle-btn { background: none; box-shadow: none; }
 @media (hover: hover) { .gw .made .circle-btn:not(:disabled):hover { background: var(--gw-bg-hover); } }
 .gw .convo:has(> .made) .composer-area { padding-inline: 12px; }
