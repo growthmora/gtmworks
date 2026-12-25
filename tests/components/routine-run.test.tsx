@@ -200,14 +200,26 @@ test('a run still going is read again when a read of it is never answered, and s
  const screen = await drawn(running);
  await vi.advanceTimersByTimeAsync(5000);
  expect(fetchMock).toHaveBeenCalledTimes(1);
- // A slow answer is waited for: the read is not given up on early, and no second one is asked beside it.
- await vi.advanceTimersByTimeAsync(20_000);
+ // A long run on a slow Engine takes the server over a minute: its read is not given up on, and no second is asked beside it.
+ await vi.advanceTimersByTimeAsync(80_000);
  expect(fetchMock).toHaveBeenCalledTimes(1);
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
  await expect.element(screen.getByText('Running…')).toBeVisible();
  await vi.advanceTimersByTimeAsync(15_000);
  expect(fetchMock).toHaveBeenCalledTimes(2);
  await untilDrawn(() => document.body.textContent?.includes('Spend 806 EGP, 22 leads.') ?? false, 'the run\'s final text');
  expect(screen.getByText('Running…').query()).toBeNull();
+});
+
+test('leaving the page of a run still going cancels the read it has out', async () => {
+ fakeClock();
+ const fetchMock=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await drawn(running);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
+ await screen.unmount();
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
 });
 
 test('a run that ended reads its final text, and a silent one says so', async () => {
