@@ -90,7 +90,7 @@ Planning on the Calendar, keeping order, and changing what is already set, in th
 
 A tenth or two of a second either way is the machine, not the app. Tasks 25 and 26 have fewer than three runs on one side: in the others my walk went wrong, not the app. The files are in `lab/measure/runs/`.
 
-These runs showed one wait that no table had named: the first time a dialog is opened, it stood still for a third of a second with its code already there. That is #5212 below, and is not in this table yet.
+These runs showed one wait that no table had named: the first time a dialog is opened, it stood still for a third of a second with its code already there. That is #5212 below, and is not in this table.
 
 Run it again: `up.sh` and `team.sh` as above, then `node lab/measure/third.mjs`.
 
@@ -110,12 +110,13 @@ Run it again: `up.sh` and `team.sh` as above, then `node lab/measure/third.mjs`.
 | [#5199](https://github.com/growthmora/gtmworks/pull/5199) (#5197) | A paragraph pasted as a Task or a Plan card is titled by its first sentence, with the whole paragraph as its description. | Task 26: 13 presses to 9, 44 letters typed again to none |
 | [#5201](https://github.com/growthmora/gtmworks/pull/5201) (#5200) | The Calendar opens on today's week, and a board's page no longer slides under its bar when a card is dragged past its foot. | Task 21: 6 presses to 5 |
 | [#5208](https://github.com/growthmora/gtmworks/pull/5208) (#5205) | Ctrl+J opens Ask Lead with the cursor in its box, from a board too, and what is typed at once is kept. Before, "new numbers please" typed on Numbers left the page and ended as "mbers please" in another chat. A draft left in a box is no longer lost to words typed as it opens. | Task 30: 4 presses to 3 |
+| [#5212](https://github.com/growthmora/gtmworks/pull/5212) (#5210) | New task, Edit tiles, a board's Orchestration settings and Connect apps come as soon as their code does, the first time they are opened. | from about 360 ms after the press to between 60 and 145 |
 
 On its way, merged by its checks:
 
 | Pull request | What a person gains | Measured |
 |---|---|---|
-| [#5212](https://github.com/growthmora/gtmworks/pull/5212) (#5210) | New task, Edit tiles, a board's Orchestration settings and Connect apps come as soon as their code does, the first time they are opened. | from about 360 ms after the press to between 60 and 145 |
+| [#5216](https://github.com/growthmora/gtmworks/pull/5216) (#5214) | Going through the Inbox: a Task that waits opens over the same page. After an answer, a pass or a move, Escape closes it and the next one has the keyboard, so Enter opens it. Before, each Task loaded the whole page again, and each act left the keyboard on nothing, on the board too. | from about 600 ms to about 240 to open one; Enter and Escape alone take a person through the list |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -128,12 +129,17 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 3. **A card given to somebody who is not on its board.** On a board the whole Company sees, a card's Members list offers everyone, under the words "Board members". Whoever is picked is told, opens the card, and can neither tick a step nor write a comment: "An Admin can let you comment." To work on their own card they ask to join, and an Administrator approves: 4 presses by two people (6 before #5191), and the wait between them. A copied board does the same to everyone on its cards but the person who copied it. My suggestion: when the person giving the card may add people to the board, giving the card adds them as a Member, and the list says so beside each name that is not on it yet. It changes who may write on a board, so it is yours to say.
 
+4. **A Task opened while Ask Lead is open.** Lead's dock lies over the end of the page, and so does an open Task, so the dock covers the Task's Close button and the end of every line. The two notes in the code disagree: the Task window's says that it sits beside the dock, "never under"; the dock's says that it lies over the page. Asking Lead about the Task in front of you is a likely reason to have both open. My suggestion: the Task steps aside while the dock is open. Today: `lab/pictures/task-under-lead-now.png`. Suggested: `lab/pictures/task-beside-lead-proposed.png`. A Plan board's card has the same, and would step aside too.
+
 **Left:**
 
 - Moving a campaign's dates together (task 14) and writing three alike Tasks (task 20) each need something new. They are ideas for a later round.
 - The bell's 1.5 s (task 17): a tested decision, so that a page is drawn first. A card opened from it takes 0.7 s the first time and 0.4 s after.
 - Walked and found sound: pasting a picture and asking about it, the last words recalled with the Up arrow, a comment's draft kept through Escape, another Task and Back, the Plan board's one-letter keys with a menu open.
 - Walked with the third ten and found sound: a new Agent from the ready-made ones, a file given to an Agent, a conversation put off, a Routine moved to another day, the board's filter, the Library. In a message being corrected, Enter writes a new line and Ctrl+Enter reruns it: left on purpose, since a rerun drops what came after it.
+- Walked on a slow connection (100 ms each way, 20 Mbit/s) and found sound: the first ten cost 0.1 to 0.2 s more at most steps. The longest wait is the first message of a new chat, 1.1 s until its page is drawn, and the person's own words show 60 ms after Enter.
+- Pressed twice by an impatient person, with 400 ms on each request: a Task, a private and a Team message, a Task's comment, a Plan card and its comment were each made once.
+- All 46 kinds of link on 23 pages open in the same page, but for the Inbox's Tasks (#5216).
 
 ## 5. What could not be judged here
 

@@ -11,7 +11,9 @@ export const answer=(when,say)=>fetch('http://127.0.0.1:8655/answer',{method:'PO
 export async function signIn(email='maya.chen@example.com') {
  const browser=await chromium.launch();
  const context=await browser.newContext({viewport:{width:1440,height:900},permissions:['clipboard-read','clipboard-write']});
- const page=await context.newPage(); page.setDefaultTimeout(8000);
+ const page=await context.newPage(); page.setDefaultTimeout(process.env.LATENCY?20000:8000);
+ // LATENCY=100: a connection as a person has it, that many ms there and back and 20 Mbit/s, in place of this machine's own.
+ if(process.env.LATENCY) { const net=await context.newCDPSession(page); await net.send('Network.enable'); await net.send('Network.emulateNetworkConditions',{offline:false,latency:Number(process.env.LATENCY),downloadThroughput:20e6/8,uploadThroughput:10e6/8}); }
  await page.goto(`${origin}/sign-in`); await page.waitForLoadState('networkidle');
  await page.getByLabel('Email',{exact:true}).fill(email); await page.getByLabel('Password',{exact:true}).fill('local-seed-password');
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
