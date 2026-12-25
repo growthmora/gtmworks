@@ -26,7 +26,7 @@ import { StatusActions } from './card-window-actions';
 import { EndRun, TaskNotifications, TaskWarnings } from './card-window-recovery';
 import { ArchivedCallout, CardMore, type MoreItem } from './board-archive';
 import { CardLineName } from './card-line';
-import { boardChoice, boardQuery, useBoardChoice, type BoardColumn, type BoardLine } from './board-read';
+import { boardChoice, boardQuery, inTime, useBoardChoice, type BoardColumn, type BoardLine } from './board-read';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
 import type { ChangeAnswer } from './card-move';
 import en from '@/lib/messages/card-window.en.json';
@@ -67,7 +67,8 @@ type Kept={card:CompanyCard,at:number,columns?:BoardColumn[],manual?:Record<stri
 const kept=new Map<string,Kept>();
 // A read that failed is asked again after a pause, longer each time; a good one again when the board's live stream says
 // this Card changed on the Engine or the stream opened again (#840), when the window comes back to the page, and on the
-// board's slow timer. A change reported while a read is on its way reads again once that read has answered.
+// board's slow timer. A change reported while a read is on its way reads again once that read has answered, or is over at
+// its limit (`inTime`, #5015).
 const againAfter=[3000,10000,30000];
 const slowRead=30000;
 const keptRead=(key:string)=>kept.get(key)??{card:null,at:0};
@@ -87,8 +88,8 @@ function useCard(company:string,id:string,board:string):Read&{reread:()=>void} {
    if(stopped) return;
    if(asking) { stale=true; return; }
    asking=true; stale=false; const askedAt=nextMoment();
-   leave=reads.ask(signal=>fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
-    .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard,columns?:BoardColumn[],manual?:Record<string,string[]>}|null}),()=>({status:0,body:null})),
+   leave=reads.ask(until=>inTime(until,signal=>fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+    .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard,columns?:BoardColumn[],manual?:Record<string,string[]>}|null}))).catch(()=>({status:0,body:null})),
     ({status,body})=>{
      asking=false;
      if(status===200&&body?.card) { const keptCard={card:body.card,at:askedAt,...Array.isArray(body.columns)?{columns:body.columns}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual}:{}}; kept.set(key,keptCard); tries=0; setRead({key,...keptCard,state:'read'}); if(stale) ask(); else next(slowRead); return; }
@@ -132,8 +133,8 @@ const logEvery=3000;
 function CardLog({company,board=boardChoice(company),card,live,c}:{company:string;board?:string;card:string;live:boolean;c:(key:string,...values:unknown[])=>string}) {
  const [log,setLog]=useState<WorkerLog|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
  const [reads,busy]=useReads(true);
- const read=useCallback(()=>reads.ask(signal=>fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
-  .then(async response=>response.ok?await response.json() as WorkerLog:null),found=>{ setLog(found); setState('read'); },{failed:()=>setState('failed')}),[reads,company,board,card]);
+ const read=useCallback(()=>reads.ask(until=>inTime(until,signal=>fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company,board)}`,{cache:'no-store',signal})
+  .then(async response=>response.ok?await response.json() as WorkerLog:null)),found=>{ setLog(found); setState('read'); },{failed:()=>setState('failed')}),[reads,company,board,card]);
  // Another Task's log, and Refresh, are a new question: an answer to the one before it is not drawn.
  useEffect(()=>{ const leave=read(); return ()=>{ leave(); reads.fence(); }; },[read,reads]);
  // One more read once the Run has ended, for the lines it wrote last.
