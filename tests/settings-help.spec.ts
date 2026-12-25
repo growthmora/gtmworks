@@ -42,7 +42,8 @@ test('the help opens on a resting mouse and the keyboard, and Escape closes it w
  const button = info.getByRole('button', { name: `More about ${en.settingsModels}` });
  await expect(button).toHaveAttribute('aria-expanded', 'false');
  // A resting mouse shows it; moving away hides it.
- await expect(async () => { await button.hover(); await expect(shown(info)).toBeVisible({ timeout: 2000 }); await expect(shown(info)).toHaveText(en.settingsModelsSub); }).toPass({ timeout: 30000 });
+ await button.hover();
+  await expect(shown(info)).toHaveText(en.settingsModelsSub);
  await overlay.locator('#sov-h').hover();
  await expect(shown(info)).toBeHidden();
  // A click keeps it while the mouse is elsewhere; a second click hides it.
@@ -75,7 +76,8 @@ test('on a phone a tap opens the help inside the screen and a tap elsewhere clos
    await page.goto(`/c/rs-learning/settings?section=${section}`);
    const info = overlayOf(page).locator('.sov-head .info');
    const button = info.getByRole('button');
-   await expect(async () => { await button.tap(); await expect(shown(info)).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 30000 });
+   await button.tap();
+    await expect(shown(info)).toBeVisible();
    await expect(button).toHaveAttribute('aria-expanded', 'true');
    const box = (await shown(info).boundingBox())!;
    expect(box.x).toBeGreaterThanOrEqual(16);

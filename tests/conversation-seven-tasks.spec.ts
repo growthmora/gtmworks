@@ -361,10 +361,9 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  expect((await laneRowsAsync(`select person_id,agent_id from public.conversations where id='${branch}'`))[0]).toMatchObject({person_id:nour,agent_id:lead});
 });
 
-// The Search box hears Ctrl K once its listener is on the page (as tests/command-search.spec.ts presses it).
 async function pressSearchKey(page:Page) {
- const dialog=page.getByRole('dialog',{name:'Search'});
- await expect.poll(async()=>{ if(!await dialog.isVisible()) await page.keyboard.press('Control+k'); return dialog.isVisible(); }).toBe(true);
+ await page.keyboard.press('Control+k');
+ await expect(page.getByRole('dialog',{name:'Search'})).toBeVisible();
 }
 
 test('7. The list: a Conversation is renamed, pinned, marked unread, searched for and found',async({page})=>{

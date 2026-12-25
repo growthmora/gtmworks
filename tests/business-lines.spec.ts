@@ -51,22 +51,13 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${omar}`); await fake?.close(); });
 
 const section=(page:Page,name='Settings')=>page.getByRole('main',{name});
-// Add does nothing until the page has hydrated: the form is filled and sent again until its request leaves, then the
-// toast or the error under the form answers.
+// Add, answered by a toast or by the error under the form.
 const add=async(page:Page,name:string,description:string,answer:string)=>{
  const overlay=page.locator('.sov');
- let sent=false; const seen=(request:{headers:()=>Record<string,string>})=>{ if(request.headers()['next-action']) sent=true; };
- page.on('request',seen);
- try {
-  await expect(async()=>{
-   if(!sent) {
-    await overlay.locator('#bl-name').fill(name);
-    await overlay.locator('#bl-description').fill(description);
-    await overlay.locator('#bl-add').click();
-   }
-   await expect(page.locator('.toast, #bl-err').filter({hasText:answer})).toBeVisible({timeout:3000});
-  }).toPass({timeout:30000});
- } finally { page.off('request',seen); }
+ await overlay.locator('#bl-name').fill(name);
+ await overlay.locator('#bl-description').fill(description);
+ await overlay.locator('#bl-add').click();
+ await expect(page.locator('.toast, #bl-err').filter({hasText:answer})).toBeVisible({timeout:30000});
 };
 
 test('an Administrator adds a line: the Engine holds the business-lines Skill with it and its own Skill, the list shows it, and the log names who made it',async({page})=>{
@@ -139,23 +130,14 @@ const putBackLinesAbove=()=>{
 };
 
 
-// Save does nothing until the page has hydrated: the row's form is opened, filled and sent again until its request
-// leaves, then the toast or the error in the row answers.
+// The row's form opened, filled and saved, answered by a toast or by the error in the row.
 const edit=async(page:Page,slug:string,name:string,description:string,answer:string)=>{
  const row=page.locator(`.sov #bl-${slug}`);
- let sent=false; const seen=(request:{headers:()=>Record<string,string>})=>{ if(request.headers()['next-action']) sent=true; };
- page.on('request',seen);
- try {
-  await expect(async()=>{
-   if(!sent) {
-    if(!await row.locator(`#bl-${slug}-form`).isVisible()) await row.locator(`#bl-${slug}-edit`).click();
-    await row.locator(`#bl-${slug}-name`).fill(name);
-    await row.locator(`#bl-${slug}-description`).fill(description);
-    await row.locator(`#bl-${slug}-save`).click();
-   }
-   await expect(page.locator(`.toast, #bl-${slug}-err`).filter({hasText:answer})).toBeVisible({timeout:3000});
-  }).toPass({timeout:30000});
- } finally { page.off('request',seen); }
+ if(!await row.locator(`#bl-${slug}-form`).isVisible()) await row.locator(`#bl-${slug}-edit`).click();
+ await row.locator(`#bl-${slug}-name`).fill(name);
+ await row.locator(`#bl-${slug}-description`).fill(description);
+ await row.locator(`#bl-${slug}-save`).click();
+ await expect(page.locator(`.toast, #bl-${slug}-err`).filter({hasText:answer})).toBeVisible({timeout:30000});
 };
 
 test('an Administrator edits a line: business-lines is rewritten, the slug stays, the line\'s own Skill keeps Lead\'s detail, and the log names the rename',async({page})=>{
@@ -222,14 +204,11 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  await expect(logged).toContainText('RS Platform');
 });
 
-// The row's Remove opens its panel, and the count read for it answers, once the page has hydrated: it is clicked again
-// until the panel shows, then the panel's answer is waited for.
+// The row's Remove opens its panel, and the count read for it answers there.
 const openRemoval=async(page:Page,slug:string,answer:string)=>{
  const row=page.locator(`.sov #bl-${slug}`);
- await expect(async()=>{
-  if(!await row.locator(`#bl-${slug}-removal`).isVisible()) await row.locator(`#bl-${slug}-remove`).click();
-  await expect(row.locator(`#bl-${slug}-removal`)).toContainText(answer,{timeout:3000});
- }).toPass({timeout:30000});
+ if(!await row.locator(`#bl-${slug}-removal`).isVisible()) await row.locator(`#bl-${slug}-remove`).click();
+ await expect(row.locator(`#bl-${slug}-removal`)).toContainText(answer,{timeout:30000});
 };
 const removed=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_removed' order by id`);
 
@@ -304,10 +283,8 @@ test('an edit and a removal opened on a line made again at its slug in another t
  try {
   await signIn(editing,'omar@example.com','/c/rs-learning/settings?section=lines');
   const editRow=editing.locator('.sov #bl-webinars');
-  await expect(async()=>{
-   if(!await editRow.locator('#bl-webinars-form').isVisible()) await editRow.locator('#bl-webinars-edit').click();
-   await expect(editRow.locator('#bl-webinars-form')).toBeVisible({timeout:3000});
-  }).toPass({timeout:30000});
+  await editRow.locator('#bl-webinars-edit').click();
+  await expect(editRow.locator('#bl-webinars-form')).toBeVisible();
   await editRow.locator('#bl-webinars-name').fill('Webinars and talks');
   await removing.goto('/c/rs-learning/settings?section=lines');
   await openRemoval(removing,'webinars','No task is under this line.');
