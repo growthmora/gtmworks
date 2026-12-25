@@ -1,21 +1,32 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { placeIn, type Held } from '@/app/conversation/scroll-place';
+import { nearTop, placeIn, tooShort, type Held } from '@/app/conversation/scroll-place';
 
 // How far from the chat's end a reader may be and still be at it.
 const near=40;
+// How long the slow scroll to a cite's words may take.
+const jumpFor=1000;
 
 /** The reader's place in a Team chat: at its end, following each message as it lands, until they scroll away from it; then
  * where they are, whoever writes meanwhile, and on the same turn when the messages before it are read above. A message the
  * Member sends takes them to the end. `oldest`: the oldest message drawn; `rows`: what is drawn under it, another string for each
- * change; `sent`: how many of the Member's own messages wait to be stored; `gone`: the chat is not drawn. Answers the
- * transcript's element (`box`), its scroll (`scrolled`), what an older page's read calls before it draws it (`hold`), and whether to stay at the end
- * (`followEnd`), which going to a cite's words says (#5034); `newest` takes them there. */
-export function useTeamPlace({oldest,rows,sent,gone}:{oldest:number|undefined,rows:string,sent:number,gone:boolean}) {
+ * change; `sent`: how many of the Member's own messages wait to be stored; `gone`: the chat is not drawn; `earlier`: reads the
+ * messages before the oldest, null while there are none or they are on their way. It is called for a reader who comes within a
+ * screen of the top, never for one at the end, and (`filling`) while the chat is too short to scroll (#5142). Answers the
+ * transcript's element (`box`), its scroll (`scrolled`), what an older page's read calls before it draws it (`hold`) and waits
+ * for before that (`settled`), and whether to stay at the end (`followEnd`), which going to a cite's words says (#5034);
+ * `newest` takes them there. */
+export function useTeamPlace({oldest,rows,sent,gone,earlier}:{oldest:number|undefined,rows:string,sent:number,gone:boolean,earlier:((filling:boolean)=>void)|null}) {
  const box=useRef<HTMLDivElement>(null); const atEnd=useRef(true); const held=useRef<Held|null>(null); const was=useRef(sent);
  // The sizes last seen: a scroll is judged by them, never by one that changed since and is not followed yet. The chat grown
  // shorter under its own scroll to the end is no reader leaving it.
  const seen=useRef({height:0,client:0});
  const see=(view:HTMLElement)=>{ seen.current={height:view.scrollHeight,client:view.clientHeight}; };
+ const asks=useRef(earlier); useLayoutEffect(()=>{ asks.current=earlier; });
+ const look=useCallback(()=>{
+  const view=box.current; if(!view?.clientHeight) return;
+  if(tooShort(view)) asks.current?.(true);
+  else if(!atEnd.current&&nearTop(view,view.clientHeight)) asks.current?.(false);
+ },[]);
  useLayoutEffect(()=>{
   const view=box.current; if(!view) return;
   if(sent>was.current) atEnd.current=true;
@@ -27,18 +38,30 @@ export function useTeamPlace({oldest,rows,sent,gone}:{oldest:number|undefined,ro
   } else if(atEnd.current) view.scrollTop=view.scrollHeight;
   see(view);
  },[oldest,rows,sent]);
+ // Looked at again once a page is drawn or a read is over: a short page may leave the reader near the top still.
+ const free=earlier!==null;
+ useLayoutEffect(()=>{ if(free) look(); },[free,oldest,look]);
  // A reply's image comes in once the reply landed (#4445), and the chat itself grows shorter as a phone's keyboard opens, a
  // long message is written or a note comes in over the box: a reader at the chat's end stays there.
  useEffect(()=>{
   const view=box.current; if(!view?.firstElementChild) return;
-  const watch=new ResizeObserver(()=>{ if(atEnd.current) view.scrollTop=view.scrollHeight; see(view); });
+  const watch=new ResizeObserver(()=>{ if(atEnd.current) view.scrollTop=view.scrollHeight; see(view); look(); });
   watch.observe(view.firstElementChild); watch.observe(view);
   return ()=>watch.disconnect();
- },[gone]);
- const scrolled=useCallback(()=>{ const view=box.current; if(view) atEnd.current=view.scrollTop+Math.max(view.clientHeight,seen.current.client)>=seen.current.height-near; },[]);
- const hold=useCallback(()=>{ if(box.current) held.current=placeIn(box.current,oldest); },[oldest]);
- const followEnd=useCallback((end:boolean)=>{ atEnd.current=end; },[]);
+ },[gone,look]);
+ const scrolled=useCallback(()=>{
+  const view=box.current; if(!view) return;
+  atEnd.current=view.scrollTop+Math.max(view.clientHeight,seen.current.client)>=seen.current.height-near;
+  look();
+ },[look]);
+ const drawn=useRef(oldest); useLayoutEffect(()=>{ drawn.current=oldest; },[oldest]);
+ // A chat filled for a reader at its end keeps them there.
+ const hold=useCallback((filling:boolean)=>{ if(box.current&&!(filling&&atEnd.current)) held.current=placeIn(box.current,drawn.current); },[]);
+ // A page drawn while the reader is taken to a cite's words would stop them short of it.
+ const jumping=useRef(0);
+ const followEnd=useCallback((end:boolean)=>{ atEnd.current=end; jumping.current=end?0:Date.now()+jumpFor; },[]);
+ const settled=useCallback(async()=>{ while(jumping.current>Date.now()) await new Promise(done=>setTimeout(done,jumping.current-Date.now())); },[]);
  // To the newest message now, wherever they are (#5081).
  const newest=useCallback(()=>{ atEnd.current=true; held.current=null; if(box.current) box.current.scrollTop=box.current.scrollHeight; },[]);
- return {box,scrolled,hold,newest,followEnd};
+ return {box,scrolled,hold,settled,newest,followEnd};
 }

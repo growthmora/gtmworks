@@ -321,7 +321,6 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
 
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
  const recapRow=await openedRow(row(page,'Weekly recap'));
- await recapRow.getByRole('button',{name:'Show the last result of “Weekly recap”'}).click();
  await expect(recapRow.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=recapRow.getByRole('link',{name:'Open the run'});
  await expect(open).toHaveAttribute('href',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
@@ -334,6 +333,15 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  await expect(page.getByText('web_search · weekly leads')).toBeVisible();
  // The run's own step: a Conversation's row in the panel has a Done button too (#3905).
  await expect(page.getByRole('main').getByText('Done',{exact:true})).toBeVisible();
+ // The run leads to a chat about it (#5155): the result is quoted in a new Conversation's box, the caret after it, unsent.
+ const sent=fake.settings.runs.length;
+ await page.getByRole('main').getByRole('link',{name:'Ask about it'}).click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}$`));
+ const box=page.getByLabel('Message',{exact:true});
+ await expect(box).toHaveValue(/^From your Routine “Weekly recap”, .+:\n\n> Spend 806 EGP, 22 leads\.\n\n$/);
+ await expect(box).toBeFocused();
+ expect(await box.evaluate((field:HTMLTextAreaElement)=>field.selectionStart===field.value.length)).toBe(true);
+ expect(fake.settings.runs.length,'nothing is sent').toBe(sent);
  // An Owner opening a run that is not one of Ads' jobs, or one of another Agent's, is no page of theirs.
  expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/cron_notarun_1?routine=${recap}`))!.status()).toBe(404);
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();

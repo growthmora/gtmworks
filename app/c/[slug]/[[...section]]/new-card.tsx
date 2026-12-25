@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -11,6 +11,7 @@ import { useKeptText } from '@/app/kept-text';
 import { EffortOptions, ModelOptions, modelPicked, useModelOptions } from '@/app/card-model';
 import { EstimateSaid, useEstimate } from '@/app/card-estimate';
 import { toast } from '@/app/toast';
+import { titled } from '@/addons/plan-board/public/titled.mjs';
 import { menuPlace } from '@/lib/menu-place.mjs';
 import { BoardNotMember } from '@/app/board-not-member';
 import '@/app/new-card.css';
@@ -60,7 +61,7 @@ export default function NewCard({company,person='',start,column='',columnName=''
  const keptTitle=useKeptText(person,`new-task:${company}:title`); const keptDescription=useKeptText(person,`new-task:${company}:description`);
  const [started,setStarted]=useState({title:start?.title??'',description:start?.description??''});
  const title=start?started.title:keptTitle.text; const description=start?started.description:keptDescription.text;
- const setTitle=(next:string)=>start?setStarted({...started,title:next}):keptTitle.write(next); const setDescription=(next:string)=>start?setStarted({...started,description:next}):keptDescription.write(next);
+ const setTitle=(next:string)=>start?setStarted(was=>({...was,title:next})):keptTitle.write(next); const setDescription=(next:string)=>start?setStarted(was=>({...was,description:next})):keptDescription.write(next);
  const [assignee,setAssignee]=useState(''); const [priority,setPriority]=useState('0'); const [skills,setSkills]=useState('');
  const [workspaceKind,setWorkspaceKind]=useState('scratch'); const [typedPath,setWorkspacePath]=useState<string|null>(null);
  const board=useBoardChoice(company); const boards=useBoards(company)?.boards;
@@ -147,6 +148,17 @@ export default function NewCard({company,person='',start,column='',columnName=''
  const lineItem=(value:string,label:ReactNode)=><button key={value||'whole'} type="button" className="menu__item" role="menuitemradio" aria-checked={line===value}
   onClick={()=>chooseLine(value)}><ShellIcon name="folder"/><span className="menu__t">{label}</span>{line===value&&<ShellIcon name="check"/>}</button>;
  const close=()=>box.current?.close();
+ // An answer pasted in the title is a Task whole (#5164): its first line there, the rest under what the description holds. One the
+ // title has no room for stands in the description too, so no word is cut unsaid. One short line is the browser's own paste.
+ const pasted=(event:ClipboardEvent<HTMLInputElement>)=>{
+  const field=event.currentTarget, words=event.clipboardData.getData('text/plain').trim(); const {name,description:rest}=titled(words);
+  const from=field.selectionStart??0, to=field.selectionEnd??0; const next=field.value.slice(0,from)+name+field.value.slice(to);
+  if(!rest&&next.length<=field.maxLength) return;
+  event.preventDefault();
+  // Never half of an emoji where it is cut.
+  setTitle(next.slice(0,field.maxLength).replace(/[\uD800-\uDBFF]$/,'')); setMissing(false);
+  setDescription([description.trimEnd(),next.length>field.maxLength?words:rest].filter(Boolean).join('\n\n'));
+ };
  const forget=()=>{ if(!start) { keptTitle.clear(); keptDescription.clear(); } lostKey.clear(); };
  async function save() {
   if(removed) return;
@@ -185,7 +197,7 @@ export default function NewCard({company,person='',start,column='',columnName=''
     <div className="nc-field"><label className="nc-label" htmlFor="nc-t">{t('title')}</label>
      <input ref={titleField} type="text" className="set-input nc-title" id="nc-t" dir="auto" autoComplete="off" aria-required="true" aria-describedby="nc-t-err" aria-invalid={missing||undefined}
       placeholder={triage?t('ncTriageTitle'):undefined} value={title} maxLength={500}
-      onChange={event=>{ setTitle(event.target.value); if(event.target.value.trim()) setMissing(false); }}
+      onChange={event=>{ setTitle(event.target.value); if(event.target.value.trim()) setMissing(false); }} onPaste={pasted}
       onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); void save(); } }}/>
      <span className="set-err" id="nc-t-err" hidden={!missing}>{t('ncTitleMissing')}</span></div>
     <div className="nc-field"><label className="nc-label" htmlFor="nc-d">{t('ncDescription')}</label>
