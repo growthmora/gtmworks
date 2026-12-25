@@ -2,14 +2,16 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { useEffect, useState, type ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { AppBoxes } from '@/app/conversation/app-box';
+import { SignInLine } from '@/app/conversation/card-lines';
 import { ChatSay, presses, setPress } from '@/app/conversation/request-box';
 import { AppsContext, AppsSheetShown } from '@/app/apps-sheet-open';
 import { appsChanged } from '@/app/company-apps-read';
 import type { RunStep } from '@/lib/conversations';
+import { fakeClock, untilDrawn } from './fake-clock';
 
 // #4650: one reply asked for one App twice. A sign-in begun on the first card ends after the reply went on without it: the one
 // box the reply keeps for that App is the pressed card's, so the Agent is still told, once.
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); presses.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); presses.clear(); });
 const step = (card: string): RunStep => ({ tool: 'manage_connections', preview: null, state: 'done', apps: [{ app: 'canva', card, connected: false }] });
 const show = (say: (words: string) => void) => {
  vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }));
@@ -77,3 +79,39 @@ for (const [app, name, source, auth] of [['odoo', 'Odoo', 'own', 'command'], ['c
   expect(presses.size).toBe(0);
  });
 }
+
+// #5068: a read never answered (a phone that changed network in the middle of it) left the box with no button for the page's
+// life. Past its limit it is over: who may press is asked again, and the sign-in line's request is ended.
+test('a box whose read of who may press it is never answered asks again, and can then be pressed', async () => {
+ fakeClock();
+ const asked: AbortSignal[] = [];
+ const canva = { key: 'canva', name: 'Canva', mark: 'x', source: 'engine', auth: 'oauth', state: 'off', use: 'x', agents: [{ id: 'a-1', name: 'Mona', connection: 'c-1', main: true, own: true, state: 'off' }] };
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (!String(url).includes('who=1')) return Promise.resolve(Response.json({ apps: [canva] }));
+  asked.push(init!.signal!);
+  return asked.length === 1 ? new Promise(() => {}) : Promise.resolve(Response.json({ may: true, who: [] }));
+ });
+ await render(<AppBoxes steps={[step('card-held')]} company="co-held" agent={{ id: 'a-1', name: 'Mona' }} writer/>);
+ await untilDrawn(() => asked.length === 1, 'the first read');
+ expect(document.querySelector('.app-box button')).toBeNull();
+ await vi.advanceTimersByTimeAsync(60_000);
+ expect(asked[0].aborted).toBe(true);
+ await vi.advanceTimersByTimeAsync(4000);
+ await untilDrawn(() => !!document.querySelector('.app-box button[aria-label="Connect Canva for Mona"]:not(:disabled)'), 'the button');
+ expect(asked).toHaveLength(2);
+});
+
+test('a sign-in line whose read is never answered ends that read at its limit', async () => {
+ fakeClock();
+ let held: AbortSignal | undefined;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (!String(url).includes('agent=a-1')) return Promise.resolve(new Response('{}', { status: 503 }));
+  held = init?.signal ?? undefined;
+  return new Promise(() => {});
+ });
+ await render(<SignInLine company="co-line" signIn={{ app: 'canva', agent: { id: 'a-1', name: 'Mona' } }} rise=""/>);
+ await untilDrawn(() => held !== undefined, 'the read, with a signal');
+ expect(held!.aborted).toBe(false);
+ await vi.advanceTimersByTimeAsync(60_000);
+ expect(held!.aborted).toBe(true);
+});

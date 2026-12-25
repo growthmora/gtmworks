@@ -71,6 +71,26 @@ await main(async()=>{
  const made=JSON.parse(await until('the Card of the Team chat',async()=>{ const read=await rows(team); const at=read.findIndex(row=>String(row.content).includes(teamMark)); return at>=0&&String(read.slice(at).find(row=>row.role==='tool')?.content??''); }));
  const told=await until('the news in the Team chat',async()=>{ const read=await rows(team); const at=read.findIndex(row=>row.role==='user'&&isKanbanNotice(String(row.content))); return at>=0&&read.slice(at).some(row=>row.role==='assistant')&&String(read[at].content); });
  answer('A7','a Card made in the Team chat',`${made.task_id&&told.includes(made.task_id)?'its news comes back there':'something else came'}: ${JSON.stringify(kanbanNotices(told).map(({title,state})=>[title,state]))}, its assignee ${/^Assignee: @ag-/m.test(told)?'named by profile':'not named'}`,'its news comes back there: [["Team","completed"]], its assignee named by profile');
+ // #4997: asked whether it told the Agent, it offers a Card and makes none; on a yes it makes one. The model is the fake one,
+ // which says and calls what the message tells it to: what this proves is that the rule is in what the model is asked with in
+ // that Turn, what each Turn leaves on the board, and what the Card carries to the Agent it is for.
+ const asked=async path=>(await fetch(`${process.env.MODEL_ADDRESS}${path}`)).json();
+ const ruled=async()=>(await asked(`/requests?contains=${encodeURIComponent('offer to make a Card for that Agent by name, saying what the Card would ask; make nothing yet')}`)).count;
+ const board=async()=>new Set((await must('read the board',manage('/api/plugins/kanban/board'))).columns.flatMap(column=>column.tasks.map(task=>task.id)));
+ const say=async(words,reply)=>{
+  const turn=`m-${randomUUID().slice(0,8)}`; await mark();
+  await rpc('prompt.submit',{session_id:own.session_id,text:`${turn}\n${words}\nREPLY ${reply}`});
+  return until(`the reply "${reply}"`,async()=>{ const got=await rows(session); const at=got.findIndex(row=>String(row.content).startsWith(turn)); return at>=0&&got.slice(at).some(row=>row.role==='assistant'&&row.content===reply)&&got.slice(at); });
+ };
+ const secret=`private-${randomUUID()}`; await say(`Between us: ${secret}`,'noted');
+ const start=await board(), rule=await ruled(), offer='No. Shall I make a Card for مصمم الهوية, asking for the course logo?';
+ const offered=await say('did you tell مصمم الهوية?',offer); const still=await board();
+ answer('A8','asked "did you tell مصمم الهوية?"',`"${offered.findLast(row=>row.role==='assistant').content}"; Cards made: ${still.size-start.size}; the model was asked with the rule: ${await ruled()>rule}`,`"${offer}"; Cards made: 0; the model was asked with the rule: true`);
+ const queued=JSON.parse(String((await say(`yes, hand it over\nCALL kanban_create ${JSON.stringify({title:'The course logo',assignee:'مصمم الهوية',body:`The approved brief: a round logo.\nCALL kanban_complete ${JSON.stringify({summary:'the logo'})}\nREPLY ok`})}`,'It is queued.')).find(row=>row.role==='tool').content));
+ const handed=(await board()).difference(still), kept2=(await must('read the Card handed over',manage(`/api/plugins/kanban/tasks/${queued.task_id}`)));
+ // What the Agent the Card is for was asked with, once it worked it.
+ const worked=await until('its Agent at work',async()=>{ const got=(await asked('/requests')).filter(request=>request.users.some(text=>text.includes('The approved brief: a round logo.')&&!text.includes('yes, hand it over'))&&!request.users.some(text=>text.includes('yes, hand it over'))); return got.length&&got; });
+ answer('A9','told "yes, hand it over"',`Cards made: ${handed.size}, for ${kept2.task.assignee===DESIGNER?'that Agent':kept2.task.assignee}; the earlier private message is ${JSON.stringify(kept2).includes(secret)?'on the Card':'not on the Card'}, and ${JSON.stringify(worked).includes(secret)?'reached':'did not reach'} that Agent`,'Cards made: 1, for that Agent; the earlier private message is not on the Card, and did not reach that Agent');
  if(bad) fail('the answers of docs/engine-probes/ask-a-colleague.md',`${bad} differ`);
  console.log('every answer is as recorded');
 });

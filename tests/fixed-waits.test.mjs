@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ACTED_AGAIN, fixedWaits, linesOf, browserTestFiles, componentTestFiles, treeWaits } from '../scripts/fixed-waits.mjs';
+import { ACTED_AGAIN, countedPauses, fixedWaits, linesOf, browserTestFiles, componentTestFiles, nodeTestFiles, treePauses, treeWaits } from '../scripts/fixed-waits.mjs';
 
 // #1222 (spec #1215, vault decision 0100): a browser test may not wait a fixed time, so the suite grows no test that
 // depends on the runner's speed. Playwright's own ESLint rule (`playwright/no-wait-for-timeout`) sees only
@@ -149,6 +149,21 @@ test('a file that means to act again says why, and still holds that one act', ()
   for (const [file, why] of ACTED_AGAIN) { assert.ok(why.length > 40, file); assert.equal(fixedWaits(readFileSync(file, 'utf8'), file).length, 1, file); }
 });
 
+test('a node test that gives up on a state after a count of pauses is refused, and one that asks a set number of times is not (#4857)', () => {
+  assert.deepEqual(countedPauses(`
+    for(let wait=0;!tests().length&&wait<200;wait++) await new Promise(resolve=>setTimeout(resolve,5));
+    let n = 0; while (!started.closed && n++ < 50) await sleep(20);
+    let tries = 0; do { await sleep(20); tries++; } while (!seen() && tries < 50);
+  `), ['for(let wait=0;!tests().length&&wait<200;wait++)', 'while (!started.closed && n++ < 50)', 'do while (!seen() && tries < 50)']);
+  assert.deepEqual(countedPauses(`
+    await until(() => tests().length, 'the first test to reach the Engine');
+    for (let seed = 1; seed <= 50 && !passed; seed++) passed = await order(seed);
+    for (let round = 0; !settled && round < 1000; round++) { await drain(); t.mock.timers.tick(hold); }
+    for (let reload = 0; reload < 20; reload++) { await sleep(60); again(); }
+    for (const ends = Date.now() + 5000; !ready();) { assert.ok(Date.now() < ends, 'it is ready'); await sleep(5); }
+  `), []);
+});
+
 test('each fixed wait is named by the line it stands on, one written twice by each of its lines (#4772)', () => {
   const text = "a();\nawait page.waitForTimeout(5);\nexpect(await row\n  .textContent()).toBe('A');\nawait page.waitForTimeout(5);\n";
   assert.deepEqual(linesOf(text, fixedWaits(text)), [2, 5, 3]);
@@ -170,4 +185,9 @@ test('no browser test or component test waits a fixed time or a fixed count of s
   // of its worker (tests/server-time.ts).
   const found = treeWaits().map(wait => `${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time, a count or one look, act once (an act waits for its target to be wired, tests/wired.ts) and wait for what it does, and laneHeld or laneWaits (tests/lane-db.mjs) for a lock held while the test acts`);
   assert.deepEqual(found, []);
+});
+
+test('no node test gives up on a state after a count of pauses (#4857)', () => {
+  assert.ok(nodeTestFiles().includes('tests/hermes-apps.test.mjs'));
+  assert.deepEqual(treePauses().map(wait => `${wait}: wait for the state with \`until\` (tests/until.mjs), or for the event itself, never for a count of pauses`), []);
 });

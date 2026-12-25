@@ -71,6 +71,10 @@ test('the plugin\'s rule is the one the install checks hold, so a wording change
  // #1128: a board worker working a Card may still make the further Cards it needs; any other Card waits for a person.
  assert.match(doingWorkRule,/Make a Card on the board only when a person asks for one/);
  assert.match(doingWorkRule,/or when you are working a Card that needs more Cards/);
+ // #4997: asked whether it told another Agent, it says so truthfully and offers a Card, made only on a yes, with none of the
+ // private conversation on it, and told as queued.
+ assert.match(doingWorkRule,/Asked there whether you told another Agent, or when you would say you cannot reach one, answer truthfully and offer to make a Card for that Agent by name, saying what the Card would ask; make nothing yet\./);
+ assert.match(doingWorkRule,/Once the person says yes, make it: it holds only the summary or the result they approved, never the conversation's history\. Then say it is queued, never that the Agent has it or did it\./);
  // #1823: work a person asked to approve is handed in for review, its summary saying what to check; blocking is only
  // for a question the Agent needs answered, and a Card made for that work starts running.
  assert.match(reviewRule,/When a person asks to check or approve your work before it is published or done/);

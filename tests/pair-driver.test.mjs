@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { WebSocket } from 'ws';
 import { connectDriver, privateAddress, serveDriver } from '../scripts/pair-driver.mjs';
 import { separatePlacement } from '../scripts/pair-placement.mjs';
+import { until } from './until.mjs';
 
 // #3755: the pair handoff proof's browser and probes run in their own process, the driver (scripts/pair-driver.mjs), so
 // they can run on another host than the install they measure. Here both sides run on this machine, over loopback: the
@@ -60,8 +61,7 @@ test('the driver starts its browser server once, hands its address to the proof 
     assert.equal(await remote.browserEndpoint(), 'ws://127.0.0.1:41234/browser-path-for-the-test', 'asked again, the same server');
     assert.deepEqual(started.map(server => server.host), ['127.0.0.1'], 'started once, on the driver\'s own address');
     remote.close();
-    for (let wait = 0; wait < 50 && !started[0].closed; wait++) await new Promise(resolve => setTimeout(resolve, 20));
-    assert.equal(started[0].closed, true, 'the proof gone, its browser closes');
+    await until(() => started[0].closed, 'its browser to close, the proof gone');
   } finally { await driver.close(); }
 });
 

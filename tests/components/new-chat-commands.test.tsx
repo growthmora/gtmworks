@@ -23,13 +23,21 @@ let lists: string[] = []; let ran: Asked[] = [];
 /** What the next runs answer, in order: a body, or 'lost' for an answer that never comes. */
 let answers: (object | 'lost')[] = [];
 let holdList: Promise<void> | null = null;
+/** Answers the open list's wait, as the route does: the list again, or nothing changed. */
+let moved: ((answer: 'same' | { version: string, skills: string[] }) => void) | null = null; let waits: string[] = [];
 beforeEach(() => {
- lists = []; ran = []; answers = []; holdList = null; push.mockReset(); localStorage.clear();
+ lists = []; ran = []; answers = []; holdList = null; moved = null; waits = []; push.mockReset(); localStorage.clear();
  vi.stubGlobal('fetch', async (url: unknown, init?: RequestInit) => {
   const address = new URL(String(url), 'http://app.test');
   if (address.pathname === '/api/conversation-commands' && init?.method !== 'POST') {
-   const agent = address.searchParams.get('agent')!; lists.push(agent); if (holdList) await holdList;
-   return Response.json({ commands: [{ name: '/plan', description: 'Plan it' }, { name: '/bundles', description: 'Skill bundles' }], skills: [{ name: skillsOf[agent], description: 'A Skill', usage: 0 }], plugins: [] });
+   const agent = address.searchParams.get('agent')!; const since = address.searchParams.get('since');
+   if (since) {
+    waits.push(since);
+    const answer = await new Promise<'same' | { version: string, skills: string[] }>((resolve, left) => { moved = resolve; init!.signal!.addEventListener('abort', () => left(new DOMException('left', 'AbortError'))); });
+    return answer === 'same' ? new Response(null, { status: 204 }) : Response.json({ commands: [{ name: '/plan', description: 'Plan it' }, { name: '/bundles', description: 'Skill bundles' }], plugins: [], version: answer.version, skills: answer.skills.map(name => ({ name, description: 'A Skill', usage: 0 })) });
+   }
+   lists.push(agent); if (holdList) await holdList;
+   return Response.json({ commands: [{ name: '/plan', description: 'Plan it' }, { name: '/bundles', description: 'Skill bundles' }], skills: [{ name: skillsOf[agent], description: 'A Skill', usage: 0 }], plugins: [], version: 'v1' });
   }
   if (init?.method === 'POST' && ['/api/conversation-commands', '/api/conversations'].includes(address.pathname)) {
    const body = JSON.parse(String(init.body)); if (body.intent === 'complete') return Response.json({ items: [], from: 0 });
@@ -148,4 +156,29 @@ test('an "@" in a command\'s words calls no other Agent, as the command runs on 
  await expect.element(option(screen, /\/plan/)).toBeVisible();
  await words.fill('/plan it with @Ads');
  await expect.poll(() => box().placeholder).toContain('Lead');
+});
+
+test('a list still open gets a Skill just added, keeps the entry marked, and waits no more once closed', async () => {
+ const screen = await chat();
+ await box(screen).fill('/');
+ await expect.element(option(screen, /\/weekly-recap/)).toBeVisible();
+ await expect.poll(() => waits).toEqual(['v1']);
+ const marked = () => document.querySelector('[role="option"][aria-selected="true"]')?.textContent;
+ await userEvent.keyboard('{ArrowDown}');
+ const chosen = marked();
+ // Nothing changed for as long as the server holds a wait: the page asks again, and the list stays as it is.
+ const answered = performance.now();
+ moved!('same');
+ await expect.poll(() => waits, { timeout: 5000 }).toEqual(['v1', 'v1']);
+ // Never in a loop, however fast the answers come.
+ expect(performance.now() - answered).toBeGreaterThan(900);
+ moved!({ version: 'v2', skills: ['/aaa-new', '/weekly-recap'] });
+ await expect.element(option(screen, /\/aaa-new/)).toBeVisible();
+ expect(marked()).toBe(chosen);
+ expect(lists).toEqual(['ag-lead']);
+ await expect.poll(() => waits).toEqual(['v1', 'v1', 'v2']);
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('listbox', { name: 'Commands and Skills' })).not.toBeInTheDocument();
+ await box(screen).fill('words');
+ expect(waits).toHaveLength(3);
 });

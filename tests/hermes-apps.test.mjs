@@ -980,13 +980,14 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   await prepareApp(target,'meta-ads',back('meta-ads')); fake.settings.appTokens.add(`${target.profile}:meta-ads`);
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
   const testOf=path=>/^\/api\/mcp\/servers\/([^/]+)\/test\?profile=([^&]+)/.exec(path)?.slice(1).map(decodeURIComponent).join('@');
-  fake.settings.managedDelay=(method,path)=>method==='POST'&&testOf(path)===`meta-ads@${target.profile}`?held:null;
+  /** @type {()=>void} */ let arrive=()=>{}; const arrived=new Promise(resolve=>{ arrive=()=>resolve(undefined); });
+  fake.settings.managedDelay=(method,path)=>{ if(method!=='POST'||testOf(path)!==`meta-ads@${target.profile}`) return null; arrive(); return held; };
   fake.settings.managed.length=0;
   const tests=()=>fake.settings.managed.flatMap(request=>request.method==='POST'&&testOf(request.path||'')?[testOf(request.path||'')]:[]);
   const first=testServer(target,'meta-ads');
   const second=testServer(target,'alltrails');
   const third=testServer(agent,'alltrails');
-  for(let wait=0;!tests().length&&wait<200;wait++) await new Promise(resolve=>setTimeout(resolve,5));
+  await arrived;
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`],'the first test reached the Engine');
   assert.deepEqual(await testServer(other.target,'alltrails'),{state:'connected',tools:['get_alltrails','delete_alltrails']},'another Engine’s test does not wait');
   await new Promise(resolve=>setTimeout(resolve,50));

@@ -330,7 +330,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const waiting=run.asking&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?run.asking.card:null;
  // Typed /retry (typed-retry.ts) and /undo (#1509): /undo cut the session, so it is read again, and the messages sent here
  // that it still draws on their own are let go, as a rerun's cut lets them go.
- const typedRetry=useTypedRetry({working:run.working,shown:!!run.view||run.noConnection,replied:drawnRecord.messages.at(-1)?.author==='agent',
+ const typedRetry=useTypedRetry({working:run.working,shown:!!run.view||run.noConnection,replied:drawnRecord.messages.at(-1)?.author==='agent'||!!drawnRecord.messages.at(-1)?.silent,
   asked:drawnRecord.messages.findLast(message=>message.author==='person'),rerunning:!!rerunning.rerunning},rerunning.retry);
  const session=useMemo(():Steer|undefined=>writer?{
   retry:typedRetry,
@@ -410,7 +410,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim()||repliedInRead(shown.messages,openRow);
  // A Turn that ended before its live read told anything (#1473: a Turn on the Engine's socket can end in a moment, before a slow
  // page's live read opens): the session's read already ends on the Agent's reply, after every message sent here, so it is drawn alone.
- const answered=!run.view&&!run.reply&&!run.thought&&!run.asking&&last?.author==='agent';
+ const answered=!run.view&&!run.reply&&!run.thought&&!run.asking&&(last?.author==='agent'||!!last?.silent);
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
  // A question the Agent asked (#1328) is neither, nor a limit's line (#3028): the person's message before it is still the one left with no reply.
@@ -423,7 +423,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));
  const idle=writer&&engine.mode==='engine'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
- const noReply=idle&&said?.author==='person';
+ const noReply=idle&&said?.author==='person'&&!said.silent;
  // A turn cut off before it replied (#1408) offers the same Try again under its steps, once nothing works on it.
  const cutAgain=idle&&said?.author==='agent'&&!!said.cut&&retried?.author==='person';
  // The message a Run or Turn that did not finish answered: by the Run's stamp on its row, or the Engine's row number a

@@ -463,7 +463,7 @@ export function repliedInRead(messages:readonly ConversationMessage[],row:number
  if(row===null) return false;
  const at=messages.findIndex(message=>message.author==='person'&&message.row===row);
  const turn=messages[at]?.turn;
- return turn!==undefined&&messages.slice(at+1).some(message=>message.author==='agent'&&message.turn===turn&&!isAsked(message)&&!message.steered&&!message.stopped&&!message.cut);
+ return !!messages[at]?.silent||turn!==undefined&&messages.slice(at+1).some(message=>message.author==='agent'&&message.turn===turn&&!isAsked(message)&&!message.steered&&!message.stopped&&!message.cut);
 }
 
 // The live question card the session's read is ahead of (#3225): the Engine stopped waiting on it, or took its answer, and
