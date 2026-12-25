@@ -133,6 +133,11 @@ test('messages that waited together are drawn with every one\'s words, files and
  // A file sent with no words, and a long paste, which has no copy.
  const alone=await joinedRow(`First words\n\n${withWorkCopies(`${staged('plan.csv')}\n\n`,[work('plan.csv')])}\n\n${staged('pasted_content_20261225_101010_ab.txt')}\n\nAnd the notes`);
  for(const row of [alone.waiting,alone.begun]) assert.deepEqual(row,{body:'First words\n\nAnd the notes',files:['plan.csv','pasted_content_20261225_101010_ab.txt'],copies:[work('plan.csv')]});
+ const paste=await joinedRow(`First words\n\n${staged('pasted_content_20261225_101010_ab.txt')}`);
+ for(const row of [paste.waiting,paste.begun]) assert.deepEqual(row,{body:'First words',files:['pasted_content_20261225_101010_ab.txt'],copies:[]});
+ // The work folder cuts a long name short.
+ const long=await joinedRow(`First words\n\n${withWorkCopies(`${staged(`${'n'.repeat(150)}.csv`)}\n\nRead it`,[work(`${'n'.repeat(124)}.csv`)])}`);
+ for(const row of [long.waiting,long.begun]) assert.deepEqual([row.body,row.files.length,row.copies.length],['First words\n\nRead it',1,1]);
 });
 
 test('each file keeps the path of its own message\'s copies, whatever images went with them',async()=>{
@@ -157,6 +162,8 @@ test('a reference line a person typed in the middle of one message stays their w
  const image=await joinedRow(withWorkCopies(typed,[work('shot.png')]),{images:[upload]});
  assert.deepEqual([image.waiting.body,image.waiting.files],[typed,['shot.png']]);
  assert.deepEqual([image.begun.body,image.begun.files],[typed,['(image)']]);
+ const year=`Look at\n\n${staged('report-2024.pdf')}\n\nand fix it`;
+ assert.equal((await joinedRow(withWorkCopies(year,[work('report-2025.pdf')]),{images:[upload]})).begun.body,year);
  const file=await joinedRow(withWorkCopies(`${staged('plan.csv')}\n\n${typed}`,[work('plan.csv')]));
  for(const row of [file.waiting,file.begun]) assert.deepEqual(row,{body:typed,files:['plan.csv'],copies:[work('plan.csv')]});
 });
