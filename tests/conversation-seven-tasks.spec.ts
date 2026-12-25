@@ -313,10 +313,14 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
  // The finished Steps still read under Hermes's labels, and one still opens to its detail.
  await opened(reply);
  await expect(reply.locator('.steps__list .step .step__label')).toHaveText(labels);
+ // The Step opened while the Agent worked is still open, on what it was called with: the stored reply keeps the live turn's
+ // elements (#5124), so each panel is looked for in its own Step.
+ const sheet=reply.locator('.steps__list .step').nth(0), notion=reply.locator('.steps__list .step').nth(1);
+ await expect(sheet.locator('.sdet')).toContainText('Pricing sheet');
+ await expect(notion.locator('.sdet')).toHaveCount(0);
  await reply.getByRole('button',{name:'Notion · search pages'}).click();
- await expect(reply.locator('.sdet')).toContainText('pricing notes',{timeout:20000});
+ await expect(notion.locator('.sdet')).toContainText('pricing notes',{timeout:20000});
  // Its panel is beneath its name and state at every width, the side panel open or folded, and on a right-to-left page (#4474).
- const notion=reply.locator('.steps__list .step').nth(1);
  await notion.locator('.step__open').click();
  await opensBeneath(page,notion);
  await page.evaluate(()=>{ document.documentElement.dir='rtl'; });
