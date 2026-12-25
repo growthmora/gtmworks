@@ -36,7 +36,7 @@ import { useHydrated } from '@/lib/hydrated';
 import { handImagesOver, keepSentImages, sentImageName } from '@/lib/sent-images';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
-import { keepRun, keepSent, notAnswered, notHeld, readRun, readSent, sentAs, sentPlace, withSent, type SentMessage } from './team-sent';
+import { keepRun, keepSent, namedOwn, notAnswered, notHeld, readRun, readSent, sentAs, sentPlace, withSent, type SentMessage } from './team-sent';
 import type { NotAnswered } from '@/lib/model-causes';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
@@ -143,8 +143,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [unread,setUnread]=useState(false); const missed=useRef(0);
 
  // A message the person sent leaves the page's own list once the session holds it (notHeld), and its images go with it (#4534)
- // once it is certain which message it is.
- const covered=(stored:ConversationMessage[])=>changeSent(list=>[...notHeld(stored,list,(mine,one,certain)=>{ if(certain) handImagesOver(mine.files,one.files); })]);
+ // once it is certain which message it is. A read made before the server kept its writer still names it: `own` (#4455).
+ const [own,setOwn]=useState<ReadonlySet<number>>(new Set());
+ const covered=(stored:ConversationMessage[])=>changeSent(list=>[...notHeld(stored,list,(mine,one,certain)=>{
+  if(!certain) return;
+  handImagesOver(mine.files,one.files); setOwn(ids=>new Set(ids).add(one.id));
+ })]);
 
  // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
  // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
@@ -303,7 +307,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // A copy this tab kept through a reload is not drawn beside the stored message the page came with, before any read lets it go.
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
  // poll meanwhile, waits until the Turn's end lets the live one go; so does the Turn's reply (#2731, ./team-turn-reply.ts).
- const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(record.messages,live.working?turnHeld:null),failedTurn,owner),notHeld(record.messages,sent),owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,failedTurn,owner]);
+ const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(namedOwn(record.messages,own,personName),live.working?turnHeld:null),failedTurn,owner),notHeld(record.messages,sent),owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,failedTurn,owner,own,personName]);
  // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
  // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
  const stopTurn=async():Promise<string|null>=>{
