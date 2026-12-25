@@ -285,6 +285,7 @@ export const NO_BROWSER_SPECS = [
   'lib/invitee-name.mjs',
   'lib/joined-socket.mjs',
   'lib/last-chat.ts',
+  'lib/later.tsx',
   'lib/link.tsx',
   'lib/look-sources.mjs',
   'lib/made-agents.mjs',
