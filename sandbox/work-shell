@@ -176,9 +176,11 @@ sub guard {
     exit 0;
 }
 
-# The command's whole group: TERM, and KILL to what is left of it five seconds later.
+# The command's whole group: TERM, and KILL to what is left of it five seconds later. What is stopped acts on TERM only once
+# it goes on, so it is told to (#5056).
 sub stop {
     kill 'TERM', -$command;
+    kill 'CONT', -$command;
     for (1 .. 50) {
         select undef, undef, undef, 0.1;
         waitpid $command, 1;

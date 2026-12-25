@@ -1,6 +1,7 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { CompanyVoice } from '@/lib/company-speech.mjs';
@@ -32,9 +33,10 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  useEffect(()=>{
   // One of the page's Engine reads, in Settings' queue of four (#898), its answer's body read inside its turn. Leaving
   // the section aborts it, even while the body is still arriving: that rejection is caught with any other (#2437), never
-  // left to the page as an unhandled one.
-  return reads.ask(signal=>settingsReads(()=>fetch(`/api/voice-settings?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
-   .then(async response=>response.ok?await response.json() as {data:CompanyVoice,readAt:number}:null),signal).then(body=>body&&body.data.keys!==null?body:null),
+  // left to the page as an unhandled one. One never answered is over at its limit, and gives its place in the queue back
+  // (lib/within-limit.ts, #5022).
+  return reads.ask(signal=>settingsReads(()=>withinLimit(signal,until=>fetch(`/api/voice-settings?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:until})
+   .then(async response=>response.ok?await response.json() as {data:CompanyVoice,readAt:number}:null)),signal).then(body=>body&&body.data.keys!==null?body:null),
    body=>setRead({data:body.data,readAt:body.readAt,state:'read'}),{failed:()=>setRead(was=>({...was,state:'failed'}))});
  },[company,asked,reads]);
  const saved=useSave<CompanyVoice>(`voice:${company}`,read.data??unread,read.readAt);
