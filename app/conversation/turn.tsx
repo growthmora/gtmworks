@@ -82,7 +82,7 @@ export type TurnProps={
  message:ConversationMessage,
  slug:string,company:string,writer:boolean,details:boolean,names:boolean,showNames:boolean,
  agentName:string,agentId?:string|null,face:string,conversationId:string,zone:string|undefined,
- drawnKey:string,rise:string,open:boolean,editing:boolean,setEditing:(id:number|null)=>void,
+ drawnKey:string,rise:string,open:boolean,editing:boolean,setEditing:(id:number|null)=>void,rerunBusy:boolean,
  latest:boolean,stepsOpened:boolean,regenerateFrom?:ConversationMessage,later:boolean,
  reaction:MessageReaction|undefined,artifactKey?:string,knowledge:string,relay:SubagentViews,drawnCards:ReadonlySet<number>,
  canBranch:boolean,branchMadeAt?:string,
@@ -103,7 +103,7 @@ const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:n
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
-export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
+export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
  const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId);
@@ -139,7 +139,7 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   {/* A spot of an Agent's page the message is about (#4565) is quoted above its words, inside their bubble. */}
   {(()=>{ const {references,words}=leadingReferences(message.body); const quoted=headQuote(words); return <>
    {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>tap(event,drawnKey)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
-   {editing&&rerun?<EditBox c={c} message={message} time={clock} agent={agentName} later={later} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
+   {editing&&rerun?<EditBox c={c} message={message} time={clock} agent={agentName} later={later} busy={rerunBusy} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
    :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}>{quoted?<><blockquote className="bubble__quote" dir="auto">{quoted.quote}</blockquote><Words text={quoted.words}/></>:<Words text={words}/>}</Bubble>}
   </>; })()}
   <SentFiles message={message} slug={slug} href={fileHref}/>
