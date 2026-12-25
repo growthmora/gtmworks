@@ -191,9 +191,8 @@ SCHEMAS = {
         "Colors: red, orange, yellow, green, teal, blue, purple, pink. You cannot share a board, make it private or delete it for good: the person does, "
         "on the board's page.",
         {"board": TEXT, "acts": {"type": "array", "items": {"type": "object", "properties": {
-            "do": {"type": "string", "enum": ["add", "outline", "edit", "move", "fold", "delete", "rename", "tidy", "archive"]},
-            "kind": {"type": "string", "enum": ["node", "note", "shape", "text", "frame", "image", "arrow"]},
-            **{name: TEXT for name in ("id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "shape", "outline", "file")},
+            # No list of what an act may be: the Engine refuses a whole call over one word outside a list, and gtmworks one act.
+            **{name: TEXT for name in ("do", "kind", "id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "shape", "outline", "file")},
             **{name: NUMBER for name in ("x", "y", "w", "h")}, "folded": {"type": "boolean"}}, "required": ["do"]}},
          "key": {"type": "string", "description": "The same key changes the board once."}}, ["board", "acts"]),
 }

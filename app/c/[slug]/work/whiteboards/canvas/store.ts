@@ -180,7 +180,8 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
     const { width: w, height: h } = change.dimensions; const was = sizes.get(change.id);
     if (w && h && (was?.w !== w || was.h !== h)) { sizes.set(change.id, { w, h }); changed = true; }
    }
-   if (changed) draw(view.state.board.root, {}, view.editing ? undefined : kept);
+   // Until the letters are here nothing is shown, so the map is arranged once, by all of its sizes, when they are.
+   if (changed && settled) draw(view.state.board.root, {}, view.editing ? undefined : kept);
   },
   dragStart(id: string) { map.finish(); const picked = view.picked.has(id) ? view.picked : only(id); set({ picked, chosen: picked.size === 1 ? id : null, dragging: carried(view.nodes, view.kids, [...picked].filter(one => one !== view.state.board.root)) }); },
   dragOver(target: string | null) { if (view.target !== target) set({ target }); },

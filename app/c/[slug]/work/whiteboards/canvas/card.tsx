@@ -8,11 +8,19 @@ import { PainterContext, useBoardMap, useMap } from './use-map';
 // What every kind of thing placed anywhere shares (#5052): where it is painted, whether it is chosen, its corners, and words that
 // shrink to fit it down to a size that is still read.
 const sizes = [18, 16, 14, 12];
-/** The largest of the sizes the words fit in, written on the box itself so that nothing is drawn twice. */
+const waiting = new Set<HTMLElement>();
+/** The largest of the sizes a box's words fit in, written on the box itself so that nothing is drawn twice. The boxes of one drawing
+ * are measured together, before it is painted: one at a time, each would have the browser lay the whole page out again. */
 function fit(box: HTMLElement | null) {
- if (!box) return; box.classList.remove('nowheel');
- for (const size of sizes) { box.style.fontSize = `${size}px`; if (box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1) { delete box.dataset.over; return; } }
- box.dataset.over = ''; box.classList.add('nowheel');
+ if (!box) return; if (!waiting.size) queueMicrotask(fitAll); waiting.add(box);
+}
+function fitAll() {
+ let left = [...waiting].filter(box => box.isConnected); waiting.clear(); for (const box of left) { box.classList.remove('nowheel'); delete box.dataset.over; }
+ for (const size of sizes) {
+  for (const box of left) box.style.fontSize = `${size}px`;
+  left = left.filter(box => box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1); if (!left.length) return;
+ }
+ for (const box of left) { box.dataset.over = ''; box.classList.add('nowheel'); }
 }
 
 export function Card({ of, className, empty, fits = false, lines = true, most = 5000, height = true, children, more }: { of: NodeProps<FlowNode>, className: string, empty: string, fits?: boolean, lines?: boolean, most?: number, height?: boolean, children?: ReactNode, more?: Record<string, string | undefined> }) {
