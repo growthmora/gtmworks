@@ -11,6 +11,7 @@ import { emailEventKinds, noteFilters, noteKinds } from '../addons/plan-board/st
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { modulesRun } from '../addons/plan-board/assets.mjs';
+import { until } from './until.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -151,7 +152,8 @@ test('each notification goes to every browser its person allowed, in English; a 
  told({...noteOf('mentioned'),company:'c1',person:'p1'});
  // Someone else's notification reaches none of these browsers.
  told({...noteOf('commented'),company:'c1',person:'p2'});
- await new Promise(resolve=>setTimeout(resolve,50));
+ // The browser that is gone is forgotten last, once its push service has answered.
+ await until(()=>removed.length,'the browser gone to be forgotten');
  assert.deepEqual(sent.map(one=>one.url),['https://push.example.com/en','https://push.example.com/ar','https://push.example.com/gone']);
  const read=(index,browser)=>JSON.parse(decrypted(sent[index].init.body,browser.ecdh,browser.auth));
  assert.deepEqual(read(0,first),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/en',made:'1700000000000001',mark:install.mark('c1','p1','https://push.example.com/en','1700000000000001')});
@@ -173,7 +175,7 @@ test('each notification goes to every browser its person allowed, in English; a 
  assert.deepEqual(removed,[['c1','https://push.example.com/gone',gone.keys.p256dh]]);
  // A desktop notification of an Agent's comment names the Agent, for the Member it acted for (#1846).
  told({...noteOf('commented'),id:2,actor:{id:'a1',agent:true,name:'Nour',colour:'slate',for:'Sara'},company:'c1',person:'p1'});
- await new Promise(resolve=>setTimeout(resolve,50));
+ await until(()=>sent.length===6,'the second notification to go out');
  assert.equal(read(3,first).body,'Nour (for Sara) commented on Brief');
  assert.equal(read(4,second).body,'Nour (for Sara) commented on Brief');
  stop();
@@ -376,7 +378,7 @@ test('a push for a person who is not signed in to the browser shows only the neu
  let answerNow;
  const slow=aWorker(other,{deleted:new Promise(resolve=>{ answerNow=resolve; })});
  const pushing=slow.push(pushed);
- await new Promise(resolve=>setTimeout(resolve,20));
+ await until(()=>slow.shown.length,'the neutral line');
  assert.deepEqual(slow.shown,[neutral]);
  assert.deepEqual(slow.dropped,[]);
  answerNow();
@@ -435,7 +437,7 @@ test('a person\'s page hears each of their notifications on its socket, and stop
  if(socket.head?.length) take(socket.head);
  socket.on('data',take);
  try {
-  const heard=async count=>{ for(let tries=0;messages.length<count&&tries<100;tries++) await new Promise(resolve=>setTimeout(resolve,20)); };
+  const heard=count=>until(()=>messages.length>=count,`${count} messages`);
   await heard(1);
   assert.equal(messages[0].kind,'hello');
   assert.ok(messages[0].beat>0);
@@ -444,8 +446,7 @@ test('a person\'s page hears each of their notifications on its socket, and stop
   // Who it is for is the socket's own person, and not said again.
   assert.deepEqual(messages[1],{kind:'notification',notification:noteOf('commented')});
  } finally { socket.destroy(); }
- for(let tries=0;noticed.size&&tries<100;tries++) await new Promise(resolve=>setTimeout(resolve,20));
- assert.equal(noticed.size,0);
+ await until(()=>noticed.size===0,'the socket gone to be told nothing more');
  // A person's page carries the notification socket; the Plan board's own bell is gone, and a visitor's page opens none.
  const page=await (await fetch(`http://127.0.0.1:${port}/`,{headers:gate()})).text();
  assert.doesNotMatch(page,/id="bell"/);
