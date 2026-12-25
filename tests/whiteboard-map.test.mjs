@@ -194,3 +194,17 @@ test('what waits to be sent is sent as few acts, and comes to the same', () => {
   const few = squeeze(list); assert.equal(few.length, 3); assert.deepEqual(play(state, few).things, play(state, list).things);
   assert.deepEqual(branchOf(branches(play(state, list)), 'root'), ['root', 'n']);
 });
+
+test('undo of one stretch of writing leaves what another person did to the node in the middle of it', () => {
+  const start0 = grown({ a: {} }); const write = (/** @type {State} */ state, /** @type {Record<string,any>} */ data) => play(state, acts.write('a', data));
+  const one = write(start0, { title: 'first' }); const theirs = play(write(one, { color: 'red' }), [{ op: 'patch', id: 'a', set: { x: 9, y: 9 } }]); const two = write(theirs, { title: 'first words' });
+  const deed = joined(deedOf(start0, one, acts.write('a', { title: '' })), deedOf(theirs, two, acts.write('a', { title: '' })));
+  const back = play(two, reverse(two, deed)).things.get('a'); assert.deepEqual([back?.data.title, back?.data.color, back?.x], ['a', 'red', 9]);
+  // Words the other wrote in between are what comes back, not the ones from before them.
+  const other = write(one, { title: 'theirs' }); const over = write(other, { title: 'mine again' });
+  const last = joined(deedOf(start0, one, acts.write('a', { title: '' })), deedOf(other, over, acts.write('a', { title: '' })));
+  assert.equal(play(over, reverse(over, last)).things.get('a')?.data.title, 'theirs');
+  // A node made in the stretch, which another person coloured since, stays.
+  const made = acts.add(start0, { id: 'n', parent: 'root' }); const put = play(start0, made); const coloured = play(put, acts.write('n', { color: 'red' })); const named0 = play(coloured, acts.write('n', { title: 'mine' }));
+  assert.ok(play(named0, reverse(named0, joined(deedOf(start0, put, made), deedOf(coloured, named0, acts.write('n', { title: '' }))))).things.has('n'));
+});

@@ -218,7 +218,7 @@ _Avoid_: Plan board, Kanban board, canvas, diagram, a board on its own where two
 
 **Node / عقدة**:
 One idea on a Whiteboard: a title, an optional longer note, an optional link and a colour, hanging under another node or under the central topic, which is the one node with nothing above it. A node with everything under it is a branch; the nodes right under the central topic are the main branches.
-_Avoid_: Card, Task, item, bubble, topic (except the central topic)
+_Avoid_: Card, Task, item, bubble, topic (except the central topic, and `topic`, the word its kind is stored as)
 
 **Add-on / إضافة**:
 A package that a gtmworks user installs or not, with its own version, adding a whole feature for people to gtmworks, such as the Plan board. An Administrator installs it from gtmworks's official catalogue on the Add-ons page and turns it on for their Company; people reach it inside gtmworks, signed in as they already are (ADR 0045). It is not gtmworks's plugin (ADR 0039), and not a Skill from the Skills hub.

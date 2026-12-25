@@ -6,7 +6,8 @@ import type { View } from './store';
 // with it, by writing the two styles itself: a drag of a branch and an arrangement of five hundred nodes draw no React at all.
 // A node is held by the edge its line comes to and its middle, so one that grows as it is written in never sways.
 type Spot = { x: number, y: number };
-const lasts = 180;
+/** How long anything on the map takes to move: `gw-dur` (design/whiteboard.md), which a canvas's own movement cannot read. */
+export const lasts = 180;
 const out = (t: number) => 1 - (1 - t) ** 3;
 const spotOf = (node: Placed, shift: Spot): Spot => ({ x: (node.side === 'right' ? node.x : node.x + node.w) + shift.x, y: node.y + node.h / 2 + shift.y });
 

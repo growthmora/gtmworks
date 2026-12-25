@@ -1,6 +1,7 @@
 import type { Node, NodeChange } from '@xyflow/react';
 import { newId } from '@/lib/new-id';
 import * as acts from '@/lib/whiteboards/acts.mjs';
+import { safeActs } from '@/lib/whiteboards/clean-acts.mjs';
 import { branchOf, type Act, type Answer, type State, type Thing } from '@/lib/whiteboards/doc.mjs';
 import { arrange, type Placed, type Side, type Size } from '@/lib/whiteboards/layout.mjs';
 import { listed } from '@/lib/whiteboards/paste.mjs';
@@ -32,6 +33,8 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
  let stretch = 0; let fresh: string | null = null; let ended = false; let acting = false; let over = false; let home = () => {}; let settled = false;
  // What the map was last held by, for the sizes that come a moment after a node is drawn.
  let kept: string | undefined;
+ // Saves the words being typed, before the pause that would.
+ let typed: (() => void) | null = null;
  const sync = boardSync({ first, send, read, refused, wait, changed: () => { if (!acting) draw(); } });
  // An act is drawn once, by who did it, who knows what stays where it is.
  const commit = (list: Act[]) => { acting = true; try { sync.commit(list); } finally { acting = false; } };
@@ -68,10 +71,12 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
 
  /** What a person did, shown now and saved in a moment. `joins`: part of the writing under way, taken back with it.
   * `hold`: the node that stays where it is on the screen, when it is not the one chosen. */
- function act(list: Act[], { choose, edit: write, joins = false, hold }: Then = {}) {
+ function act(asked: Act[], { choose, edit: write, joins = false, hold }: Then = {}) {
   if (!mayEdit()) return false;
-  if (!list.length) return false;
   const before = sync.view(); const near = view.chosen;
+  // Made safe here as the server makes it, so the page and this person's undo know what is kept.
+  const list = safeActs(asked, id => before.things.get(id)?.kind) ?? [];
+  if (!list.length) return false;
   commit(list);
   let deed: Deed = deedOf(before, sync.view(), list);
   // Which way the board grows is settled by its first node, and stays settled when that node is taken back.
@@ -98,9 +103,11 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
   home(give: () => void) { home = give; },
   /** The words as they stand while a person writes them: saved a moment later, one act with the rest of the writing. */
   write(id: string, title: string) { if (nodeIs(id) && (view.state.things.get(id)?.data.title ?? '') !== title) act(acts.write(id, { title: title || null }), { joins: true }); },
+  /** The field being written in says how its words are saved: they are asked for when the page is left. */
+  writes(save: () => void) { typed = save; return () => { if (typed === save) typed = null; }; },
   /** The end of writing in a node. One just added and left empty goes again. */
   finish(of: string | null = view.editing) {
-   const id = view.editing; if (!id || of !== id) return;
+   const id = view.editing; if (!id || of !== id) return; typed?.();
    const thing = view.state.things.get(id); const empty = fresh === id && thing && !thing.data.title && !view.kids.get(id)?.length; const beside = view.nodes.get(id)?.parent ?? null;
    fresh = null;
    if (empty) act(acts.remove(view.state, id), { joins: true, choose: beside });
@@ -160,7 +167,8 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
    if (!by || !act(target ? acts.hang(state, id, target) : acts.place(state, nodes, id, by), { choose: id, hold })) draw();
   },
   whole,
-  receive: sync.receive, since: sync.since, flush: sync.flush, left: sync.left,
+  receive: sync.receive, since: sync.since,
+  flush: () => { typed?.(); return sync.flush(); }, left: () => { typed?.(); return sync.left(); },
   /** The page has gone: nothing more is drawn or sent. */
   end() { ended = true; sync.end(); },
  };

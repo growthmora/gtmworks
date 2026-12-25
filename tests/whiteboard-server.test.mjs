@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
-import { applyChange, cleanActs, refusal } from '../lib/whiteboards/server.mjs';
+import { cleanActs } from '../lib/whiteboards/clean-acts.mjs';
+import { applyChange, refusal } from '../lib/whiteboards/server.mjs';
 import { whiteboardStreams } from '../lib/whiteboards/stream.mjs';
 import { nudge } from '../lib/whiteboards/nudge.mjs';
 

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { directionOf } from '@/lib/bidi';
 import { say } from '../../words';
@@ -33,14 +33,19 @@ function Words({ id, title, root }: { id: string, title: string, root: boolean }
  const was = useRef(title); const timer = useRef<number | undefined>(undefined); const latest = useRef(words); const touched = useRef(false);
  useLayoutEffect(() => { const box = field.current; if (!box) return; box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length); }, []);
  // Another person who writes in the same node does not take the words from under this one: the last saved stays.
- const save = () => { window.clearTimeout(timer.current); if (touched.current) map.write(id, latest.current.trim()); };
- useEffect(() => () => { window.clearTimeout(timer.current); }, []);
+ const wrote = useRef<string | null>(null);
+ const save = () => { window.clearTimeout(timer.current); if (!touched.current) return; touched.current = false; map.write(id, latest.current.trim()); wrote.current = map.get().state.things.get(id)?.data.title ?? ''; };
+ const [last] = useState(() => save);
+ // The words are saved as the field goes, however it goes: with the page, or with another page opened over it.
+ useLayoutEffect(() => { const done = map.writes(last); return () => { last(); done(); }; }, [map, last]);
+ /** The words as they were, but where another person has written since. */
+ const undoWriting = () => { touched.current = false; if (wrote.current !== null && (map.get().state.things.get(id)?.data.title ?? '') === wrote.current) map.write(id, was.current); };
  const leave = () => { save(); map.finish(id); };
  const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
   event.stopPropagation(); if (event.nativeEvent.isComposing) return;
   if (event.key === 'Enter') { event.preventDefault(); if (!event.shiftKey) { leave(); map.focus(); } }
   else if (event.key === 'Tab' && !event.shiftKey) { event.preventDefault(); leave(); if (map.get().state.things.has(id)) map.addChild(id); else map.focus(); }
-  else if (event.key === 'Escape') { event.preventDefault(); latest.current = was.current; touched.current = true; leave(); map.focus(); }
+  else if (event.key === 'Escape') { event.preventDefault(); undoWriting(); leave(); map.focus(); }
  };
  const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
   const text = event.clipboardData.getData('text/plain'); if (!/\S\s*\n\s*\S/.test(text)) return;

@@ -205,3 +205,29 @@ test('zoom, fit to screen and the overview map', async () => {
  expect(document.querySelectorAll('.wb-overview .react-flow__minimap-node')).toHaveLength(7); await button('Overview map').click(); expect(document.querySelector('.wb-overview')).toBeNull();
  await expect.element(page.getByRole('link', { name: 'React Flow attribution' })).toBeVisible();
 });
+
+test('the last words saved stay: leaving a field, or Escape, writes nothing over what another person wrote since', async () => {
+ await open(); for (const leave of [() => press('{Enter}'), () => press('{Escape}')]) {
+  await choose('Plan'); await press('{ArrowRight}{F2}'); await userEvent.fill(field() as Element, 'mine'); await saved(); await expect.poll(() => server.thing('mine')).toBeTruthy();
+  server.other([{ op: 'patch', id: id(1), set: { data: { title: 'theirs' } } }]); await leave();
+  await expect.poll(() => items()[1]).toContain('theirs'); await saved(); expect(server.titles()).toContain('theirs'); expect(server.titles()).not.toContain('A');
+  server.other([{ op: 'patch', id: id(1), set: { data: { title: 'A' } } }]);
+ }
+});
+
+test('words still being typed are handed over when the page is left, by another page or by the browser', async () => {
+ const screen = await open(); await choose('C'); await press('{F2}'); await userEvent.fill(field() as Element, 'typed'); window.dispatchEvent(new Event('pagehide'));
+ expect(JSON.stringify(vi.mocked(fetch).mock.lastCall?.[1])).toContain('typed'); expect(vi.mocked(fetch).mock.lastCall?.[1]?.keepalive).toBe(true);
+ await userEvent.fill(field() as Element, 'typed and gone'); await screen.unmount(); await expect.poll(() => server.titles()).toContain('typed and gone');
+});
+
+test('more than a closing page can hand over is asked about, and what fits is not', async () => {
+ await open(); const leaves = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+ await choose('C'); expect(leaves()).toBe(false); paste('one more'); expect(leaves()).toBe(false);
+ paste(Array.from({ length: 499 }, (_, index) => `${index} ${'long '.repeat(40)}`).join('\n')); expect(leaves()).toBe(true); await saved(); expect(leaves()).toBe(false);
+});
+
+test('undo takes back words the server keeps in another form than they were typed or pasted', async () => {
+ await open(); await choose('C'); paste('two  spaces'); await saved(); await expect.poll(() => server.titles()).toContain('two spaces');
+ await button('Undo').click(); await expect.poll(() => server.titles()).not.toContain('two spaces'); expect(items()).toHaveLength(filled.length);
+});

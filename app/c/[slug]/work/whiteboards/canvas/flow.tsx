@@ -4,7 +4,7 @@ import type { Placed } from '@/lib/whiteboards/layout.mjs';
 import { prefersReducedMotion } from '@/lib/motion';
 import { drawings } from './kinds';
 import { Lines } from './lines';
-import type { Painter } from './painter';
+import { lasts, type Painter } from './painter';
 import type { FlowNode, View } from './store';
 import { useBoardMap, useMap } from './use-map';
 
@@ -52,7 +52,7 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
   const home = box.current; const view = map.get(); const node = chosen && view.nodes.get(chosen); if (!home || !ready || !node || moving.current) return;
   const { x, y, zoom } = flow.getViewport(); const left = (node.x + view.shift.x) * zoom + x; const top = (node.y + view.shift.y) * zoom + y; const right = left + node.w * zoom; const bottom = top + node.h * zoom;
   const by = { x: left < edge.x ? edge.x - left : right > home.clientWidth - edge.x ? Math.max(home.clientWidth - edge.x - right, edge.x - left) : 0, y: top < edge.top ? edge.top - top : bottom > home.clientHeight - edge.bottom ? home.clientHeight - edge.bottom - bottom : 0 };
-  if (by.x || by.y) void flow.setViewport({ x: x + by.x, y: y + by.y, zoom }, { duration: prefersReducedMotion() ? 0 : 180 });
+  if (by.x || by.y) void flow.setViewport({ x: x + by.x, y: y + by.y, zoom }, { duration: prefersReducedMotion() ? 0 : lasts });
  }, [chosen, laid, ready, map, flow, box]);
 
  return <ReactFlow<FlowNode> className="wb-flow" nodes={nodes} nodeTypes={drawings} minZoom={least} maxZoom={most} data-ready={ready || undefined}

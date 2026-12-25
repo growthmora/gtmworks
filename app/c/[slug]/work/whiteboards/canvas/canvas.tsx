@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ReactFlowProvider } from '@xyflow/react';
 import { toast } from '@/app/toast';
+import { mostAsked } from '@/lib/whiteboards/clean-acts.mjs';
 import type { Act, Answer } from '@/lib/whiteboards/doc.mjs';
 import type { Sent } from '@/lib/whiteboards/sync.mjs';
 import { say } from '../words';
@@ -24,6 +25,13 @@ import { Zoom } from './zoom';
 // An open whiteboard (#5050, ADR 0090): the mind map on React Flow's canvas, which pans, zooms and drags; what is on it, where
 // it goes and how it moves are gtmworks's (./store.ts, lib/whiteboards/, ./painter.ts). This file is loaded by the board's own
 // page and by no other.
+/** The change a page that is closing hands over: the first of what waits, as many as a request may still carry then. The browser
+ * takes 64 KiB from a page that is gone. */
+function handOver(company: string, acts: Act[], since: number) {
+ let few = acts.slice(0, mostAsked); const body = () => JSON.stringify({ company, acts: few, since });
+ while (few.length && new Blob([body()]).size > 60000) few = few.slice(0, few.length >> 1);
+ return { all: few.length === acts.length, some: few.length > 0, body: body() };
+}
 const words: Record<string, Parameters<typeof say>[0]> = { whiteboardFull: 'refusedFull', whiteboardArchived: 'refusedArchived', whiteboardReadOnly: 'refusedReadOnly', whiteboardNotYours: 'refusedNotYours' };
 
 function openBoard(company: string, first: Answer, on: { gone: () => void }): BoardMap {
@@ -58,9 +66,10 @@ export default function Canvas({ company, first, back }: { company: string, firs
  useLive(map, first.board.id, gone);
  useEffect(() => {
   // The browser leaves the page with something unsaved: it is handed over now, and asked about when there is no connection
-  // to do it. Another page of gtmworks opened over this one leaves the saving to finish by itself.
-  const leaving = () => { const acts = map.left(); if (acts.length) void fetch(`/api/whiteboards/${first.board.id}`, { method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, acts: acts.slice(0, 200), since: map.since() }) }).catch(() => {}); };
-  const ask = (event: BeforeUnloadEvent) => { if (map.get().saving === 'offline') event.preventDefault(); };
+  // to do it, or more than can be handed over. Another page of gtmworks opened over this one leaves the saving to finish by itself.
+  const left = () => handOver(company, map.left(), map.since());
+  const leaving = () => { const { some, body } = left(); if (some) void fetch(`/api/whiteboards/${first.board.id}`, { method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' }, body }).catch(() => {}); };
+  const ask = (event: BeforeUnloadEvent) => { const { all, some } = left(); if (some && map.get().saving === 'offline' || !all) event.preventDefault(); };
   window.addEventListener('pagehide', leaving); window.addEventListener('beforeunload', ask);
   return () => { window.removeEventListener('pagehide', leaving); window.removeEventListener('beforeunload', ask); map.finish(); void map.flush(); };
  }, [map, company, first.board.id]);

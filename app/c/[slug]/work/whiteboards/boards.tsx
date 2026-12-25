@@ -4,13 +4,13 @@ import './boards.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MoreMenu, type MoreMenuItem } from '@/app/more-menu';
+import { useReads } from '@/app/settled';
 import { toast } from '@/app/toast';
 import { ShellIcon } from '@/components/shell-icon';
 import { searchFold } from '@/lib/arabic-search.mjs';
 import { directionOf } from '@/lib/bidi';
 import { useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
-import { readOrder } from '@/lib/read-order';
 import { workDate } from '@/lib/work-date.mjs';
 import { counted, say } from './words';
 
@@ -23,7 +23,7 @@ export function Boards({ company, slug, makes, first }: { company: string, slug:
  const router = useRouter(); const hydrated = useHydrated(); const [client] = useState(hydrated);
  const [boards, setBoards] = useState(first); const [failed, setFailed] = useState(!first); const [words, setWords] = useState(''); const [archived, setArchived] = useState(false);
  const [renaming, setRenaming] = useState<string | null>(null); const [deleting, setDeleting] = useState<Listed | null>(null); const [making, setMaking] = useState(false);
- const [reads] = useState(() => readOrder());
+ const [reads, busy] = useReads();
  const [read] = useState(() => () => reads.ask<Listed[]>(signal => fetch(`/api/whiteboards?company=${company}`, { cache: 'no-store', signal }).then(answer => answer.ok ? answer.json() : null).then(body => body?.boards ?? null), next => { setBoards(next); setFailed(false); }, { failed: () => setFailed(true) }));
  // The list is read again when a person comes back to it: from a board, whose name or map they changed, or from another tab.
  useEffect(() => {
@@ -54,8 +54,8 @@ export function Boards({ company, slug, makes, first }: { company: string, slug:
  const asked = searchFold(words.trim()); const inList = (boards ?? []).filter(board => board.archived === archived);
  const shown = asked ? inList.filter(board => searchFold(`${nameOf(board)} ${board.topic ?? ''}`).includes(asked)) : inList;
  const newBoard = makes && <button type="button" className="wbl-btn wbl-btn--main" disabled={making} onClick={() => void make()}><ShellIcon name="plus" />{say('newWhiteboard')}</button>;
- if (!boards?.length && !failed) return <div className="wbl-empty"><ShellIcon name="branch" /><p>{say(makes ? 'emptyLine' : 'emptyRead')}</p>{newBoard}</div>;
- return <>
+ if (!boards?.length && !failed) return <main className="wbl" aria-busy={busy}><div className="wbl-empty"><ShellIcon name="branch" /><p>{say(makes ? 'emptyLine' : 'emptyRead')}</p>{newBoard}</div></main>;
+ return <main className="wbl" aria-busy={busy}>
   <div className="wbl-tools">
    <label className="wbl-search"><ShellIcon name="search" /><input type="search" dir="auto" value={words} placeholder={say('search')} aria-label={say('search')} onChange={event => setWords(event.target.value)} /></label>
    <div className="wbl-lists" role="group" aria-label={say('whichList')}>{[false, true].map(old => <button key={String(old)} type="button" aria-pressed={archived === old} onClick={() => setArchived(old)}>{say(old ? 'archivedList' : 'current')}</button>)}</div>
@@ -67,7 +67,7 @@ export function Boards({ company, slug, makes, first }: { company: string, slug:
      items={!makes ? [] : board.archived ? [{ key: 'restore', icon: 'restore', label: say('restore'), run: () => void act(board, 'restore') }, ...board.deletes ? [{ key: 'delete', icon: 'trash', label: say('deleteForGood'), apart: true, danger: true, run: () => setDeleting(board) } as MoreMenuItem] : []]
       : [{ key: 'rename', icon: 'pencil', label: say('rename'), run: () => setRenaming(board.id) }, { key: 'copy', icon: 'copy', label: say('duplicate'), run: () => void act(board, 'copy') }, { key: 'archive', icon: 'archive', label: say('archive'), apart: true, run: () => void act(board, 'archive') }]} />)}</ul>}
   {deleting && <DeleteAsk name={nameOf(deleting)} go={() => void remove(deleting)} leave={() => setDeleting(null)} />}
- </>;
+ </main>;
 }
 
 function Row({ board, href, hydrated, items, renaming, rename, leave }: { board: Listed, href: string, hydrated: boolean, items: MoreMenuItem[], renaming: boolean, rename: (name: string) => void, leave: () => void }) {

@@ -273,7 +273,8 @@ create function public.whiteboard_list(c uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
  select coalesce(jsonb_agg(jsonb_build_object('id',w.id,'title',w.title,'topic',r.data ->> 'title','shared',w.shared,'archived',w.archived_since is not null,
    'mine',w.made_by = auth.uid(),'maker',p.name,'changed',w.changed_at,
-   'nodes',(select count(*) from public.whiteboard_items i where i.board_id = w.id and not i.removed),
+   -- The nodes of its mind map: the central topic and what hangs under something.
+   'nodes',(select count(*) from public.whiteboard_items i where i.board_id = w.id and not i.removed and (i.id = w.root_id or i.parent_id is not null)),
    'deletes',public.work_can_edit(c) and (w.made_by = auth.uid() or public.is_company_owner(c))) order by w.changed_at desc, w.id),'[]'::jsonb)
  from public.whiteboards w join public.people p on p.id = w.made_by
   left join public.whiteboard_items r on r.board_id = w.id and r.id = w.root_id

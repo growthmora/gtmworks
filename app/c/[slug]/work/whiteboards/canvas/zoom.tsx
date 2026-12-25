@@ -2,10 +2,11 @@ import { useReactFlow, useViewport } from '@xyflow/react';
 import { prefersReducedMotion } from '@/lib/motion';
 import { say } from '../words';
 import { Icon } from './line-icon';
+import { lasts } from './painter';
 
 /** Nearer, further, the whole map, and the small map of all of it. */
 export function Zoom({ overview, setOverview }: { overview: boolean, setOverview: (on: boolean) => void }) {
- const flow = useReactFlow(); const { zoom } = useViewport(); const slow = () => ({ duration: prefersReducedMotion() ? 0 : 180 });
+ const flow = useReactFlow(); const { zoom } = useViewport(); const slow = () => ({ duration: prefersReducedMotion() ? 0 : lasts });
  return <div className="wb-bar wb-bar--zoom" role="toolbar" aria-label={say('zoomTools')}>
   <button type="button" className="wb-btn" aria-label={say('zoomOut')} title={say('zoomOut')} onClick={() => void flow.zoomOut(slow())}><Icon><path d="M6 12h12" /></Icon></button>
   <span className="wb-zoom__n" aria-live="off">{Math.round(zoom * 100)}%</span>
