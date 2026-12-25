@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixedWaits, linesOf, browserTestFiles, componentTestFiles, treeWaits } from '../scripts/fixed-waits.mjs';
+import { readFileSync } from 'node:fs';
+import { ACTED_AGAIN, fixedWaits, linesOf, browserTestFiles, componentTestFiles, treeWaits } from '../scripts/fixed-waits.mjs';
 
 // #1222 (spec #1215, vault decision 0100): a browser test may not wait a fixed time, so the suite grows no test that
 // depends on the runner's speed. Playwright's own ESLint rule (`playwright/no-wait-for-timeout`) sees only
@@ -127,6 +128,27 @@ test('a lock the database holds for a time is refused, and a pause between two l
   assert.deepEqual(fixedWaits('run(`do $$ begin loop exit when ${seen}; perform pg_sleep(0.05); end loop; end $$`); // pg_sleep(8)'), []);
 });
 
+test('an act made again until it takes is refused, and one act whose outcome is waited for is not (#4772)', () => {
+  assert.deepEqual(fixedWaits(`
+    await expect(async () => { await add.click(); await expect(form).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 30000 });
+    await expect.poll(async () => { if (!await box.isVisible()) await page.keyboard.press('Control+k'); return box.isVisible(); }).toBe(true);
+    await vi.waitFor(async () => { await button.click(); expect(sent).toHaveBeenCalled(); });
+  `), [
+    'expect(async () => { await add.click(); await expect(form).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 30000 })',
+    "expect.poll(async () => { if (!await box.isVisible()) await page.keyboard.press('Control+k'); return box.isVisible(); })",
+    'vi.waitFor(async () => { await button.click(); expect(sent).toHaveBeenCalled(); })',
+  ]);
+  assert.deepEqual(fixedWaits(`
+    await add.click(); await expect(form).toBeVisible();
+    await expect(async () => { await page.goto('/c/home'); expect(await read()).toBe(3); }).toPass();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce());
+  `), []);
+});
+
+test('a file that means to act again says why, and still holds that one act', () => {
+  for (const [file, why] of ACTED_AGAIN) { assert.ok(why.length > 40, file); assert.equal(fixedWaits(readFileSync(file, 'utf8'), file).length, 1, file); }
+});
+
 test('each fixed wait is named by the line it stands on, one written twice by each of its lines (#4772)', () => {
   const text = "a();\nawait page.waitForTimeout(5);\nexpect(await row\n  .textContent()).toBe('A');\nawait page.waitForTimeout(5);\n";
   assert.deepEqual(linesOf(text, fixedWaits(text)), [2, 5, 3]);
@@ -146,6 +168,6 @@ test('no browser test or component test waits a fixed time or a fixed count of s
   // The list of exceptions emptied with #2753 (spec #2749) and is gone: a test waits for what it needs, a region's
   // `settled`, a locator, `expect.poll`, a response, the page's own clock (`page.clock`), the lane's server clock or a pass
   // of its worker (tests/server-time.ts).
-  const found = treeWaits().map(wait => `${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time, a count or one look, and laneHeld or laneWaits (tests/lane-db.mjs) for a lock held while the test acts`);
+  const found = treeWaits().map(wait => `${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time, a count or one look, act once (an act waits for its target to be wired, tests/wired.ts) and wait for what it does, and laneHeld or laneWaits (tests/lane-db.mjs) for a lock held while the test acts`);
   assert.deepEqual(found, []);
 });

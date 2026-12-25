@@ -2,7 +2,7 @@
 // push brings it (push-out.mjs sends it, written in English), and opens its Plan card, under the Plan board's own
 // address in gtmworks's frame, when they click it. It is served at the Add-on's root, so its scope is the Plan board.
 // It shows an Administrator's alert too (#4439, lib/company-alert-push.mjs), with the Plan board on or off, and opens the
-// page that puts its fault right; gtmworks itself answers this file and api/push (lib/push-devices.mjs).
+// page that puts its fault right, and that an Agent answered (#5081, lib/agent-answer-push.mjs), whose press opens the chat; gtmworks itself answers this file and api/push (lib/push-devices.mjs).
 // The frame's address is the Add-on's without its last part (/c/<slug>/plan/addon/ is shown at /c/<slug>/plan/).
 const frame = () => self.registration.scope.replace(/addon\/$/, '');
 /** An address of the Company itself that a push names (`message.open`), under /c/<slug>/ and nowhere else, or null. */
@@ -11,7 +11,12 @@ const companyPage = open => {
   const root = frame().replace(/plan\/$/, '');
   try { const { href } = new URL(open, root); return href.startsWith(root) ? href : null; } catch { return null; }
 };
+/** An Agent's answer in a chat (#5081, lib/agent-answer-push.mjs), by the tag its chat gives it. */
+const ofChat = message => typeof message.tag === 'string' && message.tag.startsWith('chat-');
 const api = path => new URL(`api/${path}`, self.registration.scope).href;
+
+/** Whether an address of the Company is a chat with an Agent. */
+const chatPage = url => /^\/c\/[^/]+\/(?:conversations|team)\/[^/]+$/.test(new URL(url).pathname);
 
 /** Who the gate says is signed in to this browser, asked with its own cookies: their id, or null for nobody (an ended
  * session, a visitor) or a question that failed (offline). */
@@ -65,15 +70,17 @@ self.addEventListener('push', event => {
       // Only an address under the Plan board: a card's, at a comment of it or not, or a board's. A push written before
       // #5006 names the comment after `#`.
       const path = typeof message.path === 'string' && /^[bc]\/[0-9a-f-]{36}(?:(?:\?comment=|#comment-)[0-9a-f-]{36})?$/i.test(message.path) ? message.path : '';
+      const tag = typeof message.tag === 'string' ? message.tag : undefined;
       return show(String(message.title ?? ''), {
-        body: String(message.body ?? ''), tag: typeof message.tag === 'string' ? message.tag : undefined, lang, dir,
+        // One of a chat with an Agent takes the place of the chat's last, and is told as a new one is (#5081).
+        body: String(message.body ?? ''), tag, ...(ofChat(message) ? { renotify: true } : {}), lang, dir,
         data: { url: opens ?? new URL(path, frame()).href },
       });
     }
     // The neutral line is shown first; forgetting the first person's subscription never holds it back.
     const cleared = meant && person ? dropSubscription(message.endpoint, meant, message.made, message.mark).catch(() => {}) : null;
     await show(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine, {
-      body: '', tag: opens ? 'alert' : 'plan-board', lang, dir, data: { url: opens ?? frame() },
+      body: '', tag: ofChat(message) ? 'agent' : opens ? 'alert' : 'plan-board', lang, dir, data: { url: opens ?? frame() },
     });
     await cleared;
   })());
@@ -98,8 +105,12 @@ self.addEventListener('notificationclick', event => {
   const url = event.notification.data?.url || frame();
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const same = open.find(client => client.url === url);
-    if (same) return same.focus();
-    return self.clients.openWindow(url);
+    // A chat open in a tab is the one meant whatever its address holds after it (a message's place, a panel), and is told to
+    // go to its newest message (#5081, app/chat-told.ts).
+    const chat = chatPage(url), { pathname } = new URL(url);
+    const same = open.find(client => chat ? new URL(client.url).pathname === pathname : client.url === url);
+    if (!same) return self.clients.openWindow(url);
+    if (chat) same.postMessage({ gtmworks: 'newest' });
+    return same.focus();
   })());
 });

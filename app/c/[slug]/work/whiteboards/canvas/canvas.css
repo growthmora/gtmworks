@@ -1,0 +1,130 @@
+/* An open whiteboard (#5050): the map under its bars. Its own colours and sizes are design/whiteboard.md's (`--wb-`),
+   everything else is the shell's (`--gw-`). The canvas is drawn left to right whatever is written on it; each node's words
+   keep their own direction. */
+.gw .wb-page { height: 100%; }
+.gw .wb { position: relative; height: 100%; overflow: hidden; background: var(--gw-bg-sunken); color: var(--gw-text-1); font-family: var(--gw-font); font-size: var(--gw-fs-sm); }
+.gw .wb .gw-icon { width: 18px; height: 18px; flex: none; }
+
+/* ---------- the canvas ---------- */
+.gw .wb .wb-flow { position: absolute; inset: 0; --xy-background-color: transparent; --xy-background-pattern-color: var(--gw-border-2); --xy-attribution-background-color: transparent; }
+.gw .wb .wb-flow:not([data-ready]) :is(.react-flow__viewport, .react-flow__minimap) { opacity: 0; }
+/* A node is always as large as its words: the canvas writes a guessed size on one it has not measured yet. */
+.gw .wb .react-flow__node { width: max-content !important; height: auto !important; cursor: pointer; }
+.gw .wb .react-flow__node.draggable { cursor: grab; }
+.gw .wb .react-flow__node.dragging { cursor: grabbing; z-index: 5 !important; }
+.gw .wb .react-flow__attribution { padding: 2px 6px; font-size: var(--gw-fs-2xs); }
+.gw .wb .react-flow__attribution a { color: var(--gw-text-3); }
+.gw .wb-lines { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: -1; }
+.gw .wb-lines path { fill: none; stroke: var(--wb-c, var(--gw-text-3)); stroke-width: var(--wb-line); stroke-linecap: round; }
+.gw .wb-lines path[data-main] { stroke-width: var(--wb-line-main); }
+
+/* A node's or a line's colour, by its name. */
+.gw .wb [data-color="blue"] { --wb-c: var(--wb-blue); } .gw .wb [data-color="green"] { --wb-c: var(--wb-green); }
+.gw .wb [data-color="orange"] { --wb-c: var(--wb-orange); } .gw .wb [data-color="pink"] { --wb-c: var(--wb-pink); }
+.gw .wb [data-color="teal"] { --wb-c: var(--wb-teal); } .gw .wb [data-color="purple"] { --wb-c: var(--wb-purple); }
+.gw .wb [data-color="yellow"] { --wb-c: var(--wb-yellow); } .gw .wb [data-color="red"] { --wb-c: var(--wb-red); }
+
+/* ---------- a node: the central topic, a main branch, and what is under it ---------- */
+.gw .wb-node {
+  position: relative; display: flex; align-items: center; gap: 8px; min-width: 44px; box-sizing: border-box; max-width: var(--wb-node-w); padding: 6px 11px; border: 1px solid color-mix(in srgb, var(--wb-c, var(--gw-text-3)) 38%, transparent); border-radius: var(--gw-r-md);
+  background: color-mix(in srgb, var(--wb-c, var(--gw-text-3)) 16%, var(--gw-bg-pane)); color: var(--gw-text-1); font-size: var(--gw-fs-sm); line-height: 20px;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .wb-node[data-depth="1"] { max-width: var(--wb-main-w); padding: 9px 16px; border: 0; border-radius: var(--gw-r-lg); background: var(--wb-c, var(--gw-text-2)); color: var(--wb-ink); font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); line-height: 22px; }
+.gw .wb-node[data-depth="0"] { max-width: var(--wb-root-w); padding: 14px 24px; border: 6px solid color-mix(in srgb, var(--wb-c, var(--gw-text-1)) 14%, transparent); border-radius: var(--gw-r-full); background: var(--wb-c, var(--gw-text-1)) padding-box; color: var(--wb-ink); font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 26px; }
+.gw .wb-node[data-chosen] { outline: 2px solid var(--gw-focus); outline-offset: 3px; }
+.gw .wb-node[data-target] { outline: 2px dashed var(--gw-focus); outline-offset: 5px; }
+.gw .wb-node[data-dragged] { opacity: .8; }
+.gw .wb-node__title { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; text-align: start; }
+.gw .wb-node[data-depth="0"] .wb-node__title { text-align: center; }
+.gw .wb-node__title[data-empty] { opacity: .6; }
+.gw .wb-node__marks { display: inline-flex; gap: 4px; flex: none; opacity: .75; }
+.gw .wb-node__mark { display: inline-flex; color: inherit; } .gw .wb .wb-node__mark .gw-icon { width: 14px; height: 14px; }
+
+/* Written in place: the field lies over the same words unseen, so the node is as large as what is written. */
+.gw .wb-write { display: grid; min-width: 64px; }
+.gw .wb-write::after { content: attr(data-words); visibility: hidden; grid-area: 1 / 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gw .wb-write__field { grid-area: 1 / 1; width: 0; min-width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: inherit; resize: none; overflow: hidden; outline: none; overflow-wrap: anywhere; cursor: text; user-select: text; }
+.gw .wb-write__field::placeholder { color: inherit; opacity: .55; }
+
+/* The button that hides a branch, on the side the branch grows: there when the node is chosen or under the pointer, and
+   always when it says how many nodes it hides. */
+.gw .wb-fold { position: absolute; top: 50%; left: 100%; display: grid; place-items: center; min-width: 20px; height: 20px; margin-top: -10px; padding: 0; border: 0; background: transparent; color: var(--gw-text-1); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 1; cursor: pointer; opacity: 0; transition: opacity var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .wb-node[data-side="left"] .wb-fold { left: auto; right: 100%; }
+.gw .wb-fold span { display: grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 3.5px; border-radius: var(--gw-r-full); border: 1.5px solid var(--wb-c, var(--gw-text-3)); background: var(--gw-bg-pop); }
+.gw .wb-fold[data-shut], .gw .wb-node[data-chosen] .wb-fold { opacity: 1; }
+.gw .wb-fold::before { content: ""; position: absolute; inset: -12px; }
+@media (hover: hover) { .gw .react-flow__node:hover .wb-fold { opacity: 1; } .gw .wb-fold::before { inset: -4px; } }
+
+/* ---------- the nested list a screen reader reads, where the keyboard is ---------- */
+.gw .wb-tree { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; outline: none; }
+.gw .wb-tree:focus-visible:not([aria-activedescendant]) ~ .wb-flow { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
+
+/* ---------- the bars ---------- */
+.gw .wb-bar { position: absolute; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--gw-r-lg); background: var(--gw-bg-pop); box-shadow: var(--gw-shadow-popover); }
+.gw .wb-name { top: 12px; left: 12px; max-width: min(46%, 520px); gap: 8px; padding-inline-end: 12px; }
+.gw .wb-bar--board { top: 12px; right: 12px; }
+.gw .wb-bar--node { bottom: 16px; left: 50%; transform: translateX(-50%); }
+.gw .wb-bar--zoom { bottom: 16px; right: 12px; }
+.gw .wb .wb-overview { right: 12px; bottom: 68px; margin: 0; width: 180px; height: 120px; border-radius: var(--gw-r-md); overflow: hidden; background: var(--gw-bg-pop); box-shadow: var(--gw-shadow-popover); --xy-minimap-background-color: var(--gw-bg-pop); --xy-minimap-mask-background-color: var(--gw-bg-hover); }
+.gw .wb .wb-overview svg { width: 100%; height: 100%; }
+.gw .wb-act { position: relative; }
+.gw .wb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: var(--gw-r-md); background: transparent; color: var(--gw-text-2); font: inherit; font-weight: var(--gw-fw-medium); white-space: nowrap; cursor: pointer; transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .wb-btn[data-words] { padding: 0 10px; }
+.gw .wb-btn[aria-disabled="true"] { color: var(--gw-text-4); opacity: .5; cursor: default; }
+.gw .wb-btn:is([aria-expanded="true"], [aria-pressed="true"]) { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .wb-btn[data-act="remove"]:not([aria-disabled="true"]) { color: var(--gw-danger-text); }
+@media (hover: hover) { .gw .wb-btn:not([aria-disabled="true"]):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .wb-swatch { box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid var(--wb-c, currentColor); border-radius: var(--gw-r-full); background: var(--wb-c, transparent); }
+.gw .wb-name__title { min-width: 0; margin: 0; overflow: hidden; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 24px; letter-spacing: normal; }
+.gw .wb-name__title > :is(button, span) { display: block; max-width: 100%; padding: 4px 6px; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: inherit; font: inherit; text-align: start; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+.gw .wb-name__title > button { cursor: text; }
+@media (hover: hover) { .gw .wb-name__title > button:hover { background: var(--gw-bg-hover); } }
+.gw .wb-name__field { min-width: 0; width: 240px; height: 32px; padding: 0 6px; border: 0; border-radius: var(--gw-r-sm); background: var(--gw-bg-input); color: inherit; font: inherit; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); }
+.gw .wb-state { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--gw-text-3); font-size: var(--gw-fs-xs); white-space: nowrap; }
+.gw .wb-state i { width: 6px; height: 6px; border-radius: var(--gw-r-full); background: var(--gw-ok); }
+.gw .wb-state[data-saving="saving"] i { background: var(--gw-text-3); } .gw .wb-state[data-saving="offline"] i { background: var(--gw-wait); }
+.gw .wb-by { min-width: 0; overflow: clip visible; color: var(--gw-text-3); font-size: var(--gw-fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- what a button opens ---------- */
+.gw .wb-panel { position: absolute; z-index: 7; min-width: 220px; padding: 8px; border-radius: var(--gw-r-lg); background: var(--gw-bg-pop); box-shadow: var(--gw-shadow-popover); }
+.gw .wb-bar--board .wb-panel { top: calc(100% + 10px); right: 0; }
+.gw .wb-bar--node .wb-panel { bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); }
+.gw .wb-form { display: grid; gap: 12px; width: 300px; padding: 4px; }
+.gw .wb-field { display: grid; gap: 4px; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .wb-field :is(textarea, input, select) { width: 100%; padding: 8px 10px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-input); box-shadow: var(--gw-ring-control); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); resize: vertical; }
+.gw .wb-form__acts { display: flex; justify-content: flex-end; gap: 8px; }
+.gw .wb-form .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; cursor: pointer; }
+.gw .wb-form .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); } .gw .wb-form .btn--secondary { background: var(--gw-btn2-bg); color: var(--gw-text-1); }
+.gw .wb-form .btn:disabled { opacity: .45; cursor: default; }
+.gw .wb-wrong { margin: -6px 0 0; color: var(--gw-danger-text); font-size: var(--gw-fs-xs); }
+.gw .wb-note { max-height: 240px; margin: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; } .gw .wb-open { color: var(--gw-accent); overflow-wrap: anywhere; }
+.gw .wb-hint { margin: 0; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .wb-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gw .wb-ways .btn { justify-content: space-between; min-height: 36px; border-radius: var(--gw-r-md); text-align: start; white-space: normal; } .gw .wb-ways kbd { flex: none; color: var(--gw-text-3); font: inherit; font-size: var(--gw-fs-2xs); }
+.gw .wb-colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; justify-items: center; }
+.gw .wb-color { width: 36px; height: 36px; padding: 0; border: 6px solid transparent; border-radius: var(--gw-r-full); background: var(--wb-c) padding-box; cursor: pointer; }
+.gw .wb-color[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid var(--gw-text-1); }
+.gw .wb-color--none { grid-column: 1 / -1; width: 100%; height: 32px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-hover); color: var(--gw-text-1); font: inherit; }
+.gw .wb-choices { display: grid; gap: 2px; min-width: 240px; }
+.gw .wb-choice { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 36px; padding: 6px 10px; border: 0; border-radius: var(--gw-r-md); background: transparent; color: var(--gw-text-1); font: inherit; text-align: start; cursor: pointer; }
+.gw .wb-choice small { display: block; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .wb-choice[aria-pressed="true"] { background: var(--gw-bg-active); }
+@media (hover: hover) { .gw .wb-choice:hover { background: var(--gw-bg-hover); } }
+
+/* Not wide enough for the words: the icons alone. */
+@media (max-width: 1180px) { .gw .wb-bar .wb-btn__words { display: none; } .gw .wb-btn[data-words] { padding: 0 6px; } .gw .wb-by { display: none; } }
+/* A phone: the name over the tools, the node's tools along the bottom, each a finger wide. */
+@media (max-width: 767px) {
+  .gw .wb-name { top: 8px; left: 8px; right: 8px; max-width: none; padding-block: 0; } .gw .wb-name__title { flex: 1; } .gw .wb-name__field { flex: 1; height: 40px; }
+  .gw .wb-name__title > :is(button, span) { min-height: 44px; } .gw .wb-name__title > button { width: 100%; }
+  .gw .wb-bar--board { top: 60px; right: 8px; padding: 0; } .gw .wb-bar--node { left: 8px; right: 8px; bottom: 8px; justify-content: space-between; gap: 0; padding: 0; transform: none; }
+  .gw .wb-bar--zoom { right: 8px; bottom: 60px; padding: 0; } .gw .wb-zoom__n { display: none; } .gw .wb .wb-overview { right: 8px; bottom: 112px; width: 132px; height: 88px; }
+  .gw .wb-btn { min-width: 44px; height: 44px; padding: 0; } .gw .wb-btn[data-words] { padding: 0; }
+  .gw .wb-act { position: static; }
+  .gw .wb-bar--node .wb-panel { left: 0; right: 0; bottom: calc(100% + 8px); transform: none; } .gw .wb-form { width: auto; }
+  .gw .wb-form .btn, .gw .wb-choice, .gw .wb-ways .btn, .gw .wb-color--none { min-height: 44px; } .gw .wb-color { width: 48px; height: 48px; border-width: 10px; } .gw .wb-field :is(input, select) { min-height: 44px; }
+  .gw .wb .react-flow__attribution { margin-bottom: 56px; }
+}
+.gw .wb-zoom__n { min-width: 40px; color: var(--gw-text-3); font-size: var(--gw-fs-xs); text-align: center; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .gw :is(.wb-node, .wb-fold, .wb-btn) { transition: none; } }

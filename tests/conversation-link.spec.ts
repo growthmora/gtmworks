@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 
 // #1505: a person drags one of their own Conversations from the list onto the box ("Drop to link this conversation"),
 // or links it from the row's ⋯ menu, and the message carries it as Hermes Desktop's `@session:<profile>/<id>` line; the
@@ -80,15 +81,12 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  await expect(row(page,launch)).toHaveAttribute('draggable','true');
  const title=await titleOnceNamed(page,launch,/^Our launch subject line is Cold & Bold\./);
  // Dragged over the Conversation, the layer names it; the row is faded while it is dragged.
- // The list's head can load after the row and move it down under a pressed pointer, so the gesture is begun again until
- // the drag takes hold.
- await expect(async()=>{
-  await page.mouse.up();
-  await row(page,launch).hover(); await page.mouse.down();
-  const to=(await page.locator('.composer').boundingBox())!;
-  await page.mouse.move(to.x+40,to.y+20,{steps:12});
-  await expect(page.locator('.drop[data-drop=chat]')).toContainText('Drop to link this conversation',{timeout:2000});
- }).toPass({timeout:20000});
+ // The list's head can load after the row and move it down under a pressed pointer, so the drag begins once the list is drawn.
+ await settled(page.locator('#sb-recent'),'the recent chats');
+ await row(page,launch).hover(); await page.mouse.down();
+ const to=(await page.locator('.composer').boundingBox())!;
+ await page.mouse.move(to.x+40,to.y+20,{steps:12});
+ await expect(page.locator('.drop[data-drop=chat]')).toContainText('Drop to link this conversation');
  await expect(page.locator('.drop[data-drop=chat]')).toContainText(title);
  await expect(row(page,launch)).toHaveClass(/is-dragged/);
  await page.mouse.up();

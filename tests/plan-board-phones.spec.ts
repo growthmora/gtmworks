@@ -183,11 +183,8 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await expect(inner.locator('#shortcuts-hint')).toBeHidden();
 
   // The board, opened with a tap.
-  // A tap the page took before its scripts were all there opens nothing: it is tapped again until the board opens.
-  await expect(async()=>{
-   if(!page.url().endsWith(`/b/${board}`)) await tile.tap({timeout:2000});
-   await expect(page).toHaveURL(new RegExp(`${frame}/b/${board}$`),{timeout:3000});
-  }).toPass({timeout:20000});
+  await tile.tap();
+  await expect(page).toHaveURL(new RegExp(`${frame}/b/${board}$`));
   const lists=inner.locator('.list');
   await expect(lists).toHaveCount(3);
   await fitsThePhone(inner);

@@ -58,5 +58,7 @@
   "accountPushPhoneFailed": "Notifications couldn’t be turned on on this phone. Try again.",
   "accountPushReading": "Checking this browser…",
   "accountNotifications": "Notifications",
-  "accountNotificationsAlerts": "When this is on, you’re also told if your Agents stop, even while gtmworks is closed."
+  "accountNotificationsAlerts": "When this is on, you’re also told if your Agents stop, even while gtmworks is closed.",
+  "accountAnswers": "When an Agent answers",
+  "accountAnswersHint": "Tells every browser you turned on that an Agent answered you, waits for you or could not finish, while its chat isn’t open."
 }

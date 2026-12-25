@@ -32,6 +32,21 @@ test('a list of people to choose from names two of one name with their usernames
   assert.equal(held.board.people[0].name, 'Ahmed Hassan');
 });
 
+test('Agents read after an @ was typed join the open list, and the line chosen stays the one Enter takes (#4455)', async () => {
+  const editor = commentEditor({ body: '', label: 'Comment', cancel: () => {} });
+  const listed = () => editor.element.querySelectorAll('[role=option]').map(one => one.attributes.has('data-agent') ? `Agent ${one.getAttribute('data-agent')}` : one.attributes.has('data-share') ? 'Share' : one.attributes.has('data-group') ? '@board' : 'person');
+  const chosen = () => listed()[editor.element.querySelectorAll('[role=option]').findIndex(one => one.getAttribute('aria-selected') === 'true')];
+  editor.area.value = '@'; editor.area.selectionStart = editor.area.selectionEnd = 1;
+  editor.area.dispatchEvent(new Event('input'));
+  assert.deepEqual(listed(), ['@board', 'person', 'person', 'person', 'Share']);
+  const up = new Event('keydown', { cancelable: true }); up.key = 'ArrowUp'; editor.area.dispatchEvent(up);
+  assert.equal(chosen(), 'Share');
+  page.open('GET', 'me/agents')[0].answer([{ id: 'nour', name: 'Nour' }, { id: 'mia', name: 'Mia' }]);
+  await drawn();
+  assert.deepEqual(listed(), ['@board', 'person', 'person', 'person', 'Agent nour', 'Agent mia', 'Share']);
+  assert.equal(chosen(), 'Share');
+});
+
 test('the store gives a username for a name two people share, and none for anyone else', () => {
   assert.match(sharedUsername, /n\.person_id<>p\.person_id and lower\(btrim\(n\.name\)\)=lower\(btrim\(p\.name\)\)/);
   assert.deepEqual(withUsername({ id: 'a', username: 'ahmed_h' }), { id: 'a', username: 'ahmed_h' });
