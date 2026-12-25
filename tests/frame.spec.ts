@@ -255,7 +255,7 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   const count=Number(await badge.textContent());
   await page.goto('/c/rs-learning/approvals');
   await expect(page.locator('.waiting-view')).toBeVisible();
-  expect(await page.locator('.approval-card').count()).toBe(count);
+  await expect.poll(()=>page.locator('.approval-card').count()).toBe(count);
   await page.goto('/c/rs-learning/home');
   await openNavigation(page);
   await page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true}).click();

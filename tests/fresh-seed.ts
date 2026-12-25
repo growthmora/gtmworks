@@ -5,6 +5,7 @@ import { seedSnapshotOf } from './lane.mjs';
 import { laneRows, laneRun, closeLaneDb } from './lane-db.mjs';
 import { noSlowReads } from './slow-reads';
 import { restoreSeed } from './seed-restore';
+import { writesAnswered } from './writes';
 
 export * from './offline-browser';
 // A lock or a row one session holds while the test does something else: held until that is done, or until what was asked
@@ -29,8 +30,10 @@ const marker = join(dirname(snapshot), 'seeded-for');
 // two, and never with a synchronous child process (#2659).
 
 /** The rows a query reads on this lane's database. A `docker exec` of psql per call cost about 100 ms on a quiet machine
- * (#2114), and the Supabase CLI (`npx supabase db query`) 3 to 6 s on a loaded runner (#1907). */
+ * (#2114), and the Supabase CLI (`npx supabase db query`) 3 to 6 s on a loaded runner (#1907). Read once the writes the
+ * test's pages sent are answered (tests/writes.ts, #4772). */
 export async function laneRowsAsync<T = Record<string, unknown>>(sql: string): Promise<T[]> {
+  await writesAnswered();
   return await laneRows(sql) as T[];
 }
 
@@ -38,6 +41,7 @@ export async function laneRowsAsync<T = Record<string, unknown>>(sql: string): P
  * `laneRowsAsync`. It answers with the text psql prints (`psql -At`), so a spec's scalar read keeps its assertion as
  * written. */
 export async function laneRunAsync(sql: string): Promise<string> {
+  await writesAnswered();
   return await laneRun(sql);
 }
 

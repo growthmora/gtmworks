@@ -504,8 +504,8 @@ test(`the rule editor offers each member, an Agent too, and anyone except one, a
   await panel.locator(`#rule-edit-${rule.id}`).click();
   const by=panel.locator('#rule-by');
   await expect(by.locator('option:checked')).toHaveText(fill(en.ruleByAnyoneExcept,'Nour'));
-  const offered=await by.locator('option').allTextContents();
-  for(const choice of [en.ruleByAnyone,en.ruleByMe,fill(en.ruleByMember,'Nour'),fill(en.ruleByAnyoneExcept,en.ruleMe),fill(en.ruleByAnyoneExcept,'Nour')]) expect(offered).toContain(choice);
+  await expect.poll(()=>by.locator('option').allTextContents()).toEqual(expect.arrayContaining(
+   [en.ruleByAnyone,en.ruleByMe,fill(en.ruleByMember,'Nour'),fill(en.ruleByAnyoneExcept,en.ruleMe),fill(en.ruleByAnyoneExcept,'Nour')]));
   // Only Nour, then: saved and said so.
   await by.selectOption({label:fill(en.ruleByMember,'Nour')});
   await panel.locator('#rule-save').click();

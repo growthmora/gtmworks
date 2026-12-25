@@ -1,6 +1,5 @@
 [
  "scripts/first-run-db.mjs",
- "tests/agent-face.spec.ts",
  "tests/card-archive-list.spec.ts",
  "tests/company-assistants.spec.ts",
  "tests/engine-dashboard-sockets.spec.ts",
