@@ -30,6 +30,7 @@ import { AgentNoAccess } from '@/app/agent-no-access';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useHydrated } from '@/lib/hydrated';
 import { handImagesOver, keepSentImages, sentImageName } from '@/lib/sent-images';
+import { useChatTold } from '@/app/chat-told';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
 import { keepRun, keepSent, notAnswered, notHeld, readRun, readSent, sentAs, sentPlace, withSent, type SentMessage } from './team-sent';
@@ -293,7 +294,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // The reader's place, as an open Conversation keeps it: at the end until they leave it, then where they read.
  const unstored=sent.filter(one=>one.end).length;
- const {box:transcript,scrolled,hold,followEnd}=useTeamPlace({oldest:record.messages[0]?.id,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost});
+ const {box:transcript,scrolled,hold,newest,followEnd}=useTeamPlace({oldest:record.messages[0]?.id,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost});
+ useChatTold(agent.id,newest);
 
  // A copy this tab kept through a reload is not drawn beside the stored message the page came with, before any read lets it go.
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a

@@ -44,7 +44,7 @@ export function DensityChoice() {
 // (app/api/my-choices, public.set_my_choices), so they follow them to every device, and are passed to the open Plan board
 // as `reduceMotion` and `suggestions` on `planboard:settings` (plan-frame.tsx). A change is shown at once and put back,
 // with the reason, if it could not be saved.
-export type OwnChoices={reduceMotion:boolean,showSuggestions:boolean};
+export type OwnChoices={reduceMotion:boolean,showSuggestions:boolean,answersTold?:boolean};
 export function BehaviourChoices({person,initial}:{person:string,initial:OwnChoices|null}) {
  const {t}=useI18n(); const id=useId(); const redraw=useSettingsRedraw();
  const [choices,setChoices]=useState(initial);
@@ -87,13 +87,41 @@ async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object)
 
 // The one switch of this browser's notifications: the Plan board's, where this Company has it on, and, for an Administrator,
 // the alerts that the Agents stopped (#4439), so it is drawn for them with the Plan board off too.
-export function DeviceNotifications({slug,alerts}:{slug:string,alerts:boolean}) {
+// When an Agent answers (#5081): the person's own, whichever browsers they turned on; the Plan board's notifications and the
+// alerts are not its. `initial` is null when it could not be read.
+function AnswersSwitch({person,initial}:{person:string,initial:boolean|null}) {
+ const {t}=useI18n(); const id=useId(); const redraw=useSettingsRedraw();
+ const [on,setOn]=useState(initial);
+ const [error,setError]=useState(initial===null?'accountChoicesNotSaved':'');
+ const [pending,startTransition]=useTransition();
+ const change=()=>{ if(!pending) startTransition(async()=>{
+  const next=!on; setOn(next); setError('');
+  try {
+   const answer=await fetch('/api/my-choices',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({person,answersTold:next})});
+   const body=await answer.json().catch(()=>({})) as {answersTold?:boolean,error?:string};
+   if(!answer.ok||typeof body.answersTold!=='boolean') throw new Error(body.error??'accountChoicesNotSaved');
+   setOn(body.answersTold);
+   // The page the browser keeps shows the choice as it was before.
+   redraw.inPlace();
+  } catch(failure) {
+   setOn(!next); setError(failure instanceof Error&&failure.message==='profileOtherPerson'?'accountPlanBoardOtherPerson':'accountChoicesNotSaved');
+  }
+ }); };
+ return <div className="panel-row">
+  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-t`}>{t('accountAnswers')}</span><span className="panel-row__d" id={`${id}-d`}>{t('accountAnswersHint')}</span></span>
+  {on!==null&&<button type="button" role="switch" className="switch" aria-checked={on} aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`} {...whileSaving(pending)} onClick={change}/>}
+  {error&&<span className="set-err" role="alert">{t(error)}</span>}
+ </div>;
+}
+/** `answers`: whether the person is told when an Agent answers; absent on an install that sends none. */
+export function DeviceNotifications({slug,alerts,person,answers}:{slug:string,alerts:boolean,person:string,answers?:boolean|null}) {
  const {t}=useI18n(); const id=useId();
  return <section className="dp-sec" id="account-notifications" tabIndex={-1} aria-labelledby={`${id}-h`}>
   <h4 className="dp-label" id={`${id}-h`}>{t('accountNotifications')}</h4>
   <div className="panel-card">
    <BrowserPush slug={slug}/>
    {alerts&&<div className="panel-row"><span className="panel-row__text"><span className="panel-row__d">{t('accountNotificationsAlerts')}</span></span></div>}
+   {answers!==undefined&&<AnswersSwitch person={person} initial={answers}/>}
   </div>
  </section>;
 }

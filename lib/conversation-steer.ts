@@ -77,7 +77,7 @@ export async function steerConversationTurn(db:Database,steer:Steer&{text:string
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
  if(!await joinsWithoutRight(db,target.engine,steer)) return {error:'agentsOlder',status:409};
- const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${steer.text}`:steer.text,words:steer.text,...(steer.key?{key:steer.key}:{})});
+ const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${steer.text}`:steer.text,words:steer.text,person:steer.person,...(steer.key?{key:steer.key}:{})});
  if(steered.state==='steered') return {steered:steered.steer};
  return steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
 }

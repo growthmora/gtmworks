@@ -304,6 +304,27 @@ $$;
 ALTER FUNCTION public.agent_access_waits(r public.agent_access_requests) OWNER TO postgres;
 
 --
+-- Name: agent_answer_browsers(uuid, uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_answer_browsers(c uuid, p uuid, agent uuid, talk uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select jsonb_build_object('slug',o.slug,'agent',a.name,'answers',m.role<>'viewer','browsers',s.browsers)
+ from public.members m join public.people h on h.id=m.person_id join public.companies o on o.id=m.company_id
+  join public.hermes_agents a on a.company_id=m.company_id and a.id=agent_answer_browsers.agent
+  cross join lateral (select jsonb_agg(jsonb_build_object('person',b.person_id,'endpoint',b.endpoint,'p256dh',b.p256dh,'auth',b.auth,
+    'made',(extract(epoch from b.made_at)*1000000)::bigint::text) order by b.endpoint) browsers
+   from public.push_subscriptions b where b.company_id=m.company_id and b.person_id=m.person_id) s
+ where m.company_id=c and m.person_id=p and m.removed_at is null and h.answers_told and s.browsers is not null
+  and public.agent_visible_to(c,p,a.id)
+  and (talk is null or exists(select 1 from public.conversations v where v.id=talk and v.company_id=c and (v.person_id=p or m.role='owner')));
+$$;
+
+ALTER FUNCTION public.agent_answer_browsers(c uuid, p uuid, agent uuid, talk uuid) OWNER TO postgres;
+
+--
 -- Name: agent_ask_to_open(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13156,6 +13177,24 @@ $$;
 ALTER FUNCTION public.set_agent_visible(c uuid, person uuid, agent uuid, visible boolean) OWNER TO postgres;
 
 --
+-- Name: set_answers_told(boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_answers_told(told boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare kept boolean;
+begin
+ if auth.uid() is null then raise exception 'authentication required'; end if;
+ update public.people set answers_told=coalesce(told,answers_told) where id=auth.uid() returning answers_told into kept;
+ if not found then raise exception 'person not found'; end if;
+ return kept;
+end $$;
+
+ALTER FUNCTION public.set_answers_told(told boolean) OWNER TO postgres;
+
+--
 -- Name: set_channel_agent(uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15070,6 +15109,7 @@ CREATE TABLE public.people (
     photo text,
     reduce_motion boolean DEFAULT false NOT NULL,
     show_suggestions boolean DEFAULT true NOT NULL,
+    answers_told boolean DEFAULT true NOT NULL,
     CONSTRAINT people_bio_check CHECK (((char_length(bio) >= 1) AND (char_length(bio) <= 500))),
     CONSTRAINT people_language_check CHECK ((language = ANY (ARRAY['en'::text, 'ar'::text]))),
     CONSTRAINT people_photo_check CHECK (((photo ~ '^[0-9a-f-]{36}/[0-9a-f]{32}\.(png|jpg|webp)$'::text) AND (split_part(photo, '/'::text, 1) = (id)::text))),
@@ -22430,6 +22470,13 @@ REVOKE ALL ON FUNCTION public.agent_access_waits(r public.agent_access_requests)
 GRANT ALL ON FUNCTION public.agent_access_waits(r public.agent_access_requests) TO authenticated;
 
 --
+-- Name: FUNCTION agent_answer_browsers(c uuid, p uuid, agent uuid, talk uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_answer_browsers(c uuid, p uuid, agent uuid, talk uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_answer_browsers(c uuid, p uuid, agent uuid, talk uuid) TO service_role;
+
+--
 -- Name: FUNCTION agent_ask_to_open(conversation uuid, run text, call text, job text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -26424,6 +26471,13 @@ GRANT ALL ON FUNCTION public.set_agent_subagents(agent uuid, enabled boolean) TO
 
 REVOKE ALL ON FUNCTION public.set_agent_visible(c uuid, person uuid, agent uuid, visible boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_agent_visible(c uuid, person uuid, agent uuid, visible boolean) TO authenticated;
+
+--
+-- Name: FUNCTION set_answers_told(told boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_answers_told(told boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_answers_told(told boolean) TO authenticated;
 
 --
 -- Name: FUNCTION set_channel_agent(ch uuid, agent uuid, present boolean); Type: ACL; Schema: public; Owner: postgres

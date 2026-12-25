@@ -210,6 +210,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/cards.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',
   'lib/engine/gtmworks-plugin/voice_note.py',
+  'lib/engine/gtmworks-plugin/waiting.py',
   'lib/engine/gtmworks-plugin/webhooks.py',
   'lib/engine/gtmworks-plugin/work_faults.py',
   'lib/engine/gtmworks-plugin/writers.py',
@@ -421,6 +422,11 @@ const SPEC_NAMES = {
   'lib/in-parts.mjs': 'kanban',
   // The browsers a person's notifications go to (#4439).
   'lib/push-devices.mjs': 'plan-board-notifications',
+  // That an Agent answered, told to the person who wrote (#5081).
+  'lib/agent-answer-push.mjs': 'agent-answers',
+  'lib/looking.mjs': 'agent-answers',
+  'lib/team-chat-told.mjs': 'agent-answers',
+  'app/chat-told.ts': 'agent-answers',
   'lib/lists-at-start.ts': 'sidebar',
   'lib/session-words.ts': 'sidebar',
   'lib/together.mjs': 'connected-tools',
