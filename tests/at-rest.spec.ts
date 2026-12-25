@@ -29,6 +29,19 @@ test('an element drawn anew between finding it and measuring it is found again',
   expect(await page.evaluate(() => (window as unknown as { said: string[] }).said), 'the wait itself is no error of the page').toEqual([]);
 });
 
+test('an element drawn anew after it came to rest, before the page reads its place, is found again', async ({ page }) => {
+  await page.setContent(page_('.card{position:absolute;top:30px;left:100px;width:120px;height:44px}', '<div id="board"><div class="card">Launch</div></div>'));
+  // The wait reads the card's place twice, a moment apart: the board draws another card in its stead right after the second.
+  await page.evaluate(() => {
+    const card = document.querySelector('.card')!; let reads = 0;
+    card.getBoundingClientRect = function () {
+      if (++reads === 2) queueMicrotask(() => card.replaceWith(card.cloneNode(true)));
+      return Element.prototype.getBoundingClientRect.call(this);
+    };
+  });
+  expect(await page.locator('.card').evaluate(card => { const { x, y, width, height } = card.getBoundingClientRect(); return { x, y, width, height }; })).toEqual({ x: 100, y: 30, width: 120, height: 44 });
+});
+
 test('a size is given to a hundredth of a pixel, in the page and in a frame of it that slides in', async ({ page }) => {
   await page.setContent(page_('@keyframes in { from { transform: translateX(200px) } } iframe{border:0;position:absolute;left:50px;top:0;width:300px;height:200px;animation:in .3s linear}',
     `<iframe srcdoc="<style>*{margin:0}</style><button style='position:absolute;left:5px;top:6px;width:80px;height:44px;border:0;transform:scaleY(.9999996)'>Save</button>"></iframe>`));

@@ -155,7 +155,9 @@ function waitOnLocators(page: Page) {
       try {
         if (!await atRest(String(this), element, until)) continue;
         // Measured on the element found at rest, not on one found again after it.
-        return await element.evaluate(args[0] as (node: Element, given: unknown) => unknown, args[1]);
+        const value = await element.evaluate(args[0] as (node: Element, given: unknown) => unknown, args[1]);
+        // One drawn anew between the two answers zeros for a place: what stands there now is measured instead.
+        if (await element.evaluate(node => node.isConnected).catch(() => true)) return value;
       } finally { await element.dispose().catch(() => {}); }
     }
   };
