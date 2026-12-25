@@ -1,0 +1,5 @@
+{
+ "issue": 5132,
+ "date": "2026-12-25",
+ "en": { "title": "A restart no longer loses a team chat’s notification", "body": "When gtmworks starts again while an Agent works on a team chat message, its writer is still told of the answer, and so are the members it mentions." }
+}

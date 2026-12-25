@@ -18215,6 +18215,27 @@ ALTER TABLE public.team_chat_answers OWNER TO postgres;
 COMMENT ON COLUMN public.team_chat_answers.session_id IS 'The Bot Chat session the Engine took the answer in (#3122); empty for an answer kept before it was named.';
 
 --
+-- Name: team_chat_awaited; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.team_chat_awaited (
+    company_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    run_id text NOT NULL,
+    delivery_id text,
+    person_id uuid NOT NULL,
+    mentions uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    asked text[] DEFAULT '{}'::text[] NOT NULL,
+    told_at timestamp with time zone,
+    since timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT team_chat_awaited_delivery CHECK ((delivery_id ~ '^[a-z0-9]{16,80}$'::text)),
+    CONSTRAINT team_chat_awaited_mentions CHECK ((cardinality(mentions) <= 20)),
+    CONSTRAINT team_chat_awaited_run CHECK (((char_length(run_id) >= 1) AND (char_length(run_id) <= 200)))
+);
+
+ALTER TABLE public.team_chat_awaited OWNER TO postgres;
+
+--
 -- Name: team_chat_mentions; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -19509,6 +19530,13 @@ ALTER TABLE ONLY public.team_chat_answers
     ADD CONSTRAINT team_chat_answers_pkey PRIMARY KEY (agent_id, session_id, prompt_id);
 
 --
+-- Name: team_chat_awaited team_chat_awaited_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_awaited
+    ADD CONSTRAINT team_chat_awaited_pkey PRIMARY KEY (agent_id, run_id);
+
+--
 -- Name: team_chat_mentions team_chat_mentions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -20163,6 +20191,18 @@ CREATE INDEX sidebar_views_company ON public.sidebar_views USING btree (company_
 --
 
 CREATE INDEX team_chat_answers_agent ON public.team_chat_answers USING btree (company_id, agent_id, created_at);
+
+--
+-- Name: team_chat_awaited_agent; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX team_chat_awaited_agent ON public.team_chat_awaited USING btree (company_id, agent_id);
+
+--
+-- Name: team_chat_awaited_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX team_chat_awaited_person ON public.team_chat_awaited USING btree (person_id);
 
 --
 -- Name: team_chat_mentions_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -22097,6 +22137,27 @@ ALTER TABLE ONLY public.team_chat_answers
     ADD CONSTRAINT team_chat_answers_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
 
 --
+-- Name: team_chat_awaited team_chat_awaited_company_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_awaited
+    ADD CONSTRAINT team_chat_awaited_company_id_agent_id_fkey FOREIGN KEY (company_id, agent_id) REFERENCES public.hermes_agents(company_id, id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_awaited team_chat_awaited_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_awaited
+    ADD CONSTRAINT team_chat_awaited_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_awaited team_chat_awaited_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_awaited
+    ADD CONSTRAINT team_chat_awaited_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: team_chat_mentions team_chat_mentions_by_person_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -23392,6 +23453,12 @@ ALTER TABLE public.team_chat_answers ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY team_chat_answers_read ON public.team_chat_answers FOR SELECT TO authenticated USING (public.can_see_agent(company_id, agent_id));
+
+--
+-- Name: team_chat_awaited; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.team_chat_awaited ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: team_chat_mentions; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -29051,6 +29118,12 @@ GRANT UPDATE(updated_at) ON TABLE public.screen_notes TO service_role;
 
 GRANT SELECT ON TABLE public.team_chat_answers TO authenticated;
 GRANT ALL ON TABLE public.team_chat_answers TO service_role;
+
+--
+-- Name: TABLE team_chat_awaited; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT ALL ON TABLE public.team_chat_awaited TO service_role;
 
 --
 -- Name: TABLE team_chat_mentions; Type: ACL; Schema: public; Owner: postgres

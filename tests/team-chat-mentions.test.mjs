@@ -1,7 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDecipheriv, createECDH, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
-import { engineServing } from './engine-records.mjs';
+import { agentProfiles, engineServing } from './engine-records.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { enter } from '../lib/holding.mjs';
 import { forgetLooking, looks } from '../lib/looking.mjs';
@@ -27,12 +27,13 @@ const db={rpc:async(/** @type {string} */ name,/** @type {any} */ values)=>{
 }};
 following.every=10; following.soon=10;
 before(async()=>{
+ agentProfiles.set(agent,profile);
  fake=await engineServing(company);
  fake.settings.profiles.set(profile,{soul:'',provider:'custom',model:'fake-model',key:fake.settings.key,config:{},credentials:{}});
  engine=/** @type {any} */((await companyEngine(company))?.on(profile));
  session=(await engine.botChat.open({name:'Lead'})).session;
 });
-after(()=>fake.close());
+after(()=>{ enter('page'); return fake.close(); });
 beforeEach(t=>{ enter('holder'); told=[]; asked=[]; rows=new Set(); down=0; forgetLooking(); takeTeamRuns(undefined); tellWith(async()=>1); mentionWith((one,sent)=>keepMentions(one,sent,{db,tell:async mention=>{ told.push(mention); return 1; }}));
  /** @type {any} */(t).mock?.method(console,'error',()=>{}); });
 async function until(/** @type {()=>any} */ check,/** @type {string} */ what) { for(const ends=Date.now()+5000;;) { const got=await check(); if(got) return got; if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); } }
