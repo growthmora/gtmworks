@@ -52,6 +52,9 @@ const starters=[['teamChatStarterPriorities','teamChatStarterPrioritiesWords'],[
 const pollEvery=2000;
 const pollIdle=5000;
 const pollFor=5*60*1000;
+// How long a read of the chat may take before it counts as one that failed: one whose answer never comes (a phone changed
+// network, a computer slept) would keep its connection for good, and a browser has six to one address (#5012).
+const answerWithin=20000;
 // How many reads in a row may fail before the page says the chat cannot be read (#4214): one is a moment on the network.
 const unreadAfter=3;
 // The wait before a send whose answer never came is asked again under its key: the Engine answers the Run it started.
@@ -144,7 +147,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // After a reload the Run of the latest send comes from what the tab kept, and is followed on once the session holds its message.
   run.current=going.at(-1)?.run??run.current;
   const named=going[0]?.run??run.current;
-  const taken=await reads.take(signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal})
+  const taken=await reads.take(()=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal:AbortSignal.timeout(answerWithin)})
    .then(async response=>response.ok?await response.json() as ChatRead:null));
   if(!taken) return last.current;
   const body=taken.answer;
@@ -199,16 +202,21 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // otherwise, so another Member's message or a Routine's result shows without a reload. A page of history already loaded
  // stays, and the newest page is laid over it. An open turn's Steps come live (useTeamLive), whose end is
  // read at once, so the reply is in with its own Steps before the live parts go.
+ // One read is out at a time while answers come: the next is timed from the last answer. One still out after five seconds
+ // no longer holds the next back (#5012), and the order of reads drops its answer if it lands after the newer one's. A page
+ // that comes back to the front asks at once.
  // shortcut: a turn still open after five minutes stops being followed by this read until the page is opened again (its
  // live Steps go on); upgrade if a team chat turn is seen to run that long.
  // The page opens with its messages drawn: the details beside them read after this read is asked (app/details-after.ts).
  useChatRead(chatRead,true);
  useEffect(()=>{
-  let gone=false; let timer:ReturnType<typeof setTimeout>;
+  let gone=false; let timer:ReturnType<typeof setTimeout>; let newest=0;
   const started=Date.now();
   const read=async()=>{
    if(gone) return;
+   clearTimeout(timer); newest+=1; const mine=newest;
    if(document.visibilityState==='visible') {
+    timer=setTimeout(read,pollIdle);
     try {
      let body=await syncRef.current();
      // A Run that ended says nothing of a message newer than its own: the chat is asked at once who is writing now.
@@ -225,14 +233,18 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      }
     } catch { /* The next read tries again. */ }
    }
-   if(!gone) timer=setTimeout(read,open?pollEvery:pollIdle);
+   // A read asked after this one times the next.
+   if(gone||mine!==newest) return;
+   clearTimeout(timer); timer=setTimeout(read,open?pollEvery:pollIdle);
   };
+  const back=()=>{ if(document.visibilityState==='visible') void read(); };
   // The first read is at once: a page the router drew from its cache (a team chat opened again from the sidebar) shows
   // what arrived since, and the read records the open, so the sidebar's mark goes (#1028). The server's draw records
   // none: a prefetch of the sidebar's link draws it too.
   timer=setTimeout(read,!readOnce.current?0:open?600:pollIdle);
   readOnce.current=true;
-  return ()=>{ gone=true; clearTimeout(timer); };
+  document.addEventListener('visibilitychange',back);
+  return ()=>{ gone=true; clearTimeout(timer); document.removeEventListener('visibilitychange',back); };
  },[open,company,agent.id]);
 
  // The turn's live Steps. Its end reads the session: 'again' asks for it once more, as a turn's reply may land a moment later.
