@@ -1,22 +1,19 @@
-import { execFileSync } from 'node:child_process';
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { signIn } from './sign-in';
-import { dbContainerOf } from './lane.mjs';
 import { connectOutsideAssistant, outsideAssistantOrigin, outsideAssistantTokens } from './outside-assistant';
 
 // #2140 (ADR 0051): an Administrator sees the Outside assistants of their Company's Members in Settings › Members, with
 // when each was granted and last used, and Revoke ends one. The next /mcp call with that assistant's token is refused.
 // An Administrator of another Company sees nothing of these Members' assistants; the browser is not the gate (the
 // database functions in supabase/tests/company_outside_assistants.sql are), so the panel is absent for them.
-const query = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', sql], { encoding: 'utf8' });
 const review = 'مراجع';
 
 test.describe.configure({ mode: 'serial' });
-test.beforeAll(({}, testInfo) => {
+test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo);
  // A second Company whose Administrator is Manager of RS Learning: their own panel is empty, and none of RS Learning's
  // Members' assistants show there or here.
- query(`insert into public.company_engines(id,address,key_encrypted) values ('e2140000-0000-4000-8000-000000000001','http://127.0.0.1:8642','seed');
+ await laneRunAsync(`insert into public.company_engines(id,address,key_encrypted) values ('e2140000-0000-4000-8000-000000000001','http://127.0.0.1:8642','seed');
   insert into public.companies(id,slug,name,engine_id) values ('19000000-0000-4000-8000-000000000214','elsewhere-2140','Elsewhere','e2140000-0000-4000-8000-000000000001');
   insert into public.members(company_id,person_id,role) values ('19000000-0000-4000-8000-000000000214','20000000-0000-0000-0000-000000000002','owner');`);
 });

@@ -2,7 +2,8 @@
 // file writes, read with TypeScript's own parser so a comment or a string never counts. tests/fixed-waits.test.mjs holds
 // every browser test and component test to none, with no exception since #2753. What a test waits for instead is a
 // region's own signal, `aria-busy="false"` (tests/settled.ts), a locator, `expect.poll`, a response, the page's own clock,
-// or the lane's server clock and its worker's passes (tests/server-time.ts).
+// or the lane's server clock and its worker's passes (tests/server-time.ts). A node test may not give up on a state after a
+// count of pauses either (#4857): `until` (tests/until.mjs) is its one wait.
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
@@ -33,10 +34,11 @@ function counts(condition) {
     if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) { split(expression.left); split(expression.right); } else terms.push(expression);
   };
   if (condition) split(condition);
-  // A counter (a bare name) held under a number written in the test; a state (`seen.length < 4`) is waited for, not counted.
+  // A counter (a bare name, or one counted in the condition itself, `n++ < 50`) held under a number written in the test; a state (`seen.length < 4`) is waited for, not counted.
+  const counter = (/** @type {ts.Expression} */ term) => ts.isIdentifier(term) || ((ts.isPostfixUnaryExpression(term) || ts.isPrefixUnaryExpression(term)) && ts.isIdentifier(term.operand));
   const bound = (/** @type {ts.Expression} */ term) => ts.isBinaryExpression(term) && (
     [ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken].includes(term.operatorToken.kind)
-    && ((ts.isIdentifier(term.left) && ts.isNumericLiteral(term.right)) || (ts.isNumericLiteral(term.left) && ts.isIdentifier(term.right))));
+    && ((counter(term.left) && ts.isNumericLiteral(term.right)) || (ts.isNumericLiteral(term.left) && counter(term.right))));
   return { counted: terms.some(bound), joined: terms.length > 1 };
 }
 
@@ -232,6 +234,48 @@ export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
   // A component test's page is drawn by the test itself, and its looks have rules of their own (`vitest-browser`).
   const once = timers ? onceLooks(source).map(node => node.getText(source).replace(/\s+/g, ' ')) : [];
   return [...found, ...countedLoops(source), ...animationWaits(source), ...databaseSleeps(source), ...repeatedActs(source), ...once];
+}
+
+/**
+ * The loops of one node test's text that wait for a state and give up after a count of pauses (#4857), each as its header is
+ * written: `for (let wait = 0; !tests().length && wait < 200; wait++) await new Promise(resolve => setTimeout(resolve, 5))`
+ * outlasted a busy runner's second, and the test went on without what it waited for. The one wait is `until`
+ * (tests/until.mjs), or the event itself. A loop that asks a set number of times and pauses for nothing (a seed after a seed, a
+ * fake clock moved on) is no wait.
+ * @param {string} text @param {string} [file] @returns {string[]}
+ */
+export function countedPauses(text, file = 'test.mjs') {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  /** @type {string[]} */
+  const found = [];
+  /** A pause: a timer given a time, or a call of a name that says so. @param {ts.Node} node @returns {boolean} */
+  const pauses = node => (calledName(node) === 'setTimeout' && ts.isCallExpression(node) && node.arguments.length >= 2) || /^(sleep|pause|delay)$/.test(calledName(node))
+    || !!ts.forEachChild(node, pauses);
+  /** @param {ts.Node} node */
+  const visit = node => {
+    if (ts.isForStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) {
+      const condition = ts.isForStatement(node) ? node.condition : node.expression;
+      const { counted, joined } = counts(condition);
+      if (counted && joined && pauses(node)) found.push(ts.isDoStatement(node) ? `do while (${node.expression.getText(source)})` : source.text.slice(node.getStart(source), node.statement.getStart(source)).trim().replace(/\s+/g, ' '));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/** Every node test and helper: each tracked .mjs file under tests/ but this check's own test, which writes the shape. */
+export function nodeTestFiles() {
+  return execFileSync('git', ['ls-files', '-z', '--', 'tests/'], { encoding: 'utf8' }).split('\0')
+    .filter(file => file.endsWith('.mjs') && file !== 'tests/fixed-waits.test.mjs');
+}
+
+/** @returns {string[]} each wait of the node tests that gives up after a count of pauses, as `file:line: the wait` */
+export function treePauses() {
+  return nodeTestFiles().flatMap(file => {
+    const text = readFileSync(file, 'utf8'), found = countedPauses(text, file), lines = linesOf(text, found);
+    return found.map((wait, at) => `${file}:${lines[at]}: ${wait}`);
+  });
 }
 
 /** Every browser test file and helper: each tracked .ts file under tests/ but the component tests, which fake timers. */

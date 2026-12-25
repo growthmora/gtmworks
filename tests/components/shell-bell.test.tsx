@@ -46,7 +46,7 @@ function addon() {
  }));
 }
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-const show = () => render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
+const show = () => render(<><ToastHost/><Frame rail={<nav className="shell-rail" aria-label="Places"/>} sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
 
 test('the bell counts the person\'s unread notifications and groups them by card, each card with Mark card read', async () => {
  await page.viewport(1440, 900); addon();
@@ -73,7 +73,7 @@ test('a count of more than ninety-nine stays on the bell: off the button beside 
  for (const width of [1440, 390]) {
   await page.viewport(width, 900);
   // The phone's bar holds the bell itself, as the Shell gives it.
-  const screen = await render(<PhoneTopContext value={{ viewer: false, face: null, slug: 'acme', bell: 'plan' }}><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan"/>}><PageFrame title="Home"><main/></PageFrame></Frame></PhoneTopContext>);
+  const screen = await render(<PhoneTopContext value={{ viewer: false, face: null, slug: 'acme', bell: 'plan' }}><Frame rail={<nav className="shell-rail" aria-label="Places"/>} sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan"/>}><PageFrame title="Home"><main/></PageFrame></Frame></PhoneTopContext>);
   const bell = screen.getByRole('button', { name: 'Notifications, 240 unread' });
   await expect.element(bell, { timeout: 5000 }).toBeVisible();
   const count = bell.element().querySelector('.bell-count')!;
@@ -200,7 +200,7 @@ function administrator(withPlan: boolean) {
   else if (body) alerts = alerts.map(alert => body.alert === null || body.alert === alert.id ? { ...alert, read: body.read } : alert);
   return json({ alerts, device });
  }));
- return render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
+ return render(<><ToastHost/><Frame rail={<nav className="shell-rail" aria-label="Places"/>} sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
 }
 
 // #4463: an alert says what to do where its own name and the page it opens do not: a list of failed Routines or requests
@@ -300,7 +300,7 @@ test('a reader who is no Administrator asks for no alert (#4438)', async () => {
 test('an Administrator whose Plan board does not answer is told so, never that there is nothing (#4438)', async () => {
  await page.viewport(1440, 900); alerts = [];
  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.startsWith('/api/company-alerts') ? json({ alerts }) : new Response('{}', { status: 502 })));
- const screen = await render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan" alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
+ const screen = await render(<><ToastHost/><Frame rail={<nav className="shell-rail" aria-label="Places"/>} sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan" alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
  await screen.getByRole('button', { name: 'Notifications', exact: true }).click();
  const panel = screen.getByRole('dialog', { name: 'Notifications' });
  await expect.element(panel.getByRole('alert')).toHaveTextContent('Your notifications couldn’t be read. Try again.');

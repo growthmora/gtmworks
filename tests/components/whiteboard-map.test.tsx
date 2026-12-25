@@ -18,7 +18,7 @@ const filled = [thing(root, null, 'Plan', 0), thing(id(1), root, 'A', 1, { hue: 
 const boardOf = (items: Thing[], more: Partial<Answer['board']> = {}): Answer => ({ board: { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'A person', edits: true, restores: false, ...more }, items });
 
 let server: ReturnType<typeof serverOf>; let sockets: Socket[] = [];
-class Socket extends EventTarget { static made = 0; closed = false; url: string; constructor(url: string) { super(); this.url = url; sockets.push(this); } close() { this.closed = true; } say(changes: Answer) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ changes }) })); } }
+class Socket extends EventTarget { static OPEN = 1; readyState = 1; closed = false; url: string; said: string[] = []; constructor(url: string) { super(); this.url = url; sockets.push(this); } close() { this.closed = true; } send(words: string) { this.said.push(words); } say(changes: Answer) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ changes }) })); } }
 function serverOf(first: Answer) {
  let state = opened(first); let seq = first.board.seq; let online = true; const sent: Act[][] = [];
  const changes = new Map<string, number>(first.items.map(item => [item.id, item.seq]));
@@ -41,7 +41,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 async function open(first = boardOf(filled)) {
  server = serverOf(first); vi.stubGlobal('fetch', vi.fn(server.answer));
- const screen = await render(<div className="gw" style={{ height: 760 }}><Canvas company="c" first={first} back="/c/acme/work/whiteboards" /></div>);
+ const screen = await render(<div className="gw" style={{ height: 760 }}><Canvas company="c" slug="acme" person="p" first={first} back="/c/acme/work/whiteboards" /></div>);
  await expect.poll(() => document.querySelector('.wb-flow[data-ready]')).not.toBeNull();
  return screen;
 }

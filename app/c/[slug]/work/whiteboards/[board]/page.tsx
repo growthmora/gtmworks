@@ -11,10 +11,10 @@ import { whiteboardsReader } from '../reader';
 // One whiteboard at its own address (#5050). A board the person may not read, one of another Company and one that does not
 // exist are the same page: not found.
 export default async function WhiteboardPage({ params }: { params: Promise<{ slug: string, board: string }> }) {
- const { slug, board } = await params; const { db, company, plan } = await whiteboardsReader(slug, `work/whiteboards/${board}`);
+ const { slug, board } = await params; const { db, company, person, plan } = await whiteboardsReader(slug, `work/whiteboards/${board}`);
  if (!isUuid(board)) notFound();
  const read = await readBoard(db, board.toLowerCase());
  if ('error' in read) { if (refusal(read.error)?.status === 404) notFound(); mustRead({ data: null, error: read.error }, 'whiteboard'); notFound(); }
  if (read.answer.board.company !== company.id) notFound();
- return <Page title={i18n().t('workWhiteboards')} tabs={<WorkTabs slug={slug} plan={plan} />}><main className="wb-page"><OpenBoard key={board} company={company.id} first={read.answer} back={`/c/${slug}/work/whiteboards`} /></main></Page>;
+ return <Page title={i18n().t('workWhiteboards')} tabs={<WorkTabs slug={slug} plan={plan} />}><main className="wb-page"><OpenBoard key={board} company={company.id} slug={slug} person={person} first={read.answer} back={`/c/${slug}/work/whiteboards`} /></main></Page>;
 }

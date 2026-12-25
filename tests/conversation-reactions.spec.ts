@@ -1,6 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -13,7 +11,6 @@ import { signIn } from './sign-in';
 // be pressed. Another Member cannot react in someone else's Conversation. No step waits a fixed time.
 // Every read and write of the database here leaves this worker free: the fake Engine answers from its own process, and a
 // blocking call while the page has a request open to it starves that request (#1752, as #1229 and #1404).
-const query=(sql:string)=>promisify(execFile)('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
@@ -26,8 +23,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
- await query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -43,7 +40,7 @@ const replyRow=async(conversation:string)=>(await rowsOf(conversation)).findLast
 const held=(row:Row)=>(row.display_metadata?.reactions??[]).map(({emoji,author})=>`${author} ${emoji}`);
 const fresh=async()=>{
  const conversation=randomUUID();
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
  return conversation;
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };

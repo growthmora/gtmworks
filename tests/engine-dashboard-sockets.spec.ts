@@ -1,6 +1,4 @@
-import { test, expect, freshSeed, type BrowserContext } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
+import { test, expect, freshSeed, laneRunAsync, type BrowserContext } from './fresh-seed';
 import { createServerClient } from '@supabase/ssr';
 import WebSocket from 'ws';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -22,7 +20,6 @@ const elsewhere='/c/aleem/hermes';
 const line=5000;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 // A change written straight to the lane's database at once, as any writer of members makes it.
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -106,7 +103,7 @@ test('an Owner whose Role is changed has every socket on that Company\'s dashboa
  try {
   const firstSockets=await openAll(first), secondSockets=await openAll(second,elsewhere);
   const changed=Date.now();
-  query(`update public.members set role='manager' where company_id='${company}' and person_id='${omar}'`);
+  await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${omar}'`);
   await closedWithin(first,firstSockets,changed);
   // The Engine's side of each was closed with it: only the three on the other Company's dashboard are open on the Engine.
   await expect.poll(()=>fake.settings.dashboardSockets.size).toBe(3);
@@ -116,7 +113,7 @@ test('an Owner whose Role is changed has every socket on that Company\'s dashboa
   await expect.poll(()=>told(secondSockets[2],card)).toBe(true);
   expect(told(firstSockets[2],card)).toBe(false);
  } finally {
-  query(`update public.members set role='owner' where company_id='${company}' and person_id='${omar}'`);
+  await laneRunAsync(`update public.members set role='owner' where company_id='${company}' and person_id='${omar}'`);
   await first.close(); await second.close();
  }
 });
@@ -126,10 +123,10 @@ test('an Owner whose membership ends has every dashboard socket closed within fi
  try {
   const sockets=await openAll(owner);
   const changed=Date.now();
-  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${omar}'`);
+  await laneRunAsync(`update public.members set removed_at=now() where company_id='${company}' and person_id='${omar}'`);
   await closedWithin(owner,sockets,changed);
  } finally {
-  query(`update public.members set removed_at=null where company_id='${company}' and person_id='${omar}'`);
+  await laneRunAsync(`update public.members set removed_at=null where company_id='${company}' and person_id='${omar}'`);
   await owner.close();
  }
 });

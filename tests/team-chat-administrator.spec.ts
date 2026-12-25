@@ -113,7 +113,8 @@ test('another Agent\'s Team chat carries no right, and an Administrator whose Ro
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${sami}`);
  await send(page,'Hello Sami');
  await expect.poll(()=>Boolean(runOf('Hello Sami'))).toBe(true);
- expect(runOf('Hello Sami').author).toBeUndefined();
+ // It names its writer, for their whiteboards (#5051); no mark of an Administrator goes with it, which is what the right is.
+ expect(runOf('Hello Sami').author).toMatch(/^gtmworks:20000000-0000-0000-0000-000000000001:/);
  expect(fake.settings.ownerSessions.get(`ag-${sami.replaceAll('-','')}`)?.size??0).toBe(0);
  // Their Role changed while their page stayed open: the database is asked at each message.
  await laneRunAsync(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);

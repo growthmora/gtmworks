@@ -25,11 +25,13 @@ import { kanbanNotices } from './kanban-notice.mjs';
 import { pressMark, pressOf } from './page-press.mjs';
 import { commandInvocationText } from './skill-invocation.mjs';
 import { asTyped, asWords, referencesIn } from './reference-text.mjs';
+import { spokenReply } from './silent-reply.mjs';
+import { leftWork, silentRow } from './silent-turn';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
-import { callsBefore, madeCall, replySteps, rowsBefore } from './team-chat-steps';
+import { callsBefore, endsSilent, madeCall, replySteps, rowsBefore } from './team-chat-steps';
 import { readVoiceNote, voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
 import { agentReaction, type Reaction } from './message-reactions.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
@@ -265,7 +267,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     const words=clean(press||assistant?typed:commandInvocationText(typed)??typed);
     const id=idOf(message); const files=attachedFiles(named,id,handed);
     // The Agent's own reaction to it (#4567), as the Engine keeps it on the message's row.
-    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...(to?{answers:{...to,quote:clean(asTyped(to.quote))}}:{}),...agentReaction(message.display_metadata)}];
+    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...(to?{answers:{...to,quote:clean(asTyped(to.quote))}}:{}),...(endsSilent(context,from+at)?{silent:true as const}:{}),...agentReaction(message.display_metadata)}];
    }
    // The news of a Task made in this chat (#4787): a line of what became of it, as in a private Conversation. One given to an
    // Agent the reader is not shown is left out, as the Task itself is (lib/team-chat-made.ts).
@@ -291,9 +293,11 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   }
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
   if(message?.role==='assistant'&&!madeCall(message)) {
-   const id=idOf(message); const said=textOf(message?.content);
+   const id=idOf(message); const said=spokenReply(textOf(message?.content));
    const reply=withSpoken(withEarlierFiles(handedOver(said,id,handed.profile,handed),callsBefore(context,from+at).map(call=>({id:idOf(call),text:textOf(call.content)})),handed,said),from+at);
-   return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...replySteps(context,from+at)}]:[];
+   const steps=replySteps(context,from+at);
+   // A reply that only says there is nothing to say is none (#4679); what else its Turn did is still drawn.
+   return says(reply)||silentRow(message)&&leftWork(steps)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...steps}]:[];
   }
   return [];
  }
@@ -344,7 +348,7 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
  if(!own) return null;
  const id=idOf(own);
  const at=messages.findIndex(message=>message.id===id);
- if(at<0) return null;
+ if(at<0||messages[at].silent) return null;
  for(const later of messages.slice(at+1)) {
   // A person's message, or a Routine's result or failure, begins another Turn: what follows answers that one, not this.
   if(later.author==='person'||later.kind==='routine'||later.kind==='routineFailed') break;
@@ -434,7 +438,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
   // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
-  writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,read.messages),
+  writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))&&!silentRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,read.messages),
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false},
   reacted:reactions&&{at:reactions.at,older:[...reactions.of].filter(([id])=>!inPage.has(id))}};
 }
@@ -618,7 +622,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   start:async({refs,paths})=>{
    if(refs.length) kept=refs;
    const carry=(all:readonly Told[])=>{ const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${withMarks(message,{to,told:all})}`,paths))}`;
-    return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({profile:target.engine.profile,person,sendKey,input})}); };
+    return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({person,sendKey,input})}); };
    let run=await carry(told);
    // An earlier try whose answer was lost went before these reactions were put: asked as it went, the key answers its Run, and
    // they wait for the next message.
@@ -742,7 +746,7 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   else if(card.multiple&&new Set(given.choice).size===given.choice.length) { const picked=given.choice.map(index=>card.choices[index]); answer=picked.some(pick=>pick===undefined)?undefined:picked; }
   if(answer===undefined||typeof answer==='string'&&!answer.trim()) return {state:'invalid'};
   // The words answer inside the Turn: one an Administrator's message began on the main Agent keeps no right after another's.
-  if(!await teamChatWordsJoin(db,{engine:target.engine,company})) return {state:'unreachable'};
+  if(!await teamChatWordsJoin(db,{engine:target.engine,company,person})) return {state:'unreachable'};
  }
  
  const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice,may:mayAnswer}:{}),by:async(session:string|null)=>{

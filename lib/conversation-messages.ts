@@ -21,7 +21,9 @@ import { agentWords, isCutRow, isFailedRow, isStopRow, limitOf, stoppedTurn } fr
 import { voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
 import { agentReaction, rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedSession, linkedTeamChats } from './conversation-links.mjs';
-import { skillInvocationText } from './skill-invocation.mjs';
+import { commandInvocationText } from './skill-invocation.mjs';
+import { spokenReply } from './silent-reply.mjs';
+import { leftWork, silentRow } from './silent-turn';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotices, taskTitle } from './kanban-notice.mjs';
 import { conversationWriters } from './conversation-writers.mjs';
@@ -128,7 +130,7 @@ function socketParts(text:string,images?:ReadonlySet<string>):{body:string,image
 // row a Run wrote before, with no such head, is read as the Run wrote it.
 export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],via?:string,pressed?:string} {
  const text=textOf(message?.content);
- if(message?.role==='assistant') return {...replyFileTags(text.replace(oldToolBlock,''),[profile],held),images:[],refs:[]};
+ if(message?.role==='assistant') return {...replyFileTags(spokenReply(text.replace(oldToolBlock,'')),[profile],held),images:[],refs:[]};
  const sent=socketParts(text,images);
  if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.via?{via:sent.via}:{}),...(sent.pressed?{pressed:sent.pressed}:{})};
  // A Conversation imported from another app (#2009) has no Run's row: the shapes a Run writes are the log's words.
@@ -300,6 +302,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  // The last message of each turn that has words is its reply: Hermes keeps the interim narration ("Let me check…")
  // beside the call it made, and the old record showed the Run's final output alone.
  const lastText=new Map<number,number>();
+ /** The message that ended a turn with nothing to say (#4679), drawn as no reply. */ const silentAt=new Map<number,number>(); const silent=()=>silentAt.has(turn)&&!lastText.has(turn);
  // The row that closed a stopped turn, unless the turn replied after it.
  const stopRow=new Map<number,number>();
  // The last message of each turn after its person's, where a turn cut off before it replied is drawn (#1408). A turn
@@ -313,6 +316,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   else if(all[index]?.role!=='user'&&agentRowSummary(all[index])===null) lastOf.set(turn,index);
   turnAt[index]=turn;
   if(isStopRow(all[index])) stopRow.set(turn,index);
+  else if(silentRow(all[index])&&!toolTurn(all[index])) silentAt.set(turn,index);
   else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&!isFailedRow(all[index])&&hasReply(all[index],profile,images)) lastText.set(turn,index);
  }
  // The questions drawn where the message at `index` asked them: those of a turn stopped later only once answered, the
@@ -342,8 +346,8 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(notices.length) continue;
    if(compactedMessage(message)) { compacted(message,turn); continue; }
    const {files,via,pressed}=namedFiles(message,idOf(message),reader);
-   // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
-   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
+   // A Skill or a command run from "/" is drawn as the person typed it, never the whole message it wrote (#1490, #5068).
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:commandInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(silent()?{silent:true as const}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
    continue;
   }
   const compaction=agentRowSummary(message);
@@ -379,7 +383,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);
-  const endsHere=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn);
+  const endsHere=lastOf.get(turn)===index&&!lastText.has(turn)&&!silentAt.has(turn)&&!stopRow.has(turn);
   // A turn a person steered (#1499) did not end: its Steps are drawn under the message that started it, with no reply of
   // their own and nothing cut, and the steer's own turn carries the reply. What it wrote beside them stays for Copy (#1837).
   if(endsHere&&steerRow(all.slice(index+1).find(startsTurn))) {
@@ -416,14 +420,15 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(limitNote) shown.push(limitNote);
    continue;
   }
-  if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile,images)&&!stoppedLater) {
+  if(message?.role==='assistant'&&(silent()&&silentAt.get(turn)===index||lastText.get(turn)===index&&hasReply(message,profile,images))&&!stoppedLater) {
    const steps=stepsBetween(all,turn,index,{details});
    const {files:own,missed}=namedFiles(message,idOf(message),reader);
    // What the Turn handed over beside a call, whose words are not drawn; a row drawn on its own (besideAsk) keeps its own.
    const calls=all.slice(turn,index).filter((each,at)=>toolTurn(each)&&!besideAsk(each,turn+at));
    const files=withVoiceNotes([...earlierFiles(calls.map(each=>({id:idOf(each),text:textOf(each.content)})),textOf(message.content),profile,({id})=>namedFiles(calls.find(each=>idOf(each)===id)!,id,reader).files),...own],voiceNotes(all.slice(turn,index),profile,idOf));
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
-    ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
+   const reply:PageMessage={id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
+    ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...(silent()?{}:reactionOn(message,'reply'))};
+   if(!silent()||leftWork(reply)) shown.push(reply);
   }
   if(limitNote) shown.push(limitNote);
  }

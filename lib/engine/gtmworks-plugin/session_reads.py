@@ -266,7 +266,7 @@ SUMMARY_END = "--- END OF CONTEXT SUMMARY — respond to the message below, not 
 RESTATED = ("[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. "
             "Continue it; do not start over.]")
 BLANK = "' ' || CHAR(9, 10, 13)"
-LAST = f"""SELECT m.content, m.display_kind, EXISTS(
+LAST = f"""SELECT m.id, m.content, m.display_kind, EXISTS(
   SELECT 1 FROM messages AS later WHERE later.session_id = m.session_id AND later.id > m.id AND +later.active = 1
     AND later.role = 'user' AND COALESCE(later.display_kind, '') IN ('', 'steer', 'skill_invocation')
     AND COALESCE(later.display_metadata, '') NOT LIKE '%"compaction_inflight_task_restatement"%'
@@ -274,7 +274,9 @@ LAST = f"""SELECT m.content, m.display_kind, EXISTS(
       AND TRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) != ''
       AND LTRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) NOT LIKE '{RESTATED}%')
 ) FROM messages AS m WHERE m.session_id = ? AND +m.active = 1 AND m.role = 'assistant' AND COALESCE(m.content, '') != ''
-  AND COALESCE(m.display_kind, '') != 'hidden' ORDER BY m.id DESC LIMIT 1"""
+  AND COALESCE(m.display_kind, '') != 'hidden' AND m.id < ? ORDER BY m.id DESC LIMIT 1"""
+# How many of its messages in a row that say it has nothing to say (#4679) are looked past for the Agent's last words.
+MOST_SILENT = 20
 
 
 # How the store writes a message made of parts (persistence/conversation/messages.py `CONTENT_JSON_PREFIX`).
@@ -314,20 +316,30 @@ def _own(project, content) -> str:
     return "" if text.startswith(RESTATED) else text
 
 
-def last_words(db, sessions, project) -> dict:
+def last_words(db, sessions, project, silence) -> dict:
     """Of each session named, whether its Agent's newest message ends with a question its person has not answered (`asks`),
     and the opening of that message (`words`), read where the session's next Turn would be written. A session the store does
     not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own. `project` is the Engine's
-    display read, for a message it folded a compaction's summary into (#4624)."""
+    display read, for a message it folded a compaction's summary into (#4624). `silence` is the Engine's own rule for a reply
+    that says it has nothing to say, a reaction being the whole answer (#4679, ``gateway/response_filters.py``): such a message
+    is looked past, and a marker that closes a real one is dropped, as the chat draws neither (lib/silent-reply.mjs)."""
     asked = _named(sessions)
     told = {}
     with db.reading() as conn:
         for session_id in asked:
             if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
                 continue
-            row = conn.execute(LAST, (db.landing(session_id),)).fetchone()
-            text = "" if row is None or row[1] == "failed_turn" else _own(project, _stored(row[0]))
-            told[session_id] = {"asks": _asks(text) and not row[2], "words": text.strip()[:EXCERPT]}
+            landed, before, text, answered = db.landing(session_id), 2 ** 63 - 1, "", False
+            for _ in range(MOST_SILENT):
+                row = conn.execute(LAST, (landed, before)).fetchone()
+                if row is None or row[2] == "failed_turn":
+                    break
+                own = _own(project, _stored(row[1]))
+                if not silence.is_intentional_silence_response(own):
+                    text, answered = silence.strip_trailing_silence_marker(own), row[3]
+                    break
+                before = row[0]
+            told[session_id] = {"asks": _asks(text) and not answered, "words": text.strip()[:EXCERPT]}
     return told
 
 

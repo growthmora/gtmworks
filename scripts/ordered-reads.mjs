@@ -42,6 +42,8 @@ export const apart = {
   'app/conversation/turn.tsx#stepLoader': 'one finished Step\'s detail, which never changes, kept by the Step it is of',
   'app/c/[slug]/work/whiteboards/canvas/canvas.tsx: openBoard(': 'an open whiteboard\'s answers go to its store, which files each by the number its board gave the change and takes none older (lib/whiteboards/sync.mjs, ADR 0091)',
   'app/c/[slug]/work/whiteboards/canvas/use-live.ts: fetch(\'/api/whiteboards\'': 'an ordinary request that refreshes the sign-in before the socket opens again; nothing is drawn from it',
+  'app/c/[slug]/work/whiteboards/canvas/actions/picture.tsx: savePicture(': 'a picture of the board as it is when pressed, which the person saves',
+  'app/c/[slug]/work/whiteboards/canvas/agent-here.tsx: fetch(`${at}?company=': 'what an Agent did in one turn, read at the press that takes it back, one at a time, and played on the board as it is then',
   'addons/plan-board/public/page/board.js#mayStillBeTheirs': 'asks only whether a board that answered 404 may still be the person\'s',
   'addons/plan-board/public/page/live.js#dropped': 'asks only whether the person and the board are still there, before the socket opens again',
   'addons/plan-board/public/page/notes-live.js#connect': 'asks only whether the person is still who they were, before the socket opens again',
@@ -205,6 +207,32 @@ export function unorderedReads(texts, { page = false } = {}) {
     }
   }
   return [...found.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+}
+
+/**
+ * The Plan board page's changes of the board it holds that are saved beside the board's writes: a function that sets a part of
+ * `held.board` and saves it with `api('PUT', …)`. The board's own `write` (page/board.js) is what a read of the board on its
+ * way asks about; a save beside it is unknown to that read, which then takes the change back as it lands (#4455).
+ * @param {Map<string, string>} texts each file's text by its path @returns {Found[]}
+ */
+export function savedBeside(texts) {
+  /** @type {Found[]} */
+  const found = [];
+  for (const [file, text] of texts) for (const unit of unitsOf(parse(file, text), file)) {
+    let sets = false;
+    /** @type {Found[]} */
+    const saves = [];
+    const look = (/** @type {ts.Node} */ node) => {
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && /^held\.board\??\./.test(node.left.getText(unit.source))) sets = true;
+      if (ts.isCallExpression(node) && node.expression.getText(unit.source) === 'api' && /^'(POST|PUT|PATCH|DELETE)'$/.test(node.arguments[0]?.getText(unit.source) ?? '')) {
+        saves.push({ file, line: lineOf(node, unit.source), reads: `api(${node.arguments.slice(0, 2).map(given => given.getText(unit.source)).join(', ')})` });
+      }
+      ts.forEachChild(node, look);
+    };
+    look(unit.node);
+    if (sets) found.push(...saves);
+  }
+  return found;
 }
 
 const list = (/** @type {string[]} */ ...places) => execFileSync('git', ['ls-files', '-z', '--', ...places], { encoding: 'utf8' }).split('\0').filter(Boolean);

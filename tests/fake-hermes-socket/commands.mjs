@@ -59,7 +59,7 @@ export function commandsOf(ctx) {
  * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
  */
 export function commandCalls(ctx) {
- const {engine,state,pendingReview,call,store}=ctx;
+ const {engine,state,pendingReview,call,store,broadcast}=ctx;
  return [
   // A draft with no session yet is read on the profile it names; an unknown profile is 4064 (methods_tools.py, #1490).
   [['commands.catalog'],({params,ok,fail,chatOf})=>{
@@ -72,7 +72,9 @@ export function commandCalls(ctx) {
    const categories=[...new Set(state.commands.map(name=>described.get(`/${name}`)?.category??'Session'))]
     .map(category=>({name:category,pairs:commandPairs.filter(([name])=>(described.get(name)?.category??'Session')===category)}));
    if(state.quick.size) categories.push({name:'User commands',pairs:[...state.quick].map(([name,description])=>[`/${name}`,description])});
-   const skillNames=engine.skillsOf(chat.profile);
+   const older=state.oldCatalog; state.oldCatalog=null;
+   if(older) setTimeout(()=>broadcast('skills.changed',{}),50);
+   const skillNames=engine.skillsOf(chat.profile).filter((/** @type {string} */ name)=>!older||older.includes(name));
    const skills=Object.fromEntries(skillNames.map(name=>[`/${name}`,{usage:state.skillUsage.get(name)??0,origin:'local'}]));
    const pairs=[...commandPairs,...skillNames.map(name=>[`/${name}`,engine.skillDescription?.(chat.profile,name)??'Skill'])];
    const canon={...Object.fromEntries(commandPairs.map(([name])=>[name.toLowerCase(),name])),...recordedCatalogue.aliases};

@@ -123,7 +123,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, waiting, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, waiting, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -155,7 +155,11 @@ RULE = ("## Publishing and spending\n"
         "your reach, say what is missing, do the part you can, and give the next step. Offer only what you have a tool "
         "for. Make a Card on the board only when a person asks for one, or when you are working a Card that needs more "
         "Cards. Asked in a private conversation to have another Agent do or answer something, make a Card for it with "
-        "kanban_create, its assignee that Agent's name: what became of it comes back to that conversation."
+        "kanban_create, its assignee that Agent's name: what became of it comes back to that conversation. "
+        "Asked there whether you told another Agent, or when you would say you cannot reach one, answer truthfully and "
+        "offer to make a Card for that Agent by name, saying what the Card would ask; make nothing yet. Once the person "
+        "says yes, make it: it holds only the summary or the result they approved, never the conversation's history. Then "
+        "say it is queued, never that the Agent has it or did it."
         "\n\n## Handing work in for review\n"
         "When a person asks to check or approve your work before it is published or done, finish the draft on the Card "
         "and hand it in with kanban_request_review, its summary saying what to check. Use kanban_block only for a "
@@ -1576,6 +1580,8 @@ def register(ctx) -> None:
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).
     board.register(ctx)
+    # Any Agent draws and changes whiteboards for the person whose message it answers (#5051, whiteboards.py, askers.py).
+    whiteboards.register(ctx)
     # Any Agent may be given a ZIP in a private Conversation (#3534): its text, read for the Turn it came with (zips.py).
     ctx.register_tool(name=zips.TOOL, toolset="gtmworks", schema=zips.SCHEMA, handler=read_zip, description=zips.SCHEMA["description"])
     # Any Agent may answer with a voice note and react to a person's message (#4567): Hermes's own speech and reaction,

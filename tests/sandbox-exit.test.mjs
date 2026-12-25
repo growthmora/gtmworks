@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer, connect } from 'node:net';
+import { until } from './until.mjs';
 
 // A Company's work sandbox reaches the internet through one exit (#394, ADR 0018): sandbox/exit.py, run by the Company's
 // template from the work sandbox image. These tests run the program itself on loopback: what it refuses by the address a
@@ -39,7 +40,7 @@ before(async () => {
  child=spawn('python3',[exitProgram],{env:{...process.env,EXIT_LISTEN:'127.0.0.1',EXIT_PORT:String(port)},stdio:['ignore','pipe','pipe']});
  child.stdout.on('data',chunk=>{ logged+=chunk; });
  child.stderr.on('data',chunk=>{ logged+=chunk; });
- for(let attempt=0;attempt<100&&!logged.includes('listening');attempt++) await new Promise(resolve=>setTimeout(resolve,50));
+ await until(()=>logged.includes('listening'),'the exit to listen');
  assert.match(logged,/exit: listening on 127\.0\.0\.1:/);
 });
 after(() => child?.kill());
@@ -82,7 +83,7 @@ test('only HTTP and HTTPS leave: another port, another protocol and a tunnel tha
  // reads them before it connects anywhere, so nothing reaches the address.
  const tunnel=await ask('CONNECT 203.0.113.9:443 HTTP/1.1\r\n\r\n','SSH-2.0-probe\r\n');
  assert.equal(tunnel,'HTTP/1.1 200 Connection Established\r\n\r\n');
- for(let attempt=0;attempt<50&&!logged.includes('refused (not TLS) 203.0.113.9:443');attempt++) await new Promise(resolve=>setTimeout(resolve,20));
+ await until(()=>logged.includes('refused (not TLS) 203.0.113.9:443'),'refused (not TLS) 203.0.113.9:443');
  assert.match(logged,/exit: refused \(not TLS\) 203\.0\.113\.9:443/);
  assert.doesNotMatch(logged,/exit: tunnel 203\.0\.113\.9/);
 });
@@ -94,7 +95,7 @@ test('a tunnel opens only behind a whole TLS ClientHello record header, never be
  for(const [index,stream] of streams.entries()) {
   const host=`203.0.113.${20+index}`;
   assert.equal(await ask(`CONNECT ${host}:443 HTTP/1.1\r\n\r\n`,Buffer.from(stream,'latin1')),'HTTP/1.1 200 Connection Established\r\n\r\n');
-  for(let attempt=0;attempt<50&&!logged.includes(`refused (not TLS) ${host}:443`);attempt++) await new Promise(resolve=>setTimeout(resolve,20));
+  await until(()=>logged.includes(`refused (not TLS) ${host}:443`),`refused (not TLS) ${host}:443`);
   assert.match(logged,new RegExp(`exit: refused \\(not TLS\\) ${host.replaceAll('.','\\.')}:443`));
  }
 });
@@ -122,11 +123,11 @@ test('a name that resolves to a public and a refused address is reached only at 
  standIn.stdout.on('data',chunk=>{ said+=chunk; });
  standIn.stderr.on('data',chunk=>{ said+=chunk; });
  try {
-  for(let attempt=0;attempt<100&&!said.includes('listening');attempt++) await new Promise(resolve=>setTimeout(resolve,50));
+  await until(()=>said.includes('listening'),'the exit to listen');
   assert.match(await ask('GET http://mixed.exit.test/ HTTP/1.1\r\n\r\n',undefined,standInPort),/^HTTP\/1\.1 502 /);
   const hello=Buffer.from([0x16,0x03,0x01,0x00,0x40,0x01]);
   assert.equal(await ask('CONNECT mixed.exit.test:443 HTTP/1.1\r\n\r\n',hello,standInPort),'HTTP/1.1 200 Connection Established\r\n\r\n');
-  for(let attempt=0;attempt<50&&!said.includes('unreachable mixed.exit.test:443');attempt++) await new Promise(resolve=>setTimeout(resolve,20));
+  await until(()=>said.includes('unreachable mixed.exit.test:443'),'unreachable mixed.exit.test:443');
   assert.deepEqual(said.match(/^upstream .*$/gm),['upstream 203.0.113.7:80','upstream 203.0.113.7:443']);
   assert.match(refusal(await ask('CONNECT refused.exit.test:443 HTTP/1.1\r\n\r\n',undefined,standInPort)),/it is a private address/);
   assert.equal(said.match(/^upstream .*$/gm).length,2,'a name with no public address is never connected to');

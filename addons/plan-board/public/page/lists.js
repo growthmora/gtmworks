@@ -2,7 +2,7 @@ import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
 import { current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
-import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
+import { drawAddList, drawComposer, drawMenu, keptMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, openPopover, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
 import { agentClass, withPhoto } from './faces.js';
 import { labelText } from './activity-words.js';
@@ -37,14 +37,17 @@ export function draw(focus, { keepCard = false } = {}) {
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
-  const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
+  const scrolled = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
   const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, held.board.lists.map(drawList));
   if (canChange) lists.append(drawAddList());
-  canvas.replaceChildren(lists);
   // The open list menu stands outside the scrolled lists, as Trello's popover does (#2352), so a pinned list cannot hold it.
+  // A form in it (keptMenu) never leaves the page as the lists are drawn anew, so its focus stays too.
   const menuList = held.menu && held.board.lists.find(one => one.id === held.menu);
-  if (menuList) canvas.append(drawMenu(menuList));
-  for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
+  const kept = menuList ? keptMenu(menuList) : null;
+  for (const child of [...canvas.childNodes]) if (child !== kept) child.remove();
+  canvas.prepend(lists);
+  if (menuList && !kept) canvas.append(drawMenu(menuList));
+  for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = scrolled.get(cards.dataset.cards) ?? 0;
   holdPinned();
   placeMenu();
   drawHead();

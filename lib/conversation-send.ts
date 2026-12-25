@@ -60,7 +60,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
    if(said||!page.hasMore) break;
    offset=page.nextOffset;
   }
-  if(said?.author!=='person'||said.id!==messageId||said.body!==message) return {state:'nothing'};
+  if(said?.author!=='person'||said.silent||said.id!==messageId||said.body!==message) return {state:'nothing'};
   provenance=said.via; pressed=said.pressed;
   // Its files and links (#1494) are the Engine's already: their references go again as they were, read from its row.
   refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]); paths=(said.files??[]).flatMap(file=>file.copy?[file.copy]:[]);

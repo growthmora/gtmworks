@@ -8,7 +8,7 @@ import { stepWords } from '../lib/step-words.mjs';
 // gains later is asked too.
 const plugin=fileURLToPath(new URL('../lib/engine/gtmworks-plugin/',import.meta.url));
 const messages=JSON.parse(readFileSync(new URL('../lib/messages/conversation.en.json',import.meta.url),'utf8'));
-const tools=[...readFileSync(`${plugin}plugin.yaml`,'utf8').matchAll(/^\s+- ((?:gtmworks|plan)_\w+)$/gm)].map(found=>found[1]);
+const tools=[...readFileSync(`${plugin}plugin.yaml`,'utf8').matchAll(/^\s+- ((?:gtmworks|plan|whiteboard)_\w+)$/gm)].map(found=>found[1]);
 
 test('every tool of gtmworks\'s own plugin, and each that waits on a person, is drawn in words and never by its name',()=>{
  const named=new Set(readdirSync(plugin).filter(file=>file.endsWith('.py')).flatMap(file=>[...readFileSync(plugin+file,'utf8').matchAll(/^[A-Z_]*TOOL = "(gtmworks_\w+)"/gm)].map(found=>found[1])));

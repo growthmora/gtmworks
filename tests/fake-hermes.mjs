@@ -3,6 +3,7 @@ import { answerAppSignIns, beginAppSignIn } from './fake-hermes-app-sign-ins.mjs
 import { answerPlugins } from './fake-hermes-plugins.mjs';
 import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
+import { isSilence, spokenReply } from '../lib/silent-reply.mjs';
 import { servedEnvs } from '../lib/served-models.mjs';
 import { WebSocketServer } from 'ws';
 import { disorderFromEnvironment } from './fake-hermes-disorder.mjs';
@@ -16,6 +17,7 @@ import { agentVoice } from '../lib/engine/speech.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
 import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
+import { askedBy, isWhiteboardTool, whiteboardTool } from './fake-whiteboards.mjs';
 import { walkTip } from './fake-hermes-socket/sessions.mjs';
 import { originOf, readLaneClock } from './lane.mjs';
 // The pinned Engine's Kanban wake text (locales/en.yaml gateway.kanban.wake, gateway/kanban_watchers_notifier.py build_wake_text).
@@ -843,7 +845,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const heldStarts=[];
  const settings={version:'1.1.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,author?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
-  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
+  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string|((run:any)=>Promise<string>)}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
   // `writingHold` keeps a Run working after its reply's first word until `releaseWriting(run)`, so a page can come back
   // while the reply is surely still being written (#1284).
@@ -1865,11 +1867,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    watched?.step(step,call);
    found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:JSON.stringify(step.args??{})}}],finish_reason:'tool_calls',timestamp:at()});
    await wait(settings.livePace);
+   // A tool whose answer gtmworks gives, for the person the Team chat's message was sent by (#5051).
+   const result=typeof step.result==='function'?await step.result(run):step.result;
    stepped='done';
    if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
    if(!run.botChat) push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
-   watched?.stepDone(step,call);
-   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:step.result??'{"success": true}',timestamp:at()});
+   watched?.stepDone({...step,result},call);
+   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:result??'{"success": true}',timestamp:at()});
   }
   // #1384: a Run of an Agent mentioned on a Plan card, with its tools' grant.
   if(!run.stopped&&settings.planGrants.get(run.profile)?.has(run.sessionId)&&await planTurn(run,found)==='failed') {
@@ -3394,9 +3398,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const named=settings.sessions.get(id); if(!named||named.profile!==owner) continue;
      const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
      const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
-     const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
+     const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden'&&!isSilence(words(row)));
      const live=at<0?undefined:shownRow(rows[at]).display_content;
-     const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':words({content:live??rows[at].content});
+     const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':spokenReply(words({content:live??rows[at].content}));
      const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&row.display_metadata?.compaction_inflight_task_restatement!==true
       &&(!words(row).startsWith('[CONTEXT COMPACTION')||(said=>!!said&&!said.startsWith(restated))(words(row).split(summaryEnd)[1]?.trim())));
      told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
@@ -4656,7 +4660,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const asked=url.searchParams.getAll('task');
     if(!asked.length||asked.length>200) return send(response,422,{detail:[{msg:'task'}]});
     return send(response,200,{cards:Object.fromEntries(asked.flatMap(id=>{ const whole=state.detail(id); if(!whole) return [];
-     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
+     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status,assignee:whole.task.assignee??null},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
       runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
    }
    // The Tasks of a board an Agent's file may be on (#4814, gtmworks-plugin/cards.py with_files).
@@ -4853,7 +4857,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    },
    // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
    // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
-   pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
+   // The whiteboard tools, on every Agent's profile, for the person whose message this Turn answers (#5051).
+   pluginTool:(name,args,{profile,stored,asked})=>isWhiteboardTool(name)?whiteboardTool(name,args??{},{address:settings.appAddress,key:settings.key,profile,turn:`${stored}:${asked?.id}`,by:askedBy({sessions:[stored],row:asked?.id,uid:asked?.message_uid,began:asked?.timestamp??0})}):name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
  });
  settings.chat=chat.state;
  // The plugin's watch route (#2081): attaches to the profile's own Bot Chat as a viewer, sends the state it attached with

@@ -34,11 +34,12 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Sub-agents (#1488) | `subagents.mjs` |
 | The beat the live read writes while a Turn is silent, so the gateway's 60 s read timeout never cuts it (#2512; the page skips it in `app/conversation/engine-run.ts`) | `lib/live-beat.mjs` |
 | An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts`, `lib/outside-assistant-reply.mjs` (the reply of one Turn from a page of messages) |
-| Commands and Skills "/" offers, and one run (#1490) | `turns/commands.mjs` |
+| Commands and Skills "/" offers, and one run (#1490); an open list told once the Engine says they changed (`commandsMoved`, #5068), which the socket hears (`turns/socket.mjs`) | `turns/commands.mjs` |
 | Side tasks: /btw, /bg and /agents (#1502) | `side.mjs` |
 | References: a file or an image staged with "@", and the toolsets "@" offers (#1501); a session that may hold an image staged for no message, cleared before its next submit (#1761) | `references.mjs` |
 | Reactions on a message (#1492) | `reactions.mjs` |
 | An Agent's own reaction on a person's message (#4567): put on the message's row by gtmworks's plugin (`gtmworks-plugin/reactions.py`), told to the pages by the tool's end (`reacted`), which read the session again | `events.mjs` |
+| An Agent's sign that it has nothing to say (`NO_REPLY`, #4679): the Engine's interactive rule, for a stored reply and for one still being written, apart from a Routine's `isSilentReply`; the live read holds what may still be one (`turns/events.mjs`) | `lib/silent-reply.mjs` |
 | Branch into a new session (#1491) | `branch.mjs` |
 | Regenerate and edit: the session cut before a message and the words sent again (#1504) | `rerun.mjs` |
 | Import of a Claude Code or Codex log (#1498) | `import.mjs` |
@@ -78,6 +79,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); each file a Member sent, by the `@file:` line of its stored message, the one way to a file of `attachments/` (`attachedFiles`, #4534); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, its message found by its number however old (`findSessionMessage`, `gtmworks-plugin/session_reads.py` `find`, #4414), behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
 | A Turn's voice notes, for a private Conversation and a Team chat (#4567): read from the rows of the plugin's tool (`gtmworks-plugin/voice_note.py`) with the words each says, their sounds opened by the row's key | `lib/reply-voice-notes.mjs` |
 | The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/reply-file-answer.mjs` |
+| A Turn that ended with nothing to say, and whether it left other work to draw, for both kinds of chat (#4679) | `lib/silent-turn.ts` |
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
@@ -123,6 +125,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | And for a plugin of Hermes's catalogue (#4564): what it adds, who keeps it, the security check, its keys' fields, and that it was switched off when it did not run; its press is `/api/agent-plugins`, which also says what the Agent has since | `plugin-box.tsx` | `cards.css` |
 | The Apps a made Agent's card names (`app/agent-card-apps.tsx`): each App the make tool gave it with its state read now, and the Owner's Undo through the one remove the App's page makes (`app/agent-app-remove.ts`, #2517) | | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
+| The whiteboards an Agent drew (#5051): a card each under its reply and as it works, its name read by the reader's own right; the board itself beside the chat, live (`app/board-pane.tsx`), or on its own page where the chat is too narrow for both | `board-card.tsx` | `turn-cards.css` |
 | What an Agent made, opened large beside the chat or over a narrow one: which is open (`app/artifact-area.tsx`, round every reply in `turns.tsx`), in the details' place (`useDetailsPlace`, `app/details-panel.tsx`), and the pane, fetched when one is opened (`app/artifact-pane.tsx`): its versions (`artifactVersions` in `lib/reply-embeds.mjs`), Copy, Download and what it is written in (#4562) | | `turn-cards.css` |
 | A page an Agent made, live in its reply and in the pane (#4565, ADR 0086): the frame it runs in, its height, a press on its button and a spot marked on it (`app/agent-made-page.tsx`, `lib/agent-made-page.mjs`); how a press and a spot are written and read back (`lib/page-press.mjs`); a press in a private Conversation, sent by the composer or put in the queue above the box (`page-press.ts`), and in a Team chat (`team-chat.tsx`); why neither has an Administrator's right (`gtmworks-plugin/presses.py`) | `page-press.ts` | `turn-cards.css` |
 | The files a message carries (`app/reply-files.tsx`), each with its size or why it cannot be opened (`app/reply-file-chip.tsx`, #4549); the ways a reply may write one (`lib/media-tags.mjs`); what the Agent is told of one that did not arrive (`gtmworks-plugin/handed.py`) | | `files.css` |
@@ -140,7 +143,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499), and how they are sent, once however often the answer is lost (#4235) | `steer-in.tsx`, `steer-send.ts` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
 | The message box's "/" and "@" lists and the chips a pick leaves in it, in every box | `app/conversation-composer.tsx` | `box-menus.css` |
-| "/" of a chat's box and its server, for a private Conversation, an Agent's new chat, whose first message may be a command (#4828), and a Team chat alike (#4476): the list, what can follow a command, one run, the line it leaves, and the line for a refused one | `slash.ts` | |
+| "/" of a chat's box and its server, for a private Conversation, an Agent's new chat, whose first message may be a command (#4828), and a Team chat alike (#4476): the list, the list again while it is open and changed (#5068), what can follow a command, one run, the line it leaves, and the line for a refused one | `slash.ts` | |
 | A Conversation's context gauge and own options, drawn in its Agent's Activity Conversations section (#3707, #4042): model, fast mode, show reasoning, Plan first, and its context count, each read once its row is on the screen, one at a time | `app/agent-conversations.tsx`, `chat-options.tsx` | `chat-options.css` |
 | A chat opened from an Agent's Learning tab with /refine, /learn or /bundles written in its box (`?say=`, #3707) | `app/said-command.ts`, `lib/said-command.mjs` | |
 | The queue above the box: its panel, a row's ⋯ menu (which a right-click on the row opens too, #2534), and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
@@ -210,6 +213,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |
 | The Agent's work and the served model | `conversation-turns-served.test.mjs` |
 | Reactions, branch and import | `conversation-turns-react-branch-import.test.mjs` |
+| A Turn that ends with nothing to say (#4679) | `silent-reply.test.mjs`, `conversation-turns-silent.test.mjs`, `silent-turn.test.mjs`, `conversation-voice-and-reactions.spec.ts` |
 | Regenerate and edit | `conversation-turns-rerun.test.mjs` |
 | A session's rows written again in the middle of a Turn (#4477) | `conversation-turns-rows.test.mjs` |
 | The shelf: background processes, the goal, the to-do list | `conversation-turns-shelf.test.mjs` |

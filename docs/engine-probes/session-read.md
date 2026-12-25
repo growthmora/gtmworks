@@ -63,7 +63,9 @@ newest message of the Agent's where the next Turn would be written, whether it e
 person wrote after it (`POST /api/plugins/gtmworks/session-words`, `session_reads.py` `last_words`). Measured on 2026-12-23
 on the same image: twenty sessions, one of 1,501 messages, take a median of 10.0 ms and at most 16.2 ms over HTTP in 50
 reads. SQLite reads it by the Engine's index on `(session_id, id)`, with no scan and no sort. The read writes nothing: the
-store's mark, which the session list gives, is the same after it.
+store's mark, which the session list gives, is the same after it. A message that only says the Agent has nothing to say
+(`NO_REPLY`, #4679) is looked past to the words before it, and a marker closing a real message is dropped, by the Engine's own
+rule (`gateway/response_filters.py`), which the dashboard's process imports: measured on 2026-12-25.
 
 **One message, however long ago it was written (#4414).** A file a message names is opened from the message, which gtmworks
 names by a number (the start of its uid's SHA-1) or, for a reaction, by its row. The plugin answers the messages a page
@@ -144,12 +146,16 @@ Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). 
 10 answered: it ended with a question nobody answered: false
 10 noted: it ended with a question nobody answered: true
 10 silent: it ended with a question nobody answered: false
+10 reacted: it ended with a question nobody answered: false
+10 closed: it ended with a question nobody answered: true
 10 long: it ended with a question nobody answered: true
 10 carried: it ended with a question nobody answered: true
 10 helped: it ended with a question nobody answered: false
+10 reacted: its last words, past the Agent's sign that it has nothing to say: Which one?
+10 closed: its last words, past the Agent's sign that it has nothing to say: Shall I send it?
 11 a session the store does not hold is told of: false
 12 the store is as it was before the read, by the mark the session list gives it: true
-13 how SQLite reads the last words: SEARCH m USING INDEX idx_messages_session_id (session_id=?); CORRELATED SCALAR SUBQUERY 1; SEARCH later USING INDEX idx_messages_session_id (session_id=? AND id>?)
+13 how SQLite reads the last words: SEARCH m USING INDEX idx_messages_session_id (session_id=? AND id<?); CORRELATED SCALAR SUBQUERY 1; SEARCH later USING INDEX idx_messages_session_id (session_id=? AND id>?)
 time the read of 20 sessions over HTTP, one of 1,501 messages, 50 times: median 15.6 ms, slowest 27.7 ms
 14 find-long: 10000 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
 14 find-carried: 3003 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
