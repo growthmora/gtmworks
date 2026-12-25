@@ -56,6 +56,16 @@ html:not([data-in-work]) .work-tabs { display: none; }
 .board-head > .tb-icon { width: var(--pb-row); height: var(--pb-row); padding: 4px; border-radius: var(--pb-r-6); color: var(--pb-text-2); }
 .board-head > .tb-icon:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 .board-head > .tb-icon svg { width: 18px; height: 18px; }
+/* Three Work tabs (#5050): the name takes the room the tools leave, up to its own words or 260px, so it is cut before the tools
+   go to a second row; and in a narrow window the tabs have a line of their own above the board's row, as on a phone. */
+@media (min-width: 721px) {
+  .board-head #board-name { flex: 1 1 96px; min-width: 0; max-width: max-content; }
+  .board-head #board-name > :is(bdi, .board-name-button) { max-width: 260px; }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  html[data-in-work] .board-head { position: relative; padding-block-start: var(--pb-head-h); min-height: calc(2 * var(--pb-head-h)); }
+  html[data-in-work] .board-head .work-tabs { position: absolute; inset-inline: 0; inset-block-start: 0; height: var(--pb-head-h); margin: 0; padding-inline: 12px; border-inline-end: 0; border-block-end: 1px solid var(--pb-line-2); }
+}
 /* A person who cannot change the board is told what lets them (CRITIQUE Fix 7, Fix 10). */
 .next-step { margin: 0; padding: 0 6px; max-width: 34ch; color: var(--pb-text-3); font-size: var(--pb-fs-xs); line-height: var(--pb-row); white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; flex: 0 1 auto; }
 .next-step[hidden] { display: none; }

@@ -2,6 +2,7 @@ import type { Browser, Page } from '@playwright/test';
 import { test, expect, freshSeed, laneRowsAsync } from './fresh-seed';
 import { signIn } from './sign-in';
 import { expectDarkContrast } from './contrast';
+import { motionEnded } from './settled';
 
 // #5050 (ADR 0090): a whiteboard whole in the browser, two people and the database for real. What each key does on the map is
 // tests/components/whiteboard-map.test.tsx's, and what the database refuses is supabase/tests/whiteboards.sql's.
@@ -139,8 +140,10 @@ test('the words of a filled map and of the list keep 4.5:1 on every colour, at 1
  // Nine main branches: each of the eight colours, and the first again.
  await page.evaluate(text => { const data = new DataTransfer(); data.setData('text/plain', text); document.querySelector('[role="tree"]')?.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })); }, Array.from({ length: 9 }, (_, index) => `Branch ${index}\n  Under ${index}`).join('\n'));
  await expect(page.locator('.wb-node')).toHaveCount(19); expect(new Set(await page.locator('.wb-node[data-depth="1"]').evaluateAll(all => all.map(one => (one as HTMLElement).dataset.color)))).toHaveProperty('size', 8);
- for (const width of [1440, 900, 390]) { await page.setViewportSize({ width, height: 844 }); await expectDarkContrast(page); }
- await saved(page); await page.getByRole('link', { name: 'All whiteboards' }).click(); await expect(page.locator('.wbl-row').first()).toBeVisible(); await expectDarkContrast(page);
+ for (const width of [1440, 900, 390]) { await page.setViewportSize({ width, height: 844 }); await motionEnded(page.locator('.app-content'), 'the board', { subtree: true }); await expectDarkContrast(page); }
+ await saved(page); await page.getByRole('link', { name: 'All whiteboards' }).click(); await expect(page.locator('.wbl-row').first()).toBeVisible();
+ // The shell fades a view in as it is entered (app/shell/base.css): its colours are read once it is whole.
+ await motionEnded(page.locator('.app-content'), 'the list', { subtree: true }); await expectDarkContrast(page);
 });
 
 test('the canvas is loaded by an open whiteboard and by no other page', async ({ page }) => {
