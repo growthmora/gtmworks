@@ -3,6 +3,7 @@ import { useEffect, useState, type MouseEvent } from 'react';
 import Link from '@/lib/link';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
+import { useI18n } from '@/lib/i18n-client';
 import { isAsked, type ConversationMessage } from '@/lib/conversations';
 import { MessageActions } from '@/app/message-actions';
 import { ReactButton } from '@/app/message-reactions';
@@ -39,13 +40,19 @@ export function useOpenRow() {
 export function SenderReading({reply}:{reply:number}) {
  return useReadingReply(reply)?<ReadingTag/>:null;
 }
+/** Reply, under a message of a Team chat (#5083): the box answers that message. */
+export function AnswerButton({run}:{run:()=>void}) {
+ const {t}=useI18n();
+ return <button type="button" className="mact" aria-label={t('teamChatReply')} title={t('teamChatReply')} data-answer onClick={run}><ShellIcon name="reply"/></button>;
+}
 // The row under a reply (#1477, #1482, #1492; design-reference-conversation: .msg-acts): Copy, then Read aloud where it works
 // (a person's own Conversation, a reply with words to speak). It shows in full on the newest reply and while it reads.
 // React after them where the reply can take one (#1492), and ⋯ (#1491) holds Branch into a new Conversation, where the
 // reply can be branched from. Regenerate (#1504) comes after Copy, under the latest reply only (design: agentActs).
-export function ReplyActions({message,readable,react,branch,regenerate,...row}:{message:ConversationMessage,readable:boolean,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},branch?:{label:string,run:()=>void},regenerate?:()=>void,c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
+// Reply after Copy, in a Team chat (#5083).
+export function ReplyActions({message,readable,answer,react,branch,regenerate,...row}:{message:ConversationMessage,readable:boolean,answer?:()=>void,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},branch?:{label:string,run:()=>void},regenerate?:()=>void,c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
  const reading=useReadingReply(message.id);
- return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{regenerate&&<RegenerateButton c={row.c} run={regenerate}/>}{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
+ return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{answer&&<AnswerButton run={answer}/>}{regenerate&&<RegenerateButton c={row.c} run={regenerate}/>}{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
   {react&&<ReactButton mine={react.mine} label={react.label} c={row.c} choose={react.choose}/>}
   {branch&&<ReplyMore label={branch.label} item={row.c('conversationBranch')} run={branch.run}/>}</MessageActions>;
 }

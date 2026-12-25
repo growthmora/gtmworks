@@ -56,3 +56,12 @@
   .gw .cite-edit .sbtn { height: 44px; padding: 0 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .gw .cite-bar { animation: none; } }
+/* The message of a Team chat another answers (#5083, ./answers.tsx): one line over the answer's own words, the name, half of it at most, before the line, which gives way; its tile in the box is the attachments' own. The message gone to is lit whole. */
+.gw .answers { display: grid; grid-template-columns: minmax(0, auto); justify-content: start; max-width: min(100%, 560px); min-width: 0; margin-block: 2px 4px; }
+.gw .answers__b { display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-height: 28px; padding: 4px 10px; color: var(--gw-text-2); font-size: var(--gw-fs-xs); }
+.gw .answers__b > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-3); }
+.gw .answers__n { flex: none; max-width: min(280px, 40vw); overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .answers__w { flex: 0 1 auto; min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
+.gw .msg[data-cited=""] { border-radius: var(--gw-r-sm); outline: 2px solid var(--gw-accent); outline-offset: 4px; }
+.gw .msg[tabindex="-1"]:focus:not([data-cited]) { outline: none; }
+@media (max-width: 767px), (pointer: coarse) { .gw .answers__b { min-height: 44px; } }
