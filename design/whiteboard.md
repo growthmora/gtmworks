@@ -23,7 +23,7 @@ spacing:
 ---
 # Whiteboard part
 
-The mind map of a whiteboard (#5050, ADR 0090, ADR 0054). It reads the shared tokens of DESIGN.md for its bars, menus and
+The mind map of a whiteboard (#5050, ADR 0091, ADR 0054). It reads the shared tokens of DESIGN.md for its bars, menus and
 words; what is the map's own is here, named `wb-`, and written into `design/whiteboard.css` by
 `node scripts/whiteboard-tokens.mjs write`.
 

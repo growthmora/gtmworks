@@ -3,7 +3,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { caller, refused, reply } from '@/lib/whiteboards/caller';
 import { listBoards, makeBoard } from '@/lib/whiteboards/server.mjs';
 
-// The whiteboards of a Company a person may see, and a new one (#5050, ADR 0090).
+// The whiteboards of a Company a person may see, and a new one (#5050, ADR 0091).
 const file = 'app/api/whiteboards/route.ts';
 export async function GET(request: NextRequest) {
  try {

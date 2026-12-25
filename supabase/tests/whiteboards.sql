@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(63);
--- #5050 (ADR 0090): a private whiteboard is its maker's alone, the Administrator included in "nobody else"; a shared one
+-- #5050 (ADR 0091): a private whiteboard is its maker's alone, the Administrator included in "nobody else"; a shared one
 -- is read by every Member and changed by who may make a Task; only its maker shares it; a Guest and another Company
 -- reach none; each change takes the board's next number and two people's changes to different things both stay.
 -- The people: 1 an Administrator, 2 a Manager, 3 and 5 Contributors, 4 a Viewer of the Company; 5 is in another too.

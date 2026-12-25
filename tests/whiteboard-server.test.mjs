@@ -7,7 +7,7 @@ import { applyChange, refusal } from '../lib/whiteboards/server.mjs';
 import { whiteboardStreams } from '../lib/whiteboards/stream.mjs';
 import { nudge } from '../lib/whiteboards/nudge.mjs';
 
-// The one place on the server a whiteboard is changed, and the socket that tells the others (#5050, ADR 0090). What the
+// The one place on the server a whiteboard is changed, and the socket that tells the others (#5050, ADR 0091). What the
 // database refuses is supabase/tests/whiteboards.sql's to prove; here its answers are given.
 const id = (/** @type {number} */ n) => `b0500000-0000-4000-8000-00000000000${n}`;
 const head = { id: id(9), title: null, shared: true, grows: null, root: id(0), seq: 4, archived: false, mine: true, maker: 'A', edits: true };

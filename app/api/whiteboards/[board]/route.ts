@@ -4,7 +4,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import { applyChange, changeWhole, copyBoard, readBoard, sinceOf } from '@/lib/whiteboards/server.mjs';
 import { caller, refused, reply } from '@/lib/whiteboards/caller';
 
-// One whiteboard (#5050, ADR 0090): what is on it, or came after the change a page holds (GET), a change of it (PATCH), what a
+// One whiteboard (#5050, ADR 0091): what is on it, or came after the change a page holds (GET), a change of it (PATCH), what a
 // person does with the whole board (POST: share, private, archive, restore, copy) and its end (DELETE).
 const file = 'app/api/whiteboards/[board]/route.ts';
 type At = { params: Promise<{ board: string }> };

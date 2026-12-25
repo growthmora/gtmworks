@@ -1,4 +1,4 @@
--- #5050 (ADR 0090): Whiteboards, the mind maps people build together in Work. About people (ADR 0039 home 3): who made a
+-- #5050 (ADR 0091): Whiteboards, the mind maps people build together in Work. About people (ADR 0039 home 3): who made a
 -- board and who may see it. A board is its maker's alone until they share it with the Company; a shared one is read by
 -- every Member and changed by everyone who may make a Task (public.work_can_edit). Every thing on a board is one row of
 -- one table with a `kind`, so a new kind of thing changes no board that exists. Each change takes the board's next

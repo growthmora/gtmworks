@@ -4,7 +4,7 @@ import { signIn } from './sign-in';
 import { expectDarkContrast } from './contrast';
 import { motionEnded } from './settled';
 
-// #5050 (ADR 0090): a whiteboard whole in the browser, two people and the database for real. What each key does on the map is
+// #5050 (ADR 0091): a whiteboard whole in the browser, two people and the database for real. What each key does on the map is
 // tests/components/whiteboard-map.test.tsx's, and what the database refuses is supabase/tests/whiteboards.sql's.
 const list = '/c/rs-learning/work/whiteboards';
 test.beforeAll(({}, testInfo) => { freshSeed(testInfo); });

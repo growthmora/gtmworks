@@ -7,7 +7,7 @@ import { gaps } from '../lib/whiteboards/layout.mjs';
 import { readPart } from '../lib/design-parts.mjs';
 import { tokensFile, whiteboardTokens } from '../scripts/whiteboard-tokens.mjs';
 
-// The parts a whiteboard is put together from (#5050, ADR 0090): each kind and each button a file of its own on one list, and
+// The parts a whiteboard is put together from (#5050, ADR 0091): each kind and each button a file of its own on one list, and
 // the map's colours and sizes in one place.
 const root = new URL('..', import.meta.url).pathname; const read = (/** @type {string} */ file) => readFileSync(`${root}/${file}`, 'utf8');
 const page = 'app/c/[slug]/work/whiteboards/canvas';

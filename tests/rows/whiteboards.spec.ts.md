@@ -1,5 +1,5 @@
 file: `whiteboards.spec.ts`
-promise: Whiteboards whole in the browser (#5050, ADR 0090): a person makes a board, builds three levels by keyboard, drags a branch, takes it back, reloads, shares it, and a second person sees each change within two seconds with no whole read; two people at once, offline, out of sight and private again; the list's rename, duplicate, search, archive with Undo, restore and delete; a Viewer reads only; a phone; and the canvas loaded by an open whiteboard alone.
+promise: Whiteboards whole in the browser (#5050, ADR 0091): a person makes a board, builds three levels by keyboard, drags a branch, takes it back, reloads, shares it, and a second person sees each change within two seconds with no whole read; two people at once, offline, out of sight and private again; the list's rename, duplicate, search, archive with Undo, restore and delete; a Viewer reads only; a phone; and the canvas loaded by an open whiteboard alone.
 runtime: 1 min
 also guarded by: components/whiteboard-map.test.tsx (each key and button), whiteboards.sql (every refusal)
 decision: new (#5050)

@@ -22,7 +22,7 @@ import { useLive } from './use-live';
 import { MapContext, PainterContext } from './use-map';
 import { Zoom } from './zoom';
 
-// An open whiteboard (#5050, ADR 0090): the mind map on React Flow's canvas, which pans, zooms and drags; what is on it, where
+// An open whiteboard (#5050, ADR 0091): the mind map on React Flow's canvas, which pans, zooms and drags; what is on it, where
 // it goes and how it moves are gtmworks's (./store.ts, lib/whiteboards/, ./painter.ts). This file is loaded by the board's own
 // page and by no other.
 /** The change a page that is closing hands over: the first of what waits, as many as a request may still carry then. The browser

@@ -217,7 +217,7 @@ A column of a Plan board, named and ordered by the people who use it; a Plan car
 _Avoid_: column, status, stage
 
 **Whiteboard / وايت بورد**:
-A place in Work where people of a Company build a mind map together: one central topic, and nodes branching out from it. Whoever makes one is its maker; it is private to them until they share it with the Company, and then every Member reads it and whoever may make a Task changes it. It belongs to gtmworks itself, not to an Add-on (ADR 0090). Nothing on it is work yet: a Task is on a Kanban board, a Plan card on a Plan board.
+A place in Work where people of a Company build a mind map together: one central topic, and nodes branching out from it. Whoever makes one is its maker; it is private to them until they share it with the Company, and then every Member reads it and whoever may make a Task changes it. It belongs to gtmworks itself, not to an Add-on (ADR 0091). Nothing on it is work yet: a Task is on a Kanban board, a Plan card on a Plan board.
 _Avoid_: Plan board, Kanban board, canvas, diagram, a board on its own where two kinds could be meant
 
 **Node / عقدة**:
