@@ -211,6 +211,7 @@
  "undoneAgent": "Undone",
  "undoneSomeOne": "Undone, but for {0} thing changed since",
  "undoneSomeMany": "Undone, but for {0} things changed since",
+ "aboutThing": "Who added it",
  "addedBy": "Added by {0}",
  "anAgent": "An Agent",
  "dismiss": "Dismiss",

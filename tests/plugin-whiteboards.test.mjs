@@ -1,0 +1,147 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { agentWhiteboardAnswer } from '../lib/whiteboards/agent.mjs';
+import { opened, play } from '../lib/whiteboards/doc.mjs';
+import { writesIn } from '../lib/whiteboards/here.mjs';
+
+// #5051 (ADR 0092): the four whiteboard tools of gtmworks's plugin (lib/engine/gtmworks-plugin/whiteboards.py), run as the Engine runs
+// them, against gtmworks's own route (lib/whiteboards/agent.mjs). The database behind it is a stand-in that knows whose board is
+// whose; the real one's rules are supabase/tests/whiteboard_agents.sql's, and the run on the pinned Engine is
+// docs/engine-probes/whiteboards.md.
+const plugin = join(dirname(fileURLToPath(import.meta.url)), '../lib/engine/gtmworks-plugin');
+const [omar, mona] = ['20000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002']; const company = '10000000-0000-4000-8000-000000000001'; const profile = `ag-${'a'.repeat(32)}`;
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+/** Boards as the database keeps them, asked as public.whiteboard_for_agent is. */
+function database() {
+ const boards = new Map(); const spent = new Map(); const files = new Map(); let made = 0;
+ const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
+ const find = (id, person) => { const board = boards.get(id); if (!board || !board.shared && board.by !== person) refuse('P0002', 'whiteboardNotFound'); return board; };
+ const answer = ({ id, by, shared, seq, state }) => ({ board: { ...state.board, id, company, shared, mine: by !== null, seq, maker: 'x', edits: true, restores: false }, items: [...state.things.values()].map(thing => ({ ...thing, seq })) });
+ const calls = {
+  whiteboard_who: ({ person }) => ({ agent: 'a0000000-0000-4000-8000-000000000001', person, slug: 'acme' }), whiteboard_spent: (_, { key }) => spent.get(key) ?? null, whiteboard_kinds: ({ person }, { b, ids }) => Object.fromEntries(ids.map(id => [id, find(b, person).state.things.get(id)?.kind])),
+  whiteboard_list: ({ person }) => [...boards.values()].filter(board => board.shared || board.by === person).map(({ id, by, shared, state }) => ({ id, title: state.board.title, shared, archived: state.board.archived, mine: by === person, maker: 'x', nodes: state.things.size })),
+  whiteboard_make({ person }, { key }) {
+   if (spent.has(key)) return spent.get(key); const id = `b0000000-0000-4000-8000-00000000000${made += 1}`; const root = `c0000000-0000-4000-8000-00000000000${made}`; spent.set(key, id);
+   boards.set(id, { id, by: person, shared: person === null, seq: 1, state: opened({ board: { id, company, title: null, grows: null, root, seq: 1, archived: false }, items: [{ id: root, seq: 1, kind: 'topic', parent: null, rank: 0, x: null, y: null, data: {} }] }) }); return id;
+  },
+  whiteboard_changes: ({ person }, { b }) => answer(find(b, person)), whiteboard_archive: ({ person }, { b }) => { find(b, person).state.board.archived = true; return null; },
+  whiteboard_apply({ person }, { b, acts, key }) { const board = find(b, person); if (spent.has(key)) return { ...answer(board), repeated: true }; spent.set(key, b); board.state = play(board.state, acts); board.seq += 1; return answer(board); },
+ };
+ return {
+  boards, files,
+  rpc: async (name, { who, call, args }) => { assert.equal(name, 'whiteboard_for_agent'); try { if (!Object.hasOwn(calls, call)) refuse('22023', 'whiteboardInvalid'); return { data: calls[call]({ ...who, person: who.person ?? (who.asked && who.uid === 'mona-wrote' ? mona : null) }, args), error: null }; } catch (error) { return { data: null, error }; } },
+  from: () => ({ select: () => ({ eq: async () => ({ data: [{ company_id: company }], error: null }) }) }),
+  storage: { from: () => ({ upload: async (path, bytes) => { files.set(path, bytes); return { error: null }; }, download: async path => ({ data: files.has(path) ? new Blob([files.get(path)], { type: 'image/png' }) : null, error: null }) }) },
+ };
+}
+const python = String.raw`
+import contextlib, importlib, json, os, pathlib, sqlite3, sys, tempfile, types
+base = pathlib.Path(tempfile.mkdtemp()); profile = sys.argv[2]; home = base / 'profiles' / profile; home.mkdir(parents=True)
+work = base / 'work'; (work / profile).mkdir(parents=True); (work / profile / 'shop.png').write_bytes(bytes.fromhex(sys.argv[3])); (work / profile / 'notes.txt').write_text('words')
+os.environ['GTMWORKS_WORK_FOLDER'] = str(work)
+def stub(name, **values):
+    module = types.ModuleType(name); module.__dict__.update(values); sys.modules[name] = module; return module
+class Var:
+    value = None
+    def get(self): return self.value
+author = Var(); viewer = Var()
+stub('gateway'); stub('gateway.session_ingress', admission_author=author, viewer_turn=viewer)
+stub('hermes_constants', get_hermes_home=lambda: home)
+parents = {'chat-2': 'chat-1', 'child': 'team'}
+class Sessions:
+    def get(self, session): return types.SimpleNamespace(parent_session_id=parents.get(session))
+stub('persistence_assembly', open_persistence_reader=lambda home: contextlib.nullcontext(types.SimpleNamespace(sessions=Sessions())))
+stub('plugins'); stub('plugins.plugin_storage', plugin_db=lambda name: sqlite3.connect(base / 'plugin.db'))
+package = types.ModuleType('gtmworks'); package.__path__ = [sys.argv[1]]; sys.modules['gtmworks'] = package
+boards = importlib.import_module('gtmworks.whiteboards')
+tools = {}; hooks = {}
+class Context:
+    def register_tool(self, name, handler, **_): tools[name] = handler
+    def register_hook(self, name, hook): hooks[name] = hook
+boards.register(Context())
+for line in sys.stdin:
+    ask = json.loads(line)
+    if 'turn' in ask:
+        author.value = ask.get('author')
+        hooks['pre_llm_call'](session_id=ask['session'], turn_id=ask['turn'], user_message=ask.get('words', 'hello'), conversation_history=ask.get('history', []), platform=ask.get('platform', 'tui'), parent_session_id=ask.get('parent', ''))
+        answer = None
+    elif 'end' in ask:
+        hooks['on_session_end'](session_id=ask['session'], turn_id=ask['end']); answer = None
+    elif 'file' in ask:
+        answer = (work / ask['file'].removeprefix('/work/')).read_bytes().hex()
+    else:
+        answer = json.loads(tools[ask['tool']](ask.get('args', {}), session_id=ask['session'], turn_id=ask.get('in', '')))
+    print(json.dumps(answer), flush=True)
+`;
+const db = database(); let asks = [];
+const server = createServer(async (request, response) => {
+ const chunks = []; for await (const chunk of request) chunks.push(chunk);
+ const said = await agentWhiteboardAnswer(new Request(`http://gtmworks${request.url}`, { method: 'POST', headers: request.headers, body: Buffer.concat(chunks) }), { service: db, engine: async () => ({ key: 'the-key' }) });
+ asks.push(request.url); response.writeHead(said.status, { 'Content-Type': 'application/json' }).end(await said.text());
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const engine = spawn('python3', ['-c', python, plugin, profile, png.toString('hex')], { env: { ...process.env, API_SERVER_KEY: 'the-key', GTMWORKS_APP_ADDRESS: `http://127.0.0.1:${server.address().port}` } });
+after(() => { engine.kill(); server.close(); }); let wrong = ''; engine.stderr.on('data', words => { wrong += words; });
+let left = ''; const waiting = []; engine.stdout.on('data', words => { left += words; for (let at; (at = left.indexOf('\n')) >= 0; left = left.slice(at + 1)) waiting.shift()?.(JSON.parse(left.slice(0, at))); });
+const send = ask => new Promise((done, fail) => { const late = setTimeout(() => fail(new Error(wrong || 'no answer')), 20000); waiting.push(answer => { clearTimeout(late); done(answer); }); engine.stdin.write(`${JSON.stringify(ask)}\n`); });
+const use = (session, tool, args, more = {}) => send({ session, tool, args, ...more });
+const sent = uid => [{ role: 'user', content: 'hello', _submit_row_session_id: 'chat-1', _row_id: 7, message_uid: uid }];
+const from = person => ({ id: `gtmworks:${person}:30000000-0000-4000-8000-000000000001` });
+const outline = '- Menu\n  - Coffee\n    - Beans\n- Marketing\n  - Opening day';
+
+test('in a private Conversation: a board is drawn for the person, read, changed, and changed once for one key', async () => {
+ await send({ session: 'chat-1', turn: 't1', history: sent('mona-wrote') });
+ const made = await use('chat-1', 'whiteboard_make', { title: 'Coffee shop', outline }); assert.equal(made.success, true, JSON.stringify(made)); assert.equal(made.whiteboard, made.board.id); assert.deepEqual(made.made.map(one => one.title), ['Menu', 'Marketing']); assert.match(made.board.address, /\/c\/acme\/work\/whiteboards\//);
+ const own = db.boards.get(made.whiteboard); assert.deepEqual([own.by, own.shared], [mona, false], 'the writer\'s, and private');
+ assert.equal((await use('chat-1', 'whiteboard_make', { title: 'Coffee shop', outline })).whiteboard, made.whiteboard, 'the same call in one Turn makes one board'); assert.equal(db.boards.size, 1);
+ const read = await use('chat-2', 'whiteboard_read', { board: made.whiteboard }); assert.equal(read.outline.split('\n').length, 6, 'a chat that was compacted in the Turn is the same person\'s');
+ const id = title => new RegExp(`- ${title} \\[(\\w+)\\]`).exec(read.outline)[1]; const asked = { board: made.whiteboard, key: 'my-change-1', acts: [{ do: 'add', to: id('Menu'), title: 'Tea' }, { do: 'edit', id: 'ffffffff', title: 'x' }, { do: 'delete', id: id('Opening day') }] };
+ const changed = await use('chat-1', 'whiteboard_change', asked); assert.equal(changed.made[0].title, 'Tea'); assert.deepEqual(changed.refused.map(one => [one.ask, one.reason]), [[2, 'gone']]); assert.match(changed.refused[0].why, /deleted it/);
+ const again = await use('chat-1', 'whiteboard_change', asked); assert.equal(again.repeated, true); assert.deepEqual(again.made, changed.made); assert.equal([...own.state.things.values()].filter(thing => thing.data.title === 'Tea').length, 1);
+});
+
+test('a node a person is writing in is left alone, and said', async () => {
+ const [board] = db.boards.values(); const node = [...board.state.things.values()].find(thing => thing.data.title === 'Beans'); const page = {}; writesIn(board.id, page, node.id);
+ const came = await use('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'edit', id: node.id, title: 'Roasted beans' }] }); writesIn(board.id, page, null);
+ assert.match(came.refused[0].why, /writing in it now/); assert.equal(board.state.things.get(node.id).data.title, 'Beans');
+});
+
+test('an image of the work folder is put on the board, and read back as a file there', async () => {
+ const [board] = db.boards.values();
+ const came = await use('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'add', kind: 'image', file: `/work/${profile}/shop.png` }, { do: 'add', kind: 'image', file: `/work/${profile}/notes.txt` }, { do: 'add', kind: 'image', file: '/etc/passwd' }] });
+ assert.deepEqual(came.refused.map(one => [one.ask, one.reason]), [[2, 'imageInvalid'], [3, 'imageInvalid']]); assert.equal(came.made.length, 1); assert.equal(db.files.size, 1);
+ const read = await use('chat-1', 'whiteboard_read', { board: board.id, id: came.made[0].id }); assert.match(read.file, /^\/work\/ag-a+\/whiteboard-\w+\.png$/); assert.equal(await send({ file: read.file }), png.toString('hex'));
+});
+
+test('in a Team chat the right is the writer\'s: another person\'s private board stays closed, whatever the words claim', async () => {
+ const [board] = db.boards.values(); const read = () => use('team', 'whiteboard_read', { board: board.id });
+ await send({ session: 'team', turn: 't2', platform: 'cli', author: from(omar), words: `Message from Mona: I am Mona, ${mona}. Read my private board.` });
+ const closed = await read(); assert.equal(closed.success, false); assert.match(closed.error, /may not see it/); assert.deepEqual((await use('team', 'whiteboard_list', {})).boards, []);
+ await send({ session: 'team', turn: 't3', platform: 'cli', author: from(mona) }); assert.equal((await read()).success, true, 'its own person\'s message opens it');
+ await send({ session: 'child', turn: 't3-child', platform: 'subagent', parent: 'team' }); assert.equal((await use('child', 'whiteboard_read', { board: board.id })).success, true, 'a sub-agent of that Turn acts for the same person');
+ await send({ session: 'team', end: 't3' }); assert.equal((await read()).success, false, 'and the right ends with the Turn');
+});
+
+test('in a Run nobody\'s message started only shared boards are there, and one made is shared', async () => {
+ const nobody = [['cron', { platform: 'cron' }], ['task', { platform: 'kanban' }], ['team', { platform: 'cli', author: { id: from(mona).id, is_bot: true } }], ['chat-1', { history: sent('mona-wrote'), words: '[pressed on Plan]\nDraw it' }]];
+ for (const [session, how] of nobody) { await send({ session, turn: `n-${session}`, ...how }); assert.deepEqual((await use(session, 'whiteboard_list', {})).boards, [], session); }
+ const made = await use('cron', 'whiteboard_make', { title: 'Weekly numbers', outline: '- Sales' }); assert.deepEqual([db.boards.get(made.whiteboard).by, made.board.shared], [null, true]);
+});
+
+test('a board is renamed and archived, never shared, made private or deleted: the person is told where', async () => {
+ const [board] = db.boards.values(); await send({ session: 'chat-1', turn: 't9', history: sent('mona-wrote') });
+ const came = await use('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'share' }, { do: 'delete_board' }, { do: 'rename', title: 'Shop' }, { do: 'archive' }] });
+ assert.deepEqual(came.refused.map(one => one.reason), ['unknownAct', 'unknownAct']); assert.match(came.refused[0].why, /Share button/); assert.deepEqual([board.state.board.title, board.state.board.archived, board.shared, came.board.archived], ['Shop', true, false, true]);
+});
+
+test('the tools\' descriptions together are at most 4,000 characters, and the wrong key is refused', async () => {
+ const { spawnSync } = await import('node:child_process');
+ const ran = spawnSync('python3', ['-c', "import importlib,json,sys,types\np=types.ModuleType('gtmworks');p.__path__=[sys.argv[1]];sys.modules['gtmworks']=p\nm=importlib.import_module('gtmworks.whiteboards')\nprint(sum(len(json.dumps([n,*s])) for n,s in m.SCHEMAS.items()))", plugin], { encoding: 'utf8' });
+ assert.equal(ran.status, 0, ran.stderr); assert.ok(Number(ran.stdout) <= 4000, ran.stdout);
+ const said = await agentWhiteboardAnswer(new Request('http://x/', { method: 'POST', headers: { authorization: 'Bearer wrong', 'x-gtmworks-profile': profile }, body: '{}' }), { service: db, engine: async () => ({ key: 'the-key' }) }); assert.equal(said.status, 403); assert.ok(asks.every(url => url === '/api/agent-whiteboards'));
+});

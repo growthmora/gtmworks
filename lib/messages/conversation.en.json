@@ -50,6 +50,8 @@
   "stepVoiceNote": "Recording a voice note",
   "stepListening": "Listening to a recording",
   "stepReacting": "Reacting to a message",
+  "stepReadingBoard": "Reading a whiteboard",
+  "stepDrawingBoard": "Drawing on a whiteboard",
   "stepReadingZip": "Reading a ZIP",
   "stepReadingTeam": "Looking at the team",
   "stepMakingAgent": "Making an Agent",

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(49);
 -- #5051, #5052, #5053 (ADR 0092): an Agent does on a whiteboard what the person whose message it answers may do, and in
 -- a Run nobody's message started only what is shared with the Company; a change happens once for its key and is taken
 -- back by its turn; an arrow goes with its ends; a copy leaves a node's join behind; a deleted board's images go.
@@ -41,6 +41,24 @@ select throws_ok($$select pg_temp.change(null,'change-02','t2',pg_temp.put(3))$$
 select is(jsonb_array_length(public.whiteboard_for_agent('{"company":"10000000-0000-0000-0000-000000000001","profile":"nora-boards","sessions":["a-later-part","session-of-3"]}','whiteboard_list','{}')),1,
  'in a private Conversation it is the person whose Conversation it is');
 select throws_ok($$select public.whiteboard_for_agent('{"company":"10000000-0000-0000-0000-000000000001","profile":"nora-boards","sessions":["nobody-knows"]}','whiteboard_list','{}')$$,'42501','whiteboardNobody','a chat whose person is not known is nobody''s');
+-- Whoever wrote the message being answered, not whose Conversation it is (#3903): an Administrator writing there reads their own boards.
+create function pg_temp.chat(more jsonb, call text, args jsonb default '{}') returns jsonb language sql as $$
+ select public.whiteboard_for_agent('{"company":"10000000-0000-0000-0000-000000000001","profile":"nora-boards","sessions":["session-of-3"]}'::jsonb||more,call,args) $$;
+insert into public.conversation_writers(company_id,conversation_id,send_key,person_id,message_row,message_uid) values
+ ('10000000-0000-0000-0000-000000000001','c5051000-0000-4000-8000-000000000001',gen_random_uuid(),'20000000-0000-0000-0000-000000000001',70,'uid-of-1'),
+ ('10000000-0000-0000-0000-000000000001','c5051000-0000-4000-8000-000000000001',gen_random_uuid(),'20000000-0000-0000-0000-000000000003',71,'uid-of-3');
+select is(pg_temp.chat('{"asked":true,"row":70,"uid":"uid-of-1"}','whiteboard_who')->>'person','20000000-0000-0000-0000-000000000001','the writer of the message answered, by its uid');
+select is(pg_temp.chat('{"asked":true,"row":70}','whiteboard_who')->>'person','20000000-0000-0000-0000-000000000001','or by its row');
+select is(jsonb_array_length(pg_temp.chat('{"asked":true,"uid":"uid-of-1"}','whiteboard_list')),0,'who does not see the private board of the person whose Conversation it is');
+select is(pg_temp.chat('{"asked":true,"row":72,"uid":"uid-of-old"}','whiteboard_who')->>'person','20000000-0000-0000-0000-000000000003','a message with no record is the Conversation''s person''s');
+insert into public.conversation_writers(company_id,conversation_id,send_key,person_id) values ('10000000-0000-0000-0000-000000000001','c5051000-0000-4000-8000-000000000001',gen_random_uuid(),'20000000-0000-0000-0000-000000000001');
+select throws_ok($$select pg_temp.chat('{"asked":true,"row":72,"uid":"uid-of-old"}','whiteboard_who')$$,'42501','whiteboardNobody','but nobody''s while another person''s message there is not known by its row yet');
+select is(jsonb_array_length(pg_temp.chat('{"asked":false}','whiteboard_list')),0,'a Turn there that no message started sees shared boards alone');
+select throws_ok($$select pg_temp.chat('{"asked":false}','whiteboard_make','{"key":"make-9999","turn":"t"}')$$,'42501','whiteboardNotAsked','and makes none, for it would be everybody''s to read');
+select is(pg_temp.nora(3,'whiteboard_spent','{"key":"make-0001"}')#>>'{}',pg_temp.b()::text,'a key says which board it was spent on');
+select is(pg_temp.nora(3,'whiteboard_changes',jsonb_build_object('b',pg_temp.b()))->'board'->'agents','null'::jsonb,'a board names no Agent its reader does not see');
+select pg_temp.act_as(1); select public.set_agent_visible('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a5051000-0000-4000-8000-000000000001',true); select set_config('request.jwt.claim.sub','',true);
+select is(pg_temp.nora(3,'whiteboard_changes',jsonb_build_object('b',pg_temp.b()))->'board'->'agents','{"a5051000-0000-4000-8000-000000000001":"Nora"}'::jsonb,'and the others that drew on it by name');
 select throws_ok($$select public.whiteboard_for_agent('{"company":"10000000-0000-0000-0000-000000000001","profile":"rami-boards"}','whiteboard_list','{}')$$,'42501','whiteboardNotAnAgent','an Agent of another Company is none here');
 select throws_ok($$select pg_temp.nora(3,'whiteboard_share',jsonb_build_object('b',pg_temp.b()))$$,'22023','whiteboardInvalid','it shares no board');
 select throws_ok($$select pg_temp.nora(3,'whiteboard_delete',jsonb_build_object('b',pg_temp.b()))$$,'22023','whiteboardInvalid','and deletes none');

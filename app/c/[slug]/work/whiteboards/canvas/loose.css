@@ -62,6 +62,9 @@
 .gw .wb-agent { padding-inline-start: 8px; } .gw .wb-agent > span { min-width: 0; overflow-wrap: anywhere; }
 .gw .wb-edges { display: flex; gap: 2px; } .gw .wb-choice:disabled { opacity: .45; cursor: default; }
 
+/* The Agent that put a thing there. */
+.gw .wb-added { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--gw-text-2); font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
+
 /* The frames a picture can be made of. */
 .gw .wb-frames { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
 

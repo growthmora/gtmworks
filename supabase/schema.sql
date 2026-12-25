@@ -14942,24 +14942,37 @@ CREATE FUNCTION public.whiteboard_for_agent(who jsonb, call text, args jsonb) RE
     SET search_path TO ''
     AS $$
 declare
- c uuid := (who ->> 'company')::uuid; agent uuid; person uuid := (who ->> 'person')::uuid; answer jsonb; b uuid := (args ->> 'b')::uuid;
+ c uuid := (who ->> 'company')::uuid; agent uuid; person uuid := (who ->> 'person')::uuid; answer jsonb; b uuid := (args ->> 'b')::uuid; chat public.conversations;
  was jsonb; head jsonb; board public.whiteboards; things jsonb;
  reader text := current_setting('request.jwt.claim.sub',true);
 begin
  select a.id into agent from public.hermes_agents a where a.company_id = c and a.profile = who ->> 'profile';
  if agent is null then raise exception 'whiteboardNotAnAgent' using errcode = '42501'; end if;
  if person is null and jsonb_typeof(who -> 'sessions') = 'array' then
-  select o.person_id into person from jsonb_array_elements_text(who -> 'sessions') with ordinality as asked(session,place)
+  select o.* into chat from jsonb_array_elements_text(who -> 'sessions') with ordinality as asked(session,place)
    join public.conversations o on o.company_id = c and o.hermes_session_id = asked.session order by asked.place limit 1;
-  -- A chat whose person cannot be told is nobody's to act for, and not the Company's either.
-  if person is null then raise exception 'whiteboardNobody' using errcode = '42501'; end if;
+  if (who ->> 'asked')::boolean is false then
+   -- Words nobody wrote, in one person's own chat: a board made of them would be the whole Company's to read.
+   if chat.id is not null and call = 'whiteboard_make' then raise exception 'whiteboardNotAsked' using errcode = '42501'; end if;
+  else
+   -- The message's own writer, who may be another than the Conversation's person (#3903); one with no record is that person's,
+   -- unless somebody else's message there is still waiting to be known by its row.
+   select w.person_id into person from public.conversation_writers w where w.conversation_id = chat.id
+     and (w.message_uid = who ->> 'uid' or w.message_row = (who ->> 'row')::bigint and (w.message_uid is null or who ->> 'uid' is null)) order by w.created_at desc limit 1;
+   if person is null and not exists(select 1 from public.conversation_writers w where w.conversation_id = chat.id and w.person_id <> chat.person_id
+     and w.message_row is null and w.message_uid is null and w.created_at > now() - interval '1 day') then person := chat.person_id; end if;
+   -- A chat whose person cannot be told is nobody's to act for, and not the Company's either.
+   if person is null then raise exception 'whiteboardNobody' using errcode = '42501'; end if;
+  end if;
  end if;
  perform set_config('request.jwt.claim.sub',coalesce(person::text,''),true),
   set_config('gtmworks.whiteboard_agent',agent::text,true), set_config('gtmworks.whiteboard_company',c::text,true);
  case call
  when 'whiteboard_list' then answer := public.whiteboard_list(c);
  -- Who the person is, and what the database answers for them where the work a node is joined to is read (lib/whiteboards/works.mjs).
- when 'whiteboard_person' then answer := to_jsonb(person);
+ when 'whiteboard_who' then select jsonb_build_object('agent',agent,'person',person,'slug',k.slug) into answer from public.companies k where k.id = c;
+ -- The board a change was made on, when its key is already spent.
+ when 'whiteboard_spent' then select to_jsonb(d.board_id) into answer from public.whiteboard_agent_changes d where d.company_id = c and d.key = args ->> 'key';
  when 'company_app_agents' then select coalesce(jsonb_agg(to_jsonb(r)),'[]'::jsonb) into answer from public.company_app_agents(c) r;
  when 'company_engine_target' then select coalesce(jsonb_agg(to_jsonb(r)),'[]'::jsonb) into answer from public.company_engine_target(c) r;
  when 'plan_board_turned_on' then answer := to_jsonb(public.plan_board_turned_on(c));

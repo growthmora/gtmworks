@@ -1,3 +1,4 @@
+import { takeAway } from './take-away';
 import { useEffect, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { inward, outward, place, step } from '@/lib/whiteboards/acts.mjs';
@@ -24,7 +25,7 @@ export function Tree({ home }: { home: RefObject<HTMLDivElement | null> }) {
   if (command === 'type') { if (!map.get().picked.size && edits) { if (press(map, event.code)) event.preventDefault(); return; } if (map.get().chosen && edits) flushSync(() => map.edit(undefined, true)); return; }
   if (run(map, command)) event.preventDefault();
  };
- const cut = (event: ClipboardEvent) => { if (copyEvent(map, event) && edits) map.remove(); }; const board = useMap(view => view.nodes); const rest = reading(board); const tops = rest.filter(one => !one.within);
+ const cut = (event: ClipboardEvent) => { if (copyEvent(map, event) && edits) takeAway(map); }; const board = useMap(view => view.nodes); const rest = reading(board); const tops = rest.filter(one => !one.within);
  return <div ref={home} className="wb-tree" role="tree" tabIndex={0} aria-multiselectable="true" aria-label={say('mapTree')} aria-describedby="wb-keys" aria-activedescendant={chosen ? `wb-item-${chosen}` : undefined} onKeyDown={keys} onCopy={event => { copyEvent(map, event); }} onCut={cut} onPaste={event => { pasteEvent(map, event); }}>
   <Item id={root} nodes={nodes} kids={kids} picked={picked} level={1} />
   {tops.map(one => <Thing key={one.id} id={one.id} rest={rest} nodes={nodes} picked={picked} level={1} />)}
@@ -88,7 +89,7 @@ function run(map: BoardMap, command: Exclude<Command, 'type'>): boolean {
   case 'child': map.addChild(); return true;
   case 'beside': map.addBeside(); return true;
   case 'edit': map.edit(); return true;
-  case 'remove': map.remove(); return true;
+  case 'remove': takeAway(map); return true;
   case 'moveUp': map.act(step(state, node.id, -1), hold); return true;
   case 'moveDown': map.act(step(state, node.id, 1), hold); return true;
   // Out along the branch is under the node before it, back towards the central topic is out of its branch.
@@ -101,7 +102,7 @@ function onThings(map: BoardMap, command: Exclude<Command, 'type'>): boolean {
  const view = map.get(); if (command === 'leave') { map.choose(null); return true; }
  if (!view.state.board.edits) return false;
  switch (command) {
-  case 'remove': map.remove(); return true;
+  case 'remove': takeAway(map); return true;
   case 'duplicate': map.duplicate(); return true;
   case 'edit': case 'beside': if (!view.chosen) return false; map.edit(); return true;
   case 'sizeLeft': case 'sizeRight': case 'sizeUp': case 'sizeDown': return map.resizeBy(nudges[command]);
