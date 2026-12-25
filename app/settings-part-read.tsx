@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { sectionOfPart } from '@/lib/settings-part-sections.mjs';
 import { read as readRoute } from '@/lib/together.mjs';
+import { withinLimit } from '@/lib/within-limit';
 import { useReadOpen } from './settled';
 
 // One part of Settings that the Engine backs (ADR 0030, #791, #898), read by the browser after its section is drawn
@@ -76,14 +77,25 @@ function shareAsk(key:string,ask:(signal:AbortSignal)=>Promise<Asked|null>) {
  const used=entry; used.users++; let left=false;
  return {answer:used.answer,leave:()=>{ if(left) return; left=true; if(--used.users===0) { used.stop.abort(); if(inflight.get(key)===used) inflight.delete(key); } }};
 }
-const readOf=(url:string,signal:AbortSignal)=>readRoute(url,{signal}).then(response=>response.ok?response.json() as Promise<Asked>:null);
+// The parts drawn now, by address: a save tells its Agent's what it wrote (`partsSaved`).
+const drawnNow=new Set<{url:string,saved:()=>void}>();
+/** An Agent's page was saved without being drawn again (#4455): what this browser kept of its parts was read before the save, and so
+ * was a read of one still on its way, which is dropped and asked again. */
+export function partsSaved(company:string,agent:string) {
+ const ofAgent=(url:string)=>{ const of=new URLSearchParams(url.slice(url.indexOf('?')+1)); return of.get('company')===company&&of.get('agent')===agent; };
+ for(const key of [...kept.keys()]) if(ofAgent(key)) kept.delete(key);
+ for(const part of drawnNow) if(ofAgent(part.url)) part.saved();
+}
+// A read never answered is over at its limit (lib/within-limit.ts, #5022): it fails as any other does, so its part asks again
+// and its place in the queue is free. The limit is counted from when the queue sends the read, never while it waits its turn.
+const readOf=(url:string,signal:AbortSignal,limit?:number)=>withinLimit(signal,until=>readRoute(url,{signal:until}).then(response=>response.ok?response.json() as Promise<Asked>:null),limit);
 function share(url:string,round:string,behind:boolean,since:number) {
  const asked=since>0&&url.startsWith(settingsPartsPath)?`${url}&since=${since}`:url;
  return shareAsk(`${keyOf(url)}#${round}`,signal=>(behind?refreshReads:settingsReads)(()=>readOf(asked,signal),signal));
 }
 // What the web process last read of a part, asked once for every place that shows the part (#4320): a list whose every row
 // shows one part asked it once a row, and the Engine's reads waited for the last of them.
-const shareKept=(url:string)=>shareAsk(`${keyOf(url)}#kept`,signal=>readOf(`${url}&kept=1`,AbortSignal.any([signal,AbortSignal.timeout(2000)])));
+const shareKept=(url:string)=>shareAsk(`${keyOf(url)}#kept`,signal=>readOf(`${url}&kept=1`,signal,2000));
 
 const settingsPartsPath='/api/settings-parts?';
 export const partUrl=(company:string,part:string,with_:Record<string,string|undefined>={})=>`${settingsPartsPath}${new URLSearchParams({company,part,...Object.fromEntries(Object.entries(with_).filter((entry):entry is [string,string]=>typeof entry[1]==='string'))})}`;
@@ -183,7 +195,9 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
     release();
    });
   } else ask(String(asked));
-  return ()=>{ reads.fence(); leaveKept(); release(); clearTimeout(timer); leave(); };
+  let saves=0;
+  const part={url,saved:()=>{ if(!reads.fence()) return; leaveKept(); leave(); ask(`${asked}:saved${++saves}`); }}; drawnNow.add(part);
+  return ()=>{ drawnNow.delete(part); reads.fence(); leaveKept(); release(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  // The region this part is in is busy while its read is open (#2752): a first read, or a newer drawing's read asked behind the one shown.
  useReadOpen(url!==null&&(out||answeredFor!==`${id}|${asked}`||read.state==='reading'||read.state==='read'&&read.asked!==asked));

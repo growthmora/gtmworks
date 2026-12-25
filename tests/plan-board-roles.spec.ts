@@ -1,9 +1,11 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
+const plan=JSON.parse(readFileSync('lib/messages/areas/plan-board.en.json','utf8')) as Record<string,string>;
 
 // #1370 (spec #1365 stories 14-16, "Board roles"): who is on a Plan board and who may see it. Each board has members with
 // a role (Admin, Member, Observer) and a visibility (private, the Company, public by link, read only). A board Admin
@@ -505,6 +507,55 @@ test('someone signed out, or no Member of the Company, opens a public board\'s c
  } finally {
   await Promise.all([admin.context.close(),stranger.close(),visitor.dispose()]);
  }
+});
+
+// #5010: a comment's link on a public board, opened signed out (from an email, on a phone whose session ended), shows the
+// public card as any visitor reads it, with one line over it that offers sign-in and leads back to the comment.
+test('a comment\'s link to a public board\'s card, opened signed out, offers sign-in, which opens the card at the comment',async({browser})=>{
+ const author=await signedIn(browser,'reviewer@example.com');
+ const phone=await browser.newContext({viewport:{width:390,height:844}});
+ try {
+  const board=(await call(author.request,'POST','boards',{name:'Public talk',visibility:'public'})).body.id as string;
+  const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+  expect((await call(author.request,'POST',`cards/${card}/comments`,{body:'Only for the team'})).status).toBe(201);
+  const comment=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}'`))[0].id as string;
+  const link=`${frame}/c/${card}?comment=${comment}`;
+  const page=await phone.newPage();
+  const open=inside(page).getByRole('dialog',{name:'Launch post'});
+  const offer=page.getByRole('link',{name:plan.planCommentSignIn,exact:true});
+  // The card's own address: the public card, with no such line.
+  await page.goto(`${frame}/c/${card}`);
+  await expect(open).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  // The comment's: the same card, and the line, which says nothing of the comment.
+  await page.goto(link);
+  await expect(open).toBeVisible();
+  await expect(inside(page).getByText(en.publicReadOnly)).toBeAttached();
+  await expect(offer).toBeInViewport();
+  await expect(offer).toHaveAttribute('href',`/sign-in?next=${encodeURIComponent(link)}`);
+  await expect(page.getByText('Only for the team')).toHaveCount(0);
+  await expect(inside(page).getByText('Only for the team')).toHaveCount(0);
+  await page.screenshot({path:test.info().outputPath('plan-board-public-comment-link.png')});
+  // A comment's link from before #5006, whose id only the browser is told, offers it once the card is drawn.
+  await page.goto('about:blank');
+  await page.goto(`${frame}/c/${card}#comment-${comment}`);
+  await expect(offer).toHaveAttribute('href',`/sign-in?next=${encodeURIComponent(link)}`);
+  // The card closed, its board is shown and the line goes with it.
+  await open.getByRole('button',{name:en.closeCard}).click();
+  await expect(page).toHaveURL(new RegExp(`${frame}/b/${board}$`));
+  await expect(offer).toHaveCount(0);
+  // Signed in from it, a Member of the Company is on the card at the comment, and is offered no sign-in.
+  await page.goto(link);
+  await offer.click();
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await signIn(page,'manager@example.com',page.url());
+  await expect(page).toHaveURL(link);
+  const reached=inside(page).locator(`[data-comment="${comment}"]`);
+  await expect(reached).toHaveClass(/linked/);
+  await expect(reached).toBeInViewport();
+  await expect(offer).toHaveCount(0);
+ } finally { await author.context.close(); await phone.close(); }
 });
 
 // A members read the Share dialog makes is held and answered after a visibility change is saved, with what it read

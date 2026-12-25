@@ -5,6 +5,7 @@
 // those who may change it choose it in "How it runs" (`LookFields`): an App, a kind of record and a filter, each read from
 // the App when the choice is opened (/api/agent-routines/looks) and kept by the Engine. No script and no command is taken.
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState } from 'react';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { lookSources as sources } from '@/lib/look-sources.mjs';
@@ -38,16 +39,18 @@ export function LookFact({t,look,when}:{t:T,look:RoutineLook|null,when:(iso:stri
 
 // One read of the App, `no` when the Agent does not have it and `unread` when it did not answer, tried again on a press.
 type Read<Found>={state:'loading'}|{state:'no'|'unread'|'older'}|({state:'found'}&Found);
+// The server gives the App up to a minute (`ask`, lib/engine/routine-looks.mjs), so this waits a little longer for its answer.
+const answerWithin=75_000;
 function useLookRead<Found>(address:string|null,again:number):Read<Found> {
  const [read,setRead]=useState<{for:string,read:Read<Found>}|null>(null);
  const [reads]=useState(readOrder);
  const key=`${address}#${again}`;
  useEffect(()=>{
   if(!address) return;
-  return reads.ask(signal=>fetch(address,{cache:'no-store',signal}).then(async response=>{
+  return reads.ask(asked=>withinLimit(asked,signal=>fetch(address,{cache:'no-store',signal}).then(async response=>{
    const body=await response.json().catch(()=>null);
    return response.ok&&body?{state:'found' as const,...body}:{state:body?.error===agentsOlder?'older' as const:body?.error==='routineLookNoApp'?'no' as const:'unread' as const};
-  }).catch(()=>({state:'unread' as const})),found=>setRead({for:key,read:found}));
+  }),answerWithin).catch(()=>({state:'unread' as const})),found=>setRead({for:key,read:found}));
  },[address,key,reads]);
  return read?.for===key?read.read:{state:'loading'};
 }

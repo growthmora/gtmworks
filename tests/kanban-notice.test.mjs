@@ -20,6 +20,15 @@ test('a notice of several events draws the first the Engine named, and a status 
  assert.equal(kanbanNotice(wake('status changed'))?.state,'changed');
 });
 
+test('a notice that says the Engine gave up says that alone, wherever it names it: no try follows (#5018)', () => {
+ for(const status of ['gave up (retries exhausted), crashed (worker exited); dispatcher will retry','crashed (worker exited); dispatcher will retry, gave up (retries exhausted)',
+  'timed out; dispatcher will retry, gave up (retries exhausted)']) assert.deepEqual(kanbanNotices(wake(status)).map(each=>each.state),['gaveUp'],status);
+ // A private Conversation gets a line for each event of the Task.
+ const [over,crash]=['✖ [default] @ag-1 Kanban t_1 gave up after repeated spawn failures','✖ [default] @ag-1 Kanban t_1 worker crashed (pid gone); dispatcher will retry'];
+ for(const lines of [[over,crash],[crash,over],[crash,crash,over]]) assert.deepEqual(kanbanNotices(lines.join('\n')).map(each=>[each.task,each.state]),[['t_1','gaveUp']]);
+ assert.deepEqual(kanbanNotices(`${crash}\n${over.replace('t_1','t_2')}`).map(each=>[each.task,each.state]),[['t_1','crashed'],['t_2','gaveUp']]);
+});
+
 test('any other words are no notice', () => {
  assert.equal(kanbanNotice('Write the plan'),null);
  assert.equal(isKanbanNotice('Tell me about [kanban] Task t_1 completed.'),false);

@@ -91,6 +91,27 @@ done. Title: … Assignee: @delta … Result: <summary>`. It also woke on `crash
 - A reviewer Run on a profile made with `no_skills` exited before the model (`Kanban owner refused: Kanban execution
   unknown`) in the hand run. Every Agent profile gtmworks makes keeps the bundled Skills, and on the real Engine the
   review ran on one: Card B's reviewer, on the second Agent's profile, passed it (section 8, "The first green run").
+  That exit is the one of the next section.
+
+### A review whose Agent fails (#5018)
+
+Measured on the pinned v1.1.0 (`failed-review/probe.mjs`), with two Agents alike but for one Skill.
+
+- **Why it exits 1.** The Engine loads its bundled Skill `sdlc-review` into every reviewing Agent. On a profile where that
+  Skill is switched off, or is gone, the worker ends before its model is asked, with an empty `last_output`:
+  `gateway/session_kanban.py` `_run_task_turns` raises `kanban_skills_unavailable`, which only the profile's
+  `logs/managed-worker.log` names. The same Agent's own work runs, as it loads no such Skill. gtmworks's Skills screen could
+  switch it off; it no longer can, and an Agent file brings no such switch with it. One already off is switched on there.
+- **What the Task is after.** Two such Runs (`crashed`, `retry_status: review`) and a `gave_up` whose payload says
+  `retry_status: review`: the Task is `blocked`, `latest_summary` is still the handoff's, and its Runs end
+  `review_requested`, `crashed`, `crashed`.
+- **The files.** `review_requested` keeps the paths of `kanban_request_review(artifacts=[…])`. One outside the Task's own
+  scratch folder stays a path, and `attachments` is empty.
+- **A pass** is one step: `PATCH status: done` from `blocked` answers 200.
+- **A return** is two: `PATCH status: ready` lands in `review` (`unblocked`, `resume_status: review`), and a second one in
+  `ready` on the Agent that did the work (`review_reopened`).
+- **The news** joins every failure since the last one: `gave up (retries exhausted), crashed (worker exited); dispatcher
+  will retry`. No retry follows a giving up, so gtmworks draws that alone and tells the Agent so.
 
 ## 7. The settings the install writes
 
