@@ -110,6 +110,32 @@ test('a person\'s denial of an execute_code script, and every asked-again refusa
  assert.deepEqual([...waits.values()].map(wait=>wait.settled),[true,true,true,false]);
 });
 
+test('a plugin\'s request a person refused says what was refused from its call: the App, and an issue\'s repository and number; a command\'s reads as before (#5057)',()=>{
+ const refused={error:'BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it.',status:'blocked'};
+ const asked=(id,name,args,seconds)=>[call(id,name,args,seconds),result(id,name,refused,seconds+1)];
+ const session=[
+  person('start the builds',0),
+  ...asked('g1','mcp__github__issue_write',{owner:'growthmora',repo:'site',issue_number:12,labels:['ready']},5),
+  ...asked('g2','mcp__github__issue_write',{parent_owner:'growthmora',parent_repo:'site',parent_issue_number:'7',title:'New'},10),
+  // The Engine's bridge carries the call inside its own (#1453).
+  ...asked('g3','tool_call',{name:'mcp__github__add_issue_comment',arguments:{owner:'growthmora',repo:'site',issue_number:13}},15),
+  ...asked('m1','mcp__meta_page__publish',{message:'hi'},20),
+  ...asked('o1','mcp__our_shop__sell',{owner:'a\nb',repo:'c',issue_number:1},25),
+  ...asked('t1','terminal',{command:'rm -rf /work/old'},30),
+  reply('Nothing was started.',35),
+ ];
+ const {messages}=read(session);
+ assert.deepEqual(shown(messages).slice(1,-1),[
+  'permission GitHub: growthmora/site#12: decided deny',
+  'permission GitHub: growthmora/site#7: decided deny',
+  'permission GitHub: growthmora/site#13: decided deny',
+  'permission Meta Page: decided deny',
+  'permission our_shop: decided deny',
+  'permission (no reason): decided deny',
+ ]);
+ assert.equal(cardOf(messages[6]).command,'rm -rf /work/old','a command is drawn as today: its row, under "Run a command"');
+});
+
 test('a question the Turn still waits on is the live read\'s card alone, and a call that asked nobody draws none',()=>{
  const session=[person('pick',0),call('q1','clarify',{question:'Which plan?',choices:['Starter','Team']},5)];
  assert.deepEqual(shown(read(session).messages),['person pick']);

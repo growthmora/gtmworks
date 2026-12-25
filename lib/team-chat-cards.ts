@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { ConversationMessage, ReplyCard } from './conversations';
 import { askedOutcome } from './approval-asked.mjs';
+import { apps } from './app-catalogue.mjs';
+import { bridgeCall, callsInside } from './engine/sessions.mjs';
 import { questionsAt } from './conversation-questions';
 import type { SessionMessage } from './engine.mjs';
 
@@ -21,6 +23,18 @@ const atOf=(message:SessionMessage|undefined)=>{ const seconds=Number(message?.t
 const cardId=(key:string)=>Number.parseInt(createHash('sha1').update(key).digest('hex').slice(0,10),16);
 // The Engine's reason in its approval or refusal line: `Command required approval (<description>) and …`.
 const reasonOf=(text:string)=>/required approval \(([^)\n]{1,200})\)/.exec(text)?.[1]??'';
+// A plugin's request refused leaves no words of what it asked, so what was refused is read from the call itself (#5057): the App of
+// its tool, and the GitHub issue its arguments name (lib/engine/gtmworks-plugin/builds.py), a new sub-issue's by its parent.
+const repositoryPart=/^[A-Za-z0-9._-]{1,100}$/; const issueNumber=/^[1-9]\d{0,17}$/;
+function askedOf(name:unknown,raw:unknown):string {
+ const inside=name===bridgeCall?callsInside(raw)[0]:undefined;
+ const server=/^mcp__(.+?)__/.exec(String(inside?inside.tool:name))?.[1];
+ if(!server) return '';
+ const app=apps.find(one=>one.key.replaceAll('-','_')===server)?.name??server;
+ const args=record(parsed(inside?inside.args:raw))??{};
+ const [owner,repo,number]=(args.parent_owner||args.parent_repo?['parent_owner','parent_repo','parent_issue_number']:['owner','repo','issue_number']).map(key=>String(args[key]??''));
+ return repositoryPart.test(owner)&&repositoryPart.test(repo)&&issueNumber.test(number)?`${app}: ${owner}/${repo}#${number}`:app;
+}
 
 /** The moments a card's wait ran from and to, which who answered is joined to. `settled`: a Member answered it, so it may be
  * named. */
@@ -55,7 +69,7 @@ export function pastCards(all:SessionMessage[],index:number,newest:boolean,agent
   const error=typeof outcome?.error==='string'?outcome.error:'';
   const args=record(parsed(fn.arguments));
   const command=typeof args?.command==='string'?args.command:'';
-  const description=reasonOf(allowed?String(outcome?.approval):error);
+  const description=reasonOf(allowed?String(outcome?.approval):error)||(command?'':askedOf(fn.name,fn.arguments));
   const at=atOf(result);
   const denied=asked==='denied';
   const id=cardId(`permission:${call.id}`);
