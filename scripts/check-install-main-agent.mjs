@@ -263,9 +263,9 @@ const givenApps=['given-key','given-command','given-signin'];
 // endpoint is named under `providers`, as the Engine's own dashboard writes a custom endpoint, so a model the settings
 // tool changes is validated against it as the screen's save is (#1134). The Engine's background review is off, by its own
 // setting: after ten steps of one Conversation it runs a fork of the Agent, and the next message cancels it. A cancel
-// that lands as the review ends leaves the review's thread marked interrupted, and that message's tool, given the same
-// thread number, is refused "Tool not started: interrupted" (#5105, Hermes's agent/background_review.py). The messages
-// here follow each other in milliseconds, and no step reads what a review writes.
+// that lands as the review ends leaves the review's thread marked interrupted, and that message's tool, when it is given
+// the same thread number, is refused "Tool not started: interrupted" (#5105, Hermes's agent/background_review.py). The
+// messages here follow each other in milliseconds, and no step reads what a review writes.
 const pointAtFakeModel=name=>manage(`/api/config?profile=${encodeURIComponent(name)}`,{method:'PUT',
  body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000},
   providers:{custom:{base_url:'http://web:8080/v1',api_key:'fake-model-key',models:{'fake-model':{},'fake-model-2':{}}}},
