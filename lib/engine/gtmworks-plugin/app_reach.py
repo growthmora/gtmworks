@@ -12,7 +12,10 @@ turn (lib/engine/apps.mjs), as the Engine's probes share one loop.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
+import re
+import shlex
 
 logger = logging.getLogger(__name__)
 
@@ -25,12 +28,29 @@ SECONDS = 8.0
 CLOSE_SECONDS = 12.0
 
 
+def _package(line: str) -> str:
+    """The package a command server's line runs, as gtmworks wrote the line (lib/sandbox-command.mjs sandboxServer): after its
+    ``exec``, and after the ``--`` that ends the key helper's own words when it has keys. Only the place the package is run from
+    counts, by its own name or by ``uvx``: the same word in another server's arguments is that server's business."""
+    try:
+        words = shlex.split(line)
+        words = words[words.index("exec") + 1:]
+        if words[:2] == ["python3", "-c"] and any(word.startswith("GTMW_KEY_") for word in words[3:]):
+            words = words[words.index("--") + 1:]
+    except ValueError:
+        return ""
+    if words[:1] == ["env"]:
+        words = list(itertools.dropwhile(lambda word: "=" in word, words[1:]))
+    if words and words[0].rpartition("/")[2] == "uvx":
+        words = words[2:] if words[1:2] == ["--from"] else words[1:]
+    return re.split("[=@]", words[0])[0] if words else ""
+
+
 def read_of(entry) -> str | None:
     """The tool a server's one read is made with, None for a server not known here. A command server's own command is the last
-    argument of its ``ssh``, each word quoted (lib/sandbox-command.mjs sandboxServer)."""
+    argument of its ``ssh``."""
     args = entry.get("args") if isinstance(entry, dict) and entry.get("command") == "ssh" else None
-    command = args[-1] if isinstance(args, list) and args and isinstance(args[-1], str) else ""
-    return next((tool for package, tool in READS.items() if any(f"'{package}{end}" in command for end in ("'", "=", "@"))), None)
+    return READS.get(_package(args[-1])) if isinstance(args, list) and args and isinstance(args[-1], str) else None
 
 
 async def _read(name: str, entry: dict, tool: str) -> str | None:

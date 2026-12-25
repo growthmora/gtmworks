@@ -70,8 +70,11 @@ test('no answer in time, or a server that lacks the tool, says nothing against i
 });
 
 test('a server not known here is never started or called, whatever it names its tools',()=>{
- for(const other of [entry('npx',['--yes','some-server']),entry('uvx',['my-mcp-server-odoo']),entry('uvx',['mcp-server-odoo-extra']),{url:'https://crm.example/mcp'},{command:'uvx',args:['mcp-server-odoo']},{command:'ssh',args:[]}]) {
+ for(const other of [entry('npx',['--yes','some-server']),entry('uvx',['my-mcp-server-odoo']),entry('uvx',['mcp-server-odoo-extra']),entry('python3',['context-server.py','--project','mcp-server-odoo']),entry('uvx',['some-server','--','uvx','mcp-server-odoo']),
+  sandboxServer({profile,command:'python3',args:['-c','x','--','mcp-server-odoo']}),{url:'https://crm.example/mcp'},{command:'uvx',args:['mcp-server-odoo']},{command:'ssh',args:[]}]) {
   assert.deepEqual(asked({entry:other}),{reaches:true,called:[],closed:0},JSON.stringify(other));
  }
  for(const named of ['mcp-server-odoo','mcp-server-odoo@latest','mcp-server-odoo==0.8.0']) assert.deepEqual(asked({entry:entry('uvx',[named])}).called,['get_current_context'],named);
+ for(const [command,args] of /** @type {[string,string[]][]} */ ([['mcp-server-odoo',[]],['/home/pn/.local/bin/uvx',['--from','mcp-server-odoo==0.9.0','mcp-server-odoo']],['env',['ODOO_URL=https://a.example','uvx','mcp-server-odoo']]])) assert.deepEqual(asked({entry:entry(command,args)}).called,['get_current_context'],command);
+ assert.deepEqual(asked({entry:sandboxServer({profile,command:'uvx',args:['mcp-server-odoo']})}).called,['get_current_context'],'without keys');
 });

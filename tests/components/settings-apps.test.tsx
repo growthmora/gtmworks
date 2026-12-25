@@ -1033,6 +1033,23 @@ test('a Test of a server that cannot reach its service shows its tools, and says
   expect(document.body.textContent).not.toContain(text.toolsFailed);
 });
 
+// #5145: with no Agent connected, the one whose server listed its tools says the most, wherever it is among the picked.
+test('a Test over several Agents shows the one that listed its tools and could not reach its service', async () => {
+  const reason = 'Cannot connect to Odoo: the host name does not resolve';
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    const body = url === '/api/company-servers' ? JSON.parse(String(init?.body)) : null;
+    return Promise.resolve(new Response(JSON.stringify(!body ? { apps: items } : body.agent === writer ? { key: 'my-crm', state: 'attention', tools: ['search_records'], reason } : { key: 'my-crm', state: 'attention', tools: [] }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('checkbox', { name: 'Writer' }).click();
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByText('search_records')).toBeVisible();
+  await expect.poll(() => document.getElementById('own-test-unreached')?.textContent).toBe(`${text.toolsUnreached}${reason}`);
+});
+
 // #947: a Test over several Agents keeps the tools a connected one listed, and shows each one that did not answer with
 // the Engine's own reason.
 test('a Test with mixed answers keeps the tools and shows the failed Agent’s reason', async () => {
