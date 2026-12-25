@@ -42,3 +42,22 @@ test('every byte a command wrote arrives, on each of its outputs, however late i
   assert.equal(status, 5);
   assert.equal(session('cat; echo نعم >&2', { input: 'ما كُتب' }).out, 'ما كُتب');
 });
+
+// SIGCHLD comes for a command that stops itself too, and what it left in the shell's own pipe was never read: the shell
+// asked again without a pause, a whole CPU of the sandbox's, until the command went on (#5045).
+test('a command that stops itself costs its shell no CPU, and goes on to its own end', () => {
+  const ran = spawnSync('python3', ['-c', `import json, os, signal, subprocess, sys, time
+one = subprocess.Popen(['perl', sys.argv[1], '-c', 'echo $$; kill -STOP $$; echo on; echo told >&2; exit 4'], stdin=-1, stdout=-1, stderr=-1)
+command = int(one.stdout.readline())
+time.sleep(2)
+stat = lambda pid: open(f'/proc/{pid}/stat').read().rsplit(')', 1)[1].split()
+state, spent = stat(command)[0], sum(map(int, stat(one.pid)[11:13])) / os.sysconf('SC_CLK_TCK')
+os.kill(command, signal.SIGCONT)
+out, err = one.communicate()
+print(json.dumps([state, spent, out.decode(), err.decode(), one.returncode]))`, shell], { encoding: 'utf8', timeout: 30_000 });
+  assert.equal(ran.stderr, '');
+  const [state, spent, out, err, status] = JSON.parse(ran.stdout);
+  assert.equal(state, 'T');
+  assert.ok(spent < 0.2, `${spent} s of CPU in 2 s`);
+  assert.deepEqual([out, err, status], ['on\n', 'told\n', 4]);
+});
