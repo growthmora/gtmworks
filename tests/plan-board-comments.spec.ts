@@ -348,6 +348,18 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(linked).toHaveClass(/linked/);
   await expect(linked).toBeInViewport();
   await expect(visitor).toHaveURL(link);
+  // On a card opened from a filtered board, the comment's time is a place on the page as it is: the filter stays, and the
+  // page inside is the same document (#5009).
+  await visitor.goto(`${frame}/c/${card}?filter=keyword:launch`);
+  const time=linked.locator('a.time');
+  await expect(time).toBeVisible();
+  await expect(visitor).toHaveURL(url=>url.searchParams.get('filter')==='keyword:launch');
+  const pageInside=await visitor.locator('iframe').elementHandle().then(async held=>(await held!.contentFrame())!);
+  await pageInside.evaluate(()=>{ document.documentElement.dataset.kept='yes'; });
+  await time.click();
+  await expect(linked).toHaveClass(/linked/);
+  await expect(visitor).toHaveURL(url=>url.searchParams.get('comment')===id&&url.searchParams.get('filter')==='keyword:launch');
+  await expect(inside(visitor).locator('html')).toHaveAttribute('data-kept','yes');
   await visitor.close();
 
   // The author deletes their own, once they confirm; it goes for both.

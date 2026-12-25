@@ -20,13 +20,19 @@ async function workAddress(slug: string, otherwise = planAddress(slug, null)) {
 export const planOpenEvent = 'planboard:open';
 
 /**
+ * Whether the Plan board on screen went to `address` itself. The router cannot be asked instead: it holds the address it
+ * opened last whatever the page inside has gone to since, so that address opened again changes nothing (#5009).
+ */
+export const openedOnBoard = (address: string) => !window.dispatchEvent(new CustomEvent(planOpenEvent, { cancelable: true, detail: address }));
+
+/**
  * A press of Work or the Plan tab (lib/link `open`): where to go, or null when the Plan board on screen went there itself,
  * or when the person has gone elsewhere while it was asked.
  */
 export const openWork = (slug: string, otherwise?: string) => async (wanted: () => boolean) => {
   const address = await workAddress(slug, otherwise);
   if (!wanted()) return null;
-  return window.dispatchEvent(new CustomEvent(planOpenEvent, { cancelable: true, detail: address })) ? address : null;
+  return openedOnBoard(address) ? null : address;
 };
 
 /**
