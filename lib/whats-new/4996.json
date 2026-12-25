@@ -1,0 +1,5 @@
+{
+ "issue": 4996,
+ "date": "2026-12-25",
+ "en": { "title": "A chat left on a provider you switched off moves to the Agent’s model", "body": "Once you give an Agent another model and switch the old provider off, its earlier chats move to the new model with their next message, also when another provider has a model of the same name as the old one." }
+}
