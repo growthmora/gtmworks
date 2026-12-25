@@ -13,7 +13,8 @@ const draw = () => {
  return at;
 };
 const on = () => document.activeElement?.id;
-const turns = async () => { for (let turn = 0; turn < 3; turn++) await new Promise(done => requestAnimationFrame(() => setTimeout(done))); };
+// The box's look at where the keyboard is has been taken: it was asked for as the change was made, and this turn after it.
+const looked = async () => { await null; await new Promise(done => requestAnimationFrame(() => setTimeout(done))); };
 
 test('a control switched off gives the keyboard to the box\'s own place, and has it back once it is on', async () => {
  const at = draw(); at('send').focus();
@@ -33,17 +34,17 @@ test('who moved on is not brought back, and a press or a Tab out of the box is l
  const at = draw(); at('send').focus();
  at('send').disabled = true;
  await expect.poll(on).toBe('home');
- at('other').focus(); at('send').disabled = false; await turns();
+ at('other').focus(); at('send').disabled = false; await looked();
  expect(on()).toBe('other');
- at('outside').focus(); at('other').remove(); await turns();
+ at('outside').focus(); at('other').remove(); await looked();
  expect(on()).toBe('outside');
- at('send').focus(); await userEvent.click(at('page')); at('send').remove(); await turns();
+ at('send').focus(); await userEvent.click(at('page')); at('send').remove(); await looked();
  expect(document.activeElement).toBe(document.body);
 });
 
 test('what the act does with the keyboard itself goes first', async () => {
  const at = draw(); at('send').focus();
  at('send').remove(); setTimeout(() => { if (document.activeElement === document.body) at('other').focus(); });
- await turns();
+ await looked();
  expect(on()).toBe('other');
 });

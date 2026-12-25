@@ -279,6 +279,7 @@ export const NO_BROWSER_SPECS = [
   'lib/graceful-close.mjs',
   'lib/held-sockets.mjs',
   'lib/html-words.mjs',
+  'lib/held-focus.ts',
   'lib/hydrated.ts',
   'lib/i18n-client.tsx',
   'lib/i18n.mjs',
