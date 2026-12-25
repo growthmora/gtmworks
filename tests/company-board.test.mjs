@@ -77,9 +77,10 @@ test('every Card on the Engine is in its column with its title, its Agent and it
   const sent=JSON.stringify(read);
   for(const secret of [fake.settings.key,companyProfile,profileOf(ads),fake.address,fake.managementAddress]) assert.ok(!sent.includes(secret),secret);
   // The board was read on the management listener with the Engine's key, and nothing was written there: the board, and
-  // the Card that may wait for another, with every such Card in one read, for the Cards it still waits for (#906, #4510).
+  // the Card that may wait for another, with every such Card in one read, for the Cards it still waits for (#906, #4510),
+  // the one blocked after failed Runs among them, for whether it was its review that failed (#5018).
   const asked=fake.settings.managementRequests.filter(request=>/^\/api\/plugins\/(?:kanban|gtmworks\/cards)/.test(String(request.path)));
-  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board?board=default','GET /api/plugins/kanban/orchestration','GET /api/plugins/kanban/workflow?board=default',`GET /api/plugins/gtmworks/cards?task=${waits}&board=default`].sort());
+  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board?board=default','GET /api/plugins/kanban/orchestration','GET /api/plugins/kanban/workflow?board=default',`GET /api/plugins/gtmworks/cards?task=${waits}&task=${failed}&board=default`].sort());
   for(const request of asked) assert.equal(request.authorization,`Bearer ${fake.settings.key}`);
  } finally { await fake.close(); }
 });

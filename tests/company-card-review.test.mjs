@@ -106,6 +106,21 @@ test('a person\'s Return sends a Card whose reviewing Agent failed back to the A
  } finally { await fake.close(); }
 });
 
+test('a Card whose review failed and that waits for a Card not done is not decided, and nothing is written on it (#5018)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=reviewFailed(kanban);
+  const parent=kanban.task({title:'Pricing page',status:'ready',assignee:profileOf(ads)}).id; kanban.link(parent,id);
+  assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'Use the new price.'}),{state:'waits'});
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'waits'});
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual([card.symbol,card.comments.length],[{kind:'reviewFailed'},0]);
+  kanban.status(parent,'done',{summary:'Priced.'});
+  assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'Use the new price.'}),{state:'sentBack'});
+ } finally { await fake.close(); }
+});
+
 test('a reviewer the Engine starts as the return takes the Card out of its block is stopped, and the return stands (#5018)', async () => {
  const fake=await engineServing(company);
  try {

@@ -1304,7 +1304,8 @@ def _handed_over(conversation_history=None, platform="", session_id="", **_kwarg
 
 def _given_up(user_message=None, **_kwargs):
     """The Agent answering the news of a Task the Engine gave up on is told that no retry will come (given_up.py)."""
-    told = presses.TASK_NEWS.match(presses._text(user_message)) and given_up.note(presses._text(user_message))
+    words = presses._text(user_message)
+    told = presses.TASK_NEWS.match(words) and given_up.note(words)
     return {"context": told} if told else None
 
 

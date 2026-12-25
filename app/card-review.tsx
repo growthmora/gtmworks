@@ -59,7 +59,7 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
   setBusy(false);
   if(sent.ok) { setOpen(false); kept.clear(); if(sent.body) onDone(sent.body); return; }
   const gone=sent.body?.error==='cardNotInReview';
-  setSaid(c(gone?'cwNotInReview':sent.body?.error==='cardTooLong'?'cwTooLong':action==='pass'?'cwPassFailed':'cwSendBackFailed'));
+  setSaid(c(gone?'cwNotInReview':sent.body?.error==='cardMoveWaits'?'cwActionWaits':sent.body?.error==='cardTooLong'?'cwTooLong':action==='pass'?'cwPassFailed':'cwSendBackFailed'));
   if(gone) onDone({});
  }
  const back=<ShellIcon name="sendBackLtr"/>;
