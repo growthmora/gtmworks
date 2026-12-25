@@ -25,6 +25,7 @@ import { useAgentLost } from '@/app/sidebar-live';
 import { AgentNoAccess } from '@/app/agent-no-access';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { conversationTitle } from '@/lib/conversation-title.mjs';
+import { useLooking } from '@/app/chat-told';
 
 // Drawn as the reference's chat (design-reference: renderChat): a floating title pill, the Conversation's messages and
 // composer (app/conversation-thread.tsx), its usage, and the Agent's details beside it while the Agent is still
@@ -57,6 +58,8 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const pressNow=useRef<PressNow|null>(null);
  const pageTalk=usePagePress({agent:shownConversation.agent_id,writer:writer&&own,archived:isArchived,send:pressNow,quote:view.suggest});
  const start=useCallback((command:string)=>composer.current?.start(command),[]);
+ // Said from here, not from the transcript, so it holds while the messages still load (#5081).
+ useLooking(conversation.id);
  // A chat opened from its Agent's Learning tab with /refine written in its box (#3707).
  useSaidCommand(start,writer);
  // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the

@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { engineServing, withDriver } from './engine-records.mjs';
-import { keptRun, runConversationCommand, runSideCommand } from '../lib/conversation-commands.mjs';
-import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
+import { conversationCommands, keptRun, runConversationCommand, runSideCommand } from '../lib/conversation-commands.mjs';
+import { companyProfile, profileConfig, workFolder } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { forgetTurns } from '../lib/engine/turns.mjs';
+import { saidCommand } from '../lib/said-command.mjs';
+import { forgetTurns, heldSession } from '../lib/engine/turns.mjs';
 
 // A /bg whose Conversation row is not written (#1502): its task already runs on the Engine, so the same send asked again
 // writes the row of that task and starts no second task.
@@ -58,4 +59,107 @@ test('the Turn a command starts is sent with the read of the switched-on Provide
    assert.ok(tables.includes('provider_order'),`which Providers are switched on is read by ${read}`);
   }
  } finally { forgetTurns(); await fake.close(); }
+});
+
+// #4828: a command or a Skill as an Agent's new chat's first message. The Engine is the wire fake; the database answers a
+// first send as start_engine_conversation does (`made`), and the rows it keeps are `rows`.
+async function newChat(run) {
+ const [company,person,agent]=[randomUUID(),randomUUID(),randomUUID()]; const profile=companyProfile(company);
+ const fake=await engineServing(company);
+ const state=fake.settings.chat;
+ try {
+  assert.equal((await provideProfile({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'},{name:profile,soul:'',config:profileConfig(profile)})).state,'configured');
+  /** @type {Map<string,string>} */ const rows=new Map(); const dropped=[]; let role='contributor';
+  const tables={members:()=>({role}),hermes_agents:()=>({id:agent,name:'Lead',is_default:true})};
+  const db={
+   from:table=>{ let id=null; const row=()=>table==='conversations'?rows.has(id)?{agent_id:agent,person_id:person}:null:tables[table]?.()??null;
+    const chain={select:()=>chain,eq:(column,value)=>{ if(column==='id') id=value; return chain; },is:()=>chain,in:()=>chain,order:()=>chain,maybeSingle:async()=>({data:row(),error:null}),then:done=>done({data:row()?[row()]:[],error:null})}; return chain; },
+   rpc:async(name,args)=>{
+    if(name==='start_engine_conversation') { const made=!rows.has(args.conversation); if(made) rows.set(args.conversation,`gtmworks-${randomUUID()}`); return {data:{state:'engine',agent,session:rows.get(args.conversation),note:null,owner:false,made},error:null}; }
+    return name==='company_app_agents'?{data:[{agent,name:'Lead',profile,main:true,own:true}],error:null}
+     :name==='company_engine_target'?{data:[{profile,profiles:[]}],error:null}:{data:null,error:null}; }};
+  const service={rpc:async(name,args)=>{
+   if(name==='hold_conversation_session') rows.set(args.conversation,args.session);
+   if(name==='drop_unsent_conversation') { dropped.push(args.conversation); rows.delete(args.conversation); }
+   if(name==='branch_conversation') { if(!rows.has(args.original)) return {data:null,error:{code:'P0002'}}; rows.set(args.conversation,args.session); }
+   return {data:true,error:null}; }};
+  const send=(conversation,text,more={})=>runConversationCommand(db,service,{company,person,conversation,agent,text,sendKey:randomUUID(),...more});
+  await run({fake,state,db,rows,dropped,send,profile,as:(/** @type {string} */ next)=>{ role=next; },at:conversation=>({company,person,conversation,agent})});
+ } finally { forgetTurns(); await fake.close(); }
+}
+
+test('a command that only answers words leaves no Conversation of a new chat, and the chat goes on under its id', async () => {
+ await newChat(async({state,rows,dropped,send})=>{
+  const conversation=randomUUID(); state.outputs.set('bundles','No Skill bundles yet.');
+  assert.deepEqual(await send(conversation,'/bundles'),{state:'output',name:'/bundles',output:'No Skill bundles yet.'});
+  assert.deepEqual([[...rows.keys()],dropped],[[],[conversation]]);
+  assert.equal((await send(conversation,'/agents')).state,'agents');
+  assert.deepEqual([...rows.keys()],[]);
+  // gtmworks's own answers open no session at all.
+  assert.equal((await send(conversation,'/help')).state,'output');
+  assert.equal((await send(conversation,'/whoami')).state,'whoami');
+  assert.equal(dropped.length,2);
+  // The first message of the chat starts it, and a text answer in it from then on lets nothing go.
+  assert.equal((await send(conversation,'/plan a launch week')).state,'started');
+  await send(conversation,'/bundles');
+  assert.deepEqual([[...rows.keys()],dropped.length],[[conversation],2]);
+ });
+});
+
+test('a /loop as the first message keeps its Conversation, which holds no message yet, until the Engine begins its Turns', async () => {
+ await newChat(async({rows,dropped,send,as})=>{
+  as('manager');
+  // The check-in the Routines tab writes, then its words.
+  for(const words of ['10m check the inbox',`${saidCommand('heartbeat').slice('/loop '.length)}1h check in`]) {
+   const conversation=randomUUID();
+   assert.deepEqual(await send(conversation,`/loop ${words}`),{state:'output',name:'/loop',output:`↻ Loop set: ${words}`,began:conversation});
+   assert.ok(rows.has(conversation));
+   assert.deepEqual(heldSession(conversation),{session:rows.get(conversation),made:true},'read as no message yet, never as a session that is gone');
+  }
+  // With none set it only answers words.
+  const asked=randomUUID();
+  assert.deepEqual(await send(asked,'/loop status'),{state:'output',name:'/loop',output:'No active loop.'});
+  assert.deepEqual([rows.has(asked),dropped],[false,[asked]]);
+ });
+});
+
+test('a /bg from a new chat keeps its own Conversation and leaves none of the chat it was typed in', async () => {
+ await newChat(async({rows,send})=>{
+  const conversation=randomUUID();
+  const answer=await send(conversation,'/bg write the recap');
+  assert.equal(answer.state,'background',JSON.stringify(answer));
+  assert.deepEqual([...rows.keys()],[answer.conversation]);
+ });
+});
+
+test('a first command in a project opens its Conversation in the project\'s folder, and a project not the Agent\'s is refused', async () => {
+ await newChat(async({fake,state,rows,send,profile})=>{
+  const folder=`${workFolder}/${profile}/launch`;
+  state.projects.set(profile,{list:[{id:'p_launch',name:'Launch',slug:'launch',primary_path:folder,folders:[{path:folder,label:null,is_primary:true}]}],active:null});
+  const conversation=randomUUID();
+  const started=await send(conversation,'/plan a launch week',{project:'p_launch'});
+  assert.equal(started.state,'started',JSON.stringify(started));
+  assert.equal(fake.settings.sessions.get(rows.get(conversation)).cwd,folder);
+  // Another Agent's project, or one deleted since: nothing runs, and no Conversation is left.
+  const other=randomUUID(); const ran=state.ran.length;
+  assert.deepEqual(await send(other,'/plan a launch week',{project:'p_other'}),{state:'failed',error:'conversationProjectMissing',status:409});
+  assert.deepEqual([state.ran.length,rows.has(other)],[ran,false]);
+ });
+});
+
+test('a new chat lists no command with nothing to act on, says so of one typed, and runs a first command once however often it is asked', async () => {
+ await newChat(async({state,db,rows,send,at})=>{
+  const conversation=randomUUID();
+  const listed=await conversationCommands(db,at(conversation));
+  const names=listed.commands.map(each=>each.name);
+  assert.ok(names.includes('/plan')&&names.includes('/bundles')&&!names.includes('/undo')&&!names.includes('/title')&&!names.includes('/loop'),names.join(' '));
+  assert.deepEqual(await send(conversation,'/title Launch'),{state:'refused',name:'/title',who:'fresh'});
+  assert.deepEqual(await send(conversation,'/loop 5m check'),{state:'refused',name:'/loop',who:'manager'});
+  assert.equal(rows.size,0);
+  const sendKey=randomUUID();
+  const [first,again]=[await send(conversation,'/plan a launch week',{sendKey}),await send(conversation,'/plan a launch week',{sendKey})];
+  assert.equal(first.state,'started'); assert.deepEqual(again,first);
+  assert.equal(state.ran.filter(each=>each.name==='plan'&&each.method==='slash.exec').length,1);
+  assert.ok((await conversationCommands(db,at(conversation))).commands.some(each=>each.name==='/title'));
+ });
 });

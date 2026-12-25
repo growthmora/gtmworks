@@ -194,7 +194,7 @@ export function sessionsOf(ctx) {
   listedSubagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
   // The shelf (#1508, tests/fake-hermes-socket/shelf.mjs): each stored session's goal and to-do list, and the process a test
   // ends (`endProcess`).
-  goals:/** @type {Map<string,any>} */(new Map()),todos:/** @type {Map<string,{todos:any[],revision:number}>} */(new Map()),
+  goals:/** @type {Map<string,any>} */(new Map()),loops:/** @type {Map<string,any>} */(new Map()),todos:/** @type {Map<string,{todos:any[],revision:number}>} */(new Map()),
   endProcess:/** @type {(command:string,code:number,reason?:string)=>boolean} */(()=>false),
   pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),

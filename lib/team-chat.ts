@@ -32,6 +32,7 @@ import { callsBefore, madeCall, replySteps, rowsBefore } from './team-chat-steps
 import { readVoiceNote, voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
 import { agentReaction } from './message-reactions.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
+import { followTeamRun } from './team-chat-told.mjs';
 import { markTeamChatMessage, teamChatAuthor, teamChatWordsJoin } from './team-chat-writer.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
@@ -545,6 +546,8 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
    const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${message}`,paths))}`;
    return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({profile:target.engine.profile,person,sendKey,input})});
   }}).finally(()=>{ void models(); });
+ // Told on their browsers when it is answered (#5081).
+ if(sent.state==='started') followTeamRun({run:sent.run,company,agent,profile:target.engine.profile,person});
  return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();

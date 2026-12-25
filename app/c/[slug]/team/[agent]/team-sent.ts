@@ -35,6 +35,12 @@ export function notHeld(stored:readonly ConversationMessage[],sent:readonly Sent
  return ids.size?left.map(one=>({...one,known:one.known.map(id=>ids.get(id)??id)})):sent;
 }
 
+/** The stored messages, each of `own` (this person's, known by what this page sent) by their `name` until the session's read has it:
+ * the server keeps who wrote a message once its Run names its delivery, so a read made before that knows no writer (#4455). */
+export function namedOwn(stored:ConversationMessage[],own:ReadonlySet<number>,name:string):ConversationMessage[] {
+ return stored.some(one=>!one.author_name&&own.has(one.id))?stored.map(one=>!one.author_name&&own.has(one.id)?{...one,author_name:name}:one):stored;
+}
+
 // A stored message that begins another Turn than the one before it.
 const beginsTurn=(message:ConversationMessage)=>message.author==='person'||message.kind==='routine'||message.kind==='routineFailed';
 /** The stored messages with this page's own among them, in the order sent: one never stored after those it was sent under and

@@ -6,6 +6,7 @@ import { forgetListeners } from '../lib/engine/transport.mjs';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { sendStaged } from '../lib/conversation-start.mjs';
 import { retryOffer, retryWriter } from '../lib/engine/turns/retry.mjs';
+import { teller } from '../lib/engine/turns/told.mjs';
 import { attachReference, detachImage, forgetTurns, letRetryGo, sendTurn, subagents, turnEvents } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
@@ -35,9 +36,9 @@ export function onTheFakeEngine() {
   connection={address:fake.address,managementAddress:fake.managementAddress,key:KEY,profile:PROFILE};
  });
  after(()=>{ forgetTurns(); return fake.close(); });
- // These run with no database: a retry's writer may still send, its record is moved nowhere, and no Provider is switched
+ // These run with no database: nobody is told of an end (#5081), a retry's writer may still send, its record is moved nowhere, and no Provider is switched
  // off, unless a case says otherwise (#4324, #4482, #4988).
- beforeEach(()=>{ forgetTurns(); forgetListeners(); retryWriter.maySend=async()=>true; retryWriter.moved=async()=>{}; retryOffer.off=async()=>false; retryOffer.offered=async()=>null; });
+ beforeEach(()=>{ forgetTurns(); forgetListeners(); retryWriter.maySend=async()=>true; retryWriter.moved=async()=>{}; retryOffer.off=async()=>false; retryOffer.offered=async()=>null; teller.tell=async()=>0; });
 }
 
 // Polled, never a fixed wait.
