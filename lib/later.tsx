@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 /**
- * A part of a page that a press opens, a dialog mostly, whose code is fetched the first time it is drawn (#5210). It is on
+ * A part of a page that a press opens, a dialog mostly, whose code is fetched the first time it is drawn. It is on
  * screen as soon as its code is here; until then `meanwhile` is, or nothing.
  * `part` takes it out of its file.
  *
