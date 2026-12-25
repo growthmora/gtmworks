@@ -5,23 +5,25 @@
 import { useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { firstLine, marksOf, withMarks, type Answered } from '@/lib/team-chat-marks.mjs';
+import { firstLine, marksOf, withMarks, type Answered, type Mentioned } from '@/lib/team-chat-marks.mjs';
 import { useGoTo } from './cites';
 
-/** The message a Team chat's box answers, one at a time, and the box's words with it. A box that answers none (`on` false) carries its
- * words as they are. */
+/** The message a Team chat's box answers, one at a time, and the box's words with it, and with the Members they mention
+ * (#5084, ./mentions.tsx). A box that answers none (`on` false) carries its words as they are. */
 export function useAnswer(on:boolean) {
  const [to,setTo]=useState<Answered|null>(null);
- const of=(message:string)=>on?marksOf(message):{words:message,to:null};
+ const of=(message:string)=>on?marksOf(message):{words:message,to:null,mentions:[]};
  return {to,set:setTo,clear:()=>setTo(null),
   /** The words and cites of a message the box sent or kept. */
   words:(message:string)=>of(message).words,
   /** The message as it is sent and kept. */
-  carry:(message:string,answers=to)=>on?withMarks(message,{to:answers,told:[]}):message,
+  carry:(message:string,mentions:readonly Mentioned[])=>on?withMarks(message,{to,mentions,told:[]}):message,
+  /** The Members a message the box sent or kept mentions. */
+  mentions:(message:string)=>of(message).mentions,
   /** Takes a sent or kept message's own answer into the box and gives the rest. */
   take(message:string) { const held=of(message); setTo(held.to); return held.words; },
   /** Such a message with its words changed. */
-  change(message:string,change:(words:string)=>string) { const held=of(message); return on?withMarks(change(held.words),{to:held.to,told:[]}):change(message); }};
+  change(message:string,change:(words:string)=>string) { const held=of(message); return on?withMarks(change(held.words),{to:held.to,mentions:held.mentions,told:[]}):change(message); }};
 }
 const useWho=({own,name}:Answered,agent:string)=>{ const {t}=useI18n(); return own?agent:name||t('teamChatMember'); };
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
+import { mentionsMost } from '@/lib/team-chat-marks.mjs';
 import { sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { keepWriterAfter } from '@/lib/team-chat-writer-row';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -39,7 +40,8 @@ async function read(request:NextRequest) {
   if(page.state==='failed') return refuse('teamChatFailed',503);
   if(page.state==='unread') return refuse('teamChatUnread',503);
   // The page's read of its newest messages, made only while it is shown, is the reader seeing the chat (#1028).
-  if(offset===0) await sawTeamChat(db,{company,agent,readAt:page.readAt});
+  // A tab nobody is looking at reads on and has seen nothing: its person is still told of a mention there (#5084).
+  if(offset===0&&!request.nextUrl.searchParams.has('hidden')) await sawTeamChat(db,{company,agent,readAt:page.readAt});
   return reply({agent:page.agent,writer:page.writer,messages:page.record.messages,writing:page.writing,failedMessage:page.failedMessage,runEnd:page.runEnd,more:page.more,nextOffset:page.nextOffset,reacted:page.reacted});
  } catch { return refuse('teamChatFailed',500); }
 }
@@ -59,7 +61,7 @@ export async function POST(request:NextRequest) {
    const field=(name:string)=>{ const value=fields.get(name); return typeof value==='string'?value:undefined; };
    // A form sends a text's line breaks as CRLF; the message is read back as the Member typed it.
    body={company:field('company'),agent:field('agent'),sendKey:field('sendKey'),message:field('message')?.replace(/\r\n/g,'\n'),
-    ...(field('answers')?{answers:Number(field('answers'))}:{})};
+    ...(field('answers')?{answers:Number(field('answers'))}:{}),...(field('mentions')?{mentions:field('mentions')!.split(',')}:{})};
    // Every file is passed to the check, an empty one included: it is refused with the line, never silently dropped.
    files=fields.getAll('files').filter((file):file is File=>file instanceof File);
   } else {
@@ -76,6 +78,9 @@ export async function POST(request:NextRequest) {
   // The message it answers (#5083), by the number the page draws it by; a press answers none.
   const answers=body.answers;
   if(answers!==undefined&&(!Number.isSafeInteger(answers)||(answers as number)<0||body.pressed!==undefined)) return refuse('teamChatFailed',400);
+  // The Members it mentions (#5084), by their ids; a press mentions none.
+  const mentions=body.mentions;
+  if(mentions!==undefined&&(!Array.isArray(mentions)||mentions.length>mentionsMost||!mentions.every(isUuid)||new Set(mentions).size!==mentions.length||body.pressed!==undefined)) return refuse('teamChatFailed',400);
   // A press on a button of a page the Agent made (#4565) is words alone, no longer than a button may send, and names its page.
   if(body.pressed!==undefined) {
    if(typeof body.pressed!=='string'||files.length) return refuse('teamChatFailed',400);
@@ -88,12 +93,14 @@ export async function POST(request:NextRequest) {
   if(allowed==='failed') return refuse('teamChatFailed',503);
   if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
   const staged=await Promise.all(files.map(async file=>({name:file.name,type:file.type,body:new Uint8Array(await file.arrayBuffer())})));
-  const sent=await sendTeamChat(db,{company,agent,person:user.id,message:body.message,sendKey:body.sendKey,files:staged,...(answers===undefined?{}:{answers:answers as number}),...(typeof body.pressed==='string'?{pressed:pressedPage(body.pressed)}:{})});
+  const sent=await sendTeamChat(db,{company,agent,person:user.id,message:body.message,sendKey:body.sendKey,files:staged,...(answers===undefined?{}:{answers:answers as number}),...(mentions===undefined?{}:{mentions:mentions as string[]}),...(typeof body.pressed==='string'?{pressed:pressedPage(body.pressed)}:{})});
   if(sent.state==='notFound') return refuse('teamChatNotFound',404);
   if(sent.state==='notAllowed') return refuse('teamChatNotAllowed',403);
   if(sent.state==='filesRefused') return refuse('teamChatFilesRefused',502);
   // The message it answers is no longer in the chat (#5083): the words stay in the box.
   if(sent.state==='answeredGone') return refuse('teamChatAnsweredGone',409);
+  // One it mentions may no longer read the chat, or their name is not in the words (#5084): the words stay in the box.
+  if(sent.state==='mentionGone') return refuse('teamChatMentionGone',409);
   // A try that cannot tell whether an earlier one sent it (#2842): the page takes its copy back and says so.
   if(sent.state==='unresolved') return refuse('teamChatMaybeSent',409);
   if(sent.state!=='started') return refuse('teamChatFailed',502);

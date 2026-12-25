@@ -90,6 +90,10 @@ _Avoid_: quote (the words alone), reply-to, annotation
 The one message of a Team chat a Member's message answers, a Member's or an Agent's, chosen with the button named Reply. The Agent and everyone who reads the chat see who wrote it and its first line. It is part of the message that answers it, which the Engine keeps, and the server reads its writer and its words in the chat itself (#5083). A Reply, with nothing more said, stays the Agent's.
 _Avoid_: thread, parent message, quoted message, reply-to
 
+**Mention (in a Team chat) / منشن في شات الفريق**:
+A Member named in a Team chat's message by picking them from the list that "@" opens, so they are told of it (#5084). Only a Member who may read that chat can be mentioned, a Viewer too; a name typed without picking it mentions nobody. The person mentioned has one line in the bell, with or without the Plan board, and one notification on each browser they turned on; both say who mentioned them and in which Agent's Team chat, never what was said, and open the chat at the message, whose opening marks the mention read. The Agent is told which Members a message mentions, so one that asks it nothing brings no reply. A mention on the Plan board is the Plan board's own.
+_Avoid_: tag, ping, @-reply
+
 **Reaction / تفاعل**:
 One of six short answers a person or an Agent puts on a message in place of words: Good, Not right, Love it, Done, Looking, Idea. One for each person on a message. In a private Conversation the Engine keeps them; in a Team chat gtmworks keeps the Members', each with who put it, and the Agent is told of those on its own messages with the next message sent there (#5083). It starts no Turn.
 _Avoid_: emoji, like, vote

@@ -1,5 +1,5 @@
 /* Pulled in by app/shell.css at its place in the cascade (#1753): cites (#5034), the bar over the words selected in a reply,
-   a cite's comment over the box, and a sent cite's card. Its tile in the box is the attachments' own (./composer.css). */
+   a cite's comment over the box, a sent cite's card, and a mention. Its tile in the box is the attachments' own (./composer.css). */
 /* A block's head is the page's own, not the reply's words: a cite's quote passes over it (./cite-words.ts). */
 .gw [data-citing] .mdblock__h { -webkit-user-select: none; user-select: none; }
 .gw .cite-bar {
@@ -49,6 +49,10 @@
 .gw .bubble[data-cited=""] { outline: 2px solid var(--gw-accent); }
 .gw .bubble[data-cited]:focus-visible { outline: none; }
 .gw .bubble--agent[tabindex="-1"]:focus { outline: none; }
+/* A Member mentioned in a Team chat (#5084, ./mentions.tsx): their name in the accent, the reader's own on a ground of it. A long
+   name wraps with the words round it. */
+.gw .mention { color: var(--gw-accent); font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
+.gw .mention[data-own] { padding: 1px 4px; border-radius: var(--gw-r-xs); background: color-mix(in srgb, var(--gw-accent) 20%, transparent); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 /* The line over the message box while a chat opened at a message looks for it (./arrive.tsx). */
 .gw .arrive { margin: 0; padding: 4px 16px; text-align: center; }
 

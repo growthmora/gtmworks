@@ -14,10 +14,11 @@ import { ScreenNotesButton } from './screen-notes';
 // phone's page head holds search and Lead (app/frame PhoneTop). `viewer`: a Viewer's Lead button opens the dock to read (CRITIQUE Fix 8, ROUND 10). A Company with no
 // Agent yet has the bar without Lead's button: there is nobody to ask. `bell`: the Company's Plan board path while it has the
 // Plan board on, whose notifications the bell holds (app/shell-bell, #3706); `alertsOf`: the Company's id for an Administrator,
-// who is told there of what stopped its Agents (#4438). Beside a chat the bar ends with the button that shows and hides the
+// who is told there of what stopped its Agents (#4438); `mentionsOf`: the Company's id for every Member, whose mentions in its
+// Team chats it holds (#5084). Beside a chat the bar ends with the button that shows and hides the
 // Agent's details (#4548), the mirror of the side panel's: always the last one, so it stands in one place whether the panel is
 // open or not. Drawn on every chat's page; the stylesheet shows it once the page holds a chat with details (app/shell/frame.css).
-export function ShellTop({slug,lead,viewer,face,bell,alertsOf}:{slug:string,lead?:string,viewer:boolean,face?:ReactNode,bell?:string,alertsOf?:string}) {
+export function ShellTop({slug,lead,viewer,face,bell,alertsOf,mentionsOf}:{slug:string,lead?:string,viewer:boolean,face?:ReactNode,bell?:string,alertsOf?:string,mentionsOf?:string}) {
  const {t}=useI18n(); const router=useRouter(); const mac=useMac(); const narrow=useNarrow();
  const {panel,foldable,togglePanel,dock,setDock}=useShellFrame(); const {panel:details,onChat}=useShellDetails();
  return <header className="shell-top">
@@ -29,7 +30,7 @@ export function ShellTop({slug,lead,viewer,face,bell,alertsOf}:{slug:string,lead
   <div className="top-end">
    {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span className="top-lead__t" title={lead}>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t(mac?'askLeadKeyMac':'askLeadKey')}</kbd></button>}
    <div className="top-notes"><ScreenNotesButton/></div>
-   {(bell||alertsOf)&&!narrow&&<div className="top-bell"><ShellBell slug={slug} plan={bell} alertsOf={alertsOf}/></div>}
+   {(bell||alertsOf||mentionsOf)&&!narrow&&<div className="top-bell"><ShellBell slug={slug} plan={bell} alertsOf={alertsOf} mentionsOf={mentionsOf}/></div>}
    {onChat&&<button type="button" className="top-btn top-details" id="btn-details" aria-pressed={details.expanded} aria-controls="details" aria-label={t(details.expanded?'chatDetailsHide':'chatDetailsShow')} title={t(details.expanded?'chatDetailsHide':'chatDetailsShow')} onClick={event=>details.toggle(event.currentTarget)}><ShellIcon name="panel"/></button>}
   </div>
  </header>;

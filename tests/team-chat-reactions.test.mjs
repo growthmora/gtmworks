@@ -32,7 +32,7 @@ const person=(text,delivery,name='Omar')=>({role:'user',content:`Message from ${
 const reply=text=>({role:'assistant',content:text,finish_reason:'stop',...at()});
 
 /** A Team chat read and written by Mona. `pending`: what the Agent waits to be told; `run`: what the Engine answers a send. */
-function world(make,{writes=true,shown=true,pending=[],run=()=>'run-1'}={}) {
+function world(make,{writes=true,shown=true,pending=[],readers=[],own=()=>[],run=()=>'run-1'}={}) {
  row=0; const session=make(); const sent=[], asked=[]; const rows=[];
  const named=new Map([[byOmar,'Omar'],[byMona,'Mona']]);
  const engine={profile:'co-test',files:{},runs:{read:async()=>null},teamChat:{attach:async({files})=>({state:'attached',refs:files.map(each=>`@file:/bots/co-test/attachments/${each.name}`),paths:files.map(()=>null)})},
@@ -46,6 +46,8 @@ function world(make,{writes=true,shown=true,pending=[],run=()=>'run-1'}={}) {
  const db={from:table=>chain(table==='people'?{name:'Mona'}:null),rpc:async(name,args)=>{
   if(name==='conversation_can_write') return {data:writes,error:null};
   if(name==='team_chat_writer_names') return {data:[...named].map(([delivery,name])=>({delivery,delivery_id:delivery,name})),error:null};
+  if(name==='team_chat_readers') { asked.push([name,args]); return readers?{data:readers,error:null}:{data:null,error:{message:'down'}}; }
+  if(name==='team_chat_mentions_of') { asked.push([name,args]); return {data:own(args.messages),error:null}; }
   if(name==='team_chat_reactions_of') { asked.push([name,args]); return {data:{at:'2026-12-25T10:00:00+00:00',own:args.deliveries.filter(each=>each===byMona),reactions:globalThis.reactionsWorld.kept??[]},error:null}; }
   return {data:[],error:null};
  }};
@@ -63,7 +65,7 @@ test('the message answered is read in the chat by its number: who wrote it and w
  assert.equal((await chat.send('Agreed.',{answers:omars})).state,'started');
  assert.equal((await chat.send(withCites('And this?',[{reply:leads,at:0,quote:'Done.',comment:'which?'}]),{answers:leads})).state,'started');
  assert.match(chat.sent[0],/^Message from Mona: Agreed\.\n/);
- assert.deepEqual(marksOf(chat.sent[0].slice('Message from Mona: '.length)),{words:'Agreed.',to:{id:omars,own:false,name:'Omar',quote:'Start with the budget.'}});
+ assert.deepEqual(marksOf(chat.sent[0].slice('Message from Mona: '.length)),{words:'Agreed.',to:{id:omars,own:false,name:'Omar',quote:'Start with the budget.'},mentions:[]});
  const second=marksOf(chat.sent[1].slice('Message from Mona: '.length));
  assert.deepEqual(second.to,{id:leads,own:true,name:'',quote:'**Done.** The budget is ready.'});
  assert.equal(citesOf(second.words).cites[0].comment,'which?');
@@ -156,4 +158,39 @@ test('a message keeps its number, and so its reactions, when the Agent\'s sessio
  // The Engine writes the messages it keeps into the new session under new rows, each with the id it was first given.
  const after=world(()=>thread().slice(1).map(message=>({...message,id:message.id+500})));
  assert.deepEqual(await idsOf(after),ids.slice(1));
+});
+
+// #5084: the Members a message mentions, as it is sent and as a page draws it.
+const [nour,laila,laila2]=['5','6','7'].map(end=>`20000000-0000-4000-8000-00000000000${end}`);
+const readers=[{person:nour,name:'نور أحمد',username:null},{person:laila,name:'Laila Said',username:'laila'},{person:laila2,name:'laila said',username:'laila_2'}];
+const said=chat=>marksOf(chat.sent.at(-1).slice('Message from Mona: '.length));
+
+test('a message tells the Agent in one line whom it mentions, two of one name by their usernames, and its words stay as written',async()=>{
+ const chat=world(thread,{readers}); const words='@نور أحمد and @Laila Said, look at this';
+ assert.equal((await chat.send(words,{mentions:[nour,laila]})).state,'started');
+ assert.deepEqual(chat.calls('team_chat_readers'),[{c:company,agent:lead}]);
+ assert.deepEqual(said(chat),{words,to:null,mentions:[{name:'نور أحمد'},{name:'Laila Said',ref:'laila'}]});
+ assert.match(chat.sent[0],/\n\n\[This message mentions "نور أحمد", "Laila Said" \(@laila\)\. /);
+ await chat.send('@نور أحمد look'); assert.deepEqual(said(chat).mentions,[],'a name typed and not picked mentions nobody');
+ assert.equal(chat.calls('team_chat_readers').length,1,'and asks nothing');
+});
+
+test('one who may not read the chat, whose name the words do not hold, or whom only a quote names, refuses the send, and nothing goes',async()=>{
+ const chat=world(thread,{readers});
+ for(const [words,people] of [['@Omar look',['20000000-0000-4000-8000-000000000009']],['@Laila look',[laila]],['Laila Said look',[laila]],['@نور أحمد look',[nour,laila]],['@Laila Said look',[laila,laila2]],[withCites('look',[{reply:1,at:0,quote:'@نور أحمد',comment:''}]),[nour]]])
+  assert.deepEqual(await chat.send(words,{mentions:people}),{state:'mentionGone'},words);
+ assert.deepEqual(chat.sent,[]);
+ assert.deepEqual(await world(thread,{readers:null}).send('@نور أحمد look',{mentions:[nour]}),{state:'failed'},'and Members who could not be read are not said to be gone');
+});
+
+test('a page draws the names a message mentions apart from its words, the reader\'s own marked, a reaction on it kept',async()=>{
+ const stored=withMarks('@Laila Said @laila said @نور أحمد',{to:null,mentions:[{name:'Laila Said',ref:'laila'},{name:'laila said',ref:'laila_2'},{name:'نور أحمد'}],told:[]});
+ let mine=[];
+ const chat=world(()=>[...thread(),person(stored,byOmar)],{own:messages=>mine.map(place=>({message:messages[0],place}))});
+ const drawn=async()=>(await chat.page()).record.messages.at(-1);
+ assert.deepEqual([(await drawn()).body,(await drawn()).mentions],['@Laila Said @laila said @نور أحمد',[{name:'Laila Said'},{name:'laila said'},{name:'نور أحمد'}]]);
+ mine=[1]; const message=await drawn();
+ assert.deepEqual(message.mentions,[{name:'Laila Said'},{name:'laila said',own:true},{name:'نور أحمد'}]);
+ assert.equal(message.reaction.row,message.id,'they may still react to it');
+ assert.deepEqual(chat.calls('team_chat_mentions_of').at(-1).messages,[message.id],'only the messages that mention someone are asked about');
 });

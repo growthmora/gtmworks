@@ -145,6 +145,19 @@ test('an act made again until it takes is refused, and one act whose outcome is 
   `), []);
 });
 
+test('a glance at an element that may not be there is refused when it waits for the element, and one that answers at once is not (#4772)', () => {
+  assert.deepEqual(fixedWaits(`
+    await expect.poll(async () => { const shown = await toast.textContent().catch(() => null) ?? ''; if (!shown) await page.clock.runFor(250); return shown; }).toContain('Saved');
+    if (await fold.getAttribute('aria-expanded').catch(() => null) === 'false') await fold.click();
+  `), ['toast.textContent().catch(() => null)', "fold.getAttribute('aria-expanded').catch(() => null)"]);
+  assert.deepEqual(fixedWaits(`
+    const shown = (await toast.allTextContents()).join(' ');
+    const time = await clock.textContent({ timeout: 1000 }).catch(() => '');
+    const text = await toast.textContent();
+    await toast.click().catch(() => {});
+  `), []);
+});
+
 test('a file that means to act again says why, and still holds that one act', () => {
   for (const [file, why] of ACTED_AGAIN) { assert.ok(why.length > 40, file); assert.equal(fixedWaits(readFileSync(file, 'utf8'), file).length, 1, file); }
 });
@@ -183,7 +196,7 @@ test('no browser test or component test waits a fixed time or a fixed count of s
   // The list of exceptions emptied with #2753 (spec #2749) and is gone: a test waits for what it needs, a region's
   // `settled`, a locator, `expect.poll`, a response, the page's own clock (`page.clock`), the lane's server clock or a pass
   // of its worker (tests/server-time.ts).
-  const found = treeWaits().map(wait => `${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time, a count or one look, act once (an act waits for its target to be wired, tests/wired.ts) and wait for what it does, and laneHeld or laneWaits (tests/lane-db.mjs) for a lock held while the test acts`);
+  const found = treeWaits().map(wait => `${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time, a count or one look, act once (an act waits for its target to be wired, tests/wired.ts) and wait for what it does, and laneHeld or laneWaits (tests/lane-db.mjs) for a lock held while the test acts, and count() or allTextContents() for a glance that may find nothing`);
   assert.deepEqual(found, []);
 });
 
