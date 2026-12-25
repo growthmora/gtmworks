@@ -133,12 +133,13 @@ test('a message sent while a Turn runs keeps its own images: the Engine takes th
  // Its row is found though the Engine wrote it with the image's line after the words (#1696 review).
  await until(()=>openTurn(conversation)===queued.turn,'the queued image message\'s Turn to begin');
  await until(()=>turnRows(conversation).length===2,'the queued image message\'s row');
- const imageRow=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content.startsWith('DELAY 1\nREPLY second\n@image:')).id;
+ // The Engine runs both messages that waited as one Turn, the image's line after all their words (probe line 24.9, #5168).
+ const imageRow=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content.startsWith('DELAY 1\nREPLY second\n\nREPLY third\n@image:')).id;
  assert.equal(turnRows(conversation)[1],imageRow);
+ assert.equal(fake.settings.chat.turnImages.at(-1).length,1);
  fake.settings.chat.release(liveOf(session).live);
- // The reader's events hold the newest Turns; the session holds all three replies once the last has ended.
- await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===3,'the three replies');
- assert.deepEqual(sentRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,'REPLY third']);
+ await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===2,'the two replies');
+ assert.deepEqual(sentRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n\nREPLY third\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`]);
 });
 
 // #1589: the line another page draws the message by names the images staged with it, from the Engine's own name for each

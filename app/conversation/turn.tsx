@@ -109,7 +109,7 @@ export type TurnProps={
 type SubagentViews=Parameters<typeof withRelay>[1]|undefined;
 
 // A message's file by its key: a private Conversation's by the Conversation, a Team chat's by the Agent whose chat it is (#4445).
-const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:number,key?:string})=>`/c/${slug}/files/${chat}/${id}/${file.key??''}`;
+export const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:number,key?:string})=>`/c/${slug}/files/${chat}/${id}/${file.key??''}`;
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 

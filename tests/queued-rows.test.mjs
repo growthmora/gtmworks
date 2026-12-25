@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { fakeHermes } from './fake-hermes.mjs';
+import { withWorkCopies } from '../lib/team-chat-words.mjs';
 import { findSessionMessage, readSessionMessages } from '../lib/engine/sessions.mjs';
 
 // #5168: the Engine writes a message it queues into the session at once, in front of the running Turn's later rows, marked
@@ -87,4 +88,20 @@ test('a question the running Turn asks stays open while a message waits behind i
  const state=async session=>(await pages(session)).read[0].find(message=>message.kind==='asked')?.cards[0].card.state;
  assert.equal(await state([alone[0],waits('And the budget'),asked]),await state(alone));
  assert.notEqual(await state([...alone,person('Never mind')]),await state(alone));
+});
+
+// The Engine names the images of a message that waits nowhere in its row: they are known by the copies the send made in the
+// Agent's work folder, whose block is the Agent's to read. Several that wait are one row, each with what it carried.
+test('a waiting message is drawn with the names of its files and without the block of their copies',async()=>{
+ const copy=name=>`/work/ag-${'a'.repeat(32)}/attachments/${name}`;
+ const drawn=async content=>(await pages([person('Plan the week'),waits(content),...step('a')])).read[0].at(-1);
+ const image=await drawn(withWorkCopies('Use this',[copy('shot.png')]));
+ assert.deepEqual([image.body,image.files.map(each=>each.name)],['Use this',['shot.png']]);
+ const alone=await drawn(withWorkCopies('What do you see in this image?',[copy('shot.png')]));
+ assert.deepEqual([alone.body,alone.files.map(each=>each.name)],['',['shot.png']]);
+ const head=`@file:/opt/data/profiles/${profile}/attachments/plan.csv`;
+ const both=await drawn(withWorkCopies(`${head}\n\nRead both`,[copy('plan.csv'),copy('shot.png')]));
+ assert.deepEqual([both.body,both.files.map(each=>each.name).toSorted()],['Read both',['plan.csv','shot.png']]);
+ const joined=await drawn(`${withWorkCopies(`${head}\n\nRead it`,[copy('plan.csv')])}\n\nAnd this`);
+ assert.deepEqual([joined.body,joined.files.map(each=>each.name)],['Read it\n\nAnd this',['plan.csv']]);
 });

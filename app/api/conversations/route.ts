@@ -10,7 +10,7 @@ import { assistantMarkRefusal, assistantMarkWords } from '@/lib/outside-assistan
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { bringBack } from '@/lib/conversation-session-marks';
-import { sendToEngine } from '@/lib/conversation-send';
+import { sendToEngine, turnFilesOf } from '@/lib/conversation-send';
 import { takenSend } from '@/lib/conversation-start.mjs';
 import { answerConversationTurn, armConversationRetry, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
 import { attachedCommandRefusal } from '@/lib/conversation-commands.mjs';
@@ -147,14 +147,17 @@ async function arm(db:Database,body:Record<string,unknown>,person:string) {
 }
 
 // Steer (#1499): the person's words sent into the Turn the page follows, named by it, on the Engine's socket; the Agent
-// reads them after its current Step.
-async function steer(db:Database,body:Record<string,unknown>,person:string) {
+// reads them after its current Step. Images and files go with them (#5168), checked as a message's are; never without words.
+async function steer(db:Database,body:Record<string,unknown>,person:string,chosen:File[]=[]) {
  const text=typeof body.text==='string'?body.text.trim():'';
  if(!isUuid(body.conversation)||!runId(body.run)||!text) return refuse('conversationFailed',400);
  if(messageTooLong(text)) return tooLong();
  if(imageMarkerWords(text)) return refuse(imageMarkerRefusal,400);
  if(assistantMarkWords(text)) return refuse(assistantMarkRefusal,400);
- return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,person,...(isUuid(body.sendKey)?{key:body.sendKey}:{})}));
+ const problem=turnFilesProblem(chosen,text);
+ if(problem) return refuse(turnFileRefusal(problem),400);
+ const files=await turnFilesOf(chosen);
+ return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,...(files.length?{files}:{}),person,...(isUuid(body.sendKey)?{key:body.sendKey}:{})}));
 }
 
 // An answer to the question the Agent's Turn waits on (#138, #1484): it names the Turn and the question the Engine gave
@@ -290,13 +293,13 @@ async function respond(request:NextRequest) {
    const card=field('card');
    // A form sends a text's line breaks as CRLF (the HTML form encoding), where the box and a JSON send keep the person's
    // own LF: the message is read back as they typed it (#880), so the Agent's words and the drawn ones are the same.
-   const message=field('message')?.replace(/\r\n/g,'\n');
+   const typed=(name:string)=>field(name)?.replace(/\r\n/g,'\n');
    const links=fields.getAll('links');
    const chats=fields.getAll('chats');
-   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message,agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{})};
+   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message:typed('message'),run:field('run'),text:typed('text'),agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{})};
    // Every file is passed to the check, an empty one included: it is refused with the line, never silently dropped.
    chosen=fields.getAll('files').filter((file):file is File=>file instanceof File);
-   if(chosen.length&&body.intent!==undefined) return refuse('conversationFailed',400);
+   if(chosen.length&&body.intent!==undefined&&body.intent!=='steer') return refuse('conversationFailed',400);
   } else {
    // A body past the allowance holds words past the limit, whatever else it holds: the box's own client sends no more.
    const raw=await request.text(); if(raw.length>jsonBodyChars) return tooLong();
@@ -314,7 +317,7 @@ async function respond(request:NextRequest) {
   if(allowed!=='allowed') return refuse('conversationNotAllowed',403);
   if(writing&&body.intent==='branch') return await branch(db,user.id,body);
   if(writing&&(body.intent==='regenerate'||body.intent==='edit')) return await rerun(db,user.id,body);
-  if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body,user.id):send(db,user.id,body,chosen,company.name));
+  if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body,user.id,chosen):send(db,user.id,body,chosen,company.name));
   if(body.conversation===undefined) {
    // What the composer needs: whether this person may chat (any Member but a Viewer, #287), and the company's agents.
    const {data:writer}=await db.rpc('conversation_can_write',{c:body.company});

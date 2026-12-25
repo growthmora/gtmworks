@@ -203,6 +203,10 @@ export function sessionsOf(ctx) {
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A steer's answer a test holds (#1837, #1847): decided when the test lets it go, or taken at once and only answered late.
   steerLater:/** @type {null|((answer:()=>void)=>void)} */(null),steerTakenLate:/** @type {null|((answer:()=>void)=>void)} */(null),
+  // Each steer asked, with every field it was sent with; and a session being compacted, from `compact(live id)` until
+  // `compact(live id,false)`, as its status lines say it (kind `compacting`, then a `lifecycle` one).
+  steered:/** @type {{live:string,text:string,params:any}[]} */([]),
+  compact:(/** @type {string} */ live,on=true)=>{ const chat=state.live.get(live); if(!chat) return; chat.compacting=on; emit(chat,'status.update',on?{kind:'compacting',text:'🗜️ Compacting context — summarizing earlier conversation so I can continue...'}:{kind:'lifecycle',text:'✓ Context compaction complete — continuing turn...'}); },
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void ctx.play(chat,text); },
   // A request of the Engine raised on the session now, and one withdrawn now with its reason (its request.cancel): a test

@@ -34,7 +34,7 @@ import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useZone } from '@/app/agent-made';
 import type { Branching } from '@/app/conversation-branch';
 import type { Rerun } from '@/app/conversation/rerun';
-import { Turn, arrivals, madeArrivals, profileLines, queuedBehind, type TurnProps } from '@/app/conversation/turn';
+import { Turn, arrivals, fileHrefOf, madeArrivals, profileLines, queuedBehind, type TurnProps } from '@/app/conversation/turn';
 
 const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='reply'?[card.card.id]:[])??[]);
 // A team chat's line for a message to or from a profile that is no Agent of the Company (#1031), by its kind.
@@ -197,13 +197,14 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  const landedSteers=engineLive.steers?.filter(steer=>steer.state==='landed')??[];
  const waitingSteers=engineLive.steers?.filter(steer=>steer.state==='waiting')??[];
  const liveParts=viewParts(live,landedSteers);
+ const steerIn=(steer:ShownSteer)=><SteerIn key={`steer${steer.id}`} steer={steer} slug={slug} href={fileHrefOf(slug,'conversation',conversation.id)}/>;
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;
   const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{view:part,agent:conversation.agent_name,face:conversation.face,open:landing.open,toggled:landing.toggled,
    reply:last?engineLive?.reply:undefined,thought:at===0?engineLive?.thought:undefined,thinking:at===0||last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
-  return last?[turn]:[turn,<SteerIn key={`steer${landedSteers[at].id}`} steer={landedSteers[at]}/>];
+  return last?[turn]:[turn,steerIn(landedSteers[at])];
  });
- const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steer=><SteerIn key={`steer${steer.id}`} steer={steer}/>),...turns.slice(liveShown)];
+ const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steerIn),...turns.slice(liveShown)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
