@@ -4,6 +4,7 @@ import { openSearchBox } from '@/app/command-search';
 import { ShellBell } from '@/app/shell-bell';
 import { writesAre } from '@/app/session-lost';
 import { planOpenEvent } from '@/lib/plan-board-open';
+import { useI18n } from '@/lib/i18n-client';
 import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
 import './plan-frame.css';
@@ -30,11 +31,18 @@ const planFrameName='gw-plan';
 const drawsHead=(at:Window)=>Boolean(at.document.getElementById('work-tabs'));
 /** Whether an address of the Add-on's, below its own, is a card's (/c/<card>, #1372): the frame's guess until its page has loaded. */
 const cardAt=(path:string)=>/^\/c\//.test(path);
+/** The comment a page of the frame's address names, a card's `?comment=<id>` (#5006), or null. */
+function commentAt(page:string) {
+ const [path,search='']=page.split('?');
+ const comment=new URLSearchParams(search).get('comment');
+ return cardAt(path)&&isUuid(comment)?comment:null;
+}
 /** The page inside for a page of the frame's address: a card's `?comment=<id>` is the `#comment-<id>` it opens the card at (#5006). */
 function insideOf(page:string) {
+ const comment=commentAt(page);
+ if(!comment) return page;
  const [path,search='']=page.split('?');
- const query=new URLSearchParams(search), comment=query.get('comment');
- if(!cardAt(path)||!isUuid(comment)) return page;
+ const query=new URLSearchParams(search);
  query.delete('comment');
  return `${path}${query.size?`?${query}`:''}#comment-${comment}`;
 }
@@ -59,7 +67,7 @@ async function saveRest(event:Event) {
   for(const {url,init} of writes) { const answer=await fetch(url,init).catch(()=>null); await answer?.body?.cancel().catch(()=>{}); }
  } finally { if(!--saving) window.removeEventListener('beforeunload',stay); }
 }
-export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string}}) {
+export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell,signedOut=false}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string},signedOut?:boolean}) {
  const inside=useRef<HTMLIFrameElement>(null);
  // A Guest's page has no Shell to say whom it was drawn for (app/sidebar-live.tsx), and the board's writes go through this page.
  const guest=soloBell?.person;
@@ -72,6 +80,11 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  // top edge to the tab bar, as the approved layout's does (#3810), so gtmworks's own head row is not drawn above it
  // (plan-frame.css).
  const [card,setCard]=useState(()=>!alone&&cardAt(page));
+ // A public board's card read signed out at a comment's address (#5010): a visitor reads no comments (#1644), so a line over
+ // the card offers sign-in, which comes back to the same address, for as long as the page inside is at it.
+ const {t}=useI18n();
+ const [pageShown,setPageShown]=useState(page);
+ const offersSignIn=signedOut&&commentAt(pageShown)!==null;
  const cardWatch=useRef<MutationObserver|null>(null);
  useEffect(()=>()=>cardWatch.current?.disconnect(),[]);
  const unheard=useRef<Record<string,unknown>|null>(null);
@@ -103,7 +116,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
    const inner=now.pathname.slice(addon.length);
    setBoard(!alone&&drawsHead(at));
    setCard(!alone&&showsCard(at));
-   const address=`${frame}${inner.replace(/^\/$/,'')}${outsideOf(now.search,now.hash)}`;
+   const outside=`${inner.replace(/^\/$/,'')}${outsideOf(now.search,now.hash)}`, address=`${frame}${outside}`;
+   setPageShown(outside);
    if(address!==`${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state,'',address);
   };
   follow();
@@ -161,8 +175,9 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  useEffect(()=>{
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }
  },[loaded]);
- return <main className={`plan-board-frame h-full min-h-0${soloBell?' has-solo-bell':''}`} data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
+ return <main className={`plan-board-frame h-full min-h-0${soloBell||offersSignIn?' has-head':''}`} data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
   {soloBell&&<header className="gw m-top solo-bell"><span className="m-title">{title}</span><div className="m-top-end"><div className="top-bell"><ShellBell slug={soloBell.slug} plan={soloBell.plan} preferences="here"/></div></div></header>}
+  {offersSignIn&&<p className="gw comment-sign-in"><a href={`/sign-in?next=${encodeURIComponent(`${frame}${pageShown}`)}`}>{t('planCommentSignIn')}</a></p>}
   <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${insideOf(page)}`} onLoad={loaded} className="block h-full w-full border-0"/>
  </main>;
 }

@@ -183,10 +183,11 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const attachView = (view: View) => {
   const win = view.win;
   // A frame's window keeps its name but not its listeners when another page opens in it: they are the page's own, and are
-  // taken off and put on again with each page (#4145).
+  // taken off and put on again with each page (#4145). This controller alone ends them, when the frame goes and when the layer
+  // is taken off too: `AbortSignal.any` came in Firefox 124, after the oldest this app is built for (package.json, #5030).
   view.listening?.abort();
   view.listening = new AbortController();
-  const own = AbortSignal.any([signal, view.listening.signal]);
+  const own = view.listening.signal;
   const inView = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-layer');
   const isShield = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-shield');
   const block = (event: Event) => {
@@ -279,6 +280,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   win.addEventListener('pagehide', () => follow(frame, doc), { signal: own });
   if (doc.URL === 'about:blank' && frame.src) follow(frame, doc);
  };
+ const letGo = (view: View) => { view.observer?.disconnect(); view.listening?.abort(); };
  const topView: View = { win: window, frame: null, parent: null, observer: null, doc: document, listening: null };
  const addView = (win: Window, frame: HTMLIFrameElement | null, parent: View, doc: Document) => {
   const watch = (viewDoc: Document) => {
@@ -338,7 +340,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
     }
    }
   }
-  for (const [win, view] of [...views]) if (view.frame && !view.frame.isConnected) { view.observer?.disconnect(); views.delete(win); }
+  for (const [win, view] of [...views]) if (view.frame && !view.frame.isConnected) { letGo(view); views.delete(win); }
  };
  const syncShields = () => {
   const openDialog = topModal();
@@ -996,7 +998,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   mounted = false;
   listeners.abort();
   topObserver.disconnect();
-  for (const view of views.values()) view.observer?.disconnect();
+  for (const view of views.values()) letGo(view);
   views.clear(); shieldsByFrame.clear();
   if (draft) clearRecording(draft);
   if (toastTimer) clearTimeout(toastTimer);

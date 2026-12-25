@@ -50,6 +50,38 @@ test.for([['last', true], ['first', false]] as const)('a page of older messages 
  await expect.poll(drawn).toEqual(range(191, 210));
 });
 
+// #5017: an older page whose answer never comes kept the button on its loading words until a reload.
+test('a page of older messages that is never answered says so, and a second press loads it', async () => {
+ fakeClock(); const held = holdReads(); const older = () => held.of('&offset=10');
+ await render(chat(true));
+ const button = () => document.querySelector<HTMLButtonElement>('.transcript .note .link-btn')!;
+ button().click();
+ await untilDrawn(() => button().disabled, 'that the older page is loading');
+ // A slow answer may still come.
+ await vi.advanceTimersByTimeAsync(19999);
+ expect(button().disabled).toBe(true);
+ await vi.advanceTimersByTimeAsync(1);
+ await untilDrawn(() => document.querySelector('.transcript .note')!.textContent!.includes('That did not load.'), 'that the older page could not be loaded');
+ expect(button().disabled).toBe(false);
+ button().click();
+ await untilDrawn(() => older().length === 2, 'the second press');
+ await older()[1].answer(answer(messages(41, 50), false));
+ await untilDrawn(() => drawn()[0] === 41, 'the older page');
+ expect(drawn()).toEqual(range(41, 60));
+});
+
+// #5017: `AbortSignal.any` came in Firefox 124, and the app is built from Firefox 120 (`browserslist`).
+test('a browser with no AbortSignal.any reads what arrived in an open chat, and its older messages', async () => {
+ vi.spyOn(AbortSignal, 'any').mockImplementation(() => { throw new TypeError('AbortSignal.any is not a function'); });
+ const held = holdReads();
+ await render(chat(true));
+ await (await held.nth(newestPage, 1)).answer(answer(messages(51, 61), true));
+ await expect.poll(drawn).toEqual(range(51, 61));
+ await page.getByRole('button', { name: 'Load earlier messages' }).click();
+ await (await held.nth('&offset=10', 1)).answer(answer(messages(41, 50), false));
+ await expect.poll(drawn).toEqual(range(41, 61));
+});
+
 // #5012: a request whose answer never comes (a phone changed network, a computer slept) held the chat's next read for good.
 test('a read that is never answered does not hold the next, and changes nothing when it answers late', async () => {
  fakeClock(); const held = holdReads(); const asked = () => held.of(newestPage).length;
@@ -93,7 +125,6 @@ test('a page that comes back to the front reads its chat at once, though a read 
 // A network that answers nothing: how many of the chat's reads are out, and the most there were at once.
 const noAnswers = () => {
  const reads = { asked: 0, out: 0, most: 0 };
- vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { const late = new AbortController(); setTimeout(() => late.abort(new DOMException('late', 'TimeoutError')), ms); return late.signal; });
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => new Promise<Response>((_, lost) => {
   if (!url.startsWith(newestPage)) return;
   reads.asked++; reads.most = Math.max(reads.most, ++reads.out);
