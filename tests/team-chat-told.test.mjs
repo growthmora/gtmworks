@@ -105,6 +105,7 @@ test('a process that gave its Turns tells nothing more, and the one that took te
   await looks();
   assert.deepEqual(said(),['sara waits'],'nobody tells while who holds is settled');
   enter('follower');
+  await until(()=>giveTeamRuns().runs.size===0,'the one that gave to follow no more');
   takeTeamRuns(given); enter('holder');
   await until(()=>heard.length===2,'the answer');
   followTeamRun({run,company,agent,profile,person:sara});
@@ -154,7 +155,6 @@ test('a row that cannot be written stops no send: its Run is told from memory, o
   enter('lent'); const given=structuredClone(giveTeamRuns()); assert.equal(given.runs.size,1);
   enter('follower'); takeTeamRuns(given); awaited.away=0; enter('holder');
   await until(()=>awaited.rows.length===1,'its row, written as soon as it can be');
-  assert.equal(giveTeamRuns().runs.size,0);
   Object.assign(runOf(run).asked[0],{settled:'answered',answer:'Team'});
   await until(()=>heard.length===2,'the answer');
   await looks();
@@ -174,4 +174,16 @@ test('a Run another process told is told by nobody else, one a day old is let go
   await until(()=>heard.length&&awaited.rows.length===0,'the answer'); await looks();
   assert.deepEqual(said(),['omar answered']);
  } finally { console.error=error; }
+});
+
+test('a release from before the rows is given every Run, and what it told as it held is told by nobody after it (#5132)',async()=>{
+ enter('lent'); const first=await send('hello',sara), second=await send('hello',omar);
+ const given=structuredClone(giveTeamRuns());
+ assert.deepEqual([...given.runs.values()].map(one=>[one.run,one.company,one.agent,one.profile,one.person]),[[first,company,agent,profile,sara],[second,company,agent,profile,omar]]);
+ // It told the first, and gives back what it follows, as it knows it. Both rows are there still.
+ const {kept:_kept,keeping:_keeping,...older}=/** @type {any} */(given.runs.get(second));
+ assert.equal(awaited.rows.length,2);
+ takeTeamRuns({runs:new Map([[second,older]]),over:new Set([first])}); enter('holder');
+ await until(()=>heard.length&&!awaited.rows.length,'the other to be told'); await looks();
+ assert.deepEqual(said(),['omar answered']);
 });
