@@ -2,7 +2,7 @@
  "issue": 5221,
  "date": "2026-12-25",
  "en": {
-  "title": "A long conversation no longer stops while it is summed up",
-  "body": "When a conversation with an agent grows long, its summary is now written in the background while the agent goes on working, and one that takes longer is given time to finish."
+  "title": "A long conversation stops far less to be summed up",
+  "body": "When a conversation with an agent grows long, its summary is now written in the background while the agent goes on working, and one that takes longer is given more time to finish."
  }
 }

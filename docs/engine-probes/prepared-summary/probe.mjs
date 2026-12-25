@@ -23,7 +23,7 @@ await main(async()=>{
   await must('set the trigger',manage(`/api/config?profile=${MAIN}`,{method:'PUT',body:{config:{compression:{threshold_tokens:TRIGGER}}}}));
  }
  // What the Engine makes of the managed limit: the wait for a summary, and the summary call's own total limit, which must not be shorter.
- const limits=JSON.parse(inEngine(`
+ const [wait,call]=JSON.parse(inEngine(`
 import json
 from agent.conversation_compression_deadline import resolve_context_compression_timeouts
 from agent.auxiliary_client import _aux_stream_total_ceiling, _effective_aux_timeout
@@ -37,16 +37,20 @@ print(json.dumps([resolve_context_compression_timeouts()[1], _aux_stream_total_c
    const sent=await sendTurn({conversation,text}); if(!['started','queued'].includes(sent.state)) fail('send',JSON.stringify(sent));
    for(const by=Date.now()+120000;!turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===sent.turn);await sleep(100)) if(Date.now()>by) fail(`${name}: the Turn's end`,'never came');
   };
+  const read=()=>manage(pagePath(conn,session,0,200),{key:engine.key});
   for(let i=1;i<=before;i++) await send(`${name} question ${i}. ${FILLER}\nREPLY ${name} answer ${i}`);
   const worked=Date.now();
   // A command prints its lines once: the fake model answers a request written again after a compaction from its first call.
   const command=i=>`if mkdir /tmp/${conversation}-${i}; then ${i>=slowFrom?`sleep 0.9; seq ${i+1}0000 ${i+1}0450`:`seq ${i+1}0000 ${i+1}1900`}; fi`;
-  await send([`${name} work`,...Array.from({length:calls},(_,i)=>`CALL terminal ${JSON.stringify({command:command(i)})}`),`REPLY ${name} done`].join('\n'));
+  const working=send([`${name} work`,...Array.from({length:calls},(_,i)=>`CALL terminal ${JSON.stringify({command:command(i)})}`),`REPLY ${name} done`].join('\n'));
+  // The request as it was first kept, before any compaction: its uid is what a carrier that restates it must name.
+  // The Engine answers 404 until it has written the session's first row.
+  let request; for(const by=Date.now()+20000;!request&&Date.now()<by;await sleep(100)) request=(await read()).json?.messages?.find(row=>row.role==='user'&&String(row.content).startsWith(`${name} work`))?.message_uid;
+  await working;
   // The Agent's own requests to the model in the working Turn offer tools; a summary's offers none.
   const {timings}=await model(`/timings?contains=${encodeURIComponent(name)}`);
   const asked=timings.filter(one=>one.tools&&one.at>=worked).map(one=>one.at);
-  const page=await must('read the session',manage(pagePath(conn,session,0,200),{key:engine.key}));
-  return {name,session,calls:asked,rows:page.messages};
+  return {name,session,request,calls:asked,rows:(await must('read the session',read())).messages};
  };
  const chats=await Promise.all([
   // Its first message starts one long Turn, so the compaction finds the request before what it summarises and writes it again.
@@ -55,12 +59,12 @@ print(json.dumps([resolve_context_compression_timeouts()[1], _aux_stream_total_c
  ]);
  forgetTurns();
  const log=docker('exec',engine.container,'sh','-c',`cat /opt/data/profiles/${MAIN}/logs/agent.log /opt/data/logs/agent.log 2>/dev/null || true`).split('\n');
- const attempts=log.flatMap(line=>{ const at=line.indexOf('context compression attempt telemetry: '); return at<0?[]:[JSON.parse(line.slice(at+39))]; });
+ const attempts=log.flatMap(line=>{ const said=line.split('context compression attempt telemetry: ')[1]; return said?[JSON.parse(said)]:[]; });
  for(const chat of chats) {
   chat.attempts=attempts.filter((one,at,list)=>one.session_id===chat.session&&list.findIndex(other=>other.attempt_id===one.attempt_id)===at);
   chat.passes=log.filter((line,at,list)=>line.includes(`session=${chat.session}`)&&line.includes('prepared compaction: ')&&list.indexOf(line)===at)
-   .map(line=>({at:Date.parse(`${line.slice(0,10)}T${line.slice(11,19)}.${line.slice(20,23)}Z`),what:line.slice(line.indexOf('prepared compaction: ')+21).split(' session=')[0]}));
+   .map(line=>({at:Date.parse(`${line.slice(0,10)}T${line.slice(11,19)}.${line.slice(20,23)}Z`),what:line.split('prepared compaction: ')[1].split(' session=')[0]}));
  }
- writeFileSync(out,JSON.stringify({mode,limits,chats}));
+ writeFileSync(out,JSON.stringify({mode,limits:{wait,call},chats}));
  console.log(`${mode}: ${engine.image}`);
 });

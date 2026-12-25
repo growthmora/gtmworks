@@ -21,14 +21,14 @@ export AUX_DELAY_MS=3000
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 TMPDIR=/opt/data/cache/scratch"
 cd "$REPO"
-one() {
+run_engine() {
   STACK_MOUNTS="$WORK/$1.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
 $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" \
     sh "$REPO/docs/engine-probes/engine-stack/stack.sh" run "summary-$1" node "$HERE/probe.mjs" "$1" "$WORK/$1.json" > "$WORK/$1.log" 2>&1
 }
-one ahead & ahead=$!
-one inline & inline=$!
+run_engine ahead & ahead=$!
+run_engine inline & inline=$!
 bad=0
 wait "$ahead" || bad=1
 wait "$inline" || bad=1
