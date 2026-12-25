@@ -100,6 +100,7 @@ warm = _beside("warm")
 routine_history = _beside("routine_history")
 routine_week = _beside("routine_week")
 waiting = _beside("waiting")
+asked_calls = _beside("asked_calls")
 
 router = APIRouter()
 
@@ -597,6 +598,15 @@ def waiting_now(profile: str = Query(min_length=1, max_length=64)):
     from hermes_cli.web_server_profiles import _config_profile_scope
     with _config_profile_scope(profile):
         return {"waiting": waiting.now()}
+
+
+# The whole call an open Permission request of a private Conversation asks about, whose Turn this process runs (#5144,
+# asked_calls.py). A Team chat's is the gateway's to say, on its own listener.
+@router.get("/asked-call")
+def asked_call(request: str = Query(min_length=1, max_length=120)):
+    if not asked_calls.REQUEST.match(request):
+        raise HTTPException(status_code=422, detail="a request is named")
+    return {"call": asked_calls.read(request)}
 
 
 # One message of a session as `session-messages` shows it, by the number gtmworks draws it under or by its row, with how many

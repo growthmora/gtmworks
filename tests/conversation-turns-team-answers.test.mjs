@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
+import { onTheFakeEngine, until, fake, heldCall, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 import { watchTeamChat, followTeamChat, answerTeamChatPrompt, teamChatAsk, teamChatAnswered, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
@@ -292,5 +292,20 @@ test('a prompt or an end of an older Turn than the one followed is read into no 
  frameTo('clarify.request',2,4,questionOf(2,'p3244new'));
  await oneCardOfOpenTurn('p3244new');
  assert.equal(ended(),false,'the open Turn goes on');
+ reader.leave();
+});
+
+// #5144: a Team chat's Turn runs in the gateway, whose own route says the call.
+test('a Team chat\'s request for an App\'s tool says the whole call past the Engine\'s cut',async()=>{
+ fake.settings.approvals=()=>[heldCall('mcp__meta_ads__update',{note:'It spends with no result. '.repeat(40),fields:{status:'PAUSED'}})];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: pause the ad set.');
+ await until(()=>asks().length===1,'the request to be asked');
+ const card=(await told(seen=>seen.some(line=>'asking' in line))).find(line=>'asking' in line).asking;
+ assert.equal(card.description,'Meta Ads: update');
+ assert.equal(card.command.split('\n').at(-1),'fields: {"status":"PAUSED"}');
+ assert.equal((await answerTeamChatPrompt(agent,{prompt:asks()[0].id,choice:'deny',by:named('Nour')})).state,'answered');
+ await until(ended,'the Turn to go on and end');
  reader.leave();
 });

@@ -123,7 +123,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, waiting, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, waiting, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1343,6 +1343,19 @@ def _turn_ended(**kwargs) -> None:
 
 
 def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
+    """What gtmworks says of a call (_checked), and the call as it will run, held for the person a rule may ask about it (#5144,
+    asked_calls.py)."""
+    said = _checked(tool_name=tool_name, args=args, session_id=session_id, **kwargs)
+    action = (said or {}).get("action")
+    if action != "block":
+        try:
+            asked_calls.hold(str(tool_name), {**(args or {}), **said["args"]} if action == "modify" else args, str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
+        except Exception as error:  # noqa: BLE001 - the card then says that part of the call is not shown
+            results.logger.warning("gtmworks: a call was not held for its card: %s", type(error).__name__)
+    return said
+
+
+def _checked(tool_name="", args=None, session_id="", **kwargs):
     """Hermes's connections tool becomes the box in the chat that connects an App (#4561, app_box.opened), whoever's Turn it
     is: nothing is connected until an Administrator presses it, which gtmworks's server checks. It starts nothing on the
     Nous portal, whoever asks (#1361, connections.py). Hermes's scheduling tool is refused a script, a command or a folder
@@ -1468,7 +1481,8 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
     """After the connections tool: its box is over, however it closed (app_box.ended). After Hermes's own skill_manage and
     memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py). After a
     command: the ones left running in the sandbox (kept_commands.left). After a file of the work sandbox was read or
-    written: what the chat has seen of it (file_versions.seen)."""
+    written: what the chat has seen of it (file_versions.seen). No person is asked about the call any more (asked_calls.over)."""
+    asked_calls.over(str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
     try:
         kept_commands.left(str(tool_name), Path(_home()))
     except Exception:  # noqa: BLE001 - a command not written down is forgotten by a restart, as Hermes has it
@@ -1609,6 +1623,8 @@ def register(ctx) -> None:
     routine_looks.register(ctx)
     # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
     work_faults.register(ctx)
+    # The whole call a Permission request asks about, while it is open (#5144, asked_calls.py).
+    asked_calls.register(ctx)
     # Which messages of an Agent's Team chat wait for a person's answer now (#5081): their Member is told (waiting.py).
     waiting.register(ctx)
     # An Agent's plugins from Hermes's catalogue (#4564): this process made to run the ones its profile names.
