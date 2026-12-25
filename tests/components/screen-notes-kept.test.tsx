@@ -246,6 +246,49 @@ test('Send waits while a saved note\'s edit holds changed words, and works again
  await expect.poll(() => posts.at(-1)?.path).toBe('/api/screen-notes/send');
 });
 
+const sent = () => posts.filter(post => post.path.endsWith('/send')).length;
+const held = () => document.querySelector<HTMLElement>('.sn-held');
+
+test('Send, held by an edit that is off the screen, opens the list at that edit and says why, and sends once it is saved or undone', async () => {
+ await editing('First, changed');
+ button('closelist').click();
+ expect(area('edit')).toBeNull();
+ button('send').click();
+ await expect.poll(() => document.activeElement?.hasAttribute('data-sn-edit')).toBe(true);
+ expect(area('edit').value).toBe('First, changed');
+ expect(held()?.textContent).toBe('Save or undo this edit to send.');
+ // On the screen now, the edit holds Send as before; undone by hand, Send goes and the line with it.
+ expect(button('send').disabled).toBe(true);
+ type(area('edit'), 'First');
+ expect([button('send').disabled, held()?.hidden]).toEqual([false, true]);
+ type(area('edit'), 'First, changed');
+ expect([button('send').disabled, held()?.hidden]).toEqual([true, false]);
+ // The same after the notes were put away and opened again, when the list has yet to be read.
+ button('close').click(); layer.open();
+ await expect.poll(() => button('send')?.disabled).toBe(false);
+ button('send').click();
+ await expect.poll(() => document.activeElement?.hasAttribute('data-sn-edit')).toBe(true);
+ expect(held()?.hidden).toBe(false);
+ expect(sent()).toBe(0);
+ button('keep').click();
+ await expect.poll(() => area('edit')).toBeNull();
+ expect(posts.at(-1)?.body.words).toBe('First, changed');
+ button('send').click();
+ await expect.poll(sent).toBe(1);
+});
+
+test('the line that says why Send waits is only on an edit that Send opened, and Cancel lets Send go', async () => {
+ await editing('First, changed');
+ expect(held()).toBeNull();
+ button('closelist').click(); button('send').click();
+ await expect.poll(held).not.toBeNull();
+ button('unediting').click();
+ button('edit').click(); type(area('edit'), 'First, changed again');
+ expect(held()).toBeNull();
+ button('unediting').click(); button('closelist').click(); button('send').click();
+ await expect.poll(sent).toBe(1);
+});
+
 test('a note sent on its own while its edit is open still shows the changed words, to copy or drop', async () => {
  await editing('First, changed');
  notes[0].state = 'sent';

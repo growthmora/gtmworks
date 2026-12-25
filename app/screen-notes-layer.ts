@@ -117,6 +117,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const written = new Map<string, { words: string; was: string; lost?: boolean }>();
  // The boxes whose words are on their way: read only until the answer, so nothing typed meanwhile is lost with them.
  const onTheWay = new Set<string>();
+ // The edit a press on Send opened the list at: its box says why Send waits, and takes the focus once the list draws it.
+ let holding: string | null = null, toFocus: string | null = null;
  const unsavedIn = (key: string) => { const kept = written.get(key); return !!kept && !!kept.words.trim() && kept.words !== kept.was; };
  // `listReads` counts the whole lists that arrived, so a session's own notes asked for before one never take its place.
  let listRead = false, listReads = 0, sending = false;
@@ -565,7 +567,11 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const savedNotes = () => notes.filter(note => note.session === sessionId && note.state === 'saved' && note.person.id === config.person);
  const savedCount = () => savedNotes().length;
  /** Send waits for a new note being written, and for a saved one whose edit holds changed words: it would go with its old ones. */
- const sendWaits = () => !!draft || savedNotes().some(note => unsavedIn(`edit:${note.id}`));
+ const heldBy = () => savedNotes().map(note => `edit:${note.id}`).filter(unsavedIn);
+ const listBox = (key: string) => list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${key}"]`);
+ /** The edit Send waits for when none of them is on the screen: Send can be pressed, and opens the list at it. */
+ const heldOffScreen = () => { const held = heldBy(); return draft || (listOpen && held.some(listBox)) ? undefined : held[0]; };
+ const sendWaits = () => !!draft || heldBy().length > 0;
  const closeDraft = () => {
   if (draft) { clearRecording(draft); draft.capture = null; draft.capturePromise = null; }
   draft = null; drag = null; pickedHot = null; selectedForKeyboard = null; hot.hidden = true; hideBox();
@@ -633,8 +639,10 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   }
  };
  const sendSession = async () => {
-  const count = savedCount();
-  if (!mode || !count || sendWaits() || sending) return;
+  const count = savedCount(), held = heldOffScreen();
+  if (!mode || !count || sending) return;
+  if (held) { holding = toFocus = held; if (listOpen) void readList(); else openList(); return; }
+  if (sendWaits()) return;
   sending = true;
   try {
    const answer = await api<{ sent?: number }>('/api/screen-notes/send', 'POST', { company: config.company, session: ensureSession() });
@@ -719,13 +727,15 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const renderBar = () => {
   if (!mode) { bar.hidden = true; bar.innerHTML = ''; return; }
   bar.hidden = false;
+  // On a phone the stylesheet folds a picking bar to its Pick button.
+  bar.classList.toggle('is-picking', on && !draft);
   const key = isMac() ? say('screenNotesCmdPeriod') : say('screenNotesCtrlPeriod');
   const count = savedCount();
   bar.innerHTML = `<span class="sn-dot${on ? ' is-on' : ''}" aria-hidden="true"></span>
    <button type="button" data-sn="pick" aria-pressed="${on}">${esc(on ? say('screenNotesPicking') : say('screenNotesPaused'))} <kbd>${esc(key)}</kbd></button>
    <button type="button" data-sn="whole"${draft ? ' disabled' : ''}>${esc(say('screenNotesWholePage'))}</button>
    <button type="button" data-sn="list" aria-expanded="${listOpen}">${esc(say('screenNotesNotes'))} <span class="num">${notes.length}</span></button>
-   ${count ? `<button type="button" data-sn="send" class="solid"${sendWaits() ? ' disabled' : ''}>${esc(say('screenNotesSend', String(count)))}</button>` : ''}
+   ${count ? `<button type="button" data-sn="send" class="solid"${sendWaits() && !heldOffScreen() ? ' disabled' : ''}>${esc(say('screenNotesSend', String(count)))}</button>` : ''}
    <button type="button" data-sn="close" aria-label="${esc(say('screenNotesClose'))}"><span>${esc(say('screenNotesClose'))}</span>${closeIcon}</button>`;
   bar.querySelector<HTMLButtonElement>('[data-sn="pick"]')?.addEventListener('click', () => { if (!draft) { on = !on; pickedHot = null; selectedForKeyboard = null; renderAll(); } });
   bar.querySelector<HTMLButtonElement>('[data-sn="whole"]')?.addEventListener('click', () => { if (!draft) pickPage(); });
@@ -818,9 +828,10 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   // An asked note's Answer box is always there, so it has no Cancel until the note moves on.
   const always = open && kind === 'answer';
   if (!always && !(open ? written.has(key) : unsavedIn(key))) return '';
-  return `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say(label))}" data-sn-${kind}="${id}" data-sn-box="${esc(key)}"${open && !waiting ? '' : ' readonly'}>${esc(written.get(key)?.words ?? '')}</textarea>${
+  return `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say(label))}" data-sn-${kind}="${id}" data-sn-box="${esc(key)}"${open && holding === key ? ' aria-describedby="sn-held"' : ''}${open && !waiting ? '' : ' readonly'}>${esc(written.get(key)?.words ?? '')}</textarea>${
    open ? `<button type="button" data-sn="${send}" data-id="${id}"${waiting ? ' disabled aria-busy="true"' : ''}>${esc(say(sendWord))}</button>` : ''}${
-   always ? '' : `<button type="button" data-sn="${cancel}" data-id="${id}">${esc(say('screenNotesCancel'))}</button>`}</div>`;
+   always ? '' : `<button type="button" data-sn="${cancel}" data-id="${id}">${esc(say('screenNotesCancel'))}</button>`}</div>${
+   open && holding === key ? `<p class="sn-held" id="sn-held"${unsavedIn(key) ? '' : ' hidden'}>${esc(say('screenNotesSendHeld'))}</p>` : ''}`;
  };
  const noteItem = (note: Note) => {
   const own = note.person.id === config.person;
@@ -856,7 +867,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  };
  const renderList = () => {
   asks();
-  if (!listOpen) { list.hidden = true; list.innerHTML = ''; return; }
+  if (!listOpen) { holding = toFocus = null; list.hidden = true; list.innerHTML = ''; return; }
   list.hidden = false;
   const sorted = notes.slice().sort((a, b) => Date.parse(b.madeAt) - Date.parse(a.madeAt));
   const unread = sorted.some(note => note.state === 'sent') && !sorted.some(note => ['building', 'ready', 'live', 'needs_answer', 'idea'].includes(note.state)
@@ -876,8 +887,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   const press = (act: string, run: (id: string) => unknown) => list.querySelectorAll<HTMLButtonElement>(`[data-sn="${act}"]`).forEach(button => button.addEventListener('click', () => { void run(button.dataset.id || ''); }));
   // The words as the box holds them now: `written` has them from the first letter on.
   const wordsOf = (box: string) => list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${box}"]`)?.value ?? written.get(box)?.words ?? '';
-  list.querySelectorAll<HTMLTextAreaElement>('[data-sn-box]').forEach(area => area.addEventListener('input', () => { const key = area.dataset.snBox!; written.set(key, { words: area.value, was: written.get(key)?.was ?? '' }); renderBar(); }));
-  press('edit', id => { const was = notes.find(note => note.id === id)?.words ?? ''; written.set(`edit:${id}`, { words: was, was }); renderList(); });
+  list.querySelectorAll<HTMLTextAreaElement>('[data-sn-box]').forEach(area => area.addEventListener('input', () => { const key = area.dataset.snBox!; written.set(key, { words: area.value, was: written.get(key)?.was ?? '' }); const line = list.querySelector<HTMLElement>('.sn-held'); if (line && key === holding) line.hidden = !unsavedIn(key); renderBar(); }));
+  press('edit', id => { if (holding === `edit:${id}`) holding = null; const was = notes.find(note => note.id === id)?.words ?? ''; written.set(`edit:${id}`, { words: was, was }); renderList(); });
   for (const kind of boxKinds) press(listBoxes[kind].cancel, id => { written.delete(`${kind}:${id}`); renderList(); renderBar(); });
   press('keep', id => sendNote(`/api/screen-notes/${id}`, 'PATCH', { words: wordsOf(`edit:${id}`) }, 'screenNotesUpdated', () => 'screenNotesEditFailed', `edit:${id}`));
   press('del', async id => {
@@ -897,6 +908,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   });
   const same = at?.box && list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${at.box}"]`);
   if (at && same) { same.focus(); same.setSelectionRange(at.from, at.to); list.scrollTop = at.scroll; }
+  const opened = toFocus && listBox(toFocus);
+  if (opened) { toFocus = null; opened.focus(); opened.closest('.sn-item')?.scrollIntoView({ block: 'nearest' }); }
  };
  const renderChrome = () => { renderBar(); renderPins(); renderHot(); };
  const renderAll = () => { renderChrome(); renderBox(); renderList(); emitState(); };
