@@ -37,5 +37,6 @@
   "commandUndidMany": "Took back your last {0} messages and their replies. The first is in the box.",
   "commandUndoNothing": "Nothing to undo.",
   "commandRetryNothing": "Nothing to retry.",
-  "commandBusy": "Stop the reply first, then run {0} again."
+  "commandBusy": "Stop the reply first, then run {0} again.",
+  "commandRefusedTeam": "{0} is not run in a team chat. Use it in a private conversation."
 }

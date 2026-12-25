@@ -523,6 +523,14 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 - **Breadcrumb:** in the top bar, Work › card title and company › Settings › page; the last crumb truncates. The Settings dialog carries its own in its bar (#612): Settings › group › page, the group left out for a page named as its group (Company, Agents) and on a phone, where only Settings and the page show.
 - **Tabs:** pill links on a transparent row; the active one takes `accent`.
 
+### Cites
+
+Words a person selects in an Agent's reply and answers (#5034; `app/conversation/cites.css`), the same in a private Conversation and in a Team chat:
+
+- **The bar:** `Cite` with its quote icon, in a popover (`gw-bg-pane`, `gw-r-md`, `gw-shadow-popover`), 8px over the selected words and centred on them; under them where there is no room, and 28px under them on a touch screen, whose own menu is over them. Its button is 28px high, 44px on a touch screen. Too long a selection shows it off with one line beside it saying why. Tab leads to it from the words; Escape closes it and leaves the words selected.
+- **The tile:** in the message box, above the words, first in the row of what the message carries, in the attachments' own tile: the quote on one line and the comment under it. A press opens the comment in the strip over the box, where a file's preview opens: the quote (120px at most, then it scrolls), the field, then Remove cite, Cancel and Save.
+- **The card:** over the sent message's bubble, on the message's own side, one under the other: `gw-bg-subtle`, `gw-r-md`, the quote in `gw-text-2` on three lines at most, the comment whole under it in `gw-text-1`. A press goes to the words, which stand on `gw-accent` for 2.4 seconds; a reply that is gone or changed is said in one line under the card.
+
 ### Panels / Containers
 
 - **Panel:** `surface` fill, 1px hairline, `lg` radius, 24px padding (16px for the Home role tiles). Title 16px semibold, body in muted ink.

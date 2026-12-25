@@ -180,3 +180,69 @@ test('arguments are offered only after the command at the start, from where its 
  assert.deepEqual(argumentsFor('owner','/skills ',catalogue,{...completed['/skills '],from:3}),[]);
  assert.deepEqual(argumentsFor('owner','/skills ap',catalogue,{items:[{text:'approve',description:''},{text:'approve',description:''},{text:'two words',description:''}],from:8}).map(item=>item.text),['approve']);
 });
+
+// #4476 (ADR 0090): "/" in a Team chat, which the whole team reads, is the same gate by Role, less what does not fit a chat
+// several people share, each with its reason beside its Role.
+const inTeam={team:true};
+const open=Object.entries(commandRoles).filter(([,entry])=>!['nobody','locked'].includes(entry.role)).map(([name])=>name);
+
+test('every command open to a Role says whether it fits a Team chat, and one nobody classified is not listed there', () => {
+ const missing=open.filter(name=>commandRoles[name].team===undefined);
+ assert.deepEqual(missing,[],`say in lib/engine-commands.mjs whether each fits a Team chat: ${missing.join(', ')}`);
+ for(const name of open) assert.ok(['fits','shared','running','onward','run','refused','empty'].includes(commandRoles[name].team),`${name}: ${commandRoles[name].team}`);
+ // One a later release opens to a Role with nothing said of a Team chat: a private Conversation has it, a Team chat does not.
+ const later={...catalogue,commands:[...catalogue.commands,{name:'/newthing',category:'Session',description:''}]};
+ assert.ok(!names(commandsFor('owner',later,inTeam).commands).includes('/newthing'));
+});
+
+test('what rewrites the shared chat, steers or queues is neither listed nor run in a Team chat, whoever asks', () => {
+ for(const role of ['contributor','manager','owner']) {
+  const listed=names(commandsFor(role,catalogue,inTeam).commands);
+  for(const name of ['/undo','/retry','/title','/steer','/queue','/goal','/loop','/moa','/bg','/btw','/stop']) {
+   assert.ok(!listed.includes(name),`${role} lists ${name}`);
+   const typed=typedCommand(role,`${name} x`,catalogue,inTeam);
+   assert.equal(typed.kind,'refused',`${role} ${name}`);
+  }
+  assert.deepEqual(typedCommand(role,'/undo 2',catalogue,inTeam),{kind:'refused',name:'/undo',who:'team'});
+  // An alias is refused as its command.
+  assert.deepEqual(typedCommand(role,'/s go left',catalogue,inTeam),{kind:'refused',name:'/steer',who:'team'});
+ }
+});
+
+test('a Team chat lists each Role what a private Conversation does, less what does not fit, with the same Skills and plugins', () => {
+ for(const role of roles) {
+  const mine=commandsFor(role,catalogue); const team=commandsFor(role,catalogue,inTeam);
+  assert.deepEqual(names(team.commands),names(mine.commands).filter(name=>commandRoles[name].team==='fits'),role);
+  assert.deepEqual(names(team.skills),names(mine.skills)); assert.deepEqual(names(team.plugins),names(mine.plugins));
+ }
+ const list=role=>names(commandsFor(role,catalogue,inTeam).commands);
+ assert.deepEqual(list('viewer'),[]);
+ for(const name of ['/plan','/learn','/help','/whoami','/refine']) assert.ok(list('contributor').includes(name),name);
+ assert.ok(!list('contributor').includes('/cron')); assert.ok(list('manager').includes('/cron'));
+ assert.ok(!list('manager').includes('/version')); assert.ok(list('owner').includes('/version'));
+});
+
+test('a Role is read before the fit, so a command above the person says who can run it, and a Skill runs for whoever writes', () => {
+ const typed=(role,text)=>typedCommand(role,text,catalogue,inTeam);
+ assert.deepEqual(typed('contributor','/cron list'),{kind:'refused',name:'/cron',who:'manager'});
+ assert.deepEqual(typed('contributor','/loop 10m hi'),{kind:'refused',name:'/loop',who:'manager'});
+ assert.deepEqual(typed('manager','/cron list'),{kind:'command',name:'/cron',arg:'list'});
+ assert.deepEqual(typed('owner','/model'),{kind:'refused',name:'/model',who:'hidden'});
+ assert.deepEqual(typed('contributor','/launch-report for week 2'),{kind:'skill',name:'/launch-report',arg:'for week 2'});
+ assert.deepEqual(typed('viewer','/launch-report'),{kind:'refused',name:'/launch-report',who:'writer'});
+ assert.deepEqual(typed('contributor','/brunch on friday'),{kind:'none'});
+});
+
+test('a quick command that names one is held to the same fit, and arguments follow only a command the Team chat runs', () => {
+ const quick={...catalogue,quick:['/again','/nightly'],quickAliases:{'/again':'/undo 1','/nightly':'/cron list'}};
+ assert.ok(names(commandsFor('manager',quick).commands).includes('/again'));
+ assert.deepEqual(names(commandsFor('manager',quick,inTeam).commands).filter(name=>['/again','/nightly'].includes(name)),['/nightly']);
+ assert.deepEqual(typedCommand('manager','/again',quick,inTeam),{kind:'refused',name:'/undo',who:'team'});
+ assert.deepEqual(argumentsFor('manager','/cron ',catalogue,completed['/cron '],inTeam).map(item=>item.text),['list','add']);
+ assert.deepEqual(argumentsFor('manager','/skills ',catalogue,completed['/skills '],inTeam),[]);
+ // What the Engine refuses after a command that fits is not offered either.
+ const platforms={items:['list','pause','resume'].map(text=>({text,description:''})),from:11};
+ assert.deepEqual(argumentsFor('owner','/platforms ',catalogue,platforms,inTeam).map(item=>item.text),['list']);
+ assert.deepEqual(argumentsFor('owner','/platforms ',catalogue,platforms).map(item=>item.text),['list','pause','resume']);
+ assert.deepEqual(typedCommand('owner','/platforms pause telegram',catalogue,inTeam),{kind:'refused',name:'/platforms',who:'team'});
+});

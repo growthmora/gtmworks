@@ -135,3 +135,29 @@ test('a Contributor and a Viewer read the Members with no Team table',async({pag
   await expect(dialog.getByRole('switch')).toHaveCount(0);
  }
 });
+
+// #4796: last in the file, as it gives RS Learning a second Administrator.
+test('the only Administrator is told to name a second, a Manager is not, and the line goes once there are two',async({page,browser})=>{
+ const line='You’re the only Administrator.';
+ const context=await browser.newContext(); const manager=await context.newPage();
+ try {
+  await signIn(manager,'manager@example.com','/c/rs-learning/chat');
+  await expect((await openTeam(manager)).dialog.getByText(line)).toHaveCount(0);
+ } finally { await context.close(); }
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ // A Company of one person has nobody to name.
+ await page.goto('/c/rs-consultations/settings?section=members');
+ const alone=page.getByRole('main',{name:'Settings'});
+ await expect(alone.locator('.ta-table .ta-member')).toHaveCount(1);
+ await expect(alone.getByText(line)).toHaveCount(0);
+ const {dialog}=await openTeam(page);
+ await expect(dialog.getByText(line)).toBeVisible();
+ await dialog.getByRole('button',{name:'Change a Role'}).click();
+ // The Role control that is already there, on the first other Member's row, which here is the Manager's.
+ const row=dialog.locator('[id="member-20000000-0000-0000-0000-000000000002"]'), role=row.getByRole('combobox');
+ await expect(role).toBeFocused();
+ await role.selectOption('owner');
+ await row.getByRole('button',{name:/^Save/}).click();
+ await expect(dialog.getByText(line)).toHaveCount(0);
+ await expect(row.locator('.ta-role')).toHaveText('Administrator');
+});

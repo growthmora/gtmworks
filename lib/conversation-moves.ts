@@ -2,6 +2,8 @@
 // Conversation"): which of the person's prompts is in view, when it is kept at the top, when the reader is away from the
 // end, and how many messages landed below since they went. What the page measures goes in; what it draws comes out.
 
+import { namingWords } from './cites.mjs';
+
 // A prompt is a message the person sent, by the id it is drawn with (`data-prompt` on its turn).
 export type Prompt={id:number,body:string,file?:string,at:string};
 export type Drawn={id:number,author:string,body:string,created_at:string,kind?:string,files?:{name?:string}[]};
@@ -14,7 +16,7 @@ const awayFrom=240;
 const atEnd=24;
 
 export function promptsOf(messages:readonly Drawn[]):Prompt[] {
- return messages.filter(message=>message.author==='person').map(message=>({id:message.id,body:message.body,file:message.files?.[0]?.name,at:message.created_at}));
+ return messages.filter(message=>message.author==='person').map(message=>({id:message.id,body:namingWords(message.body),file:message.files?.[0]?.name,at:message.created_at}));
 }
 
 // A prompt's first line, for the rail's card, the kept line and the phone's sheet: its words, else its first file's name.

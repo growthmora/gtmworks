@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentPlugin } from '@/lib/engine/agent-plugins.mjs';
@@ -12,11 +13,15 @@ import { SubLabel } from './settings-page-parts';
 // that does not run is switched off again by itself, and its row says so. A new one is offered by the Agent in a chat.
 type Read={state:'reading'|'found'|'failed'|'older',own:boolean,plugins:AgentPlugin[]};
 const nothing:Read={state:'reading',own:true,plugins:[]};
-async function fetchPlugins(company:string,agent:string):Promise<Read> {
+// The server waits up to a minute for the Engine's gateway (`settleTime`, lib/engine/agent-plugins.mjs), so this waits a little longer.
+const answerWithin=75_000;
+async function fetchPlugins(company:string,agent:string,asked:AbortSignal):Promise<Read> {
  try {
-  const response=await fetch(`/api/agent-plugins?${new URLSearchParams({company,agent})}`,{cache:'no-store'});
-  const body=await response.json().catch(()=>({})) as {own?:boolean,plugins?:AgentPlugin[],error?:string};
-  return response.ok&&Array.isArray(body.plugins)?{state:'found',own:body.own!==false,plugins:body.plugins}:{...nothing,state:body.error===agentsOlder?'older':'failed'};
+  return await withinLimit(asked,async signal=>{
+   const response=await fetch(`/api/agent-plugins?${new URLSearchParams({company,agent})}`,{cache:'no-store',signal});
+   const body=await response.json().catch(()=>({})) as {own?:boolean,plugins?:AgentPlugin[],error?:string};
+   return response.ok&&Array.isArray(body.plugins)?{state:'found',own:body.own!==false,plugins:body.plugins}:{...nothing,state:body.error===agentsOlder?'older':'failed'};
+  },answerWithin);
  } catch { return {...nothing,state:'failed'}; }
 }
 const tiers={official:'agentPluginsOfficial',verified:'agentPluginsVerified',community:'agentPluginsCommunity'};
@@ -27,7 +32,10 @@ export function AgentPlugins({company,agent,name,owner}:{company:string,agent:st
  // The one plugin being changed, the one whose Remove was pressed once, and what the last change of each came to.
  const [busy,setBusy]=useState(''); const [asking,setAsking]=useState(''); const [said,setSaid]=useState<{of:string,words:string}|null>(null);
  const title=useRef<HTMLElement>(null);
- useEffect(()=>reads.ask(()=>fetchPlugins(company,agent),setRead),[company,agent,asked,reads]);
+ useEffect(()=>reads.ask(signal=>fetchPlugins(company,agent,signal),setRead),[company,agent,asked,reads]);
+ // Leaving the part cancels the read after a change too (#5054).
+ const left=useRef<AbortSignal>(undefined);
+ useEffect(()=>{ const leaving=new AbortController(); left.current=leaving.signal; return ()=>leaving.abort(); },[company,agent]);
  const change=async(plugin:AgentPlugin,action:'switch'|'remove')=>{
   if(busy) return;
   setBusy(plugin.name); setAsking(''); setSaid(null);
@@ -38,7 +46,7 @@ export function AgentPlugins({company,agent,name,owner}:{company:string,agent:st
    words=response.ok?body.state==='off'&&body.why?t('agentPluginsStopped',body.why):'':body.error===agentsOlder?t('agentsOlder'):body.said||words;
   } catch { /* said below */ }
   // The list as it is after the change: one read before it, landing late, does not switch the plugin back.
-  const after=await reads.take(()=>fetchPlugins(company,agent)); if(after?.answer) setRead(after.answer);
+  const after=await reads.take(signal=>fetchPlugins(company,agent,signal),left.current); if(after?.answer) setRead(after.answer);
   setBusy('');
   setSaid(words?{of:plugin.name,words}:null);
   // The row that was removed took the focus with it.

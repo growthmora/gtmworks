@@ -4,9 +4,10 @@ import { ShellIcon } from '@/components/shell-icon';
 import { postMessageAnswer } from '@/app/conversation-composer';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { ConversationMessage } from '@/lib/conversations';
-import { leadingReferences } from '@/lib/reference-text.mjs';
+import { editedWords, leadingReferences } from '@/lib/reference-text.mjs';
 import { sameMessage } from '@/lib/conversation-same-message.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
+import { citesOf, withCites } from '@/lib/cites.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { useFitBox } from '@/lib/fit-box';
 
@@ -67,8 +68,7 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
   }
   keys.current.delete(id);
   if(words!==undefined) {
-   const references=asked.body.slice(0,asked.body.length-leadingReferences(asked.body).words.length).trim();
-   setRerunning({...named,body:references?`${references} ${words.trim()}`:words});
+   setRerunning({...named,body:editedWords(asked.body,words)});
   }
   // The Turn the Engine started is followed by its name (#1511), so one that fails at once is told by its own end.
   // The cut starts a new generation of reads (#1914), as /undo's does: a read asked before it is dropped, and the cut's
@@ -97,12 +97,13 @@ export function EditButton({c,message,open}:{c:Text,message:number,open:()=>void
 /**
  * The editor in the message's place: its words, one line on what follows, Cancel and "Rerun from this prompt", which is
  * off until the words change. Ctrl or ⌘ + Enter reruns and Esc cancels; the focus goes back to Edit when it closes.
- * While the rerun is on its way the editor stays, so a refusal leaves the person's words where they were.
+ * While the rerun is on its way the editor stays, so a refusal leaves the person's words where they were. `busy`: another
+ * one, a Regenerate, is on its way and not drawn yet, so this one waits for it.
  */
-export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,message:ConversationMessage,time:string,agent:string,later:boolean,close:()=>void,say:(words:string)=>void,rerun:(words:string)=>Promise<boolean>}) {
+export function EditBox({c,message,time,agent,later,busy=false,close,say,rerun}:{c:Text,message:ConversationMessage,time:string,agent:string,later:boolean,busy?:boolean,close:()=>void,say:(words:string)=>void,rerun:(words:string)=>Promise<boolean>}) {
  // The words the bubble showed: the "@" references drawn above it as chips go with the edit as they were (the server
  // puts them back from the message's own row, lib/conversation-rerun.ts).
- const shown=leadingReferences(message.body).words;
+ const {words:own,cites}=citesOf(message.body); const shown=leadingReferences(own).words;
  const [words,setWords]=useState(shown);
  const [sending,setSending]=useState(false);
  const field=useRef<HTMLTextAreaElement>(null);
@@ -113,10 +114,10 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
  const done=()=>{ close(); say(c('messageEditCancelled')); back(`[data-edit="${message.id}"]`); };
  // Words past the limit of one message (#1585) say so under the editor, and the rerun is off while they are there.
  const {t}=useI18n();
- const tooLong=messageTooLong(words);
+ const tooLong=messageTooLong(withCites(words,cites));
  const changed=!!words.trim()&&words.trim()!==shown.trim()&&!tooLong;
  const send=async(keyboard:boolean)=>{
-  if(!changed||sending) return;
+  if(!changed||sending||busy) return;
   setSending(true);
   const sent=await rerun(words);
   setSending(false);
@@ -134,7 +135,7 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
   {later&&<p className="editbox__line" id={`${id}-m`}><ShellIcon name="regen"/><span>{c('messageEditLineLater',agent)}</span></p>}
   <div className="editbox__acts">
    <button type="button" className="sbtn sbtn--quiet" disabled={sending} onClick={done}>{c('messageEditCancel')}</button>
-   <button type="button" className="sbtn sbtn--primary" disabled={!changed||sending} aria-busy={sending||undefined} onClick={()=>void send(false)}>{c('messageRerun')}</button>
+   <button type="button" className="sbtn sbtn--primary" disabled={!changed||sending||busy} aria-busy={sending||undefined} onClick={()=>void send(false)}>{c('messageRerun')}</button>
   </div>
  </div>;
 }
