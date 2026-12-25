@@ -33,4 +33,4 @@ export function useWorks(map: BoardMap) {
  }, [map, slug, company]);
 }
 /** Where a joined piece of work opens. */
-export function address(slug: string, join: string) { const read = joinRead(join); return read?.kind === 'task' ? cardAddress(slug, read.id, read.board === 'default' ? undefined : read.board) : `/c/${slug}/plan/c/${read?.id ?? ''}`; }
+function address(slug: string, join: string) { const read = joinRead(join); return read?.kind === 'task' ? cardAddress(slug, read.id, read.board === 'default' ? undefined : read.board) : `/c/${slug}/plan/c/${read?.id ?? ''}`; }

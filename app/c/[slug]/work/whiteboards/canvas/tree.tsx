@@ -41,7 +41,7 @@ function Thing({ id, rest, nodes, picked, level }: { id: string, rest: ReturnTyp
  </div>;
 }
 /** A thing in words: its kind and what is written on it. */
-export function saidOf({ thing, ends }: Placed, nodes: View['nodes']): string {
+function saidOf({ thing, ends }: Placed, nodes: View['nodes']): string {
  const words = String(thing.data.title ?? '').replace(/\s+/g, ' ').trim(); const kind = say((thing.kind === 'shape' ? `shape_${thing.data.shape ?? 'rectangle'}` : `kind_${thing.kind}`) as Parameters<Say>[0]);
  const named = (id: string) => { const end = nodes.get(id); return end ? String(end.thing.data.title ?? '').slice(0, 80) || (inTree(end.thing) ? say(end.parent ? 'untitledNode' : 'centralTopic') : say((end.thing.kind === 'shape' ? `shape_${end.thing.data.shape ?? 'rectangle'}` : `kind_${end.thing.kind}`) as Parameters<Say>[0])) : ''; };
  const is = ends ? say('arrowFromTo', named(ends.from), named(ends.to)) : kind; return words ? `${is}: ${words}` : is;

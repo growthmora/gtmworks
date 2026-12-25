@@ -8,4 +8,5 @@ decision: new (#5053)
 
 | `whiteboards-work.spec.ts` "at ${width} a node becomes a Task and another a Plan card, once each, and what changes there shows here" | stays | At 1440, 900 and 390 with long Arabic and English titles: Kanban's form and the card's, two presses, an answer lost after the press, and a status that arrives. |
 | `whiteboards-work.spec.ts` "an address pasted on a node joins them; what is not theirs to read, gone, off, and unread each says so, and the work stays when a node or its board goes" | stays | Two people, a private Plan board on a shared whiteboard, the Add-on turned off and the Engine silent. |
-| `whiteboards-work.spec.ts` "a board of a hundred joined nodes asks for them all together, and a hidden tab asks nothing" | stays | The requests of twenty seconds counted. |
+| `whiteboards-work.spec.ts` "a board of a hundred joined nodes asks for them all together, and a hidden tab asks nothing" | stays | The requests of three rounds on the page's own clock counted, here and at the Engine. |
+

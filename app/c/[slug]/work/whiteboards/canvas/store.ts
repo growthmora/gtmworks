@@ -26,7 +26,7 @@ type Send = { first: Answer, send: (acts: Act[], since: number) => Promise<Sent>
 /** What is done to a board as one thing, and not to what is on it. */
 export type Whole = 'share' | 'private' | 'restore';
 export type Then = { choose?: string | null, pick?: Iterable<string>, edit?: string, joins?: boolean, hold?: string };
-export const nobody: ReadonlySet<string> = new Set();
+const nobody: ReadonlySet<string> = new Set();
 const only = (id: string | null) => id ? new Set([id]) : nobody;
 /** Which is over which: frames, the lines of the map and the arrows, what was sent to the back, the map, the rest. */
 const over = { frames: 1, behind: 3000, map: 6000, front: 7000, arrows: 12000 };

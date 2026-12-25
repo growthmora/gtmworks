@@ -10,3 +10,4 @@ decision: new (#5051)
 | `whiteboards-agent.spec.ts` "at ${width} the card opens the board's own page, where nodes arrive without a reload and the turn is taken back" | stays | At 900 and 390, where the chat is too narrow for both. |
 | `whiteboards-agent.spec.ts` "in a Team chat the board is its writer's: they open it from the card, and another Member is told no more than that they cannot" | stays | Two people signed in on one Team chat. |
 | `whiteboards-agent.spec.ts` "asked by a Viewer the Agent reads a shared board and changes none" | stays | The Role read by the server for the person whose message it is. |
+| `whiteboards-agent.spec.ts` "an Agent leaves alone a node whose note is being written, also after the tab was out of sight, and its archiving is taken back with the rest of its turn" | stays | The page says over its socket which node is being written in, and restores the board before it takes the turn back. |

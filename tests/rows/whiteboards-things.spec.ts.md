@@ -13,3 +13,5 @@ decision: new (#5052)
 | `whiteboards-things.spec.ts` "the whole board, and one frame, are saved as a PNG that shows what the board shows, at twice the size" | stays | The file a browser downloads, measured and its colours read; one too large says so and offers its frames. |
 | `whiteboards-things.spec.ts` "a filled board is read, moved, edited, added to and deleted from at ${width}" | stays | At 1440, 900 and 390, the last by touch alone. |
 | `whiteboards-things.spec.ts` "a Viewer reads what is placed on a shared board and changes nothing" | stays | A Viewer's page, and what a screen reader is given of it frame by frame. |
+| `whiteboards-things.spec.ts` "a board too large for one picture says so, and offers its frames" | stays | What one picture may measure is the browser's, and the frame offered is saved for real. |
+| `whiteboards-things.spec.ts` "every kind one person puts, takes back and does again is seen by another who has the board open, without a reload" | stays | Two browsers, the socket and the database: each kind live, through undo and redo. |
