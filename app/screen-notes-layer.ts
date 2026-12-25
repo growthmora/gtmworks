@@ -567,11 +567,16 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const savedNotes = () => notes.filter(note => note.session === sessionId && note.state === 'saved' && note.person.id === config.person);
  const savedCount = () => savedNotes().length;
  /** Send waits for a new note being written, and for a saved one whose edit holds changed words: it would go with its old ones. */
- const heldBy = () => savedNotes().map(note => `edit:${note.id}`).filter(unsavedIn);
+ const heldEdits = () => savedNotes().map(note => `edit:${note.id}`).filter(unsavedIn);
  const listBox = (key: string) => list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${key}"]`);
+ const inSight = (key: string) => {
+  const at = listOpen && listBox(key)?.getBoundingClientRect(), shown = list.getBoundingClientRect();
+  return !!at && at.bottom > shown.top && at.top < shown.bottom;
+ };
  /** The edit Send waits for when none of them is on the screen: Send can be pressed, and opens the list at it. */
- const heldOffScreen = () => { const held = heldBy(); return draft || (listOpen && held.some(listBox)) ? undefined : held[0]; };
- const sendWaits = () => !!draft || heldBy().length > 0;
+ const heldUnseen = () => { const held = heldEdits(); return draft || held.some(inSight) ? undefined : held[0]; };
+ const sendWaits = () => !!draft || heldEdits().length > 0;
+ const sendOff = () => sendWaits() && !heldUnseen();
  const closeDraft = () => {
   if (draft) { clearRecording(draft); draft.capture = null; draft.capturePromise = null; }
   draft = null; drag = null; pickedHot = null; selectedForKeyboard = null; hot.hidden = true; hideBox();
@@ -639,7 +644,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   }
  };
  const sendSession = async () => {
-  const count = savedCount(), held = heldOffScreen();
+  const count = savedCount(), held = heldUnseen();
   if (!mode || !count || sending) return;
   if (held) { holding = toFocus = held; if (listOpen) void readList(); else openList(); return; }
   if (sendWaits()) return;
@@ -692,8 +697,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   listReading = false; renderList(); renderChrome();
  };
  const openList = () => {
-  if (listOpen) { listOpen = false; list.hidden = true; renderChrome(); return; }
-  listOpen = true; on = false; pickedHot = null; selectedForKeyboard = null; renderHot(); renderList(); void readList(); renderChrome();
+  if (listOpen) { listOpen = false; renderList(); renderChrome(); return; }
+  listOpen = true; on = false; pickedHot = null; selectedForKeyboard = null; renderHot(); void readList(); renderChrome();
  };
  /** Sends a press on a note, with the words of its box when it has one (`from`): the box waits for the answer, and opens
   * again with its words when they were refused or lost on the way. */
@@ -735,7 +740,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    <button type="button" data-sn="pick" aria-pressed="${on}">${esc(on ? say('screenNotesPicking') : say('screenNotesPaused'))} <kbd>${esc(key)}</kbd></button>
    <button type="button" data-sn="whole"${draft ? ' disabled' : ''}>${esc(say('screenNotesWholePage'))}</button>
    <button type="button" data-sn="list" aria-expanded="${listOpen}">${esc(say('screenNotesNotes'))} <span class="num">${notes.length}</span></button>
-   ${count ? `<button type="button" data-sn="send" class="solid"${sendWaits() && !heldOffScreen() ? ' disabled' : ''}>${esc(say('screenNotesSend', String(count)))}</button>` : ''}
+   ${count ? `<button type="button" data-sn="send" class="solid"${sendOff() ? ' disabled' : ''}>${esc(say('screenNotesSend', String(count)))}</button>` : ''}
    <button type="button" data-sn="close" aria-label="${esc(say('screenNotesClose'))}"><span>${esc(say('screenNotesClose'))}</span>${closeIcon}</button>`;
   bar.querySelector<HTMLButtonElement>('[data-sn="pick"]')?.addEventListener('click', () => { if (!draft) { on = !on; pickedHot = null; selectedForKeyboard = null; renderAll(); } });
   bar.querySelector<HTMLButtonElement>('[data-sn="whole"]')?.addEventListener('click', () => { if (!draft) pickPage(); });
@@ -886,7 +891,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   list.querySelector('[data-sn="closelist"]')?.addEventListener('click', () => { listOpen = false; renderAll(); });
   const press = (act: string, run: (id: string) => unknown) => list.querySelectorAll<HTMLButtonElement>(`[data-sn="${act}"]`).forEach(button => button.addEventListener('click', () => { void run(button.dataset.id || ''); }));
   // The words as the box holds them now: `written` has them from the first letter on.
-  const wordsOf = (box: string) => list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${box}"]`)?.value ?? written.get(box)?.words ?? '';
+  const wordsOf = (box: string) => listBox(box)?.value ?? written.get(box)?.words ?? '';
   list.querySelectorAll<HTMLTextAreaElement>('[data-sn-box]').forEach(area => area.addEventListener('input', () => { const key = area.dataset.snBox!; written.set(key, { words: area.value, was: written.get(key)?.was ?? '' }); const line = list.querySelector<HTMLElement>('.sn-held'); if (line && key === holding) line.hidden = !unsavedIn(key); renderBar(); }));
   press('edit', id => { if (holding === `edit:${id}`) holding = null; const was = notes.find(note => note.id === id)?.words ?? ''; written.set(`edit:${id}`, { words: was, was }); renderList(); });
   for (const kind of boxKinds) press(listBoxes[kind].cancel, id => { written.delete(`${kind}:${id}`); renderList(); renderBar(); });
@@ -906,7 +911,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    const again = wordsOf(`still:${id}`);
    if (again.trim()) await postNote(`/api/screen-notes/${id}/still-not-fixed`, { words: again }, 'screenNotesSentBack', `still:${id}`);
   });
-  const same = at?.box && list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${at.box}"]`);
+  const same = at?.box && listBox(at.box);
   if (at && same) { same.focus(); same.setSelectionRange(at.from, at.to); list.scrollTop = at.scroll; }
   const opened = toFocus && listBox(toFocus);
   if (opened) { toFocus = null; opened.focus(); opened.closest('.sn-item')?.scrollIntoView({ block: 'nearest' }); }
@@ -977,6 +982,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  };
  window.addEventListener('gw:screen-notes-hidden', hiddenByShell, { signal });
 
+ // An edit scrolled out of the list, or back into it, lets Send be pressed or not.
+ list.addEventListener('scroll', () => { const send = bar.querySelector<HTMLButtonElement>('[data-sn="send"]'); if (send) send.disabled = sendOff(); }, { passive: true, signal });
  const onScroll = () => { if (mode && on && !draft) { renderHot(); syncShields(); } };
  window.addEventListener('scroll', onScroll, { capture: true, passive: true, signal });
  window.addEventListener('resize', () => { syncShields(); if (draft) renderBox(); renderHot(); }, { signal });
