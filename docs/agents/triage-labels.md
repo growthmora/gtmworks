@@ -25,7 +25,7 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 | `flaky` | A browser test that passed only on its retry, recorded automatically on `main` or in the merge queue |
 | `wontfix` | Will not be done |
 | `effort:high` | A large ticket, set by triage or by a finding filed with `--effort high` |
-| `building` | A build session is working on this ticket (decision 0194): set by the cloud dispatcher when it launches the ticket's session; `scripts/finding.mjs` never writes to a ticket that carries it |
+| `building` | A build session is working on this ticket (decision 0194): set by the cloud dispatcher when it launches the ticket's session, or by hand for a session run by hand (then with no state, see the triage rules); `scripts/finding.mjs` never writes to a ticket that carries it |
 
 A `good first issue` needs no deep knowledge of the Engine. Its body says the file to open, the change wanted, and a test or check that shows it works. Keep a few open at all times: when the last is taken, a newcomer sees an empty list.
 
@@ -33,7 +33,11 @@ A `good first issue` needs no deep knowledge of the Engine. Its body says the fi
 
 ## The triage rules (Omar, 2026-12-12, #2903; 2026-12-13, decision 0194, #3130)
 
-- Every open issue carries one category (`bug`, `enhancement`, `wish`, or `flaky`) and one state (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` or `wontfix`), and every ticket one `area:` label. An issue opened with no state gets `needs-triage` by itself (`.github/workflows/issue-state.yml`, which reads no title); a `flaky` issue is left to its recorder (#2902).
+- Every open issue carries one category (`bug`, `enhancement`, `wish`, or `flaky`) and, but for the three kinds below, one state (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` or `wontfix`), and every ticket one `area:` label. An issue opened with no state gets `needs-triage` by itself (`.github/workflows/issue-state.yml`, which reads no title and runs only when an issue is opened), so a new spec is triaged like any other issue.
+- Three kinds of open issue carry no state, because every state would mislead or would let the dispatcher start a session nobody wants (Omar, 2026-12-25):
+  - **A `flaky` issue** is left to its recorder (#2902).
+  - **A spec whose tickets are filed.** The dispatcher never launches a spec. The spec closes by itself when its last ticket closes (`docs/agents/issue-tracker.md`). Triage takes `needs-triage` off it once its tickets exist (#3498, #4917).
+  - **An issue a hand-run session is building.** It carries `building` and no `ready-for-agent`, so the dispatcher starts no second session (#4455, #4772). When the hand-run work stops before the issue is done, triage swaps `building` for `ready-for-agent`.
 - The cloud dispatcher reads a ticket's area from its `area:` label, for its one-session-per-area hold and its bundling; only a ticket with no `area:` label falls back to its title's prefix. A `flaky` issue and a round of wishes carry no area.
 - A `flaky` issue is opened only when its test needs a fix (#2902).
 - A finding (work found in this repository, not a Weak point of a Company's Diagnosis, `GLOSSARY.md`: what a build session meets outside its ticket, a real finding of a late review, a failing test of the nightly `Disorderly Engine` run, filed in `area:tests`) is filed with `scripts/finding.mjs`, never as an issue of its own, and arrives ready to build: only a wish and Omar's calls wait for triage (decision 0194).
@@ -57,14 +61,15 @@ An area is one of these labels (Omar, decision 0178, 2026-12-12). A new area is 
 | `area:apps` | Settings › Apps, Connect apps, own tools (MCP) and Token Apps |
 | `area:ci` | Workflows, `check`, CI scripts, flaky tooling, build and release pipeline |
 | `area:conversation` | A Conversation, All conversations and the sidebar |
-| `area:docs` | `ROADMAP.md` and the docs |
+| `area:docs` | ROADMAP and the docs |
 | `area:install` | The install, updates, images and the release to a live copy |
 | `area:kanban-board` | The Kanban board: Tasks and their Runs |
+| `area:layout` | The app's frame: its shell, sidebar, tabs and what every page loads |
 | `area:outside-assistant` | The outside assistant |
 | `area:plan-board` | The Plan board Add-on |
 | `area:providers` | Settings › Providers: keys and models |
+| `area:screen-notes` | Screen notes: the mode, the list and its tools |
 | `area:settings` | Every other Settings section |
-| `area:screen-notes` | Screen notes |
 | `area:team-chat` | The Team chat |
 | `area:tests` | Test helpers and specs |
 | `area:whiteboard` | Whiteboards: their list, the map and what is on it |

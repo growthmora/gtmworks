@@ -285,11 +285,15 @@ test('a press of Shift and an arrow before the Task is drawn in its new column s
  await expect(inColumn(page,'ready',id)).toBeVisible();
  await expect.poll(()=>asked).toEqual(['todo','ready']);
  await expect(inColumn(page,'ready',id).locator('a')).toBeFocused();
+ // The board draws the Task there once the Engine has it, before the move itself is answered: two presses made until then are
+ // kept as one, which is where the Task is. What the board says of the move is the answer.
+ await expect(toast(page)).toContainText('Moved to “Ready”');
  // Left and Right: back where it was, not a column past it.
  await press('Shift+ArrowLeft','Shift+ArrowRight');
  await expect.poll(()=>asked).toEqual(['todo','ready','todo','ready']);
  await expect(inColumn(page,'ready',id)).toBeVisible();
  await expect.poll(()=>task(id).status).toBe('ready');
+ await expect(toast(page)).toContainText('Moved to “Ready”');
  // The first is refused: the board says so, and the press after it moves nothing.
  refuse=true; await press('Shift+ArrowLeft','Shift+ArrowLeft');
  await expect(toast(page)).toHaveText('The Engine refused that move, so the task stayed where it is.');
