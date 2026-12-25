@@ -261,10 +261,15 @@ const givenCommand=()=>({command:'python3',args:['-c',`import sys;exec(bytes.fro
 const givenApps=['given-key','given-command','given-signin'];
 // A profile pointed at the fake model, as the other checks point theirs; a config write, never a restart. The custom
 // endpoint is named under `providers`, as the Engine's own dashboard writes a custom endpoint, so a model the settings
-// tool changes is validated against it as the screen's save is (#1134).
+// tool changes is validated against it as the screen's save is (#1134). The Engine's background review is off, by its own
+// setting: after ten steps of one Conversation it runs a fork of the Agent, and the next message cancels it. A cancel
+// that lands as the review ends leaves the review's thread marked interrupted, and that message's tool, given the same
+// thread number, is refused "Tool not started: interrupted" (#5105, Hermes's agent/background_review.py). The messages
+// here follow each other in milliseconds, and no step reads what a review writes.
 const pointAtFakeModel=name=>manage(`/api/config?profile=${encodeURIComponent(name)}`,{method:'PUT',
  body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000},
-  providers:{custom:{base_url:'http://web:8080/v1',api_key:'fake-model-key',models:{'fake-model':{},'fake-model-2':{}}}}}})});
+  providers:{custom:{base_url:'http://web:8080/v1',api_key:'fake-model-key',models:{'fake-model':{},'fake-model-2':{}}}},
+  auxiliary:{background_review:{enabled:false}}}})});
 // A private Conversation's session is made and written to on the Engine's chat socket, as gtmworks's own are (ADR 0046): the
 // team tools act only in a Turn such a message started (ADR 0085). By the session's stored id, the Conversation's own.
 const conversations=new Map();
