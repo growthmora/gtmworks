@@ -1,0 +1,8 @@
+{
+ "issue": 5209,
+ "date": "2026-12-25",
+ "en": {
+  "title": "A text typed back to what it said stays as it was",
+  "body": "Change a task's title or description, or a Company knowledge page, then type it back to what it said: after a reload it no longer opens empty, where a Save would have wiped it."
+ }
+}
