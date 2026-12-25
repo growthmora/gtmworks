@@ -1,0 +1,5 @@
+{
+ "issue": 4476,
+ "date": "2026-12-25",
+ "en": { "title": "Run an Agent’s Skills and commands from its Team chat", "body": "Type / in a Team chat to see the Agent’s Skills and the commands your Role allows there. A Skill you run is one message under your name, which the whole team reads with its answer." }
+}

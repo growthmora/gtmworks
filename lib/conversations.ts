@@ -1,3 +1,4 @@
+import type { BuildRequest } from './asked-build.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import type { Reaction } from './message-reactions.mjs';
 import type { KanbanNotice } from './kanban-notice.mjs';
@@ -19,7 +20,7 @@ export type MadeApp={app:string,state:'working'|'sign_in'|'had'};
 export type MadeAgent={id:string,connection_id:string,name:string,job:string,apps:MadeApp[],fresh:boolean,created_at:string};
 // A question and a permission request are the Engine's own: open until its person answers it, then answered with that
 // answer (a claimed answer still on its way to the Engine is drawn answered), or closed once the Engine no longer waits.
-type Permission={id:number,kind:'permission',title:string,description:string,command:string,choices:PermissionChoice[]};
+type Permission={id:number,kind:'permission',title:string,description:string,command:string,choices:PermissionChoice[],build?:BuildRequest};
 type Question={id:number,kind:'question',title:string,question:string,choices:string[],multiple:boolean};
 // A part of a question of several the person skipped (#1484) is `skipped`. A Team chat's past Permission request allowed is
 // `allowed` (#2834): the Engine's session says it was allowed and keeps no choice (lib/team-chat-cards.ts).

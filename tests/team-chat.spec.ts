@@ -1050,3 +1050,136 @@ test('a reference typed in a Team chat goes to the Agent as words the Engine rea
  await page.reload();
  await expect(mine).toHaveCount(1); await expect(mine).toHaveText(typed);
 });
+
+// Last in the file: a test above looks for the chat's first messages, which stay on its first page only while the chat is short.
+// #4476 (ADR 0090): "/" in the Team chat is the private Conversation's list, less what does not fit a chat the whole team reads.
+// The fake Engine answers the plugin route's `command` as the pinned one did (docs/engine-probes/team-chat-viewer.md, question 6).
+const contributor='20000000-0000-0000-0000-000000000003';
+const commandList=(page:Page)=>page.getByRole('listbox',{name:'Commands and Skills'});
+const skillFile=(name:string,description:string)=>`---\nname: ${name}\ndescription: ${description}\n---\n\nWrite it from the numbers.\n`;
+const giveContributor=async()=>{
+ fake.settings.skills.set(mainProfile,new Map([['launch-report',skillFile('launch-report','Write the launch report')]]));
+ await laneRunAsync(`update public.people set name='Lina',language='en' where id='${contributor}'`);
+};
+// Typed by hand: a list that opens for the words is waited for and closed first, so Enter sends them as they are and picks nothing.
+const typed=async(page:Page,text:string,{listed=false}={})=>{
+ const box=page.getByLabel('Message',{exact:true}); await box.fill(text);
+ if(listed) await expect(commandList(page)).toBeVisible({timeout:20000});
+ await box.press('Escape'); await expect(commandList(page)).toHaveCount(0); await box.press('Enter');
+};
+
+test('a Contributor types "/" in the Team chat, runs a Skill, and a second Member reads it under their name with the Agent\'s reply (#4476)',async({page,browser})=>{
+ test.setTimeout(120000);
+ await giveContributor();
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ const box=page.getByLabel('Message',{exact:true}); const shown=commandList(page);
+ await box.fill('/');
+ await expect(shown.getByRole('option',{name:/\/launch-report/})).toBeVisible({timeout:20000});
+ await expect(shown.getByRole('option',{name:/\/help$/})).toBeVisible();
+ await expect(shown.getByText('Commands',{exact:true})).toBeVisible(); await expect(shown.getByText('Skills',{exact:true})).toBeVisible();
+ // A Manager's and an Administrator's command, and what rewrites the shared chat, steers it or queues in it, are not there.
+ for(const name of ['/cron','/version','/undo','/retry','/title','/steer','/queue']) await expect(shown.getByRole('option',{name:new RegExp(`${name}$`)})).toHaveCount(0);
+ // A Skill added to the Agent is in the list the next time it opens, with no restart.
+ fake.settings.skills.get(mainProfile)!.set('brand-voice-check',skillFile('brand-voice-check','Check copy against the brand voice'));
+ await box.fill(''); await box.fill('/');
+ await expect(shown.getByRole('option',{name:/\/brand-voice-check/})).toBeVisible({timeout:20000});
+ // The list fits the screen on a phone and on a computer.
+ for(const [width,height] of [[390,844],[1440,900]]) {
+  await page.setViewportSize({width,height});
+  const place=(await shown.boundingBox())!;
+  expect(place.x).toBeGreaterThanOrEqual(0); expect(place.x+place.width).toBeLessThanOrEqual(width); expect(place.y).toBeGreaterThanOrEqual(0); expect(place.y+place.height).toBeLessThanOrEqual(height);
+ }
+ await box.fill('/laun'); await box.press('Enter');
+ await expect(page.locator('.boxchips .rchip')).toHaveText('/launch-report');
+ const before=runsIn().length;
+ await box.fill('for March'); await box.press('Enter');
+ // One Run carries the Skill under the Contributor's name, on the Agent's own chat; every page draws what they typed.
+ for(const each of [page,second]) {
+  const asked=each.locator('.msg[data-author=person]').filter({hasText:'/launch-report for March'});
+  await expect(asked).toHaveCount(1,{timeout:20000});
+  await expect(asked.locator('.sender--user')).toHaveText('Lina',{timeout:20000});
+  await expect(each.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Lina',{timeout:20000});
+  await expect(each.locator('.team-body')).not.toContainText('IMPORTANT: The user has invoked');
+ }
+ expect(runsIn().length).toBe(before+1);
+ expect(runsIn().at(-1)!.input).toMatch(/^Message from Lina: \[IMPORTANT: The user has invoked the "launch-report" skill/);
+ expect((fake.settings.chat.ran as {name:string,chat?:string}[]).at(-1)).toMatchObject({name:'launch-report',chat:chatOf().id});
+ await page.reload();
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'/launch-report for March'})).toHaveCount(1,{timeout:20000});
+ await second.close();
+});
+
+test('a Manager\'s command is refused to a Contributor who types or posts it by hand, a command\'s words are read by its Member alone and stored nowhere, and a Viewer has no list (#4476)',async({page,browser})=>{
+ test.setTimeout(120000);
+ await giveContributor();
+ fake.settings.chat.outputs.set('bundles','No bundles yet, say 4476.'); fake.settings.chat.outputs.set('cron','Nothing scheduled.');
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ const ran=()=>fake.settings.chat.ran.length; const runs=runsIn().length; const asked=ran();
+ const box=page.getByLabel('Message',{exact:true});
+ await expect(box).toBeVisible({timeout:20000});
+ await typed(page,'/cron list');
+ await expect(page.getByText('Only Managers and Administrators can run /cron.')).toBeVisible({timeout:20000});
+ await expect(box).toHaveValue('/cron list');
+ const post=(who:Page,text:string,more={})=>who.request.post('/api/team-chat-commands',{data:{company,agent:lead,text,sendKey:randomUUID(),...more}});
+ expect(await (await post(page,'/cron list')).json()).toEqual({state:'refused',name:'/cron',who:'manager'});
+ // One that does not fit a shared chat is refused to everyone, and a session or a method the caller names is not read.
+ expect(await (await post(second,'/undo',{session:'local-other',method:'session.undo'})).json()).toEqual({state:'refused',name:'/undo',who:'team'});
+ expect(ran()).toBe(asked);
+ expect(await (await post(second,'/cron list')).json()).toEqual({state:'output',name:'/cron',output:'Nothing scheduled.'});
+ // A command's words: one quiet line for its Member, no message, and nothing of it in gtmworks's database or in the session.
+ await typed(page,'/bundles',{listed:true});
+ await expect(page.getByText('No bundles yet, say 4476.')).toBeVisible({timeout:20000});
+ await expect(box).toHaveValue('');
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'/bundles'})).toHaveCount(0);
+ await second.reload();
+ await expect(second.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await expect(second.locator('.team-body')).not.toContainText('say 4476');
+ expect(runsIn().length).toBe(runs);
+ expect(JSON.stringify(fake.settings.sessions.get(chatOf().id)?.messages)).not.toContain('4476');
+ const tables=(await laneRowsAsync<{name:string}>(`select format('%I.%I',schemaname,tablename) as name from pg_tables where schemaname='public'`)).map(row=>row.name);
+ expect(tables.length).toBeGreaterThan(10);
+ const held=await laneRowsAsync(tables.map(table=>`select '${table}' as name from ${table} each where each::text like '%say 4476%'`).join(' union all '));
+ expect(held).toHaveLength(0);
+ // A Viewer: no box, no list, and nothing run by hand.
+ await second.close(); const viewer=await browser.newPage();
+ await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await expect(viewer.locator('main .ro-line')).toBeVisible({timeout:20000});
+ await expect(viewer.locator('.composer')).toHaveCount(0);
+ expect((await viewer.request.get(`/api/team-chat-commands?company=${company}&agent=${lead}`)).status()).toBe(403);
+ const before=ran(); expect((await post(viewer,'/launch-report')).status()).toBe(403); expect(ran()).toBe(before);
+ await viewer.close();
+});
+
+test('a command typed while a Turn runs, or that the Engine does not take, says what happened and keeps the words (#4476)',async({page})=>{
+ test.setTimeout(120000);
+ await giveContributor();
+ fake.settings.liveHold=true;
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Hold for the command');
+ await expect.poll(()=>runsIn().filter(run=>run.input.endsWith(': Hold for the command')&&run.turnStarted).length,{timeout:20000}).toBe(1);
+ const box=page.getByLabel('Message',{exact:true});
+ await typed(page,'/plan the launch week');
+ await expect(page.locator('.composer-error')).toContainText('The Agent is working, and this command runs only once it has finished.',{timeout:20000});
+ await expect(box).toHaveValue('/plan the launch week');
+ // The Agent done, the same words go: the plan's one message, drawn as it was typed.
+ fake.settings.liveHold=false; for(const run of runsIn()) if(!run.released) fake.settings.release(run.id);
+ await expect(page.locator('.composer__send.is-stop')).toHaveCount(0,{timeout:20000});
+ // An Engine that does not take the call yet (an older plugin) says so, and the words stay.
+ fake.settings.noTeamCommands=true;
+ try {
+  await box.press('Enter');
+  await expect(page.locator('.composer-error')).toContainText('update',{timeout:20000,ignoreCase:true});
+  await expect(box).toHaveValue('/plan the launch week');
+ } finally { fake.settings.noTeamCommands=false; }
+ await box.press('Enter');
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'/plan the launch week'})).toHaveCount(1,{timeout:20000});
+ await expect(box).toHaveValue('');
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Lina',{timeout:20000});
+ await page.reload();
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'/plan the launch week'})).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('.team-body')).not.toContainText('Task to plan');
+});

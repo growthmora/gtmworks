@@ -35,7 +35,8 @@ reads it through the same route and writes the Activity log entry with the Admin
 Hermes's own ``connections`` tool (#1133) is on for every Agent, and is gtmworks's in two ways: a ``pre_tool_call`` hook
 refuses whatever reaches the Nous portal, whoever asks (#1361, connections.py), and turns any call that names Apps into the
 box in the chat an Administrator presses to connect them (#4561, app_box.py). The same hook checks what an App's tool writes
-on gtmworks's own public repository, where an Agent reports a fault (reports.py). An App signed in once for several Agents
+on gtmworks's own public repository, where an Agent reports a fault (reports.py), and has a person allow what would start a
+build on any other repository of GitHub's (#5027, builds.py). An App signed in once for several Agents
 (#4449) is one sign-in their profiles link to: a picked Agent whose profile has files of its own again, after a sign-in
 here or one nobody finished, has its links back before its next turn calls a tool (app_sign_ins.py).
 
@@ -120,7 +121,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1323,7 +1324,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     is refused with the names there are (colleagues.py). A message to the Engine itself, which no Agent reads, is
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
     (surface.words). What an App's tool writes on gtmworks's own public repository is
-    checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
+    checked for private details first (reports.checked), and what would start a build of an issue on GitHub waits for a
+    person's press (#5027, builds.checked). A tool a catalogue plugin added is refused in the Run an outside
     system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
     names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
@@ -1395,7 +1397,11 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         return {"action": "modify", "args": plain} if plain else None
     if str(tool_name).startswith("mcp__"):
         try:
-            return reports.checked(tool_name, args, _profile())
+            here = reports.writes_here(tool_name, args)
+            said = reports.checked(tool_name, args, _profile()) if here else None
+            if here and reports.only_here(args) or said and said["action"] == "block":
+                return said
+            return _build_checked(str(tool_name), args) or said
         except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
             reports.logger.warning("gtmworks: a report was not checked", exc_info=True)
             return {"action": "block", "message": reports.UNCHECKED} if reports.writes_here(tool_name, args) else None
@@ -1410,6 +1416,25 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     if refused or not box:
         return {"action": "block", "message": refused or connections.NOT_HOSTED}
     return {"action": "modify", "args": box["args"]}
+
+
+def _where(platform: str) -> str:
+    """What a session is told of the place it is read in, and in a chat, an Agent with the GitHub App, how a build is asked for."""
+    said = surface.text(platform, _profile())
+    try:
+        told = surface.chat_of(platform) in ("tui", "cli") and builds.has_github(_home())
+    except Exception:  # noqa: BLE001 - a profile whose Apps cannot be read is told the rest
+        told = False
+    return said + builds.TOLD if told else said
+
+
+def _build_checked(tool_name: str, args) -> dict | None:
+    """What would start a build of an issue on GitHub (builds.checked). A check that fails is a refusal for a tool that could."""
+    try:
+        return builds.checked(tool_name, args, _home())
+    except Exception:  # noqa: BLE001 - the Engine goes on after a hook's fault
+        builds.logger.warning("gtmworks: a call that could start a build was not checked", exc_info=True)
+        return {"action": "block", "message": builds.UNCHECKED} if builds.could_be_one(tool_name) else None
 
 
 def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
@@ -1496,7 +1521,7 @@ def register(ctx) -> None:
     # room they leave (#1884).
     before = []
     # gtmworks's own words in the prompt, read again by the open chats when a release changes them (prompts.renew).
-    words = [surface.HINT, *surface.PLACES.values(), RULE]
+    words = [surface.HINT, *surface.PLACES.values(), builds.TOLD, RULE]
 
     def section(section_id, render, text):
         ctx.register_system_prompt_section(section_id, render)
@@ -1504,7 +1529,7 @@ def register(ctx) -> None:
 
     # Where this session is read and what is drawn there (surface.py). A Routine's run is the one whose length the
     # auto-loaded Skills are measured against.
-    section(surface.SECTION, lambda info: surface.text(str(info.get("platform") or ""), _profile()),
+    section(surface.SECTION, lambda info: _where(str(info.get("platform") or "")),
             surface.text("cron", _profile()))
     # Every profile gets the rule; only the main Agent's profile is offered the tools (#1056, #884, #1134).
     section(RULE_SECTION, _rule, ROUTINE_RULE)

@@ -3,6 +3,8 @@ import type { supabase } from './supabase';
 import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, leaveBox, openTurn, steeredBefore, turnEvents, turnsWriter } from './engine/handle.mjs';
 import { joinsWithoutRight } from './conversation-start.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
+import { choicesFor, isBuild } from './asked-build.mjs';
+import { buildPressUnread, logBuildPress } from './asked-build-log.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import { outsideAssistantMark } from './outside-assistant-mark.mjs';
 
@@ -202,7 +204,13 @@ async function recordAllowedBy(db:Database,steer:Steer,entries:string[]) {
  const agent=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'}).then(({data})=>data?.agent_id??null,()=>null);
  console.error(JSON.stringify({event:'permission_allowed_not_recorded',company:steer.company,agent,conversation:steer.conversation,entries,code}));
 }
-export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {
+// A build an Agent asked for (#5027, ADR 0089) is allowed once, by an Administrator by their Role now, and in gtmworks itself: an
+// Outside assistant (`assistant`) may only refuse it, its Administrator's included. Who pressed is kept in the Activity log.
+async function recordBuildPress(db:Database,steer:Steer&{choice:PermissionChoice},asked:{description:string,command:string}) {
+ const {data}=await ownRow<{agent_id:string|null,person_id:string}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id,person_id'});
+ if(data?.agent_id&&steer.person) await logBuildPress({company:steer.company,agent:data.agent_id,person:steer.person,allowed:steer.choice==='once',asked,teller:data.person_id});
+}
+export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice,assistant?:true}):Promise<PermitOutcome|Refused> {
  const {data:may}=await db.rpc('permission_choices',{c:steer.company});
  if(!((may as PermissionChoice[]|null)??[]).includes(steer.choice)) return {error:'conversationNotAllowed',status:403};
  const own=await ownTurn(db,steer);
@@ -219,6 +227,11 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
  const asked=askedTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission});
  if(!asked) return lapsed();
  if(asked.kind!=='permission'||!asked.choices.includes(steer.choice)) return {error:'conversationFailed',status:400};
+ const build=isBuild(asked);
+ if(build&&steer.choice!=='deny') {
+  const {data:administrator}=steer.assistant?{data:false}:await db.rpc('is_company_owner',{c:steer.company});
+  if(!choicesFor(asked,[steer.choice],administrator===true).length) return {error:'buildNotAllowed',status:403};
+ }
  const held=steer.choice==='always'?await holdAgent(db,steer):null;
  if(held&&'error' in held) return held;
  const allows=asked.keys.filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
@@ -228,6 +241,7 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
   const delivered=await chooseTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission,choice:steer.choice});
   if(delivered==='answered') {
    if(steer.choice==='always') await recordAllowed(allows);
+   if(build) await recordBuildPress(db,steer,asked);
    return {state:'decided',choice:steer.choice,at,first:true};
   }
   if(delivered==='taken') return {error:'permissionFailed',status:409};
@@ -247,6 +261,11 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
      mayStillLand=false;
     }
    }
+  }
+  if(build) {
+   const settled=await settledWithin(steer.conversation,steer.permission,lateAllowWait);
+   if(settled?.kind==='permission'&&'choice' in settled&&settled.choice===steer.choice) await recordBuildPress(db,steer,asked);
+   else if(!settled) buildPressUnread({company:steer.company,agent:null,allowed:steer.choice==='once'});
   }
   return {error:'conversationEngineNotReached',status:502};
  } finally {

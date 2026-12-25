@@ -17,7 +17,7 @@ import { referenceRefusals } from '@/lib/conversation-references.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { compareNames } from '@/lib/arabic-search.mjs';
 import { agentNotPicked, assistantPerson, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, memberOf, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
-import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
+import { asRead, registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
 import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { registerNoteTools } from '@/lib/outside-assistant-notes';
 import { parseBefore, parseWho } from '@/lib/activity-log.mjs';
@@ -156,7 +156,7 @@ async function handle(request: NextRequest) {
   if (!found) return failure(conversationNotFound);
   const read = await conversationMessagesPage(signer.db, found.company_id, found, { offset: offset ?? 0, limit: limit ?? 50 }).catch(() => null);
   if (!read) return failure('The Conversation could not be read. Try again.');
-  if (read.state === 'found') return text({ messages: read.messages.map(withFileAddresses(conversation)), nextOffset: read.nextOffset, hasMore: read.hasMore });
+  if (read.state === 'found') return text({ messages: read.messages.map(withFileAddresses(conversation)).map(asRead), nextOffset: read.nextOffset, hasMore: read.hasMore });
   if (read.state === 'none') return text({ messages: [], nextOffset: 0, hasMore: false });
   if (read.state === 'notSeen' || read.state === 'missing') return failure(conversationNotFound);
   if (read.state === 'agentMissing') return failure('That Agent is missing on the agent engine.');
@@ -178,7 +178,7 @@ async function handle(request: NextRequest) {
   if (!page || page.state === 'failed' || page.state === 'unread') return failure('The Team chat could not be read. The agent engine may be unreachable; try again.');
   if (page.state === 'missing') return failure(agentNotPicked);
   // The Steps above a reply are the screen's (#4530): the assistant is told what was written.
-  const messages = page.record.messages.map(({ steps: _steps, ...message }) => message);
+  const messages = page.record.messages.map(({ steps: _steps, ...message }) => asRead(message));
   return text({ agent: page.agent, messages, writing: page.writing, more: page.more, nextOffset: page.nextOffset });
  });
  server.registerTool('send_team_chat', {

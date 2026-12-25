@@ -11,7 +11,8 @@ repository (repository.json, written from lib/repository.mjs):
 
 A new issue has the bug form's parts (.github/ISSUE_TEMPLATE/bug_report.yml): one without them is told them, which costs no
 chat a word until then, and the version that runs here is added as gtmworks's own server says it. Reading the repository is
-not checked, and neither is any other repository: its issues are the Agent's ordinary work. The Engine runs this hook for
+not checked, and neither is any other repository: its issues are the Agent's ordinary work, but for what starts a build of one
+(builds.py). The Engine runs this hook for
 every path to a tool: a model's own call, one through ``tool_call``, and one from a script (agent/tool_executor.py,
 model_tools.py).
 """
@@ -73,7 +74,19 @@ def writes_here(tool_name: str, args) -> bool:
         return False
     named = [f"{str(args.get('owner')).strip()}/{str(args.get('repo')).strip()}",
              *(str(value).strip() for value in args.values() if isinstance(value, str))]
-    return any(re.sub(r"^https?://(?:www\.)?github\.com/|(?:\.git)?/*$", "", one.lower()) == REPOSITORY.lower() for one in named)
+    return any(_ours(one) for one in named)
+
+
+def _ours(name: str) -> bool:
+    return re.sub(r"^https?://(?:www\.)?github\.com/|(?:\.git)?/*$", "", name.lower()) == REPOSITORY.lower()
+
+
+def only_here(args: dict) -> bool:
+    """Whether each repository a call names as its own is gtmworks's: words that hold its name are no such thing, and an issue
+    made here may stand under one of another repository (``parent_owner``, ``parent_repo``)."""
+    pairs = [[str(args.get(name) or "").strip() for name in names] for names in (("owner", "repo"), ("parent_owner", "parent_repo"))]
+    named = [_ours("/".join(pair)) for pair in pairs if any(pair)]
+    return bool(named) and all(named)
 
 
 def _ask(texts: list[str], profile: str) -> dict | None:

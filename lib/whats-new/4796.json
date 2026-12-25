@@ -1,0 +1,8 @@
+{
+ "issue": 4796,
+ "date": "2026-12-25",
+ "en": {
+  "title": "You land on the Company you used last",
+  "body": "Signing in opens the Company you last had open in that browser, not the first by name. A Company's only Administrator now sees a line in Settings › Members suggesting a second one, so invites and apps don't stop while they are away."
+ }
+}

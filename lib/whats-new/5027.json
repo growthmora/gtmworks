@@ -1,0 +1,8 @@
+{
+ "issue": 5027,
+ "date": "2026-12-25",
+ "en": {
+  "title": "An agent asks you before it starts a build",
+  "body": "An agent with the GitHub app now opens, edits and comments on your issues freely, and asks in the chat before it gives one the label that starts a build: you see the issue with its link, and an Administrator presses Allow once or Deny. The Activity log keeps who pressed."
+ }
+}

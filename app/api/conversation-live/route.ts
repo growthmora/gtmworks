@@ -89,10 +89,10 @@ export async function GET(request:NextRequest) {
   // A Turn the Engine runs that this process did not see begin (it started again since, #1486) is resumed first, and
   // read from its start.
   if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.recover({conversation,session:found.hermes_session_id,of:{company,agent:found.agent_id}}).catch(()=>false);
-  const {data:may}=await db.rpc('permission_choices',{c:company});
+  const [{data:may},{data:administrator}]=await Promise.all([db.rpc('permission_choices',{c:company}),db.rpc('is_company_owner',{c:company})]);
   // The Turn the page sent and follows by its name (#1511): told by its own end even when it ended before this read.
   const mine=params.get('turn'); if(mine!==null&&!/^[\w-]{1,100}$/.test(mine)) return refuse('conversationFailed',400);
-  return turnStream(request,db,{still,company,conversation,person:owner,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],mine,
+  return turnStream(request,db,{still,company,conversation,person:owner,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],administrator:administrator===true,mine,
    ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true,profile:target.agent.profile}:{})});
  } catch { return refuse('conversationFailed',500); }
 }
@@ -159,7 +159,7 @@ async function named<T extends Line>(db:Database,company:string,profile:string|n
  } catch { return value; }
 }
 
-function turnStream(request:NextRequest,db:Database,{still,company,conversation,person,session,may,mine,engine,main=false,profile}:{still:()=>Promise<boolean>,company:string,conversation:string,person:string,session:string|null,may:PermissionChoice[],mine:string|null,engine?:Engine,main?:boolean,profile?:string|null}) {
+function turnStream(request:NextRequest,db:Database,{still,company,conversation,person,session,may,administrator,mine,engine,main=false,profile}:{still:()=>Promise<boolean>,company:string,conversation:string,person:string,session:string|null,may:PermissionChoice[],administrator:boolean,mine:string|null,engine?:Engine,main?:boolean,profile?:string|null}) {
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
@@ -173,7 +173,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
  // when it changed since the page's last shelf read (`shelf`, its seen number).
  const since=request.nextUrl.searchParams.get('shelf');
  const shelfSince=since!==null&&/^\d{1,9}$/.test(since)?Number(since):undefined;
- const turn=untilMoved(whileAllowed(withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true}),conversation,ended.signal,shelfSince)),still,{refused:()=>ended.abort()}));
+ const turn=untilMoved(whileAllowed(withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true,administrator}),conversation,ended.signal,shelfSince)),still,{refused:()=>ended.abort()}));
  let doneCalls=0;
  return new Response(new ReadableStream({
   async pull(controller) {
