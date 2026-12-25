@@ -217,6 +217,12 @@ async function stream(page:Page,{agent=ads,origin}:{agent?:string,origin?:string
 const engineSockets=()=>fake.settings.chat.sockets.size;
 const released=()=>fake.settings.screenCalls.filter(call=>call.method==='display.lease.release'&&call.params.profile===adsProfile).length;
 const controlRows=async(action:string)=>(await laneRowsAsync(`select actor_id from public.company_log where agent_id='${ads}' and action='${action}' order by created_at,source_id`)).map(row=>row.actor_id);
+// The server writes the row that control went back after the Engine took it, on its own time: a test that ends in control
+// leaves its row to land while the next one runs. A test that counts rows from where it began waits until each time control was
+// taken has its row that it went back (#4772).
+const settledControl=async()=>{ let taken=0,given=0;
+ await expect.poll(async()=>{ given=(await controlRows('agent_screen_given_back')).length; taken=(await controlRows('agent_screen_taken')).length; return taken-given; },{message:'control taken before this test went back'}).toBe(0);
+ return {taken,given}; };
 const owner='20000000-0000-0000-0000-000000000001';
 
 test('a Member takes control of the Screen for this session, works it with their own mouse and keyboard, and every way out gives it back',async({page})=>{
@@ -361,7 +367,7 @@ test('a page that loses its connection while in control has it again on reconnec
   socket.onClose(()=>{}); server.onClose(()=>{});
   sockets.push({page:socket,server,heard});
  });
- const taken=(await controlRows('agent_screen_taken')).length, given=(await controlRows('agent_screen_given_back')).length;
+ const {taken,given}=await settledControl();
  const {card}=await openScreen(page,'omar@example.com');
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
@@ -465,7 +471,7 @@ test(`a view torn down while its page is regaining control says control went bac
 // control in it stay, so a page that then loses its connection still says control went back.
 test('a state read that fails while the view is open keeps the view and the control in it',async({page})=>{
  fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
- const taken=(await controlRows('agent_screen_taken')).length, given=(await controlRows('agent_screen_given_back')).length;
+ const {taken,given}=await settledControl();
  const {card}=await openScreen(page,'omar@example.com');
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
