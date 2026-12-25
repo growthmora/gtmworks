@@ -104,6 +104,14 @@ test('a copy holds a frame\'s contents, a branch and the arrows between, new eac
   assert.deepEqual(words(back), words(state)); assert.equal(loose.copied(state, seen(state), [root]), null, 'the central topic is each board\'s own');
 });
 
+test('nodes pasted at a point stand there by hand, clear of one another and of the things pasted with them, on the side they are on', () => {
+  const state = board([node(2), node(3, 'Kid', id(2)), node(4), note(10, 0, 0)]); const placed = seen(state); const pins = /** @type {any} */ (placed.get(root)); const at = { x: -900, y: 40 };
+  /** @param {string[]} ids */ const pasted = ids => { const clip = loose.copied(state, placed, ids); assert.ok(clip); const { acts, made } = loose.putCopy(state, clip, { at, under: root, newId, pins }); const { after } = done(state, acts); return made.map(one => /** @type {any} */ (after.things.get(one))); };
+  const [alone] = pasted([id(4)]); assert.deepEqual([alone.x, alone.y, alone.parent, alone.data.side], [-900, 40, root, 'left']);
+  const [first, kid, second] = pasted([id(2), id(4)]); assert.deepEqual([first.y, kid.x], [40, null]); assert.ok(second.y - first.y >= 40);
+  const both = pasted([id(4), id(10)]); const top = both.find(one => one.kind === 'topic'); const by = both.find(one => one.kind === 'note'); assert.deepEqual([by.x, by.y], [-950, -10]); assert.ok(top.y - 20 > by.y + by.data.h);
+});
+
 test('lines become a note each, side by side and none over another', () => {
   const state = board([]); const { after } = done(state, loose.notes(state, ['a', 'b', 'c', 'd', 'e'], { x: 0, y: 0 }, newId)); const boxes = [...seen(after).values()].filter(one => one.thing.kind === 'note');
   assert.equal(boxes.length, 5); for (const a of boxes) for (const b of boxes) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);

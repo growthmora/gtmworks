@@ -62,9 +62,9 @@ export function Flow({ paint, box, overview }: { paint: Painter, box: RefObject<
   if (view.state.board.edits && view.state.things.size === 1 && !view.state.things.get(view.state.board.root)?.data.title) map.edit(view.state.board.root);
  }, [ready, map, flow, box]);
 
- // The node a person goes to is brought into sight when it is out of it.
+ // The node a person goes to is brought into sight when it is out of it, but for one chosen by a right-click, whose menu is open at it.
  useEffect(() => {
-  const home = box.current; const view = map.get(); const node = chosen && view.nodes.get(chosen); if (!home || !ready || !node || moving.current) return;
+  const home = box.current; const view = map.get(); const node = chosen && view.nodes.get(chosen); if (!home || !ready || !node || moving.current || view.menu) return;
   const { x, y, zoom } = flow.getViewport(); const edge = edges(view.state.board.edits); const left = (node.x + view.shift.x) * zoom + x; const top = (node.y + view.shift.y) * zoom + y; const right = left + node.w * zoom; const bottom = top + node.h * zoom;
   const by = { x: left < edge.left ? edge.left - left : right > home.clientWidth - edge.right ? Math.max(home.clientWidth - edge.right - right, edge.left - left) : 0, y: top < edge.top ? edge.top - top : bottom > home.clientHeight - edge.bottom ? home.clientHeight - edge.bottom - bottom : 0 };
   if (by.x || by.y) void flow.setViewport({ x: x + by.x, y: y + by.y, zoom }, { duration: prefersReducedMotion() ? 0 : lasts });
