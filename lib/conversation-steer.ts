@@ -4,7 +4,7 @@ import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, 
 import { joinsWithoutRight } from './conversation-start.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { choicesFor, isBuild } from './asked-build.mjs';
-import { logBuildPress } from './asked-build-log.mjs';
+import { buildPressUnread, logBuildPress } from './asked-build-log.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import { outsideAssistantMark } from './outside-assistant-mark.mjs';
 
@@ -265,6 +265,7 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
   if(build) {
    const settled=await settledWithin(steer.conversation,steer.permission,lateAllowWait);
    if(settled?.kind==='permission'&&'choice' in settled&&settled.choice===steer.choice) await recordBuildPress(db,steer,asked);
+   else if(!settled) buildPressUnread({company:steer.company,agent:null,allowed:steer.choice==='once'});
   }
   return {error:'conversationEngineNotReached',status:502};
  } finally {

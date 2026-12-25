@@ -35,7 +35,7 @@ import { markTeamChatMessage, teamChatAuthor, teamChatWordsJoin } from './team-c
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { choicesFor, isBuild } from './asked-build.mjs';
-import { logBuildPress } from './asked-build-log.mjs';
+import { buildPressUnread, logBuildPress } from './asked-build-log.mjs';
 import { delegationRow } from './turn-cards.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { agentRowSummary, carriedId, carriedSummary, liveRows } from './compaction-carrier.mjs';
@@ -661,6 +661,7 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   return typeof row?.name==='string'&&row.name?row.name:null;
  }});
  if(answered.state==='answered'&&build) await logBuildPress({company,agent,person,allowed:choice==='once',asked:build,teller:null});
+ if(answered.state==='unreachable'&&build) buildPressUnread({company,agent,allowed:choice==='once'});
  if(answered.state==='notAllowed') return {state:'buildNotAllowed'};
  if(answered.state==='answered') return {state:'answered',...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),name:answered.name};
  return answered;

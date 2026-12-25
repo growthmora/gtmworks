@@ -69,6 +69,7 @@ module = importlib.util.module_from_spec(spec)
 sys.modules['gtmworks'] = module
 spec.loader.exec_module(module)
 module.agent_plugins.toolsets = lambda: set()
+module.reports._ask = lambda texts, profile: {'found': []}
 said = []
 for server, tool, args, turn in rows:
     now.clear(); now.update(turn); reads.clear()
@@ -210,6 +211,20 @@ test('taking the label off, closing, reading, and an App that is not GitHub\'s g
 test('gtmworks\'s own repository keeps its rule: no report carries the label, and nobody is asked',()=>{
  const {said}=hook([['github','issue_write',{owner,repo:'gtmworks',method:'update',issue_number:2,labels:label}]]);
  assert.equal(said[0][0].action,'block'); assert.match(said[0][0].message,/so no report carries it/); assert.equal(said[0][1],0);
+});
+
+test('a call on another repository that only names gtmworks\'s own, in its words or its parent, waits for a press like any other',()=>{
+ const ours=`${owner}/gtmworks`;
+ table([
+  ['its title',['github','issue_write',update(2,{title:ours,body:'x'})],'words'],
+  ['its address as the body',['github','issue_write',update(2,{body:`https://github.com/${ours}`})],'words'],
+  ['a comment',['github','add_issue_comment',on(2,{body:ours})],'comment'],
+  ['an argument GitHub does not know',['github','issue_write',update(2,{body:'x',about:ours})],'words'],
+  ['the words for a coding agent',['github','assign_copilot_to_issue',on(1,{custom_instructions:ours})],'coding-agent'],
+  ['the label with it',['github','issue_write',update(1,{labels:label,about:ours})],/ready-for-agent/],
+  ['a Routine\'s',['github','issue_write',update(2,{title:ours}),{platform:'cron'}],/nobody can allow it here/],
+  ['an issue of ours under one that has the label',['github','issue_write',{owner,repo:'gtmworks',method:'create',title:'x',body:'### What happened\nx\n### Steps to reproduce\ny',parent_owner:'shop',parent_repo:'site',parent_issue_number:2}],'sub-issue'],
+ ]);
 });
 
 test('a title reaches the request as one line of plain words, and each request is its own',()=>{

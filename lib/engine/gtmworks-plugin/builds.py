@@ -256,8 +256,7 @@ def _acts(tool: str, args: dict, issue: dict | None, new: bool) -> list[str]:
     labelled = issue is None or issue["labelled"] is not False
     method = str(args.get("method") or "").strip().lower()
     acts = []
-    puts = tool in LABELLING or not tool.startswith(("remove", "delete"))
-    if puts and _starts_a_build([args.get("labels"), args.get("label")]) and not (issue and issue["labelled"]):
+    if not tool.startswith(("remove", "delete")) and _starts_a_build([args.get("labels"), args.get("label")]) and not (issue and issue["labelled"]):
         acts.append("label")
     if tool in CODING_AGENT or _coding_agent([args.get("assignees"), args.get("assignee")]):
         acts.append("coding-agent")

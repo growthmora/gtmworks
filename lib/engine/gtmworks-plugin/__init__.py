@@ -1390,9 +1390,11 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         return {"action": "modify", "args": plain} if plain else None
     if str(tool_name).startswith("mcp__"):
         try:
-            if not reports.writes_here(tool_name, args):
-                return _build_checked(str(tool_name), args)
-            return reports.checked(tool_name, args, _profile())
+            here = reports.writes_here(tool_name, args)
+            said = reports.checked(tool_name, args, _profile()) if here else None
+            if here and reports.only_here(args) or said and said["action"] == "block":
+                return said
+            return _build_checked(str(tool_name), args) or said
         except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
             reports.logger.warning("gtmworks: a report was not checked", exc_info=True)
             return {"action": "block", "message": reports.UNCHECKED} if reports.writes_here(tool_name, args) else None

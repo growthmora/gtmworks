@@ -74,7 +74,19 @@ def writes_here(tool_name: str, args) -> bool:
         return False
     named = [f"{str(args.get('owner')).strip()}/{str(args.get('repo')).strip()}",
              *(str(value).strip() for value in args.values() if isinstance(value, str))]
-    return any(re.sub(r"^https?://(?:www\.)?github\.com/|(?:\.git)?/*$", "", one.lower()) == REPOSITORY.lower() for one in named)
+    return any(_ours(one) for one in named)
+
+
+def _ours(name: str) -> bool:
+    return re.sub(r"^https?://(?:www\.)?github\.com/|(?:\.git)?/*$", "", name.lower()) == REPOSITORY.lower()
+
+
+def only_here(args: dict) -> bool:
+    """Whether each repository a call names as its own is gtmworks's: words that hold its name are no such thing, and an issue
+    made here may stand under one of another repository (``parent_owner``, ``parent_repo``)."""
+    pairs = [[str(args.get(name) or "").strip() for name in names] for names in (("owner", "repo"), ("parent_owner", "parent_repo"))]
+    named = [_ours("/".join(pair)) for pair in pairs if any(pair)]
+    return bool(named) and all(named)
 
 
 def _ask(texts: list[str], profile: str) -> dict | None:
