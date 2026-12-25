@@ -197,7 +197,7 @@ export function CommandSearch(who:Who) {
  },[wanted,found,messageEntries]);
  const recent=useMemo(()=>recentEntries(kept,entries),[kept,entries]);
  // The pairs of pages kept, and the one on screen to keep (#5172), are there before a word is typed.
- const items=wanted?groups.flatMap(({items:shown})=>shown):[...recent,...pairs.entries];
+ const items=useMemo(()=>wanted?groups.flatMap(({items:shown})=>shown):[...recent,...pairs.entries],[wanted,groups,recent,pairs.entries]);
  // The row highlighted holds until the words change or the person moves, though a slower read puts rows above it (#5174).
  // One that is not the name typed holds once the messages are read, which come above it (#5193).
  const choice=wanted&&!items.some(entry=>entry.id===selected)?firstChoice(items,wanted):undefined;

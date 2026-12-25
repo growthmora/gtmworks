@@ -10,6 +10,7 @@ import { readOrder } from '@/lib/read-order';
 import { whiteboardsOpened } from '@/lib/whiteboards/opened';
 import { withinLimit } from '@/lib/within-limit';
 import { askOpenBeside, carriedPage } from './beside-carry';
+import { useMac } from './command-search';
 import { useNarrow } from './frame';
 import { menuItems, menuKeys } from './more-menu';
 import { workPlaces } from './work-tabs';
@@ -56,7 +57,7 @@ export type WorkDoors={'aria-haspopup':'menu','aria-expanded':boolean,'aria-cont
 
 /** Work's link, drawn by `children`, with its list. `going`: how many Tasks go on now, in words, or nothing. */
 export function WorkList({children,going,...who}:Who&{going?:string,children:(doors:WorkDoors)=>ReactNode}) {
- const {t}=useI18n(); const id=useId(); const {slug,plan}=who; const narrow=useNarrow();
+ const {t}=useI18n(); const id=useId(); const {slug,plan}=who; const narrow=useNarrow(), mac=useMac();
  const [open,setOpen]=useState(false); const [boards,setBoards]=useState<Board[]>([]);
  const box=useRef<HTMLDivElement>(null); const pop=useRef<HTMLDivElement>(null);
  const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const [reads]=useState(()=>readOrder()); const asking=useRef<(()=>void)|null>(null); const here=useRef(false);
@@ -113,21 +114,22 @@ export function WorkList({children,going,...who}:Who&{going?:string,children:(do
  },[open]);
  // A press by the keyboard gives the focus back to Work, as the rail's other menus give it to their button.
  const chosen=(event:{detail:number})=>{ if(!event.detail) link()?.focus(); close(); };
- // Each board says which page it is, to be dragged beside the one open, and has the press for it at its end (#5172); a phone has neither.
+ // Each board says which page it is, to be dragged beside the one open, and has the pointer's press for it at its end, which
+ // the keyboard has as Alt+Enter on the board itself (#5172); a phone has neither.
  const pageOf=(href:string)=>href.slice(`/c/${slug}/`.length);
- const carried=(page:string,name:string)=>narrow?{}:{'data-beside':page,'data-beside-name':name,onDragEnd:close};
- const row=(key:string,link:ReactNode,page:string,name:string)=><div key={key} className="work-list__row" role="none">{link}{!narrow&&<button type="button" className="menu__item work-list__beside" role="menuitem" aria-label={t('besideOpenOne',name)} title={t('besideOpen')} onClick={event=>{ chosen(event); askOpenBeside(page); }}><ShellIcon name="beside"/></button>}</div>;
+ const carried=(page:string,name:string)=>narrow?{}:{'data-beside':page,'data-beside-name':name,'aria-keyshortcuts':mac?'Meta+Control+Enter':'Alt+Enter',onDragEnd:close};
+ const row=(key:string,link:ReactNode,page:string)=><div key={key} className="work-list__row" role="none">{link}{!narrow&&<button type="button" className="menu__item work-list__beside" tabIndex={-1} aria-hidden="true" title={t('besideOpen')} onClick={event=>{ chosen(event); askOpenBeside(page); }}><ShellIcon name="beside"/></button>}</div>;
  return <div ref={box} className="rail-menu" onPointerMove={come} onPointerLeave={leave} onKeyDown={key}
   // A press on Work is its link's: the list only gets out of its way.
   onPointerDown={event=>{ if(onWork(event)) pressed(); }} onClick={event=>{ if(onWork(event)) pressed(); }}>
   {children({'aria-haspopup':'menu','aria-expanded':open,'aria-controls':open?id:undefined})}
   {open&&<div ref={pop} className="menu more-menu__pop rail-pop work-list" id={id} role="menu" aria-label={t('work')} onKeyDown={event=>menuKeys(event,{shut:close,back:()=>{ close(); link()?.focus(); }})}>
    {workPlaces(slug,plan).map(({key,label,icon,link:to})=>{ const place=<Link key={key} className="menu__item" role="menuitem" {...to} {...key==='kanban'?carried('work/kanban',t(label)):{}} title={key==='kanban'?going:undefined} onClick={chosen}><ShellIcon name={icon}/><span className="menu__t">{t(label)}</span></Link>;
-    return key==='kanban'?row(key,place,'work/kanban',t('kanbanBoard')):place; })}
+    return key==='kanban'?row(key,place,'work/kanban'):place; })}
    {boards.length>0&&<div role="group" aria-label={t('workListBoards')}><div className="menu__sep" role="separator"/>
     {boards.map(({id:board,kind,name,href})=>row(board,<Link className="menu__item" role="menuitem" href={href} title={name} onClick={chosen} {...carried(pageOf(href),name)}
      // A Plan board already on screen goes to the board itself (lib/plan-board-open).
-     {...kind==='plan'?{open:async()=>openOnBoard(href)?null:href}:{}}><ShellIcon name={kinds[kind].icon}/><span className="menu__t work-list__n">{name}</span><span className="sr-only">{t(kinds[kind].word)}</span></Link>,pageOf(href),name))}
+     {...kind==='plan'?{open:async()=>openOnBoard(href)?null:href}:{}}><ShellIcon name={kinds[kind].icon}/><span className="menu__t work-list__n">{name}</span><span className="sr-only">{t(kinds[kind].word)}</span></Link>,pageOf(href)))}
    </div>}
   </div>}
  </div>;

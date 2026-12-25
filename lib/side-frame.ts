@@ -12,8 +12,9 @@ export const inSideFrame=()=>typeof window!=='undefined'&&window.name===sideFram
  * and what it does as a chat is held over it and let go. */
 export type LinkBox={conversation:string,at:()=>DOMRect|null,over:(chat:{id:string,title:string}|null)=>void,add:(chat:{id:string,title:string})=>void};
 /** Of the page beside. `go`: opens a page in its own side, with what a message box there is to be given; it makes no step of
- * the browser's history, which the window writes. `told`: the answer of the side panel's poll. `back`: takes the keyboard. */
-export type SideGuest={go:(address:string,asked:ComposerAsked|null)=>void,box:()=>LinkBox|null,told:(answer:SidebarNow)=>void,back:()=>void};
+ * the browser's history, which the window writes. `leave`: it is closed; calls back
+ * once nothing it sent to be kept is on its way, or answers false when nothing is. `told`: the answer of the side panel's poll. `back`: takes the keyboard. */
+export type SideGuest={go:(address:string,asked:ComposerAsked|null)=>void,box:()=>LinkBox|null,told:(answer:SidebarNow)=>void,back:()=>void,leave:(then:()=>void)=>boolean};
 export type NewChat={becomes:(conversation:string,agent:string,left:boolean)=>void};
 export type SideHost={
  /** The page beside is ready, and answers what tells the window it is gone. */

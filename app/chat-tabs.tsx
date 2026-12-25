@@ -237,14 +237,13 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  const {open:menuOpen,box,button,pop,close:closeMenu,keys:menuKeys,toggle,under,of:row}=useMoreMenu({area:'.chat-tabs',row:'.chat-tab'});
  // Its button's is the open chat's; a right-click's is the tab's under the pointer.
  const of=under?current:row?.dataset.tab; const ofAt=tabs.findIndex(tab=>tab.key===of);
- const items:MoreMenuItem[]=[...(ofAt<0?[]:[
+ const items:MoreMenuItem[]=[...(ofAt<0?[]:[...besideItem(tabs[ofAt].key),
   {key:'close',icon:'x' as const,label:t('chatTabsClose'),run:()=>close([tabs[ofAt].key])},
   {key:'others',icon:'x' as const,label:t('chatTabsCloseOthers'),off:tabs.length<2,run:()=>close(tabs.filter((_,index)=>index!==ofAt).map(tab=>tab.key))},
   {key:'right',icon:'x' as const,label:t('chatTabsCloseRight'),off:ofAt===tabs.length-1,run:()=>close(tabs.slice(ofAt+1).map(tab=>tab.key))}]),
   {key:'all',icon:'x',label:t('chatTabsCloseAll'),off:!tabs.length,run:()=>close(tabs.map(tab=>tab.key))},
   {key:'reopen',icon:'restore',label:t('chatTabsReopen'),off:!closed.length,apart:true,run:reopen},
   ...(ofAt<0?[]:addressItems(hrefOf(tabs[ofAt].key)))];
- if(ofAt>=0) items.unshift(...besideItem(tabs[ofAt].key));
  const fresh=newChatOf({tabs,closed}); const chord=(key:string)=>`${mac?'Meta+Control':'Alt'}+${key}`;
  if(!drawn) return null;
  return <nav className="chat-tabs" aria-label={t('chatTabs')}>

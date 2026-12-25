@@ -29,7 +29,7 @@ export function nextHttpFallback(error: unknown) {
 }
 
 let late = 0;
-/** While a part that is known for it is open (a whiteboard beside a chat, #5051), the browser's word that a size is told a frame
+/** While a part that is known for it is open (a whiteboard, #5051; two pages beside each other, #5172), the browser's word that a size is told a frame
  * later, which it gives as an error, is no fault of the page's. Anywhere else it is reported: there it can be a real loop. */
 export function sizesToldLate() { late++; return () => { late--; }; }
 

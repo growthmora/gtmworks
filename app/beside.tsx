@@ -6,13 +6,14 @@ import { ShellIcon } from '@/components/shell-icon';
 import { besideKind, leastSide, nothingKept, shareWithin, type Side, type Who } from '@/lib/beside.mjs';
 import { atRest } from '@/lib/composer-focus';
 import { noChange } from '@/lib/hydrated';
+import { sizesToldLate } from '@/lib/client-errors';
 import { useI18n } from '@/lib/i18n-client';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 import { boardGoes } from '@/lib/plan-board-open';
 import { inSideFrame, sideFrameName } from '@/lib/side-frame';
 import { carriedPage, linkBox, openBesideAsks, pageNames, type Carried, type PageName } from './beside-carry';
 import { BesideGuest } from './beside-guest';
-import { besideAtFirst, besideInUse, besideKept, besideNow, closeSide, focusSide, guestBox, guestFrame, guestIs, guestLanded, guestMoved, guestReady, keyInGuest, lendBeside, lookForUse, onBeside, openAlone, openBeside, pressFromGuest, swapSides, takenBeside, tellHost, useSide, type BesideNow, type OpenedBeside } from './beside-store';
+import { besideAtFirst, besideInUse, besideKept, besideNow, closeSide, guestBox, guestFrame, guestIs, guestLanded, guestMoved, guestReady, keyInGuest, lendBeside, lookForUse, onBeside, openAlone, openBeside, pressFromGuest, swapSides, takenBeside, tellHost, putInUse, type BesideNow, type OpenedBeside } from './beside-store';
 import { chatTabs, pressTabKey } from './chat-tabs-store';
 import { openSearchBox } from './command-search';
 import { useOwnTab } from './own-tab';
@@ -48,7 +49,7 @@ export function useShownBeside():string|null {
 /** `view`: which of the two show, by the room there is (app/frame.tsx). */
 export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,children:ReactNode}) {
  const {slug,company,person,lead}=place; const {t}=useI18n(); const asGuest=useAsGuest();
- const beside=useBeside(), {guest,side,used,leaving}=beside; const router=useRouter(); const refresh=useSidebarRefresh();
+ const beside=useBeside(), {guest,closing,side,used,leaving}=beside; const router=useRouter(); const refresh=useSidebarRefresh();
  const {own}=useOwnTab(slug,lead); const path=usePathname(), search=useSearchParams();
  const nameFor=useNameOf(); const box=useRef<HTMLDivElement>(null);
  const store=besideKept(person,company); const kept=useSyncExternalStore(store.subscribe,store.get,()=>nothingKept);
@@ -110,7 +111,7 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
  useLayoutEffect(()=>{
   if(asGuest||window.top!==window.self) return;
   window.gtmworksBeside={ready:guestReady,moved:guestMoved,is:guestIs,press:pressFromGuest,search:openSearchBox,refresh:()=>refresh?.(),
-   use:from=>{ if(from===frame.current?.contentWindow) useSide('guest'); },tabKey:pressTabKey,key:pressedInGuest,look:lookForUse,
+   use:from=>{ if(from===frame.current?.contentWindow) putInUse('guest'); },tabKey:pressTabKey,key:pressedInGuest,look:lookForUse,
    newChat:()=>{ const key=besideNow().guest?.key; return key?{becomes:(conversation,agent)=>chatTabs(person,company).became(key,{key:`conversations/${conversation}`,agent})}:null; }};
   window.addEventListener('blur',lookForUse);
   return ()=>{ delete window.gtmworksBeside; window.removeEventListener('blur',lookForUse); };
@@ -129,24 +130,27 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
   window.addEventListener('keydown',held,true); return ()=>window.removeEventListener('keydown',held,true);
  },[asGuest]);
  const frame=useRef<HTMLIFrameElement>(null);
+ // The open page's sizes change with the side that opens, and once more as it closes.
+ const open=!!guest; useLayoutEffect(()=>{ if(!open) return; const off=sizesToldLate(); return ()=>{ setTimeout(off,1000); }; },[open]);
 
  const share=useShare(box,kept.share,both);
  const hostSide:Side=side==='left'?'right':'left'; const hostPage=own??[path.split('/').slice(3).join('/'),search.toString()].filter(Boolean).join('?'); const hostName=nameFor(hostPage), guestName=nameFor(guest?.key??guest?.page??null);
  const swap=()=>{ swapSides(); setSaid(null); };
  const head=(who:Who,name:PageName)=><SideHead name={name} used={used===who} swap={swap} alone={()=>openAlone(who)} close={()=>closeSide(who)}/>;
+ const guests=guest&&drawn===guest.id?[...closing,guest]:closing;
  // A page that is out of sight holds its place and its words, and takes no key.
  const hidden=guestShows&&!both;
  return <div ref={box} className="sides" data-split={both?'':undefined} data-over={hidden?'guest':undefined} style={both?{'--gw-share':`${share.now*100}%`} as CSSProperties:undefined}>
   <section className="side side--host" id={both?'side-host':undefined} data-at={both?hostSide:undefined} data-narrow={both?share.widthOf(hostSide):undefined} data-used={both&&used==='host'||undefined} aria-label={both?hostName.title:undefined} tabIndex={guest?-1:undefined}
-   onPointerDownCapture={()=>useSide('host')} onFocusCapture={()=>useSide('host')}>
+   onPointerDownCapture={()=>putInUse('host')} onFocusCapture={()=>putInUse('host')}>
    {both&&head('host',hostName)}
    {children}
   </section>
   {both&&<SideEdge share={share} keep={(next,done)=>store.set({share:next},done)}/>}
-  {guest&&drawn===guest.id&&<section className="side side--guest" id={both?'side-guest':undefined} hidden={!guestShows} data-at={both?side:undefined} data-used={both&&used==='guest'||undefined} aria-label={guestName.title}>
-   {both&&head('guest',guestName)}
-   <GuestFrame key={guest.id} src={guest.src} name={guestName.title} frame={frame}/>
-  </section>}
+  {guests.map(one=>{ const here=one===guest, two=here&&both; return <section key={one.id} className="side side--guest" id={two?'side-guest':undefined} hidden={!here||!guestShows} data-at={two?side:undefined} data-used={two&&used==='guest'||undefined} aria-label={here?guestName.title:undefined}>
+   {two&&head('guest',guestName)}
+   <GuestFrame id={one.id} src={one.src} name={here?guestName.title:''} frameRef={frame}/>
+  </section>; })}
   {!asGuest&&<DropSides box={box} view={view} own={own} here={path.split('/').slice(3).join('/')} beside={beside} edge={share.now} drop={(page,at)=>tell.current(page,openBeside(page,at))}/>}
   {!asGuest&&<span className="sr-only" role="status">{said&&t(said.as==='opened'?'besideOpened':'besideHere',nameFor(said.key).title,t(said.side==='left'?'besideLeft':'besideRight'))}</span>}
   {asGuest&&<BesideGuest own={own}/>}
@@ -220,18 +224,18 @@ function SideEdge({share,keep}:{share:Share,keep:(share:number|null,done:boolean
 // How long the page beside may take to be ready before it is said that it could not be loaded.
 const readyWithin=30000;
 /** The page beside. What it could not load, or a page of the browser's own in its place, is said here, with a way to try again. */
-function GuestFrame({src,name,frame}:{src:string,name:string,frame:React.RefObject<HTMLIFrameElement|null>}) {
+function GuestFrame({id,src,name,frameRef}:{id:number,src:string,name:string,frameRef:React.RefObject<HTMLIFrameElement|null>}) {
  const {t}=useI18n(); const [tried,setTried]=useState(0); const [state,setState]=useState<'opening'|'ready'|'failed'>('opening');
- const take=useCallback((node:HTMLIFrameElement|null)=>{ frame.current=node; guestFrame(node); },[frame]);
+ const take=useCallback((node:HTMLIFrameElement|null)=>{ if(node||besideNow().guest?.id===id) frameRef.current=node; guestFrame(id,node); },[id,frameRef]);
  useEffect(()=>{
   if(state!=='opening') return;
   // The page says it is wired once its first draw is in place (lib/wired.tsx).
-  const wired=()=>{ try { return frame.current?.contentDocument?.documentElement.dataset.wired==='true'; } catch { return false; } };
+  const wired=()=>{ try { return frameRef.current?.contentDocument?.documentElement.dataset.wired==='true'; } catch { return false; } };
   const look=setInterval(()=>{ if(wired()) setState('ready'); },100); const late=setTimeout(()=>setState('failed'),readyWithin);
   return ()=>{ clearInterval(look); clearTimeout(late); };
- },[state,tried,frame]);
+ },[state,tried,frameRef]);
  // Loaded with nothing of gtmworks in it: the server or the network did not give the page.
- const loaded=()=>{ let ours=false; try { ours=frame.current?.contentDocument?.documentElement.hasAttribute('data-wired')===true; } catch { /* another origin's: the browser's own page */ } setState(was=>ours?was==='failed'?'opening':was:'failed'); };
+ const loaded=()=>{ let ours=false; try { ours=frameRef.current?.contentDocument?.documentElement.hasAttribute('data-wired')===true; } catch { /* another origin's: the browser's own page */ } setState(was=>ours?was==='failed'?'opening':was:'failed'); };
  return <>
   {state==='failed'?<div className="side-failed" role="alert"><p className="side-failed__t">{t('besideFailed',name)}</p><p>{t('besideFailedLine')}</p><button type="button" className="sbtn" onClick={()=>{ setTried(tried+1); setState('opening'); }}>{t('tryAgain')}</button></div>
    :state==='opening'&&<span className="sr-only" role="status">{t('besideOpening',name)}</span>}

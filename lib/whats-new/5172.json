@@ -1,0 +1,5 @@
+{
+ "issue": 5172,
+ "date": "2026-12-25",
+ "en": { "title": "A chat and a board, side by side", "body": "On a computer, drag a chat, a board or a tab over the page to open it beside the one you are on, or press Alt+Enter on it. Both stay live, and Ctrl+K keeps the pairs you save." }
+}
