@@ -180,7 +180,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .top-details .gw-icon { transform: scaleX(-1); }
 .gw:not(:has(.dp-toggle)) .top-details { display: none; }
 @media (max-width: 1023px) { .gw:not(:has(.details.is-open)) .top-details[aria-pressed="true"]:not(:hover) { background: none; color: var(--gw-text-2); } }
-.gw .top-mid { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; padding: 0 12px; }
+/* The search box is never narrower than its words and key: a long Agent name beside it is cut instead (#5111). */
+.gw .top-mid { flex: 1 1 0; min-width: max-content; display: flex; justify-content: center; padding: 0 12px; }
 .gw .top-search {
   display: flex; align-items: center; gap: 8px; width: 100%; max-width: 440px; height: 28px; min-height: 0; padding: 0 4px 0 8px;
   border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-xs); background: var(--gw-bg-soft); color: var(--gw-text-muted); font-weight: var(--gw-fw-regular);
@@ -195,12 +196,15 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 }
 /* Keep search and Ask Lead in place while the first notification count loads. */
 .gw .top-bell { width: 28px; }
-.gw .top-end { display: flex; align-items: center; gap: 4px; }
+.gw .top-end { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.gw .top-end > :not(.top-lead) { flex: none; }
 .gw .top-lead {
-  display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; padding: 0 4px 0 6px; border: 0; border-radius: var(--gw-r-xs);
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 28px; min-height: 0; padding: 0 4px 0 6px; border: 0; border-radius: var(--gw-r-xs);
   background: none; color: var(--gw-text-control); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); cursor: pointer; white-space: nowrap;
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
+.gw .top-lead > * { flex: none; }
+.gw .top-lead > .top-lead__t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .gw .top-lead[aria-pressed="true"] { background: var(--gw-bg-selected); color: var(--gw-text-1); }
 @media (hover: hover) { .gw .top-lead:not([aria-pressed="true"]):hover { background: var(--gw-bg-hover); } }
 
