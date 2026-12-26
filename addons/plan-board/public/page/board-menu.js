@@ -14,6 +14,7 @@ import { isAdmin, me, role, visiting } from './who.js';
 import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
 import { holds } from '../folded.mjs';
+import { named } from '../meant.mjs';
 import { labelText, settingWords, visibilityWord } from './activity-words.js';
 import { closeSwitcher, starButton, switcher, toggleStar } from './board-switcher.js';
 import { boardTitle, drawBoardTitle, renameBoard } from './board-name.js';
@@ -283,7 +284,7 @@ function drawLabels(body) {
   }
   const search = el('input', { type: 'search', id: 'board-labels-search', value: labelSearch, placeholder: t('searchLabels'), 'aria-label': t('searchLabels'), dir: 'auto' });
   search.addEventListener('input', () => { labelSearch = search.value; drawBoardMenu(); });
-  const shown = held.board.labels.filter(label => holds(labelText(label), labelSearch));
+  const shown = named(held.board.labels, labelSearch, (label, words) => holds(labelText(label), words));
   const edit = label => { labelEditing = { id: label.id, name: label.name, colour: label.colour }; drawBoardMenu(); writeIn(drawer.querySelector('.panel-body input')); };
   body.append(...[search,
     shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {}, chip(label),
@@ -437,7 +438,7 @@ function drawArchive(body) {
   // The lists are the page's own archived lists, an archive still on its way included, so one is restored at once;
   // the cards, which the page does not hold, are the archive's read.
   const said = archiveQuery.replace(/\s+/g, ' ');
-  const items = archiveTab === 'lists' ? held.board.archivedLists.filter(list => holds(list.name, said)) : archive?.cards ?? null;
+  const items = archiveTab === 'lists' ? named(held.board.archivedLists, said, (list, words) => holds(list.name, words)) : archive?.cards ?? null;
   const picked = chosen[archiveTab];
   const panel = el('div', { id: 'archive-list', role: 'tabpanel', 'aria-labelledby': `archive-${archiveTab}` });
   if (!items) panel.append(el('p', { class: 'empty', text: '…' }));

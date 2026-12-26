@@ -14,6 +14,7 @@ import { drawRowListPopover } from './table-cells.js';
 import { fieldsShown } from './custom-fields.js';
 import { held } from './state.js';
 import { holds } from '../folded.mjs';
+import { named } from '../meant.mjs';
 import { popoverHead } from './popover-parts.js';
 import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
@@ -48,7 +49,7 @@ export function drawPopover(card, list) {
     input.addEventListener('input', () => { held.search = input.value; drawCard(); });
     return input;
   };
-  const matches = text => holds(text, held.search);
+  const finds = (list, nameOf) => named(list, held.search, (one, words) => holds(nameOf(one), words));
   // A card's location (#1389), in its own area.
   if (held.popover === 'location') return drawLocationPopover(card, shell);
   // The floating bar's Power-Ups and Automation (#2551), in their own area.
@@ -57,7 +58,7 @@ export function drawPopover(card, list) {
 
   if (held.popover === 'members') {
     // Someone on the card whom a Guest may not choose (#4452) is listed too, to be taken off it.
-    const people = [...held.board.people, ...(held.board.named ?? []).filter(person => card.members.includes(person.id))].filter(person => matches(calledApart(person)));
+    const people = finds([...held.board.people, ...(held.board.named ?? []).filter(person => card.members.includes(person.id))], calledApart);
     return shell(t('members'), searchBox(t('searchMembers')),
       el('h4', { text: t('boardMembers') }),
       people.length ? el('ul', { class: 'picks' }, people.map(person => el('li', {}, el('button', { type: 'button', 'data-focus': `person-${person.id}`, 'aria-pressed': String(card.members.includes(person.id)),
@@ -65,7 +66,7 @@ export function drawPopover(card, list) {
         card.members.includes(person.id) ? el('span', { class: 'tick', 'aria-hidden': 'true', text: '✓' }) : null)))) : el('p', { class: 'empty', text: t('noMatches') }));
   }
   if (held.popover === 'labels' && !held.editing) {
-    const shown = held.board.labels.filter(label => matches(labelText(label)));
+    const shown = finds(held.board.labels, labelText);
     return shell(t('labels'), searchBox(t('searchLabels')),
       shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {},
         el('label', {}, el('input', { type: 'checkbox', 'data-focus': `label-${label.id}`, checked: card.labels.includes(label.id), onchange: () => toggleLabel(card, label) }), chip(label, { 'aria-hidden': 'true' }),
@@ -87,7 +88,7 @@ export function drawPopover(card, list) {
   if (held.popover === 'rowList') return drawRowListPopover(card, list, shell);
   // Custom Fields (#2356): the board's fields, each taking the person to its place on the card.
   if (held.popover === 'fields') {
-    const fields = fieldsShown().filter(field => matches(field.name));
+    const fields = finds(fieldsShown(), field => field.name);
     return shell(t('customFields'),
       fields.length ? el('ul', { class: 'picks' }, fields.map(field => el('li', {}, el('button', { type: 'button', 'data-focus': `field-${field.id}`,
         onclick: () => { held.popover = null; drawCard(); const control = cardWindow.querySelector(`#card-field-${field.id}`); control?.scrollIntoView({ block: 'center' }); control?.focus(); } },
@@ -97,7 +98,7 @@ export function drawPopover(card, list) {
   if (held.popover === 'cover') return drawCoverPopover(card, shell);
   if (held.popover === 'stickers') return drawStickersPopover(card, shell);
   if (held.popover === 'attachment' && held.editing) return drawAttachmentPopover(card, shell, close);
-  const checklistPopover = drawChecklistPopover(card, list, shell, close, searchBox, matches);
+  const checklistPopover = drawChecklistPopover(card, list, shell, close, searchBox, finds);
   if (checklistPopover) return checklistPopover;
   if (held.popover === 'move') {
     // This board's lists, or another board's the person may change (#1379); the form is kept as it was chosen when a
@@ -212,8 +213,8 @@ export function drawPopover(card, list) {
   if (held.popover === 'merge') {
     // Another card of this board, found by its name or number, merged into this one.
     const typed = held.search.trim().replace(/^#/, '');
-    const candidates = held.board.lists.flatMap(one => one.cards).filter(one => one.id !== card.id && !one.mirrorOf && !one.id.startsWith('pending-')
-      && (matches(one.name) || (typed && String(one.number) === typed)));
+    const candidates = named(held.board.lists.flatMap(one => one.cards).filter(one => one.id !== card.id && !one.mirrorOf && !one.id.startsWith('pending-')), held.search,
+      (one, words) => holds(one.name, words) || (typed && String(one.number) === typed));
     return shell(t('mergeCards'), el('p', { class: 'hint', text: t('mergeSaid') }), searchBox(t('searchCards')),
       candidates.length ? el('ul', { class: 'picks' }, candidates.map(one => el('li', {}, el('button', { type: 'button', 'data-focus': `merge-${one.id}`,
         onclick: () => merge(card, one) }, one.number != null && el('span', { class: 'muted', text: `#${one.number}` }), el('bdi', { text: one.name })))))

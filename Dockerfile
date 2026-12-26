@@ -47,6 +47,8 @@ COPY --from=build --chown=node:node /app/addons/plan-board/public/page/note-word
 COPY --from=build --chown=node:node /app/addons/plan-board/routes/requests.mjs ./addons/plan-board/routes/
 COPY --from=build --chown=node:node /app/addons/plan-board/comments.mjs /app/addons/plan-board/refused.mjs ./addons/plan-board/
 COPY --from=build --chown=node:node /app/addons/plan-board/public/markdown.js ./addons/plan-board/public/
+# The words a person meant by a name typed with the keyboard on the other language, which the app's own lists ask too (#5334).
+COPY --from=build --chown=node:node /app/addons/plan-board/public/meant.mjs /app/addons/plan-board/public/folded.mjs ./addons/plan-board/public/
 # The installer registers the install's Engine record through this script (#380); a release image needs it too.
 COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts/company-add.mjs /app/scripts/company-list.mjs /app/scripts/company-password-link.mjs /app/scripts/install-owner.mjs ./scripts/
 # The updater asks every Engine's GET /health/detailed through this script (#2119): the web image serves it too.

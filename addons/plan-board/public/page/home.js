@@ -2,6 +2,7 @@ import { api, notice, t } from './shared.js';
 import { openCreateBoard, toggleCreateBoard } from './create-board.js';
 import './workspace.js';
 import { holds, compareNames } from '../folded.mjs';
+import { named } from '../meant.mjs';
 
 // The boards home's own page script (#2360): Trello's Create new board popover, opened beside its tile
 // (create-board.js), and the star on a board's tile, the person's own (store/board-menu.mjs). The page itself is drawn by the server (pages.mjs homePage).
@@ -39,7 +40,8 @@ function arrange() {
     return order === 'inactive' ? -when : when;
   });
   const wanted = (search?.value ?? '').trim();
-  for (const cell of cells) cell.hidden = !holds(cell.dataset.name, wanted);
+  const found = named(cells, wanted, (cell, words) => holds(cell.dataset.name, words));
+  for (const cell of cells) cell.hidden = !found.includes(cell);
   boardList.prepend(...cells);
   if (none) none.hidden = !wanted || cells.some(cell => !cell.hidden);
 }

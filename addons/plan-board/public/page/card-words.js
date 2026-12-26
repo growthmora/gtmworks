@@ -5,6 +5,7 @@ import { calledApart, initials } from './faces.js';
 import { chip } from './front-parts.js';
 import { cardWords } from '../card-words.mjs';
 import { holds } from '../folded.mjs';
+import { begunFirst, named } from '../meant.mjs';
 
 // The people and labels a new card's title names (#5153): `@` offers the board's people and `#` its labels as they are
 // typed in the composer, and the words that name them are taken out of the title as a card emailed into the board has
@@ -58,8 +59,8 @@ export function offerNames(area) {
     const typed = word[2];
     mark = word[1];
     from = area.selectionStart - typed.length - 1;
-    offered = (mark === '@' ? held.board.people.filter(one => holds(calledApart(one), typed))
-      : held.board.labels.filter(one => holds(labelText(one), typed.replace(/_/g, ' ')))).slice(0, 8);
+    offered = (mark === '@' ? begunFirst(named(held.board.people, typed, (one, words) => holds(calledApart(one), words)), typed, one => one.name ?? '')
+      : named(held.board.labels, typed.replace(/_/g, ' '), (one, words) => holds(labelText(one), words))).slice(0, 8);
     // Nothing is chosen for a mark alone, so Enter after "Fix #" adds the card as typed.
     chosen = typed && offered.length ? 0 : -1;
     draw();

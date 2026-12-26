@@ -23,6 +23,7 @@ import type { ProviderLimits } from '@/lib/provider-limit';
 import type { ReadyRole } from '@/lib/ready-roles';
 import type { RoleMark, RoleMarks } from '@/lib/ready-role-marks';
 import enText from '@/lib/messages/ready-made.en.json';
+import { named } from '@/addons/plan-board/public/meant.mjs';
 
 type Category=ReadyRole['category'];
 // The reference's order of categories (TPL_CATS); one with no role is not offered.
@@ -169,7 +170,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,lead,ro
  if(leaving.gone) return null;
  const needle=query.trim().toLowerCase();
  // Each chip counts the roles the search finds (#2983): a search that finds nothing reads 0 on every chip.
- const found=roles.filter(role=>role.search.includes(needle));
+ const found=named(roles,needle,(role,words)=>role.search.includes(words));
  const shown=found.filter(role=>category==='all'||role.category===category);
  return <Dialog open onOpenChange={next=>{if(!next) close();}}>
   <DialogContent showCloseButton={false} aria-describedby={undefined} className={`gw modal${leaving.closing?' is-closing':''}`} inert={leaving.closing||undefined} overlayClassName="gw-scrim-still" onOpenAutoFocus={event=>{event.preventDefault();search.current?.focus();}} onCloseAutoFocus={event=>event.preventDefault()}>

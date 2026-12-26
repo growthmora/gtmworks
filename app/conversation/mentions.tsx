@@ -6,6 +6,7 @@ import { readOrder } from '@/lib/read-order';
 import { useI18n } from '@/lib/i18n-client';
 import { isolate, ownDirection } from '@/lib/bidi';
 import { holdsWords } from '@/lib/arabic-search.mjs';
+import { begunFirst, named } from '@/addons/plan-board/public/meant.mjs';
 import { mentionPieces, mentionsMost, wordMark, type Mentioned } from '@/lib/team-chat-marks.mjs';
 
 /** A Member who may be mentioned here: `name` is what is written after the "@", `shown` tells two of one name apart. */
@@ -87,7 +88,7 @@ export function useMentions(text:string,source?:MentionSource) {
     reads.ask(()=>source.read(),fresh=>{ readers.current=fresh; if(reading.current) landed(); });
    }
    const full=new Set(people.map(one=>one.person)).size>=mentionsMost;
-   return readers.current.filter(one=>holdsWords(one.shown,q)&&(!full||people.some(picked=>picked.person===one.person)));
+   return begunFirst(named(readers.current.filter(one=>!full||people.some(picked=>picked.person===one.person)),q,(one,words)=>holdsWords(one.shown,words)),q,one=>one.shown);
   },
   /** "@" is no longer being written: the next one reads the list again. */
   closed:()=>{ reading.current=false; }};

@@ -7,6 +7,7 @@ import { initials, myself, personOf } from './card.js';
 import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { holds, compareNames } from '../folded.mjs';
+import { meant, named } from '../meant.mjs';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../card-filter.mjs';
 import { calledApart } from './faces.js';
 
@@ -34,10 +35,23 @@ export const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.car
 
 /** Whether a Plan card is shown under the board's filter. */
 // A mirror card is named by the card it shows (#1379), so the keyword reads that name (#1878).
-export const shown = card => shownBy(card.name == null && card.mirror?.name ? { ...card, name: card.mirror.name } : card, held.filter, {
+export const shown = card => shows(card, { ...held.filter, keyword: keywordMeant() });
+const shows = (card, filter) => shownBy(card.name == null && card.mirror?.name ? { ...card, name: card.mirror.name } : card, filter, {
   me: visitor ? null : myself, labelName: id => { const label = held.board?.labels.find(one => one.id === id); return label ? labelText(label) : ''; },
   personName: id => personOf(id).name,
 });
+/** The keyword the board's cards answer to (meant.mjs), worked out once for all the cards of one drawing. */
+let keywordRead = null;
+function keywordMeant() {
+  const typed = held.filter.keyword;
+  if (!typed) return typed;
+  if (keywordRead?.typed !== typed) {
+    if (!keywordRead) queueMicrotask(() => { keywordRead = null; });
+    const cards = (held.board?.lists ?? []).flatMap(list => list.cards);
+    keywordRead = { typed, words: meant(typed, words => cards.some(card => shows(card, { ...noFilter(), keyword: words }))) };
+  }
+  return keywordRead.words;
+}
 
 /** The board as its filter shows it: each list with the cards the filter shows, for a view that counts or places cards (Timeline, Dashboard). */
 export const filteredBoard = () => (filterOn(held.filter) ? { ...held.board, lists: held.board.lists.map(list => ({ ...list, cards: list.cards.filter(shown) })) } : held.board);
@@ -128,7 +142,7 @@ function selectOf(part, options) {
   const list = el('ul', { id: `filter-select-${part}-list` });
   const empty = el('p', { class: 'filter-select-empty', hidden: true, text: t(part === 'members' ? 'filterNoMembersFound' : 'filterNoLabelsFound') });
   const drawOptions = () => {
-    const found = options.filter(one => holds(one.name, selectSearch[part]));
+    const found = named(options, selectSearch[part], (one, words) => holds(one.name, words));
     list.replaceChildren(...found.map(one => optionIn(part, one.value, ...one.words)));
     empty.hidden = found.length > 0;
   };

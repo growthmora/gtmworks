@@ -244,3 +244,13 @@ test('a Member nobody mentioned, with no Plan board, has no bell', async () => {
  await expect.poll(() => world.reads, { timeout: 5000 }).toBe(1);
  expect(screen.container.querySelector('button')).toBeNull();
 });
+
+test('a name typed after "@" with the keyboard on the other language is offered, and one that begins with it comes first (#5334)', async () => {
+ const { screen } = await open({ agents: ['Arabic Copywriter', 'Copywriter', 'Mona'] });
+ await box(screen).click(); await userEvent.keyboard('Ask @نشق'); await expect.poll(offered).toEqual(['Karim Adel (@karim)', 'Karim Adel (@karim_2)']);
+ await userEvent.keyboard('{Enter}'); await expect.element(box(screen)).toHaveValue('Ask @Karim Adel ');
+ await userEvent.keyboard('and @ؤخح'); await expect.poll(offered).toEqual(['Copywriter', 'Arabic Copywriter']);
+ await userEvent.keyboard('{Enter}'); await expect.element(box(screen)).toHaveValue('Ask @Karim Adel and @Copywriter ');
+ // And the other way: the keys of «عبد» with the Latin keyboard on.
+ await userEvent.keyboard("or @uf]"); await expect.poll(offered).toEqual([long]);
+});

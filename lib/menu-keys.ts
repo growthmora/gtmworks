@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from 'react';
 import { searchFold, startsWords } from './arabic-search.mjs';
+import { readings } from '../addons/plan-board/public/meant.mjs';
 
 // The keys of an open menu, for every menu of the app (#5176). The arrows walk its rows round the ends (`across`: the ones
 // beside too), Home and End go to the first and the last, and typed letters go to the row they name, as a desktop's menus
@@ -25,8 +26,10 @@ export function walkMenu(event:KeyboardEvent<HTMLElement>,rows:string,across=fal
  event.preventDefault();
  const words=going+event.key; typed={menu:event.currentTarget,words,at:event.timeStamp};
  // A word that goes on may name the row it is on; a first letter, or the same one again, goes to the next.
- const found=(wanted:string,from:number)=>{ const order=[...list.slice(from),...list.slice(0,from)];
+ const by=(wanted:string,from:number)=>{ const order=[...list.slice(from),...list.slice(0,from)];
   return order.find(row=>searchFold(named(row)).startsWith(searchFold(wanted)))??order.find(row=>startsWords(named(row),wanted)); };
+ // Letters that name no row are read on the other keyboard, Arabic or Latin (#5334).
+ const found=(wanted:string,from:number)=>{ for(const words of [wanted,...readings(wanted)]) { const row=by(words,from); if(row) return row; } };
  const again=going&&[...words].every(one=>one===event.key);
  ((going?found(words,here):undefined)??(!going||again?found(event.key,here+1):undefined))?.focus();
 }

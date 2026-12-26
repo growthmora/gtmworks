@@ -11,6 +11,7 @@ import { held } from './state.js';
 import { placeCardPopover } from './popover-place.js';
 import { icon } from '../card-icons.js';
 import { holds } from '../folded.mjs';
+import { named } from '../meant.mjs';
 
 // The open card's floating bar's popovers, and Attachment › Recent (#2551, from #2356), each drawn as the reference's
 // open card draws it, from what the Plan board already keeps, never a copy:
@@ -55,7 +56,7 @@ export function drawRecentAttach(card) {
   // What is typed in Attach's box narrows the list, by name or address, unless it is a link being pasted (#3703).
   const typed = (held.linkDraft?.url ?? '').trim(), searching = typed && !/^https?:\/\//i.test(typed) ? typed : '';
   const all = held.recentAttach.items;
-  const items = all?.filter(one => holds(`${one.name ?? ''} ${one.url ?? ''}`, searching));
+  const items = all && named(all, searching, (one, words) => holds(`${one.name ?? ''} ${one.url ?? ''}`, words));
   if (all?.length && searching && !items.length) return el('section', { class: 'recent-attach' }, el('p', { class: 'muted', role: 'status', text: t('recentNoMatch', typed) }));
   if (!items?.length) return el('section', { class: 'recent-attach', hidden: true });
   const attach = one => {

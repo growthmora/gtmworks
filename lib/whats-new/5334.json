@@ -1,0 +1,5 @@
+{
+ "issue": 5334,
+ "date": "2026-12-27",
+ "en": { "title": "A name is found whichever keyboard is on", "body": "Type a name with the keyboard still on Arabic, or on English for an Arabic name, and it is found: an Agent or a teammate after @, a command after /, a Task, a chat, a board, a Plan card. What you typed comes first; only when it finds nothing are the same keys read on the other keyboard." }
+}

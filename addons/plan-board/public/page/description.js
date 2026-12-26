@@ -7,6 +7,7 @@ import { held, personNamed } from './state.js';
 import { finishDictation, micFor, recordingIn, stopDictation, writingIn } from './dictation.js';
 import { linkMention, linkOption, linksFound } from './mention-links.js';
 import { holds } from '../folded.mjs';
+import { begunFirst, named } from '../meant.mjs';
 import { keyOf } from '../key-of.mjs';
 import { pictureOfWords } from '../pasted-words.mjs';
 import { calledApart } from './faces.js';
@@ -382,12 +383,12 @@ function editorFor(card) {
     if (caret !== area.selectionEnd) editor.suggest = null;
     else if ((found = /(?:^|\s)\/([\p{L}\p{N}]{0,20})$/u.exec(before))) {
       const query = found[1].toLocaleLowerCase();
-      editor.suggest = { kind: 'command', from: caret - found[1].length - 1, items: commands.filter(one => one.word.toLocaleLowerCase().includes(query) || one.name.startsWith(query)) };
+      editor.suggest = { kind: 'command', from: caret - found[1].length - 1, items: named(commands, query, (one, words) => one.word.toLocaleLowerCase().includes(words) || one.name.startsWith(words)) };
     } else if ((found = /(?:^|\s)@([^\n@[\]()]{0,40})$/u.exec(before))) {
       // A card's or a board's name has spaces, so the @ reads on past them, as the comment box's does (#2455).
       const query = found[1];
       const from = caret - found[1].length - 1;
-      editor.suggest = { kind: 'mention', from, items: held.board.people.filter(one => holds(one.name, query)).slice(0, 8) };
+      editor.suggest = { kind: 'mention', from, items: begunFirst(named(held.board.people, query, (one, words) => holds(one.name, words)), query, one => one.name ?? '').slice(0, 8) };
       // The cards and boards whose names hold it (#2455) come after the people, once the search has answered.
       linksFound(found[1]).then(links => {
         if (!links?.length || editor.suggest?.kind !== 'mention' || editor.suggest.from !== from || area.selectionStart !== caret) return;

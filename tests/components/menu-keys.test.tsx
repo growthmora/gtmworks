@@ -77,3 +77,15 @@ test('a menu laid across takes the arrows beside too', async () => {
  await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowLeft}');
  expect(at()).toBe('Ads Analyst');
 });
+
+test('letters that name no row are read on the other keyboard, Arabic or Latin (#5334)', async () => {
+ await menu();
+ const typed = (letters: string[]) => { for (const key of letters) document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); };
+ typed(['ؤ', 'خ', 'ح']);
+ expect(at()).toBe('Copywriter');
+ await rest();
+ // The keys of «أحمد», which the search reads as «احمد».
+ await userEvent.keyboard('hpl');
+ expect(at()).toBe('أحمد');
+ expect(heard).not.toHaveBeenCalled();
+});

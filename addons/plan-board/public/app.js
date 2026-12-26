@@ -1,3 +1,4 @@
+import { keyOf } from './key-of.mjs';
 import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts, typing } from './page/shared.js';
 
 // The Plan board's page script (#1366): its keyboard shortcut, on every page of the Add-on.
@@ -75,5 +76,5 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !shortcuts.hidden) { event.preventDefault(); toggle(false); return; }
   if (typing(event.target)) return;
   // ? opens the list with shortcuts off too, where the person turns them back on.
-  if (event.key === '?') { event.preventDefault(); toggle(shortcuts.hidden); }
+  if (keyOf(event) === '?') { event.preventDefault(); toggle(shortcuts.hidden); }
 });

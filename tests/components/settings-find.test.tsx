@@ -122,3 +122,14 @@ test('/ pressed in a modal opened over Settings stays with that modal', async ()
   await expect.element(screen.getByRole('searchbox', { name: 'Find a setting', includeHidden: true })).toHaveValue('');
  } finally { modal.remove(); }
 });
+
+test('the key of / finds a setting on an Arabic keyboard too, and a name typed with it on finds the section (#5334)', async () => {
+ const screen = await settings();
+ const find = screen.getByRole('searchbox', { name: 'Find a setting' });
+ await expect.element(screen.getByRole('main', { name: 'Settings' })).toBeVisible();
+ // The browser driver has no Arabic keyboard: the press is sent as one makes it.
+ document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ظ', code: 'Slash', bubbles: true, cancelable: true }));
+ await expect.element(find).toHaveFocus();
+ await userEvent.keyboard('قخعفهىثس');
+ await expect.poll(() => names(screen)).toEqual(['Routines']);
+});
