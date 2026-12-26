@@ -8521,6 +8521,33 @@ ALTER FUNCTION public.log_task_deleted(c uuid, board text, task text, title text
 COMMENT ON FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) IS 'One Activity row of a Task deleted for good, under the person''s name the server names, with the Task''s title as it was and its Agent, and gtmworks''s row beside the Task forgotten (#2161, #2528); the server''s alone (#3357).';
 
 --
+-- Name: log_webhook_change(uuid, uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_webhook_change(c uuid, agent uuid, did text, webhook text, change uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare named text;
+begin
+ if not public.is_company_owner(c) then raise exception 'webhookNotAllowed' using errcode='42501'; end if;
+ if change is null or did is null or did not in ('made','switched_off','switched_on','deleted')
+  or webhook is null or webhook !~ '^[a-z0-9][a-z0-9_-]{0,63}$' then raise exception 'webhookInvalid' using errcode='22023'; end if;
+ select a.name into named from public.hermes_agents a where a.id=log_webhook_change.agent and a.company_id=c;
+ if not found then raise exception 'webhookAgentUnknown' using errcode='P0002'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('webhook_change:'||change::text,0));
+ if exists(select 1 from public.company_log g where g.company_id=c and g.agent_id=log_webhook_change.agent and g.details->>'change'=change::text) then return; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),
+   'agent',log_webhook_change.agent,'agent_webhook_'||did,
+   jsonb_strip_nulls(jsonb_build_object('agent_name',named,'webhook',case when public.secret_like(webhook) then null else webhook end,
+    'withheld',case when public.secret_like(webhook) then true end,'change',change)),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+end $_$;
+
+ALTER FUNCTION public.log_webhook_change(c uuid, agent uuid, did text, webhook text, change uuid) OWNER TO postgres;
+
+--
 -- Name: make_administrator_password_link(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -26542,6 +26569,13 @@ GRANT ALL ON FUNCTION public.log_skill_hub(c uuid, agent uuid, act text, skill t
 
 REVOKE ALL ON FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid) TO service_role;
+
+--
+-- Name: FUNCTION log_webhook_change(c uuid, agent uuid, did text, webhook text, change uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_webhook_change(c uuid, agent uuid, did text, webhook text, change uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_webhook_change(c uuid, agent uuid, did text, webhook text, change uuid) TO authenticated;
 
 --
 -- Name: FUNCTION make_administrator_password_link(c uuid, person uuid, link_hash text); Type: ACL; Schema: public; Owner: postgres

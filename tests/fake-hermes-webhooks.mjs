@@ -38,6 +38,7 @@ export function answerWebhooks(settings,{url,method,body,loaded,send}) {
  const shown=({secret,...route})=>({...route,secret_set:!!secret});
  if(url.pathname==='/api/plugins/gtmworks/webhooks'&&method==='POST') {
   if(!loaded(profile)||!settings.profiles.has(profile)) send(404,{detail:'Not found'});
+  else if(settings.webhookReadFails) send(500,{detail:'The webhooks could not be read.'});
   else send(200,{ok:true,webhooks:settleWebhooks(settings,profile)});
   return true;
  }

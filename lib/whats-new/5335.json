@@ -1,0 +1,8 @@
+{
+ "issue": 5335,
+ "date": "2026-12-27",
+ "en": {
+  "title": "See who changed an agent’s webhooks",
+  "body": "The Activity log now says who added, turned on or off, or deleted a webhook on an agent’s page, with the webhook’s name and never its secret."
+ }
+}
