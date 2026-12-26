@@ -101,6 +101,28 @@ test('a double press sends one message',async({page})=>{
  expect(turnsOf('Only once')).toBe(1);
 });
 
+test('a chat opened by a press, and one just sent in, has the cursor in its box: what is typed next is there whole (#5236)',async({page})=>{
+ const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`;
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,title,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','Stockists','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
+ await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`); await settled(page);
+ const box=page.getByRole('textbox',{name:'Message',exact:true}), row=(name:string)=>page.locator('.sidebar').getByRole('link',{name:new RegExp(`^${name}`)});
+ // Typed at once after the press, while the page is still opening: the "n" is the message's.
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click(); await page.keyboard.type('new plan for week two');
+ await expect(box).toHaveValue('new plan for week two'); await expect(page).toHaveURL(new RegExp(`/chat/${lead}$`));
+ await page.getByRole('button',{name:'Send',exact:true}).click(); await page.keyboard.type('and now ');
+ await page.waitForURL(/\/conversations\/[0-9a-f-]+$/); await expect(box).toBeFocused(); await page.keyboard.type('shorter');
+ await expect(box).toHaveValue('and now shorter'); await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ // A chat of the list, then back to the words left in this one.
+ const first=page.url(); await row('Stockists').click(); await page.waitForURL(`**/conversations/${conversation}`); await expect(box).toBeFocused(); await page.keyboard.type('no');
+ await expect(box).toHaveValue('no'); await expect(page).toHaveURL(new RegExp(`${conversation}$`));
+ await row('new plan for week two').click(); await page.waitForURL(first); await expect(box).toBeFocused(); await page.keyboard.type('!');
+ await expect(box).toHaveValue('and now shorter!');
+ // The keyboard keeps its row, for the next one.
+ await row('Stockists').focus(); await page.keyboard.press('Enter'); await page.waitForURL(`**/conversations/${conversation}`); await expect(box).toHaveValue('no');
+ await expect(row('Stockists')).toBeFocused();
+});
+
 test('a Conversation whose last message is the person\'s, with no Turn open, says no reply, and Try again runs it again, holding the words once',async({page})=>{
  test.setTimeout(180000);
  await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Plan the week',timestamp:3}]);

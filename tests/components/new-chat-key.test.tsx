@@ -5,7 +5,10 @@ import { page, userEvent } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
 import NewChatKey from '@/app/new-chat-key';
 import { MessageBox } from '@/app/conversation-composer';
-import { askComposerFocus } from '@/lib/composer-focus';
+import { askChatFocus, askComposerFocus, goOnWritingAt, takeComposerAsked } from '@/lib/composer-focus';
+import { setPageBeingOpened } from '@/lib/page-opening';
+import { keepDraft } from '@/lib/unsent-draft';
+import { ComposerPlaceProvider } from '@/app/composer-place';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
@@ -14,7 +17,8 @@ const address = vi.hoisted(() => ({ pathname: '/c/rs-learning/work/kanban', sear
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => address.pathname, useSearchParams: () => new URLSearchParams(address.search) }));
 // The test page's own address, put back after a test that stands on the new chat.
 const start = location.href;
-afterEach(() => { push.mockReset(); address.pathname = '/c/rs-learning/work/kanban'; address.search = ''; history.replaceState(history.state, '', start); });
+// What one test asked for is not the next one's.
+afterEach(() => { takeComposerAsked(); setPageBeingOpened(null); localStorage.clear(); push.mockReset(); address.pathname = '/c/rs-learning/work/kanban'; address.search = ''; history.replaceState(history.state, '', start); });
 
 const chat = '/c/rs-learning/chat';
 // The "N" key by its place: on an Arabic layout it types «ى».
@@ -178,4 +182,65 @@ test('already on the new chat with words in its box, "N" focuses the box and ope
  await expect.element(message).toHaveFocus();
  await expect.element(message).toHaveValue('Dinner for te');
  expect(push).not.toHaveBeenCalled();
+});
+
+// #5236: a chat is opened to write in it.
+const type = (words: string) => { for (const key of words) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { code: key === ' ' ? 'Space' : `Key${key.toUpperCase()}`, key, bubbles: true, cancelable: true })); };
+const chatThere = '/c/rs-learning/conversations/c1';
+const boxAt = (at: string, props: Partial<ComponentProps<typeof MessageBox>> = {}) => { address.pathname = at; return <><NewChatKey href={chat}/><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}><MessageBox key={at} placeholder="Write" draft={at} send={async () => null} {...props}/></ComposerPlaceProvider></>; };
+
+test('a chat asked for by a press takes the cursor as it is drawn, after the words left in its box, and what was typed on its way follows them', async () => {
+ keepDraft('p-1', chatThere, 'محتاجين ', []);
+ const screen = await render(<NewChatKey href={chat}/>);
+ setPageBeingOpened(chatThere); askChatFocus(chatThere);
+ type('new lines');
+ expect(push).not.toHaveBeenCalled();
+ setPageBeingOpened(null);
+ await screen.rerender(boxAt(chatThere));
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await expect.element(message).toHaveFocus();
+ await expect.element(message).toHaveValue('محتاجين new lines');
+ await userEvent.keyboard(' now');
+ await expect.element(message).toHaveValue('محتاجين new lines now');
+});
+
+test('a chat opened from its row by the keyboard, one opened at a message, and one whose reader went to another field meanwhile leave the focus where it is', async () => {
+ const screen = await render(<><input aria-label="Find"/><NewChatKey href={chat}/></>);
+ for (const ask of [() => askChatFocus(chatThere, true), () => askChatFocus(`${chatThere}?message=m1`)]) {
+  ask();
+  await screen.rerender(boxAt(chatThere));
+  await expect.element(screen.getByRole('textbox', { name: 'Message' })).not.toHaveFocus();
+  await screen.rerender(<><input aria-label="Find"/><NewChatKey href={chat}/></>);
+ }
+ askChatFocus(chatThere);
+ await screen.getByRole('textbox', { name: 'Find' }).click();
+ await screen.rerender(<><input aria-label="Find"/>{boxAt(chatThere)}</>);
+ await expect.element(screen.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+ expect((document.activeElement as HTMLElement).getAttribute('aria-label')).toBe('Find');
+});
+
+test('on a touch screen a press on a chat asks for no cursor', async () => {
+ const plain = window.matchMedia.bind(window); const finger = vi.spyOn(window, 'matchMedia').mockImplementation(query => query === '(pointer: coarse)' ? { ...plain(query), matches: true } as MediaQueryList : plain(query));
+ try {
+  askChatFocus(chat); askChatFocus(chatThere);
+  const screen = await render(boxAt(chatThere));
+  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toBeVisible();
+  expect(document.activeElement).toBe(document.body);
+ } finally { finger.mockRestore(); }
+});
+
+test('the Send button leaves the cursor in the box, and what is typed while a first message is on its way begins the next one', async () => {
+ let sent = () => {}; const screen = await render(boxAt(chat, { send: () => new Promise(resolve => { sent = () => resolve(null); }) }));
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await message.fill('Three subject lines please');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.element(message).toHaveFocus();
+ // The box is the new chat's until its Conversation is drawn: nothing more can be written in it.
+ await expect.element(message).toHaveAttribute('readonly');
+ await userEvent.keyboard('and now');
+ goOnWritingAt(chatThere);
+ await screen.rerender(boxAt(chatThere));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('and now');
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+ expect(push).not.toHaveBeenCalled(); sent();
 });

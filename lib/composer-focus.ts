@@ -1,3 +1,7 @@
+import { pageBeingOpened } from './page-opening';
+
+/** A field a person writes in. */
+export const writtenIn='input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 // "N" starts a new chat (design-reference: the N key), for a person who can write. By the key's place, not its letter,
 // so it also works on an Arabic keyboard (where that key types «ى»). Shift is let through, as in the reference. It waits
 // while the person types in a field or while a layer is open: the card sheet (<dialog open>), first
@@ -7,7 +11,7 @@ export const startsNewChat=(event:KeyboardEvent)=>event.code==='KeyN'&&atRest(ev
 /** Whether a single-key press is a shortcut: no other key held but Shift, no field being typed in, none pressed in an open
  * menu, whose own the letters are (lib/menu-keys, #5176), and no layer open. */
 export const atRest=(event:KeyboardEvent)=>!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.defaultPrevented&&!event.isComposing
- &&!(event.target instanceof Element&&event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"]'))
+ &&!(event.target instanceof Element&&event.target.closest(`${writtenIn}, [role="menu"]`))
  &&!document.querySelector('dialog[open], [role="dialog"]:not(#sidebar), [role="alertdialog"]');
 
 // The address (path and query) a new chat is opening, whose composer takes the focus once it is drawn and nothing covers it. Asking also
@@ -18,7 +22,32 @@ export const atRest=(event:KeyboardEvent)=>!event.ctrlKey&&!event.altKey&&!event
 // `paste`, when given, goes in that box as the same words pasted there would (a Routine's result, app/routine-ask.tsx).
 let pendingComposerFocus:string|null=null; let pendingWords=''; let pendingSentOn:string|null=null; let pendingPaste='';
 const listeners=new Set<()=>void>();
-export const askComposerFocus=(path:string,words='',sentOn:string|null=null,paste='')=>{ pendingComposerFocus=path; pendingWords=words; pendingSentOn=sentOn; pendingPaste=paste; listeners.forEach(listener=>listener()); };
+export const askComposerFocus=(path:string,words='',sentOn:string|null=null,paste='')=>{ pendingComposerFocus=path; pendingWords=words; pendingSentOn=sentOn; pendingPaste=paste; typed=''; askedAt=performance.now(); listeners.forEach(listener=>listener()); };
+// Letters typed while a chat is on its way are the message's, never the page's keys ("N" leaves it for another chat), as in
+// Lead's dock (#5205): they are kept and go in its box with the cursor, after what stands there (#5236).
+let typed=''; let askedAt=-Infinity; const drawnWithinMs=1000;
+export const keepLetter=(event:Pick<KeyboardEvent,'key'|'ctrlKey'|'metaKey'|'altKey'|'preventDefault'>)=>{
+ if(event.key.length!==1||event.ctrlKey||event.metaKey||event.altKey) return false;
+ event.preventDefault(); typed+=event.key; return true;
+};
+export const takeLetters=()=>{ const letters=typed; typed=''; return letters; };
+/** Whether a chat was asked for whose box is not drawn yet: its page is still opening, or has been asked for only now. */
+export const chatOnItsWay=()=>pendingComposerFocus!==null&&(pageBeingOpened()!==null||performance.now()-askedAt<drawnWithinMs);
+/** The box is drawn again at another address, with what is being typed: a new chat, at its first message. */
+export const goOnWritingAt=(path:string)=>{ const letters=typed; askComposerFocus(path); typed=letters; };
+/** Whether the person writes on a keyboard of their own: on a phone the cursor opens the screen's keyboard over the chat, so only a press in the box does (ADR 0074). */
+export const ownKeyboard=()=>!window.matchMedia('(pointer: coarse)').matches;
+/**
+ * A chat is opened to write in it, so its box takes the cursor (#5236): a new chat however it is opened, and one there already
+ * unless `keepsRow`, opened from its row by the keyboard, which goes on along the list. A link with a query to a chat there
+ * already leads to one message or act of it, whose the focus is; `?new` is a new Agent's, whose page places its own.
+ */
+export function askChatFocus(href:string,keepsRow=false) {
+ if(!ownKeyboard()) return;
+ const {pathname,search,hash}=new URL(href,location.href); const [,company,kind,id]=/^\/c\/([^/]+)\/(chat|conversations|team)(?:\/([^/]+))?$/.exec(pathname)??[];
+ if(kind==='chat') { if(!new URLSearchParams(search).has('new')) askComposerFocus(pathname+search,'',`/c/${company}/conversations/`); return; }
+ if(kind&&id&&!keepsRow&&!search&&!hash) askComposerFocus(pathname);
+}
 // Offers a waiting request again: a composer that was out of reach when it came (behind the phone drawer) takes it now.
 export const offerComposerFocusAgain=()=>{ if(pendingComposerFocus!==null) listeners.forEach(listener=>listener()); };
 export const onComposerFocus=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };

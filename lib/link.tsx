@@ -8,6 +8,7 @@ import { startTransition, useEffect, useLayoutEffect, useRef, useState, useTrans
 import { toast } from '@/app/toast';
 import { askedToOpen, pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { opensHere } from './opens-here';
+import { askChatFocus } from './composer-focus';
 import { takenBeside } from '@/app/beside-store';
 
 const requests = new Set<{ path: string }>();
@@ -125,6 +126,8 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
     props.onClick?.(event);
     if (event.defaultPrevented || !opensHere(event, event.currentTarget)) return;
     const path = new URL(opening ?? href, location.href).pathname;
+    // Enter on a link clicks it with no press counted.
+    if (!open) askChatFocus(href, event.detail === 0);
     // With two pages open, the side the page belongs in may be the other one (#5172).
     if (!open) { if (takenBeside(href)) event.preventDefault(); else setPageBeingOpened(path); return; }
     event.preventDefault();

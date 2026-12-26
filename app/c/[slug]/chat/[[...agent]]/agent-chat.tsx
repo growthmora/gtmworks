@@ -27,6 +27,7 @@ import type { DetailsTab } from '@/lib/agent-details.mjs';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { sentIntoNewChat } from '@/lib/arrivals';
 import { firstSentTo } from '@/lib/unsent-draft';
+import { goOnWritingAt, ownKeyboard } from '@/lib/composer-focus';
 import { handSent } from '@/lib/sending';
 import { ImportFromApp } from '@/app/conversation-import';
 import { ProjectEmpty, ProjectHead, ProjectTitleOf, useProjects } from '@/app/projects';
@@ -170,6 +171,8 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
   chatTab.current?.becomes(into,current?.id??'',left.current);
   if(chatTab.current&&left.current) return new Promise<never>(()=>{});
   continuePage(`/c/${slug}/conversations/${into}`);
+  // Its box is another one: the cursor goes on in it, unless the person has put the focus elsewhere meanwhile (#5236).
+  const at=document.activeElement; if(ownKeyboard()&&(!at||at===document.body||composer.current?.contains(at))) goOnWritingAt(`/c/${slug}/conversations/${into}`);
   router.push(`/c/${slug}/conversations/${into}`);
   return new Promise<never>(()=>{});
  };

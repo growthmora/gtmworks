@@ -5,7 +5,7 @@ import { later } from '@/lib/later';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
-import { askComposerFocus, onComposerFocus, takeComposerFocus, takeComposerPaste } from '@/lib/composer-focus';
+import { askComposerFocus, keepLetter, onComposerFocus, ownKeyboard, takeComposerFocus, takeComposerPaste, takeLetters, writtenIn } from '@/lib/composer-focus';
 import { commandList, insertToken, mentionedAgent, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { holdsWords, searchFold, startsWords } from '@/lib/arabic-search.mjs';
 import { referenceText } from '@/lib/reference-text.mjs';
@@ -817,6 +817,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // sends, on the document), never the field's own history, list or edits.
   // Its caret stays where the words will go: the keys that move it do nothing while it is out of sight.
   if(dictation.recording) { if(/^(Arrow|Home$|End$|PageUp$|PageDown$)/.test(event.key)) event.preventDefault(); return; }
+  // A new chat's first message is on its way: what is typed meanwhile begins the next one, here or in the Conversation it becomes.
+  if(busy&&!event.nativeEvent.isComposing&&keepLetter(event)) return;
   if(isUndo(event)||isRedo(event)) { event.preventDefault(); travel(isUndo(event)?'undo':'redo'); return; }
   if(list&&list.items.length) {
    if(event.key==='ArrowDown') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index+1)%current.items.length}); return; }
@@ -1002,10 +1004,23 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const openLink=opened?.startsWith('l:')?links.find(link=>`l:${link}`===opened):undefined;
  const openChat=opened?.startsWith('c:')?linking.chats.find(chat=>`c:${chat.id}`===opened):undefined;
  const openCite=opened?.startsWith('q:')?cites.find(cite=>`q:${cite.id}`===opened):undefined;
+ const [cursorTaken,setTaken]=useState(0);
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  // Asked words go only in an empty box: a message already there (one that failed, waiting for Try again) keeps its words,
  // and so its send key. What was asked to be pasted is put in as a paste is: in an empty box as words, else (or when it is long) as a file beside them.
- useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; const paste=takeComposerPaste(); const attached=!!paste&&(paste.length>pasteAttachChars||!!field.current.value); if(attached) pasting.current(paste); const said=words||(attached?'':paste); if(said&&!field.current.value) { caret.current=said.length; setText(said); } field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
+ useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; const paste=takeComposerPaste(); const attached=!!paste&&(paste.length>pasteAttachChars||!!field.current.value); if(attached) pasting.current(paste); const said=words||(attached?'':paste); if(said&&!field.current.value) { caret.current=said.length; setText(said); }
+  // A field the person went to while the page was on its way keeps the cursor. Else it goes after the words left in the box, wherever they stood (#5236).
+  const at=document.activeElement; if(at===field.current||!said&&at?.matches(writtenIn)) return; field.current.focus(); setTaken(now=>now+1); }; take(); return onComposerFocus(take); },[pathname,search]);
+ // The next message is written in the same box: the button that sent this one, disabled a moment later, does not keep the focus (ADR 0074, #5236).
+ // The cursor just taken goes after what the box holds, once a draft kept there is drawn, which comes back as the box does.
+ useEffect(()=>{ const box=field.current; if(cursorTaken&&box&&document.activeElement===box) box.setSelectionRange(box.value.length,box.value.length); },[cursorTaken]);
+ // What was typed before that, or while a send that failed was on its way, follows it. Not at the first draw, whose draft is not in the box yet.
+ const sentFrom=useRef(false);
+ useEffect(()=>{
+  const back=sentFrom.current; sentFrom.current=busy;
+  const letters=!busy&&(back||cursorTaken)&&document.activeElement===field.current?takeLetters():''; if(letters) document.execCommand('insertText',false,letters);
+ },[busy,cursorTaken]);
+ const writeOn=()=>{ if(ownKeyboard()) field.current?.focus(); };
  function sendPressed() {
   if(busy||flying.current||dictation.sending) return;
   if(voice&&dictation.recording) { dictation.finishAndSend(); return; }
@@ -1192,9 +1207,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    {/* While a Turn runs and the box has words (#1499): Stop as a quiet circle, then Steer, then Send, as the approved
        design draws them; Send stays the one solid button. */}
    {steerable&&stop&&<button type="button" className="composer__btn" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)}><ShellIcon name="stop"/></button>}
-   {steerable&&steer&&<button type="button" className="composer__steer" aria-label={steer.label} title={steer.label} disabled={busy} onClick={()=>void steerWords()}><ShellIcon name="steer"/><span>{steer.name}</span></button>}
+   {steerable&&steer&&<button type="button" className="composer__steer" aria-label={steer.label} title={steer.label} disabled={busy} onClick={()=>{ writeOn(); void steerWords(); }}><ShellIcon name="steer"/><span>{steer.name}</span></button>}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
-   :<button ref={sendButton} type="button" className="composer__send" aria-label={sendName??t('conversationSend')} title={sendName} aria-busy={dictation.sending||undefined} disabled={!sendable||busy||readingFiles||dictation.sending} onClick={sendPressed} onAnimationEnd={()=>setMorphed(false)}>{editing?<ShellIcon key="save" name="check"/>:<ShellIcon key="send" name="send" className={morph}/>}</button>}
+   :<button ref={sendButton} type="button" className="composer__send" aria-label={sendName??t('conversationSend')} title={sendName} aria-busy={dictation.sending||undefined} disabled={!sendable||busy||readingFiles||dictation.sending} onClick={()=>{ writeOn(); sendPressed(); }} onAnimationEnd={()=>setMorphed(false)}>{editing?<ShellIcon key="save" name="check"/>:<ShellIcon key="send" name="send" className={morph}/>}</button>}
   </div>
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}
