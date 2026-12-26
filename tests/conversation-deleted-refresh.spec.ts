@@ -75,6 +75,8 @@ test('an Agent removed while a chat page is being drawn: its own chat draws Page
   // Omar already wrote to Ads, so its chat offers the other Agents, and asks of each.
   await page.goto(`/c/rs-learning/chat/${ads}`);
   await expect(page.locator('.chat .head-pill')).toHaveAccessibleName(/Ads/);
+  await expect(page.locator('.empty-chat h2')).toHaveText('What should we work on today?');
+  await expect(page.locator('.agent-picker .chip').filter({hasText:'Critic'})).toHaveCount(0);
  } finally {
   await page.goto('about:blank').catch(()=>{});
   await fake.close();

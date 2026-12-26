@@ -64,7 +64,7 @@ test('whom a new Agent works with is read, never guessed: a refused answer fails
 test('an Agent removed since the page listed it is gone, not a read that failed', async () => {
  const facts = { ...reader, main: false, fresh: false, owner: true };
  const gone = { conversations: { count: 0, error: null }, agent_audience: { data: [], error: null } };
- assert.deepEqual(await emptyChatFacts(fake(gone), facts), { state: 'gone', owners: [] });
+ assert.deepEqual(await emptyChatFacts(fake(gone), facts), { state: 'gone' });
 });
 
 // A Company worked alone may still have a Manager or a Contributor (an unanswered Company can answer alone with one,

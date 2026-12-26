@@ -1,7 +1,7 @@
 file: `conversation-deleted-refresh.spec.ts`
 promise: A Conversation deleted with its Agent while its page is open draws Page not found on the sidebar poll's refresh, and Next's own fallback raises no uncaught error in the page and sends no client error (#3028, from PR #2991).
 promise: An Agent removed while a chat page is being drawn draws Page not found on its own chat, and another Agent's chat draws without it, never the error page (#5232).
-runtime: 20 s
+runtime: 25 s
 also guarded by: components/client-errors.test.tsx (the reporter marks Next's HTTP fallback handled and sends nothing), empty-chat.test.mjs (an Agent with no audience row is gone)
 decision: new (#3028); extended (#5232)
 

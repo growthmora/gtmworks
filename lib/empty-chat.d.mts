@@ -4,5 +4,5 @@ export type EmptyChatFacts =
  | { state: 'main', reader: 'owner' | 'member', owners: string[] }
  | { state: 'new', works: 'you' | 'team', owners: string[] }
  | { state: 'known', owners: string[] }
- | { state: 'gone', owners: string[] };
+ | { state: 'gone' };
 export declare function emptyChatFacts(db: SupabaseClient, facts: { company: string, agent: string, me: string, main: boolean, fresh: boolean, alone: boolean, owner: boolean, asks: boolean }): Promise<EmptyChatFacts>;
