@@ -79,6 +79,11 @@ def read_tool(call, server: str, tool: str, arguments: dict, shape: type = dict)
     except Exception as error:
         logger.warning("gtmworks: %s/%s could not be called: %s", server, tool, type(error).__name__)
         raise Unread("call") from error
+    return body_of(said, shape)
+
+
+def body_of(said, shape: type | tuple[type, ...] = dict):
+    """What an App answered a ``call_mcp`` with, whole and of this shape; Unread otherwise, with the App's own error in ``said``."""
     if isinstance(said, dict) and said.get("ok") is False and isinstance(said.get("error"), str):
         raise Unread("answer", said["error"])
     if isinstance(said, dict) and said.get("truncated"):

@@ -39,7 +39,7 @@ function adopting({unknown=new Set()}={}) {
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
   }
-  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine'||name==='record_main_agent_routine_team_chat'||name==='record_main_agent_webhook') {
+  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine'||name==='record_main_agent_routine_team_chat'||name==='record_main_agent_webhook'||name==='record_main_agent_webhook_sent') {
    if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
@@ -209,6 +209,19 @@ test('an act on a webhook is written with its name and what was done, the main A
   row(1,{agent,webhook:'payments',did:'made',detail:'full'}),row(2,{agent:null,webhook:'leads',did:'changed',detail:'prompt,filters'}),
   row(3,{agent,webhook:'payments',did:'secret_copied',detail:''})]);
  assert.equal(read.written,3); assert.equal(read.cursor,6);
+});
+
+test('a webhook\'s secret put into Vercel is written with the project, the variable and its environments, and one that names anything else is passed over (#5331)', async () => {
+ const act=(seq,old,value)=>({seq,id:`${String(seq).padStart(2,'0')}${'e'.repeat(30)}`,tool:agentWebhookTool,session:'sends',person:owner,agent_profile:agentProfile,agent_name:'SEO',
+  setting:'payments',old,new:value,old_chars:null,new_chars:null,at:1764590000+seq});
+ const acts=[act(1,'secret_sent','shop.site/WEBHOOK_SECRET/production,preview'),act(2,'address_sent','shop/URL/preview'),act(3,'secret_sent','shop/A/staging'),act(4,'secret_sent','shop'),act(5,'secret_sent',null)];
+ const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}}, db=adopting();
+ const read=await adoptAgentActs(db,{company,from:{on,session:'sends'}});
+ const row=(seq,values)=>({c:company,act:acts[seq-1].id,actor:owner,agent,webhook:'payments',acted_at:1764590000+seq,...values});
+ assert.deepEqual(db.calls.filter(call=>call.name.startsWith('record_main_agent_webhook')).map(call=>[call.name,call.args]),[
+  ['record_main_agent_webhook_sent',row(1,{did:'secret_sent',project:'shop.site',variable:'WEBHOOK_SECRET',environments:['production','preview']})],
+  ['record_main_agent_webhook_sent',row(2,{did:'address_sent',project:'shop',variable:'URL',environments:['preview']})]]);
+ assert.deepEqual([read.written,read.cursor],[2,5]);
 });
 
 // #1568 (ADR 0062): a save an Agent made by itself (a Skill learned, improved or removed, a note saved to its memory) is

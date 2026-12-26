@@ -885,6 +885,17 @@ test('a Skill renamed off a reserved name says whose it was, why, and its two na
  assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye, since a shared skill has its name:$/);
 });
 
+// #5331: a webhook's secret, or its address, put into a Vercel project by the main Agent for an Administrator.
+test('a webhook\'s secret put into Vercel names the project, the variable and its environments, and leaves out a name the row withheld', () => {
+ const row = (did, details) => describeEntry({ subject: 'agent', action: `agent_webhook_${did}`, details: { agent_name: 'Desk', webhook: 'payments', environments: ['production', 'preview'], act: 'a'.repeat(32), ...details } });
+ const line = row('secret_sent', { project: 'shop', variable: 'WEBHOOK_SECRET' });
+ assert.deepEqual([line.act, line.obj], [['logActWebhookSecretSent', { text: 'Desk' }], 'payments']);
+ const { t } = i18n(), said = part => part.text ?? t(part.key, ...(part.values ?? []).map(said));
+ assert.equal(said(line.to), 'shop, WEBHOOK_SECRET, production, preview');
+ assert.equal(said(row('address_sent', { project: 'shop', withheld: true }).to), 'shop, production, preview');
+ for (const did of ['secret_sent', 'address_sent']) assert.match(t(row(did).act[0], 'Desk'), /into Vercel for Desk .*webhook$/, did);
+});
+
 // #4203: an outside system's event that started a Run names the Agent and the webhook it came through.
 test('an event that started a Run says whose Run and through which webhook', () => {
  const line = describeEntry({ subject: 'agent', action: 'agent_event_run', actor_kind: 'system', actor_id: null, agent_id: 'a-1', details: { webhook: 'new-lead', agent_name: 'Lead' } });

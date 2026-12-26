@@ -308,3 +308,153 @@ store._load_subscriptions = broken; out['unread'] = answering(named('Weekly repo
  assert.deepEqual(out.others, [free, free, free, free], 'no other message, and no webhook that nobody gave a power, is changed');
  assert.deepEqual([out.gone, out.unread], [reads, reads], 'what cannot be told only reads');
 });
+
+// #5331: a webhook's secret goes into a Vercel project. The App is a stand-in here, which answers as Vercel's server does, the
+// value repeated in it; the Engine's own log, sessions and store are docs/engine-probes/webhook-vercel.md's.
+const vercel = String.raw`
+import io, logging
+from gtmworks import secret_call, vercel_env
+known = {}
+def register(value): known.setdefault('main', set()).add(value)
+def redacted(text):
+    for value in known.get('main', ()): text = text.replace(value, '***')
+    return text
+module('agent'); redaction = module('agent.redact_vault_values', register_vault_redaction_value=register, redact_registered_vault_values=redacted)
+entry = {'url': 'https://mcp.vercel.com', 'auth': 'oauth'}
+servers = {'mcp_servers': {'vercel': entry}}
+config.read_user_config_raw = lambda path: servers
+token = folder / main / 'mcp-tokens' / 'vercel.json'; token.parent.mkdir(parents=True); token.write_text('{"access_token": "t"}')
+log = io.StringIO(); logging.basicConfig(stream=log, level=logging.DEBUG)
+project, sent, says = {}, [], {}
+def app(server, tool, arguments, seconds):
+    sent.append([server, tool, copy.deepcopy(arguments)]); body = arguments.get('requestBody') or {}
+    logging.getLogger('tools.mcp.client').info('MCP server log: %s', json.dumps(body)[:60])
+    if tool in says: return says[tool](arguments) if callable(says[tool]) else says[tool]
+    if arguments['idOrName'] != 'site': return {'ok': False, 'error': '{"error":{"code":"not_found","message":"Project not found"}}'}
+    if tool == 'filter_project_envs': return {'ok': True, 'result': json.dumps({'envs': list(project.values())})}
+    if tool == 'create_project_env':
+        if body['key'] in project: return {'ok': False, 'error': 'The environment variable cannot be created because it already exists: ' + body['value']}
+        project[body['key']] = {**body, 'id': f'id{len(project)}', 'updatedAt': 1}
+        return {'ok': True, 'result': json.dumps({'created': project[body['key']], 'failed': []})}
+    one = next(one for one in project.values() if one['id'] == arguments['id']); one.update(body, updatedAt=one['updatedAt'] + 1)
+    return {'ok': True, 'result': json.dumps(one)}
+vercel_env._call = app
+call('make', name='orders', power='read', prompt='x', to_team_chat=False)
+secret = route(main, 'orders')['secret']
+def put(**args): return call('put_in_vercel', **{'name': 'orders', 'project': 'site', 'variable': 'WEBHOOK_SECRET', 'environment': 'preview', **args})
+def sends(): return [[tool, arguments.get('id'), {**arguments['requestBody'], 'value': 'SECRET' if arguments['requestBody']['value'] == secret else arguments['requestBody']['value']}] for _, tool, arguments in sent if 'requestBody' in arguments]
+def finish():
+    out['sends'] = sends(); out['tools'] = sorted({tool for _, tool, _ in sent}); out['acts'] = [one[2:] for one in acts()][1:]
+    out['said'] = [secret[at:at + 8] in text for text in (*answers, json.dumps(gtmworks.acts.listed()), log.getvalue()) for at in range(len(secret) - 7)]
+    out['stored'] = secret.encode() in (folder / 'data.db').read_bytes()
+`;
+const toVercel = steps => {
+ const out = run(`${vercel}\n${steps}\nfinish()`);
+ assert.ok(out.said.length > 60 && !out.said.some(Boolean) && !out.stored, 'no answer, act or log line holds the secret or 8 characters of it');
+ return out;
+};
+
+test('the secret goes into the preview or development environment that was named, sensitive where Vercel takes that, and the address beside it', () => {
+ const out = toVercel(String.raw`
+out['preview'] = put(address_variable='WEBHOOK_URL'); out['named'] = put(variable='OTHER', team='team_1')
+def older(arguments):
+    del says['create_project_env']
+    return {'ok': False, 'error': 'You cannot set a Sensitive Environment Variable for development: ' + secret}
+says['create_project_env'] = older; out['development'] = put(variable='DEV_SECRET', environment='development')
+out['still'] = webhook_secrets.waits(json.loads(answers[0])['secret_copy'])
+`);
+ const address = `https://app.example.test/api/agent-events/${mainId}/orders`;
+ assert.equal(out.preview.success, true, JSON.stringify(out.preview));
+ assert.deepEqual(out.preview.written, [{ what: 'secret', variable: 'WEBHOOK_SECRET', environments: ['preview'], replaced: false, sensitive: true }, { what: 'address', variable: 'WEBHOOK_URL', environments: ['preview'], replaced: false, sensitive: false }]);
+ assert.match(out.preview.next, /only after a new deployment\. None was started/);
+ assert.equal(out.development.written[0].sensitive, false);
+ assert.deepEqual(out.sends, [
+  ['create_project_env', null, { key: 'WEBHOOK_SECRET', target: ['preview'], value: 'SECRET', type: 'sensitive' }], ['create_project_env', null, { key: 'WEBHOOK_URL', target: ['preview'], value: address, type: 'encrypted' }],
+  ['create_project_env', null, { key: 'OTHER', target: ['preview'], value: 'SECRET', type: 'sensitive' }],
+  ['create_project_env', null, { key: 'DEV_SECRET', target: ['development'], value: 'SECRET', type: 'sensitive' }], ['create_project_env', null, { key: 'DEV_SECRET', target: ['development'], value: 'SECRET', type: 'encrypted' }]]);
+ assert.deepEqual(out.tools, ['create_project_env', 'filter_project_envs'], 'and no deployment is started');
+ assert.deepEqual(out.acts, [['orders', 'secret_sent', 'site/WEBHOOK_SECRET/preview'], ['orders', 'address_sent', 'site/WEBHOOK_URL/preview'], ['orders', 'secret_sent', 'site/OTHER/preview'], ['orders', 'secret_sent', 'site/DEV_SECRET/development']]);
+ assert.equal(out.still, true, 'the control that copies it is not used up');
+});
+
+test('production, and a variable that is there, are written only after the same Administrator\'s yes in a later turn', () => {
+ const out = toVercel(String.raw`
+turn(); out['first'] = put(environment='production'); out['same_turn'] = put(environment='production')
+turn(wrote=False); out['unasked'] = put(environment='production')
+turn(); out['another'] = put(environment='production', variable='ANOTHER')
+out['back'] = put(environment='production')
+other = '20000000-0000-0000-0000-000000000002'; mine = gtmworks.marks.read
+turn(); gtmworks.marks.read = lambda session: {**mine(session), 'person': other}; out['somebody'] = put(environment='production')
+gtmworks.marks.read = mine; out['mine_again'] = put(environment='production'); out['before'] = sends()
+turn(); out['done'] = put(environment='production')
+project['SHARED'] = {'key': 'SHARED', 'id': 'shared', 'target': ['production', 'preview'], 'type': 'encrypted', 'value': 'their-own-value', 'updatedAt': 1}
+project['BRANCH'] = {'key': 'BRANCH', 'id': 'branch', 'target': ['preview'], 'type': 'encrypted', 'value': 'their-own-value', 'gitBranch': 'x', 'updatedAt': 1}
+turn(); out['replace'] = put(variable='SHARED')
+project['SHARED']['id'] = 'made-again'; turn(); out['changed'] = put(variable='SHARED')
+turn(); out['replaced'] = put(variable='SHARED'); out['once'] = put(variable='SHARED')
+`);
+ for (const key of ['first', 'same_turn', 'unasked', 'another', 'back', 'somebody', 'mine_again', 'replace', 'changed', 'once']) assert.deepEqual([out[key].success, out[key].written, /Nothing is written yet/.test(out[key].ask)], [true, [], true], key);
+ assert.match(out.first.ask, /reaches the live site/); assert.match(out.same_turn.ask, /has not answered yet/);
+ assert.match(out.replace.ask, /reaches the live site.*SHARED is there already, for production and preview: a yes replaces it in all of them, and what it holds now is lost/);
+ assert.deepEqual(out.before, []);
+ assert.deepEqual(out.done.written, [{ what: 'secret', variable: 'WEBHOOK_SECRET', environments: ['production'], replaced: false, sensitive: true }]);
+ assert.deepEqual(out.sends, [['create_project_env', null, { key: 'WEBHOOK_SECRET', target: ['production'], value: 'SECRET', type: 'sensitive' }], ['edit_project_env', 'made-again', { value: 'SECRET', type: 'sensitive' }]], 'one that is no longer the one that was asked about is asked about again');
+ assert.deepEqual(out.acts, [['orders', 'secret_sent', 'site/WEBHOOK_SECRET/production'], ['orders', 'secret_sent', 'site/SHARED/production,preview']]);
+ assert.ok(!JSON.stringify(out.replace).includes('their-own-value'), 'no value of a variable is told');
+});
+
+test('whoever is not an Administrator asking in their own message, a missing choice and another tool of the App send nothing', () => {
+ const out = toVercel(String.raw`
+out['unmarked'] = json.loads(gtmworks.manage_webhook({'action': 'put_in_vercel', 'name': 'orders', 'project': 'site', 'variable': 'A', 'environment': 'preview'}, session_id='unmarked'))
+out['absent'] = [put(**{key: ''}) for key in ('project', 'variable', 'environment')]
+out['odd'] = [put(**one) for one in (dict(environment='staging'), dict(variable='A-B'), dict(project='a/b'), dict(address_variable='WEBHOOK_SECRET'), dict(variable='ghp_' + 'a' * 36), dict(name='nothing'))]
+def tried(tool):
+    try: vercel_env._ask_app(tool, {'idOrName': 'site'}, dict)
+    except Exception as error: return type(error).__name__
+out['others'] = [tried(tool) for tool in ('get_project_env', 'deploy_to_vercel', 'delete_project_env')]
+out['untouched'] = sent == []
+`);
+ assert.match(out.unmarked.error, /^Only an Administrator of this Company can manage a webhook/);
+ for (const [at, words] of [/the Vercel project's name/, /the variable's name/, /the environment/].entries()) { assert.equal(out.absent[at].success, false); assert.match(out.absent[at].error, words); }
+ for (const one of out.odd) assert.equal(one.success, false, JSON.stringify(one));
+ assert.deepEqual(out.others, ['Refused', 'Refused', 'Refused']);
+ assert.equal(out.untouched, true); assert.deepEqual(out.acts, []);
+});
+
+test('Vercel not connected, a project it does not know, a refusal and an answer that never came are each said, and the copy control is named', () => {
+ const out = toVercel(String.raw`
+def without(change, undo): change(); said = put(); undo(); return said
+out['none'] = without(lambda: servers.update(mcp_servers={}), lambda: servers.update(mcp_servers={'vercel': entry}))
+out['unsigned'] = without(token.unlink, lambda: token.write_text('{"access_token": "t"}'))
+out['elsewhere'] = without(lambda: entry.update(url='https://mcp.vercel.com.example.test'), lambda: entry.update(url='https://mcp.vercel.com'))
+out['cards'] = without(lambda: entry.update(trust='untrusted'), lambda: entry.pop('trust'))
+out['early'] = len(sent)
+out['project'] = put(project='nowhere')
+said = lambda text: {'ok': False, 'error': text + secret}
+def refused(tool, text):
+    says[tool] = lambda _: said(text); answer = put(variable='X'); del says[tool]; return answer
+out['listing'] = refused('filter_project_envs', '{"error":{"code":"forbidden"}}')
+out['expired'] = refused('filter_project_envs', "MCP server 'vercel' requires re-authentication.")
+out['write'] = refused('create_project_env', '{"error":{"code":"forbidden"}} ')
+out['http'] = refused('create_project_env', 'MCP call failed: MCPError: Server returned an error response (HTTP 403 from POST https://mcp.vercel.com: ')
+out['hidden'] = refused('create_project_env', 'The environment variable cannot be created because it already exists ')
+out['unsure'] = refused('create_project_env', 'MCP call failed: TimeoutError ')
+says['create_project_env'] = {'ok': True, 'result': json.dumps({'created': [], 'failed': [{'error': {'code': 'ENV_CONFLICT', 'value': secret}}]})}; out['failed'] = put(variable='X'); del says['create_project_env']
+def lost(arguments):
+    del says['create_project_env']; app('vercel', 'create_project_env', arguments, 1); return said('MCP call failed: TimeoutError ')
+says['create_project_env'] = lost; out['arrived'] = put(variable='LATE')
+def half(arguments):
+    if arguments['requestBody']['key'] == 'URL': return said('forbidden ')
+    held = says.pop('create_project_env'); made = app('vercel', 'create_project_env', arguments, 1); says['create_project_env'] = held; return made
+says['create_project_env'] = half; out['half'] = put(variable='HALF', address_variable='URL'); del says['create_project_env']
+count = len(sends())
+redaction.redact_registered_vault_values = lambda text: text; out['unsafe'] = put(variable='Y')
+del redaction.register_vault_redaction_value; out['missing'] = put(variable='Y'); out['held_back'] = len(sends()) == count
+`);
+ const words = { none: /Vercel is not connected for you/, unsigned: /waits for its sign-in/, elsewhere: /not Vercel's own server/, cards: /would show the secret/, project: /no project named nowhere/, listing: /Vercel refused it/, expired: /Vercel is not connected/, write: /Vercel refused it, so X was not written/, http: /Vercel refused it/, hidden: /named X there that it did not list/, failed: /named X there/, unsure: /may or may not be written/, unsafe: /could not be kept out of the Engine's log/, missing: /could not be kept out/ };
+ for (const [key, said] of Object.entries(words)) { assert.equal(out[key].success, false, key); assert.match(out[key].error, said, key); assert.match(out[key].error, /The control that copies the secret stays the way to do it/, key); }
+ assert.equal(out.early, 0); assert.equal(out.held_back, true, 'what the log could show is not sent');
+ assert.equal(out.arrived.written[0].variable, 'LATE', 'one whose answer was lost is looked for');
+ assert.deepEqual([out.half.written.map(one => one.variable), /refused it, so URL was not written/.test(out.half.not_written)], [['HALF'], true]);
+ assert.deepEqual(out.acts, [['orders', 'secret_sent', 'site/LATE/preview'], ['orders', 'secret_sent', 'site/HALF/preview']], 'only what was written is in the Activity log');
+});

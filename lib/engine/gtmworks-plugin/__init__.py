@@ -216,7 +216,8 @@ TEAM_RULE = ("## Managing the team\n"
              "Work that an outside system starts, a form sent, an order paid, needs a webhook on the Agent that does it: "
              "make, change, test or delete it with the gtmworks_manage_webhook tool, for yourself or another Agent, "
              "and never send the person to a settings page for it. Say which power you gave it and why, and give the "
-             "address; the secret is copied from the control under your reply and never written in the chat. "
+             "address; the secret is copied from the control under your reply and never written in the chat, or, when the "
+             "sender runs on Vercel and you have that App, the same tool puts it into the project they name. "
              "Removing cannot be undone: its first call removes nothing and tells you what "
              "goes for good; ask the Administrator, and call it again only after they answer yes in a new message. You "
              "never remove yourself. In your team chat the right is the message's: these tools work only in the turn an "
@@ -1298,9 +1299,10 @@ def manage_webhook(args: dict, **kwargs) -> str:
         logger.warning("gtmworks: a webhook was not managed: %s", type(exc).__name__)
         return _refused(f"The Engine could not do it ({type(exc).__name__}). Read the webhooks again before you try once more.")
     unlogged = {}
-    if detail is not None:
+    done = detail if isinstance(detail, list) else [] if detail is None else [(WEBHOOK_ACTS[action], detail)]
+    for kind, words in done:
         try:
-            acts.add(webhook_tool.TOOL, session, mark["person"], profile, shown, said["webhook"]["name"], old=WEBHOOK_ACTS[action], new=detail)
+            acts.add(webhook_tool.TOOL, session, mark["person"], profile, shown, said["webhook"]["name"], old=kind, new=words)
         except Exception:  # noqa: BLE001 - said below, never dropped silently
             unlogged = _unlogged("It is done")
     return _answer(True, agent=shown, profile=profile, **said, **unlogged)
@@ -1710,6 +1712,7 @@ def register(ctx) -> None:
                           description=GIVE_SCHEMA["description"])
         ctx.register_tool(name=ROUTINE_TOOL, toolset="gtmworks", schema=ROUTINE_SCHEMA, handler=add_routine,
                           description=ROUTINE_SCHEMA["description"])
+        webhook_tool.vercel_env.register(ctx)
         ctx.register_tool(name=webhook_tool.TOOL, toolset="gtmworks", schema=webhook_tool.SCHEMA, handler=manage_webhook,
                           description=webhook_tool.SCHEMA["description"])
         ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
