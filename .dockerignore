@@ -18,6 +18,7 @@ supabase/.temp
 # the image, and leaving it out lets a repeat install reuse the cached app build instead of rebuilding it (#69).
 /*.log
 /pair-handoff-evidence.json
+/pages-switch-evidence.json
 /before
 /after
 /expected

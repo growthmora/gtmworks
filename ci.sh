@@ -586,6 +586,8 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   if [[ ${1:-} == pages-switch ]]; then
     bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:b "$work"
     images="$images gtmworks-pair-candidate:b"
+    # Its evidence file outlives the work folder and names the commit it ran, as the pair proof's below (#5322).
+    export SWITCH_EVIDENCE_OUT=$here SWITCH_REVISION=$(git -C "$work/src" rev-parse HEAD)
   fi
   if [[ ${1:-} == pair-handoff ]]; then
     bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:b "$work"

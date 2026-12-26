@@ -2076,8 +2076,8 @@ jobs:
   # session ran out of disk before the last areas. With `install_area`: that one area alone, as the isolated pair
   # handoff proof (`pair-handoff`, #3694), whose own builds leave a cloud session under the lane's floor. It runs on the
   # runner's emptiest disk (scripts/ci-install-room.sh). The install matrix above is neither: each area there has a
-  # machine of its own and no lane. The sample and the pair proof's evidence are kept as artifacts. `check` does not wait
-  # for it.
+  # machine of its own and no lane. The sample and the evidence of the pair and pages-switch proofs (#5322) are kept as
+  # artifacts, also when the run fails. `check` does not wait for it.
   install-lane:
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.install_room || inputs.install_area) }}
@@ -2143,6 +2143,7 @@ jobs:
           path: |
             ${{ runner.temp }}/install-room.samples
             ${{ steps.place.outputs.dir }}/pair-handoff-evidence.json
+            ${{ steps.place.outputs.dir }}/pages-switch-evidence.json
           if-no-files-found: ignore
           retention-days: 30
 
