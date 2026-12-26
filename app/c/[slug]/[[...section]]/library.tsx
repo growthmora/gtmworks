@@ -8,7 +8,7 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { FileName } from '@/components/file-name';
 import { PreviewDialog } from '@/app/preview-dialog';
-import { cardAddress } from '@/lib/card-address';
+import { cardAddress } from '@/lib/card-address.mjs';
 import { toast } from '@/app/toast';
 import { writeClipboard } from '@/lib/clipboard';
 import { csvTable, filePreviewKind } from '@/lib/file-preview.mjs';

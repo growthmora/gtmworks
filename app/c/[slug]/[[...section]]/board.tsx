@@ -12,7 +12,7 @@ import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { BoardPager, columnsInSight, columnsOf, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
-import { boardAddress, cardAddress } from '@/lib/card-address';
+import { boardAddress, cardAddress } from '@/lib/card-address.mjs';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
 import { canDrop, columnText, handMoves, moveTarget, refusalKey } from '@/lib/board-columns.mjs';

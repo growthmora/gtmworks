@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(58);
+select plan(62);
 -- #2135 (ADR 0051): a message an Outside assistant sent in a private Conversation is one row of the Company's Activity
 -- log with the person, the Agent, the action and the assistant's name in `via`, never the message's words. The assistant is
 -- the registered OAuth client the request's token was issued to, with the person's live consent, never a caller's text. A
@@ -153,12 +153,17 @@ select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-
 reset role;
 -- #2138: a Task an assistant made has the row log_kanban_card_made writes (#2157), with the assistant's name in the same
 -- insert; the name is held to the column's rule and no signed-in session can write the row.
-insert into public.kanban_cards(company_id,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','t_card_9','20000000-0000-0000-0000-000000000003');
-select lives_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'Claude')$$,'the server writes a made Task''s row naming the assistant');
+insert into public.kanban_cards(company_id,board,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','launch','t_card_9','20000000-0000-0000-0000-000000000003');
+select lives_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'launch','Claude')$$,'the server writes a made Task''s row naming the assistant');
 select is((select via from public.company_log where details->>'task_id'='t_card_9'),'Claude','the row carries it');
-select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'bad'||chr(10)||'name')$$,'22023','cardInvalid','a name that breaks the column''s rule is refused');
+-- #5283: the row keeps the board the Task is on; a board the Task is not on, or a slug the Engine would not read, is refused.
+select is((select details->>'board' from public.company_log where details->>'task_id'='t_card_9'),'launch','and the Task''s board');
+select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'default')$$,'42501','cardNotAllowed','a board the Task is not on is refused');
+select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'../etc')$$,'22023','cardInvalid','a board slug the Engine would not read is refused');
+select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,null)$$,'22023','cardInvalid','and so is no board');
+select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'launch','bad'||chr(10)||'name')$$,'22023','cardInvalid','a name that breaks the column''s rule is refused');
 set local role authenticated;
-select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'Mine')$$,'42501','permission denied for function log_kanban_card_made','no signed-in session writes a made Task''s row');
+select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'launch','Mine')$$,'42501','permission denied for function log_kanban_card_made','no signed-in session writes a made Task''s row');
 reset role;
 select ok(has_function_privilege('authenticated','public.log_outside_assistant_card(uuid,text,text,uuid)','execute') and not has_function_privilege('anon','public.log_outside_assistant_card(uuid,text,text,uuid)','execute'),'only a signed-in person reaches the Card log');
 select ok(not has_function_privilege('authenticated','public.outside_assistant_name()','execute'),'the assistant''s name is read only inside the database''s own functions');

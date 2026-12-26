@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
-import { agentsByProfile, readCompanyBoard } from '../lib/company-board.mjs';
+import { agentsByProfile, readCompanyBoard, readTasksSeen } from '../lib/company-board.mjs';
 import { readArchivedCards } from '../lib/company-board-archive.mjs';
 import { readTaskIds } from '../lib/engine/board.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
@@ -122,6 +122,31 @@ test('a Card of an Agent hidden from the reader is not on their board; a Card fo
   assert.equal(read.cards.find(card=>card.id===root).agent,null);
   assert.ok(!read.cards.some(card=>card.id===hidden));
  } finally { await fake.close(); }
+});
+
+// #5283: what a line of the Activity log may open. The reader's board and its archive, a board at a time; a board that did
+// not answer is left out rather than read as one with no Task.
+test('the Tasks a reader may see on the boards named are read archived ones too, and a board that does not answer is left out (#5283)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  kanban.makeBoard({slug:'launch',name:'Launch'});
+  const live=kanban.task({title:'Ads budget',status:'ready',assignee:profileOf(ads)}).id;
+  const archived=kanban.task({title:'Old budget',status:'archived',assignee:profileOf(ads)}).id;
+  const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
+  const loose=kanban.task({title:'Nobody has it',status:'todo'}).id;
+  const there=kanban.on('launch').task({title:'Launch post',status:'todo',assignee:profileOf(ads)}).id;
+  const seen=await readTasksSeen(reader(),{company,me:omar,boards:['default','launch']});
+  assert.deepEqual([...seen.keys()].sort(),['default','launch']);
+  assert.deepEqual([...seen.get('default')].sort(),[live,archived,loose].sort());
+  assert.ok(!seen.get('default').has(hidden));
+  assert.deepEqual([...seen.get('launch')],[there]);
+  // A Viewer does not see a Task with no Agent that no row of gtmworks's vouches for.
+  assert.ok(!(await readTasksSeen(reader(),{company,me:vic,boards:['default']})).get('default').has(loose));
+  // A reader the database answers nothing for, and an Engine that does not answer, name no board at all.
+  assert.equal((await readTasksSeen(reader(agents,[],null),{company,me:omar,boards:['default']})).size,0);
+ } finally { await fake.close(); }
+ assert.equal((await readTasksSeen(reader(),{company,me:omar,boards:['default','launch']})).size,0);
 });
 
 test('a Task is given to an Agent only: the board names no Member for it and no publishing date (#2155)', async () => {

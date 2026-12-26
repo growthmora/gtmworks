@@ -3,7 +3,7 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { columnText } from '@/lib/board-columns.mjs';
 import { useBoard } from '@/app/board-read';
-import { cardAddress } from '@/lib/card-address';
+import { cardAddress } from '@/lib/card-address.mjs';
 import { BoardNotMember } from '@/app/board-not-member';
 
 // An Agent's Tasks on the Company's Engine board (spec #831, #846; the Kanban board #2154), in the details panel's Tasks

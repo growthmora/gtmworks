@@ -80,9 +80,9 @@ test('archiving writes one Activity row a Task under the person, and restoring o
   const logged=[];
   assert.deepEqual(await archive(reader(agents,{logged}),{company,me,cards:[idea,done]}),{state:'archived',archived:[idea,done],left:[],unlogged:[]});
   // A few rows are written at a time, so their order is the RPC's to choose: one row each, by Task.
-  assert.deepEqual(logged.map(row=>({person:row.person,act:row.act,agent:row.agent,task:row.task,title:row.title})).sort((a,b)=>a.task<b.task?-1:1),[
-   {person:me,act:'task_archived',agent:null,task:idea,title:'A podcast'},
-   {person:me,act:'task_archived',agent:ads,task:done,title:'Weekly report'},
+  assert.deepEqual(logged.map(row=>({person:row.person,act:row.act,agent:row.agent,board:row.board,task:row.task,title:row.title})).sort((a,b)=>a.task<b.task?-1:1),[
+   {person:me,act:'task_archived',agent:null,board:'default',task:idea,title:'A podcast'},
+   {person:me,act:'task_archived',agent:ads,board:'default',task:done,title:'Weekly report'},
   ].sort((a,b)=>a.task<b.task?-1:1));
   for(const row of logged) assert.match(row.change,/^[0-9a-f-]{36}$/);
   // A refused archive (a Card an Agent works on, not confirmed) writes nothing.
@@ -96,6 +96,13 @@ test('archiving writes one Activity row a Task under the person, and restoring o
   assert.deepEqual(logged.map(row=>({act:row.act,agent:row.agent,task:row.task,title:row.title})),[
    {act:'task_restored',agent:ads,task:done,title:'Weekly report'},
   ]);
+  // A Task of another board is logged with that board, archived and restored (#5283).
+  kanban.makeBoard({slug:'launch',name:'Launch'});
+  const there=kanban.on('launch').task({title:'Launch post',status:'todo',assignee:profileOf(ads)}).id;
+  logged.length=0;
+  await archive(reader(agents,{logged}),{company,me,cards:[there],board:'launch'});
+  await restore(reader(agents,{logged}),{company,me,cards:[there],board:'launch'});
+  assert.deepEqual(logged.map(row=>[row.act,row.task,row.board]),[['task_archived',there,'launch'],['task_restored',there,'launch']]);
   // A Task with no Agent on the board whose own record names an Agent hidden from some Members carries no title: a row
   // naming no Agent is read by every Member, and its record keeps the assignee and Run that unassigning does not remove.
   const unassigned=kanban.task({title:'Competitor pricing leak',status:'todo',assignee:profileOf(seo)}).id;

@@ -98,6 +98,23 @@ test('a Task on another board is acted on there: every Engine call names its boa
  } finally { await fake.close(); }
 });
 
+test('a Task reclaimed, reassigned, started again or whose Run is ended on another board is logged with that board (#5283)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban; const db=reader();
+  kanban.makeBoard({slug:'second',name:'Second'});
+  const second=kanban.on('second');
+  const running=()=>{ const id=second.task({title:'December ads',status:'running',assignee:profileOf(ads),claim_lock:'host:1'}).id; return {id,run:second.run(id,{profile:profileOf(ads)})}; };
+  const [taken,given,again,ended]=[running(),running(),running(),running()]; const on={board:'second'};
+  assert.equal((await reclaimCard(db,{...ask(db,taken.id),...on},{store:db})).state,'reclaimed');
+  assert.equal((await reassignCard(db,{...ask(db,given.id),...on,agent:ads,reclaimFirst:true},{store:db})).state,'reassigned');
+  assert.equal((await restartCard(db,{...ask(db,again.id),...on,note:'Shorter'},{store:db})).state,'restarted');
+  assert.equal((await terminateCardRun(db,{...ask(db,ended.id),...on,run:ended.run.id},{store:db})).state,'terminated');
+  assert.deepEqual(db.logs.map(row=>[row.act,row.task,row.board]),[['task_reclaimed',taken.id,'second'],['task_reassigned',given.id,'second'],
+   ['task_reclaimed',again.id,'second'],['run_terminated',ended.id,'second']]);
+ } finally { await fake.close(); }
+});
+
 test('Reclaim takes a running Task back on the Engine and writes one Activity log line under the person', async () => {
  const fake=await engineServing(company);
  try {

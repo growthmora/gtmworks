@@ -1,12 +1,14 @@
 export type LogValue = { text: string } | { key: string, values?: (string | LogValue)[], proper?: true };
 export type LogRow = { id: number, created_at: string, actor_kind: 'person' | 'agent' | 'system', actor_id: string | null, actor_name?: string | null, subject: 'card' | 'member' | 'agent' | 'company', card_id?: number | null, person_id?: string | null, agent_id?: string | null, action: string, details?: Record<string, unknown> | null, body?: string | null, source?: string, source_id?: number, via?: string | null, knowledge?: { old: string, new: string } | 'older' };
-// The thing a line is about that a page of Settings opens (#3370): an App, a Routine, an Agent or a Member. A line whose
+// The thing a line is about that a page of Settings opens (#3370): an App, a Routine, an Agent or a Member, or a Task on its
+// Kanban board (#5283). A line whose
 // thing is gone says so in its own words and carries no link.
 export type LogLink = { inAct?: string } & (
  | { kind: 'app', key: string }
  | { kind: 'routine', agent: string, id: string }
  | { kind: 'agent', id: string, tab?: 'advanced' }
- | { kind: 'member', id: string });
+ | { kind: 'member', id: string }
+ | { kind: 'task', id: string, board: string });
 export type LogLine = { act: [string, ...LogValue[]], obj?: string, from?: LogValue, to?: LogValue, note?: string, skill?: { agent: string, name: string }, link?: LogLink };
 export function describeEntry(row: Pick<LogRow, 'action' | 'subject' | 'details' | 'body' | 'person_id' | 'agent_id'>, names?: { name?: (id: string) => string | undefined, agentName?: (id: string) => string | undefined, withheld?: string }): LogLine;
 export const logKinds: string[];

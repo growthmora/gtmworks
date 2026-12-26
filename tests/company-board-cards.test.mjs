@@ -112,7 +112,7 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
   assert.deepEqual(db.kept.filter(row=>row.task_id===task.id),[{company_id:company,board:'default',task_id:task.id,made_by:omar}]);
   // The Activity log row is written by the server's own client from the Engine's answer (its title, its status, the Agent),
   // under the signed-in maker, and the maker's own session is never the one that writes it.
-  assert.deepEqual(db.logged.filter(row=>row.task===task.id),[{c:company,maker:omar,task:task.id,title:'December ad copy',placed:'triage',agent:ads}]);
+  assert.deepEqual(db.logged.filter(row=>row.task===task.id),[{c:company,maker:omar,task:task.id,title:'December ad copy',placed:'triage',agent:ads,board:'default'}]);
   const asked=[]; const session={...db,rpc:async(name,...args)=>{ asked.push(name); return db.rpc(name,...args); }};
   assert.equal((await makeAs(session,{company,person:omar,key:crypto.randomUUID(),title:'Session never logs',assignee:''},{store:null})).state,'notKept');
   assert.ok(!asked.includes('log_kanban_card_made'));
@@ -125,6 +125,11 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
   const viaMade=await makeCompanyCard(viaDb,{company,person:omar,key:crypto.randomUUID(),title:'From Claude',assignee:'',via:'Claude'});
   assert.deepEqual(viaDb.logged.map(row=>row.assistant),['Claude']);
   assert.equal(viaMade.state,'made');
+  // A Task made on another board is logged with that board (#5283).
+  kanban.makeBoard({slug:'launch',name:'Launch'});
+  const launchDb=reader();
+  assert.equal((await makeCompanyCard(launchDb,{company,person:omar,key:crypto.randomUUID(),title:'Launch post',assignee:'',board:'launch'})).state,'made');
+  assert.deepEqual(launchDb.logged.map(row=>[row.title,row.board]),[['Launch post','launch']]);
   // The form's own defaults: a scratch workspace, no skills, no parent, goal mode off, and nothing but its title.
   const plain=await makeCompanyCard(db,{company,person:omar,key:crypto.randomUUID(),title:'Plain task',assignee:''});
   const bare=kanban.tasks.find(found=>found.id===/** @type {{id:string}} */(plain).id);

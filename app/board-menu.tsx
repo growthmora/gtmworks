@@ -9,7 +9,7 @@ import { writeClipboard } from '@/lib/clipboard';
 import { useBulkText } from '@/app/board-bulk';
 import { useDeleteText } from '@/app/board-delete';
 import { toast } from '@/app/toast';
-import { cardAddress } from '@/lib/card-address';
+import { cardAddress } from '@/lib/card-address.mjs';
 import { useHandOver } from '@/lib/hand-over-ask';
 import { boxBeside } from '@/app/beside-board';
 import type { BoardCarried } from '@/lib/carried-boards.mjs';
