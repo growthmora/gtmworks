@@ -1,0 +1,184 @@
+[
+ {
+  "n": 91,
+  "name": "Write under an answer read again higher up, in a private chat",
+  "presses": 3,
+  "typed": 31,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.6,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.4
+  },
+  "carried": [
+   "the message sent, and its answer, are out of sight"
+  ],
+  "steps": [
+   "types \u201cAbout AspenA 2, make it shorter\u201d",
+   "Send \u00b7 389 ms",
+   "Down to it \u00b7 216 ms"
+  ]
+ },
+ {
+  "n": 92,
+  "name": "Write under an answer read again higher up, in a Team chat",
+  "presses": 2,
+  "typed": 31,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.3,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "types \u201cAbout BirchA 2, make it shorter\u201d",
+   "Send \u00b7 327 ms"
+  ]
+ },
+ {
+  "n": 93,
+  "name": "Take one line out of an answer still being written, in a private chat",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "",
+   "seconds": 0
+  },
+  "carried": [
+   "133 letters taken in place of one line of about 45"
+  ],
+  "steps": []
+ },
+ {
+  "n": 94,
+  "name": "Take one line out of an answer still being written, in a Team chat",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "",
+   "seconds": 0
+  },
+  "carried": [
+   "0 letters taken in place of one line of about 45"
+  ],
+  "steps": []
+ },
+ {
+  "n": 95,
+  "name": "Use an earlier message\u2019s menu while an answer is written, in a private chat",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Its menu",
+   "seconds": 0.1
+  },
+  "carried": [
+   "the menu had moved from under the hand"
+  ],
+  "steps": [
+   "Its menu \u00b7 130 ms",
+   "Its menu again \u00b7 73 ms"
+  ]
+ },
+ {
+  "n": 96,
+  "name": "Use an earlier message\u2019s menu while an answer is written, in a Team chat",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Its menu",
+   "seconds": 0.1
+  },
+  "carried": [
+   "the menu had moved from under the hand"
+  ],
+  "steps": [
+   "Its menu \u00b7 114 ms",
+   "Its menu again \u00b7 77 ms"
+  ]
+ },
+ {
+  "n": 97,
+  "name": "Write the next message while an answer is written",
+  "presses": 1,
+  "typed": 40,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": []
+ },
+ {
+  "n": 98,
+  "name": "Put a Task in an empty column, let go in the space under it",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.8,
+  "longest": {
+   "at": "Carried again, onto its box",
+   "seconds": 0.8
+  },
+  "carried": [
+   "it goes back where it was, and nothing says so"
+  ],
+  "steps": [
+   "Carried again, onto its box \u00b7 837 ms"
+  ]
+ },
+ {
+  "n": 99,
+  "name": "See on the board what a teammate just moved",
+  "presses": 0,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.3,
+  "longest": {
+   "at": "It shows",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "It shows \u00b7 280 ms"
+  ]
+ },
+ {
+  "n": 100,
+  "name": "Change a card\u2019s description while a teammate does",
+  "presses": 2,
+  "typed": 30,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "Save",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "Edit \u00b7 122 ms",
+   "Save \u00b7 236 ms"
+  ]
+ }
+]

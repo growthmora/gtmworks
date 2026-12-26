@@ -3,6 +3,7 @@
 //   node <this file> <repository>
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { registerHooks } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -10,6 +11,14 @@ const root=resolve(process.argv[2]??process.cwd());
 const source=readFileSync(join(root,'scripts/cloud-hermes.mjs'),'utf8')
  .replaceAll("'../tests/",`'${pathToFileURL(join(root,'tests')).href}/`).replaceAll("from './",`from '${pathToFileURL(join(root,'scripts')).href}/`)
  +'\nglobalThis.measuredEngine=fake;\n';
+// A real model writes an answer over many seconds; the fake writes it in one burst. With `globalThis.pace=40` (through /eval) a
+// piece of an answer is written every 40 ms, the turn running all the while.
+globalThis.pace=0; const burst="const write=()=>{ for(const word of reply.match(/\\S+\\s*/g)??[reply]) emit(chat,'message.delta',{text:word}); };";
+registerHooks({load(url,context,next) {
+ const read=next(url,context); if(!url.endsWith('/tests/fake-hermes-socket/turns.mjs')) return read;
+ const words=String(read.source); if(!words.includes(burst)||!words.includes('if(!written) write();')) throw new Error('the fake Engine writes its answers another way: put the pace right in lab/measure/engine.mjs');
+ return {...read,source:words.replace(burst,"const write=async()=>{ for(const word of reply.match(/\\S+\\s*/g)??[reply]) { if(globalThis.pace) await new Promise(done=>setTimeout(done,globalThis.pace)); emit(chat,'message.delta',{text:word}); } };").replace('if(!written) write();','if(!written) await write();').replace('if(written) { write();','if(written) { await write();')};
+}});
 const copy=join(root,`node_modules/.cache/measured-engine-${process.pid}.mjs`);
 writeFileSync(copy,source); try { await import(pathToFileURL(copy).href); } finally { rmSync(copy,{force:true}); }
 const fake=globalThis.measuredEngine; const answers=new Map(); const plain=fake.settings.reply;

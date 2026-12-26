@@ -240,6 +240,29 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The tenth ten: working while others work
+
+The jobs before were done with the Agents and the other people quiet. In a working day they are not: an answer is being written while the last one is read, and a teammate has the same board open. Answers were written at 25 words a second, as a model writes. Three runs, each from a clean start.
+
+| | Task | Presses | Page changes | Waiting, s | What goes wrong |
+|---|---|---|---|---|---|
+| 91 | Write under an answer read again higher up, in a private chat | 3 | 0 | 0.6 | the message sent, and its answer, are out of sight |
+| 92 | The same, in a Team chat | 2 | 0 | 0.4 | nothing |
+| 93 | Take one line out of an answer still being written, in a private chat | 3 | 0 | 0 | 133 to 268 letters taken in place of a line of about 45 |
+| 94 | The same, in a Team chat | 3 | 0 | 0 | nothing taken at all |
+| 95 | Use an earlier message's menu while an answer is written, in a private chat | 4 | 0 | 0.2 | the menu had moved from under the hand (two runs of three) |
+| 96 | The same, in a Team chat | 4 | 0 | 0.2 | the menu had moved from under the hand |
+| 97 | Write the next message while an answer is written | 1 | 0 | 0 | nothing |
+| 98 | Put a Task in an empty column, let go in the space under it | 2 | 0 | 0.8 | it goes back where it was, and nothing says so |
+| 99 | See on the board what a teammate just moved | 0 | 0 | 0.3 | nothing |
+| 100 | Change a card's description while a teammate does | 2 | 0 | 0.4 | nothing: they are told, and the other's text is shown |
+
+**What was wrong in the baseline.** Three causes. A chat follows its end while an answer is written, so the text slides under the hand of whoever is choosing words or reading a menu (93 to 96); the paragraph being written also lets go of the words chosen in it at each new word. A private chat leaves somebody who had scrolled up where they were when they send a message themselves (91), which a Team chat does not. And the Kanban board takes a Task only on a column's own box, which is short when the column is (98). All three are being repaired.
+
+Also tried and found sound: the sidebar's rows and a rename while chats work and finish; a carried Task, the New Task form and the assignee menu while a teammate changes the board; a reader who scrolled up while an answer is written; the words in the message box.
+
+Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
+
 ## 3. What merged
 
 | Pull request | What a person gains | Measured |
