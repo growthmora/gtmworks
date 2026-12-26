@@ -544,6 +544,17 @@ Words a person selects in an Agent's reply and answers (#5034; `app/conversation
 - **The card:** over the sent message's bubble, on the message's own side, one under the other: `gw-bg-subtle`, `gw-r-md`, the quote in `gw-text-2` on three lines at most, the comment whole under it in `gw-text-1`. A press goes to the words, which stand on `gw-accent` for 2.4 seconds; a reply that is gone or changed is said in one line under the card.
 - **A message opened from the search box** (#5082; `app/conversation/arrive.tsx`): gone to and lit the same way, the words searched for on `gw-accent` and the message outlined, for the same 2.4 seconds. While it is looked for one line over the message box says so; one that is gone is said in a toast.
 
+### The boards a message carries
+
+A board open beside a chat, and the Tasks and nodes of it a person puts into a message (#5173; `app/conversation/box-menus.css`), the same in a private Conversation and in a Team chat:
+
+- **The chip in the box:** above the words, in the box's own chip: the board's kind as an icon, `Sees` in `gw-text-3`, the board's name, and an x that takes it off. Off, there is no chip, and the + menu puts it back. Where nothing may be said of the board there is no chip either.
+- **A Plan board the Agent is not on:** the same place, never `Sees`: the alert icon, "<Agent> is not on <board>", then `Add <Agent>` for a person who may, or who to ask, in `gw-text-3`. The chip wraps in a narrow box.
+- **A Task or a node:** after the board, the Task's or the node's icon, its words and an x; five at the most, and the sixth is refused in a notice.
+- **A drop:** while one is held over the box, the box is covered as for a file, and says `Add to the message` and the words. Let go there, the Task or the node is back in its place on the board; Escape, or anywhere else of the chat, changes nothing. `Add to the message` in its own menu does the same.
+- **Under the sent message:** a reference chip each, as a file's, with the names they had. A press opens the board at that Task or node, or says in a notice that it is gone.
+- **A long name** gives way in one line with an ellipsis, its own direction kept, the whole of it in the tooltip.
+
 ### A Team chat's message in the search box
 
 Under "In messages", after the person's own Conversations (#5082; `app/command-search.css`): the Agent's still face, the Agent's name with "Team chat" beside it in `gw-text-3`, and under them who said it in `gw-text-2`, then the words round the match. The time stands at the row's end, the day in its place for an earlier one. The Agent's name and the words are cut with an ellipsis; "Team chat" and the time never are, and who said it takes 30% of the line at most, so a phone still shows the word found.

@@ -6,7 +6,7 @@ import '@/app/shell.css';
 import Canvas from '@/app/c/[slug]/work/whiteboards/canvas/canvas';
 import { opened, play, type Act, type Answer, type Thing } from '@/lib/whiteboards/doc.mjs';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, prefetch() {}, refresh() {} }), usePathname: () => '/c/acme/work/whiteboards/b' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, prefetch() {}, refresh() {} }), usePathname: () => '/c/acme/work/whiteboards/b', useSearchParams: () => new URLSearchParams() }));
 
 // #5149 (ADR 0053): the window that turns a branch into Tasks, with a server stood in for. Which Tasks and in what order is
 // tests/whiteboard-branch-tasks.test.mjs's; the real server, the test Engine and two people are tests/whiteboards-tasks.spec.ts's.

@@ -48,17 +48,23 @@ test('whom a new Agent works with is asked of this Agent in this Company, and ne
  assert.deepEqual(await emptyChatFacts(fake({ conversations: { count: 0, error: null }, agent_audience: refused }), { ...facts, alone: true }), { state: 'new', works: 'you', owners: [] });
 });
 
-test('whom a new Agent works with is read, never guessed: a refused or empty answer fails the chat', async () => {
+test('whom a new Agent works with is read, never guessed: a refused answer fails the chat', async () => {
  const facts = { ...reader, main: false, fresh: false, owner: true };
  const counted = { conversations: { count: 0, error: null } };
  await assert.rejects(emptyChatFacts(fake({ ...counted, agent_audience: refused }), facts), { message: 'permission denied' });
- await assert.rejects(emptyChatFacts(fake({ ...counted, agent_audience: { data: [], error: null } }), facts), { message: 'agentAudienceUnread' });
  // An Agent the reader has written to draws no such line, so its answer cannot fail that chat.
  const written = { conversations: { count: 1, error: null } };
  for (const owner of [true, false]) {
   assert.deepEqual(await emptyChatFacts(fake({ ...written, agent_audience: refused }), { ...facts, owner }), { state: 'known', owners: [] });
   assert.deepEqual(await emptyChatFacts(fake({ ...written, agent_audience: { data: [], error: null } }), { ...facts, owner }), { state: 'known', owners: [] });
  }
+});
+
+// #5232: agent_audience answers no row for an Agent the reader no longer sees, one removed since the page listed it.
+test('an Agent removed since the page listed it is gone, not a read that failed', async () => {
+ const facts = { ...reader, main: false, fresh: false, owner: true };
+ const gone = { conversations: { count: 0, error: null }, agent_audience: { data: [], error: null } };
+ assert.deepEqual(await emptyChatFacts(fake(gone), facts), { state: 'gone' });
 });
 
 // A Company worked alone may still have a Manager or a Contributor (an unanswered Company can answer alone with one,

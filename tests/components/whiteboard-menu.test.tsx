@@ -6,7 +6,7 @@ import '@/app/shell.css';
 import Canvas from '@/app/c/[slug]/work/whiteboards/canvas/canvas';
 import { opened, play, type Act, type Answer, type Thing } from '@/lib/whiteboards/doc.mjs';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, prefetch() {}, refresh() {} }), usePathname: () => '/c/acme/work/whiteboards/b' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, prefetch() {}, refresh() {} }), usePathname: () => '/c/acme/work/whiteboards/b', useSearchParams: () => new URLSearchParams() }));
 
 // #5148 (ADR 0053): the right-click menu of an open whiteboard is a second door to its bars. With the database, at another zoom and by a
 // real finger it is tests/whiteboards-menu.spec.ts's.

@@ -30,6 +30,8 @@ function load(file,{user=true,permission='allowed',unread=false}) {
   '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
   '@/lib/diagnostics.mjs':{logActionFailure:()=>{}},
   '@/lib/attachments.mjs':require('../lib/attachments.mjs'),
+  '@/lib/carried-boards.mjs':require('../lib/carried-boards.mjs'),
+  '@/lib/carried-check.mjs':(({carriedAsked,boardAsked,carriedJsonChars})=>new Proxy({carriedAsked,boardAsked,carriedJsonChars},{get:(own,each)=>own[each]??stub('@/lib/carried-check.mjs')[each]}))(require('../lib/carried-check.mjs')),
   '@/lib/message-reactions.mjs':require('../lib/message-reactions.mjs'),
   '@/lib/outside-assistant.mjs':require('../lib/outside-assistant.mjs'),
   '@/lib/team-chat':new Proxy({teamChatChoices:['once','session','deny']},{get:(own,each)=>own[each]??stub('@/lib/team-chat')[each]}),
@@ -56,6 +58,7 @@ const acts=[
  ['app/api/team-chat-mentions/route.ts','a person\'s mentions',read(`/api/team-chat-mentions?company=${company}`),'mentionsFailed','mentionsNotAllowed'],
  ['app/api/team-chat-mentions/route.ts','a mention marked read',posted('/api/team-chat-mentions',{company,read:true,message:null}),'mentionsFailed','mentionsNotAllowed'],
  ['app/api/team-chat-answer/route.ts','an answer to a Team chat\'s card',posted('/api/team-chat-answer',{company,agent,prompt:'q-1',parts:[{text:'Yes'}]}),'teamChatAnswerFailed','teamChatNotAllowed'],
+ ['app/api/carried-board/route.ts','the board beside a chat',read(`/api/carried-board?company=${company}&agent=${agent}&kind=kanban&board=default`),'carriedUnread','carriedNotAllowed'],
 ];
 for(const [file,what,ask,unchecked,refused] of acts) test(`${what}: signed out, could not be checked and refused are three answers, and none of them acts`,async()=>{
  for(const [as,status,error] of [[{user:false},401,'signedOut'],[{permission:'failed'},503,unchecked],[{permission:'refused'},403,refused]]) {

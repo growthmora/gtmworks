@@ -24,6 +24,8 @@ import { kanbanNotices } from './kanban-notice.mjs';
 import { pressMark, pressOf } from './page-press.mjs';
 import { commandInvocationText } from './skill-invocation.mjs';
 import { asTyped, asWords, referencesIn } from './reference-text.mjs';
+import { carriedOf, withCarried, type CarriedRef } from './carried-boards.mjs';
+import { carriedFor } from './carried-check.mjs';
 import { spokenReply } from './silent-reply.mjs';
 import { leftWork, silentRow } from './silent-turn';
 import { isCutRow, isStopRow } from './stopped-turn';
@@ -247,13 +249,15 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     // A press on a button of an Agent's page (#4565) carries its marker line after the head, said under it the same way.
     // The message it answers, the reactions told with it (#5083) and the Members it mentions (#5084) are lines after its words,
     // never drawn as they travel.
-    const {words:said,to,mentions}=marksOf(rest.slice(head[0].length)); const press=assistant?null:pressOf(said);
+    // So are the board that was open beside the chat and the Tasks and nodes put into it (#5173), the last of them.
+    const {words:marks,carries}=carriedOf(rest.slice(head[0].length));
+    const {words:said,to,mentions}=marksOf(marks); const press=assistant?null:pressOf(said);
     // A Skill or a command run here (#4476) is stored as the Engine's instructions to the Agent: what its writer typed is drawn.
     const typed=asTyped(press?.text??said);
     const words=clean(press||assistant?typed:commandInvocationText(typed)??typed);
     const id=idOf(message); const files=attachedFiles(named,id,handed);
     // The Agent's own reaction to it (#4567), as the Engine keeps it on the message's row.
-    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...(to?{answers:{...to,quote:clean(asTyped(to.quote))}}:{}),...(mentions.length?{mentions:mentions.map(({name})=>({name:asTyped(name)}))}:{}),...(endsSilent(context,from+at)?{silent:true as const}:{}),...agentReaction(message.display_metadata)}];
+    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...(to?{answers:{...to,quote:clean(asTyped(to.quote))}}:{}),...(mentions.length?{mentions:mentions.map(({name})=>({name:asTyped(name)}))}:{}),...(carries.length?{carries}:{}),...(endsSilent(context,from+at)?{silent:true as const}:{}),...agentReaction(message.display_metadata)}];
    }
    // The news of a Task made in this chat (#4787): a line of what became of it, as in a private Conversation. One given to an
    // Agent the reader is not shown is left out, as the Task itself is (lib/team-chat-made.ts).
@@ -598,9 +602,10 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  * taken from the page, and one the chat no longer holds is `answeredGone`. The reactions put on the Agent's messages since the last
  * message go with it, in one line (lib/team-chat-marks.mjs).
  * `mentions` (#5084): the Members it mentions, by id. Each must be a Member who may read this chat now, whose "@name" the words hold,
- * else nothing goes (`mentionGone`). The Agent is told their names in one line, and they are told once the message is in the chat.
+ * else nothing goes (`mentionGone`). `carry` (#5173): a board every reader of the chat may see, and Tasks and nodes of such boards.
+ * The Agent is told their names in one line, and they are told once the message is in the chat.
  * @returns {Promise<{state:'started',run:string,refs?:string[],engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'|'answeredGone'|'mentionGone'}>} */
-export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,pressed,answers,mentions=[],files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,pressed?:string,answers?:number,mentions?:string[],files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'|'answeredGone'|'mentionGone'}> {
+export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,pressed,answers,mentions=[],files=[],carry=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,pressed?:string,answers?:number,mentions?:string[],files?:{name:string,type:string,body:Uint8Array}[],carry?:readonly CarriedRef[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'refused',error:string,status:number}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'|'answeredGone'|'mentionGone'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
@@ -612,6 +617,8 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  if(!readers) return {state:'failed'};
  const named:Mentioned[]|null=mentionedIn(readers,{message,people:mentions});
  if(!named) return {state:'mentionGone'};
+ const carried=await carriedFor(db,{company,person,agent,refs:carry});
+ if(carried.state!=='ok') return carried;
  // An Administrator's message is marked before it is sent, so the turn it starts finds its right (#4607). A press never is: its
  // words are an Agent's (ADR 0086).
  const [opened,models]=await Promise.all([openChat(target.engine,{company,name:target.agent.name}),pressed?async()=>{}:markTeamChatMessage(db,{engine:target.engine,company,person,sendKey})]);
@@ -623,7 +630,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   to=answered(found.message);
  }
  // Beside words near the length the Engine takes with their author (lib/team-chat-writer.mjs) they wait for the next message.
- const told=withMarks(message,{to:null,mentions:named,told:[]}).length>wordsWithTold?[]:await toldReactions(db,target,{company,session:opened.session,key:sendKey});
+ const told=withCarried(withMarks(message,{to:null,mentions:named,told:[]}),carried.carries).length>wordsWithTold?[]:await toldReactions(db,target,{company,session:opened.session,key:sendKey});
  const untold=()=>giveReactionsBack({company,agent,key:sendKey});
  // A send tried again with its key sends the same Run, its files staged once (lib/team-chat-sends.mjs).
  let kept:string[]|undefined; let without=false;
@@ -631,7 +638,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
   start:async({refs,paths})=>{
    if(refs.length) kept=refs;
-   const carry=(all:readonly Told[])=>{ const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${withMarks(message,{to,mentions:named,told:all})}`,paths))}`;
+   const carry=(all:readonly Told[])=>{ const input=`${refs.length?`${refs.join('\n')}\n\n`:''}${asWords(withWorkCopies(`${teamChatHead(me?.name,via)}${pressed?`${pressMark(pressed)}\n`:''}${withCarried(withMarks(message,{to,mentions:named,told:all}),carried.carries)}`,paths))}`;
     return target.engine.botChat.send({session:opened.session,input,idempotencyKey:`team-chat:${sendKey}`,author:pressed?undefined:teamChatAuthor({person,sendKey,input})}); };
    let run=await carry(told);
    // An earlier try whose answer was lost went before these reactions were put: asked as it went, the key answers its Run, and

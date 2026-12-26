@@ -6,6 +6,8 @@ import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { Greeting } from '@/components/face-moments';
 import { ShellIcon } from '@/components/shell-icon';
+import { hasThing, type BoardCarried } from '@/lib/carried-boards.mjs';
+import { carryOf } from '@/app/conversation/carried';
 import { MessageBox, sendAnswered, type MessageBoxHandle, type Sent } from '@/app/conversation-composer';
 import { type CallableAgent } from '@/app/composer-place';
 import { newId } from '@/lib/new-id';
@@ -177,10 +179,10 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // keeps it, never this page. There it rises in, as one sent in an open Conversation does (#132), and the page goes on
  // without fading in again (#135). Its Run and its files' names come with it, so a Run that never stores the row still
  // leaves the words and the names to draw (#1101), and the Engine's row of it, which the session's copy carries (#3301).
- const started=(into:string,key:string,body:string,{run,row}:{run?:string,row?:number},files:File[],after:string)=>{
+ const started=(into:string,key:string,body:string,{run,row}:{run?:string,row?:number},files:File[],after:string,carries:readonly BoardCarried[]=[])=>{
   box.current?.took();
   sentIntoNewChat(into);
-  handSent(into,{key,body,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(after?{draft:after}:{})});
+  handSent(into,{key,body,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(after?{draft:after}:{}),...(carries.length?{carries}:{})});
   return moveTo(into);
  };
  // A refusal read from the server may leave the row it wrote dropped, so the box may follow the words again, unless an
@@ -189,17 +191,17 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // A first message that begins with "/" (#4828), run on this chat's Agent under its Conversation's id and send key. A Skill,
  // or a command that writes a message, starts the Conversation; one that answers words says them here and leaves none,
  // but where it left the Agent work there (a /loop), which the page goes to. Null: the words name no command, and go as a message.
- const runCommand=async(into:string,typed:string,sendKey:string,after:string):Promise<{sent:Sent}|null>=>{
+ const runCommand=async(into:string,typed:string,sendKey:string,after:string,carries:readonly BoardCarried[]):Promise<{sent:Sent}|null>=>{
   const offline=navigator.onLine===false;
-  const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:into,...(current?{agent:current.id}:{}),...inProject,text:typed,sendKey});
+  const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:into,...(current?{agent:current.id}:{}),...inProject,text:typed,sendKey,...carryOf(carries)});
   // No answer at all: the command may have run, and sent again under its key it runs no second time. A browser off its network sent nothing.
   if(!answer) { const failed=failure??(offline?'conversationFailed':'commandUnknown'); if(failed==='commandUnknown') maybeBound.current=true; stay(); return {sent:failed}; }
   if(answer.state==='words') return null;
   if(answer.state==='refused') { stay(); return {sent:{blocked:t(refusalKey(answer.who),answer.name),name:answer.name}}; }
   if(answer.state==='started') {
    if(answer.notice) addCommandNote(into,{name:answer.name,output:answer.notice,after:null});
-   draw(sendKey,typed,[]);
-   return {sent:await started(into,sendKey,typed,answer,[],after)};
+   draw(sendKey,typed,[],{files:[],links:[],chats:[],carries});
+   return {sent:await started(into,sendKey,typed,answer,[],after,carries)};
   }
   const line=noteOf(answer);
   if(answer.state==='output'&&answer.began) { box.current?.took(); if(line) addCommandNote(into,{...line,after:null}); refreshList?.(); return {sent:await moveTo(into)}; }
@@ -230,17 +232,17 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}
     {agent&&gallery&&<ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null} back={gallery.back??false} query={gallery.query??null} category={gallery.category??null} providerLimit={providerLimit?.limits??null}/>}
-    {current&&(writer?<MessageBox key={boxKey} draft={draftPlace} ref={box} focus={opening&&!gallery} drawn anyFile links={false} agent={(named??current).name} mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} slash={slash} send={async(message,sendKey,files,after)=>{
+    {current&&(writer?<MessageBox key={boxKey} draft={draftPlace} ref={box} focus={opening&&!gallery} drawn anyFile links={false} agent={(named??current).name} mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} slash={slash} carry={{company,agent:(named??current).id,conversation}} send={async(message,sendKey,files,after,_links,_chats,_said,carries=[])=>{
     sentIn.current=true; setSending(true); chatTab.current=newChatTab();
     // A first message sent again after a reload goes to the Conversation it was first sent to (#4239), whose server knows its key.
     const into=firstSentTo(sendKey,current.id,conversation);
-    if(!files.length&&isCommand(message.trim())) { const ran=await runCommand(into,message.trim(),sendKey,after); if(ran) return ran.sent; }
-    const answered=draw(sendKey,message,files);
-    const {failure,answer={}}=await sendAnswered({company,conversation:into,agent:current.id,message,sendKey,...inProject},files).then(said=>({...said,answer:said.answer??undefined}));
+    if(!files.length&&!hasThing(carries)&&isCommand(message.trim())) { const ran=await runCommand(into,message.trim(),sendKey,after,carries); if(ran) return ran.sent; }
+    const answered=draw(sendKey,message,files,{files,links:[],chats:[],carries});
+    const {failure,answer={}}=await sendAnswered({company,conversation:into,agent:current.id,message,sendKey,...inProject,...carryOf(carries)},files).then(said=>({...said,answer:said.answer??undefined}));
     // A send whose answer was lost may have been taken: its Conversation holds the Agent it named, so the line keeps that
     // Agent for good.
     if(failure) { if(failure==='conversationFailed'||failure==='conversationMaybeSent') maybeBound.current=true; answered(failure); stay(); return failure; }
-    return started(into,sendKey,message,answer,files,after);
+    return started(into,sendKey,message,answer,files,after,carries);
    }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>)}
     {/* The place of the usage line the Conversation draws under its box (app/conversation/composer.tsx), so the box stays where it is as a first message turns this page into one. */}
     {current&&<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>}</div>

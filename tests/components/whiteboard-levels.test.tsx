@@ -6,7 +6,7 @@ import '@/app/shell.css';
 import Canvas from '@/app/c/[slug]/work/whiteboards/canvas/canvas';
 import { opened, play, type Act, type Answer, type Thing } from '@/lib/whiteboards/doc.mjs';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, prefetch() {}, refresh() {} }), usePathname: () => '/c/acme/work/whiteboards/b' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, prefetch() {}, refresh() {} }), usePathname: () => '/c/acme/work/whiteboards/b', useSearchParams: () => new URLSearchParams() }));
 
 // #5239: a node's level, set from the bar, the menu and the panel, drawn as a card and told with what is missing, with a server of
 // the test's own. What a level says and what becomes of it are tests/whiteboard-levels.test.mjs's; the real server, a Viewer and the
@@ -65,8 +65,10 @@ test('a card shows its level in words, its title and three lines of its summary;
 
 test('the summary goes when the map is too far out to read it, and no node is measured anew or moved', async () => {
  await open(); const far = () => document.querySelector('.wb')!.hasAttribute('data-far'); const sum = () => getComputedStyle(card(1).querySelector('.wb-node__sum')!).visibility; const places = () => [1, 2, 3, 4].map(n => [element(n).style.transform, element(n).offsetHeight]); expect([far(), sum()]).toEqual([false, 'visible']); const was = places();
- for (let press = 0; press < 5 && !far(); press += 1) { await button('Zoom out').click(); await new Promise(done => setTimeout(done, 250)); } expect(far()).toBe(true); expect(sum()).toBe('hidden'); expect(places()).toEqual(was);
- for (let press = 0; press < 5 && far(); press += 1) { await button('Zoom in').click(); await new Promise(done => setTimeout(done, 250)); } expect(sum()).toBe('visible'); expect(places()).toEqual(was);
+ const view = document.querySelector<HTMLElement>('.react-flow__viewport')!; const zoomed = async (name: string) => { for (let time = 0; time < 3; time += 1) { const before = document.querySelector('.wb-zoom__n')!.textContent; await button(name).click(); await expect.poll(() => document.querySelector('.wb-zoom__n')!.textContent).not.toBe(before);
+  await expect.poll(async () => { const now = view.style.transform; await new Promise(next => requestAnimationFrame(() => requestAnimationFrame(next))); return now === view.style.transform; }).toBe(true); } };
+ await zoomed('Zoom out'); await expect.poll(far).toBe(true); expect(sum()).toBe('hidden'); expect(places()).toEqual(was);
+ await zoomed('Zoom in'); await expect.poll(far).toBe(false); expect(sum()).toBe('visible'); expect(places()).toEqual(was);
 });
 
 test('the panel tells what is missing; a press puts the heading at the end once with the keyboard under it, and saves nothing before Done', async () => {

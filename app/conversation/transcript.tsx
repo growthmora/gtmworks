@@ -1,6 +1,7 @@
 'use client';
 // The Conversation's transcript once its messages are read (#1753): the turns the Engine's page holds and the Run open
 // as it happens, in place of the placeholder. Where each part of the Conversation lives: docs/conversation-code.md.
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useSidebarChats } from '@/app/sidebar-live';
@@ -89,7 +90,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   if(steer.state==='refused') { unbegun(steer.id); return; }
   if(steersMoved.has(steer.id)) return;
   steersMoved.add(steer.id);
-  if(steer.state==='next') handed(steerKey(steer.id),steer.text,steer.id,steer.files);
+  if(steer.state==='next') handed(steerKey(steer.id),steer.text,steer.id,steer.files,undefined,steer.carries);
   else if(writer) suggest(steer.text,true,steerFiles.get(steer.id));
  };
  // The Turn that first message started, followed by its name (#1511).
@@ -130,7 +131,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  useLimitElsewhere(chatElsewhere?(chatElsewhere.limited??null):undefined,run.heldLimit);
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
- useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files,first.row); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files,first.row,first.carries); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
  // What the transcript draws: the Engine's messages once they were read, with the messages sent here that the session
  // does not hold yet, and the frame's own states.
  // The person's messages the page held when each sent message was first drawn: only a message the session holds beyond
@@ -230,6 +231,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
    ...(send.via?{via:send.via}:{}),
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
+   ...(send.carries?.length?{carries:send.carries}:{}),
    ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
  },[record.messages,drawnPage,holds,run.sends,run.view]);
  // A message another page sent that the session's read holds is the session's from then on, and the drawn copy is retired for
@@ -362,10 +364,10 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // Steer (#1499): only into the Turn the page follows while it runs, never a /bg's task or a retry waiting for its reset.
-   ...(run.working&&run.view&&!run.view.background&&!run.retry?{steer:async(text:string,named?:string,files:File[]=[])=>{
+   ...(run.working&&run.view&&!run.view.background&&!run.retry?{steer:async(text:string,named?:string,files:File[]=[],carries:readonly BoardCarried[]=[])=>{
     // eslint-disable-next-line react-hooks/memo-dependencies -- the Steer is rebuilt on the page's own signals, listed below
     run.steerAsking();
-    const {failure,answer}=await steerSend({company,conversation:conversation.id,run:followed,text},named,files);
+    const {failure,answer}=await steerSend({company,conversation:conversation.id,run:followed,text},named,files,carries);
     // Let go by a Stop before this answer came (#1847): its words go back into the box once it is free.
     const steered=(answer as {steered?:unknown}|null)?.steered; if(typeof steered==='string'&&files.length) steerFiles.set(steered,files);
     const back=run.steerSent(typeof steered==='string'?steered:null);

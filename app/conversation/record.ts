@@ -23,7 +23,7 @@ export function useConversationRecord({company,initial,filing,me}:{company:strin
 const withSending=(record:ConversationRecord,list:Sending[],me?:{id:string,name:string}):ConversationRecord=>{
  if(!list.length) return record;
  const drawn=list.map(sending=>({id:sending.id,author:'person' as const,author_name:me?.name??'',...(me?.id?{author_id:me.id}:{}),body:sending.body,created_at:sending.at,kind:'sending' as const,
-  ...(sending.ended?{ended:true as const}:{}),...(sending.ended&&sending.lost?{unsent:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.pressed?{pressed:sending.pressed}:{}),...(sending.run?{run:sending.run}:{}),...(sending.row!==undefined?{row:sending.row}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name,own:sentImageName(sending.key,at)}))}:{})}));
+  ...(sending.ended?{ended:true as const}:{}),...(sending.ended&&sending.lost?{unsent:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.pressed?{pressed:sending.pressed}:{}),...(sending.carries?.length?{carries:[...sending.carries]}:{}),...(sending.run?{run:sending.run}:{}),...(sending.row!==undefined?{row:sending.row}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name,own:sentImageName(sending.key,at)}))}:{})}));
  const ended=drawn.filter(message=>message.ended);
  const active=drawn.filter(message=>!message.ended);
  // A message whose Run ended takes its place by its time; those still on their way or working are last (#1101).

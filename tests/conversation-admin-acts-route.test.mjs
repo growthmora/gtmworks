@@ -83,6 +83,7 @@ const stubs=new Map(Object.entries({
   export const reactions=[]; export const isReaction=(v)=>['good','notRight','love','done','looking','idea'].includes(v);
   export const emojiOf=(r)=>({good:'👍',notRight:'👎',love:'❤️',done:'✅',looking:'👀',idea:'💡'})[r]??'';
   export const rowReactions=()=>null;`,
+ 'lib/carried-check.mjs':`export const carriedJsonChars=0; export const carriedAsked=()=>[]; export const carriedFor=async()=>({state:'ok',carries:[]});`,
  'lib/outside-assistant.mjs':`export const assistantMarkRefusal='conversationAssistantMarkRefused'; export const assistantMarkWords=()=>false;`,
 }));
 const nextServer=createRequire(import.meta.url).resolve('next/server');

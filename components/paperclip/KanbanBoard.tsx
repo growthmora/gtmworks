@@ -1,4 +1,6 @@
 'use client';
+import { dragToBox, type ThingDrag } from '@/app/beside-board';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { useI18n } from '@/lib/i18n-client';
@@ -96,8 +98,9 @@ function KanbanTrash({label,hint,drop,over,carrying}:{label:string,hint:string,d
  </div>;
 }
 
-export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,onTrash,trash,renderOverlay,carried,children}:{label:string,busy:boolean,cards:{id:I,title:string,column:string}[],columnName:(column:string)=>string,
+export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,onTrash,trash,renderOverlay,carried,message,children}:{label:string,busy:boolean,cards:{id:I,title:string,column:string}[],columnName:(column:string)=>string,
  onTrash?:(card:I)=>void,trash?:{label:string,hint:string,drop:string},
+ /** What a dragged Card is to the message box beside the board (#5173). */ message?:(id:I)=>BoardCarried[],
  carried?:(id:I)=>ReadonlySet<I>|null,onMove:(card:I,column:string,before:I|null,from:{left:number,top:number}|true)=>Promise<boolean>|boolean,renderOverlay:(id:I)=>ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  const [activeId,setActiveId]=useState<I|null>(null);
@@ -113,6 +116,8 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  // Whether the pointer is on the Trash zone now (#2161), read with the place under it.
  const [overTrash,setOverTrash]=useState(false); const trashHere=useRef(false);
  const flyBack=useRef<I|null>(null);
+ // The Card on its way to the message box beside the board (#5173).
+ const toBox=useRef<ThingDrag|null>(null); useEffect(()=>()=>{ toBox.current?.end(false); },[]);
  // The bars grow in when the board opens; the class that does it is gone 900ms later (design-reference: boardEnter). It
  // is drawn once and taken off the element itself, as the reference does: the board's class never changes in a render, so
  // React never writes it again over the edge fade BoardPager sets on the same element (#572).
@@ -149,6 +154,7 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
   // The place under the pointer, read again on every move of the mouse or the finger, and when the board or a column
   // scrolls under a resting pointer: the Cards move without a pointer move, and the line and the drop follow them.
   const read=()=>{ const at=finger.current; if(carrying.current===null||!at) return;
+   toBox.current?.over(at);
    const trashed=onTrashNow(at.x,at.y); if(trashed!==trashHere.current) { trashHere.current=trashed; setOverTrash(trashed); }
    const next=placeAt(at.x,at.y,carrying.current);
    if(next.column===shown.current.column&&next.before===shown.current.before) return;
@@ -194,7 +200,7 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  // twice, so a Task from low in a long column is on no column for it (#4979).
  const letGoAt=(id:I)=>finger.current?placeAt(finger.current.x,finger.current.y,id):dropped.current;
  const columnFor=(id:string|number|undefined)=>id===undefined?undefined:String(id).startsWith('column:')?String(id).slice(7):cards.find(card=>card.id===idOf(id))?.column;
- const putAway=()=>{ swallowUntil.current=performance.now()+60; carrying.current=null; dropped.current=nowhere; shown.current=nowhere; trashHere.current=false; setActiveId(null); setPlace(nowhere); setAlong(null); setOverTrash(false); };
+ const putAway=()=>{ toBox.current?.end(false); toBox.current=null; swallowUntil.current=performance.now()+60; carrying.current=null; dropped.current=nowhere; shown.current=nowhere; trashHere.current=false; setActiveId(null); setPlace(nowhere); setAlong(null); setOverTrash(false); };
  // A Card let go over nothing, over its own place, or cancelled with Escape flies back to its place over 220ms and is
  // removed when it arrives; with reduced motion it is gone at once. A Card that moves is removed at once and lands.
  // dnd-kit skips the drop animation when it cannot measure the Card's place (a refresh drew it away), so the dimmed
@@ -213,13 +219,16 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
   ghost.style.transform=`translate(${active.rect.left-from.left}px, ${active.rect.top-from.top}px)`;
   return new Promise<void>(done=>window.setTimeout(()=>{ setReturning(current=>current===id?null:current); done(); },230));
  };
- return <DndContext id="work-board" sensors={sensors} autoScroll={{canScroll}} onDragStart={({active})=>{ flyBack.current=null; setReturning(null); carrying.current=idOf(active.id); setActiveId(idOf(active.id)); const id=idOf(active.id); setAlong(id===null?null:carried?.(id)??null); }} onDragCancel={({active})=>{ const id=idOf(active.id); if(id!==null) returnHome(id); putAway(); }} onDragEnd={({active})=>{
+ return <DndContext id="work-board" sensors={sensors} autoScroll={{canScroll}} onDragStart={({active})=>{ flyBack.current=null; setReturning(null); carrying.current=idOf(active.id); setActiveId(idOf(active.id)); const id=idOf(active.id); setAlong(id===null?null:carried?.(id)??null); toBox.current=id===null||!message?null:dragToBox(message(id)); }} onDragCancel={({active})=>{ const id=idOf(active.id); if(id!==null) returnHome(id); putAway(); }} onDragEnd={({active})=>{
   const id=idOf(active.id); if(id===null) { putAway(); return; }
   const card=cards.find(item=>item.id===id); const was=active.rect.current.translated; const together=carried?.(id)!=null;
   const at=letGoAt(id);
   // A drop on the Trash zone (#2161) moves nothing: the Task flies back to its place, and the page asks whether to delete it.
   const trashed=!!onTrash&&!!card&&!!finger.current&&onTrashNow(finger.current.x,finger.current.y);
+  // Let go over the message box, it goes into the message and moves nothing here.
+  const put=toBox.current?.end(true); toBox.current=null;
   putAway();
+  if(put) { returnHome(id); return; }
   if(trashed) { returnHome(id); onTrash?.(id); return; }
   if(!card||!at.column) { returnHome(id); return; }
   // A drop on the Card's own place changes nothing (design-reference: dragEnd's sameSpot).

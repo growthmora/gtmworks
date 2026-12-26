@@ -1,5 +1,6 @@
 import type { SessionMessage } from '../engine.mjs';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from '../attachments.mjs';
+import { carriedOf, type BoardCarried } from '../carried-boards.mjs';
 import { linkedSession } from '../conversation-links.mjs';
 import { replyFileTags } from '../media-tags.mjs';
 import { outsideAssistantOf } from '../outside-assistant-mark.mjs';
@@ -94,7 +95,8 @@ function messagesOf(text:string):Sent[] {
 }
 // `waits` (#5168): the row of a message in the Engine's queue names no image yet, so the images are known by the names of the
 // copies the send made (`copies`), after those of its files.
-function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:boolean):{body:string,images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string}|null {
+// `carries` (#5173): the boards, Tasks and nodes it carries, lines of their own after its words (lib/carried-boards.mjs).
+function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:boolean):{body:string,images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string,carries?:BoardCarried[]}|null {
  // A Turn an Outside assistant sent starts with its marker line (#2135): the mark is drawn under the message, never read
  // as its words, and what it carried goes after it.
  const marked=outsideAssistantOf(text);
@@ -102,14 +104,17 @@ function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:bool
  // A press on a button of an Agent's page (#4565) starts with its own marker line, said under the message the same way.
  const press=marked?null:pressOf(text);
  if(press) text=press.text;
- const from={...(marked?{via:marked.assistant}:{}),...(press?{pressed:press.page}:{})};
+ const from:{via?:string,pressed?:string,carries?:BoardCarried[]}={...(marked?{via:marked.assistant}:{}),...(press?{pressed:press.page}:{})};
  const taken=(path:string)=>engineImagePath(path)&&(!images||images.has(path));
  const lines=text.split('\n'); const shown:string[]=[];
  for(let found=imageRefLine.exec(lines.at(-1)??'');found&&taken(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { shown.unshift(unquoted(found[1])); lines.pop(); }
  // Once the Turn begins, the Engine writes what it read of each reference after the words, in the row itself (#4633,
  // agent/context_references.py): a file's text or its place on the Engine's disk, never the person's words.
  const whole=lines.join('\n'); const written=whole.search(/\n\n--- (?:Attached Context|Context Warnings) ---\n/);
- const own=written<0?whole:withoutAttachedContext(whole,referencesIn(whole.slice(0,written)).map(reference=>reference.raw));
+ const sent=written<0?whole:withoutAttachedContext(whole,referencesIn(whole.slice(0,written)).map(reference=>reference.raw));
+ // What it carries is read once what the Engine wrote after it is off: no file's text says what a message carries.
+ const {words:own,carries}=carriedOf(sent);
+ if(carries.length) from.carries=carries;
  const messages=messagesOf(own); const refs=messages.flatMap(message=>message.refs);
  if(!shown.length&&!refs.length&&!waits) return marked||press||own!==whole?{body:own,images:[],refs:[],...from}:null;
  // The block naming where the Agent's tools open the copies of the images (#3558) and the files (#4633,
@@ -125,11 +130,11 @@ function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:bool
 /** @param {SessionMessage} [message] */
 // A person's row is read as a Turn on the Engine's socket keeps it (#1494), every private Conversation's since #1511; a
 // row a Run wrote before, with no such head, is read as the Run wrote it.
-export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string} {
+export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string,carries?:BoardCarried[]} {
  const text=textOf(message?.content);
  if(message?.role==='assistant') return {...replyFileTags(spokenReply(text.replace(oldToolBlock,'')),[profile],held),images:[],refs:[]};
  const sent=socketParts(text,images,queuedRow(message));
- if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.copies?{copies:sent.copies}:{}),...(sent.via?{via:sent.via}:{}),...(sent.pressed?{pressed:sent.pressed}:{})};
+ if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.copies?{copies:sent.copies}:{}),...(sent.via?{via:sent.via}:{}),...(sent.pressed?{pressed:sent.pressed}:{}),...(sent.carries?{carries:sent.carries}:{})};
  // A Conversation imported from another app (#2009) has no Run's row: the shapes a Run writes are the log's words.
  if(images) return {body:text,paths:[],beside:[],images:[],refs:[]};
  const lines=text.split('\n'); let markers=0; const found:string[]=[];

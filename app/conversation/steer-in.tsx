@@ -9,6 +9,7 @@ import { Bubble, Words } from '@/app/reply-markdown';
 import { ownDirection } from '@/lib/bidi';
 import type { LiveRun } from '@/app/run-activity';
 import type { ShownSteer } from '@/app/conversation/engine-run';
+import { SentCarried } from '@/app/conversation/sent-carried';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { sentImage } from '@/lib/sent-images';
 import { sameSentWords } from '@/lib/reference-text.mjs';
@@ -40,6 +41,7 @@ export function SteerIn({steer,slug,href}:{steer:ShownSteer,slug:string,href:(fi
   <SteerTag waiting={waiting}/>
   <Bubble className="bubble bubble--user" dir={ownDirection(steer.text)}><Words text={steer.text}/></Bubble>
   {/* What it carries (#5168), as a message's files are drawn. */}
+  <SentCarried carries={steer.carries} slug={slug}/>
   <SentFiles message={{id:0,author:'person',author_name:'',body:steer.text,created_at:'',kind:'sending',files:steer.files}} slug={slug} href={href}/>
  </li>;
 }

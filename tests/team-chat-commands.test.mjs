@@ -15,6 +15,7 @@ const file=url=>existsSync(url)&&statSync(url).isFile();
 const played={
  [new URL('lib/engine/handle.mjs',root).href]:'export const agentEngine=async(db,target)=>globalThis.teamCommandsWorld.target(target);',
  [new URL('lib/team-chat',root).href]:'export const sendTeamChat=async(db,send)=>globalThis.teamCommandsWorld.send(send);',
+ [new URL('lib/carried-check.mjs',root).href]:'export const carriedFor=async(db,send)=>globalThis.teamCommandsWorld.carried(send);',
 };
 registerHooks({resolve(specifier,context,next) {
  if(specifier==='server-only') return {url:'data:text/javascript,export {};',shortCircuit:true};
@@ -31,6 +32,7 @@ let world;
 test.beforeEach(()=>{
  world=globalThis.teamCommandsWorld={
   role:'contributor',skills:[{name:'/launch-report',description:'Write the launch report',usage:0}],plugins:[],
+  carried:async()=>({state:'ok',carries:[]}),
   asked:[],sent:[],catalogue:'read',answer:()=>({state:'output',output:'words'}),send:async send=>{ world.sent.push(send); return {state:'started',run:'run-1',engine}; },
   target:async()=>({state:'found',agent:{name:'Mona'},engine}),
  };
@@ -44,7 +46,7 @@ const engine={
 const db={from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:world.role?{role:world.role}:null,error:null})}; return chain; }};
 const at={company,agent,person};
 const told=[];
-const run=(text,sendKey=randomUUID())=>runTeamChatCommand(db,{...at,text,sendKey},(started,on)=>told.push([started,on===engine]));
+const run=(text,sendKey=randomUUID(),more={})=>runTeamChatCommand(db,{...at,text,sendKey,...more},(started,on)=>told.push([started,on===engine]));
 const names=list=>list.map(each=>each.name);
 
 test('the list is the Role\'s, less what does not fit a shared chat, and a Skill just added is in it',async()=>{
@@ -149,4 +151,18 @@ test('a list still open in the Team chat is answered once the Agent\'s Skills ch
  world.moved=async()=>assert.fail('waited');
  assert.deepEqual(names((await teamChatCommands(db,at,open)).skills),[]);
  assert.deepEqual(waits,[open]);
+});
+
+// #5173: the board open beside the chat goes with the message a Skill writes; the check itself is carried-check.test.mjs's.
+test('a Skill\'s message is sent with the board beside the chat, one that may not be named runs nothing, and a command that writes none asks of none',async()=>{
+ const carry=[{board:{kind:'whiteboard',id:randomUUID()}}]; const asked=[]; world.answer=()=>({state:'send',message:skillMessage('launch-report','Write it.',''),notice:''});
+ world.carried=async send=>{ asked.push(send.refs); return {state:'ok',carries:[]}; };
+ assert.equal((await run('/launch-report',randomUUID(),{carry})).state,'started'); assert.deepEqual([asked,world.sent[0].carry],[[carry],carry]);
+ world.carried=async()=>({state:'refused',error:'carriedNotEveryone',status:403}); world.asked.length=0;
+ assert.deepEqual(await run('/launch-report',randomUUID(),{carry}),{state:'failed',error:'carriedNotEveryone',status:403}); assert.deepEqual([world.asked.length,world.sent.length],[0,1]);
+ // Taken away between the check and the send: said as it is, and nothing is kept under the send.
+ world.carried=async()=>({state:'ok',carries:[]}); world.send=async()=>({state:'refused',error:'carriedGone',status:409});
+ assert.deepEqual(await run('/launch-report',randomUUID(),{carry}),{state:'failed',error:'carriedGone',status:409});
+ world.answer=()=>({state:'output',output:'Two bundles.'}); world.carried=async send=>{ asked.push(send.refs); return {state:'ok',carries:[]}; };
+ assert.equal((await run('/bundles',randomUUID(),{carry})).state,'output'); assert.deepEqual(asked.at(-1),[]);
 });

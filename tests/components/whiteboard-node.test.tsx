@@ -7,7 +7,7 @@ import { ToastHost } from '@/app/toast';
 import Canvas from '@/app/c/[slug]/work/whiteboards/canvas/canvas';
 import { opened, play, type Act, type Answer, type Thing } from '@/lib/whiteboards/doc.mjs';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, prefetch() {}, refresh() {} }), usePathname: () => '/c/acme/work/whiteboards/b' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, prefetch() {}, refresh() {} }), usePathname: () => '/c/acme/work/whiteboards/b', useSearchParams: () => new URLSearchParams() }));
 
 // #5207: a node opened beside the map, with a server of the test's own. Two people and an Agent for real, a phone and a narrow
 // board are tests/whiteboards-node.spec.ts's.

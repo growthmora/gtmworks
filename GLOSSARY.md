@@ -86,6 +86,10 @@ _Avoid_: pending message, waiting turn
 Words a person selects in one of an Agent's replies and carries in their next message, with a comment of their own on them or none, so the Agent answers exactly those words. It is part of the message: the Engine keeps it, and until it is sent it waits in the person's own browser (#5034).
 _Avoid_: quote (the words alone), reply-to, annotation
 
+**Carried board / اللوحة المذكورة في الرسالة**:
+What a message carries of the boards beside its chat (#5173): the board that is open there as it is sent, shown in the message box as "Sees" with its name, and up to five Tasks and nodes its person put into the message, by a drop on the box or "Add to the message". The Agent is given their kind, id and name, and the words of a Task or a node as quoted text; what is on the board it reads with its own tools. It is part of the message, which the Engine keeps. The server names only what the sender may see, in a Team chat only what everyone there may see, and a Plan board only while the Agent is on it.
+_Avoid_: attached board, context, mention (a Member's), linked board, reference
+
 **Answered message / الرسالة المردود عليها**:
 The one message of a Team chat a Member's message answers, a Member's or an Agent's, chosen with the button named Reply. The Agent and everyone who reads the chat see who wrote it and its first line. It is part of the message that answers it, which the Engine keeps, and the server reads its writer and its words in the chat itself (#5083). A Reply, with nothing more said, stays the Agent's.
 _Avoid_: thread, parent message, quoted message, reply-to

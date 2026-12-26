@@ -27,7 +27,7 @@ import { onNewTask } from '@/lib/new-task-key';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
-import TaskMenu from '@/app/board-menu';
+import TaskMenu, { taskCarried } from '@/app/board-menu';
 import { useDelete, useDeleteText } from '@/app/board-delete';
 import { BoardFilterMenu, BoardFilters, everything, matchesSearch, shown, type BoardFilter } from '@/app/board-filters';
 import { AttentionStrip, WaitsStrip } from '@/app/board-attention';
@@ -385,7 +385,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {!showArchived&&<div className="board-pager"><BoardPager/></div>}
   {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
    renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)} onTrash={manager?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
-   carried={id=>selected.size>1&&selected.has(id)?selected:null}>
+   carried={id=>selected.size>1&&selected.has(id)?selected:null} message={id=>drawn.filter(card=>selected.size>1&&selected.has(id)?selected.has(card.id):card.id===id).map(card=>taskCarried(company,card))}>
    {(workflow?.columns??[]).map(column=>{
     const list=drawn.filter(card=>card.column===column.key);
     return <KanbanColumn key={column.key} column={column.key} name={columnName(column.key)} count={cards?list.length:''} about={aboutColumn(column.key)} collapsed={collapsed.includes(column.key)} onCollapse={()=>flipColumn(column.key)}
