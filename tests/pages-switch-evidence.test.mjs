@@ -66,13 +66,16 @@ test('a file that cannot show it is inconclusive, never passed',()=>{
  assert.match(said(evidence=>{ evidence.judged=false; }),/the run was not judged/);
 });
 
-test('the area\'s own faults are added to the file, also when the run ended before it was judged',t=>{
+test('the area\'s own faults are added to the file, those of its later scenarios apart',t=>{
  const folder=mkdtempSync(join(tmpdir(),'switch-evidence-')); t.after(()=>rmSync(folder,{recursive:true,force:true}));
- const at=join(folder,'evidence.json'), missed=join(folder,'missed');
+ const at=join(folder,'evidence.json'), wrong=join(folder,'wrong'), later=join(folder,'later');
  const run=(/** @type {string[]} */ ...rest)=>spawnSync(process.execPath,['scripts/pages-switch-evidence.mjs',at,...rest],{encoding:'utf8'});
  writeFileSync(at,JSON.stringify(file())); assert.equal(run().status,0);
- writeFileSync(missed,'there was never more than one worker\n');
- const read=run('faults',missed); assert.equal(read.status,1);
+ // What went wrong in a scenario after this switch is told, and is no fault of the switch.
+ writeFileSync(wrong,''); writeFileSync(later,'it says why it went back\n');
+ assert.deepEqual([run('faults',wrong,later).status,JSON.parse(readFileSync(at,'utf8')).later],[0,['it says why it went back']]);
+ writeFileSync(wrong,'there was never more than one worker\n');
+ const read=run('faults',wrong,later); assert.equal(read.status,1);
  assert.deepEqual(JSON.parse(readFileSync(at,'utf8')).faults,['there was never more than one worker']);
  // What it prints is what the function reads from the file it left.
  assert.deepEqual(JSON.parse(read.stdout),totals(JSON.parse(readFileSync(at,'utf8'))));

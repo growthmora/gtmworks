@@ -1,7 +1,9 @@
 // What the pages' switch proof kept (./ci.sh install pages-switch, #4495, #5322), read into the totals its log prints, from
 // the evidence file alone, so another person can judge a run again. scripts/check-install-pages-switch.mjs writes the file.
 //   node scripts/pages-switch-evidence.mjs <file>                   its totals and verdict; 0 only when it passed
-//   node scripts/pages-switch-evidence.mjs <file> faults <lines>    first adds the area's own faults, a line each, to it
+//   node scripts/pages-switch-evidence.mjs <file> faults <lines> <later>
+//                     first adds what the area itself found wrong, a line each: in the switch the file is of, which its
+//                     verdict counts, and in the scenarios the area plays after it, which are only told
 //
 // Every time is in milliseconds on the run's one monotonic clock. The phase `control` is the same work with no switch under
 // way; each later phase is the switch's. A file that cannot show what it should is inconclusive, never passed.
@@ -18,7 +20,8 @@ const enough=0.8;
  * @typedef {{at:number,end:number|null,status:number|string|null,phase:string}} Sample */
 /** `every` is how often the journey is asked, or null for an act done at chosen moments.
  * @typedef {{every:number|null,samples:Sample[]}} Journey */
-/** @typedef {{revision:string|null,builds:{before:string|null,after:string|null},to:number,judged:boolean,phases:{name:string,at:number}[],journeys:Record<string,Journey>,sockets:{tab:string,opened:number,closed:number|null,phase:string|null}[],faults:string[]}} Evidence */
+/** `to` is when the recording ended; `later` is what the area found wrong after this switch.
+ * @typedef {{revision:string|null,builds:{before:string|null,after:string|null},to:number,judged:boolean,phases:{name:string,at:number}[],journeys:Record<string,Journey>,sockets:{tab:string,opened:number,closed:number|null,phase:string|null}[],faults:string[],later?:string[]}} Evidence */
 /** @typedef {{asked:number,failed:number,longestMs:number,longestBetweenAnswersMs:number|null}} Totals */
 
 const good=(/** @type {Sample} */ sample)=>typeof sample.status==='number'&&sample.status>=200&&sample.status<300;
@@ -74,16 +77,17 @@ export function totals(evidence) {
  }
  const closed=(/** @type {string[]} */ wanted)=>evidence.sockets.filter(socket=>socket.closed!==null&&wanted.includes(socket.phase??'')).length;
  const found=[...new Set(faults)];
- return {verdict:found.length?'failed':missing.length?'inconclusive':'passed',faults:found,missing,phases:Object.fromEntries(names.map(name=>[name,Math.round(lasted(name))])),journeys,
+ return {verdict:found.length?'failed':missing.length?'inconclusive':'passed',faults:found,missing,later:evidence.later??[],phases:Object.fromEntries(names.map(name=>[name,Math.round(lasted(name))])),journeys,
   closures:{control:closed(['control']),switch:closed(switching),phases:Object.fromEntries(switching.map(name=>[name,closed([name])]))}};
 }
 
 if(process.argv[1]===fileURLToPath(import.meta.url)) {
- const [file,add,lines]=process.argv.slice(2);
- if(!file||(add&&(add!=='faults'||!lines))) { console.error('usage: node scripts/pages-switch-evidence.mjs <file> [faults <lines>]'); process.exit(2); }
+ const [file,add,lines,later]=process.argv.slice(2);
+ if(!file||(add&&(add!=='faults'||!later))) { console.error('usage: node scripts/pages-switch-evidence.mjs <file> [faults <lines> <later>]'); process.exit(2); }
  const evidence=JSON.parse(readFileSync(file,'utf8'));
  if(add) {
-  evidence.faults=[...new Set([...evidence.faults,...readFileSync(lines,'utf8').split('\n').filter(Boolean)])];
+  const told=(/** @type {string} */ from)=>readFileSync(from,'utf8').split('\n').filter(Boolean);
+  evidence.faults=[...new Set([...evidence.faults,...told(lines)])]; evidence.later=told(later);
   writeFileSync(file,`${JSON.stringify(evidence)}\n`);
  }
  const read=totals(evidence);

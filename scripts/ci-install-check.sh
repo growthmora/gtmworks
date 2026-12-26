@@ -4654,8 +4654,10 @@ dir="$workspace/company-agents-home/gtmworks"
 trap 'status=$?; : > "$RUNNER_TEMP/switch-over"; if [ "$status" -ne 0 ]; then docker logs switch-people 2>&1 | tail -n 60 || true; for kept in "$RUNNER_TEMP"/switch-log-*; do echo "--- $kept"; tail -n 40 "$kept"; done 2> /dev/null; cat "$dir"/.gtmworks-switch/state "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; docker rm -f switch-people switch-model > /dev/null 2>&1 || true; keep_switch_evidence "$status"; exit "$status"' EXIT
 # What is judged and found wrong, but leaves the rest worth judging: one run names every fault it met, and fails at its end.
 local missed=0
-: > "$RUNNER_TEMP/switch-missed"
-miss() { echo "MISSED: $*"; echo "$*" >> "$RUNNER_TEMP/switch-missed"; missed=$((missed + 1)); }
+# Each is also a line for the evidence file: of the first switch, which the file is of, or of what the area plays later.
+fail_log="$RUNNER_TEMP/switch-wrong"
+: > "$RUNNER_TEMP/switch-wrong"; : > "$RUNNER_TEMP/switch-wrong-later"
+miss() { echo "MISSED: $*"; echo "$*" >> "$fail_log"; missed=$((missed + 1)); }
 # The evidence of the first switch (#5322), which the people write as they work, kept however the area ends: with the
 # faults judged here added to it, its totals read from it once more, and copied out of the lane's work folder as
 # pair-handoff's is.
@@ -4663,9 +4665,9 @@ rm -f "$workspace/pages-switch-evidence.json"
 keep_switch_evidence() {
   local evidence="$workspace/pages-switch-evidence.json" kept
   [[ -f $evidence ]] || { echo 'the run ended before any evidence was written'; return 0; }
-  [[ $1 == 0 ]] || echo 'the area did not pass' >> "$RUNNER_TEMP/switch-missed"
+  [[ $1 == 0 || -s $RUNNER_TEMP/switch-wrong || -s $RUNNER_TEMP/switch-wrong-later ]] || echo 'the area stopped on a command that failed' >> "$fail_log"
   echo 'what pages-switch-evidence.json holds:'
-  node "$workspace/scripts/pages-switch-evidence.mjs" "$evidence" faults "$RUNNER_TEMP/switch-missed" || true
+  node "$workspace/scripts/pages-switch-evidence.mjs" "$evidence" faults "$RUNNER_TEMP/switch-wrong" "$RUNNER_TEMP/switch-wrong-later" || true
   for kept in "$RUNNER_TEMP" ${SWITCH_EVIDENCE_OUT:+"$SWITCH_EVIDENCE_OUT"}; do cp "$evidence" "$kept/" 2> /dev/null || true; done
 }
 # What each app and Plan board of a switch said, kept after a version that was taken back is gone.
@@ -4792,7 +4794,7 @@ echo "workers: $(paste -sd ' ' "$RUNNER_TEMP/switch-workers")"
 [[ $(visited) == "$new_build" ]] || miss 'a new visit gets the new build'
 echo 'what each container holds in memory while two versions run:'
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(serving web) $(serving plan-board) $(serving worker) || true
-people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || miss 'what the people saw'
+people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || { echo 'MISSED: what the people saw'; missed=$((missed + 1)); } # its faults are in the file already
 ids=$(people state 60)
 field() { node -e "const s=JSON.parse(require('node:fs').readFileSync(0,'utf8')); console.log([].concat(eval('s.'+process.argv[1])).join('\n'))" "$1" <<< "$ids"; }
 card=$(field ids.card) member=$(field ids.member) tag=$(field ids.tag)
@@ -4825,6 +4827,7 @@ probe 'after the version before went'
 gtmworks status || fail 'gtmworks status finds the install whole'
 
 echo '== a version that fails its private check never receives a visitor'
+fail_log="$RUNNER_TEMP/switch-wrong-later"
 switch_release 0.0.2 "RUN sed -i 's#^ const raw=request.url#if((request.url??\"\").includes(\"/home\")) { response.writeHead(500); response.end(); return undefined; }\\n&#' /app/scripts/web-requests.mjs && grep -q writeHead\(500\) /app/scripts/web-requests.mjs" "$board_1"
 bad_build=$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)
 before=$(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort)
