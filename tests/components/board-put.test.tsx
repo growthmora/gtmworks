@@ -89,7 +89,7 @@ test('one press sends the reply quoted and the added line to this chat, and a se
  // The window closed on its way and the same asked again is the send already on its way.
  await userEvent.keyboard('{Enter}'); await userEvent.keyboard('{Escape}'); await expect.poll(dialog).toBeNull();
  await screen.getByRole('button', { name: /^More for / }).last().click(); await screen.getByRole('menuitem', { name: 'Put on a whiteboard' }).click(); await expect.poll(chosen).toBe('Launch map');
- await screen.getByRole('textbox', { name: 'Anything to add? (optional)' }).fill('تحت التسعير'); await screen.getByRole('button', { name: 'Put it there' }).click(); await expect.element(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+ await screen.getByRole('textbox', { name: 'Anything to add? (optional)' }).fill('تحت التسعير'); await screen.getByRole('button', { name: 'Put it there' }).click(); await expect.element(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled(); await expect.element(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
  await new Promise(done => setTimeout(done, 200)); expect(sent).toHaveBeenCalledTimes(1); answer(null); await expect.poll(dialog).toBeNull();
 });
 
@@ -112,4 +112,11 @@ test('from a Team chat it starts one new private chat with the Agent that wrote 
  const go = screen.getByRole('button', { name: 'Put it there' }); await go.click(); await expect.element(screen.getByRole('alert'), { timeout: 15000 }).toBeVisible(); const lost = now.sent.length; await go.click(); await expect.poll(() => now.sent.length).toBeGreaterThan(lost);
  expect(new Set(now.sent.map(one => JSON.stringify(one))).size, 'one send, however often it is asked').toBe(1);
  expect(now.sent[0]).toMatchObject({ agent: 'agent-1', pinned: true }); expect(now.sent[0].conversation).not.toBe('agent-1'); expect(now.sent[0].message).toContain('/c/rs/team/agent-1');
+});
+
+test('closed while the board is asked about, nothing is sent', async () => {
+ routes(); whiteboardOpened('p-1', 'co-1', launch); const sent = vi.fn(async () => null); const screen = await open({ send: sent }); await expect.poll(chosen).toBe('Launch map');
+ const answers = fetch; let land = () => {}; const asked = vi.fn(); vi.stubGlobal('fetch', (url: string, init?: RequestInit) => /whiteboards\/[^?]+/.test(url) ? (asked(), new Promise<Response>(done => { land = () => done(answers(url, init)); })) : answers(url, init));
+ await screen.getByRole('button', { name: 'Put it there' }).click(); await expect.poll(() => asked.mock.calls.length).toBe(1); await screen.getByRole('button', { name: 'Close' }).click(); await expect.poll(dialog).toBeNull(); land();
+ await open({ send: sent }); expect(sent).not.toHaveBeenCalled();
 });

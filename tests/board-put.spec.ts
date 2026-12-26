@@ -64,9 +64,9 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) for (const [la
   if (!text.includes(`/work/whiteboards/${board.id}`)) return null; given = text; const back = /\[Open the chat\]\(\S+\)/.exec(text)![0];
   return `CALL whiteboard_read ${JSON.stringify({ board: board.id, id: board.under })}\nCALL whiteboard_change ${JSON.stringify({ board: board.id, acts: [{ do: 'add', to: board.over, title: words.added, level: 'decision', note: `${words.why}\n\n${back}` }, { do: 'edit', id: board.under, title: words.next, note: `${words.note}\n\n${words.why}\n\n${back}` }] })}\nREPLY Both are on the board, proposed.`;
  };
- await more(page, reply, phone); const item = page.getByRole('menuitem', { name: 'Put on a whiteboard' }); await expect(item).toBeVisible(); await motionEnded(page.getByRole('menu').or(page.locator('[role=dialog]:has([role=menuitem])')).first(), 'the menu'); await shot('menu');
+ await more(page, reply, phone); const item = page.getByRole('menuitem', { name: 'Put on a whiteboard' }); await expect(item).toBeVisible(); await motionEnded(page.locator('body'), 'the menu', { subtree: true }); await shot('menu');
  if (phone) { expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(43.5); await item.tap(); }
- else { for (let at = 0; at < 8 && !await item.evaluate(one => one === document.activeElement); at++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); }
+ else { await page.keyboard.press('End'); await expect(item).toBeFocused(); await page.keyboard.press('Enter'); }
  const which = windowOf(page).getByRole('combobox', { name: 'Which whiteboard' }); await expect(which).toHaveValue(board.id, { timeout: 20000 }); const own = windowOf(page).getByRole('textbox');
  expect(await windowOf(page).evaluate(box => { const { left, right, top, bottom } = box.getBoundingClientRect(); return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth; })).toBe(true);
  if (phone) { for (const one of await windowOf(page).locator('button, select, input').all()) { const { height: high, width: wide } = (await one.boundingBox())!; expect(Math.min(high, wide)).toBeGreaterThanOrEqual(43.5); } await own.fill(words.own); }

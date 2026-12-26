@@ -416,5 +416,6 @@ test('a step that drew on a whiteboard names it and what it made and changed the
  const answer=JSON.stringify({success:true,whiteboard:board,made:[{id:'1a2b3c4d',title:'Open at 900'},{id:'<b>'}],changed:[{id:'5e6f7a8b',title:'Offer 10% off',what:'title'}]});
  assert.deepEqual(boardDrawn('whiteboard_change',answer),{whiteboard:board,whiteboardThings:['1a2b3c4d','5e6f7a8b']});
  assert.deepEqual(boardDrawn('whiteboard_make',JSON.stringify({whiteboard:board})),{whiteboard:board});
+ assert.deepEqual(boardDrawn('whiteboard_make',JSON.stringify({whiteboard:board,central:'0c0c0c0c',made:[{id:'1a2b3c4d'}]}))?.whiteboardThings,['0c0c0c0c','1a2b3c4d']);
  assert.equal(boardDrawn('whiteboard_read',answer),null); assert.equal(boardDrawn('whiteboard_change','{"success":false}'),null);
 });

@@ -36,3 +36,11 @@ test('a card of a board the reader may not read counts nothing on it and leads n
  const screen = await render(<BoardCards steps={[step(n(8), 1, 2)]} company="co-1" slug="acme"/>);
  await expect.element(screen.getByRole('status')).toHaveTextContent('You cannot open this whiteboard, or it was deleted'); expect(screen.getByRole('link').elements()).toEqual([]);
 });
+
+test('a read on its way when the reply wrote more is not taken for what it wrote', async () => {
+ const waiting: ((ids: string[]) => void)[] = [];
+ vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(done => waiting.push(ids => done(Response.json({ board: { title: 'Launch', shared: false }, proposed: ids }))))));
+ const screen = await render(<BoardCards steps={[step(n(6), 1)]} company="co-1" slug="acme"/>); await expect.poll(() => waiting.length).toBe(1);
+ await screen.rerender(<BoardCards steps={[step(n(6), 1), step(n(6), 2)]} company="co-1" slug="acme"/>); await expect.poll(() => waiting.length).toBe(2);
+ waiting[1]([n(1), n(2)]); waiting[0]([n(1)]); await expect.element(screen.getByRole('status')).toHaveTextContent('Whiteboard · only you · 2 nodes wait for a yes');
+});

@@ -60,7 +60,7 @@ export function BoardPut({slug,company,chat,asked,send,close}:{slug:string,compa
  const {t}=useI18n(); const {c}=useConversationText(); const router=useRouter(); const refreshList=useSidebarRefresh();
  const {id:chatId,team:inTeam}=chat; const box=useRef<HTMLDialogElement>(null); const pressed=useRef(false); const alive=useRef(true);
  const beside=useBoardBeside(); const [open]=useState(beside?.kind==='whiteboard'?beside.id:null);
- const [listed,setListed]=useState<Listed|'failed'|null>(null); const [asks,setAsks]=useState(0); const [order]=useReads(true); const [older]=useReads();
+ const [listed,setListed]=useState<Listed|'failed'|null>(null); const [asks,setAsks]=useState(0); const [order]=useReads(true); const [older]=useReads(); const [check]=useReads();
  // The board it goes on: '' is a new one, and null is not known yet, while the chat's older messages are read for the one it changed last.
  const [board,setBoard]=useState<string|null>(null); const [own,setOwn]=useState(''); const [busy,setBusy]=useState(false); const [failed,setFailed]=useState('');
  useEffect(()=>order.ask(async signal=>{
@@ -82,9 +82,9 @@ export function BoardPut({slug,company,chat,asked,send,close}:{slug:string,compa
  const nameOf=(one:Board)=>one.name??c('boardUntitled');
 
  /** The board as it is now, for it may have been archived, or closed to the person, since the list was read. */
- const checked=async():Promise<'open'|'archived'|'gone'|'unread'>=>{
+ const checked=async(signal:AbortSignal):Promise<'open'|'archived'|'gone'|'unread'>=>{
   if(!board) return 'open'; // A new one.
-  const response=await fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}&since=${noChange}`,{cache:'no-store'}).catch(()=>null);
+  const response=await fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}&since=${noChange}`,{cache:'no-store',signal}).catch(()=>null);
   if(response?.status===404||response?.status===403) return 'gone'; if(!response?.ok) return 'unread';
   const read=await response.json().catch(()=>null) as {board?:{archived:boolean,edits:boolean}}|null;
   return !read?.board?'unread':read.board.archived?'archived':read.board.edits?'open':'gone';
@@ -102,7 +102,8 @@ export function BoardPut({slug,company,chat,asked,send,close}:{slug:string,compa
   if(busy||board===null) return;
   setBusy(true); setFailed('');
   const fail=(line:string)=>{ if(alive.current) { setFailed(line); setBusy(false); } else toast(line,{icon:'alert'}); };
-  const now=await checked();
+  // Closed while it is asked, nothing was sent, and nothing is.
+  const asking=await check.take(checked); if(!asking||!alive.current) return; const now=asking.answer??'unread';
   if(now==='archived'||now==='gone') { if(alive.current) { setBoard(null); setListed(null); setAsks(count=>count+1); } return fail(c(now==='archived'?'boardPutArchived':'boardPutGone')); }
   if(now==='unread') return fail(c('boardPutUnread'));
   const chosen=boards.find(one=>one.id===board);
@@ -129,7 +130,7 @@ export function BoardPut({slug,company,chat,asked,send,close}:{slug:string,compa
     <p className="board-put__note">{c(chat.team?'boardPutTeam':'boardPutHere',chat.agentName)}</p>
     {failed&&<p className="board-put__failed" role="alert">{failed}</p>}
    </div>
-   <footer className="modal__foot modal__foot--end"><button type="button" className="btn btn--secondary" onClick={shut}>{t('cancel')}</button>
+   <footer className="modal__foot modal__foot--end"><button type="button" className="btn btn--secondary" disabled={busy} onClick={shut}>{t('cancel')}</button>
     <button type="submit" className="btn btn--primary" aria-busy={busy||undefined} disabled={busy||board===null}>{c(busy?'boardPutSending':'boardPutGo')}</button></footer>
   </form>
  </dialog>;

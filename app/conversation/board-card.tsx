@@ -13,17 +13,17 @@ import { useConversationText } from '@/app/conversation/text';
 // than that it cannot be opened. Of what the turn wrote there, the card counts what waits for a person's yes now (#5242). Pressed, the
 // board opens on the first of those, beside the chat; where the chat is too narrow for both, on its own page.
 type Told={name:string|null,shared:boolean,proposed:string[]}|'closed'|'failed';
-const asked=new Map<string,{answer:Promise<Told>,read?:true}>();
+const asked=new Map<string,{answer:Promise<Told>,before?:true}>();
 /** The board's name, whose it is and which of its nodes wait for a yes, read once for the cards of a chat that ask together. `anew`:
- * what was read a moment ago may be over. */
+ * what was asked before this moment may be over, answered or not. */
 function told(company:string,board:string,anew:boolean) {
- const key=`${company}:${board}`; const known=asked.get(key); if(known&&!(anew&&known.read)) return known.answer;
+ const key=`${company}:${board}`; const known=asked.get(key); if(known&&!(anew&&known.before)) return known.answer;
  const now=fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}&proposed=1`,{cache:'no-store'}).then(async response=>{
   if(response.status===404||response.status===403) return 'closed'; if(!response.ok) return 'failed';
   // One nobody has named goes by its central topic, as in Work and on its tab.
   const {board:read,proposed}=await response.json() as {board:{title:string|null,topic?:string|null,shared:boolean},proposed:string[]}; return {name:read.title??read.topic??null,shared:read.shared,proposed};
- },()=>'failed' as const).then(answer=>{ held.read=true; setTimeout(()=>{ if(asked.get(key)===held) asked.delete(key); },2000); return answer as Told; });
- const held:{answer:Promise<Told>,read?:true}={answer:now}; asked.set(key,held); return now;
+ },()=>'failed' as const).then(answer=>{ setTimeout(()=>{ if(asked.get(key)===held) asked.delete(key); },2000); return answer as Told; });
+ const held:{answer:Promise<Told>,before?:true}={answer:now}; asked.set(key,held); queueMicrotask(()=>{ held.before=true; }); return now;
 }
 const said=(count:number)=>counted('boardWaiting',count) as [string,number];
 function BoardCard({board,things,company,slug}:{board:string,things:string[],company:string,slug:string}) {
