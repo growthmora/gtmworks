@@ -4,6 +4,7 @@ import '@/app/library.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
+import { messageParam } from '@/lib/team-chat-sought';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { FileName } from '@/components/file-name';
@@ -38,7 +39,7 @@ function libraryFileHref(slug:string,file:LibraryFile) {
  return `${at}/board/${encodeURIComponent(file.origin.id)}/${encodeURIComponent(file.key)}${file.origin.board?`?board=${encodeURIComponent(file.origin.board)}`:''}`;
 }
 /** Where a file came from: its Conversation, or its Card open over the board. */
-const originHref=(slug:string,file:LibraryFile)=>file.origin.type==='conversation'?`/c/${slug}/conversations/${file.origin.id}`:cardAddress(slug,file.origin.id,file.origin.board??'default');
+const originHref=(slug:string,file:LibraryFile)=>file.origin.type==='conversation'?`/c/${slug}/conversations/${file.origin.id}${file.origin.message===undefined?'':`?${messageParam}=${file.origin.message}`}`:cardAddress(slug,file.origin.id,file.origin.board??'default');
 
 export default function Library({slug}:{slug:string}) {
  const {t}=useI18n();

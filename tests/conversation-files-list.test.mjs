@@ -151,7 +151,7 @@ test('a file an old reply names is listed past 1,100 newer messages',async()=>{
   const connection={address:fake.address,managementAddress:fake.managementAddress,key:'test-only-key',profile};
   const read=session=>readSessionFiles(connection,session);
   const number=Number.parseInt(createHash('sha1').update(messages[1].message_uid).digest('hex').slice(0,10),16);
-  const old=[{key:`f${number}-0`,name:'old.pdf',author:'agent',image:false,size:7,at:new Date(messages[1].timestamp*1000).toISOString(),state:'found'}];
+  const old=[{key:`f${number}-0`,message:number,name:'old.pdf',author:'agent',image:false,size:7,at:new Date(messages[1].timestamp*1000).toISOString(),state:'found'}];
   assert.deepEqual(await listed(read),old);
   // Told in parts, the older rows asked for next.
   const readWhole=async()=>{ fake.settings.pluginFilesGone=false; try { return await read('s-files'); } finally { fake.settings.pluginFilesGone=true; } };

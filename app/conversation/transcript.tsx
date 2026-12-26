@@ -27,6 +27,7 @@ import { useConversationText } from '@/app/conversation/text';
 import { withStoredFiles } from './steer-in';
 import type { Steer } from '@/app/conversation/composer';
 import { TranscriptMoves } from '@/app/conversation-moves';
+import { ArriveAtMessage } from '@/app/conversation/arrive';
 import { CitePlace } from '@/app/conversation/cites';
 import { toast } from '@/app/toast';
 import { AgentsOlder } from '@/app/agents-older';
@@ -481,7 +482,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  };
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(placeholder) return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
- return <CitePlace box={box} older={older} hasOlder={engine.hasMore} reading={engine.older} follow={followEnd} cite={writer?cite:undefined}><TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={scrolled}><div className="transcript__col">
+ return <CitePlace box={box} older={older} hasOlder={engine.hasMore||!engine.page} reading={engine.busy} follow={followEnd} cite={writer?cite:undefined}><TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={scrolled}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name} narrow/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {gathering&&(engine.moreFailed?<ConversationNotRead company={company} needsNewer={false} again={()=>void engine.more()}/>:<><span className="sr-only">{c('chatLoading')}</span><ChatLines/></>)}
@@ -495,5 +496,5 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&engine.needsNewer?<p className="note convo-status" data-outcome="older"><AgentsOlder company={company} onUpdated={engine.refresh}/></p>:engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
- </div></div></TranscriptMoves></CitePlace>;
+ </div></div></TranscriptMoves><ArriveAtMessage/></CitePlace>;
 }

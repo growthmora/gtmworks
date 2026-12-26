@@ -157,3 +157,41 @@ test('the words said in a Team chat are found with their messages, and nothing n
  assert.equal(out.whole, true);
  assert.deepEqual(out.long, [[0, 1, 2, 3], [0]]);
 });
+
+// A hit in a person's own Conversation says the message it is in (#5299), so the chat opens at the words.
+const placed = String.raw`
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location('session_search', sys.argv[1])
+search = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(search)
+class Store:
+    def __init__(self, rows): self.rows, self.read = rows, []
+    def tip(self, session_id): return {'root': 'tip'}.get(session_id, session_id)
+    def landing(self, session_id): return self.tip(session_id)
+    def lineage(self, session_id): return ['root', 'tip'] if session_id == 'tip' else [session_id]
+    def search(self, words, *, roles, limit, offset=0, sessions=None):
+        return [{'id': n, 'session_id': row['in'], 'role': row['role'], 'snippet': '>>>heron<<<'} for n, row in enumerate(self.rows) if row['in'] in sessions][offset:offset + limit]
+    def message(self, session_id, row):
+        self.read.append([session_id, row])
+        return None if self.rows[row].get('gone') else {'id': row, **self.rows[row]}
+def found(rows, sessions):
+    store = Store(rows)
+    return [[hit['session'], hit['row']['id'] if 'row' in hit else None, sorted(hit)] for hit in search.find(store, 'heron', sessions, limit=100)], store.read
+reply = lambda where, **more: {'in': where, 'role': 'assistant', 'content': 'the heron', **more}
+out = {'one': found([reply('root'), reply('tip'), reply('tip', tool_calls=[{'id': 'c'}]), reply('other')], ['root'])}
+out['gone'] = found([reply('mine', gone=True)], ['mine'])[0]
+out['many'] = [hit[1] is not None for hit in found([reply(f's{n}') for n in range(15)], [f's{n}' for n in range(15)])[0]]
+out['long'] = [hit[1] for hit in found([reply(f's{n}', content='x' * 250000) for n in range(3)], ['s0', 's1', 's2'])[0]]
+print(json.dumps(out))
+`;
+test('a hit names the message it is in, unless it stands beside a call or no page shows it', () => {
+ const run = spawnSync('python3', ['-', plugin], { input: placed, encoding: 'utf8' });
+ assert.equal(run.status, 0, run.stderr);
+ const out = JSON.parse(run.stdout);
+ // Read from the session the page reads, one before its compression too; nobody else's is read.
+ assert.deepEqual(out.one, [[['root', 0, ['role', 'row', 'session', 'snippet']], ['root', 1, ['role', 'row', 'session', 'snippet']], ['root', null, ['role', 'session', 'snippet']]], [['tip', 0], ['tip', 1], ['tip', 2]]]);
+ assert.deepEqual(out.gone, [['mine', null, ['role', 'session', 'snippet']]]);
+ // The first Conversations alone, and no more words than one answer holds.
+ assert.deepEqual(out.many, [...Array(12).fill(true), false, false, false]);
+ assert.deepEqual(out.long, [0, null, null]);
+});

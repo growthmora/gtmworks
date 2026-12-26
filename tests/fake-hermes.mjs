@@ -3247,7 +3247,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const first=messages.find(message=>message.role==='user'&&message.display_kind!=='hidden');
      const words0=textOf(first?.content).replace(/\s+/g,' ').trim();
      results.push({session_id:id,lineage_root:id,id,title:settings.sessionTitles.get(`${profile}:${id}`)??null,
-      preview:words0.length>63?`${words0.slice(0,63)}...`:words0,snippet:snippetOf(matched(hit)),role:hit.role??'user',
+      preview:words0.length>63?`${words0.slice(0,63)}...`:words0,snippet:snippetOf(matched(hit)),role:hit.role??'user',hit,
       last_active:Math.max(session.started_at??times[0]??0,...times),session_started:session.started_at??times[0]??0,
       archived:settings.archivedSessions.has(`${profile}:${id}`),profile});
     }
@@ -3255,9 +3255,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const opening=/^(?:(?:@file:[^\n]+\n)+\n)?(?:Message from [^:\n]{1,320}: ?|\[Cronjob "[^\n]{1,200}?" output —[^\]\n]{0,400}\]\s*)/u;
     const saidIn=message=>{ const text=textOf(message.content); return message.role==='assistant'?(message.tool_calls?.length?'':text):message.role==='user'&&opening.test(text)&&message.display_kind!=='hidden'?text.replace(opening,''):''; };
     const chatId=forChat&&!settings.chatSearchGone?settings.botChats.get(profile)?.id:undefined;
+    const asRow=message=>shownRow(message.message_uid==null&&message.id==null?{...message,message_uid:uidOf(message)}:message);
     const said=(chatId?settings.sessions.get(walkTip(settings,chatId))?.messages??[]:[]).filter(message=>words.length&&words.every(word=>wordAt(saidIn(message),word)>=0)).slice(0,20)
-     .map(message=>({snippet:snippetOf(saidIn(message)),message:shownRow(message.message_uid==null&&message.id==null?{...message,message_uid:uidOf(message)}:message)}));
-    return send(response,200,forSearch?{hits:results.map(({session_id,snippet,role})=>({session:session_id,snippet,role})),...(forChat&&!settings.chatSearchGone?{said:settings.chatSearchFails?null:said}:{})}:{results});
+     .map(message=>({snippet:snippetOf(saidIn(message)),message:asRow(message)}));
+    return send(response,200,forSearch?{hits:results.map(({session_id,snippet,role,hit})=>({session:session_id,snippet,role,...(hit.tool_calls?.length?{}:{message:asRow(hit)})})),...(forChat&&!settings.chatSearchGone?{said:settings.chatSearchFails?null:said}:{})}:{results:results.map(({hit:_hit,...result})=>result)});
    }
    // The list of a profile's sessions (#881; hermes_cli/web_routers/sessions.py get_sessions): newest activity first
    // with `order=recent`, `archived` exclude (the default), only or include, at most 100 a page from `offset`, with the

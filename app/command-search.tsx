@@ -26,7 +26,7 @@ import { PersonFace } from './person-face';
 type BoxConversation={id:string,title:string,agent:string,agentName:string,at:string};
 // A Member the box finds, as the Shell's server action reads them.
 type BoxPerson=NonNullable<Awaited<ReturnType<typeof searchBoxPeople>>>[number];
-type BoxMessage={id:string,snippet:string};
+type BoxMessage={id:string,snippet:string,message?:number};
 // A message of a Team chat (#5082), of an Agent the server says the person is shown; `message` is its number in the chat's page.
 type BoxTeamMessage={agent:string,message:number,who:string,at:string,snippet:string};
 import type { searchBoxPeople } from './search-box-actions';
@@ -192,7 +192,7 @@ export function CommandSearch(who:Who) {
   const named=new Set(found.items.filter(entry=>entry.group==='conversations').map(entry=>entry.id));
   const own=(answered?.items??[]).flatMap((hit):BoxEntry[]=>{
    const chat=byId.get(hit.id); if(!chat||named.has(`conversation:${chat.id}`)) return [];
-   return [{group:'messages',id:`conversation:${chat.id}`,name:chat.title,line:fromMatch(hit.snippet,found.words[0]),href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at}];
+   return [{group:'messages',id:`conversation:${chat.id}`,name:chat.title,line:fromMatch(hit.snippet,found.words[0]),href:`/c/${slug}/conversations/${chat.id}${hit.message===undefined?'':`?${messageParam}=${hit.message}`}`,...(hit.message===undefined?{}:{message:hit.message}),face:chat.agent,at:chat.at}];
   }).slice(0,perGroup);
   // After them the Team chats' (#5082), as many as the server chose, each a message with who said it, under today's name of its Agent.
   const team=(answered?.team??[]).flatMap((hit):BoxEntry[]=>{
@@ -228,14 +228,14 @@ export function CommandSearch(who:Who) {
   // A pair of pages is kept in a list of its own (#5172).
   if(pairs.has(entry.id)) { returnTo.current=null; hide(); pairs.take(entry.id); return; }
   // A message is no page of its own to come back to, and what was said in it is not kept in the browser.
-  if(!entry.said) try { localStorage.setItem(recentKey,JSON.stringify(keepRecent(recent,entry))); } catch { /* storage off: Recent stays as it was */ }
-  else seekWords(entry.said.message,wanted);
+  if(!entry.said) try { localStorage.setItem(recentKey,JSON.stringify(keepRecent(recent,entry.group==='messages'?{id:entry.id}:entry))); } catch { /* storage off: Recent stays as it was */ }
+  const sought=entry.said?.message??entry.message; if(sought!==undefined) seekWords(sought,wanted);
   // Opening something goes there; the focus is the page's, not the button's that opened the box.
   returnTo.current=null; hide();
   // An App opens Connect apps on its own page, over the page that is open (#3075).
   if(entry.app) { openApps?.(null,entry.app); return; }
   // What was said is read where it stands; any other chat is opened to write in it.
-  if(entry.id==='action:new-chat') askComposerFocus(entry.href); else if(!entry.said) askChatFocus(entry.href);
+  if(entry.id==='action:new-chat') askComposerFocus(entry.href); else if(sought===undefined) askChatFocus(entry.href);
   // Work opens the board the person viewed last, asked now as the rail's own does (#4547).
   if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>openPage(address,router.push)); return; }
   // A board or a card, while the Plan board is on screen, is opened by the board itself (#5009).

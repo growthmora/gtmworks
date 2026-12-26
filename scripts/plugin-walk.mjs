@@ -98,6 +98,11 @@ export const steps={
  'the words of the sessions named are found, and of no other':{routes:['POST /session-search'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return {own:await sessions.search('repl',[session]),other:await sessions.search('repl',['no-such-session'])}; },
   works:({own,other})=>own.state==='found'&&own.hits[0]?.role==='assistant'&&/the reply/.test(own.hits[0].snippet)&&other.state==='found'&&!other.hits.length},
+ // With a plugin that lacks it a hit names no message, and its Conversation opens at its end, as before (#5299).
+ 'a hit names the message it is in, as the page reads it':{routes:['POST /session-search'],
+  does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const read=await sessions.search('repl',[session]); if(read.state==='found'&&read.hits.length&&!read.hits[0].message) return {state:'older'};
+   return {...read,page:(await sessions.messages(session)).messages}; },
+  works:said=>said.state==='found'&&said.hits[0].message.content==='the reply'&&said.page.some((/** @type {any} */ one)=>one.message_uid===said.hits[0].message.message_uid)},
  // With a plugin that lacks it the person's own are found as before, and nothing of a Team chat (#5082). In a profile of its own:
  // another step stops the Team chat of the Agent.
  'the words said in a Team chat are found, with their message':{routes:['POST /session-search'],
