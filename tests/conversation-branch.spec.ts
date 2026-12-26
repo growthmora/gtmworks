@@ -175,7 +175,8 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
 // the sidebar's rows use (app/more-menu.tsx), so it holds exactly the ⋯ items and an act chosen from it is the ⋯ item's own.
 // The browser's own menu stays on selected text and in the box; a long press at a phone's size and Shift+F10 open it too.
 const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>((one as HTMLElement).innerText??'').trim().replace(/\s+/g,' ')));
-const branchItem='Branch into a new Conversation';
+// All a reply's ⋯ menu holds for a person who may write and hand over, in its order (app/conversation/turn.tsx).
+const replyItems=['Branch into a new Conversation','Hand to an Agent','Put on a whiteboard'];
 const moreOf=(reply:Locator)=>reply.getByRole('button',{name:/^More for Ads’s .+ reply$/});
 // A conversation of two replies, the person's own words between them.
 async function twoReplies(page:Page) {
@@ -200,7 +201,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
  const menu=page.getByRole('menu');
  await expect(menu).toBeVisible();
  const expected=await itemsOf(menu);
- expect(expected).toEqual([branchItem,'Hand to an Agent']);
+ expect(expected).toEqual(replyItems);
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
  // Whether anything of the page took a right-click over: the browser's menu stays where nothing did.
@@ -354,6 +355,6 @@ test.describe('on a phone',()=>{
   await page.clock.runFor(200);
   const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
   await hand.up();
-  expect(await itemsOf(menu)).toEqual([branchItem,'Hand to an Agent']);
+  expect(await itemsOf(menu)).toEqual(replyItems);
  });
 });
