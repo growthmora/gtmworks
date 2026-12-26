@@ -75,6 +75,10 @@ await main(async()=>{
  const part=`w${randomUUID().slice(0,8)}`; await told(omar,[`CALL delegate_task ${JSON.stringify({goal:`DELAY 8\n${tool('whiteboard_read',{board:teams.whiteboard})}\nREPLY child ${part}`,context:''})}`]);
  const child=await answerOf(part); answer('B4 a sub-agent left working after the turn: a private board is closed to it',child.reason,'whiteboardNotFound');
 
+ // One that reads at once, while the Turn that sent it is slow to end: that Turn's person is its own, by what the Engine says as it sends it.
+ const soon=`w${randomUUID().slice(0,8)}`; await told(omar,['DELAY 8',`CALL delegate_task ${JSON.stringify({goal:`${tool('whiteboard_read',{board:teams.whiteboard})}\nREPLY child ${soon}`,context:''})}`]);
+ answer('B4 and a sub-agent that reads while the turn that sent it runs reads it',(await answerOf(soon)).success,true);
+
  // B5 a Run no person's message started, as a Routine, a board Task and another Agent's message are.
  const runs=async lines=>{ const session=`probe-${randomUUID()}`; const run=await startRun(MAIN,`${lines.join('\n')}\nREPLY done`,{session_id:session}); await waitRun(MAIN,run.run_id??run.id); return (await rows(session)).filter(row=>row.role==='tool').map(row=>JSON.parse(textOf(row))); };
  await ask(omar,`/api/whiteboards/${first}`,'POST',{company,do:'share'}); const [shared,secret,made]=await runs([tool('whiteboard_read',{board:first}),tool('whiteboard_read',{board:teams.whiteboard}),tool('whiteboard_make',{title:'From a Routine',outline:'- One'})]); const common=await board(nour,made.whiteboard);

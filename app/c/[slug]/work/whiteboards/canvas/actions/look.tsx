@@ -6,7 +6,7 @@ import type { View } from '../store';
 
 let last: { state: View['state'], today: string, due: string[] } | null = null;
 /** The nodes whose day to look again has come (#5241), in the order the map is read, one in a folded branch among them. */
-export function dueOf({ state, kids, today }: View): string[] {
+function dueOf({ state, kids, today }: View): string[] {
  if (last?.state !== state || last.today !== today) last = { state, today, due: inOrder(kids, state.board.root).filter(id => { const thing = state.things.get(id); return thing && agreementOf(thing, today)?.state === 'look'; }) };
  return last.due;
 }

@@ -245,7 +245,7 @@ What a Node is for: Goal, Strategy, Decision or Work, or none. It is set by hand
 _Avoid_: Type, Kind (a Placed thing's), Stage, Status
 
 **Agreement / اتفاق**:
-Whether a Goal, a Strategy or a Decision on a Whiteboard is Proposed (مقترح), Agreed (متفق عليه), Needs a look (محتاج مراجعة) or Stopped (موقوف). Work, and a Node with no Level, has none. Only a person agrees, keeps or stops, and each time is kept with their name, the time and the words as they were. Agreed means those words: once they change it is Proposed again, and once they are back it is Agreed again. It has an owner, a person of the Company, which gives no right, and a day to look at it again; from that day it Needs a look. What was Stopped stays where it is, with why, until somebody agrees to it (ADR 0095).
+Whether a Goal, a Strategy or a Decision on a Whiteboard is Proposed (مقترح), Agreed (متفق عليه), Needs a look (محتاج مراجعة) or Stopped (موقوف). Work, and a Node with no Level, has none. Only a person agrees, keeps or stops, and each time is kept with their name, the time and the words as they were. Agreed means those words: once they change it is Proposed again, and once they are back it is Agreed again. It has an owner, a person of the Company, which gives no right (a page says who it is Looked after by, for Owner was the Administrator Role's name), and a day to look at it again; from that day it Needs a look. What was Stopped stays where it is, with why, until somebody agrees to it (ADR 0095).
 _Avoid_: Approval (a Permission request's), status, vote, sign-off, review date
 
 **Loose thing / عنصر حر**:

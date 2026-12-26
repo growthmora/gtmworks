@@ -106,12 +106,12 @@ test('work that could not be read is not counted as open', async () => {
 });
 
 test('the owner and the day are changed together, and one who left the Company owns nothing', async () => {
- await open(); await show(4); const owned = () => document.querySelector('.wb-agree__owned dl')?.textContent; expect(owned()).toMatch(/^OwnerNo owner/); await button('Change owner or day').click();
- await userEvent.selectOptions(page.getByRole('combobox', { name: 'Owner' }), 'Nour'); await userEvent.fill(page.getByLabelText('Look again on'), day(0)); await page.getByRole('region', { name: 'Agreement' }).getByRole('button', { name: 'Done' }).click();
- await expect.poll(owned).toMatch(/^OwnerNour/); expect(asked).toEqual([expect.objectContaining({ do: 'own', mark: 3, owner: 'r', look: day(0) })]); expect(state(4)).toBe('Needs a look');
+ await open(); await show(4); const owned = () => document.querySelector('.wb-agree__owned dl')?.textContent; expect(owned()).toMatch(/^Looked after byNobody/); await button('Change person or day').click();
+ await userEvent.selectOptions(page.getByRole('combobox', { name: 'Looked after by' }), 'Nour'); await userEvent.fill(page.getByLabelText('Look again on'), day(0)); await page.getByRole('region', { name: 'Agreement' }).getByRole('button', { name: 'Done' }).click();
+ await expect.poll(owned).toMatch(/^Looked after byNour/); expect(asked).toEqual([expect.objectContaining({ do: 'own', mark: 3, owner: 'r', look: day(0) })]); expect(state(4)).toBe('Needs a look');
  // What another changed while the form was open is not changed back.
- await expect.element(button('Change owner or day')).toHaveFocus(); await button('Change owner or day').click(); elsewhere(4, {}, { owner: omar }); await userEvent.fill(page.getByLabelText('Look again on'), day(5)); await page.getByRole('region', { name: 'Agreement' }).getByRole('button', { name: 'Done' }).click(); await expect.poll(owned).toMatch(/^OwnerOmar/); expect(asked.at(-1)).not.toHaveProperty('owner');
- await expect.element(button('Change owner or day')).toHaveFocus();
+ await expect.element(button('Change person or day')).toHaveFocus(); await button('Change person or day').click(); elsewhere(4, {}, { owner: omar }); await userEvent.fill(page.getByLabelText('Look again on'), day(5)); await page.getByRole('region', { name: 'Agreement' }).getByRole('button', { name: 'Done' }).click(); await expect.poll(owned).toMatch(/^Looked after byOmar/); expect(asked.at(-1)).not.toHaveProperty('owner');
+ await expect.element(button('Change person or day')).toHaveFocus();
 });
 
 test('who may only read sees the state, the owner, the day and Earlier, and nothing to press but what opens words', async () => {
