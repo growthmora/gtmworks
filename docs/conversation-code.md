@@ -126,7 +126,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A reply drawn as Markdown, and a long message folded (`app/reply-markdown.tsx`) | | `reply.css` |
 | A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`); the Company knowledge line, the first row of the newest reply's steps fold (`StepsList`'s `knowledge`, passed by `turns.tsx`, #2476) | | `steps.css` |
 | How long a running Turn and its Step have run, on the live line and the Step (`app/running-time.tsx`, #1549) | | `notes.css`, `steps.css` |
-| A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
+| A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx`; what is chosen on a question of several parts and not confirmed yet: `staged-parts.ts` | `cards.css` |
 | What any box for an Administrator's press is made of: who may press it, its states, a press kept while its box is drawn again (#4561, #4563, #4564) | `request-box.tsx` | `cards.css` |
 | The box that connects an App, while its Turn waits and in the reply it was left in (#4561); its press is `app/app-sign-in.ts` | `app-box.tsx` | `cards.css` |
 | The same box for a Skill of the hub (#4563): what it does, its source, the install check, for this Agent or for every Agent; its press is `/api/skill-hub`, and `/api/skill-box` says whether one a reply left is installed since | `skill-box.tsx` | `cards.css` |
