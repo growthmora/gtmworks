@@ -271,7 +271,7 @@ test('while the Conversations are still being read, nothing found says so and of
 // read that failed is said, so a Task that is there is never told as missing.
 test('nothing is said to match only once the Tasks and the people were read, and a read that failed is said', async () => {
  let answer: (response: Response) => void = () => {};
- vi.stubGlobal('fetch', () => new Promise<Response>(done => { answer = done; }));
+ vi.stubGlobal('fetch', (address: string) => address.startsWith('/api/board/archive') ? Promise.resolve(Response.json({ cards: [] })) : new Promise<Response>(done => { answer = done; }));
  onTestFinished(() => { vi.unstubAllGlobals(); });
  const people = async () => [{ id: 'p-1', name: 'Zeina', role: 'manager' }];
  const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-work" role="contributor" writer agents={agents} conversations={conversations} messages={messages} people={people}/>);
@@ -289,6 +289,47 @@ test('nothing is said to match only once the Tasks and the people were read, and
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'brochure');
  answer(Response.json({ error: 'boardUnreachable' }, { status: 503 }));
+ await expect.element(screen.getByText('Some boards, Tasks, cards or people could not be read just now.')).toBeVisible();
+});
+
+// #5276: what was finished last week is archived, and is looked for by its name as much as what is still on a board.
+test('an archived Task is found by its title once two letters are typed, says so, and opens on its board', async () => {
+ const asked: string[] = [];
+ let archive: (response: Response) => void = () => {};
+ vi.stubGlobal('fetch', (address: string) => {
+  asked.push(address.split('?')[0]);
+  return address.startsWith('/api/board/archive') ? new Promise<Response>(done => { archive = done; }) : Promise.resolve(Response.json({ boards: [], cards: [] }));
+ });
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ const archives = () => asked.filter(address => address === '/api/board/archive').length;
+ const screen = await drawn('contributor', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ const field = screen.getByRole('combobox');
+ await userEvent.type(field, 'q');
+ // One letter that nothing holds is answered without the archive.
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Nothing matches “q”' })).toBeInTheDocument();
+ expect(archives()).toBe(0);
+ await userEvent.fill(field, 'shoot three');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Still looking…' })).toBeVisible();
+ await expect.poll(archives).toBe(1);
+ await expect.element(screen.getByText('Nothing matches', { exact: false })).not.toBeInTheDocument();
+ archive(Response.json({ cards: [{ id: 't9', title: 'Shoot three reels', board: { slug: 'launch', name: 'Launch' } }] }));
+ await expect.poll(() => names(screen)).toEqual(['Shoot three reelsArchived · Launch']);
+ // Other words are looked for in the same list.
+ await userEvent.fill(field, 'reels');
+ await expect.poll(() => names(screen)).toEqual(['Shoot three reelsArchived · Launch']);
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/work/kanban?card=t9&board=launch');
+ expect(archives()).toBe(1);
+ // Opened again, the box asks again; an archive that could not be read is said, and never "Nothing matches" alone.
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'shoot three');
+ await expect.poll(archives).toBe(2);
+ archive(Response.json({ error: 'boardUnreachable' }, { status: 503 }));
+ await expect.element(screen.getByText('Some boards, Tasks, cards or people could not be read just now.')).toBeVisible();
+ // The rest is found all the same.
+ await userEvent.fill(screen.getByRole('combobox'), 'weekly plan');
+ await expect.poll(() => names(screen)).toEqual(['Weekly planLead · Earlier']);
  await expect.element(screen.getByText('Some boards, Tasks, cards or people could not be read just now.')).toBeVisible();
 });
 

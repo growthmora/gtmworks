@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { readCompanyBoard } from '../lib/company-board.mjs';
-import { archiveCompanyCards, readArchivedCards, restoreCompanyCards } from '../lib/company-board-archive.mjs';
+import { archiveCompanyCards, readArchivedCards, readArchivedNames, restoreCompanyCards } from '../lib/company-board-archive.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
@@ -416,5 +416,30 @@ test('the archived list\'s search reads the seven fields the live board\'s searc
   for(const query of [done.id,'headlines','EXCEL COURSE','winning headline','وفر ساعتين','lookback','ads','RS Learning','rs-learning']) assert.deepEqual(await found(query),['Landing headlines'],query);
   assert.deepEqual(await found(other.id),['Weekly report']);
   assert.deepEqual(await found('nothing like it'),[]);
+ } finally { await fake.close(); }
+});
+
+// #5276: the search box finds an archived Task by its title whichever board it was on, so its read is of every board at
+// once, by the archived list's own rule for who sees which, and carries the name and the board alone.
+test('the archived Tasks of every board are read by name, each with its board, and none the reader may not see (#5276)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  for(const [slug,name] of [['launch','Launch'],['old','Old work']]) kanban.makeBoard({slug,name});
+  const reel=kanban.task({title:'Shoot three reels',status:'archived',assignee:profileOf(ads),created_at:10}).id;
+  const page=kanban.on('launch').task({title:'Landing page',body:'Three headlines.',status:'archived',assignee:profileOf(ads),created_at:20}).id;
+  const loose=kanban.on('launch').task({title:'A Task of nobody',status:'archived',created_at:5}).id;
+  kanban.on('launch').task({title:'Seo\'s own',status:'archived',assignee:profileOf(seo)});
+  kanban.on('launch').task({title:'Still on the board',status:'done',assignee:profileOf(ads)});
+  kanban.on('old').task({title:'On a deleted board',status:'archived',assignee:profileOf(ads)});
+  kanban.removeBoard('old');
+  const [first,launch]=[{slug:'default',name:'Default'},{slug:'launch',name:'Launch'}];
+  const read=await readArchivedNames(reader(),{company,me});
+  assert.deepEqual(read,{state:'found',cards:[{id:page,title:'Landing page',board:launch},{id:reel,title:'Shoot three reels',board:first},{id:loose,title:'A Task of nobody',board:launch}]});
+  // A Contributor sees a Task with no Agent only by the board's rule: this one has no row beside it.
+  assert.deepEqual((await readArchivedNames(reader(agents,{role:'contributor'}),{company,me})).cards.map(card=>card.id),[page,reel]);
+  // One board that does not answer leaves no list one board short.
+  fake.settings.managedFail=(_method,path)=>path.startsWith('/api/plugins/kanban/board?')&&path.includes('board=launch')?500:null;
+  assert.notEqual((await readArchivedNames(reader(),{company,me})).state,'found');
  } finally { await fake.close(); }
 });

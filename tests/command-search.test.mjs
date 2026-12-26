@@ -217,6 +217,11 @@ test('the box finds the work and the people, each opening where it lives (#3701,
  assert.deepEqual(where['kanban:launch'], ['boards', '/c/acme/work/kanban?board=launch', t('kanbanBoard')]);
  assert.deepEqual(where['plan-board:b1'], ['boards', '/c/acme/plan/b/b1', t('planBoard')]);
  assert.deepEqual(where['plan-card:c1'], ['cards', '/c/acme/plan/c/c1', 'Brief · Content calendar']);
+ // An archived Task comes after those on the boards, says so, and is offered once when it was archived a moment ago (#5276).
+ const put = workEntries({ slug: 'acme', t, tasks: [{ id: 't_1', title: 'Report of June', board: { slug: 'launch', name: 'Launch' } }, { id: 't_2', title: 'Report of July' }],
+  archived: [{ id: 't_1', title: 'Report of June', board: { slug: 'launch', name: 'Launch' } }] });
+ assert.deepEqual(findInBox(put, 'report').items.map(({ id, line, href }) => [id, line, href]),
+  [['task:t_2', '', '/c/acme/work/kanban?card=t_2'], ['task:t_1', 'Archived · Launch', '/c/acme/work/kanban?card=t_1&board=launch']]);
  // A person opens their own row in Settings › Members, and answers to their Role as well as their name.
  assert.deepEqual(where['person:p2'], ['people', '/c/acme/settings?section=members#member-p2', 'Manager']);
  assert.deepEqual(findInBox(entries, 'manager').items.map(entry => entry.id), ['person:p2']);
