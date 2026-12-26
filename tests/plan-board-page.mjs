@@ -75,7 +75,7 @@ class Node {
   focus() { globalThis.document.activeElement = this; }
   blur() { if (globalThis.document.activeElement === this) globalThis.document.activeElement = globalThis.document.body; }
   click() { this.dispatchEvent(new Event('click')); }
-  select() {} setSelectionRange() {} scrollIntoView() {} scrollTo() {} scrollBy() {} showModal() {} close() {} showPopover() {} hidePopover() {}
+  select() {} setSelectionRange(from, to) { this.selectionStart = from; this.selectionEnd = to; } scrollIntoView() {} scrollTo() {} scrollBy() {} showModal() {} close() {} showPopover() {} hidePopover() {}
   animate() { return { finished: Promise.resolve(), cancel: noop, onfinish: null }; }
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }; }
   getClientRects() { return []; }

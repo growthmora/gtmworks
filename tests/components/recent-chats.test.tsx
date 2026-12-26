@@ -102,6 +102,25 @@ test('the rows keep their places while the pointer is on the list, each still sa
  await screen.unmount();
 });
 
+// #5302: a chat is started and left again before the sidebar's next read lists it, the pointer on the row pressed.
+test('a chat just started and left before the list was told of it takes its place at once, the pointer still on the list', async () => {
+ const page = (current: string, chats: Chat[]) => <SidebarViewProvider company="co-s" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
+  <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-s" current={current} chats={chats}/>
+ </SidebarViewProvider>;
+ const [started, old] = chatsAt(new Date());
+ const other: Chat = { id: 'c-3', title: 'Sent by another device', at: new Date().toISOString() };
+ const screen = await render(page('c-1', [old]));
+ await userEvent.hover(screen.getByRole('link', { name: /^Ad copy/ }));
+ await screen.rerender(page('c-2', [old]));
+ await screen.rerender(page('c-2', [started, other, old]));
+ await expect.element(screen.getByRole('link', { name: /^Plan the launch week/ })).toBeVisible();
+ // One the reader did not start here waits until they leave the list, as before.
+ expect(screen.getByRole('link', { name: /^Sent by another device/ }).query()).toBeNull();
+ await userEvent.hover(screen.getByRole('button', { name: 'Elsewhere' }));
+ await expect.element(screen.getByRole('link', { name: /^Sent by another device/ })).toBeVisible();
+ await screen.unmount();
+});
+
 // #5250: a page left open across an update. Every server action is refused as the running build refuses one it does not
 // know, and the read mark the page makes by itself still goes through, by its route, with no notice.
 test('newer activity in the open chat is marked read on a page of an older build, and no notice is drawn', async () => {

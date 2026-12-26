@@ -1,0 +1,5 @@
+{
+ "issue": 5302,
+ "date": "2026-12-26",
+ "en": { "title": "Suggestions, a finished reply and a new chat no longer slip away", "body": "On a Plan board, the names and labels offered as you type a card stay open when the board changes under you, so Enter picks one instead of adding a half-typed card. A chat whose reply has ended no longer says it is thinking while its messages can’t be read, and a chat you just started shows in the side panel even if you moved on at once." }
+}

@@ -70,6 +70,31 @@ test('a steer refused because its Turn ended leaves no copy and nothing staged',
  assert.deepEqual(liveOf(session).images,[]);
 });
 
+test('a refused steer takes back its copy under a name an earlier send had found there, once that file was gone',async()=>{
+ const {conversation,turn,live}=await working('go\nDELAY 1\nREPLY done');
+ const before=copiesLeft(); const engine=engineOf(conversation);
+ const steer=()=>prepareAttachments(engine,{text:'Look',files:[fileOf('again.png','image/png','\x89PNG\r\n\x1a\nagain')],links:[],refs:[],steer:true});
+ // The first writes the copy and the second takes it as its own; then the Agent deletes the file.
+ await steer(); assert.deepEqual((await steer()).copies,[]);
+ const path=`${work}/attachments/again.png`;
+ fake.settings.fileBytes.delete(path); fake.settings.files.set(`${work}/attachments`,fake.settings.files.get(`${work}/attachments`).filter(file=>file.name!=='again.png'));
+ assert.deepEqual(copiesLeft(),before);
+ const ready=await steer(); assert.ok(copiesLeft().includes(path));
+ fake.settings.chat.release(live); await ended(conversation);
+ assert.deepEqual(await steerTurn({conversation,turn,text:ready.text}),{state:'notRunning'});
+ await letCopiesGo(engine.uncopy,ready.copies);
+ assert.deepEqual(copiesLeft(),before);
+});
+
+test('a copy another send took as its own stays when the send that wrote it is refused',async()=>{
+ const {conversation}=await working('go\nDELAY 1\nREPLY done');
+ const engine=engineOf(conversation), file=()=>[fileOf('shared.png','image/png','\x89PNG\r\n\x1a\nshared')];
+ const wrote=await prepareAttachments(engine,{text:'Look',files:file(),links:[],refs:[],steer:true});
+ assert.deepEqual((await prepareAttachments(engine,{text:'Look too',files:file(),links:[],refs:[],steer:true})).copies,[]);
+ await letCopiesGo(engine.uncopy,wrote.copies);
+ assert.ok(copiesLeft().includes(`${work}/attachments/shared.png`));
+});
+
 test('a steer taken while the session is compacted is told as the next Turn at once, never as landed',async()=>{
  const {conversation,session,turn,live}=await working('go\nDELAY 1\nCALL skills_list {}\nREPLY the first');
  fake.settings.chat.compact(live);
