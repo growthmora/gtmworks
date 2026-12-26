@@ -80,7 +80,7 @@ Run `sh docs/engine-probes/asked-calls/run.sh` (about two minutes, #5144). gtmwo
 
 ## Every Engine pin bump: a summary written before it is needed
 
-Run `sh docs/engine-probes/prepared-summary/run.sh` (about two minutes, #5221): a long Turn goes on while its summary is written, and the summary leaves the rows `lib/compaction-carrier.mjs` reads. Run `sh docs/engine-probes/prepared-summary/growing.sh` too (about three minutes, #5310): a summary that grows at each compaction holds a Turn no longer than the managed limit each time. Each exits non-zero when an answer changed.
+Run `sh docs/engine-probes/prepared-summary/run.sh` (about two minutes, #5221): a long Turn goes on while its summary is written, and the summary leaves the rows `lib/compaction-carrier.mjs` reads. Run `sh docs/engine-probes/prepared-summary/growing.sh` too (about three minutes, #5310): a summary that grows at each compaction holds a Turn no longer than the managed limit each time. Each exits non-zero when an answer changed. When the new pin contains Hermes's own fix for that growth (`NousResearch/hermes-agent`, issue 169875, pull request 171783, open on 2026-12-26), measure the limit again with `growing.sh`: `compression.context_total_ceiling_seconds` in `scripts/engine-managed.yml` was set for summaries that grow. First make the probe's fake model write what the fixed Engine asks for: `longSummary` in `docs/engine-probes/engine-stack/fake-model.mjs` keeps the whole summary before it and adds to it, whatever it is asked. A new limit also changes `NAMED` in `growing.sh`.
 
 ## Every Engine pin bump: an App reaching the open Conversations
 
