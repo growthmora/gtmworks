@@ -232,7 +232,7 @@ The demo Company is nearly empty, and an install is not after a year. `lab/measu
 
 **Now** is #5320, merged: only the tiles in sight are laid out. The chats (89, 90) were not touched, and their difference is noise.
 
-One of the three walks of task 81 failed: Escape, pressed right after a comment was sent, did not close the Task. It was not #5320: on `main` the comment's box goes off while it is sent, so for a moment the keyboard is nowhere. Looked at closely, the same moment also loses words: "and more words" typed right after Enter became "more words", and "e words" on a connection of 250 ms, where the comment itself showed only after 0.56 s. With #5327 it shows in about 0.1 s on either connection and every word is kept.
+One of the three walks of task 81 failed: Escape, pressed right after a comment was sent, did not close the Task. It was not #5320: on `main` the comment's box goes off while it is sent, so for a moment the keyboard is nowhere. Looked at closely, the same moment also loses words: "and more words" typed right after Enter became "more words", and "e words" on a connection of 250 ms, where the comment itself showed only after 0.56 s. Since #5327 it shows in about 0.1 s on either connection and every word is kept.
 
 **What was wrong in the baseline.** The chats hold: they draw 50 messages at a time. The Kanban board does not: every finished Task of the year is drawn in full, seen or not, so opening one Task goes from 0.3 s to 1.3, and a carried one moves about 15 times a second.
 
@@ -301,6 +301,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5309](https://github.com/growthmora/gtmworks/pull/5309) (#5307) | An answer copied out, with Copy or by hand, pastes into an email or a document ready to send: headings, lists, tables, links and bold, no marks to clean and no black blocks. The same for a Task, a Plan card and a file an Agent wrote. | Tasks 71 to 77: from 17 marks, or up to 92% of the words unreadable, to nothing left by hand |
 | [#5313](https://github.com/growthmora/gtmworks/pull/5313) (#5311) | A brief pasted from a document keeps its addresses, headings, lists and tables, in a chat, a Task, a Plan card, a comment and a whiteboard. Before, the addresses went without a word. | tasks 78 to 80: what is left to put right by hand, 2 addresses, 2 headings and 5 list marks to nothing |
 | [#5320](https://github.com/growthmora/gtmworks/pull/5320) (#5319) | A Kanban or Plan board with a year of work on it answers almost as an empty one: a Task opens, moves and closes without the wait, and a carried card follows the hand. | tasks 81 to 84 and 87: 0.4 to 1.2 s less each |
+| [#5327](https://github.com/growthmora/gtmworks/pull/5327) (#5323) | A comment on a Task shows as it is sent, the cursor stays in its box, and what is typed next is kept and goes after it. Before, the first letters typed after Enter were lost. | Shown in 0.1 s, on a connection of 250 ms too (0.56 s before) |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -332,7 +333,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5327, a comment on a Task shows as it is sent and the words typed after it are kept.
+**On its way:** #5328, a chat's text holds still under the hand while an Agent writes, and a private message sent from higher up is in sight; #5329, a Task let go in the space under a short column lands in it.
 
 ## 5. What could not be judged here
 
