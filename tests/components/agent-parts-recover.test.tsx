@@ -8,6 +8,10 @@ import { AgentQuickCommands } from '@/app/agent-quick-commands';
 import { AgentRoutines } from '@/app/agent-routines';
 import { AgentMemoryPart } from '@/app/agent-details-parts';
 import { AgentNeeds } from '@/app/agent-usage';
+import { AgentWorking } from '@/app/agent-working';
+import { AgentSafety } from '@/app/agent-safety';
+import { AgentMemoryWorks } from '@/app/agent-memory-works';
+import { AgentLearning } from '@/app/agent-learning';
 import { ToastHost } from '@/app/toast';
 import type { Routine } from '@/lib/engine.mjs';
 import { fakeClock, nextTask, untilDrawn } from './fake-clock';
@@ -286,4 +290,127 @@ test('an act the proxy ended while the server was still at it says it may be don
  answers(() => Response.json({ commands: [] }), () => Response.json({ error: 'quickCommandsFailed' }, { status: 502 }));
  await screen.getByRole('button', { name: 'Remove /recap' }).click();
  await expect.poll(alerts).toContain('The Engine did not answer. Try again.');
+});
+
+// #5356: while the Engine restarts, a part's route still answers 200, with the Engine's part of it null. That is a read that
+// failed: it is asked again by the hook's own pauses, what came is drawn, and an unread answer never takes it away.
+const engineSettings = (personality: string, readAt: number) => ({ agents: [{ id: 'ag-1', name: 'Lead', own: true, settings: [
+ { key: 'display.personality', value: personality }, { key: 'compression.enabled', value: true }, { key: 'approvals.mode', value: 'manual' }] }], readAt });
+const unreadSettings = { agents: [{ id: 'ag-1', name: 'Lead', own: true, settings: null }], readAt: 1 };
+const works = { on: true, peopleOn: true, limit: 2200, peopleLimit: 1375, nudge: 10 };
+const provider = { active: '', providers: [{ name: 'mem0', description: 'Facts it keeps', status: 'ready' }] };
+const journey = [{ id: 's-1', kind: 'note', label: 'Prefers short subject lines', at: null, by: null, pinned: false }];
+const curator = { enabled: true, paused: false, intervalHours: 24, lastRunAt: null, staleAfterDays: 30, archiveAfterDays: 90 };
+const working = <AgentWorking key="part" company="co-1" agent="ag-1" name="Lead" owner/>;
+const safety = <AgentSafety key="part" company="co-1" agent="ag-1" name="Lead" owner/>;
+const memory = (agent = 'ag-1') => <AgentMemoryWorks company="co-1" agent={agent} name="Lead" owner/>;
+const learning = (agent = 'ag-1') => <AgentLearning company="co-1" agent={agent} name="Lead" chatHref="/c/rs/chat/ag-1" lastChatHref={null} writer={false} manager>{null}</AgentLearning>;
+const trying = 'Trying again…';
+const settle = async () => { for (let task = 0; task < 5; task++) await nextTask(); };
+const tryAgains = () => [...document.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].filter(one => one.textContent === 'Try again');
+
+for (const [part, drawnPart, unread, found, shown, kept] of [
+ ['Personality and context', working, unreadSettings, engineSettings('concise', 2), () => document.querySelector('#aw-pers-concise')?.getAttribute('aria-checked') === 'true', null],
+ ['the safety part', safety, unreadSettings, engineSettings('', 2), () => document.querySelector('#sa-mode-manual')?.getAttribute('aria-checked') === 'true', null],
+ ['how its memory works', memory(), { state: 'found', own: true, settings: null, provider, readAt: 1 }, { state: 'found', own: true, settings: works, provider, readAt: 2 }, () => !!document.querySelector('#mw-on'), () => !!document.querySelector('#lm-mem0')],
+ ['the long-term memory', memory(), { state: 'found', own: true, settings: works, provider: null, readAt: 1 }, { state: 'found', own: true, settings: works, provider, readAt: 2 }, () => !!document.querySelector('#lm-mem0'), () => !!document.querySelector('#mw-on')],
+ ['the learning journey', learning(), { state: 'found', own: true, journey: null, curator }, { state: 'found', own: true, journey, curator }, () => says('Prefers short subject lines'), () => !!button('Run now')],
+ ['the curator', learning(), { state: 'found', own: true, journey, curator: null }, { state: 'found', own: true, journey, curator }, () => !!button('Run now'), () => says('Prefers short subject lines')],
+] as const) test(`${part} the Engine did not answer for recovers by itself, and by Try again at once with one request`, async () => {
+ const reads = held(); fakeClock();
+ const screen = await render(drawnPart);
+ await untilDrawn(() => reads.length === 1, 'the read');
+ reads[0].answer(Response.json(unread));
+ await untilDrawn(() => says(trying), 'the line that says it is tried again');
+ expect(shown()).toBe(false);
+ if (kept) expect(kept(), 'the half that came').toBe(true);
+ expect(tryAgains()).toHaveLength(1);
+ // The hook's own pauses: 3 seconds, then 10.
+ await vi.advanceTimersByTimeAsync(2999); expect(reads).toHaveLength(1);
+ await vi.advanceTimersByTimeAsync(1); expect(reads).toHaveLength(2);
+ reads[1].answer(Response.json(unread));
+ await untilDrawn(() => tryAgains()[0]?.getAttribute('aria-disabled') !== 'true', 'the pause');
+ await vi.advanceTimersByTimeAsync(9999); expect(reads).toHaveLength(2);
+ // By the keyboard, before the pause ends; a second press while that read is out asks nothing more.
+ tryAgains()[0].focus();
+ await userEvent.keyboard('{Enter}');
+ await untilDrawn(() => reads.length === 3, 'the read asked at once');
+ await untilDrawn(() => tryAgains()[0]?.getAttribute('aria-disabled') === 'true', 'the button that waits');
+ tryAgains()[0].click();
+ await vi.advanceTimersByTimeAsync(20_000);
+ expect(reads).toHaveLength(3);
+ reads[2].answer(Response.json(found));
+ await untilDrawn(shown, 'the part');
+ if (kept) expect(kept()).toBe(true);
+ expect(says(trying)).toBe(false);
+ await vi.advanceTimersByTimeAsync(60_000);
+ expect(reads, 'a part that was read is not asked again').toHaveLength(3);
+ await screen.unmount();
+ // Left while its next read waits, it asks no more.
+ const left = await render(drawnPart);
+ await untilDrawn(() => reads.length === 4, 'the read of a part drawn again');
+ reads[3].answer(Response.json(unread));
+ await untilDrawn(() => says(trying), 'the line');
+ await left.unmount();
+ await vi.advanceTimersByTimeAsync(60_000);
+ expect(reads).toHaveLength(4);
+});
+
+test('a part already drawn keeps its values when a later read comes back unread, and is asked again', async () => {
+ const reads: string[] = []; let answer: unknown = { state: 'found', own: true, journey, curator };
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => { if (init?.method === 'POST') return Response.json({ state: 'paused' }); reads.push(url); return Response.json(answer); });
+ fakeClock();
+ const screen = await render(<><ToastHost/>{learning()}</>);
+ await untilDrawn(() => !!button('Pause'), 'the curator');
+ answer = { state: 'found', own: true, journey: null, curator: null };
+ button('Pause').click();
+ await untilDrawn(() => reads.length === 2, 'the read after the act');
+ await settle();
+ expect(says('Prefers short subject lines')).toBe(true);
+ expect(!!button('Pause')).toBe(true);
+ expect(says(trying)).toBe(false);
+ answer = { state: 'found', own: true, journey, curator: { ...curator, paused: true } };
+ await vi.advanceTimersByTimeAsync(3000);
+ await untilDrawn(() => !!button('Resume'), 'the curator as it is now');
+ await screen.unmount();
+});
+
+test('a value saved while the other half is asked again stands over an unread answer', async () => {
+ const reads: number[] = []; let settings: unknown = works;
+ vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') return Response.json({ value: false, savedAt: 50 });
+  reads.push(1); return Response.json({ state: 'found', own: true, settings, provider: null, readAt: reads.length === 1 ? 10 : 100 }); });
+ fakeClock();
+ const keeps = () => document.querySelector('#mw-on')?.getAttribute('aria-checked');
+ const screen = await render(<><ToastHost/>{memory('ag-saved')}</>);
+ await untilDrawn(() => keeps() === 'true', 'the switch');
+ document.querySelector<HTMLButtonElement>('#mw-on')!.click();
+ await untilDrawn(() => keeps() === 'false' && !document.querySelector('#mw-on')!.hasAttribute('aria-busy'), 'the saved value');
+ settings = null;
+ await vi.advanceTimersByTimeAsync(3000);
+ await untilDrawn(() => reads.length === 2, 'the read asked again');
+ await settle();
+ expect(keeps()).toBe('false');
+ await screen.unmount();
+});
+
+test('an Agent on a shared profile is an answer, not asked again, and one Agent\'s kept values are never drawn as another\'s', async () => {
+ const reads = held(); fakeClock();
+ const screen = await render(learning('ag-shared'));
+ await untilDrawn(() => reads.length === 1, 'the read');
+ reads[0].answer(Response.json({ state: 'found', own: false, journey: null, curator: null }));
+ await untilDrawn(() => says('Shares the Company’s Engine space'), 'the shared line');
+ expect(says(trying)).toBe(false);
+ await vi.advanceTimersByTimeAsync(60_000);
+ expect(reads).toHaveLength(1);
+ await screen.rerender(learning('ag-1'));
+ await untilDrawn(() => reads.length === 2, 'the next Agent\'s read');
+ reads[1].answer(Response.json({ state: 'found', own: true, journey, curator }));
+ await untilDrawn(() => says('Prefers short subject lines'), 'its journey');
+ await screen.rerender(learning('ag-2'));
+ await untilDrawn(() => reads.length === 3, 'the third Agent\'s read');
+ reads[2].answer(Response.json({ state: 'found', own: true, journey: null, curator: null }));
+ await untilDrawn(() => says(trying), 'its unread line');
+ expect(says('Prefers short subject lines')).toBe(false);
+ await screen.unmount();
 });

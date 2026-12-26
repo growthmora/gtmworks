@@ -1,7 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { usePart } from './agent-details-parts';
+import { PartUnread, usePart } from './agent-details-parts';
 import { savedToast, send, useSave, type Answer } from './settings-saved';
 import { toast } from './toast';
 import { PageIcon } from './c/[slug]/log/icons';
@@ -16,11 +16,12 @@ import { ShellIcon } from '@/components/shell-icon';
 // or a board card is held to run its code by the managed configuration, so that row is drawn held. "It may reach" is not
 // drawn: the Engine's egress proxy does not reach the work sandbox (written on #3707 for Omar).
 type Setting={key:string,value:unknown};
-type Loaded={own:boolean,settings:Setting[]|null,readAt:number};
+type Loaded={own:boolean,settings:Setting[],readAt:number};
+// Settings the Engine did not answer for are no answer, so the read is asked again (#5356).
 const loadedOf=(body:unknown):Loaded|null=>{
  const read=body as {agents?:{own?:unknown,settings?:unknown}[]|null,readAt?:unknown}|null;
- const agent=read?.agents?.[0]; if(!agent) return null;
- return {own:agent.own===true,settings:Array.isArray(agent.settings)?agent.settings as Setting[]:null,readAt:typeof read?.readAt==='number'?read.readAt:Date.now()};
+ const agent=read?.agents?.[0]; if(!Array.isArray(agent?.settings)) return null;
+ return {own:agent.own===true,settings:agent.settings as Setting[],readAt:typeof read?.readAt==='number'?read.readAt:Date.now()};
 };
 const keys={mode:'approvals.mode',deny:'approvals.deny',routine:'approvals.cron_mode',breaker:'approvals.denial_breaker_threshold',
  redact:'security.redact_secrets',blockOn:'security.website_blocklist.enabled',blocked:'security.website_blocklist.domains'} as const;
@@ -35,10 +36,10 @@ const refusalWords=(error:string)=>error==='settingNotAllowed'?'safetyAdminOnly'
 
 export function AgentSafety({company,agent,name,owner}:{company:string,agent:string,name:string,owner:boolean}) {
  const {t}=useI18n();
- const [read]=usePart(`/api/agent-settings?company=${company}&agent=${agent}`,loadedOf);
+ const [read,again,asking]=usePart(`/api/agent-settings?company=${company}&agent=${agent}`,loadedOf);
  if(read.state==='loading') return <section className="dp-sec" aria-busy="true"><p className="panel-empty">{t('safetyReading')}</p></section>;
- const loaded=read.state==='found'?read.value:null;
- if(!loaded?.settings) return <section className="dp-sec"><div className="panel-card"><p className="panel-empty">{t('safetyUnread')}</p></div></section>;
+ if(read.state==='failed') return <section className="dp-sec"><PartUnread words={t('safetyUnread')} again={again} asking={asking}/></section>;
+ const loaded=read.value;
  return <Safety company={company} agent={agent} name={name} settings={loaded.settings} readAt={loaded.readAt} owner={owner} own={loaded.own}/>;
 }
 
