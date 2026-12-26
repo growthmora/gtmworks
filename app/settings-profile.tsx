@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent, type PointerEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { longestPhoto } from '@/lib/person-profile.mjs';
+import { saveFormKey } from '@/lib/save-key';
 import { useSettingsRedraw } from './settings-redraw';
 import { PersonFace } from './person-face';
 import { toast } from './toast';
@@ -152,7 +153,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
      <input className="set-input" id="pf-username" name="username" type="text" dir="ltr" maxLength={30} autoComplete="username" spellCheck={false} readOnly={pending} value={username} onChange={event=>{ setUsername(event.target.value); setError(''); }}/>
      </div>
     <label className="set-field"><span className="set-label">{t('profileBio')}</span>
-     <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} readOnly={pending} value={bio} onChange={event=>{ about.type(event.target.value); setError(''); }}/></label>
+     <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} readOnly={pending} value={bio} onChange={event=>{ about.type(event.target.value); setError(''); }} onKeyDown={saveFormKey}/></label>
     {about.restored&&<p className="set-hint" role="status">{t('settingsSaveBar')}</p>}
     {error&&<p className="set-err" role="alert">{t(`profileError.${error}`)}</p>}
     <div><button type="submit" className="btn btn--primary btn--sm" ref={saveButton} disabled={!pending&&(!name.trim()||!(nameChanged||aboutChanged))} {...whileSaving(pending)}>{t('profileSave')}</button></div>

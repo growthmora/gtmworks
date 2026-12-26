@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(54);
+select plan(60);
 -- #5051, #5052, #5053 (ADR 0092): an Agent does on a whiteboard what the person whose message it answers may do, and in
 -- a Run nobody's message started only what is shared with the Company; a change happens once for its key and is taken
 -- back by its turn; an arrow goes with its ends; a copy leaves a node's join behind; a deleted board's images go.
@@ -68,6 +68,19 @@ select is(coalesce(current_setting('request.jwt.claim.sub',true),''),'','what it
 select is(pg_temp.change(3,'change-01','t1',pg_temp.put(9))->'repeated','true'::jsonb,'the same key changes the board once');
 select is((select count(*)::int from public.whiteboard_items where board_id=pg_temp.b() and not removed),3,'and nothing is added by the second');
 select is((select agent_id from public.whiteboard_items where board_id=pg_temp.b() and id=pg_temp.n(1)),'a5051000-0000-4000-8000-000000000001'::uuid,'a thing keeps which Agent put it there');
+
+-- Worked out on the board as it was read (#5240): one a person changed since is changed by nothing until it is read again.
+create function pg_temp.seq() returns bigint language sql as $$ select seq from public.whiteboards where id=pg_temp.b() $$;
+create function pg_temp.read_at(at bigint, key text) returns jsonb language sql as $$
+ select pg_temp.nora(3,'whiteboard_apply',jsonb_build_object('b',pg_temp.b(),'key',key,'turn','t1','read',at,'acts',jsonb_build_array(jsonb_build_object('op','patch','id',pg_temp.n(2),'set','{"data":{"note":"From the Agent"}}'::jsonb)))) $$;
+select throws_ok($$select pg_temp.read_at(pg_temp.seq()-1,'read-0001')$$,'55000','whiteboardMoved','a change worked out on an older board is refused');
+select is((select data->>'note' from public.whiteboard_items where board_id=pg_temp.b() and id=pg_temp.n(2)),null,'and writes nothing');
+select is(pg_temp.nora(3,'whiteboard_spent','{"key":"read-0001"}'),null,'and its key is not spent');
+select lives_ok($$select pg_temp.read_at(pg_temp.seq(),'read-0001')$$,'worked out on the board as it is, it is made');
+select is(pg_temp.read_at(1,'read-0001')->'repeated','true'::jsonb,'and sent again it is only said to be there');
+select pg_temp.nora(3,'whiteboard_apply',jsonb_build_object('b',pg_temp.b(),'key','read-0002','turn','t1','acts',jsonb_build_array(jsonb_build_object('op','patch','id',pg_temp.root(),'set','{"data":{"title":"Launch map"}}'::jsonb))));
+select is(pg_temp.nora(3,'whiteboard_changes',jsonb_build_object('b',pg_temp.b(),'since',9007199254740991))->'board'->'topic','"Launch map"'::jsonb,'a board nobody named says its central topic, with none of its items (#5246)');
+update public.whiteboard_agent_changes set deed=null where key in ('read-0001','read-0002');
 
 -- Its undo: what each thing was, for who may change the board.
 select pg_temp.change(3,'change-03','t1',jsonb_build_object('op','patch','id',pg_temp.n(1),'set','{"data":{"title":"New words"}}'::jsonb),'{"op":"board","set":{"title":"Coffee"}}'::jsonb);

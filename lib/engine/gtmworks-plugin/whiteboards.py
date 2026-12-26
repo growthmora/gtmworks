@@ -27,6 +27,8 @@ WHERE = "The person does that on the board's own page: its Share button, or its 
 # What a refusal means, said so the Agent can say it.
 REASONS = {
     "whiteboardNotFound": "That board is not there, or the person you are answering may not see it. whiteboard_list names those you may use.",
+    "whiteboardTwo": "More than one board has that title. Ask the person which one, and name it by its id.",
+    "whiteboardMoved": "People are changing the board right now, so nothing was changed. Try again in a moment.",
     "whiteboardReadOnly": "The person you are answering may read boards and not change them.",
     "whiteboardNobody": "gtmworks cannot tell whose message this answers, so no board is open to you here.",
     "whiteboardNotAsked": "gtmworks cannot tell whose this board would be: no one person's message alone started this turn. Say so, and make it when one of them asks in a new message.",
@@ -37,10 +39,21 @@ REASONS = {
     "nothingToDo": "Give at least one act that changes something, and at most 200.",
     "tooMuch": "That is too much for one call. Send it in smaller parts.",
     "keyInvalid": "A key is 8 to 100 letters, digits, dots, dashes or colons.",
-    "gone": "It is not on the board any more; somebody deleted it. Read the board again.",
-    "unclear": "More than one thing begins with that id. Read the board again for longer ids.",
+    "gone": "It is not on the board any more; somebody deleted it.",
+    "unclear": "More than one thing begins with that id. Find it for a longer one.",
     "noId": "It names nothing: give an id, a ref or root.",
     "beingWritten": "A person is writing in it now. Leave it, and tell them what you would have changed.",
+    "notGiven": "You had not been given these words whole, so nothing was written over them. now holds them as they are: change them from there, or read the node by its id where now is missing.",
+    "changedSince": "Somebody changed these words after you read them, so nothing was written over them. now holds them as they are: keep what they wrote, or read the node by its id where now is missing.",
+    "oneWay": "One edit changes the details one way: note, or part with text, or more, or old with new. Send an act for each.",
+    "partText": "Give part, the heading, with text, what is to stand under it (empty takes the part away), or with more.",
+    "partHeading": "The text holds a heading of its own, which would begin another part. Send an act for each part, or use smaller headings.",
+    "partTwice": "That heading is there more than once. now holds the details: change them with old and new, or whole.",
+    "partGone": "There is no such part to take away. now holds the details.",
+    "noPart": "part is the words of a heading.",
+    "oldNew": "Give both old and new; an empty new takes the words away.",
+    "oldMissing": "Those words are not in the details as you wrote them. now holds the details: copy old from there.",
+    "oldTwice": "Those words are there more than once. Give more of the line, so they are there once. now holds the details.",
     "unknownAct": "There is no such act. Sharing, making private and deleting a board are the person's: " + WHERE,
     "notANode": "Only a node of the mind map has nodes under it.",
     "notAFrame": "That is not a frame.",
@@ -68,11 +81,12 @@ def _said(reason, status=None) -> str:
 
 
 def _call(call: str, ask: dict, kwargs: dict, data: bytes | None = None):
-    """One call of gtmworks's route: its status and its JSON. ``data``: an image's bytes, what is asked beside them."""
+    """One call of gtmworks's route: its status and its JSON. ``data``: an image's bytes, what is asked beside them. ``session``: the
+    Engine's own, whose Agent reads the answer, so gtmworks knows which words it has been given."""
     session = str(kwargs.get("session_id") or "")
     asked = askers.asking(recall.goes_on_from(session))
     # A Run whose Turn was not seen to begin has its own session for a turn.
-    body = json.dumps({"call": call, "ask": ask, "by": asked["by"], "turn": asked["turn"] or session or "run"}, ensure_ascii=False).encode()
+    body = json.dumps({"call": call, "ask": ask, "by": asked["by"], "turn": asked["turn"] or session or "run", "session": session}, ensure_ascii=False).encode()
     headers = {"Authorization": f"Bearer {os.environ.get('API_SERVER_KEY', '')}", "X-Gtmworks-Profile": board._profile(),
                "Content-Type": "application/json"}
     if data is not None:
@@ -94,7 +108,8 @@ def _told(status, read, **more) -> str:
     if status is None or status >= 500 or not isinstance(read, dict):
         return board._answer(False, error=plan.UNREACHABLE)
     if status >= 400:
-        return board._answer(False, error=_said(read.get("error"), status), reason=read.get("error") or status)
+        return board._answer(False, error=_said(read.get("error"), status), reason=read.get("error") or status,
+                             **({"boards": read["boards"]} if read.get("boards") else {}))
     if read.get("refused"):
         read["refused"] = [{**one, "why": _said(one.get("reason"))} for one in read["refused"]]
     if read.get("repeated"):
@@ -113,14 +128,15 @@ def _key(args: dict, kwargs: dict, *parts) -> str:
     return "auto:" + hashlib.sha256(asked.encode()).hexdigest()[:48]
 
 
-def _acts(args: dict, kwargs: dict, on: str):
-    """The acts as gtmworks takes them: an image's file sent to the board first, and named by its id."""
+def _acts(args: dict, kwargs: dict, on: str, key: str):
+    """The acts as gtmworks takes them: an image's file sent to the board first, and named by its id. ``key``: the change's own, by
+    which gtmworks keeps both on one board when it was asked by a title."""
     acts = []
     for at, act in enumerate(args.get("acts") or []):
         if isinstance(act, dict) and act.get("do") == "add" and act.get("kind") == "image":
             found = plan._work_file(act.get("file"), LARGEST)
-            status, read = _call("put", {"board": on}, kwargs, found[1]) if found else (400, {"error": "imageInvalid"})
-            if status is None or status >= 500 or status in (403, 404):
+            status, read = _call("put", {"board": on, "key": key}, kwargs, found[1]) if found else (400, {"error": "imageInvalid"})
+            if status is None or status >= 500 or status in (403, 404) or (read or {}).get("error") == "whiteboardTwo":
                 return None, _told(status, read)
             act = {**act, **(read if status == 201 else {})}
             act.setdefault("title", found[0] if found else None)
@@ -134,11 +150,13 @@ def list_boards(args: dict, **kwargs) -> str:
 
 
 def read_board(args: dict, **kwargs) -> str:
-    """A board as a nested outline with its ids; or one thing of it, an image as a file of the work folder."""
+    """Where everything is on a board, or only what is asked for: some of it by id, by words or by level, what is new since a version,
+    or all of it; an image as a file of the work folder."""
     on = str(args.get("board") or "")
-    status, read = _call("read", {"board": on, "node": args.get("id")}, kwargs)
+    asked = {name: args[name] for name in ("find", "level", "since", "all") if args.get(name)}
+    status, read = _call("read", {"board": on, "node": args.get("id"), **asked}, kwargs)
     if status == 200 and read.get("image"):
-        got, image = _call("image", {"board": on, "image": read.pop("image")}, kwargs)
+        got, image = _call("image", {"board": read["board"]["id"], "image": read.pop("image")}, kwargs)
         read["file"] = _kept(image) if got == 200 else None
         if not read["file"]:
             read["note"] = "Its image could not be put in your work folder just now, so you cannot look at it. Try again in a moment."
@@ -177,7 +195,7 @@ def make_board(args: dict, **kwargs) -> str:
 def change_board(args: dict, **kwargs) -> str:
     """Many acts on one board, each done or refused by itself."""
     on, key = str(args.get("board") or ""), _key(args, kwargs, args.get("board"), args.get("acts"))
-    acts, refused = _acts(args, kwargs, on)
+    acts, refused = _acts(args, kwargs, on, key)
     return refused or _told(*_call("change", {"board": on, "acts": acts, "key": key}, kwargs), card=True)
 
 
@@ -195,25 +213,33 @@ LEVELS = ("A node may have a level: its line begins with [Goal], [Strategy], [De
           "Tasks. The headings, in the board's language: Goal: Why (ليه), The numbers (الأرقام), What we will not do (مش هنعمل إيه). Strategy: Why, What we will do "
           "(هنعمل إيه), Evidence (الدليل), Alternatives (البدايل), Measure (المقياس). Decision: Why, Evidence, Alternatives, What would change our mind (إمتى نغيّر رأينا). "
           "Work: What is asked (المطلوب), Done when (يخلص لما).")
+# The Engine shows an Agent the first sentence of each alone until it asks for more, so that sentence says what a board holds (#5240).
 SCHEMAS = {
-    "whiteboard_list": ("The whiteboards (mind maps) you may use: those of the person you are answering, and the shared ones.", {}, []),
-    "whiteboard_read": ("Read a whiteboard: its mind map as a nested outline, then what is placed anywhere on it, each with its [id]; a node with a level is told by its summary. "
-                        "With id, only that branch, frame or thing, each node's details whole as the lines that begin with > under it; an image comes as a file.",
-                        {"board": TEXT, "id": TEXT}, ["board"]),
+    "whiteboard_list": ("The whiteboards: plans, strategies, what was decided and why. Look here first when asked about one of those, or to go on with it. "
+                        "They are mind maps, those of the person you are answering and the shared ones.", {}, []),
+    "whiteboard_read": ("Read a whiteboard, by its id, address or title: what was decided, and why. Alone it says where everything is: each Goal, Strategy and Decision with its [id] and "
+                        "summary, the rest counted; a board with none of them comes whole. Then ask only for what you need, details whole as lines that begin with >: "
+                        "id, one [id] or several with spaces, their branches (an image comes as a file); find, words a node's title, details or link holds; level. Together they "
+                        "narrow each other. For a question, find its main word in the first call. since, the version an answer ended with: what is new after it, and in the same call what id, find or level ask. "
+                        "all: every node, and what is placed anywhere.",
+                        {"board": TEXT, "id": TEXT, "find": TEXT, "level": TEXT, "since": NUMBER, "all": {"type": "boolean"}}, ["board"]),
     "whiteboard_make": ("Draw a new whiteboard for the person: they see it beside the chat, private until they share it. title is the central "
                         "topic; outline is the branches as an indented list (- Branch, two spaces deeper for what is under it), "
                         "a few words a line. Lines that begin with > right under a branch are its details, in Markdown (headings, lists, - [ ] to-dos, "
                         "tables), and make no node. gtmworks arranges it. " + RULE + " " + LEVELS,
                         {"title": TEXT, "outline": TEXT, "key": TEXT}, ["title", "outline"]),
     "whiteboard_change": (
-        "Change a whiteboard, many acts in one call, in order; each is done or refused by itself with why. id, to, from, in, before "
+        "Change a whiteboard. When a talk goes on about a board: read what is new since the version you have together with what it says already, change it where it stands, write only the part that changed, and tell "
+        "the person in a line what is different now. Do not read the whole board to change one node, nor after a change: the answer has every new id. Many acts in one "
+        "call, in order; each is done or refused by itself with why. id, to, from, in, before "
         "and after take an [id] you read, the ref an earlier act of this call gave, or root. Acts, by do:\n"
         "add: a node under to, with title, note (its details, in Markdown with line breaks), link, color, level, outline (branches under it), before or after a sibling, ref. Or, by kind, a thing placed "
         "anywhere: note, shape (rectangle, rounded, circle, diamond), text, frame, image (file in /work), with title, color, "
         "x, y, w, h, or in a frame; with no place it gets a free one. Or an arrow, from and to, with title.\n"
         "outline: an indented list as branches under to, > lines right under a branch its details.\n"
-        "edit: title, note, link, color, level (goal, strategy, decision, work; none takes either off), w, h, shape of id. A note replaces the whole of the old one: read it first by id, and "
-        "keep every line you do not change.\n"
+        "edit: title, link, color, level (goal, strategy, decision, work; none takes either off), w, h, shape of id. Its details, one way in an act: old, words that are there once, and new, what takes "
+        "their place (a figure, or - [ ] to - [x]); part and text, what stands under that heading, added when missing, taken away by empty text; more, a paragraph at the end, or at "
+        "that of part; note, all of them. Words you have not been given whole as they are now are not written over: the act is refused, with the words.\n"
         "move: a node under to, before or after a sibling; a placed thing to x, y or in a frame.\n"
         "fold: id, folded false opens it.\n"
         "delete: id, with its branch.\n"
@@ -222,7 +248,7 @@ SCHEMAS = {
         "on the board's page. Levels, and what a node of each holds: as whiteboard_make says.\n" + RULE,
         {"board": TEXT, "acts": {"type": "array", "items": {"type": "object", "properties": {
             # No list of what an act may be: the Engine refuses a whole call over one word outside a list, and gtmworks one act.
-            **{name: TEXT for name in ("do", "kind", "id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "level", "shape", "outline", "file")},
+            **{name: TEXT for name in ("do", "kind", "id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "level", "shape", "outline", "file", "part", "text", "more", "old", "new")},
             **{name: NUMBER for name in ("x", "y", "w", "h")}, "folded": {"type": "boolean"}}, "required": ["do"]}},
          "key": {"type": "string", "description": "The same key changes the board once."}}, ["board", "acts"]),
 }

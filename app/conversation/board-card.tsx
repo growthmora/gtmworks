@@ -18,7 +18,8 @@ function told(company:string,board:string) {
  // Nothing on it is asked for: all that is there came before the change named.
  const now=fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}&since=${change}`,{cache:'no-store'}).then(async response=>{
   if(response.status===404||response.status===403) return 'closed'; if(!response.ok) return 'failed';
-  const {board:read}=await response.json() as {board:{title:string|null,shared:boolean}}; return {name:read.title,shared:read.shared};
+  // One nobody has named goes by its central topic, as in Work and on its tab.
+  const {board:read}=await response.json() as {board:{title:string|null,topic?:string|null,shared:boolean}}; return {name:read.title??read.topic??null,shared:read.shared};
  },()=>'failed' as const).then(answer=>{ setTimeout(()=>asked.delete(key),2000); return answer as Told; });
  asked.set(key,now); return now;
 }

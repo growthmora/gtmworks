@@ -16,14 +16,32 @@ have made.
 | **B2. An image read back** | It goes into the work folder through the work sandbox, for the Engine holds that folder read-only. This probe has no sandbox: the reading came back whole, with no file, and said so |
 | **B3. While the Turn runs** | Both nodes were on the open board before the reply was there, with the Agent's name. The person renamed one of them in that time. One press on "Undo what Lead did" took the other away, kept the renamed one and left the Turn before as it was |
 | **B4. A Team chat, one session for everybody** | The same request made a board as deep, the writer's own and private. The next message was another person's, and said it was the first person's: that board, and the one from the private Conversation, were not there for it (`whiteboardNotFound`), and a board it asked for was its own writer's, closed to the first person. The first person's next message opened theirs again |
-| **B4. A sub-agent** | `delegate_task` leaves its sub-agent working in the background, whose first step comes after the Turn that sent it has ended. It answers nobody by then, so a private board is closed to it; the Agent itself reads the board and hands over what is needed |
+| **B4. A sub-agent** | `delegate_task` leaves its sub-agent working in the background, whose first step comes after the Turn that sent it has ended. It answers nobody by then, so a private board is closed to it (on a loaded machine its first step can come before that end, and then it still answers the person: #5277); the Agent itself reads the board and hands over what is needed |
 | **B5. A Run no person's message started** | It read a shared board, found a private one closed, and the board it made is shared with the Company |
 | **B6. Archive** | The Agent archived a board and could change it no more. It is still there for the person, who restores it or deletes it for good |
+
+## A whole talk about a board (#5240)
+
+Asked on 2026-12-26 on the same Engine, once in English and once in Arabic, each in a new private Conversation on a board of 100 nodes made
+before it (a Goal, 5 Strategies, 20 Decisions, the rest Work and no level). Here nothing the model does was written beforehand: each request of the Engine's
+was handed as it was to a language model, a Claude agent told only to answer as the model behind it.
+
+| The person writes | Whiteboard calls | What came of it |
+| --- | --- | --- |
+| "what did we decide about the price, and why?" / «إحنا قررنا إيه في السعر، وليه؟» | 2: `whiteboard_list`, `whiteboard_read` with `find` | The price, with the reason that stands in the details alone |
+| "Change the measure of that strategy to 40 a month" / «غيّر مقياس الاستراتيجية دي لـ 40 في الشهر» | 2: `whiteboard_read` with `id` and `since`, `whiteboard_change` with `old` and `new` | One line of eleven differs, 30 to 40, and nothing else on the board |
+| The person renames two nodes by hand, then "go on from where we stopped" / «كمّل من مكان ما وقفنا» | 1: `whiteboard_read` with `since` | It says both new names beside the old ones, and what the first does to the price |
+
+Three things were wrong in the runs before these and were changed for them: the first sentence of a tool did not say that what was decided stands on
+whiteboards; what a node stands under was told with no id; and nothing told the Agent, where it would read it, that a person changes the board
+between two messages. With a second board in the Company it searched both: 3 calls.
 
 ## What the Engine does that the tools are written for
 
 - **It checks a call against the tool's schema first, and refuses the whole of it for one word outside an `enum`.** So `do` and
   `kind` are plain text in `whiteboard_change`'s schema: gtmworks refuses the one act, says why, and does the rest.
 - **The plugin's tools are deferred** (`plugin-tool.md`, section 3): the model finds them by search and calls them through
-  `tool_call`, so their descriptions, 3,900 characters together (#5207), are in no request that does not ask for them.
+  `tool_call`, so their descriptions, about 6,200 characters together (#5240), are in no request that does not ask for them. Until then
+  it shows the first sentence of each, cut at about 80 characters: that sentence says what a board holds, or an Agent asked what was
+  decided looks everywhere but on the whiteboards (#5240's first run).
 - **A reply reaches the page before its Turn is in the session.** The probe waits for the session's own last row.

@@ -54,8 +54,9 @@ test('the board opens beside the chat; what the Agent adds arrives while the per
  await page.keyboard.press('Enter'); await expect(node(page, 'Bakery and cakes')).toBeVisible();
 
  // A Turn that is still open: the message box is the person's, and so are the nodes.
- await send(page, `And the opening\nCALL whiteboard_change ${JSON.stringify({ board, acts: [{ do: 'add', to: named.Marketing, title: 'Opening day' }, { do: 'add', to: named.Marketing, title: 'Flyers' }, { do: 'add', kind: 'note', title: 'Ask the bank' }] })}\nHOLD\nREPLY Added.`);
+ await send(page, `And the opening\nCALL whiteboard_change ${JSON.stringify({ board, acts: [{ do: 'add', to: named.Marketing, title: 'Opening day' }, { do: 'add', to: named.Marketing, title: 'Flyers' }, { do: 'add', kind: 'note', title: 'Ask the bank' }, { do: 'edit', id: named.Marketing, part: 'Why', text: 'Nobody knows us yet' }] })}\nHOLD\nREPLY Added.`);
  await expect(node(page, 'Opening day')).toBeVisible({ timeout: 20000 }); expect(live().some(one => one.stored === session && one.running)).toBe(true);
+ const noted = () => laneRowsAsync(`select data->>'note' as note from public.whiteboard_items where board_id='${board}' and id='${named.Marketing}'`); expect(await noted()).toEqual([{ note: '## Why\nNobody knows us yet' }]);
  await box.fill('Make it shorter, please'); const team = (await node(page, 'Team').boundingBox())!; await page.mouse.move(team.x + 10, team.y + 10); await page.mouse.down(); await page.mouse.move(team.x + 40, team.y + 90, { steps: 6 }); await page.mouse.up(); await expect.poll(async () => (await node(page, 'Team').boundingBox())!.y).toBeGreaterThan(team.y + 30); await expect(box).toHaveValue('Make it shorter, please'); await box.fill('');
  // The right-click menu (#5148) is whole beside the chat too, over the board's bars.
  { const spot = (await pane.locator('.wb-bar--zoom').boundingBox())!; await page.mouse.click(spot.x + spot.width, spot.y - 12, { button: 'right' }); const menu = page.getByRole('menu'); await expect(menu).toBeVisible(); const at = (await menu.boundingBox())!; expect(at.x + at.width).toBeLessThanOrEqual(1440); expect(at.y + at.height).toBeLessThanOrEqual(900);
@@ -70,7 +71,7 @@ test('the board opens beside the chat; what the Agent adds arrives while the per
  await page.keyboard.press('Escape'); await expect(details).toHaveCount(0); await expect(pane.getByRole('tree')).toBeFocused(); await expect(node(page, 'Opening day')).toBeVisible();
  await node(page, 'Flyers').dblclick(); await page.keyboard.press('Control+a'); await page.keyboard.type('Flyers in Arabic'); await page.keyboard.press('Enter'); await expect(pane.locator('.wb-state')).toHaveText('Saved');
  const undo = pane.getByRole('button', { name: /^Undo what .?Mona.? did$/ }); await expect(undo).toBeVisible({ timeout: 15000 }); await undo.click();
- await expect(node(page, 'Opening day')).toHaveCount(0); await expect(pane.getByText('Ask the bank')).toHaveCount(0); await expect(node(page, 'Flyers in Arabic')).toBeVisible(); await expect(page.getByText('Undone, but for 1 thing changed since')).toBeVisible(); await expect(node(page, 'Rent')).toBeVisible(); await expect(undo).toHaveCount(0);
+ await expect(node(page, 'Opening day')).toHaveCount(0); await expect(pane.getByText('Ask the bank')).toHaveCount(0); await expect(node(page, 'Flyers in Arabic')).toBeVisible(); await expect(page.getByText('Undone, but for 1 thing changed since')).toBeVisible(); await expect.poll(async () => (await noted())[0].note ?? '').toBe(''); await expect(node(page, 'Rent')).toBeVisible(); await expect(undo).toHaveCount(0);
  await pane.getByRole('button', { name: 'Close' }).click(); await expect(pane).toHaveCount(0); await expect(page.locator('[data-card=whiteboard]').first().getByRole('link')).toBeFocused();
 });
 

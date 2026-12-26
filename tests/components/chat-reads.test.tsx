@@ -28,3 +28,13 @@ test.for([['last', true], ['first', false]] as const)('a chat\'s option just swi
  for (const [request, body] of late ? [[saved, { state: 'saved', options: options(true) }], [read, found(false)]] as const : [[read, found(false)], [saved, { state: 'saved', options: options(true) }]] as const) await request.answer(body);
  await expect.element(fast).toHaveAttribute('aria-checked', 'true');
 });
+
+test('a chat\'s options opened at the foot of the panel are wholly in sight (#5271)', async () => {
+ vi.stubGlobal('fetch', async () => Response.json({ state: 'found', options: { model: 'm-1', provider: 'p-1', fast: false, showReasoning: false }, usage: {}, models: [] }));
+ const screen = await render(<div className="gw"><div data-testid="panel" style={{ height: 300, overflowY: 'auto' }}><div style={{ height: 260 }}/><ChatOptions company="co-1" conversation="c-foot" writer refresh="1"/><div style={{ height: 600 }}/></div></div>);
+ await screen.getByRole('button', { name: 'This chat’s options' }).click();
+ const opened = screen.getByRole('region', { name: 'This chat’s options' }).element().getBoundingClientRect(), panel = screen.getByTestId('panel').element().getBoundingClientRect();
+ expect(opened.height).toBeGreaterThan(80);
+ expect(opened.top).toBeGreaterThanOrEqual(panel.top);
+ expect(opened.bottom).toBeLessThanOrEqual(panel.bottom + 1);
+});

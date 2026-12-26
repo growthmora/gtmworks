@@ -1,0 +1,5 @@
+{
+ "issue": 5246,
+ "date": "2026-12-26",
+ "en": { "title": "A whiteboard's card in a chat says its central topic when nobody has named it", "body": "The card under an Agent's reply said Untitled whiteboard for a board that has only a central topic; it now says that topic, as Work and the board's tab do." }
+}

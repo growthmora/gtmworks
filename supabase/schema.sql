@@ -15053,7 +15053,9 @@ CREATE FUNCTION public.whiteboard_changes(b uuid, since bigint DEFAULT 0) RETURN
 declare board public.whiteboards := public.whiteboard_of(b);
 begin
  return jsonb_build_object(
-  'board', jsonb_build_object('id',board.id,'company',board.company_id,'title',board.title,'shared',board.shared,'grows',board.grows,'root',board.root_id,
+  'board', jsonb_build_object('id',board.id,'company',board.company_id,'title',board.title,
+   -- What it goes by while nobody has named it.
+   'topic',(select r.data ->> 'title' from public.whiteboard_items r where r.board_id = b and r.id = board.root_id),'shared',board.shared,'grows',board.grows,'root',board.root_id,
    'seq',board.seq,'archived',board.archived_since is not null,'mine',coalesce(board.made_by = auth.uid(),false),
    'maker',coalesce((select p.name from public.people p where p.id = board.made_by),(select a.name from public.hermes_agents a where a.id = board.agent_id and public.can_see_agent(a.company_id,a.id))),
    -- The Agents that put something on it, by name, but for those the reader does not see.
@@ -15186,6 +15188,8 @@ begin
   if exists(select 1 from public.whiteboard_agent_changes d where d.company_id = c and d.key = args ->> 'key') then
    answer := public.whiteboard_changes(b,coalesce((args ->> 'since')::bigint,0)) || '{"repeated":true}';
   else
+   -- The words of a node are worked out from what the Agent was told: on a board that changed since it was read they are worked out again.
+   if (args ->> 'read')::bigint <> board.seq then raise exception 'whiteboardMoved' using errcode = '55000'; end if;
    select coalesce(jsonb_object_agg(i.id,to_jsonb(i)),'{}'::jsonb) into was from public.whiteboard_items i where i.board_id = b and not i.removed;
    answer := public.whiteboard_apply(b,args -> 'acts',coalesce((args ->> 'since')::bigint,0));
    select jsonb_agg(jsonb_build_object('id',i.id,'from',public.whiteboard_thing(was -> i.id::text),'to',case when not i.removed then public.whiteboard_thing(to_jsonb(i)) end))

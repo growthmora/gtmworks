@@ -6,6 +6,7 @@ import { formatNumber } from '@/lib/numbers.mjs';
 import type { RuleSaved, SalesRule } from '@/lib/engine/sales.mjs';
 import { browserZone } from '@/lib/time-zone.mjs';
 import { repositoryUrl } from '@/lib/repository.mjs';
+import { saveFormKey } from '@/lib/save-key';
 import { ShellIcon } from '@/components/shell-icon';
 import { ask } from './app-read';
 
@@ -51,7 +52,7 @@ export function SalesRuleDialog({company,rule,saved,closed}:{company:string,rule
       {choice('sales',t('numbersRuleSalesOwn'),ownSales,()=>setOwnSales(true))}
       {ownSales&&<div className="rule-own">
        <label className="set-label" htmlFor={`${id}-sales`}>{t('numbersRuleFilter')}</label>
-       <textarea id={`${id}-sales`} className="set-input set-textarea rule-text" dir="ltr" rows={3} maxLength={2000} spellCheck={false} required disabled={saving} value={sales.filter} onChange={event=>setSales({...sales,filter:event.target.value})} {...held('sales')}/>
+       <textarea id={`${id}-sales`} className="set-input set-textarea rule-text" dir="ltr" rows={3} onKeyDown={saveFormKey} maxLength={2000} spellCheck={false} required disabled={saving} value={sales.filter} onChange={event=>setSales({...sales,filter:event.target.value})} {...held('sales')}/>
        <label className="set-label" htmlFor={`${id}-date`}>{t('numbersRuleDate')}</label>
        <input id={`${id}-date`} className="set-input rule-text" dir="ltr" maxLength={500} spellCheck={false} autoCapitalize="none" autoComplete="off" required disabled={saving} value={sales.date} onChange={event=>setSales({...sales,date:event.target.value})} {...held('sales',true)}/></div>}
       {wrong('sales')}</fieldset>
@@ -60,7 +61,7 @@ export function SalesRuleDialog({company,rule,saved,closed}:{company:string,rule
       {choice('leads',t('numbersRuleLeadsOwn'),ownLeads,()=>setOwnLeads(true))}
       {ownLeads&&<div className="rule-own">
        <label className="set-label" htmlFor={`${id}-leads`}>{t('numbersRuleFilter')}</label>
-       <textarea id={`${id}-leads`} className="set-input set-textarea rule-text" dir="ltr" rows={3} maxLength={2000} spellCheck={false} required disabled={saving} value={leads} placeholder={leadsExample} onChange={event=>setLeads(event.target.value)} {...held('leads')}/></div>}
+       <textarea id={`${id}-leads`} className="set-input set-textarea rule-text" dir="ltr" rows={3} onKeyDown={saveFormKey} maxLength={2000} spellCheck={false} required disabled={saving} value={leads} placeholder={leadsExample} onChange={event=>setLeads(event.target.value)} {...held('leads')}/></div>}
       {wrong('leads')}</fieldset>
      {(ownSales||ownLeads)&&<a className="link-btn rule-guide" href={`${repositoryUrl}/blob/main/docs/odoo.md#filters-to-copy`} target="_blank" rel="noreferrer">{t('numbersRuleGuide')}</a>}
      {theirs&&<div className="set-err" role="alert"><p>{t('numbersRuleChanged')}</p>

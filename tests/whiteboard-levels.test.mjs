@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { copied, putCopy } from '../lib/whiteboards/loose.mjs';
 import { arrange } from '../lib/whiteboards/layout.mjs';
 import { asked, mapped } from '../lib/whiteboards/agent-acts.mjs';
-import { outlineOf } from '../lib/whiteboards/agent-read.mjs';
+import { askedOf, outlineOf } from '../lib/whiteboards/agent-read.mjs';
 import { branchTasks, firstTicks, mostTasks } from '../lib/whiteboards/branch-tasks.mjs';
 import { branches } from '../lib/whiteboards/doc.mjs';
 import { taskWords } from '../lib/whiteboards/task-words.mjs';
@@ -82,7 +82,7 @@ test('a board with no levels is read by an Agent and ticked for Tasks as it was 
  const state = board("- Plan\n  > We sell to **schools** first.\n  >\n  > # Why\n  > They pay by the year.\n  - Words\n  - [Page](https://example.com/page)\n- الأسعار\n  > # ليه\n  > التكلفة زادت\n  - [Idea] Yearly only", [{ do: 'add', kind: 'note', title: 'Ask Nour' }]);
  set(state, 'Words', { folded: true, join: 'task:default:t_1' });
  assert.equal(outlineOf(state).outline, ["- Launch [00000000]", "  - Plan [00000001] (note: We sell to **schools** first. / # Why / They pay by the year.)", "    - Words [00000002] (folded; joined to a Task)", "    - Page [00000003] (link https://example.com/page)", "  - الأسعار [00000004] (note: # ليه / التكلفة زادت)", "    - [Idea] Yearly only [00000005]", "Placed anywhere:", "- note \"Ask Nour\" [00000006] (at -44,125; 180×180; yellow)"].join('\n'));
- assert.equal(outlineOf(state, { node: idOf(1) }).outline, ["- Plan [00000001]", "  > We sell to **schools** first.", "  > ", "  > # Why", "  > They pay by the year.", "  - Words [00000002] (folded; joined to a Task)", "  - Page [00000003] (link https://example.com/page)"].join('\n'));
+ assert.equal(askedOf(state, { ids: [idOf(1)] }).outline, ["Under Launch:", "- Plan [00000001]", "  > We sell to **schools** first.", "  > ", "  > # Why", "  > They pay by the year.", "  - Words [00000002] (folded; joined to a Task)", "  - Page [00000003] (link https://example.com/page)"].join('\n'));
  assert.deepEqual(opens(state, 'Plan'), { ticked: ['Page'], stays: [] }); assert.deepEqual(opens(state, 'Launch'), { ticked: ['Page', '[Idea] Yearly only'], stays: [] });
 });
 

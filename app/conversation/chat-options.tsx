@@ -36,6 +36,9 @@ async function fetchOptions(company:string,conversation:string,models:boolean,si
  } catch(error) { if(signal.aborted) throw error; return {state:'failed',options:null,usage:{},models:[]}; }
 }
 
+// Opened at the foot of the side panel, the options are brought into sight, or the press seemed to do nothing (#5271).
+const intoView=(panel:HTMLElement|null)=>panel?.scrollIntoView?.({block:'nearest'});
+
 export function ChatOptions({company,conversation,writer,onPlan,refresh}:{company:string;conversation:string;writer:boolean;onPlan?:()=>void;refresh:string}) {
  const {t}=useI18n();
  const id=`${company}|${conversation}`;
@@ -90,7 +93,7 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
    {context.percent>=85&&<p className="chat-gauge__warn">{t('chatContextNearlyFull')}</p>}
   </div>}
   <button type="button" className="ibtn chat-options__toggle" aria-label={t('chatOptions')} title={t('chatOptions')} aria-expanded={open} aria-controls={`chat-options-${conversation}`} onClick={()=>setOpen(value=>!value)}><ShellIcon name="gear"/></button>
-  {open&&<div className="chat-options__panel" id={`chat-options-${conversation}`} role="region" aria-label={t('chatOptions')}>
+  {open&&<div ref={intoView} className="chat-options__panel" id={`chat-options-${conversation}`} role="region" aria-label={t('chatOptions')}>
    <label className="set-field"><span className="set-label">{t('chatOptionModel')}</span>
     <select className="set-input" value={current} disabled={!writer||busy} onChange={event=>void change('model',event.target.value)}>
      {choices.map(row=>{ const value=keyOf(row.model,row.provider); return <option key={`${value}-${row.providerName}`} value={value}>{row.model} · {row.providerName}</option>; })}

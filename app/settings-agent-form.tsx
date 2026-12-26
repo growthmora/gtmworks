@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { saveKey } from '@/lib/save-key';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
@@ -11,7 +12,7 @@ import { agentRenamed } from './agent-renames';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { SetCount } from './settings-count';
-import { changedMeanwhile, changedValues, commitDraft, openedOn, useDraftNow, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
+import { changedMeanwhile, changedValues, commitDraft, openedOn, pressSave, useDraftNow, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import { refreshOnceReached } from './refresh-reached';
@@ -33,7 +34,7 @@ export function AgentAbout({agent,name,description}:{agent:string,name:string,de
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-desc">{t('settingsAboutFor',name)}</label>
   <textarea className="set-input set-textarea" id="set-desc" rows={3} dir="auto" value={about} placeholder={t('settingsAboutPh')} aria-describedby="set-desc-hint"
-   onChange={event=>setDraftValue(agent,'about',event.target.value)} ref={field}/>
+   onChange={event=>setDraftValue(agent,'about',event.target.value)} onKeyDown={event=>saveKey(event,pressSave)} ref={field}/>
   {now!==undefined&&<div id="set-desc-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}
  </div></div>;
 }
@@ -118,7 +119,7 @@ export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-instr">{t('settingsHowFor',name)}</label>
   <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" rows={6} dir="auto" value={text} maxLength={allowed}
-   aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))}/>
+   aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))} onKeyDown={event=>saveKey(event,pressSave)}/>
   <div className="set-hint-row set-hint-row--end"><SetCount id="set-instr-count" count={text.length+sectionChars} limit={limit}/></div>
   {now!==undefined&&<div id="set-instr-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}
  </div></div>;

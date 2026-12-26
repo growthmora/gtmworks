@@ -7,6 +7,7 @@ import { afterDrawn, toast, toastTime } from '@/app/toast';
 import { InfoTip } from '@/app/settings-info';
 import { holdsWords } from '@/lib/arabic-search.mjs';
 import type { MemoryNote } from '@/lib/engine.mjs';
+import { saveKey } from '@/lib/save-key';
 import { useSettingsRedraw } from './settings-redraw';
 import { useKeptText } from './kept-text';
 
@@ -196,7 +197,7 @@ export function AgentMemory({company,person='',agent,notes:read,canReset,canEdit
      {editedKey===keyOf(note.id)
       ?<div className="panel-form">
        <label className="set-label" htmlFor={`mem-edit-${note.id}`}>{t('memoryEditNote')}</label>
-       <textarea className="set-input set-textarea" id={`mem-edit-${note.id}`} ref={editor} rows={3} value={draft} aria-describedby={`mem-edit-err-${note.id}`} aria-invalid={!!editError} onChange={event=>{ setDraft(event.target.value); kept.write(event.target.value,note.text); }}/>
+       <textarea className="set-input set-textarea" id={`mem-edit-${note.id}`} ref={editor} rows={3} value={draft} aria-describedby={`mem-edit-err-${note.id}`} aria-invalid={!!editError} onChange={event=>{ setDraft(event.target.value); kept.write(event.target.value,note.text); }} onKeyDown={event=>saveKey(event,()=>void save(note))}/>
        {errorLine&&<span className="panel-form__err" id={`mem-edit-err-${note.id}`} role="alert">{errorLine}</span>}
        <div className="panel-form__row panel-form__row--end">
         <button type="button" className="btn btn--secondary btn--sm" disabled={saving} onClick={()=>closeEdit(note)}>{t('cancel')}</button>
