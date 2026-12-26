@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 116 |
+| Tables | 117 |
 |---|---|
-| people | 53 |
+| people | 54 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (53)
+## Tables: people (54)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -96,6 +96,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `whiteboards` | The whiteboards people build in Work: who made each, whether it is shared with the Company, which way its map grows, its newest change and when it was last opened; nothing on one is Engine data (#5050, ADR 0091). |  |
 | `whiteboard_items` | Each thing on a whiteboard by its kind: where it hangs, its place when a person put it there by hand, its words, note, link and colour, and the change that wrote it last (#5050, ADR 0091). |  |
 | `whiteboard_agent_changes` | The changes Agents made to people's whiteboards: the key that makes each happen once and its turn, and for a board's last turn alone what each thing was before it, so a person takes the turn back in one press (#5051, ADR 0092). The Engine knows the tool call, never what was on the board. |  |
+| `whiteboard_marks` | Each time a person agreed to, kept or stopped a Goal, a Strategy or a Decision on a whiteboard: who, when, to which words, why it was stopped, who owns it and the day it is looked at again (#5241, ADR 0095). The Engine knows none of it. |  |
 | `whiteboard_image_drops` | Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092). |  |
 | `screen_notes` | Screen notes a Member left about gtmworks itself: the words, what they pointed at, page, viewport, version, errors, picture, who said it, who approved it, what became of it and when (#4104, ADR 0077). |  |
 | `screen_note_picture_drops` | Screen note pictures a deleted, erased or expired note let go of, waiting for the worker to remove them from the private bucket (#4104). |  |

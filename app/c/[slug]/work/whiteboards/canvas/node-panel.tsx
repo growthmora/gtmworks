@@ -11,18 +11,18 @@ import type { Thing } from '@/lib/whiteboards/doc.mjs';
 import { joinRead } from '@/lib/whiteboards/joins.mjs';
 import { longestNote, noteOver } from '@/lib/whiteboards/kinds/topic.mjs';
 import { levelOf, levels, missingOf, underPart, type Level } from '@/lib/whiteboards/levels.mjs';
-import { counted, say, type Say } from '../words';
+import { counted, describes as words, say } from '../words';
 import { AddedBy } from './actions/about';
+import { AgreementOf } from './agreement';
 import { LevelIcon } from './level-mark';
 import { Icon } from './line-icon';
 import { useBoard, useBoardMap, useMap } from './use-map';
 import { workSaid } from './work-mark';
 
-// A node opened beside the map (#5207): where it is, its level and what of it is still missing (#5239), its details in Markdown, its link, the work it is joined to, what is under it
+// A node opened beside the map (#5207): where it is, its level and what of it is still missing (#5239), whether it is agreed to (#5241), its details in Markdown, its link, the work it is joined to, what is under it
 // and the Agent that added it. It follows the node chosen on the map and reads what the page holds already: opening one asks
 // the server for nothing. Its place and its look are ./node-panel.css's.
 const titleOf = (thing: Thing, root: string) => String(thing.data.title ?? '') || say(thing.id === root ? 'centralTopic' : 'untitledNode');
-const words = (key: string) => say(key as Parameters<Say>[0]);
 
 /** Where a person's unsaved words for a node are kept in their browser. */
 const placeOf = (board: string, node: string, field: 'details' | 'link') => `whiteboard:${board}:${node}:${field}`;
@@ -120,7 +120,9 @@ function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
  const acts = (save: (at: Element) => void, cancel: (at: Element) => void) => <div className="wb-side__acts"><button type="button" className="btn btn--secondary" onClick={event => cancel(event.currentTarget)}>{say('cancel')}</button><button type="button" className="btn btn--primary" onClick={event => save(event.currentTarget)}>{say('done')}</button></div>;
  const changed = (now: string) => <p className="wb-side__behind" role="alert">{say(now ? 'detailsChanged' : 'detailsEmptied')}</p>;
  const pen = (label: string, start: () => void) => <button type="button" className="btn btn--secondary" data-pen onClick={event => { start(); focusIn(event.currentTarget, 'textarea, input'); }}>{label}</button>;
+ const change = (from: Element) => { const body = from.closest('.wb-side'); if (details.text === null) details.start(); requestAnimationFrame(() => body?.querySelector<HTMLElement>('textarea')?.focus()); };
  return <>
+  <AgreementOf thing={thing} edits={edits} change={change} />
   <section aria-labelledby="wb-side-details"><h3 id="wb-side-details">{say('details')}</h3>
    {edits && details.text !== null ? <div className="wb-side__write">
     <textarea ref={field} onFocus={details.at} dir="auto" rows={10} value={details.text} aria-labelledby="wb-side-details" aria-describedby={over ? 'wb-side-long' : 'wb-side-hint'} aria-invalid={over > 0 || undefined} onChange={event => details.change(event.target.value)} onKeyDown={keys(saveNote, leave(details))} />

@@ -4,9 +4,11 @@ import '@/design/whiteboard.css';
 import './canvas.css';
 import './loose.css';
 import './node-panel.css';
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import './agreement.css';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ReactFlowProvider } from '@xyflow/react';
+import { useToday, useZone } from '@/app/agent-made';
 import { toast } from '@/app/toast';
 import { mostAsked } from '@/lib/whiteboards/clean-acts.mjs';
 import type { Act, Answer } from '@/lib/whiteboards/doc.mjs';
@@ -67,6 +69,8 @@ function openBoard(company: string, first: Answer, on: { gone: () => void }): Bo
 }
 
 function Works() { useWorks(useBoardMap()); return null; }
+/** The reader's own day, which goes on while the board is open: what needs a look is found from it and from what the page holds. */
+function Day() { const map = useBoardMap(); const today = useToday(useZone()); useLayoutEffect(() => map.day(today), [map, today]); return null; }
 
 export default function Canvas({ company, slug, person, first, back, gone: left }: { company: string, slug: string, person: string, first: Answer, back: string | null, gone?: () => void }) {
  const router = useRouter(); const box = useRef<HTMLElement>(null); const home = useRef<HTMLDivElement>(null);
@@ -110,6 +114,6 @@ export default function Canvas({ company, slug, person, first, back, gone: left 
   </section>
   <NodePanel />
   </div>
-  <Works /><Making />
+  <Works /><Day /><Making />
  </ReactFlowProvider></PainterContext></MapContext></PlaceContext>;
 }

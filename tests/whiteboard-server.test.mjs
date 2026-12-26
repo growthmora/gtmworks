@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
 import { cleanActs } from '../lib/whiteboards/clean-acts.mjs';
-import { applyChange, refusal } from '../lib/whiteboards/server.mjs';
+import { applyChange, markNode, refusal } from '../lib/whiteboards/server.mjs';
 import { whiteboardStreams } from '../lib/whiteboards/stream.mjs';
 import { nudge } from '../lib/whiteboards/nudge.mjs';
 
@@ -28,6 +28,15 @@ test('a refusal is said by its own word, and a fault is no refusal', () => {
   assert.deepEqual(refusal({ code: '55000', message: 'whiteboardArchived' }), { reason: 'whiteboardArchived', status: 409 });
   assert.deepEqual(refusal({ code: '23514', message: 'violates check' }), { reason: 'whiteboardInvalid', status: 400 });
   assert.equal(refusal({ code: '57014', message: 'timeout' }), null); assert.equal(refusal(new Error('fetch failed')), null);
+});
+
+test('what a person says of a node goes to the database with the words they saw and no name, and only as it may be said', async () => {
+  /** @type {any[]} */ const asked = []; const db = /** @type {any} */ ({ rpc: async (/** @type {string} */ name, /** @type {any} */ args) => { asked.push([name, args]); return { data: { board: head, items: [] }, error: null }; } }); const saw = { title: 'Forty', note: 'x', level: 'goal', mark: 7, person: id(5) };
+  const say = (/** @type {any} */ more) => markNode(db, { board: id(9), node: id(1), do: 'agree', ...more });
+  assert.deepEqual(await say({ saw, today: '2026-12-26', since: 3, person: id(5), by: id(5), at: '2001-01-01' }), { answer: { board: head, items: [] } });
+  await say({ do: 'stop', saw, why: 'No', today: 'tomorrow' }); await say({ do: 'back', mark: 7 }); await say({ do: 'own', mark: 7, owner: id(4), look: '2027-01-01' });
+  assert.deepEqual(asked.map(([name]) => name), ['whiteboard_mark', 'whiteboard_mark', 'whiteboard_unmark', 'whiteboard_own']); assert.doesNotMatch(JSON.stringify(asked), new RegExp(`${id(5)}|2001|tomorrow`)); assert.deepEqual(asked[0][1].saw, { title: 'Forty', note: 'x', level: 'goal', mark: 7 }); assert.deepEqual([asked[0][1].how, asked[1][1].how, asked[1][1].why], ['agreed', 'stopped', 'No']);
+  for (const bad of [{ do: 'love', saw }, { do: 'constructor', saw }, { do: 'agree' }, { do: 'back', mark: 'x' }, { node: 'x', saw }]) assert.equal(/** @type {any} */ (await say(bad)).error?.message, 'whiteboardInvalid', JSON.stringify(bad)); assert.equal(asked.length, 4);
 });
 
 /** A web server with one board, and a page that opens it. */

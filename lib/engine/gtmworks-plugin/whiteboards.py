@@ -62,6 +62,9 @@ REASONS = {
     "linkInvalid": "The link is no web address.",
     "colorInvalid": "The colors are red, orange, yellow, green, teal, blue, purple and pink, or none.",
     "levelInvalid": "The levels are goal, strategy, decision and work, or none, and only a node has one.",
+    "stateInvalid": "The states are proposed, agreed, needs a look and stopped.",
+    "byPerson": "Only a person agrees to a node, keeps it, stops it, or sets its owner and its day, also when they ask you to. What you write is proposed. They do it in the node's own panel, on the board's page.",
+    "whiteboardByPerson": "Only a person agrees to a node, keeps it, stops it, or sets its owner and its day, in the node's own panel on the board's page.",
     "shapeInvalid": "The shapes are rectangle, rounded, circle and diamond.",
     "kindInvalid": "The kinds are node, note, shape, text, frame, image and arrow.",
     "imageInvalid": "Give an image's file: PNG, JPEG, GIF or WebP in the work folder, 10 MB at most.",
@@ -149,12 +152,18 @@ def list_boards(args: dict, **kwargs) -> str:
     return _told(*_call("list", {}, kwargs))
 
 
+def _today() -> str:
+    """The Engine's own day (#5241): a node whose day has come needs a look."""
+    from hermes_time import now
+    return now().date().isoformat()
+
+
 def read_board(args: dict, **kwargs) -> str:
-    """Where everything is on a board, or only what is asked for: some of it by id, by words or by level, what is new since a version,
-    or all of it; an image as a file of the work folder."""
+    """Where everything is on a board, or only what is asked for: some of it by id, by words or by level or state, what is new since a
+    version, or all of it; an image as a file of the work folder."""
     on = str(args.get("board") or "")
-    asked = {name: args[name] for name in ("find", "level", "since", "all") if args.get(name)}
-    status, read = _call("read", {"board": on, "node": args.get("id"), **asked}, kwargs)
+    asked = {name: args[name] for name in ("find", "level", "state", "since", "all") if args.get(name)}
+    status, read = _call("read", {"board": on, "node": args.get("id"), "day": _today(), **asked}, kwargs)
     if status == 200 and read.get("image"):
         got, image = _call("image", {"board": read["board"]["id"], "image": read.pop("image")}, kwargs)
         read["file"] = _kept(image) if got == 200 else None
@@ -204,7 +213,7 @@ NUMBER = {"type": "number"}
 # What is a node and what is its details (#5207), said by both tools that draw one.
 RULE = ("A point gets its own node when it is a choice, a step or a part a person may move, discuss or turn into work by itself, or has such "
         "points under it. A reason, explanation, example, number or source goes in the details of its node; a node with only one node under it "
-        "is a sign that the lower one is details. Details asked for go there too: what it is, why, how, how to tell it worked. Titles stay short.")
+        "is a sign that the lower one is details. Details asked for go there: what it is, why, how, how to tell it worked. Titles stay short.")
 # The levels a node may have and what the details of each hold (#5239), said once: an Agent that has one of the tools has them all.
 # The headings are lib/whiteboards/levels.mjs's, and a test holds the two together.
 LEVELS = ("A node may have a level: its line begins with [Goal], [Strategy], [Decision] or [Work], any under any other. Goal, Strategy and "
@@ -213,39 +222,42 @@ LEVELS = ("A node may have a level: its line begins with [Goal], [Strategy], [De
           "Tasks. The headings, in the board's language: Goal: Why (ليه), The numbers (الأرقام), What we will not do (مش هنعمل إيه). Strategy: Why, What we will do "
           "(هنعمل إيه), Evidence (الدليل), Alternatives (البدايل), Measure (المقياس). Decision: Why, Evidence, Alternatives, What would change our mind (إمتى نغيّر رأينا). "
           "Work: What is asked (المطلوب), Done when (يخلص لما).")
+# Whether a person agreed to one of the three (#5241), in the words a reading says it with.
+AGREED = ("A Goal, Strategy or Decision is agreed, proposed, needs a look (agreed, its day has come) or stopped. Build on what is agreed; call what is "
+          "proposed a suggestion; do not propose what was stopped again without saying what is new; say when a day has come.")
 # The Engine shows an Agent the first sentence of each alone until it asks for more, so that sentence says what a board holds (#5240).
 SCHEMAS = {
-    "whiteboard_list": ("The whiteboards: plans, strategies, what was decided and why. Look here first when asked about one of those, or to go on with it. "
-                        "They are mind maps, those of the person you are answering and the shared ones.", {}, []),
+    "whiteboard_list": ("The whiteboards: plans, strategies, what was decided and why. Look here first when asked about one of those. "
+                        "Mind maps, those of the person you answer and the shared ones.", {}, []),
     "whiteboard_read": ("Read a whiteboard, by its id, address or title: what was decided, and why. Alone it says where everything is: each Goal, Strategy and Decision with its [id] and "
-                        "summary, the rest counted; a board with none of them comes whole. Then ask only for what you need, details whole as lines that begin with >: "
-                        "id, one [id] or several with spaces, their branches (an image comes as a file); find, words a node's title, details or link holds; level. Together they "
-                        "narrow each other. For a question, find its main word in the first call. since, the version an answer ended with: what is new after it, and in the same call what id, find or level ask. "
-                        "all: every node, and what is placed anywhere.",
-                        {"board": TEXT, "id": TEXT, "find": TEXT, "level": TEXT, "since": NUMBER, "all": {"type": "boolean"}}, ["board"]),
-    "whiteboard_make": ("Draw a new whiteboard for the person: they see it beside the chat, private until they share it. title is the central "
+                        "summary, the rest counted; one with none comes whole. Then ask only for what you need, details whole as lines that begin with >: "
+                        "id, one [id] or several with spaces, their branches (an image as a file); find, words a node's title, details or link holds; level; state. They "
+                        "narrow each other; for a question, find its main word first. since, the version an answer ended with: what is new after it, beside what the others ask. "
+                        "all: every node, and what is placed anywhere.\n" + AGREED,
+                        {"board": TEXT, "id": TEXT, "find": TEXT, "level": TEXT, "state": TEXT, "since": NUMBER, "all": {"type": "boolean"}}, ["board"]),
+    "whiteboard_make": ("Draw a new whiteboard for the person: seen beside the chat, private until they share it. title is the central "
                         "topic; outline is the branches as an indented list (- Branch, two spaces deeper for what is under it), "
                         "a few words a line. Lines that begin with > right under a branch are its details, in Markdown (headings, lists, - [ ] to-dos, "
-                        "tables), and make no node. gtmworks arranges it. " + RULE + " " + LEVELS,
+                        "tables), not nodes. gtmworks arranges it. " + RULE + " " + LEVELS,
                         {"title": TEXT, "outline": TEXT, "key": TEXT}, ["title", "outline"]),
     "whiteboard_change": (
-        "Change a whiteboard. When a talk goes on about a board: read what is new since the version you have together with what it says already, change it where it stands, write only the part that changed, and tell "
-        "the person in a line what is different now. Do not read the whole board to change one node, nor after a change: the answer has every new id. Many acts in one "
-        "call, in order; each is done or refused by itself with why. id, to, from, in, before "
+        "Change a whiteboard. When a talk goes on about one: read what is new since the version you have with what it says, change only what changed, where it stands, and tell "
+        "the person what is different in a line. Never read it whole to change one node, nor after a change: the answer has every new id. Many acts in one "
+        "call, in order, each done or refused by itself. id, to, from, in, before "
         "and after take an [id] you read, the ref an earlier act of this call gave, or root. Acts, by do:\n"
-        "add: a node under to, with title, note (its details, in Markdown with line breaks), link, color, level, outline (branches under it), before or after a sibling, ref. Or, by kind, a thing placed "
+        "add: a node under to, with title, note (its details, in Markdown), link, color, level, outline (branches under it), before or after a sibling, ref. Or, by kind, a thing placed "
         "anywhere: note, shape (rectangle, rounded, circle, diamond), text, frame, image (file in /work), with title, color, "
-        "x, y, w, h, or in a frame; with no place it gets a free one. Or an arrow, from and to, with title.\n"
+        "x, y, w, h, or in a frame; with no place, a free one. Or an arrow, from and to, with title.\n"
         "outline: an indented list as branches under to, > lines right under a branch its details.\n"
         "edit: title, link, color, level (goal, strategy, decision, work; none takes either off), w, h, shape of id. Its details, one way in an act: old, words that are there once, and new, what takes "
         "their place (a figure, or - [ ] to - [x]); part and text, what stands under that heading, added when missing, taken away by empty text; more, a paragraph at the end, or at "
-        "that of part; note, all of them. Words you have not been given whole as they are now are not written over: the act is refused, with the words.\n"
+        "that of part; note, all of them. Words you were not given whole as they are now are not written over.\n"
         "move: a node under to, before or after a sibling; a placed thing to x, y or in a frame.\n"
         "fold: id, folded false opens it.\n"
         "delete: id, with its branch.\n"
         "rename: the board, title. tidy: arranges the map. archive: the board.\n"
-        "Colors: red, orange, yellow, green, teal, blue, purple, pink. You cannot share a board, make it private or delete it for good: the person does, "
-        "on the board's page. Levels, and what a node of each holds: as whiteboard_make says.\n" + RULE,
+        "Colors: red, orange, yellow, green, teal, blue, purple, pink. Only a person, on the board's page, shares a board, makes it private, deletes it for good, or agrees to a node, keeps it, stops it, "
+        "sets its owner or day; what you write is proposed. Levels, and what a node of each holds: as whiteboard_make says.\n" + RULE,
         {"board": TEXT, "acts": {"type": "array", "items": {"type": "object", "properties": {
             # No list of what an act may be: the Engine refuses a whole call over one word outside a list, and gtmworks one act.
             **{name: TEXT for name in ("do", "kind", "id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "level", "shape", "outline", "file", "part", "text", "more", "old", "new")},
