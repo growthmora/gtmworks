@@ -236,8 +236,8 @@ test('at 390 wide a comment and a description being typed come back after a relo
  await expect(windowOf(page).locator('.de')).toContainText('Two hooks');
  await windowOf(page).getByRole('textbox',{name:'Write a comment'}).press('Enter');
  await expect(windowOf(page).getByRole('textbox',{name:'Write a comment'})).toHaveValue('');
- const drafts=await page.evaluate(()=>JSON.parse(localStorage.getItem('gtmworks:unsent')??'null')?.drafts??{});
- expect(drafts).toEqual({});
+ // The box is empty as it is sent (#5323); the browser lets go of the words once they are answered.
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('gtmworks:unsent')??'null')?.drafts??{})).toEqual({});
  expect(taskOf(card)?.body).toContain('Two hooks: the accountant, the commute.');
  expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>comment.body)).toContain('Keep the price in every ad.');
 });
