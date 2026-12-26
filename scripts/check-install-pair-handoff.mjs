@@ -2239,6 +2239,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const savedOnce=(press,choice)=>acknowledgedWrite({answers:press.actions,stored:press.saved===choice,lines:log,owner:'web'});
  /** The gateway's lines of the browser's own requests, by each one's id. @param {{request?:string|null}[]} requests */
  const linesOf=requests=>requests.flatMap(asked=>asked.request?log.filter(line=>line.request===asked.request):[]);
+ /** Such a press as an effect, with the lines of its requests that another than A answered (#5321). */
+ const pressOnA=(key,press,choice)=>({key,count:savedOnce(press,choice),lines:strayLines(linesOf(press.actions),'web')});
  /** Where the browser's own requests went (#3532), by the gateway's lines of each; a request with no id, or none logged,
   * is a destination not observed (null), never left out. @param {{request?:string|null}[]} requests */
  const requestDestinations=requests=>[...new Set(requests.flatMap(asked=>{ const lines=linesOf([asked]); return lines.length?destinationsOf(lines):[null]; }))];
@@ -2252,8 +2254,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  brokenFixture('a delayed reply cut short','delayedReplies',[{...delayedObserved,rsc:{...delayedObserved.rsc,digest:`${delayedObserved.rsc.digest??''}-cut`,size:typeof delayedObserved.rsc.size==='number'?Math.floor(delayedObserved.rsc.size/2):null}}]);
  observe('old tab: lazily loaded files of its own build','servedBytes',[bytesOf(oldLazy,digests.A),oldModule]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
- observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline choice ${firstChoice}`,count:savedOnce(baselineChoice,firstChoice),lines:strayLines(linesOf(baselineChoice.actions),'web')},{key:`choice ${secondChoice} pressed after the switch`,count:savedOnce(switchedChoice,secondChoice),lines:strayLines(linesOf(switchedChoice.actions),'web')}]]);
- observe('old tab: Server Action saved exactly once after rollback','exactlyOnce',[[{key:`choice ${firstChoice} pressed after rollback`,count:savedOnce(rolledChoice,firstChoice),lines:strayLines(linesOf(rolledChoice.actions),'web')}]]);
+ observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[pressOnA(`baseline choice ${firstChoice}`,baselineChoice,firstChoice),pressOnA(`choice ${secondChoice} pressed after the switch`,switchedChoice,secondChoice)]]);
+ observe('old tab: Server Action saved exactly once after rollback','exactlyOnce',[[pressOnA(`choice ${firstChoice} pressed after rollback`,rolledChoice,firstChoice)]]);
  observe('old tab: no forced navigation after its Server Action','noForcedNavigation',[{opened:oldMarker,now:oldMarkerAfterAction}]);
  observe('old tab: no forced navigation on an in-app move after the switch','noForcedNavigation',[{opened:homeMarker,now:softMove.kept,moved:softMove.moved}]);
  const draftsRead=[oldDraftAfterSwitch,oldDraftDuring,oldDraftAfterRollback];
@@ -2432,7 +2434,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const routing={boundary:record.boundary,fault:record.fault,validated:record.validated&&{at:record.validated.at,passed:record.validated.passed},revalidated:record.revalidated&&{at:record.revalidated.at,passed:record.revalidated.passed},
    commit:record.commit&&{from:record.commit.from,effective:record.commit.effective??null,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:{...record.held,conversationStream:streamAcross({from:record.from,to:record.to})},
    // The routing seen in use: requests the gateway sent to the candidate from the commit to the route back.
-   candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null,
+   // An open page's own socket goes to its build whatever serves the pages, so it shows no routing in use (#5321).
+   candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')&&line.uri!=='/api/page-open').length:null,
    // The failover seen: requests logged after the fault whose own line tried the candidate and then A (`web`).
    // A read that began after the fault and was answered before the route back's end (200), whose own line tried the
    // candidate and then A (`web`): a 502 that tried both is no failover, and one begun or answered after the route back

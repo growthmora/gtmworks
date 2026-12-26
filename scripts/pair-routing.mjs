@@ -87,10 +87,11 @@ const socketLocation=/(location ~ [^\n]*\bpage-open\)\$ \{\n\s*)set \$web web:30
  * @param {{page:string,builds?:Record<string,string>,failover?:boolean,resend?:boolean,byIdentity?:boolean,failClosed?:boolean,apiTo?:string|null,staticTo?:string|null,deadAddon?:boolean,socketByBuild?:boolean}} routing */
 export function routedConf(/** @type {string} */ servedConf,{page,builds={},failover=page!=='web',resend=false,byIdentity=true,failClosed=true,apiTo=null,staticTo=null,deadAddon=false,socketByBuild=true}) {
  const current=failover?'pair_page':`${page}:3000`;
- const known=byIdentity?Object.entries(builds).filter(([id])=>id).map(([id,host])=>`    "${id}" ${host}:3000;\n`).join(''):'';
+ const named=Object.entries(builds).filter(([id])=>id);
+ const known=byIdentity?named.map(([id,host])=>`    "${id}" ${host}:3000;\n`).join(''):'';
  const maps=`map $http_x_deployment_id $pair_identity { "" $arg_dpl; default $http_x_deployment_id; }\n`
   +`map $pair_identity $pair_page {\n    "" ${current};\n${known}    default ${byIdentity&&failClosed?'refused':current};\n}\n`
-  +pageSocketMap('$pair_socket','web:3000',socketByBuild?Object.entries(builds).filter(([id])=>id).map(([id,host])=>[id,`${host}:3000`]):[]);
+  +pageSocketMap('$pair_socket','web:3000',socketByBuild?named.map(([id,host])=>[id,`${host}:3000`]):[]);
  let conf=`${failover?`upstream pair_page { server ${page}:3000 max_fails=1 fail_timeout=10s; server web:3000 backup; }\n`:''}${maps}${servedConf}`;
  const pageParts=`proxy_connect_timeout 100ms; proxy_http_version 1.1; proxy_next_upstream error timeout http_502 http_503 http_504${resend?' non_idempotent':''};`;
  conf=conf.replace('location / { set $web web:3000; proxy_pass http://$web; }',

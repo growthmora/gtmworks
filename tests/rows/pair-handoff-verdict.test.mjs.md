@@ -7,6 +7,5 @@ promise; live events fail a missing, doubled or reordered event and a stream clo
 promise; a forced navigation, a move that never happened, a moved owner, a candidate's stateful connection, a widened read, a read that was no denial and a routing gate deciding wrongly each fail or stay inconclusive, never pass (#3502).
 promise; a broken fixture passes only when its check caught it, and a run is go only when it reached its end and every invariant passed (#3502).
 promise; a verdict written into an evidence file is judged again from its own observations, not trusted, and evidence lacking any observation the run records (each by name and check, the list kept equal to the run's own calls) is never go while a failure it holds stays no-go (#3502).
-promise; a check on the gateway's lines that fails keeps up to ten of those that broke it, with no address, and a run's summary says go or no-go with each verdict that is not a pass (#5321).
-runtime: 0.2 s
+runtime: 0.1 s
 decision: new

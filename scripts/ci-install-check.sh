@@ -4922,14 +4922,14 @@ ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate PAIR_REPEAT_IMAGE
 # The evidence is kept before any failure is named: in RUNNER_TEMP on CI (the job uploads it), and where
 # PAIR_EVIDENCE_OUT names, outside the lane's work folder that ./ci.sh removes (the checkout it was run from).
 for kept in "$RUNNER_TEMP" ${PAIR_EVIDENCE_OUT:+"$PAIR_EVIDENCE_OUT"}; do cp pair-handoff-evidence.json "$kept/" 2> /dev/null || true; done
-local caught=0 said
-node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || caught=$?
+local fixtures=0 said
+node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fixtures=$?
 if said=$(node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --summary); then
   echo "$said"
   [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$said" >> "$GITHUB_STEP_SUMMARY"
 fi
 [[ $ran == 0 ]] || fail 'the pair handoff proof ran to its end'
-[[ $caught == 0 ]] || fail 'every deliberately broken fixture is caught'
+[[ $fixtures == 0 ]] || fail 'every deliberately broken fixture is caught'
 }
 
 # A whole run sampled for the lane's floor (./ci.sh install with INSTALL_ROOM_SAMPLES, #3681) has each area's start marked
