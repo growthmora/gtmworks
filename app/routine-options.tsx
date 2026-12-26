@@ -28,7 +28,7 @@ const efforts=['none','minimal','low','medium','high','xhigh','max','ultra'] as 
 export function RoutineFacts({t,routine,names}:{t:T,routine:Routine,names:Record<string,string>}) {
  const options=routine.options;
  const facts:string[]=[];
- if(options.repeat.times!==null&&routine.schedule.kind!=='once') facts.push(t('routineFactRepeat',options.repeat.times,options.repeat.completed));
+ if(options.repeat.times!==null&&!['once','event'].includes(routine.schedule.kind)) facts.push(t('routineFactRepeat',options.repeat.times,options.repeat.completed));
  if(options.graceMinutes!==null) facts.push(t('routineFactGrace',options.graceMinutes));
  if(options.catchUp!==null) facts.push(t(options.catchUp?'routineFactCatchUp':'routineFactSkipMissed'));
  if(options.effort) facts.push(t('routineFactEffort',t(`routineEffort.${options.effort}`)));
@@ -80,7 +80,7 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
   return leave;
  },[company,agent,idPrefix,reads]);
  const found=choices.state==='found'?choices:null;
- const once=routine.schedule.kind==='once';
+ const once=['once','event'].includes(routine.schedule.kind);
  const cron=routine.schedule.kind==='cron';
  // What the Routine holds is always offered, even a toolset, a channel or a Routine the Engine no longer lists.
  const toolChoices=[...(found?.toolsets??[]),...toolsets.filter(name=>!found?.toolsets?.some(each=>each.name===name)).map(name=>({name,label:name}))];

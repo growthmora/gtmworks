@@ -28,6 +28,17 @@ async function twoAgents() {
 const cronCalls=fake=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/cron/'));
 const profileOfCall=request=>new URL(request.path,'http://m').searchParams.get('profile');
 
+// #5330: a Routine made for a webhook is dated a hundred years on, and only its webhook's events start it.
+test('a webhook\'s own Routine says that an event starts it, and names no next run', async () => {
+ const fake=await twoAgents();
+ try {
+  assert.equal((await createRoutine(at(fake,adsProfile),{name:'payments',prompt:'Record it',schedule:'2126-01-01T00:00:00Z'})).state,'done');
+  const [read]=(await readRoutines(at(fake,adsProfile))).routines;
+  assert.deepEqual([read.schedule.kind,read.nextRunAt,read.on],['event',null,true]);
+  assert.equal(scheduleLabel(i18n().t,read.schedule),'When its webhook gets an event');
+ } finally { await fake.close(); }
+});
+
 test('each Agent\'s Routines are made and listed in its own profile, every request names it, and one list never holds the other\'s', async () => {
  const fake=await twoAgents();
  try {

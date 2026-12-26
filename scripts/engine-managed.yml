@@ -41,6 +41,8 @@ platform_toolsets:
   # A Run an outside system's event started (#4203, ADR 0078) reads and answers, and no more: anyone who can send the
   # sender something writes part of its prompt. Hermes's own default for `webhook` adds every App of the Agent's and this
   # plugin's toolset to these, so `no_mcp` keeps the Apps out and `known_plugin_toolsets` the plugin.
+  # An Administrator may give one webhook more (#5330): its route then holds the `cron` list above as its own `toolsets`,
+  # less what Hermes takes out of a Routine's run, and this list does not hold for it (gtmworks-plugin/webhooks.py).
   webhook: [web, vision, clarify, no_mcp]
 known_plugin_toolsets:
   webhook: [gtmworks]

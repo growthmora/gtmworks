@@ -94,6 +94,7 @@ usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
 look_store = _beside("look_store")
 webhooks = _beside("webhooks")
+webhook_secrets = _beside("webhook_secrets")
 subscription_accounts = _beside("subscription_accounts")
 account_states = _beside("account_states")
 settings_files = _beside("settings_files")
@@ -135,6 +136,8 @@ class Mark(BaseModel):
     effort: Optional[str] = Field(default=None, max_length=16)
     # The models offered come after the message (#4510, `/owner-sessions/offered`).
     pending: bool = False
+    # Where the main Agent's webhooks take their events, .../<its id>/, for the webhook tool's answer (#5330).
+    events: Optional[str] = Field(default=None, max_length=500)
 
 
 class Settled(BaseModel):
@@ -155,7 +158,7 @@ def mark(body: Mark):
     members = None if body.members is None else [
         {"name": one.name, "role": one.role, "agents": list(one.agents)} for one in body.members]
     until, marked = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread, members,
-                               body.effort, body.pending)
+                               body.effort, body.pending, body.events)
     return {"ok": True, "session_id": body.session_id, "until": until, **({"pending": marked} if body.pending else {})}
 
 
@@ -1043,6 +1046,25 @@ def webhooks_settle(profile: str = Query(max_length=64)):
         raise HTTPException(status_code=422, detail="Not an Agent's profile") from None
     except webhooks.Missing:
         raise HTTPException(status_code=404, detail="Unknown profile") from None
+
+
+class SecretCopy(BaseModel):
+    copy_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    # The Administrator who pressed; none only asks whether it may still be copied.
+    person: Optional[str] = Field(default=None, min_length=1, max_length=200)
+
+
+# The secret of a webhook made in a chat (#5330, gtmworks-plugin/webhook_secrets.py), on the main Agent's profile: given once,
+# within the hour, to gtmworks's server for the Administrator who pressed the control under the reply. Never logged. The act
+# is kept first: a copy that no line of the Activity log would tell of is not given.
+@router.post("/webhook-secrets")
+def webhook_secret(body: SecretCopy):
+    if body.person is None:
+        return {"ok": True, "waits": webhook_secrets.waits(body.copy_id)}
+    def kept(profile: str, webhook: str) -> None:
+        acts.add("gtmworks_manage_webhook", f"secret:{body.copy_id}", body.person, profile, "", webhook, old="secret_copied", new="")
+    taken = webhook_secrets.take(body.copy_id, webhooks.held, kept)
+    return {"ok": True, "secret": taken and taken["secret"], "webhook": taken and taken["webhook"], "profile": taken and taken["profile"]}
 
 
 class Restart(BaseModel):

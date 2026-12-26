@@ -7,13 +7,15 @@ import { AgentsOlder, agentsOlder } from './agents-older';
 import { writeClipboard } from '@/lib/clipboard';
 import { saveKey } from '@/lib/save-key';
 import { ShellIcon } from '@/components/shell-icon';
+import { named } from '@/lib/bidi';
+import { filterWords } from '@/lib/webhook-words.mjs';
 
 // Incoming webhooks that wake one Agent (#3707 closing slice; design-reference-layout/app/agent-tools.js "Webhooks that
 // wake it"): the Engine's own webhook routes on the Agent's profile (app/api/agent-webhooks, lib/engine/webhooks.mjs).
 // Any Member who sees the Agent reads them; an Administrator adds a route, toggles or deletes one. The Engine shows a new
 // route's secret once; gtmworks keeps none of it. The address is gtmworks's own public door (#4203, ADR 0078), and the
 // person who makes one reads how to sign beside the secret.
-type Hook={name:string,description:string,events:string[],deliver:string,prompt:string,url:string,enabled:boolean,secretSet:boolean};
+type Hook={name:string,description:string,events:string[],deliver:string,prompt:string,url:string,enabled:boolean,secretSet:boolean,power?:'full'|'read',routine?:{name:string|null,own:boolean,toTeamChat:boolean}|null,filters?:unknown,skills?:string[]};
 type Read={state:'reading'|'found'|'failed'|'older',items:Hook[]};
 // An act asks the Engine up to three times, 15 seconds each, and whether its plugin knows the route (lib/engine/webhooks.mjs).
 const actWithin=75_000;
@@ -28,6 +30,18 @@ async function fetchHooks(company:string,agent:string,asked:AbortSignal):Promise
  } catch { return {state:'failed',items:[]}; }
 }
 
+
+// What its Runs may do, where its events go and which of them count (#5330), each on its own line. A person changes them by
+// asking the main Agent.
+function HookFacts({hook}:{hook:Hook}) {
+ const {t}=useI18n(); const {routine}=hook; const filters=filterWords(t,hook.filters);
+ return <>
+  <span className="panel-row__d" data-fact="power">{t(hook.power==='full'?'webhooksPowerFull':'webhooksPowerRead')}</span>
+  {routine&&!(routine.own&&!routine.toTeamChat)&&<span className="panel-row__d" data-fact="routine">{routine.name===null?t('webhooksRoutineGone'):routine.own?t('webhooksToTeamChat'):named(t,'webhooksRoutine',routine.name)}</span>}
+  {!!filters.length&&<span className="panel-row__d" data-fact="filters">{t('webhooksOnlyWhen',filters.join('; '))}</span>}
+  {!!hook.skills?.length&&<span className="panel-row__d" data-fact="skills">{named(t,'webhooksSkills',hook.skills.join(', '))}</span>}
+ </>;
+}
 
 export function AgentWebhooks({company,agent,owner}:{company:string;agent:string;owner:boolean}) {
  const {t}=useI18n();
@@ -90,7 +104,8 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
     {read.items.length?<ul className="ag-lines" aria-label={t('webhooksTitle')}>{read.items.map(hook=><li key={hook.name} className="panel-row" id={`ag-wh-${hook.name}`}>
      <span className="panel-row__text"><span className="panel-row__t"><bdi>{hook.name}</bdi>{!hook.enabled&&<> <span className="badge">{t('webhooksOffRow')}</span></>}</span>
       <span className="panel-row__d"><code dir="ltr">{hook.url}</code></span>
-      <span className="panel-row__d">{[hook.events.join(', ')||t('webhooksAny'),hook.prompt].filter(Boolean).join(' · ')}</span></span>
+      <span className="panel-row__d" data-fact="prompt"><bdi>{hook.events.join(', ')||t('webhooksAny')}</bdi>{hook.prompt&&<> · <bdi>{hook.prompt}</bdi></>}</span>
+      <HookFacts hook={hook}/></span>
      <span className="od-row ag-wrap">{copyButton(hook.url)}
       {owner&&<button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
       {owner&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(confirm===hook.name?null:hook.name)} aria-expanded={confirm===hook.name}>{t('webhooksDelete')}</button>}</span>

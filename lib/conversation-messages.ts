@@ -445,11 +445,11 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const held=await heldBeside([...read.prefix,...read.messages,...read.suffix],target.engine,company);
   const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,message=>thoughtTime(found.id,message)),target.engine.files);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns||step.made));
-  const routed=made||messages.some(message=>message.steps?.list.some(step=>step.routine?.profile));
+  const routed=made||messages.some(message=>message.steps?.list.some(step=>step.routine?.profile||step.webhook));
   let named=messages as ConversationMessage[];
   if(routed) {
    const born=[...new Set(messages.flatMap(message=>message.steps?.list.flatMap(step=>step.made?[step.made.profile]:[])??[]))];
-   // The Company's Engine profiles name a Card's Agent only: a page that only puts a Routine on another Agent reads them
+   // The Company's Engine profiles name a Card's Agent only: a page that only puts a Routine or a webhook on another Agent reads them
    // from the reader's seen Agents, and must not wait for the Engine (#1980).
    const [seen,engine,agents]=await Promise.all([seenAgents(db,company),made?companyEngine(company,{reader:db}):null,madeAgents(db,company,born,found.person_id??null)]);
    named=namedMessages(messages,seen??[],engine?.profiles??[],agents);

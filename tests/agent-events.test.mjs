@@ -71,6 +71,14 @@ test('a webhook that hands its events to a Routine takes one as any other, and t
  assert.deepEqual(logged, [['record_agent_event', { c: 'one', agent: one.agent, webhook: 'payment', routine: true }]]);
 }));
 
+// #5330: a webhook made from the chat waits for its Routine's next run with the events that came beside it.
+test('an event Hermes answers `queued` is taken, and the log says it was handed to a Routine', () => install(async ({ one, door, logged }) => {
+ const { secret } = giveWebhook(one.fake.settings, one.profile, 'payment', { cron_job: 'job-1', batch: { window_seconds: 5 } });
+ for (const id of ['e1', 'e2', 'e3']) assert.deepEqual(await answer(await door(one.agent, { name: 'payment', body: said(id), headers: v2(secret, said(id), { id }) })), [202, '{"status":"accepted"}']);
+ assert.equal(one.fake.settings.events.length, 3);
+ assert.deepEqual(logged, Array.from({ length: 3 }, () => ['record_agent_event', { c: 'one', agent: one.agent, webhook: 'payment', routine: true }]));
+}));
+
 test('every refusal is one answer, and starts nothing', () => install(async ({ one, two, door, logged }) => {
  const { secret } = one.hook, body = said(), good = v2(secret, body);
  giveWebhook(one.fake.settings, one.profile, 'off', { enabled: false, secret });

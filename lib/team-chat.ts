@@ -626,7 +626,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  if(carried.state!=='ok') return carried;
  // An Administrator's message is marked before it is sent, so the turn it starts finds its right (#4607). A press never is: its
  // words are an Agent's (ADR 0086).
- const [opened,models]=await Promise.all([openChat(target.engine,{company,name:target.agent.name}),pressed?async()=>{}:markTeamChatMessage(db,{engine:target.engine,company,person,sendKey})]);
+ const [opened,models]=await Promise.all([openChat(target.engine,{company,name:target.agent.name}),pressed?async()=>{}:markTeamChatMessage(db,{engine:target.engine,company,person,agent,sendKey})]);
  if(opened.state!=='found') return {state:'failed'};
  let to:Answered|null=null;
  if(answers!==undefined) {

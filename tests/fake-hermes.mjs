@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { answerAppSignIns, beginAppSignIn } from './fake-hermes-app-sign-ins.mjs';
 import { answerPlugins } from './fake-hermes-plugins.mjs';
-import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
+import { answerWebhooks, makeWebhook, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { isSilence, spokenReply } from '../lib/silent-reply.mjs';
 import { servedEnvs } from '../lib/served-models.mjs';
@@ -1072,7 +1072,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // What an Owner changed on the dashboard's other pages (#871): each messaging platform's switch and keys, the plugins
   // installed, whether webhooks are on and each webhook, and the main model.
   platforms:/** @type {Map<string,{enabled:boolean,env:Record<string,string>}>} */(new Map()),plugins:/** @type {Set<string>} */(new Set()),
-  webhooksOn:true,webhooks:/** @type {Map<string,any>} */(new Map()),webhookCopies:/** @type {Map<string,any>} */(new Map()),
+  webhooksOn:true,webhooks:/** @type {Map<string,any>} */(new Map()),webhookCopies:/** @type {Map<string,any>} */(new Map()),webhookSecrets:/** @type {Map<string,any>} */(new Map()),
   // Each request the webhook listener got, each event that started a Run, and an answer to give every request instead.
   webhookRequests:/** @type {any[]} */([]),events:/** @type {any[]} */([]),webhookAnswer:/** @type {[number,any]|null} */(null),
   // #3707 closing slice: the Engine's logs, host stats, diagnostic actions, configured hooks and delegation routing.
@@ -1596,6 +1596,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    answer={success:true,profile,name,speciality:settings.profiles.get(profile).description,...(given.length?{apps}:{})};
   }
   return answer;
+ };
+ // Its webhook tool (#5330), which makes one for the main Agent or the Agent named, for the Administrator the session is marked for.
+ const webhookAnswer=(profile,session,{agent,name,power,prompt})=>{
+  const held=markOf(profile,session), mark=held&&held.until>Date.now()/1000?held:null;
+  const [target,one]=[...settings.profiles].find(([,one])=>agent&&one.display_name===agent)??[profile,settings.profiles.get(profile)];
+  return makeWebhook(settings,{profile:target,agent:one?.display_name??'Lead',session,person:mark?.person??null,events:mark?.events??'',name,power,prompt});
  };
  // The plugin's routine tool, called inside a Run's turn (#1352, `teamRoutineAsks`): the job on the named Agent's own
  // profile, as the Engine's create path for a named profile keeps it, and the act recorded as the route answers it.
@@ -2824,7 +2830,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const until=now+Math.min(Math.max(Number.isInteger(body.seconds)?body.seconds:900,1),3600);
      const tools=Array.isArray(body.tools)&&body.tools.every(tool=>['make','connections'].includes(tool))?body.tools:undefined;
      const effort=typeof body.effort==='string'&&['low','medium','high'].includes(body.effort)?body.effort:undefined;
-     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{}),...(effort?{effort}:{}),...(waits?{pending:now}:{})});
+     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{}),...(effort?{effort}:{}),...(typeof body.events==='string'?{events:body.events}:{}),...(waits?{pending:now}:{})});
      if(!waits) settings.ownerModels.push({session:body.session_id,access:body.access??null});
      return send(response,200,{ok:true,session_id:body.session_id,until,...(waits?{pending:now}:{})});
     }
@@ -4890,7 +4896,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
    // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
    // The whiteboard tools, on every Agent's profile, for the person whose message this Turn answers (#5051).
-   pluginTool:(name,args,{profile,stored,asked})=>isWhiteboardTool(name)?whiteboardTool(name,args??{},{address:settings.appAddress,key:settings.key,profile,turn:`${stored}:${asked?.id}`,by:askedBy({sessions:[stored],row:asked?.id,uid:asked?.message_uid,began:asked?.timestamp??0})}):name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
+   pluginTool:(name,args,{profile,stored,asked})=>isWhiteboardTool(name)?whiteboardTool(name,args??{},{address:settings.appAddress,key:settings.key,profile,turn:`${stored}:${asked?.id}`,by:askedBy({sessions:[stored],row:asked?.id,uid:asked?.message_uid,began:asked?.timestamp??0})}):name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):name==='gtmworks_manage_webhook'&&pluginToolOffered(settings,profile)?webhookAnswer(profile,stored,args??{}):undefined,
  });
  settings.chat=chat.state;
  // The plugin's watch route (#2081): attaches to the profile's own Bot Chat as a viewer, sends the state it attached with

@@ -168,6 +168,8 @@
    key's field when it needs one, and its button. Connected, it is one row. */
 .gw .app-box__head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .gw .app-box .card__sub { margin: 0; }
+.gw .app-box .card__titles { min-width: 0; }
+.gw .app-box .card__title { overflow-wrap: anywhere; }
 .gw .app-box .tool-tile { flex: none; }
 .gw .app-box__done { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .app-box__done .gw-icon { width: 14px; height: 14px; }

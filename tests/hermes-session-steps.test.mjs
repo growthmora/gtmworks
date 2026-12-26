@@ -163,6 +163,22 @@ test('a turn\'s gtmworks_add_routine carries the Routine it put on another Agent
  } finally { await fake.close(); }
 });
 
+// #5330: a webhook the main Agent made carries its name, its Agent's profile and the id its secret may be copied by; a listing, a
+// refusal and an answer with no such id carry none.
+test('a turn\'s gtmworks_manage_webhook carries the webhook it made and the id of its secret\'s copy',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const tool='gtmworks_manage_webhook', copy='c'.repeat(32), webhook={name:'payments',address:'https://x.test/api/agent-events/a/payments',power:'full'};
+  const answers=[{success:true,made:true,agent:'Desk',profile:'sales-desk',webhook,secret_copy:copy},{success:true,webhooks:[webhook]},{success:false,error:'Say which power the webhook has.'},
+   {success:true,made:true,profile:'sales-desk',webhook,secret_copy:'not-an-id'},{success:true,made:true,profile:'../odd',webhook,secret_copy:copy}];
+  fake.settings.sessions.set('session-wh',{profile,messages:[user(1000,'Connect our payments'),
+   asked(1001,answers.map((_,at)=>at?call(`w${at}`,tool,{action:'list'}):call('w0','tool_call',{calls:[{name:tool,arguments:{action:'make'}}]}))),
+   ...answers.map((said,at)=>result(1002+at,`w${at}`,tool,said)),replied(1010,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-wh');
+  assert.deepEqual(read.turns[0].steps.map(step=>step.webhook??null),[{name:'payments',copy,profile:'sales-desk'},null,null,null,null]);
+ } finally { await fake.close(); }
+});
+
 // #4650: two boxes of one App are told apart by the Engine's own id of each card, which its tool answers with.
 test('the Apps a box asked to connect carry the card they stood on',async()=>{
  const fake=await fakeHermes();

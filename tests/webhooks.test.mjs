@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
+import { giveWebhook } from './fake-hermes-webhooks.mjs';
 import { createWebhook, readWebhooks, removeWebhook, toggleWebhook } from '../lib/engine/webhooks.mjs';
 
 // Incoming webhooks that wake an Agent (#3707 closing slice, #4203): the Engine's own webhook routes on one profile (v0.23.0
@@ -23,7 +24,7 @@ test('a webhook is made with its secret once, toggled and removed, and the liste
   assert.deepEqual(await readWebhooks(connection), { state: 'found', items: [] });
   const made = await createWebhook(connection, { name: 'New-Lead', events: ['form.submitted'], prompt: 'Read the lead' });
   assert.equal(made.state, 'saved');
-  assert.deepEqual(made.item, { name: 'new-lead', description: 'Webhook: new-lead', events: ['form.submitted'], deliver: 'log', prompt: 'Read the lead', enabled: true, secretSet: true });
+  assert.deepEqual(made.item, { name: 'new-lead', description: 'Webhook: new-lead', events: ['form.submitted'], deliver: 'log', prompt: 'Read the lead', enabled: true, secretSet: true, power: 'read', routine: null, filters: null, skills: [] });
   assert.equal(listener().secret, made.secret);
   assert.deepEqual((await readWebhooks(connection)).items, [made.item], 'read with no secret');
   assert.equal((await toggleWebhook(connection, 'new-lead', false)).state, 'saved');
@@ -33,6 +34,20 @@ test('a webhook is made with its secret once, toggled and removed, and the liste
   assert.equal((await removeWebhook(connection, 'new-lead')).state, 'saved');
   assert.equal(listener(), undefined);
   assert.equal((await removeWebhook(connection, 'new-lead')).state, 'saved');
+ } finally { await fake.close(); }
+});
+
+// #5330: what the main Agent made from the chat is read with it; one with no power recorded only reads and answers.
+test('a webhook is read with its power, its Routine, its filters and its Skills', async () => {
+ const { fake, on } = await make();
+ const connection = on(main), filters = [{ field: 'payload.city', equals: 'القاهرة' }];
+ try {
+  giveWebhook(fake.settings, main, 'payment', { power: 'full', routine: { id: 'r1', name: 'Sales record', own: false, to_team_chat: true }, filters, skills: ['invoices'] });
+  giveWebhook(fake.settings, main, 'gone', { power: 'more', routine: { id: 'r2', name: null, own: false, to_team_chat: false } });
+  const { items } = await readWebhooks(connection);
+  const told = items.map(({ power, routine, filters, skills }) => ({ power, routine, filters, skills }));
+  assert.deepEqual(told, [{ power: 'full', routine: { name: 'Sales record', own: false, toTeamChat: true }, filters, skills: ['invoices'] },
+   { power: 'read', routine: { name: null, own: false, toTeamChat: false }, filters: null, skills: [] }]);
  } finally { await fake.close(); }
 });
 

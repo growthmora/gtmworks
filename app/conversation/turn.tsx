@@ -25,6 +25,7 @@ import { BoardCards } from '@/app/conversation/board-card';
 import { AppBoxes } from '@/app/conversation/app-box';
 import { PluginBoxes } from '@/app/conversation/plugin-box';
 import { SkillBoxes } from '@/app/conversation/skill-box';
+import { WebhookBox } from '@/app/conversation/webhook-box';
 import { StepsList } from '@/app/run-steps';
 import { ThinkingBlock } from '@/app/thinking-block';
 import { MadeCard } from '@/app/agent-card';
@@ -244,6 +245,8 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    {agentId&&message.steps?.list.some(step=>step.skills)&&<SkillBoxes skills={message.steps.list.flatMap(step=>step.skills??[])} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}
    {/* And the plugins (#4564). */}
    {agentId&&message.steps?.list.some(step=>step.plugins)&&<PluginBoxes plugins={message.steps.list.flatMap(step=>step.plugins??[])} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}
+   {/* The webhooks it made (#5330), whose secret an Administrator copies once. */}
+   {message.steps?.list.flatMap(step=>step.webhook?[<WebhookBox key={step.webhook.copy} company={company} webhook={step.webhook}/>]:[])}
    {/* Who answered a Team chat's past question or Permission request (#2834), as the live card says it (#2083). */}
    {message.answeredBy&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',message.answeredBy)}</p>}
    {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every

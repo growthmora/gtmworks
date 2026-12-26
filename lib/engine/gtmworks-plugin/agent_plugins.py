@@ -561,11 +561,16 @@ NOT_OUTSIDE = "A plugin's tool is not used in work an outside system's event sta
 def outside(tool: str) -> str | None:
     """Why this call is refused, for a tool one of the installed plugins added, in the Run an outside system's event started
     (ADR 0078): anyone who can send that event writes part of its prompt, so it reads and answers and no more. Hermes gives a
-    plugin's tools to every kind of Run that does not name them, and a plugin's name is known only once it is installed."""
+    plugin's tools to every kind of Run that does not name them, and a plugin's name is known only once it is installed. A Run
+    of a webhook an Administrator gave full power has them, as a Routine's has (#5330)."""
     from agent.subagent_lifecycle import get_active_subagent_parent
-    if getattr(get_active_subagent_parent(), "platform", "") != "webhook":
+    parent = get_active_subagent_parent()
+    if getattr(parent, "platform", "") != "webhook":
         return None
     try:
+        from . import webhooks
+        if webhooks.full_run(getattr(parent, "_user_id", None)):
+            return None
         from tools.registry import registry
         return NOT_OUTSIDE if registry.get_toolset_for_tool(tool) in toolsets() else None
     except Exception:  # noqa: BLE001 - whose tool it is could not be read: in such a Run it is refused
