@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
@@ -115,6 +116,38 @@ test('a Task low in a long column carried away quickly goes to the column it is 
  await expect.poll(() => move.mock.calls.length).toBe(1);
  expect(move.mock.calls[0]).toEqual(expect.arrayContaining(['t_00000001', 'done']));
  await expect.poll(() => [...document.querySelectorAll('[aria-live]')].map(live => live.textContent).join()).toContain('Dropped in Done.');
+});
+
+// #5329: a column is as tall as its Tasks, and the board's floor under a short one took nothing.
+test('a Task let go on the floor under a short column goes to its end, one that does not take it says so, and beside the columns nothing does', async () => {
+ const move = vi.fn(() => true);
+ await render(<div className="gw"><div className="board-view" style={{ display: 'flex', flexDirection: 'column', height: 600, '--b-col-w': '100px' } as CSSProperties}><KanbanBoard label="Board" busy={false} cards={[{ id: 't_00000001', title: 'Copy', column: 'ready' }, { id: 't_00000002', title: 'Photos', column: 'done' }]} columnName={names} onMove={move} renderOverlay={() => <div className="kcard--ghost">Copy</div>}>
+  <KanbanColumn column="ready" name="Ready" count={1}><div style={{ height: 300, flex: 'none' }}/><KanbanCard id="t_00000001" column="ready" blocked={to => to === 'blocked'}>Copy</KanbanCard></KanbanColumn>
+  <KanbanColumn column="done" name="Done" count={1}><KanbanCard id="t_00000002" column="done">Photos</KanbanCard></KanbanColumn>
+  <KanbanColumn column="blocked" name="Blocked" count={0}><p>Empty</p></KanbanColumn></KanbanBoard></div></div>);
+ document.getElementById('board-cols')!.style.flex = '1';
+ const column = (key: string) => document.querySelector(`.col[data-column="${key}"]`)!, tile = document.querySelector('[data-card-id="t_00000001"]')!;
+ const point = (clientX: number, clientY: number) => ({ clientX, clientY, bubbles: true, cancelable: true, button: 0, buttons: 1 });
+ const under = (key: string, across = 0.5) => { const box = column(key).getBoundingClientRect(); return point(box.x + box.width * across, box.bottom + 150); };
+ const drawn = () => [...document.querySelectorAll('.col')].map(each => ['is-over', 'is-blocked'].filter(name => each.classList.contains(name)).join() + (each.querySelector('.is-drop-end') ? ' end' : '')).join('|');
+ const box = tile.getBoundingClientRect(), from = point(box.x + 20, box.y + 10);
+ const carry = async (to: MouseEventInit, looks: string) => {
+  tile.dispatchEvent(new MouseEvent('mousedown', from)); document.dispatchEvent(new MouseEvent('mousemove', { ...from, clientX: from.clientX + 12 }));
+  await expect.poll(() => document.querySelector('.kcard--ghost')).not.toBeNull();
+  document.dispatchEvent(new MouseEvent('mousemove', to)); await expect.poll(drawn).toBe(looks);
+  document.dispatchEvent(new MouseEvent('mouseup', to)); await expect.poll(() => document.querySelector('.kcard--ghost')).toBeNull();
+ };
+ expect(document.elementFromPoint(under('done').clientX!, under('done').clientY!)!.id).toBe('board-cols');
+ await carry(under('done'), '|is-over end|'); expect(move.mock.calls).toEqual([['t_00000001', 'done', null, expect.anything()]]);
+ // The page says why a column does not take it, as for a drop on its own box.
+ await carry(under('blocked'), '||is-blocked'); expect(move.mock.lastCall).toEqual(['t_00000001', 'blocked', null, expect.anything()]);
+ // Between two columns, and past the last one, it goes back.
+ move.mockClear(); await carry(under('done', 1.02), '||'); await carry(under('blocked', 1.2), '||'); expect(move).not.toHaveBeenCalled();
+ // A finger, which rests on the Task first, lands it the same.
+ const touch = (type: string, at: MouseEventInit) => { const one = new Touch({ identifier: 1, target: tile, clientX: at.clientX!, clientY: at.clientY! }); tile.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [one], changedTouches: [one] })); };
+ touch('touchstart', from); await expect.poll(() => document.querySelector('.kcard--ghost')).not.toBeNull();
+ const to = under('done'); touch('touchmove', to); await expect.poll(drawn).toBe('|is-over end|'); touch('touchend', to);
+ await expect.poll(() => move.mock.calls).toEqual([['t_00000001', 'done', null, expect.anything()]]);
 });
 
 test('Escape lets the chosen Tasks go, once no field, menu or window is there to take it', async () => {

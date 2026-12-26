@@ -33,11 +33,11 @@ const DropMark=createContext<{place:DropPlace,carrying:boolean,returning:Id|null
 export function KanbanColumn({column,name,count,waiting=false,lead,head,about,collapsed=false,onCollapse,children,...props}:{column:string,name:string,count:number|string,waiting?:boolean,lead?:ReactNode,head?:ReactNode,
  about?:string,collapsed?:boolean,onCollapse?:()=>void,children:ReactNode}&Omit<ComponentProps<'section'>,'about'>) {
  const {t}=useI18n();
- const {setNodeRef,isOver,active}=useDroppable({id:`column:${column}`});
+ const {setNodeRef,active}=useDroppable({id:`column:${column}`});
  const {place,carrying}=useContext(DropMark);
- const blocked=isOver&&active?.data.current?.blocked?.(column);
- const dropEnd=carrying&&place.column===column&&place.before===null&&!blocked;
- const drop=isOver?(blocked?' is-blocked':' is-over'):'';
+ const over=carrying&&place.column===column; const blocked=over&&active?.data.current?.blocked?.(column);
+ const dropEnd=over&&place.before===null&&!blocked;
+ const drop=over?(blocked?' is-blocked':' is-over'):'';
  // The keyboard stays on the column's name when a press turns it into a strip, or back.
  const flip=()=>{ onCollapse?.(); requestAnimationFrame(()=>document.getElementById(`col-${column}`)?.querySelector('button')?.focus()); };
  if(collapsed) return <section ref={setNodeRef} {...props} data-column={column} aria-labelledby={`col-${column}`} className={`col is-collapsed${drop}`}>
@@ -134,9 +134,11 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  // so a finger in the middle of the board scrolled it. A box scrolls by itself only while the finger is really in its
  // own edge bands, measured now, on an axis it can scroll.
  const finger=useRef<{x:number,y:number}|null>(null);
- // The place under a point: the column there, and the first Card whose middle is below it (null at the column's end).
+ // The place under a point: the column there, and the first Card whose middle is below it (null at the column's end). A column is
+ // as tall as its Cards: the board's floor under it is its end too (#5329).
  const placeAt=useCallback((x:number,y:number,id:I):DropPlace=>{
-  const column=document.elementFromPoint(x,y)?.closest<HTMLElement>('#board-cols .col');
+  const on=document.elementFromPoint(x,y) as HTMLElement|null;
+  const column=on?.id==='board-cols'?columnsOf(on).find(each=>{ const box=each.getBoundingClientRect(); return x>=box.left&&x<=box.right&&y>box.bottom; }):on?.closest<HTMLElement>('#board-cols .col');
   if(!column) return nowhere;
   const under=[...column.querySelectorAll<HTMLElement>('.kcard[data-card-id]')].filter(card=>idOf(card.dataset.cardId)!==id);
   const next=under.find(card=>{ const box=card.getBoundingClientRect(); return box.top+box.height/2>y; });
