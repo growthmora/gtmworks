@@ -112,6 +112,8 @@ const outline = '- Menu\n  - Coffee\n    - Beans\n- Marketing\n  - Opening day';
 test('in a private Conversation: a board is drawn for the person, read, changed, and changed once for one key', async () => {
  await send({ session: 'chat-1', turn: 't1', history: sent('mona-wrote') });
  const made = await uses('chat-1', 'whiteboard_make', { title: 'Coffee shop', outline }); assert.equal(made.success, true, JSON.stringify(made)); assert.equal(made.whiteboard, made.board.id); assert.deepEqual(made.made.map(one => one.title), ['Menu', 'Coffee', 'Beans', 'Marketing', 'Opening day']); assert.deepEqual(made.made.map(one => made.made.find(other => other.id === one.under)?.title), [undefined, 'Menu', 'Coffee', undefined, 'Marketing']); assert.equal(made.changed, undefined); assert.match(made.board.address, /\/c\/acme\/work\/whiteboards\//);
+ // Its central topic is named apart (#5242): it was there before what this call made.
+ assert.ok(db.boards.get(made.whiteboard).state.board.root.startsWith(made.central));
  const own = db.boards.get(made.whiteboard); assert.deepEqual([own.by, own.shared], [mona, false], 'the writer\'s, and private');
  assert.equal((await uses('chat-1', 'whiteboard_make', { title: 'Coffee shop', outline })).whiteboard, made.whiteboard, 'the same call in one Turn makes one board'); assert.equal(db.boards.size, 1);
  const read = await uses('chat-2', 'whiteboard_read', { board: made.whiteboard }); assert.equal(read.outline.split('\n').length, 7); assert.match(read.outline, /\nVersion \d+: when a later message.*$/, 'a chat that was compacted in the Turn is the same person\'s');

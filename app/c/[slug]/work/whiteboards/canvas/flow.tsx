@@ -32,8 +32,8 @@ function reveal(home: HTMLElement, map: ReturnType<typeof useBoardMap>, flow: Re
  if (by.x || by.y) void flow.setViewport({ x: x + by.x, y: y + by.y, zoom }, { duration: prefersReducedMotion() ? 0 : lasts });
 }
 
-/** `own`: the board is a page with a tab, which comes back where it was left; beside a chat and on a phone it opens whole each time. */
-export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefObject<HTMLElement | null>, overview: boolean, own: boolean }) {
+/** `own`: the board is a page with a tab, which comes back where it was left; beside a chat and on a phone it opens whole each time. `node`: the one a board beside a chat opens on (#5242), whose address is the chat's. */
+export function Flow({ paint, box, overview, own, node: first }: { paint: Painter, box: RefObject<HTMLElement | null>, overview: boolean, own: boolean, node?: string }) {
  const map = useBoardMap(); const flow = useReactFlow<FlowNode>(); const nodes = useMap(view => view.flow); const ready = useMap(view => view.ready); const chosen = useMap(view => view.chosen); const laid = useMap(view => view.nodes);
  const tool = useMap(view => view.tool); const pointer = useRef<{ x: number, y: number } | null>(null);
  const start = useRef<{ x: number, y: number } | null>(null); const moving = useRef(false);
@@ -91,14 +91,14 @@ export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefOb
 
  // A node asked for by the address (#5173), as a sent message's chip opens it: chosen, in the middle. The address lets go of it, so the
  // same one asked for again is found again. One in a folded branch is where the node that hides it is.
- const asked = useSearchParams()?.get('node');
+ const named = useSearchParams()?.get('node'); const came = useRef(first);
  useEffect(() => {
-  const home = box.current; if (!asked || !ready || !home) return;
+  const home = box.current; const asked = came.current ?? named; if (!asked || !ready || !home) return; came.current = undefined;
   const view = map.get(); let id: string | null = asked; while (id && !view.nodes.has(id)) id = view.state.things.get(id)?.parent ?? null;
-  const left = new URL(location.href); left.searchParams.delete('node'); history.replaceState(null, '', left);
+  if (asked === named) { const left = new URL(location.href); left.searchParams.delete('node'); history.replaceState(null, '', left); }
   const node = id && view.nodes.get(id); if (!node) return;
   map.choose(node.id); const zoom = Math.max(readable, flow.getZoom()); void flow.setViewport(centred({ x: node.x + node.w / 2, y: node.y + node.h / 2, zoom }, view, home)); map.focus();
- }, [asked, ready, map, flow, box]);
+ }, [named, ready, map, flow, box]);
 
  const toBox = useDragToBox({ map, paint, box, moving, start });
 

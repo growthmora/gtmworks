@@ -49,13 +49,12 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  // sidebar's menu), wins whenever it changes.
  const [served,setServed]=useState(archived);
  if(served!==archived) { setServed(archived); setArchived(archived); }
- const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive); const [store]=useState(()=>newConversationStore(company,conversation.id)); const [chatRead]=useState(newChatRead);
+ const composer=useRef<MessageBoxHandle>(null); const pressNow=useRef<PressNow|null>(null); const [live]=useState(newLive); const [store]=useState(()=>newConversationStore(company,conversation.id)); const [chatRead]=useState(newChatRead);
  // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
- const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean,files?:readonly File[])=>composer.current?.insert(text,later,files),cite:(cite:Selected)=>composer.current?.cite(cite),live,store,chatRead}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead]);
+ const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean,files?:readonly File[])=>composer.current?.insert(text,later,files),cite:(cite:Selected)=>composer.current?.cite(cite),live,store,chatRead,...(writer&&own?{send:(words:string)=>pressNow.current?.(words)??Promise.resolve('conversationFailed')}:{})}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead,own]);
  const say=useCallback((text:string)=>composer.current?.say(text),[]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
- const pressNow=useRef<PressNow|null>(null);
  const pageTalk=usePagePress({agent:shownConversation.agent_id,writer:writer&&own,archived:isArchived,send:pressNow,quote:view.suggest});
  const start=useCallback((command:string)=>composer.current?.start(command),[]);
  // Said from here, not from the transcript, so it holds while the messages still load (#5081).

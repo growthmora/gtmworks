@@ -14,6 +14,8 @@
 .gw .tcard__titles { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
 .gw .tcard__t { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--gw-fw-semibold); }
 .gw .tcard__m { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
+/* What waits for a yes is read whole beside a board and on a phone (#5242). */
+.gw .tcard[data-card=whiteboard] .tcard__m { white-space: normal; }
 .gw .tcard__end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
 .gw .tcard__body { display: grid; gap: 10px; min-width: 0; padding: 0 12px 12px; }
 .gw .tcard .gen { animation: gw-breathe 1.4s ease-in-out infinite; }

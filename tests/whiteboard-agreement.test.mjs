@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { agreementOf, readState, sameWords } from '../lib/whiteboards/agreement.mjs';
 import { dayOf } from '../lib/activity-log.mjs';
 import { asked } from '../lib/whiteboards/agent-acts.mjs';
-import { opened, play, take } from '../lib/whiteboards/doc.mjs';
+import { opened, play, proposedIn, take } from '../lib/whiteboards/doc.mjs';
 import { reverse, deedOf } from '../lib/whiteboards/undo.mjs';
 
 // #5241 (ADR 0095): what a node of a whiteboard is now (agreed, proposed, needs a look, stopped) is worked out from its words and its
@@ -80,4 +80,12 @@ test('a node deleted and brought back by Undo has its own marks at once', () => 
 
 test('the words of a state as an Agent says them', () => {
  assert.deepEqual(['Needs a look', 'look', ' AGREED ', 'proposed', 'stopped', 'open', '', null].map(readState), ['look', 'look', 'agreed', 'proposed', 'stopped', null, null, null]);
+});
+
+test('what waits for a person\'s yes is told in the order the board is read: never agreed to or changed since, and nothing agreed, stopped, or with no state (#5242)', () => {
+ const id = at => `00000000-0000-4000-8000-0000000000${at}`; const node = (at, parent, rank, data, marks) => ({ id: id(at), seq: 2, kind: 'topic', parent, rank, x: null, y: null, data, ...marks ? { marks } : {} }); const { title, note, level } = words;
+ const items = [{ id: root, seq: 1, kind: 'topic', parent: null, rank: 0, x: null, y: null, data: { title: 'Plan' } },
+  node(25, root, 2, { title: 'Later', level: 'goal' }), node(20, root, 1, { title: 'No level' }), node(21, id(20), 2, { title: 'Under it', level: 'decision' }), node(22, id(20), 1, { title, note, level }, [agreed()]),
+  node(23, id(22), 1, { title: 'List fifty', level: 'work' }), node(24, id(22), 2, { title: 'Not this', level: 'strategy' }, [agreed({ how: 'stopped' })]), node(26, id(22), 3, { title: 'Forty-five schools', note, level }, [agreed({ title, note, level })])];
+ assert.deepEqual(proposedIn({ board: head, items }), [id(26), id(21), id(25)]);
 });

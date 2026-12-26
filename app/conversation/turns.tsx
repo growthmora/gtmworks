@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, use, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
@@ -25,6 +25,8 @@ import { CommandLine } from '@/app/conversation/command-line';
 import { BackgroundEndNote, LimitLine, NoConnectionLine, RetryLine, StopNote } from '@/app/conversation/notes';
 import { useOpenRow, branchable, handable } from '@/app/conversation/reply-row';
 import { useHandOver } from '@/lib/hand-over-ask';
+import { BoardPut, boardsChanged, type PutAsked } from '@/app/conversation/board-put';
+import { ChatView } from '@/app/conversation/chat-view';
 import { useReactions, type KeepReaction } from '@/app/message-reactions';
 import { useSubagentRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
@@ -78,7 +80,8 @@ export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:st
 // `rerun` (#1504): a person's own Conversation on the Engine's socket offers Regenerate under the latest reply and Edit
 // under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
 // `team` (#5083): what a Team chat's messages offer whoever writes in it: to be answered, and to be reacted to by its own route.
-export type TeamActs={answer:(message:ConversationMessage)=>void,keep:KeepReaction};
+// `older`: how many of its newest rows are read, while older ones are left (#5242).
+export type TeamActs={answer:(message:ConversationMessage)=>void,keep:KeepReaction,older:()=>number|null};
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun,rerunning=false,team}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun,rerunning?:boolean,team?:TeamActs}) {
  const {t}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const renamed=useAgentRenames();
@@ -225,6 +228,12 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const {id:chat,agent_id:chatAgent,agent_name:chatName}=conversation;
  const handReply=useCallback((message:ConversationMessage)=>handOver?.({kind:'reply',words:message.parts?.join('\n\n')??message.body,name:message.author_name,
   ...(names?{team:true,href:`/c/${slug}/team/${chat}`}:{href:`/c/${slug}/conversations/${chat}`,conversation:{id:chat,agent:chatAgent,agentName:chatName},taken:()=>askedRef.current()})}),[handOver,names,slug,chat,chatAgent,chatName]);
+ // A reply put on a whiteboard (#5242), by a message to the Agent that wrote it: in this chat, or from a Team chat in a new one.
+ const view=use(ChatView); const [putting,setPutting]=useState<PutAsked|null>(null); const older=names?team?.older:view?.store.cursor;
+ const putNow=useRef({messages,older}); useEffect(()=>{ putNow.current={messages,older}; });
+ const putReply=useCallback((message:ConversationMessage)=>setPutting({words:message.parts?.join('\n\n')??message.body,
+  changed:boardsChanged(putNow.current.messages),older:putNow.current.older?.()??null}),[setPutting]);
+ const puts=writer&&(names?!!team:!!chatAgent&&!!view?.send);
  const sendAgain=useCallback((id:number)=>sendRef.current?.(id)?.(),[]);
  const laterAfter=useMemo(()=>{
   const out=new Array<boolean>(messages.length); let seen=false;
@@ -260,7 +269,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     reaction:reacting.shown(message.reaction),artifactKey:message.author==='agent'?beforeKeys[index]:undefined,
     knowledge:message.id===newest?knowledgeLine:'',relay:message.subagents?.length?relay:undefined,drawnCards,
     canBranch:writer&&!!branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest),
-    handed:writer&&handOver&&handable(message)?handReply:undefined,branchMadeAt,
+    handed:writer&&handOver&&handable(message)?handReply:undefined,
+    // The newest reply is still being written while the Agent works and nobody wrote after it.
+    putOn:puts&&handable(message)&&!(working&&message.id===newest&&index>lastSaid)?putReply:undefined,branchMadeAt,
     fromConversation:fromThis?.conversation,fromTitle:fromThis?.title,fromAt:fromThis?.at,
     tap:onTap,onReact,askBranch,onAnswer:team?.answer,setSaid,rerun,rises,sendAgain,
     // Whether it can be sent again is a value, so the turn is drawn again as it changes; the refs are for presses alone (#4350).
@@ -295,6 +306,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :engineLive?.ending?<p className="note convo-status" role="alert" data-outcome="unfinished">{c(engineLive.restarted?'conversationNotFinishedRestart':'conversationNotFinished')}
     {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>
    :<p className="note convo-status" role="alert">{t('conversationReplyFailed')}</p>)}
+ {putting&&<BoardPut slug={slug} company={company} chat={{id:chat,agent:names?chat:chatAgent!,agentName:chatName,team:names}} asked={putting} send={view?.send} close={()=>setPutting(null)}/>}
  </MadeArea>;
 }
 

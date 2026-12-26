@@ -13,8 +13,8 @@ import type { PreviewKind } from '@/app/reply-cards';
 type MadeCard=Extract<Card,{kind:'artifact'|'diagram'}>;
 /** What is open: a card of a reply, with its version in the chat (0 for one that has none), or a file. */
 export type Made={card:MadeCard,version:number}|{file:MessageFile,kind:PreviewKind,href:string};
-/** A whiteboard the Agent drew (#5051), opened beside the chat the same way. */
-export type OpenedBoard={board:string,company:string,slug:string};
+/** A whiteboard the Agent drew (#5051), opened beside the chat the same way; on one of its nodes (#5242) when `node` names it. */
+export type OpenedBoard={board:string,company:string,slug:string,node?:string};
 type Open=(what:Made|OpenedBoard,from:HTMLElement)=>void;
 /** The chat and the pane side by side need this much room; with less, the pane is over the whole screen. */
 export const roomForBoth=860;

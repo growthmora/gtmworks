@@ -39,3 +39,9 @@ test('what a call opens to is a line of its own, named by the call the view name
  assert.equal(detailLine(calls,{call:'call_1',tool:'terminal',preview:'ls',state:'started'}),null);
  assert.equal(detailLine(calls,{call:'call_9',tool:'terminal',preview:'ls',state:'done',detail}),null);
 });
+
+test('a live step that wrote on a whiteboard keeps which one and what it wrote there (#5242)',()=>{
+ const started=withStep([],{call:'c1',tool:'whiteboard_change',preview:null,state:'started'});
+ const ended=withStep(started,{call:'c1',tool:'whiteboard_change',preview:null,state:'done',whiteboard:'b-1',whiteboardThings:['1a2b3c4d']});
+ assert.deepEqual(liveView('r',ended).steps,[{tool:'whiteboard_change',preview:null,state:'done',whiteboard:'b-1',whiteboardThings:['1a2b3c4d']}]);
+});
