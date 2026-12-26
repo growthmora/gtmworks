@@ -2,8 +2,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(11);
 -- #5330: what the main Agent did with a webhook for an Administrator is one Activity log row with that Administrator as its
--- actor, written once by the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02).
+-- actor, written once by the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02). The main Agent is this test's own.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('b5330000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'),
  ('b5330000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Sales Desk',false,'ag-b5330000000000000000000000000001'),
  ('b5330000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',gen_random_uuid(),'Other Desk',false,'ag-b5330000000000000000000000000002');
 
@@ -26,7 +27,7 @@ select is(public.record_main_agent_webhook('10000000-0000-0000-0000-000000000001
  true,'one with no Agent named is the main Agent''s');
 reset role;
 select is((select agent_id from public.company_log where details->>'act'='1123456789abcdef0123456789a05330'),
- (select id from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default),'under the Company''s main Agent');
+ 'b5330000-0000-0000-0000-000000000003'::uuid,'under the Company''s main Agent');
 set local role service_role;
 select throws_ok($$select public.record_main_agent_webhook('10000000-0000-0000-0000-000000000001','2123456789abcdef0123456789a05330',
  '20000000-0000-0000-0000-000000000002','b5330000-0000-0000-0000-000000000001','leads','made','full',extract(epoch from now()))$$,
