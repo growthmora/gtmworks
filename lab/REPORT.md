@@ -166,6 +166,8 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 4. **A Task opened while Ask Lead is open.** Lead's dock lies over the end of the page, and so does an open Task, so the dock covers the Task's Close button and the end of every line. The two notes in the code disagree: the Task window's says that it sits beside the dock, "never under"; the dock's says that it lies over the page. Asking Lead about the Task in front of you is a likely reason to have both open. My suggestion: the Task steps aside while the dock is open. Today: `lab/pictures/task-under-lead-now.png`. Suggested: `lab/pictures/task-beside-lead-proposed.png`. A Plan board's card has the same, and would step aside too.
 
+5. **Bare buttons in an Agent's side panel.** Correcting a memory note, or adding a Routine there, shows Cancel and Save as small square boxes, 22 px high, touching their words. The panel takes the browser's button look away and gives the app's own back only in some places. I have the change ready and tested, so that every button there is the app's round one: `lab/looks/side-panel-buttons/`, with the before and after in `before-after.png`. It is a look, so it waits for your word. My advice is yes.
+
 **Left:**
 
 - Moving a campaign's dates together (task 14) and writing three alike Tasks (task 20) each need something new. They are ideas for a later round.
@@ -177,9 +179,12 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - All 46 kinds of link on 23 pages open in the same page, the Inbox's Tasks since #5216.
 - What is typed and then left, on every form that takes a sentence: a Task, a message, a card and Company knowledge keep it, an Agent's settings ask first, and the six of #5225 keep it now. Left as it is: a Business line's two short fields. Escape in Company knowledge and in a Task's description is Cancel, on purpose, and drops the words.
 
+- Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
 **On its way:** #5270 (in a chat, what is typed or pasted after a press on a reply, a copy, Back or a page load goes in the message box. Before, it was lost, and an "n" among the letters opened a new chat with the main Agent: "and shorter", written for one Agent, ended as "d shorter" for another).
+
+#5275 (Ctrl+Enter, or ⌘+Enter, saves in seventeen boxes of several lines where it did nothing: an Agent's instructions and memory, a Routine, a Task's completion summary, the reason a result is sent back, your note and more; and a chat's options, where its model is changed, open in sight).
 
 ## 5. What could not be judged here
 

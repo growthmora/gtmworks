@@ -1,0 +1,10 @@
+test('the buttons of a memory note and of a new Routine in an Agent’s side panel are the app’s own round ones', async () => {
+ await page.viewport(1440, 900);
+ const screen = await render(<div className="gw"><aside className="details"><AgentMemory company="co" person="p1" agent={{ id: 'a1', name: 'Lead' }} notes={[{ id: 'memory:memory:0:4d2c1b0a9f8e', text: 'One post a week' }]} main={false} canReset={false} canEdit canForget={false}/>
+  <AgentRoutines company="co" person="p1" agent="a1" name="Lead" canManage canWrite/></aside></div>);
+ await press('Edit: One post a week')(); await press('Add')();
+ for (const button of [screen.getByRole('button', { name: 'Save', exact: true }), screen.getByRole('button', { name: 'Cancel', exact: true }).first(), screen.getByRole('button', { name: 'Cancel', exact: true }).last()]) {
+  const look = getComputedStyle(button.element());
+  expect([look.height, look.paddingLeft, look.borderRadius]).toEqual(['30px', '12px', '9999px']);
+ }
+});
