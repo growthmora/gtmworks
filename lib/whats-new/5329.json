@@ -1,0 +1,5 @@
+{
+ "issue": 5329,
+ "date": "2026-12-27",
+ "en": { "title": "Drop a Task anywhere under its column", "body": "On the Kanban board, a Task let go in the space under a short or an empty column goes into that column. Before, it went back to where it came from." }
+}
