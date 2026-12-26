@@ -125,6 +125,13 @@ test('through the gate, the search finds cards and boards with every operator, A
   expect(names(await filtered('board:ramadan','updated=day'))).toEqual(['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']);
   expect((await filtered('board:ramadan','sort=due')).cards.map(one=>one.name)).toEqual(['Done teaser','خطةُ إعلانِ الأسبوع','Reel script']);
   expect((await filtered('campaign','updated=week')).boards).toEqual([]);
+  // The app's search box (#5304) shows a few cards by their names: a card with the word in its description takes no place of
+  // one with it in its name, and an archived card comes after the others.
+  const byName=async(who:APIRequestContext,q:string,limit=4)=>((await call(who,'GET',`search?q=${encodeURIComponent(q)}&limit=${limit}&names=1`)).body as Found).cards.map(one=>[one.name,one.archived]);
+  expect(await byName(member.request,'reel')).toEqual([['Reel script',false],['Archived reel',true]]);
+  expect(await byName(member.request,'reel',1)).toEqual([['Reel script',false]]);
+  expect(await byName(member.request,'hook')).toEqual([]);
+  expect((await filtered('campaign','names=1')).boards.map(one=>one.name)).toEqual(['Ramadan campaign']);
   for(const filters of ['updated=decade','board=ramadan','closed=yes','sort=name']) expect(await call(member.request,'GET',`search?q=reel&${filters}`),filters).toEqual({status:400,body:{error:'filterInvalid'}});
   // What is not understood is said back, and finds nothing of itself; a search too long is refused.
   expect((await search(member.request,'reel due:tomorrow')).search.unknown).toEqual(['due:tomorrow']);

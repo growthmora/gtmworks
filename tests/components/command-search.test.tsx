@@ -160,6 +160,23 @@ test('a message of a private Conversation opens the chat at it, and the Conversa
  expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-1');
 });
 
+// #5304: a Conversation marked Done is looked for as much as one still in the list, and says that it was put away.
+test('an archived Conversation is found by its name and by its words, after the others, says so, and opens', async () => {
+ const away = [{ id: 'cv-8', title: 'Week of the fair', agent: 'mira', agentName: 'Mira', at: '2026-11-20T10:00:00Z' }, { id: 'cv-9', title: 'Stand and prices', agent: 'lead', agentName: 'Lead', at: '2026-11-19T10:00:00Z' }];
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-away" role="contributor" writer agents={agents} conversations={conversations}
+  messages={async (_, q) => ({ items: q === 'week' ? [{ id: 'cv-9', snippet: 'the week it opens', message: 41 }] : [], away: q === 'week' ? away : [], failed: false })}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'week');
+ await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier', 'Week of the fairArchived · Mira · Earlier', 'Stand and pricesArchived · the week it opens · Earlier']);
+ await expect.element(screen.getByRole('group', { name: 'In messages' }).getByRole('option')).toHaveAttribute('title', 'Stand and prices · Archived · the week it opens · Earlier');
+ await screen.getByRole('option', { name: /^Stand and prices/ }).click();
+ expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-9?message=41');
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'week');
+ await screen.getByRole('option', { name: /^Week of the fair/ }).click();
+ expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-8');
+});
+
 test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => { const screen = await drawn('owner', true);
  const before = screen.getByRole('button', { name: 'Before' });
  await before.click();

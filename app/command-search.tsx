@@ -70,8 +70,8 @@ function Marked({name,words}:{name:string,words:string[]}) {
 type Work={kanban:{slug:string,name:string}[],tasks:{id:string,title:string,board?:{slug:string,name:string}}[],people:BoxPerson[]};
 // Whether this opening's read of them is back: until it is, or when it failed, the box never says there is nothing.
 type ReadState='reading'|'read'|'failed';
-type PlanFound={q:string,failed?:boolean,boards:{id:string,name:string}[],cards:{id:string,name:string,list?:{name:string},board?:{name:string}}[]};
-type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,plan?:boolean,people?:(company:string)=>Promise<BoxPerson[]|null>,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],team?:BoxTeamMessage[],failed:boolean,older?:boolean}|null>};
+type PlanFound={q:string,failed?:boolean,boards:{id:string,name:string}[],cards:{id:string,name:string,archived?:boolean,list?:{name:string},board?:{name:string}}[]};
+type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,plan?:boolean,people?:(company:string)=>Promise<BoxPerson[]|null>,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],team?:BoxTeamMessage[],away?:BoxConversation[],failed:boolean,older?:boolean}|null>};
 export function CommandSearch(who:Who) {
  const {slug,company,person,role,writer,installOwner,plan=false,agents:drawnAgents,roles,conversations:readConversations,messages:readMessages,people:readPeople}=who;
  // A name saved at Settings' own address shows here at once (#3173); a read of the layout replaces these Agents.
@@ -87,7 +87,8 @@ export function CommandSearch(who:Who) {
  const [selected,setSelected]=useState<string|null>(null);
  const [conversations,setConversations]=useState<BoxConversation[]|null|undefined>(undefined);
  // The Engine's hits inside messages, kept with the words they answer: typing on makes them another query's, not shown.
- const [messages,setMessages]=useState<{q:string,items:BoxMessage[],team:BoxTeamMessage[],failed:boolean,older?:boolean}|null>(null);
+ // With them come the person's Conversations put away (#5304) that hold the words, in their name or in a message.
+ const [messages,setMessages]=useState<{q:string,items:BoxMessage[],team:BoxTeamMessage[],away:BoxConversation[],failed:boolean,older?:boolean}|null>(null);
  // The work and the people (#3701): the Kanban boards and their Tasks, and the Members, read as the person each time the
  // box opens; the Plan board's boards and cards are the Add-on's own search, as the person types (as "In messages").
  const [work,setWork]=useState<Work>({kanban:[],tasks:[],people:[]});
@@ -142,10 +143,13 @@ export function CommandSearch(who:Who) {
  const pool=useMemo(()=>[...boxEntries({slug,role,writer,installOwner,plan,agents,roles,added,t}),
   ...workEntries({slug,t,kanban:work.kanban,tasks:work.tasks,archived:archive.tasks,people:work.people,planBoards:planFound?.boards,planCards:planFound?.cards})],[slug,role,writer,installOwner,plan,agents,roles,added,t,work,archive.tasks,planFound]);
  const pairs=usePairs({person,company});
+ // Every Conversation the box holds, those put away after the others and said to be, as an archived Task is.
+ const away=messages?.away;
+ const chats=useMemo(()=>{ const held=new Set(conversations?.map(chat=>chat.id)); return [...(conversations??[]).map(chat=>({...chat,archived:false})),...(away??[]).flatMap(chat=>held.has(chat.id)?[]:[{...chat,archived:true}])]; },[conversations,away]);
  const entries=useMemo(()=>[
-  ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
+  ...chats.map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at,archived:chat.archived})),
   ...pool,...pairs.entries,
- ],[conversations,pool,slug,pairs.entries]);
+ ],[chats,pool,slug,pairs.entries]);
  const wanted=query.trim();
  // The Engine's search starts at two characters, after a pause in typing (#1551): one read per pause, at once across the
  // profiles the person's Conversations are on (the Shell's action). A read that comes back for other words is not shown.
@@ -153,7 +157,7 @@ export function CommandSearch(who:Who) {
  useEffect(()=>{
   if(!open||!notice) return;
   let leave=()=>{};
-  const timer=setTimeout(()=>{ leave=reads.messages.ask(()=>readMessages(company,notice),found=>setMessages({q:notice,items:found.items??[],team:found.team??[],failed:found.failed,older:found.older}),{failed:()=>setMessages({q:notice,items:[],team:[],failed:true})}); },250);
+  const timer=setTimeout(()=>{ leave=reads.messages.ask(()=>readMessages(company,notice),found=>setMessages({q:notice,items:found.items??[],team:found.team??[],away:found.away??[],failed:found.failed,older:found.older}),{failed:()=>setMessages({q:notice,items:[],team:[],away:[],failed:true})}); },250);
   return ()=>{ leave(); clearTimeout(timer); };
  },[open,notice,company,readMessages,reads]);
  // The Plan board's own search (#1390), through its gate as the person, from the first letter typed, after a pause.
@@ -162,7 +166,7 @@ export function CommandSearch(who:Who) {
   if(!open||!planQuery) return;
   let leave=()=>{};
   const timer=setTimeout(()=>{
-   leave=reads.plan.ask(signal=>fetch(`/c/${slug}/plan/addon/api/search?${new URLSearchParams({q:planQuery,limit:String(perGroup)})}`,{credentials:'same-origin',cache:'no-store',signal})
+   leave=reads.plan.ask(signal=>fetch(`/c/${slug}/plan/addon/api/search?${new URLSearchParams({q:planQuery,limit:String(perGroup),names:'1'})}`,{credentials:'same-origin',cache:'no-store',signal})
     .then(async answer=>answer.ok?await answer.json() as Omit<PlanFound,'q'>:null),
     found=>setPlanFound({q:planQuery,boards:found.boards??[],cards:found.cards??[]}),{failed:()=>setPlanFound({q:planQuery,failed:true,boards:[],cards:[]})});
   },250);
@@ -188,11 +192,11 @@ export function CommandSearch(who:Who) {
  // Conversations by its name is not shown twice. The four shown are counted after that, so four names cannot hide the
  // only hit inside a message.
  const messageEntries=useMemo(()=>{
-  const byId=new Map((conversations??[]).map(chat=>[chat.id,chat]));
+  const byId=new Map(chats.map(chat=>[chat.id,chat]));
   const named=new Set(found.items.filter(entry=>entry.group==='conversations').map(entry=>entry.id));
   const own=(answered?.items??[]).flatMap((hit):BoxEntry[]=>{
    const chat=byId.get(hit.id); if(!chat||named.has(`conversation:${chat.id}`)) return [];
-   return [{group:'messages',id:`conversation:${chat.id}`,name:chat.title,line:fromMatch(hit.snippet,found.words[0]),href:`/c/${slug}/conversations/${chat.id}${hit.message===undefined?'':`?${messageParam}=${hit.message}`}`,...(hit.message===undefined?{}:{message:hit.message}),face:chat.agent,at:chat.at}];
+   return [{group:'messages',id:`conversation:${chat.id}`,name:chat.title,line:fromMatch(hit.snippet,found.words[0]),href:`/c/${slug}/conversations/${chat.id}${hit.message===undefined?'':`?${messageParam}=${hit.message}`}`,...(hit.message===undefined?{}:{message:hit.message}),face:chat.agent,at:chat.at,archived:chat.archived}];
   }).slice(0,perGroup);
   // After them the Team chats' (#5082), as many as the server chose, each a message with who said it, under today's name of its Agent.
   const team=(answered?.team??[]).flatMap((hit):BoxEntry[]=>{
@@ -200,7 +204,7 @@ export function CommandSearch(who:Who) {
    return agent?[{group:'messages',id:`team-message:${hit.agent}:${hit.message}`,name:agent.name,line:fromMatch(hit.snippet,found.words[0]),said:{who:hit.who||t('teamChatMember'),message:hit.message},href:`/c/${slug}/team/${hit.agent}?${messageParam}=${hit.message}`,face:hit.agent,at:hit.at}]:[];
   });
   return [...own,...team];
- },[answered,conversations,found,slug,agents,t]);
+ },[answered,chats,found,slug,agents,t]);
  // "In messages" sits right after Conversations, in the box's fixed order.
  const groups=useMemo(()=>{
   if(!wanted) return [];
@@ -263,13 +267,15 @@ export function CommandSearch(who:Who) {
   return {yesterday:day==='yesterday',day:t(day),time:new Date(entry.at).toLocaleString(locale,day==='earlier'?{day:'numeric',month:'short',...yearSaid(entry.at)}:{hour:'numeric',minute:'2-digit'})};
  };
  const lineOf=(entry:BoxEntry)=>{ if(entry.said) return entry.line??''; const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
+ const put=`${t('searchArchived')} · `;
+ const words=(entry:BoxEntry,line:string)=>entry.group==='messages'?<Marked name={line} words={found.words}/>:line;
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
-  title={[entry.name,entry.said?`${t('teamChat')} · ${entry.said.who}: ${line}`:line].filter(Boolean).join(' · ')}
+  title={[entry.name,entry.said?`${t('teamChat')} · ${entry.said.who}: ${line}`:line&&(entry.archived?put:'')+line].filter(Boolean).join(' · ')}
   onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(entry.id); }} onClick={()=>go(entry)}>
   <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:entry.person?<PersonFace person={entry.person} name={entry.name}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
   {entry.said?<span className="pal__t"><span className="pal__said"><bdi dir="auto">{entry.name}</bdi> <span className="pal__kind">{t('teamChat')}</span></span>
    <span className="pal__d pal__said"><bdi dir="auto" className="pal__who">{entry.said.who}</bdi><span>: </span><bdi dir="auto"><Marked name={line??''} words={found.words}/></bdi></span></span>
-  :<span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{entry.group==='messages'?<Marked name={line} words={found.words}/>:line}</span>:null}</span>}
+  :<span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir={entry.archived?undefined:'auto'}>{entry.archived?<>{put}<bdi dir="auto">{words(entry,line)}</bdi></>:words(entry,line)}</span>:null}</span>}
   {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{entry.said&&when(entry)?.yesterday?t('yesterday'):when(entry)?.time}</time>}
   <span className="pal__go wide-only" aria-hidden="true"><kbd className="kbd">↵</kbd></span>
  </div>;

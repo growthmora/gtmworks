@@ -141,6 +141,32 @@ test('a word said long ago in a Conversation opens it at the message, and anothe
  await expect(page.locator('li[data-prompt] .bubble--user').filter({hasText:'Which pelican suits'})).toBeInViewport();
 });
 
+// #5304: a chat marked Done, or archived by itself after a day, is found as before, and no one else's is.
+test('a Conversation that was archived is found by its name and by its words, says so, and another person\'s is not',async({page})=>{
+ const mine=randomUUID(), theirs=randomUUID(), at=Math.floor(Date.now()/1000)-9*86400;
+ for(const [id,person,first] of [[mine,contributor,'Umbrella stand prices'],[theirs,'20000000-0000-0000-0000-000000000001','Umbrella of the owner']]) {
+  fake.settings.sessions.set(`session-${id}`,{profile,messages:[{role:'user',content:first,timestamp:at},{role:'assistant',content:'The marquee costs less on Tuesday.',finish_reason:'stop',timestamp:at+60}]});
+  fake.settings.archivedSessions.add(`${profile}:session-${id}`);
+  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ('${id}','${company}','${person}','${lead}','Lead','session-${id}',now()-interval '9 days')`);
+ }
+ await asPerson(page,'reviewer@example.com',contributor);
+ await pressSearchKey(page);
+ const field=page.getByRole('combobox',{name:'Search'});
+ await field.fill('umbrella');
+ const named=page.getByRole('group',{name:'Conversations'}).getByRole('option');
+ await expect(named).toHaveCount(1);
+ await expect(named).toContainText('Umbrella stand prices');
+ await expect(named).toContainText('Archived · Lead');
+ await field.fill('marquee');
+ const said=page.getByRole('group',{name:'In messages'}).getByRole('option');
+ await expect(said).toHaveCount(1);
+ await expect(said).toContainText('Umbrella stand prices');
+ await expect(said).toContainText('Archived · The marquee costs less');
+ await page.keyboard.press('Enter');
+ await expect(page.locator('li[data-reply]').filter({hasText:'The marquee costs less'})).toHaveAttribute('data-cited','');
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${mine}$`));
+});
+
 // #2943: the Engine finds a word inside a tool's output too, its snippet the tool's raw JSON. The box lists no such match:
 // the search ends with nothing found, and no raw output is drawn.
 test('a word found only inside a tool\'s output shows no raw JSON under "In messages"',async({page})=>{
