@@ -1,0 +1,172 @@
+[
+ {
+  "n": 101,
+  "name": "Call an Agent by its name in an Arabic message",
+  "presses": 1,
+  "typed": 32,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Take it",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "Take it · 37 ms"
+  ]
+ },
+ {
+  "n": 102,
+  "name": "Call a teammate by their name in an Arabic message",
+  "presses": 1,
+  "typed": 33,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Take it",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "Take it · 28 ms"
+  ]
+ },
+ {
+  "n": 103,
+  "name": "Start a command from the “/” list",
+  "presses": 1,
+  "typed": 4,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Take it",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "Take it · 30 ms"
+  ]
+ },
+ {
+  "n": 104,
+  "name": "Go to a chat by its English name from the search box",
+  "presses": 2,
+  "typed": 6,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.1,
+  "longest": {
+   "at": "Search",
+   "seconds": 0.1
+  },
+  "carried": [],
+  "steps": [
+   "Search · 131 ms"
+  ]
+ },
+ {
+  "n": 105,
+  "name": "Go to a chat by its Arabic name, the keyboard on English",
+  "presses": 2,
+  "typed": 3,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.4,
+  "longest": {
+   "at": "Search",
+   "seconds": 0.1
+  },
+  "carried": [],
+  "steps": [
+   "Search · 125 ms"
+  ]
+ },
+ {
+  "n": 106,
+  "name": "Find a Task on the Kanban board by an English word",
+  "presses": 1,
+  "typed": 10,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.1,
+  "longest": {
+   "at": "Search",
+   "seconds": 0.1
+  },
+  "carried": [],
+  "steps": [
+   "Search · 68 ms"
+  ]
+ },
+ {
+  "n": 107,
+  "name": "Give a Plan card to a teammate by their name",
+  "presses": 2,
+  "typed": 4,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.1,
+  "longest": {
+   "at": "M",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "M · 40 ms"
+  ]
+ },
+ {
+  "n": 108,
+  "name": "Go to another Plan board by its name",
+  "presses": 1,
+  "typed": 6,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "B",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "B · 26 ms"
+  ]
+ },
+ {
+  "n": 109,
+  "name": "Choose an Agent for a new Task by its first letters",
+  "presses": 3,
+  "typed": 3,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.5,
+  "longest": {
+   "at": "Agent",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "New task · 139 ms",
+   "Agent · 363 ms",
+   "Take it · 22 ms"
+  ]
+ },
+ {
+  "n": 110,
+  "name": "See the Plan board’s keys",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": []
+ }
+]
