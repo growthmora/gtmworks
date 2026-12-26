@@ -107,14 +107,18 @@ test('a chat just started and left before the list was told of it takes its plac
  const page = (current: string, chats: Chat[]) => <SidebarViewProvider company="co-s" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
   <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-s" current={current} chats={chats}/>
  </SidebarViewProvider>;
- const [started, old] = chatsAt(new Date());
+ const [today, listed] = chatsAt(new Date());
+ const started = { ...today, created: new Date().toISOString() }, old = { ...listed, created: yesterday().toISOString() };
+ const long: Chat = { id: 'c-4', title: 'Answered after a year', at: new Date().toISOString(), created: '2025-12-26T10:00:00.000Z' };
  const other: Chat = { id: 'c-3', title: 'Sent by another device', at: new Date().toISOString() };
  const screen = await render(page('c-1', [old]));
  await userEvent.hover(screen.getByRole('link', { name: /^Ad copy/ }));
+ await screen.rerender(page('c-4', [old]));
  await screen.rerender(page('c-2', [old]));
- await screen.rerender(page('c-2', [started, other, old]));
+ await screen.rerender(page('c-2', [started, other, long, old]));
  await expect.element(screen.getByRole('link', { name: /^Plan the launch week/ })).toBeVisible();
- // One the reader did not start here waits until they leave the list, as before.
+ // One started elsewhere, and an old one opened here that the list did not hold, wait until the reader leaves the list.
+ expect(screen.getByRole('link', { name: /^Answered after a year/ }).query()).toBeNull();
  expect(screen.getByRole('link', { name: /^Sent by another device/ }).query()).toBeNull();
  await userEvent.hover(screen.getByRole('button', { name: 'Elsewhere' }));
  await expect.element(screen.getByRole('link', { name: /^Sent by another device/ })).toBeVisible();
