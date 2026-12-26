@@ -33,6 +33,7 @@ import { BoardFilterMenu, BoardFilters, everything, matchesSearch, shown, type B
 import { AttentionStrip, WaitsStrip } from '@/app/board-attention';
 import { lineChoices, lineSlugOfKey } from '@/lib/board-lines.mjs';
 import { moveCard } from '@/app/card-move';
+import { useTaskSteps } from '@/app/task-steps';
 import { toast } from '@/app/toast';
 import '@/app/board.css';
 import '@/app/kanban-look.css';
@@ -196,15 +197,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // its own: Next.js's router takes one with its own state for its own navigation and would not follow the address.
  const opened=asked.get('card'); const open=isTaskId(opened)?opened:null;
  const cardHref=(id:string)=>cardAddress(slug,id,board);
- // Each Task opened from here is one step of the browser's history, so Back closes it; closing goes back over every step
- // the window took (a Task it waits for, opened from it), to the board as it was. A Task a link opened on load has no
- // step to go back over: closing it puts the board's own address in its place.
- const steps=useRef(0);
- useEffect(()=>{ const moved=()=>{ steps.current=new URLSearchParams(location.search).has('card')?Math.max(0,steps.current-1):0; };
-  window.addEventListener('popstate',moved); return ()=>window.removeEventListener('popstate',moved); },[]);
- // With no card open, or on another board, there is no step to go back over.
- useEffect(()=>{ if(!open) steps.current=0; },[open]); useEffect(()=>{ steps.current=0; },[board]);
- const showCard=(id:string)=>{ history.pushState(null,'',cardHref(id)); steps.current+=1; };
+ const steps=useTaskSteps(open,boardAddress(slug,board),board); const showCard=(id:string)=>steps.show(cardHref(id));
  const openCard=(event:MouseEvent<HTMLAnchorElement>,id:string)=>{
   // Shift or Ctrl with a press chooses a Task of the board instead of opening it, as the Engine's own page does (#2160); an archived
   // Task's link keeps its own modified clicks.
@@ -214,7 +207,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // is stepped over: its address is not one to come back to. The page sent there by it (`keeps`) looks for the address's Task there.
  const goTo=(to:string,{gone=false,keeps=false}={})=>{ const address=keeps&&open?cardAddress(slug,open,to):boardAddress(slug,to); if(gone) history.replaceState(null,'',address); else history.pushState(null,'',address); };
  const closeCard=()=>{ const id=open;
-  if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',boardAddress(slug,board));
+  steps.back();
   if(id) requestAnimationFrame(()=>taskLink(id)?.focus()); };
  const columnName=(column:string)=>columnText(workflow,column);
  // What a column means, in its name's tooltip and under a press (#4908); Triage says whether the Orchestrator works on it by itself.
