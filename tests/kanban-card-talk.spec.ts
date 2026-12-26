@@ -54,7 +54,8 @@ test('a comment shows under the writer\'s name for every Member who opens the Ca
  await expect(rows).toHaveCount(1);
  await expect(rows.locator('.lg-name')).toHaveText('عمر');
  await expect(rows.locator('.lg-note')).toHaveText('Keep the price in every ad.');
- // On the Engine, under the person's name, which gtmworks wrote as its author.
+ // Drawn as it is sent (#5323), and then the Engine's own: on the Engine, under the person's name, which gtmworks wrote as its author.
+ await expect(rows).not.toHaveAttribute('aria-busy','true'); await expect(rows).toHaveCount(1);
  expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>[comment.author,comment.body])).toEqual([['عمر','Keep the price in every ad.']]);
  // A comment on a Card that is not stopped starts nothing.
  expect(taskOf(card)?.status).toBe('running');
