@@ -144,6 +144,11 @@ components:
 
 The open card and the quick card editor of the Plan board (#2355, #2352): the card dialog's pane, chips, round tools, warning banner, mentions, cover and title, as `pb-card-*` and `pb-qe-*` tokens and `plan-board-card-*` components. A ticket on the open card edits this file, `scripts/plan-board-tokens.mjs` and the card's stylesheet. The rules and where a new token goes are in `../DESIGN.md`; the board's own card (`pb-card-bg`, `pb-card-fg`, `pb-card-hover-ring`, `pb-card-w`) is there too.
 
+## A table in a description or a comment (#5314)
+
+- Drawn after a Task's: a grid of 1 px `pb-border-1` lines, 6 px by 12 px in each cell and 72 px at least, its head on `pb-btn2` in `pb-fw-semibold`, at the size of the words around it.
+- Its box (`.table-box`, `styles/card.css`) scrolls sideways when the table is wider than the card; the card itself never does. A word is not broken to fit.
+
 ## The comment's @ list and Share's footer (#2940)
 
 - The @ list's last line, which opens the board's Share (`.mention-share`, `styles/comments.css`), is set off from the people and Agents above it: a hairline (`pb-hairline`) over it, `pb-space-xs` above that, and its words in `pb-text-subtlest` at `pb-fs-xs`, behind the share icon.

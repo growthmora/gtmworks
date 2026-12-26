@@ -372,6 +372,10 @@ function markdownOf(markdown) {
    case 'quote': return `<blockquote dir="${direction(part)}">${part.blocks.map(block).join('')}</blockquote>`;
    case 'code': return `<pre dir="ltr"><code>${escape(part.text)}</code></pre>`;
    case 'rule': return '<hr>';
+   case 'table': {
+    const tableRow=(/** @type {any[][]} */ cells,/** @type {'th'|'td'} */ tag)=>`<tr>${cells.map(cell=>`<${tag} dir="auto">${inline(cell)}</${tag}>`).join('')}</tr>`;
+    return `<div class="table-box" dir="${direction(part)}"><table><thead>${tableRow(part.head,'th')}</thead><tbody>${part.rows.map((/** @type {any[][]} */ cells)=>tableRow(cells,'td')).join('')}</tbody></table></div>`;
+   }
    default: return '';
   }
  };

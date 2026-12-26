@@ -1,5 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
-import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, FrameLocator, Locator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
 import { motionEnded } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -1669,6 +1669,40 @@ test('a new Plan card is made with the people and labels its title names, in one
   await expect(item).toHaveValue('');
   await expect(open.locator('.item .item-name')).toHaveText(['Script','Shoot','Cut - short']);
   await expect.poll(async()=>(await read()).at(-1)?.checklists[0].items.map(one=>one.name)).toEqual(['Script','Shoot','Cut - short']);
+ } finally { await context.close(); }
+});
+
+test('a table in a Plan card\'s description, in a comment and in the card\'s embed is drawn as a table, and a wide one scrolls in its own box (#5314)',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900}});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Tables'})).body.id;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Prices'})).body.id;
+  const wide=Array.from({length:14},(_,n)=>`Week ${n+1}`);
+  const description=`The offer\n| Item | Price |\n| --- | --- |\n| **Cup** | 45 \\| 50 |\n\n| ${wide.join(' | ')} |\n|${' --- |'.repeat(wide.length)}`;
+  expect((await call(request,'PATCH',`cards/${card}`,{description})).status).toBe(200);
+  expect((await call(request,'POST',`cards/${card}/comments`,{body:'| البند | السعر |\n| --- | --- |\n| كوب | 45 |'})).status).toBeLessThan(300);
+  await page.goto(`${frame}/c/${card}`);
+  const open=inside(page).getByRole('dialog',{name:'Prices'});
+  const [offer,weeks]=[open.locator('.card-description table').first(),open.locator('.card-description table').nth(1)];
+  await expect(offer.getByRole('columnheader')).toHaveText(['Item','Price']);
+  await expect(offer.getByRole('cell')).toHaveText(['Cup','45 | 50']);
+  await expect(offer.locator('strong')).toHaveText('Cup');
+  await expect(open.locator('.card-description .markdown')).not.toContainText('---');
+  await expect(weeks.getByRole('columnheader')).toHaveText(wide);
+  const wider=(of:Locator)=>of.evaluate(node=>node.scrollWidth-node.clientWidth);
+  expect(await wider(open.locator('.card-description .table-box').nth(1))).toBeGreaterThan(0);
+  expect(await wider(open.locator('.card-description .markdown'))).toBe(0);
+  const said=open.locator('.comment-text');
+  await expect(said.getByRole('columnheader')).toHaveText(['البند','السعر']);
+  await expect(said.getByRole('cell')).toHaveText(['كوب','45']);
+  await expect(said.locator('.table-box')).toHaveAttribute('dir','rtl');
+  // The card's embed is drawn on the server, by a hand of its own.
+  await page.goto(`${frame}/addon/c/${card}?embed`);
+  await expect(page.getByRole('table').first().getByRole('cell')).toHaveText(['Cup','45 | 50']);
  } finally { await context.close(); }
 });
 
