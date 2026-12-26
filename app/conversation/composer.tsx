@@ -84,7 +84,7 @@ function bothRefs(own:{current:MessageBoxHandle|null},outer?:Ref<MessageBoxHandl
 // The Conversation's Turns run on the Engine's socket, so the box takes any file and links (#1494, #1511).
 // `turn`: the Conversation's Turns run on the Engine's socket, and a message sent while one runs waits in the queue above
 // the box (#1500): the person's browser keeps it, and hands each message to the Engine once the Turn before it ends.
-export function ConversationComposer({company,conversation,record,writer,asked,sending,box,press,usage,sent,steer,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:(turn?:string)=>void,sending?:Send,box?:Ref<MessageBoxHandle>,press?:Ref<PressNow|null>,usage:boolean,sent?:()=>void,steer?:Steer,turn?:QueueTurn}) {
+export function ConversationComposer({company,conversation,record,writer,asked,sending,newest,box,press,usage,sent,steer,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:(turn?:string)=>void,sending?:Send,newest?:()=>void,box?:Ref<MessageBoxHandle>,press?:Ref<PressNow|null>,usage:boolean,sent?:()=>void,steer?:Steer,turn?:QueueTurn}) {
  const {t}=useI18n(); const {c}=useConversationText();
  // A Run waiting on its person's answer is not working (#138): the box keeps its send arrow, as the reference's does.
  const working=record?.asking?null:record?.working; const canStop=record?.canStop;
@@ -105,6 +105,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   // What it carries is kept in this tab too, so "Send again" sends it with the words if its answer is lost (#1940).
   const draw=()=>sending?.(sendKey,message,[...files,...links.map(link=>({name:link})),...chats.map(chat=>({name:chat.title}))],{files,links,chats:chats.map(chat=>chat.id),...(pressed?{pressed}:{}),...(carries.length?{carries}:{})});
   const drawn=again?undefined:draw();
+  // A message the person sends themselves takes them to it; one the queue hands on may land while they read elsewhere.
+  if(!idle) newest?.();
   const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>chat.id)}:{}),...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(pressed?{pressed}:{}),...carryOf(carries)};
   // The queue asks again by itself (below); any other send is asked again here (#4240).
   const {failure,answer}=idle?await postMessageAnswer(fields):await sendAnswered(fields,files);
@@ -323,7 +325,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      // A Turn a command starts may come with the Engine's notice (/moa's model for this one Turn): a line of its own.
      if(answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice,after});
      // The Skill's run is drawn as the message the person sent, as any message is, while its Turn works.
-     sending?.(sendKey,typed,[],{files:[],links:[],chats:[],carries})?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
+     newest?.(); sending?.(sendKey,typed,[],{files:[],links:[],chats:[],carries})?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
      asked(answer.run); sent?.();
      return null;
     }

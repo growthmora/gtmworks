@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { Component, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { Bubble, MarkdownBlocks, replyDirection, type FilePreviews } from '@/app/reply-markdown';
 import { FilePreview, ReplyCards } from '@/app/reply-cards';
 import { isRich, parseReply } from '@/lib/reply-markdown.mjs';
@@ -39,6 +39,22 @@ function usePreviews(files:MessageFile[],pageCards:string[]) {
  return {previews,shown};
 }
 
+// The words chosen in an answer stay chosen as it grows (#5328): React writes a longer text over the one that stands, and the browser
+// then takes both ends of what was chosen in it to its start. They are put back in the same drawing, and so is the place a press
+// went down at, before a hand has drawn over anything.
+type Chosen=[Node|null,number,Node|null,number]|null;
+const endOf=(node:Node)=>node instanceof Text?node.length:node.childNodes.length;
+class KeepsChosen extends Component<{children:ReactNode}> {
+ getSnapshotBeforeUpdate():Chosen { const now=getSelection(); return now&&[now.anchorNode,now.anchorOffset,now.focusNode,now.focusOffset]; }
+ componentDidUpdate(_props:unknown,_state:unknown,chosen:Chosen) {
+  const now=getSelection(); if(!now||!chosen) return;
+  const [from,at,to,until]=chosen;
+  if(!from||!to||now.anchorNode!==from||now.focusNode!==to||now.anchorOffset===at&&now.focusOffset===until||at>endOf(from)||until>endOf(to)) return;
+  now.setBaseAndExtent(from,at,to,until);
+ }
+ render() { return this.props.children; }
+}
+
 // `before`: how many of each artifact came earlier in the Conversation, for its version. `agent`: whose page a preview
 // shows. The bubble is drawn only when the reply has words beside its cards.
 export function AgentBubble({text,c,files=[],href,writing=false,before,agent}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,writing?:boolean,before?:Map<string,number>,agent?:string}) {
@@ -47,11 +63,11 @@ export function AgentBubble({text,c,files=[],href,writing=false,before,agent}:{t
  const {previews,shown}=usePreviews(href?files:[],pageCards);
  const rich=isRich(words);
  const dir=replyDirection(words);
- return <>
+ return <KeepsChosen>
   {!!words.length&&<Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} dir={dir} writing={writing}>
    <MarkdownBlocks blocks={words} c={c} files={files} href={href} previews={previews}/></Bubble>}
   <ReplyCards cards={cards} before={before} writing={writing} c={c}/>
   {href&&shown.map(({file,kind})=><FilePreview key={file.key} file={file} kind={kind} href={href(file)} agent={agent} c={c}
    onClose={kind==='page'?undefined:()=>previews.toggle(file)}/>)}
- </>;
+ </KeepsChosen>;
 }
