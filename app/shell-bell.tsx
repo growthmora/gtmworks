@@ -168,7 +168,7 @@ export function ShellBell({slug,plan,alertsOf,mentionsOf,preferences='settings'}
    // than that is no Undo it could keep, so none is offered.
    // It settles later, under whichever filter is chosen then: the count, the Inbox and that filter are read again.
    const settled=()=>{ notesRead(); latestRead.current(); };
-   const undo=marked.size&&marked.size<=10000?{label:t('bellUndo'),run:()=>{ void addon(slug,'POST','notifications/unread',{ids:answer.marked}).then(settled,()=>{ toast(t('bellFailed'),{icon:'x'}); settled(); }); }}:undefined;
+   const undo=marked.size&&marked.size<=10000?{label:t('bellUndo'),undoes:true as const,run:()=>{ void addon(slug,'POST','notifications/unread',{ids:answer.marked}).then(settled,()=>{ toast(t('bellFailed'),{icon:'x'}); settled(); }); }}:undefined;
    toast(group?t('bellCardMarked',group.card?group.card.name||t('bellCard'):group.board.name):t('bellAllMarked'),{action:undo});
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
