@@ -226,6 +226,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/waiting.py',
   'lib/engine/gtmworks-plugin/webhook_secrets.py',
   'lib/engine/gtmworks-plugin/webhook_tool.py',
+  'lib/engine/gtmworks-plugin/webhook_turns.py',
   'lib/engine/gtmworks-plugin/webhooks.py',
   'lib/engine/gtmworks-plugin/work_faults.py',
   'lib/engine/gtmworks-plugin/whiteboards.py',

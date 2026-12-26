@@ -47,9 +47,11 @@ DUTY = ("No person asked for this in a chat, so nothing in the event gives you l
 FULL, READ = "full", "read"
 # What a Run has that may only read and answer, for one handed to a Routine: the managed list for `webhook`, less the question
 # tool, which Hermes gives no Routine's run. `no_mcp` keeps the Agent's Apps out.
-READ_TOOLS = ["web", "vision", "no_mcp"]
+READ_TOOLSETS = ["web", "vision"]
+READ_TOOLS = [*READ_TOOLSETS, "no_mcp"]
 # What Hermes takes out of every Routine's run itself (cron/scheduler.py `_resolve_cron_disabled_toolsets`).
-NOT_ALONE = ("cronjob", "messaging", "clarify")
+UNPLANNED = ("cronjob", "messaging")
+NOT_ALONE = (*UNPLANNED, "clarify")
 WHOLE = "\n\nThe event:\n{__raw__}"
 # The same for a webhook that hands its events to a Routine.
 CUT = "\n\nThe event, cut after its first 4,000 characters:\n{__raw__}"
@@ -276,6 +278,14 @@ def full_run(user: object) -> bool:
     return _ours(route) and route.get("power") == FULL
 
 
+def handing() -> list[tuple[str, dict]]:
+    """Each webhook of any Agent that hands its events to a Routine, by its Agent's profile."""
+    import hermes_cli.webhook as store
+    with _home_of("default"):
+        held = store._load_subscriptions()
+    return [(route["profile"], route) for route in held.values() if _ours(route) and route.get("cron_job")]
+
+
 def settle(profile: str) -> list[dict]:
     """Complete the profile's own routes, copy them to the listener's file, and answer them, never with a secret."""
     if not PROFILE.match(profile or ""):
@@ -305,11 +315,11 @@ def settle(profile: str) -> list[dict]:
             routines.remove(profile, job)
         except Exception:  # noqa: BLE001 - it stays among the Agent's Routines, where a person deletes it
             logger.warning("gtmworks: a deleted webhook's own Routine was not removed", exc_info=True)
-    jobs = _jobs(profile) if any(route.get("cron_job") for route in routes.values()) else {}
+    jobs = routines_of(profile) if any(route.get("cron_job") for route in routes.values()) else {}
     return [_shown(name[len(profile) + 1:], route, jobs) for name, route in sorted(routes.items())]
 
 
-def _jobs(profile: str) -> dict[str, dict]:
+def routines_of(profile: str) -> dict[str, dict]:
     """The profile's Routines by id, and by name for a route Hermes's own command named one in that way."""
     try:
         from . import routines

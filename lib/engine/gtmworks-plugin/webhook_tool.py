@@ -320,11 +320,11 @@ def _make(profile, agent, name, args, events) -> tuple[dict, str]:
         logger.warning("gtmworks: a new webhook's secret was not offered", exc_info=True)
         secret_copy, told = None, ("The control that copies the secret could not be made. Say so, and offer to delete the webhook and "
                                    "make it again.")
-    return ({"made": True, **_told(profile, name, events), "secret_copy": secret_copy, "result": where, "secret": told}, given["power"])
+    return ({"made": True, **_shown(profile, name, events), "secret_copy": secret_copy, "result": where, "secret": told}, given["power"])
 
 
 def _change(profile, agent, name, args, events) -> tuple[dict, str | None]:
-    before = _there(profile, agent, name)
+    before = _required(profile, agent, name)
     given = _asked(profile, args)
     raw = webhooks.held(profile)[name]
     if raw.get("deliver_only") is True:
@@ -340,24 +340,24 @@ def _change(profile, agent, name, args, events) -> tuple[dict, str | None]:
     if raw.get("power") is None and "power" in given and "power" not in changed:
         changed.append("power")
     if not changed:
-        return {"changed": [], **_told(profile, name, events)}, None
+        return {"changed": [], **_shown(profile, name, events)}, None
     where, _secret = _save(profile, agent, name, before, wanted)
     if "to_team_chat" in changed and not wanted["to_team_chat"] and not now["to_team_chat"]:
         changed.remove("to_team_chat")
     said = [wanted["power"] if key == "power" else key for key in changed]
-    return ({"changed": changed, **_told(profile, name, events), "result": where,
+    return ({"changed": changed, **_shown(profile, name, events), "result": where,
              "note": "The address and the secret are as they were."}, ",".join(said) or None)
 
 
 def _switch(profile, agent, name, on: bool, events) -> tuple[dict, str | None]:
-    before = _there(profile, agent, name)
+    before = _required(profile, agent, name)
     if before["enabled"] is not on:
         webhooks.change(profile, name, lambda route: {**route, "enabled": on})
-    return {"changed": [] if before["enabled"] is on else ["enabled"], **_told(profile, name, events)}, None if before["enabled"] is on else ""
+    return {"changed": [] if before["enabled"] is on else ["enabled"], **_shown(profile, name, events)}, None if before["enabled"] is on else ""
 
 
 def _delete(profile, agent, name, session, person) -> tuple[dict, str | None]:
-    _there(profile, agent, name)
+    _required(profile, agent, name)
     # Kept where a removal of an Agent is (removals.py): one ask waits in a session, and naming another thing asks again.
     asked, current, what = removals.asked(session), removals.turn(session), f"{profile}/{name}"
     if not removals.answered(asked, person, what, current):
@@ -375,7 +375,7 @@ def _delete(profile, agent, name, session, person) -> tuple[dict, str | None]:
 
 
 def _test(profile, agent, name, args) -> tuple[dict, str]:
-    before = _there(profile, agent, name)
+    before = _required(profile, agent, name)
     if args.get("told") is not True:
         raise Refused(REAL_WORK)
     event = args.get("event")
@@ -427,6 +427,8 @@ def _happened(status: int, said: dict, route: dict) -> tuple[str, str]:
     if status < 300 and now == "ignored":
         return "filtered", ("A filter turned it away: no run started." if said.get("reason") == "filter" else
                             "It is not one of the kinds of event this webhook takes: no run started.")
+    if status < 300 and now == "duplicate":
+        return "refused", "It was refused as one it already took: nothing started. Change something in the event and test again."
     if status == 403 or not route["enabled"]:
         return "refused", "It was refused: the webhook is switched off."
     if status == 429:
@@ -438,7 +440,7 @@ def _found(profile: str, name: str) -> dict | None:
     return next((one for one in webhooks.settle(profile) if one["name"] == name), None)
 
 
-def _there(profile: str, agent: str, name: str) -> dict:
+def _required(profile: str, agent: str, name: str) -> dict:
     found = _found(profile, name)
     if not found:
         raise Refused(f"{agent} has no webhook named {name}.")
@@ -453,7 +455,7 @@ def _row(profile: str, one: dict, events) -> dict:
             "to_team_chat": bool(routine and routine["to_team_chat"])}
 
 
-def _told(profile: str, name: str, events) -> dict:
+def _shown(profile: str, name: str, events) -> dict:
     return {"webhook": _row(profile, _found(profile, name), events)}
 
 

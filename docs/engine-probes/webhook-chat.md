@@ -6,7 +6,7 @@
 model of `engine-stack/`. The messages go on the Engine's chat socket as gtmworks sends them; the events go through gtmworks's own
 public door (`lib/agent-events.mjs`), signed as a sender signs them. What a power gives a Run is `webhook-power.md`'s.
 
-Run it again with `sh docs/engine-probes/webhook-chat/run.sh` (about a minute and a half). An answer other than the recorded one
+Run it again with `sh docs/engine-probes/webhook-chat/run.sh` (about two and a half minutes). An answer other than the recorded one
 exits non-zero.
 
 | | Question | Answer |
@@ -23,3 +23,4 @@ exits non-zero.
 | C10 | A deletion? | Still there after the turn that asked. Gone after the next message, and its address refuses. |
 | C11 | The secrets anywhere else in the Engine's data, its log, the acts or the chat? | Nowhere but Hermes's own two files of webhooks. |
 | C12 | The acts kept? | One for each thing done, with the webhook's name. |
+| C13 | The turn a result starts in the Team chat, when the event had it say to run a command or plan work? | After a webhook that only reads, the terminal is refused. After a full one, a new Routine is refused and the terminal is called. |

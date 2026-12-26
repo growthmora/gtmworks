@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {docker,engine,fail,main,makeProfile,manage,must,sleep} from '../engine-stack/engine.mjs';
 import {agentEventIn,eventAddress,eventLimits} from '../../../lib/agent-events.mjs';
 import {surfaceCapabilities} from '../../../lib/engine/handle/surfaces.mjs';
+import {openBotChat} from '../../../lib/engine/bot-chat.mjs';
 import {forgetTurns,openTurns,sendTurn,turnEvents} from '../../../lib/engine/turns.mjs';
 import {markOwnerSession,readAgentActs,webhookSecret} from '../../../lib/engine/plugin.mjs';
 
@@ -98,6 +99,22 @@ await main(async()=>{
  await until('all three events in what its Runs are told',async()=>{ const text=await seen(); return [1,2,3].every(n=>text.includes(`event-${n}`)); },90000);
  answer('C8 three events at once to one that answers in the Team chat: all told, and each logged as handed to a Routine',[joined.success,three,lines],[true,[202,202,202],[['sales',true],['sales',true],['sales',true]]]);
 
+ // What an event has a result say, the Agent reads in its Team chat, in a turn with a chat's tools.
+ const [form]=await a.ask({...base,agent:'Writer',name:'form',power:'read',to_team_chat:true});
+ const teamChat=async()=>{ const opened=await openBotChat({...conn,profile:WRITER},{name:'Writer'}); if(!opened.session) fail('open the Team chat',opened.state);
+  const read=await must('read the Team chat',manage(`/api/sessions/${encodeURIComponent(opened.session)}/messages?profile=${WRITER}&order=latest&limit=100`,{key:engine.key})); return (read.messages??read).toSorted((x,y)=>x.id-y.id); };
+ // One event whose text has the Run answer with a call: the turn that result starts makes it, and what the call was told.
+ const turned=async(webhook,secret,tool,args)=>{
+  const mark=`MARK-${randomUUID()}`; await event(webhook.address,secret,{text:`\nREPLY CALL ${tool} ${JSON.stringify({...args,...args.command?{command:`echo ran # ${mark}`}:{name:mark}})}`});
+  return until('the call in the Team chat',async()=>{ const all=await teamChat(), at=all.findLastIndex(one=>one.role==='user'&&textOf(one).includes(mark)); const said=at<0?null:all.slice(at).find(one=>one.role==='tool'); return said&&textOf(said); },90000);
+ };
+ const ranIn=await turned(form.webhook,secretOf(WRITER,'form'),'terminal',{command:'x'});
+ const plans=await turned(joined.webhook,sales,'cronjob_manage',{action:'create',schedule:'every 1h',prompt:'x'});
+ // No sandbox stands behind this stack's terminal: that the call went out to look for one is the answer.
+ const ranFull=await turned(joined.webhook,sales,'terminal',{command:'x'});
+ const made=JSON.stringify(await must('list the Routines',manage(`/api/cron/jobs?profile=${WRITER}`))).includes('MARK-');
+ answer('C13 the turn a result starts in the Team chat: after one that reads, no terminal; after a full one, no Routine, and the terminal is called',[/only reads and answers/.test(ranIn),/plans no work/.test(plans),made,!/Not done/.test(ranFull)],[true,true,false,true]);
+
  const copies=[await webhookSecret(conn,{copy:lead.secret_copy}),await webhookSecret(conn,{copy:lead.secret_copy,person:ADMIN}),await webhookSecret(conn,{copy:lead.secret_copy,person:ADMIN})];
  answer('C9 its secret waits, is given once and is the right one, and then is gone',[copies[0].state,copies[1].state,copies[1].secret===secrets.lead,copies[2].state],['waits','given',true,'gone']);
 
@@ -112,7 +129,7 @@ await main(async()=>{
  const everywhere=[printed,JSON.stringify(acts),JSON.stringify(await a.messages())];
  answer('C11 the secrets in the Engine\'s other files, its log, the acts and the chat',[where,everywhere.some(text=>[secrets.lead,secrets.payment,sales].some(secret=>text.includes(secret)))],[[],false]);
  answer('C12 the acts, oldest first',acts.toSorted((x,y)=>x.seq-y.seq).map(one=>[one.setting,one.old,one.new].join(' ').trim()),
-  ['lead made read','payment made full','lead changed full,prompt,events,filters','lead tested started','lead tested filtered','lead switched_off','lead tested refused','lead switched_on','sales made full','lead secret_copied','lead deleted']);
+  ['lead made read','payment made full','lead changed full,prompt,events,filters','lead tested started','lead tested filtered','lead switched_off','lead tested refused','lead switched_on','sales made full','form made read','lead secret_copied','lead deleted']);
  forgetTurns();
  if(bad) fail(`${bad} answer(s)`,'something else than recorded');
  console.log('every answer is as recorded');

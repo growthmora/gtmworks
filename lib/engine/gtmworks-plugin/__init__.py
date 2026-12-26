@@ -123,7 +123,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1376,6 +1376,12 @@ def _handed_over(conversation_history=None, platform="", session_id="", **_kwarg
     return {"context": told} if told else None
 
 
+def _webhook_told(user_message=None, **kwargs):
+    """The Agent answering a webhook's result in a Team chat is told what it may do in this turn (webhook_turns.py)."""
+    told = webhook_turns.began(presses._text(user_message), *_turn(kwargs))
+    return {"context": told} if told else None
+
+
 def _given_up(user_message=None, **_kwargs):
     """The Agent answering the news of a Task the Engine gave up on is told that no retry will come (given_up.py)."""
     words = presses._text(user_message)
@@ -1385,6 +1391,7 @@ def _given_up(user_message=None, **_kwargs):
 
 def _turn_ended(**kwargs) -> None:
     surface.ended(str(kwargs.get("session_id") or ""))
+    webhook_turns.ended(*_turn(kwargs))
     servers.turn_ended(_home(), _turn(kwargs))
 
 
@@ -1413,7 +1420,8 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
     (surface.words). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked), and what would start a build of an issue on GitHub waits for a
     person's press (#5027, builds.checked). A tool a catalogue plugin added is refused in the Run an outside
-    system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the
+    system's event started (#4564, agent_plugins.outside), and what a webhook may not do is refused in the turn its result
+    starts in a Team chat (#5330, webhook_turns.refused). A Skill's folder or a saved answer of the Engine's that the
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
     names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
     there is, says so (screen_turns.taken). A write over a file of the work sandbox that the chat has not seen as it is
@@ -1433,6 +1441,7 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
         outside = agent_plugins.outside(str(tool_name))
     except Exception:  # noqa: BLE001 - what kind of Run this is could not be read: the call goes on as any other
         outside = None
+    outside = outside or webhook_turns.refused(str(tool_name), *reversed(_turn({**kwargs, "session_id": session_id})))
     if outside:
         return {"action": "block", "message": outside}
     try:
@@ -1626,6 +1635,7 @@ def register(ctx) -> None:
     ctx.register_hook("on_session_end", _turn_ended)
     # A file the last reply named that did not arrive is told to the Agent beside the person's next message (handed.py).
     ctx.register_hook("pre_llm_call", _handed_over)
+    ctx.register_hook("pre_llm_call", _webhook_told)
     # News that the Engine gave up on a Task promises no retry (#5018).
     ctx.register_hook("pre_llm_call", _given_up)
     # A time zone written since the last read is the one each turn reads (#1245).

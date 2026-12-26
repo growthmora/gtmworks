@@ -85,6 +85,12 @@ def listed(profile: str) -> list[dict]:
 ON_EVENT = "2126-01-01T00:00:00"
 
 
+def _refusal(exc: Exception) -> Refused:
+    """What the Engine's own route said of a refusal, or the kind of fault when it said nothing."""
+    detail = getattr(exc, "detail", None)
+    return Refused(str(detail if isinstance(detail, str) else type(exc).__name__)[:200])
+
+
 def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | None = None, deliver: str = DELIVER,
            skills: list[str] | None = None, tools: list[str] | None = None) -> dict:
     """One job made on the named profile by the Engine's own create path, answered as the Engine keeps it. ``tools``: the only
@@ -99,8 +105,7 @@ def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | 
     try:
         job = _create_cron_job_sync(body, profile)
     except Exception as exc:  # noqa: BLE001 - the route's HTTPException, or anything the Engine raised
-        detail = getattr(exc, "detail", None)
-        raise Refused(str(detail if isinstance(detail, str) else type(exc).__name__)[:200]) from exc
+        raise _refusal(exc) from exc
     if not isinstance(job, dict) or not isinstance(job.get("id"), str) or job.get("profile", profile) != profile:
         raise Refused("the Engine answered without the job")
     return job
@@ -113,8 +118,7 @@ def change(profile: str, job: str, updates: dict) -> None:
     try:
         _update_cron_job_sync(job, CronJobUpdate(updates=updates), profile)
     except Exception as exc:  # noqa: BLE001 - the route's HTTPException, or anything the Engine raised
-        detail = getattr(exc, "detail", None)
-        raise Refused(str(detail if isinstance(detail, str) else type(exc).__name__)[:200]) from exc
+        raise _refusal(exc) from exc
 
 
 def remove(profile: str, job: str) -> None:
@@ -125,5 +129,4 @@ def remove(profile: str, job: str) -> None:
     except Exception as exc:  # noqa: BLE001 - as `change`
         if getattr(exc, "status_code", None) == 404:
             return
-        detail = getattr(exc, "detail", None)
-        raise Refused(str(detail if isinstance(detail, str) else type(exc).__name__)[:200]) from exc
+        raise _refusal(exc) from exc
