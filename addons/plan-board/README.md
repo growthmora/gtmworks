@@ -48,7 +48,7 @@ new area named by the rule adds no row.
 | Area | The store (`store/`) | The API (`routes/`) | The page (`public/page/`) |
 | --- | --- | --- | --- |
 | The Company's boards, opening and making one, a person's own settings | `boards.mjs` | `boards.mjs` | `board.js` (the board read and written) |
-| A board drawn: its lists, their heads and each Plan card's front (its labels, complete box, badges and faces) | | | `lists.js`, `../fronts.css` |
+| A board drawn: its lists, their heads and each Plan card's front (its labels, complete box, badges and faces); it opens again where it was left (`../board-place.mjs`, which gtmworks's Kanban board asks too) | | | `lists.js`, `../fronts.css` |
 | Separator and link cards, by their name | `rows.mjs` (`linked`, a linked board's name) | | `../card-role.mjs` (read by the store too), `lists.js` |
 | The quick editor over a card's front | | | `quick-editor.js` |
 | Plan cards selected and changed together | `bulk.mjs` | `bulk.mjs` | `bulk.js` |

@@ -382,7 +382,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('boardDragHint')}</p>}
   {!showArchived&&<div className="board-pager"><BoardPager/></div>}
-  {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
+  {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} board={`${company}:${board}`} drawn={!cards?'nothing':whole?'all':'first'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
    renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)} onTrash={manager?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
    carried={id=>selected.size>1&&selected.has(id)?selected:null} message={id=>drawn.filter(card=>selected.size>1&&selected.has(id)?selected.has(card.id):card.id===id).map(card=>taskCarried(company,card))}>
    {(workflow?.columns??[]).map(column=>{

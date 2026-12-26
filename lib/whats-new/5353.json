@@ -1,0 +1,8 @@
+{
+ "issue": 5353,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Boards open again where you left them",
+  "body": "A Plan board and the Kanban board open again as far along and as far down each list as you left them, by their tab, by Back or after a reload."
+ }
+}

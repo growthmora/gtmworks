@@ -1,7 +1,7 @@
 import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
-import { current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
+import { boardId, current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, keptMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, openPopover, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
 import { agentClass, withPhoto } from './faces.js';
@@ -19,7 +19,12 @@ import { chip, datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
 import { collapsedByFilter, matchesOf, shown } from './filter.js';
 import { filterOn } from '../card-filter.mjs';
+import { noteBoardPlace, putBackBoard } from '../board-place.mjs';
 import { drawView, keepViewFocus } from './views.js';
+
+// Where the board stands is kept as it is scrolled, and it is put back there when the page draws it first (#5353).
+const parts = { list: '[data-cards]', listId: 'cards', card: '[data-card]', cardId: 'card' };
+canvas.addEventListener('scroll', event => { if (canvas.querySelector('.lists')) noteBoardPlace(boardId, canvas, event.target, parts); }, { capture: true, passive: true });
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
@@ -40,7 +45,7 @@ export function draw(focus, { keepCard = false } = {}) {
   // The names its list offers stay offered under it (#5302): closed, Enter added the card with half a name in its title.
   const offered = typing && offeredIn(typing);
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
-  const scrolled = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
+  const again = canvas.querySelector('.lists'), scrolled = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
   const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, held.board.lists.map(drawList));
   if (canChange) lists.append(drawAddList());
   // The open list menu stands outside the scrolled lists, as Trello's popover does (#2352), so a pinned list cannot hold it.
@@ -50,7 +55,8 @@ export function draw(focus, { keepCard = false } = {}) {
   for (const child of [...canvas.childNodes]) if (child !== kept) child.remove();
   canvas.prepend(lists);
   if (menuList && !kept) canvas.append(drawMenu(menuList));
-  for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = scrolled.get(cards.dataset.cards) ?? 0;
+  if (again) for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = scrolled.get(cards.dataset.cards) ?? 0;
+  else putBackBoard(boardId, canvas, parts);
   holdPinned();
   placeMenu();
   drawHead();
