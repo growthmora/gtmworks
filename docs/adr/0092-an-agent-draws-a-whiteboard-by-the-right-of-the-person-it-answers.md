@@ -59,7 +59,7 @@ tickets open it: an Agent draws on it (#5051), other things are put on it (#5052
 13. **An Agent changes the part that changed.** Words once in the details for others, what stands under a heading, a paragraph more:
     each is one act, and gtmworks leaves every other line as it is.
 14. **An Agent writes over no words it was not given whole, as they are now.** Titles, details, links and a board's name are held to
-    this; a place, a color, a level and a fold are not, and neither is a delete, which one press takes back. An act that would is
+    this, and words changed for others are held to the whole lines they stand in; a place, a color, a level and a fold are not, and neither is a delete, which one press takes back. An act that would is
     refused by itself, with the words. What a chat was given, and the titles that were there then, are known to the web server alone, by the chat's own session; a change is
     worked out on the board as it was read: the database refuses one worked out on an older board, and it is worked out again.
 15. **A board goes by its title too**, among those the person may read. Two of one title are both named and nothing is done; one
@@ -76,7 +76,9 @@ tickets open it: an Agent draws on it (#5051), other things are put on it (#5052
 - **Refusing every change to a node a person touched since.** Rejected: a colour or a move would cost the Agent a reading, and an edit of one
   part loses nothing of another.
 - **Keeping in the database what each chat was given.** Rejected: it would be a record of what the Engine's sessions hold. Forgotten at a
-  restart, it costs one refusal that carries the words.
+  restart, it costs one refusal that carries the words, and a line that says an earlier version is to be asked for by the Agent.
+- **Keeping it in gtmworks's plugin.** Rejected: whether words may be written over is settled in the same step that writes them, on the
+  board as it is then, and that step is gtmworks's. The plugin would answer from a board that has moved.
 - **A summary of a board kept by an Agent.** Rejected: it would be a second copy, old at the next change.
 - **A picture made on the server.** Rejected: it needs a browser there, and would not be what the person sees.
 

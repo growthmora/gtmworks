@@ -13,11 +13,11 @@ export const askedBy = ({ sessions, author, row, uid, began }) => {
  return writer ? { how: 'writer', writer, sessions, began } : row || uid ? { how: 'person', row: row ?? null, uid: uid ?? null, sessions, began } : { how: 'nobody', sessions, began };
 };
 /** One use of a tool: its answer, as the plugin gives it. @param {string} name @param {Record<string,any>} args
- * @param {{address:string,key:string,profile:string,turn:string,by:{sessions?:string[]},chat?:string}} run `chat`: the Engine's session, the Turn's own when none is named */
-export async function whiteboardTool(name, args, { address, key, profile, turn, by, chat = by.sessions?.[0] }) {
+ * @param {{address:string,key:string,profile:string,turn:string,by:{sessions?:string[]},session?:string}} run `session`: the Engine's session, the Turn's own when none is named */
+export async function whiteboardTool(name, args, { address, key, profile, turn, by, session = by.sessions?.[0] }) {
  const same = `auto:${createHash('sha256').update(JSON.stringify([turn, name, args])).digest('hex').slice(0, 48)}`;
  const { id, ...asked } = args; const ask = name === 'whiteboard_read' ? { ...asked, node: id } : { ...args, key: args.key ?? same };
- const answer = await fetch(`${address}/api/agent-whiteboards`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'x-gtmworks-profile': profile, 'content-type': 'application/json' }, body: JSON.stringify({ call: calls[/** @type {keyof typeof calls} */ (name)], ask, by, turn, chat }) });
+ const answer = await fetch(`${address}/api/agent-whiteboards`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'x-gtmworks-profile': profile, 'content-type': 'application/json' }, body: JSON.stringify({ call: calls[/** @type {keyof typeof calls} */ (name)], ask, by, turn, session }) });
  const read = await answer.json().catch(() => null);
  return answer.ok ? { success: true, ...(read.board && /make|change/.test(name) ? { whiteboard: read.board.id } : {}), ...read } : { success: false, error: read?.error ?? String(answer.status) };
 }

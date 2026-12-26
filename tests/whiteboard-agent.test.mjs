@@ -149,6 +149,8 @@ test('what is new since a version is what was made, changed or deleted after it,
  assert.deepEqual(newOf(state, { since: 4 }).outline.replaceAll(/ \[0000\d{4}\]/g, '').split('\n'), ['New or changed since version 4:', 'Under Coffee shop › Menu › Coffee:', '- Milk', '  > Oat', '  > - [x] asked', 'Under Coffee shop › Menu:', '- Bakery', 'Deleted: [abcdef12]']);
  // Where what was there then is known, a new one, a renamed one and one with other details are told apart, and what is deleted by its title.
  const titles = new Map([...state.things.values()].flatMap(({ id, data }) => data.title === 'Bakery' ? [] : [[id, data.title === 'Milk' ? 'Cream' : data.title]])).set('abcdef12-0000-4000-8000-000000000000', 'Tea'); const known = newOf(state, { since: 4, titles }).outline; assert.match(known, /- Milk \[\w+\] \(it was "Cream"\)/); assert.match(known, /- Bakery \[\w+\] \(new\)/); assert.match(known, /Deleted: Tea \[abcdef12\]/); titled(state, 'Coffee').seq = 6; assert.match(newOf(state, { since: 5, titles }).outline, /- Coffee \[\w+\] \(changed\)/);
+ // Each is named, however many there are.
+ const many = drawn(Array.from({ length: 1500 }, (_, at) => `- ${'Long words '.repeat(12)}${at}`).join('\n')); for (const thing of many.things.values()) thing.seq = 3; const all = newOf(many, { since: 2 }); assert.equal(all.cut, true); for (const id of many.things.keys()) assert.ok(all.outline.includes(`[${id.slice(0, 8)}]`)); assert.ok(all.outline.length < 100_000);
  state.gone.clear(); assert.equal(newOf(state, { since: 6 }).outline, 'Nothing on it is new or changed since version 6.');
 });
 
@@ -160,9 +162,14 @@ test('words the Agent was not given whole, or that changed since, are not writte
  // Another part of the same details, a move, a fold and a colour of the person's stop nothing.
  const other = asks(now({ note: theirs }), read, { part: 'Measure', text: '40 a month' }); assert.deepEqual(other.refused, []); assert.equal(other.state.things.get(id).data.note, theirs.replace('30', '40')); assert.equal(other.seen.get(id).note, note.replace('30', '40'), 'and what it had not seen it still has not');
  const moved = now({ folded: true, color: 'pink' }); moved.things.set(id, { ...moved.things.get(id), parent: titled(state, 'Marketing').id, rank: 9 }); assert.deepEqual(asks(moved, read, part, { note: 'All of it' }).refused, []);
- // Not read at all: refused with the words. Quoted words, a paragraph more and a part that is not there need no reading.
- const none = { things: new Map() }; assert.deepEqual(asks(state, none, { note: 'x' }, part, { title: 'y' }).refused.map(one => [one.reason, Object.keys(one.now)]), [['notGiven', ['note']], ['notGiven', ['note']], ['notGiven', ['title']]]);
- const free = asks(state, none, { old: '30 a month', new: '40 a month' }, { more: 'Asked Nour.' }, { part: 'Evidence', text: 'Her own words' }, { part: 'Evidence', text: 'Her words' }, { color: 'pink', level: 'decision' }, { title: 'Schools' }); assert.deepEqual(free.refused, [], 'its own part is its to write again'); assert.match(free.state.things.get(id).data.note, /## Evidence\nHer words/);
+ // Words changed for others are held to the whole line they stand in: a person's 130 is no 30, and a "not" before them turns what it says.
+ for (const [mine, line] of [['30', '130 a month'], ['30 a month', 'not 30 a month']]) { const { refused, acts } = asks(now({ note: note.replace('30 a month', line) }), read, { old: mine, new: '40' }); assert.deepEqual([refused[0]?.reason, acts], ['changedSince', []], line); }
+ assert.deepEqual(asks(now({ note: theirs }), read, { old: '30', new: '40' }).refused, [], 'and a line of theirs elsewhere stops nothing');
+ // Details a person emptied are told as empty.
+ assert.deepEqual(asks(now({ note: '' }), read, { note: 'x' }).refused[0].now, { note: '' });
+ // Not read at all: refused with the words. A paragraph more and a part that is not there need no reading.
+ const none = { things: new Map() }; assert.deepEqual(asks(state, none, { note: 'x' }, part, { old: '30 a month', new: '40 a month' }, { title: 'y' }).refused.map(one => [one.reason, Object.keys(one.now)]), [['notGiven', ['note']], ['notGiven', ['note']], ['notGiven', ['note']], ['notGiven', ['title']]]);
+ const free = asks(state, none, { more: 'Asked Nour.' }, { part: 'Evidence', text: 'Her own words' }, { part: 'Evidence', text: 'Her words' }, { color: 'pink', level: 'decision' }, { title: 'Schools' }); assert.deepEqual(free.refused, [], 'its own part is its to write again'); assert.match(free.state.things.get(id).data.note, /## Evidence\nHer words/);
  // A title and a link are words too, and a node of its own making is known.
  assert.equal(asks(now({ title: 'Universities' }), read, { title: 'Clubs' }).refused[0].now.title, 'Universities'); assert.equal(asks(now({ link: 'https://a.example/' }), read, { link: 'b.example' }).refused[0].now.link, 'https://a.example/');
  assert.deepEqual(asked(state, [{ do: 'add', to: 'root', title: 'New', note: 'One ', ref: 'n' }, { do: 'edit', id: 'n', title: 'Newer', note: 'Two' }], { newId: () => 'ffffffff-0000-4000-8000-000000000001', seen: none }).refused, []);

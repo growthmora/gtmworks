@@ -228,10 +228,12 @@ test('forty nodes, three deep, made in one call are answered with their ids, and
 });
 
 test('a call sent twice, after the first or beside it, changes the board once and is given the same answer', async () => {
- const { node, id, change } = await fresh('twice-1', 'Twice'); const acts = [{ do: 'edit', id: id('Schools'), old: '30 a month', new: '40 a month' }, { do: 'add', to: id('Prices'), title: 'Yearly' }, { do: 'edit', id: 'ffffffff', title: 'x' }];
+ const { node, id, change, read } = await fresh('twice-1', 'Twice'); await read({ id: id('Schools') }); const acts = [{ do: 'edit', id: id('Schools'), old: '30 a month', new: '40 a month' }, { do: 'add', to: id('Prices'), title: 'Yearly' }, { do: 'edit', id: 'ffffffff', title: 'x' }];
  const first = await change(acts, { key: 'sent-twice-1' }); const { repeated, note: said, ...again } = await change(acts, { key: 'sent-twice-1' }); assert.equal(repeated, true); assert.match(said, /made already/); assert.deepEqual(again, first); assert.equal(node('Schools').data.note.split('40 a month').length, 2);
- const by = { how: 'writer', writer: mona, sessions: ['twice-1'], began: 0 }; const call = () => agentWhiteboardAnswer(new Request('http://x/', { method: 'POST', headers: { authorization: 'Bearer the-key', 'x-gtmworks-profile': profile }, body: JSON.stringify({ call: 'change', by, turn: 't', chat: 'twice-1', ask: { board: 'Twice', key: 'sent-twice-2', acts: [{ do: 'edit', id: id('Schools'), more: 'Once' }] } }) }), { service: db, engine: async () => ({ key: 'the-key' }) }).then(answer => answer.json());
+ const by = { how: 'writer', writer: mona, sessions: ['twice-1'], began: 0 }; const call = (answers = agentWhiteboardAnswer) => answers(new Request('http://x/', { method: 'POST', headers: { authorization: 'Bearer the-key', 'x-gtmworks-profile': profile }, body: JSON.stringify({ call: 'change', by, turn: 't', session: 'twice-1', ask: { board: 'Twice', key: 'sent-twice-2', acts: [{ do: 'edit', id: id('Schools'), more: 'Once' }] } }) }), { service: db, engine: async () => ({ key: 'the-key' }) }).then(answer => answer.json());
  const both = await Promise.all([call(), call()]); assert.deepEqual(both.map(one => one.changed), [both[0].changed, both[0].changed]); assert.equal(both.filter(one => one.repeated).length, 1); assert.equal(node('Schools').data.note.split('Once').length, 2);
+ // A server that started since does not know the answer, and says so.
+ const { agentWhiteboardAnswer: restarted } = await import('../lib/whiteboards/agent.mjs?restarted'); const late = await call(restarted); assert.equal(late.repeated, true); assert.match(late.lost, /what of it was refused, is not told here/); assert.equal(node('Schools').data.note.split('Once').length, 2);
 });
 
 test('what is new since the version an answer ended with is what a person changed, what an Agent made and what was deleted, and nothing else', async () => {
@@ -245,8 +247,21 @@ test('what is new since the version an answer ended with is what a person change
  for (const other of [board.seq + 5, -1, 0.5]) assert.match((await read({ since: other })).outline, /^The Goals, Strategies/, `${other} is no version of this board`);
 });
 
+test('a change of a person\'s is not lost to what the Agent is told next: only a reading of what is new passes over it', async () => {
+ const { board, node, id, theirs, change, read } = await fresh('lost-1', 'Lost'); await read(); const since = board.seq; const work = node('List fifty').id; theirs(patch(work, { note: 'By Sunday' }));
+ // The first reading again counts that node, and the whole board tells the first of its details: neither says that it changed.
+ for (const ask of [{}, { all: true }, { find: 'Prices' }]) { const { outline } = await read(ask); assert.match(outline, new RegExp(`Others changed the board after version ${since}[^]*read it with since ${since},`)); }
+ assert.match((await read({ since })).outline, /- List fifty \[\w+\] \(changed; Work\)\n {2}> By Sunday/); assert.doesNotMatch((await read()).outline, /Others changed/);
+ // Details a person emptied are given back as empty, once.
+ await read({ id: id('Schools') }); theirs(patch(node('Schools').id, { note: null })); const acts = [{ do: 'edit', id: id('Schools'), note: 'Mine' }]; assert.deepEqual((await change(acts)).refused[0].now, { note: '' }); assert.equal((await change(acts)).refused, undefined);
+ // After a restart what it was told is not known here: it is said, so an earlier version it has is asked for.
+ const chats = globalThis[Symbol.for('gtmworks.whiteboards.seen')]; const later = board.seq; theirs(patch(work, { note: 'By Monday' })); chats.clear(); assert.match((await read({ find: 'Prices' })).outline, /If this chat gave you an earlier version of this board, read with since that one/); chats.clear(); assert.match((await change([{ do: 'add', to: id('Prices'), title: 'Late' }])).missed, /If this chat gave you an earlier version/); assert.match((await read({ since: later })).outline, /By Monday/);
+ // More ids than one reading takes are named.
+ const [first, ...rest] = Array.from({ length: 52 }, (_, at) => `aaaaaa${String(at).padStart(2, '0')}`); assert.match((await read({ id: [id('Prices'), first, ...rest].join(' ') })).outline, /At most 50 ids are read in one call\. Not read: \[aaaaaa49\], \[aaaaaa50\], \[aaaaaa51\]/);
+});
+
 test('three ids in one call, one of them gone, and words found: only what the person may read', async () => {
- const { id, read } = await fresh('asks-1', 'Asks'); const { outline } = await read({ id: `[${id('Schools')}] deadbeef, ${id('Prices')}` }); assert.match(outline, /- Schools \[\w+\] \(Strategy.*\n {2}> بنبيع/); assert.match(outline, /- Prices \[/); assert.match(outline, /Not on the board, or more than one begins so: \[deadbeef\]\nVersion/); assert.equal((await read({ id: 'deadbeef' })).reason, 'gone');
+ const { id, read } = await fresh('asks-1', 'Asks'); const { outline } = await read({ id: `[${id('Schools')}] deadbeef, ${id('Prices')}` }); assert.match(outline, /- Schools \[\w+\] \(Strategy.*\n {2}> بنبيع/); assert.match(outline, /- Prices \[/); assert.match(outline, /Not on the board, or more than one begins so: \[deadbeef\]\n/); assert.equal((await read({ id: 'deadbeef' })).reason, 'gone');
  assert.match((await read({ find: 'اسأل نُور', level: 'strategy' })).outline, /- Schools/); assert.match((await read({ find: 'nothing like it' })).outline, /^Nothing found\.\nVersion \d+: .*$/); assert.match((await read({ level: 'dream' })).error, /goal, strategy, decision and work/);
  await send({ session: 'asks-2', turn: 'asks-2', platform: 'cli', author: from(omar) }); assert.equal((await uses('asks-2', 'whiteboard_read', { board: 'Asks', find: 'Schools' })).reason, 'whiteboardNotFound');
 });

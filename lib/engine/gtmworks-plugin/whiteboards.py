@@ -81,12 +81,12 @@ def _said(reason, status=None) -> str:
 
 
 def _call(call: str, ask: dict, kwargs: dict, data: bytes | None = None):
-    """One call of gtmworks's route: its status and its JSON. ``data``: an image's bytes, what is asked beside them. ``chat``: the
-    session whose Agent reads the answer, so gtmworks knows which words it has been given."""
+    """One call of gtmworks's route: its status and its JSON. ``data``: an image's bytes, what is asked beside them. ``session``: the
+    Engine's own, whose Agent reads the answer, so gtmworks knows which words it has been given."""
     session = str(kwargs.get("session_id") or "")
     asked = askers.asking(recall.goes_on_from(session))
     # A Run whose Turn was not seen to begin has its own session for a turn.
-    body = json.dumps({"call": call, "ask": ask, "by": asked["by"], "turn": asked["turn"] or session or "run", "chat": session}, ensure_ascii=False).encode()
+    body = json.dumps({"call": call, "ask": ask, "by": asked["by"], "turn": asked["turn"] or session or "run", "session": session}, ensure_ascii=False).encode()
     headers = {"Authorization": f"Bearer {os.environ.get('API_SERVER_KEY', '')}", "X-Gtmworks-Profile": board._profile(),
                "Content-Type": "application/json"}
     if data is not None:
