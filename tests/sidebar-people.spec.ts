@@ -46,7 +46,7 @@ test('an Administrator chooses Everyone and Group by Person, sees the Member\'s 
   await sidebar(writer).getByRole('link',{name:'New chat',exact:true}).click();
   await expect(writer.locator('.chat .empty-chat h2')).toContainText('Lead');
   const mark=`Member launch plan ${randomUUID().slice(0,6)}`;
-  const sent=writer.waitForResponse(answer=>!!answer.request().headers()['next-action'],{timeout:20000});
+  const sent=writer.waitForResponse(answer=>answer.url().endsWith('/api/conversation-read'),{timeout:20000});
   await writer.getByLabel('Message',{exact:true}).fill(`${mark}\nREPLY Started.`);
   await writer.getByRole('button',{name:'Send',exact:true}).click();
   await expect(writer).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);

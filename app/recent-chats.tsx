@@ -93,6 +93,11 @@ const isAhead=(time:string)=>Date.parse(time)>Date.now();
 // whichever clock timed that activity.
 const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
 const inBrowser=typeof window!=='undefined';
+// The read mark the page makes by itself (#5250): through a route, whose address every build knows, so it goes on working
+// on a page left open across an update. One that fails says nothing; the next activity asks again. Answers the ones marked.
+const markReadHere=(company:string,person:string,chats:string[],shown:Record<string,string>):Promise<string[]>=>
+ fetch('/api/conversation-read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,chats,shown})})
+  .then(async response=>{ const answer=response.ok?await response.json() as {done?:string[]}:null; return answer?.done??[]; }).catch(()=>[]);
 export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,admin=false,writer=true,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,admin?:boolean,writer?:boolean,people?:readonly PersonPhoto[]}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
  // The Shell's list until the sidebar's poll has read them again (#789: a page move does not draw the Shell again).
@@ -123,13 +128,13 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   const left=opened.current; opened.current=current;
   const ids=[...new Set([left,current].filter((id):id is string=>!!id))];
   if(!ids.length||!company) return;
-  void markConversations(company,'read',ids,true,shownAt(readNow.current,ids)).then(answer=>{ if(left&&left!==current&&answer?.state==='done'&&answer.done.includes(left)) mark([left],{unread:false}); },()=>null);
- },[current,company,mark]);
+  void markReadHere(company,person,ids,shownAt(readNow.current,ids)).then(done=>{ if(left&&left!==current&&done.includes(left)) mark([left],{unread:false}); });
+ },[current,company,person,mark]);
  // A reply that lands in the open Conversation is read as the poll sees it.
  // Keyed by its last activity, so each newer reply the poll sees is read again.
  const openChat=current?read?.find(chat=>chat.id===current):undefined;
  const openReply=openChat?.unread?openChat.at:null;
- useEffect(()=>{ if(openReply&&current&&company) void markConversations(company,'read',[current],true,{[current]:openReply}).catch(()=>null); },[openReply,current,company]);
+ useEffect(()=>{ if(openReply&&current&&company) void markReadHere(company,person,[current],{[current]:openReply}); },[openReply,current,company,person]);
  const browser=useHydrated();
  // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
  const placed=useShownProjects();

@@ -4,9 +4,11 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import RecentChats, { type Chat } from '@/app/recent-chats';
 import { SidebarViewProvider } from '@/app/sidebar-view';
+import { markConversations } from '@/app/conversation-archive-actions';
+import { FailureNotice } from '@/lib/failure-notice';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), unstable_isUnrecognizedActionError: () => false }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -98,4 +100,30 @@ test('the rows keep their places while the pointer is on the list, each still sa
  await screen.rerender(byDay(chatsAt(new Date()).slice(0, 1)));
  await expect.poll(heads).toEqual(['Today']);
  await screen.unmount();
+});
+
+// #5250: a page left open across an update. Every server action is refused as the running build refuses one it does not
+// know, and the read mark the page makes by itself still goes through, by its route, with no notice.
+test('newer activity in the open chat is marked read on a page of an older build, and no notice is drawn', async () => {
+ const marks: { company: string, person: string, chats: string[], shown: Record<string, string> }[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (new Headers(init?.headers).has('next-action')) return new Response('Server action not found.', { status: 409, headers: { 'x-nextjs-action-not-found': '1' } });
+  if (String(input) !== '/api/conversation-read') return Response.json({});
+  const body = JSON.parse(String(init?.body)); marks.push(body);
+  return Response.json({ done: body.chats });
+ }));
+ vi.mocked(markConversations).mockImplementation(async () => { await window.fetch('/c/rs/conversations/c-1', { method: 'POST', headers: { 'next-action': 'gone' } }); throw new Error('not found'); });
+ try {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 26, 9, minute)).toISOString();
+  const page = (minute: number, unread: boolean) => <><FailureNotice/><RecentChats person="p-1" slug="rs" company="co-old" current="c-1" chats={[{ id: 'c-1', title: 'Plan', at: at(minute), unread }]}/></>;
+  const screen = await render(page(1, false));
+  await expect.poll(() => marks).toEqual([{ company: 'co-old', person: 'p-1', chats: ['c-1'], shown: { 'c-1': at(1) } }]);
+  await screen.rerender(page(2, true));
+  await expect.poll(() => marks.length).toBe(2);
+  await screen.rerender(page(3, true));
+  await expect.poll(() => marks.map(one => one.shown['c-1'])).toEqual([at(1), at(2), at(3)]);
+  expect(markConversations).not.toHaveBeenCalled();
+  expect(screen.container.querySelector('.failure-notice')).toBeNull();
+  await screen.unmount();
+ } finally { vi.unstubAllGlobals(); vi.mocked(markConversations).mockReset(); }
 });
