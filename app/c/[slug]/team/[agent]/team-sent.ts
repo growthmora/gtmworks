@@ -1,4 +1,4 @@
-import type { ConversationMessage } from '@/lib/conversations';
+import { beginsTurn, type ConversationMessage } from '@/lib/conversations';
 import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { NotAnswered } from '@/lib/model-causes';
 
@@ -41,8 +41,6 @@ export function namedOwn(stored:ConversationMessage[],own:ReadonlySet<number>,na
  return stored.some(one=>!one.author_name&&own.has(one.id))?stored.map(one=>!one.author_name&&own.has(one.id)?{...one,author_name:name}:one):stored;
 }
 
-// A stored message that begins another Turn than the one before it.
-const beginsTurn=(message:ConversationMessage)=>message.author==='person'||message.kind==='routine'||message.kind==='routineFailed';
 /** The stored messages with this page's own among them, in the order sent: one never stored after those it was sent under and
  * the reply to the last of them, so a newer message of another Member's stays below it, and one still on its way last. */
 export function withSent(stored:ConversationMessage[],sent:readonly SentMessage[],owner:boolean):ConversationMessage[] {

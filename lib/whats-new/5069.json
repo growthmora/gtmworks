@@ -1,0 +1,5 @@
+{
+ "issue": 5069,
+ "date": "2026-12-26",
+ "en": { "title": "Give an Agent a goal or a loop in its Team chat", "body": "Type /goal or /loop there and the Agent keeps working on it by itself: a shelf above the box shows every Member how far it is, and anyone who writes in the chat can pause or end it." }
+}

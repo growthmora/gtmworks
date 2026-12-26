@@ -33,7 +33,7 @@ test.beforeEach(()=>{
  world=globalThis.teamCommandsWorld={
   role:'contributor',skills:[{name:'/launch-report',description:'Write the launch report',usage:0}],plugins:[],
   carried:async()=>({state:'ok',carries:[]}),
-  asked:[],sent:[],catalogue:'read',answer:()=>({state:'output',output:'words'}),send:async send=>{ world.sent.push(send); return {state:'started',run:'run-1',engine}; },
+  asked:[],sent:[],shelves:[],shelf:{state:'done',shelf:null},catalogue:'read',answer:()=>({state:'output',output:'words'}),send:async send=>{ world.sent.push(send); return {state:'started',run:'run-1',engine}; },
   target:async()=>({state:'found',agent:{name:'Mona'},engine}),
  };
 });
@@ -41,7 +41,7 @@ const engine={
  turns:{commands:async asked=>(assert.deepEqual(asked,{conversation:null}),world.catalogue==='read'?{state:'read',catalogue:{commands:pinned.commands,aliases:pinned.aliases,skills:world.skills,plugins:world.plugins},version:'v1'}:{state:'unreachable'}),
   commandsMoved:async asked=>world.moved(asked),
   complete:async()=>({state:'read',items:[{text:'list',description:''},{text:'pause',description:''}],from:11})},
- teamChat:{command:async run=>{ world.asked.push(run); return world.answer(run); }},
+ teamChat:{control:async asked=>{ world.shelves.push(asked); return world.shelf; },command:async run=>{ world.asked.push(run); return world.answer(run); }},
 };
 const db={from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:world.role?{role:world.role}:null,error:null})}; return chain; }};
 const at={company,agent,person};
@@ -51,12 +51,12 @@ const names=list=>list.map(each=>each.name);
 
 test('the list is the Role\'s, less what does not fit a shared chat, and a Skill just added is in it',async()=>{
  const contributor=await teamChatCommands(db,at);
- for(const name of ['/help','/plan','/learn','/whoami']) assert.ok(names(contributor.commands).includes(name),name);
- for(const name of ['/cron','/version','/undo','/retry','/title','/steer','/queue','/stop','/bg','/goal']) assert.ok(!names(contributor.commands).includes(name),name);
+ for(const name of ['/help','/plan','/learn','/whoami','/goal']) assert.ok(names(contributor.commands).includes(name),name);
+ for(const name of ['/cron','/version','/undo','/retry','/title','/steer','/queue','/stop','/bg','/loop']) assert.ok(!names(contributor.commands).includes(name),name);
  assert.deepEqual(names(contributor.skills),['/launch-report']);
  world.skills=[...world.skills,{name:'/brand-voice-check',description:'',usage:0}]; world.role='manager';
  const manager=await teamChatCommands(db,at);
- assert.ok(names(manager.commands).includes('/cron'));
+ for(const name of ['/cron','/goal','/loop']) assert.ok(names(manager.commands).includes(name),name);
  for(const name of ['/undo','/retry','/title','/steer','/queue','/version']) assert.ok(!names(manager.commands).includes(name),name);
  assert.ok(names(manager.skills).includes('/brand-voice-check'));
  assert.deepEqual((await teamChatArguments(db,{...at,text:'/cron list '})).state,'listed');
@@ -165,4 +165,32 @@ test('a Skill\'s message is sent with the board beside the chat, one that may no
  assert.deepEqual(await run('/launch-report',randomUUID(),{carry}),{state:'failed',error:'carriedGone',status:409});
  world.answer=()=>({state:'output',output:'Two bundles.'}); world.carried=async send=>{ asked.push(send.refs); return {state:'ok',carries:[]}; };
  assert.equal((await run('/bundles',randomUUID(),{carry})).state,'output'); assert.deepEqual(asked.at(-1),[]);
+});
+
+// #5069 (ADR 0097): a goal and a loop go on by themselves, so each runs only where the shelf shows it and ends it.
+test('a goal is the Member\'s own message in its own words, a loop answers its words, and neither runs without a shelf to end it',async()=>{
+ world.answer=()=>({state:'send',message:'draft the plan',notice:'⊙ Goal set (20-turn budget): draft the plan'});
+ const goal=await run('/goal draft the plan');
+ assert.deepEqual([goal.state,goal.words,goal.notice],['started','draft the plan','⊙ Goal set (20-turn budget): draft the plan']);
+ assert.deepEqual(world.shelves,[{agent,company}],'the shelf was read first, with no act');
+ // Words the chat's last message already said come back as the Engine's instruction: the goal's own words go in its place.
+ world.answer=()=>({state:'send',message:'[Goal set] The goal text matches your previous message. Start on it now.',notice:''});
+ await run('/goal draft the plan');
+ assert.equal(world.sent.at(-1).message,'draft the plan');
+ world.role='manager'; world.answer=()=>({state:'output',output:'↻ Loop set (every 10m): check the inbox'}); world.sent.length=0;
+ assert.deepEqual(await run('/loop 10m check the inbox'),{state:'output',name:'/loop',output:'↻ Loop set (every 10m): check the inbox'});
+ assert.equal(world.sent.length,0);
+ // A plugin of an earlier release runs the commands and has no shelf; so does an Engine out of reach.
+ for(const [state,error] of [['older','agentsOlder'],['unreachable','teamChatCommandUnreached'],['declined','teamChatUnsettled']]) for(const text of ['/goal draft it','/goal add a title','/loop 10m look']) {
+  world.shelf={state}; world.asked.length=0;
+  assert.equal((await run(text)).error,error,`${text} ${state}`); assert.deepEqual(world.asked,[],`${text} was not run`);
+ }
+ // Any other command asks no shelf.
+ world.shelves.length=0; world.answer=()=>({state:'output',output:'Two bundles.'}); await run('/bundles'); assert.deepEqual(world.shelves,[]);
+});
+
+test('a Role that may not start a goal or a loop is refused by the server however it asks',async()=>{
+ assert.deepEqual(await run('/loop 10m look'),{state:'refused',name:'/loop',who:'manager'});
+ world.role='viewer'; for(const text of ['/goal ship it','/goal add a title','/loop 10m look']) assert.equal((await run(text)).state,'refused',text);
+ assert.deepEqual([world.asked,world.sent,world.shelves],[[],[],[]]);
 });

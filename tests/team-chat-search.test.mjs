@@ -116,6 +116,13 @@ test('a tool\'s output, a call, the Engine\'s own notes, a file\'s name, a cited
  assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],away:[],failed:false});
 }));
 
+test('the message the Engine begins a goal\'s or a loop\'s Turn with is never found, and the Agent\'s answer to it is (#5069)',withFake(async fake=>{
+ const own=(content,more={})=>({role:'user',content,display_kind:'internal_notification',timestamp:started+ ++row,message_uid:`uid-${row}`,...more});
+ chat(fake,lead,[own('[Continuing toward your standing goal]\nGoal: heron\n\nTake the next concrete step.'),reply('The heron page is up.'),own('[/loop wakeup #2, every 5m]\nRecurring task: watch the heron page'),own('[Continuing toward your standing goal]\nGoal: heron',{display_kind:'hidden'})]);
+ assert.deepEqual(lines(await ask(fake,'heron')),[['Lead','Lead','The heron page is up.']]);
+ assert.deepEqual(lines(await ask(fake,'concrete step')),[]);
+}));
+
 test('the words at the end of the longest message are found, and no words the page takes out of a reply are shown',withFake(async fake=>{
  chat(fake,lead,[said(`${'x'.repeat(19994)} heron`)]);
  assert.deepEqual(lines(await ask(fake,'heron')),[['Lead','Mona Adel','…heron']]);

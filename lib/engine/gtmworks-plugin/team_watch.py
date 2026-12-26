@@ -15,8 +15,9 @@ What a caller can ask of it is named here, and nothing else passes:
 - the frames sent are the chat's own events, each as `{"method":"event","params":{...}}`, the first of them
   `watch.attached` with the session's state and id, then a `watch.beat` every BEAT seconds so a quiet turn keeps the connection;
 - a call from the caller is `{"id", "method", "params"}` and is answered `{"id","result"}` or `{"id","error"}`; only a
-  method in METHODS is run: `interrupt` (#2082), which stops the turn the caller names by its execution generation, and
-  `clarify` and `approve` (#2083), which answer a question and a Permission request the turn waits on, by the prompt's id
+  method in METHODS is run: `interrupt` (#2082), which stops the turn the caller names by its execution generation and
+  pauses the chat's goal and loop with it, `control` (#5069, ADR 0097), which reads the chat's goal and loop, or runs one of
+  the six actions in ACTIONS on them, and `clarify` and `approve` (#2083), which answer a question and a Permission request the turn waits on, by the prompt's id
   and its execution generation, with the session's own reply methods (`clarify.respond`, `approval.respond`), and `command`
   (#4476, ADR 0090), which runs one command or Skill by its name and its words (`command.dispatch`). Any other method is
   refused with `method_not_named`, whatever it is. A method's params are the ones its function reads, a session id the caller
@@ -29,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import uuid
 from typing import Any, Awaitable, Callable, Optional
 
 # A profile's id as the Engine keeps it (the same as the plugin's other routes read).
@@ -48,15 +50,84 @@ class Refused(Exception):
         self.reason = reason
 
 
+# What a caller may do to the chat's goal and loop (#5069): the Engine's own words for each. Its other ones (editing a goal's
+# words, its criteria, a heartbeat) are not here, so they are refused.
+ACTIONS = frozenset({"goal.pause", "goal.resume", "goal.clear", "loop.pause", "loop.resume", "loop.stop"})
+# Seconds the Engine has to pause what stands before a Stop, and again after it: the turn's own end never waits longer for it.
+STANDING_WAIT = 2.0
+
+
+async def pause(client: Any, session: str, kinds: tuple[str, ...]) -> None:
+    """Pause those of the chat's `loop` and `goal` named in `kinds` that would begin another turn. One the Engine does not pause
+    in time is not told: the Stop it belongs to has its own answer, and the shelf shows the goal or the loop as it stands."""
+    async def paused() -> None:
+        answer = await client.rpc("session.control.read", session_id=session)
+        held = answer.get("control") if isinstance(answer, dict) else None
+        for kind in kinds:
+            state = held.get(kind) if isinstance(held, dict) else None
+            if isinstance(state, dict) and state.get("status") == "active":
+                await client.rpc("session.control", session_id=session, action=f"{kind}.pause")
+
+    try:
+        await asyncio.wait_for(paused(), STANDING_WAIT)
+    except Exception:  # noqa: BLE001 - see above
+        return
+
+
 async def interrupt(client: Any, session: str, params: dict) -> dict:
     """Stop the turn running in the chat (#2082, ADR 0041 item 5): the Engine's `session.interrupt` with the turn's execution
     generation, which the Engine checks against the turn it runs (`stale_generation` for a turn that already ended). The
-    session is the route's own chat and never the caller's. Answers the Engine's own answer."""
+    session is the route's own chat and never the caller's. Answers the Engine's own answer.
+
+    No turn of a goal or a loop begins behind a Stop (#5069). The Engine pauses the goal of a turn a person stops when it is
+    told so (`hold_queue` said, false: nothing waiting is held back), and never a loop, whose next run may already wait behind
+    the turn: so the loop is paused first. A turn that ended by itself just before leaves its goal to be paused here, also when
+    another turn runs by now: the person asked for the chat to stop, and what stands is set going again from the shelf."""
     generation = params.get("execution_generation")
     if not isinstance(generation, int) or isinstance(generation, bool) or generation < 0:
         raise Refused("generation")
-    answer = await client.rpc("session.interrupt", session_id=session, execution_generation=generation)
+    await pause(client, session, ("loop",))
+    try:
+        answer = await client.rpc("session.interrupt", session_id=session, execution_generation=generation, hold_queue=False)
+    finally:
+        await pause(client, session, ("loop", "goal"))
     return answer if isinstance(answer, dict) else {}
+
+
+async def went_on(client: Any, session: str, sent: Any, token: Any, *, attached: bool = True) -> bool:
+    """Send the message a goal's resume answered with, on a connection attached to the chat; whether there was one. The Engine
+    leaves the sending to the client that asked, as its Desktop does: nothing would begin otherwise. Hidden, so no client draws
+    it as a person's; its token lets the Engine drop it if the goal is paused or cleared meanwhile. A connection not `attached` to
+    the chat attaches first. A goal whose message did not go is paused again, never left running with nothing to run it."""
+    if not isinstance(token, str) or not isinstance(sent, dict) or sent.get("type") != "send" or not isinstance(sent.get("message"), str):
+        return False
+    try:
+        if not attached:
+            await client.rpc("session.resume", session_id=session, omit_messages=True)
+        await client.rpc("prompt.submit", session_id=session, text=sent["message"], input_id=f"gtmworks-goal-{uuid.uuid4().hex}",
+                         display_kind="hidden", goal_resume=token)
+    except Exception:
+        await pause(client, session, ("goal",))
+        raise
+    return True
+
+
+async def control(client: Any, session: str, params: dict) -> dict:
+    """The chat's goal and loop as the Engine holds them (`session.control.read`), or one of ACTIONS on them (`session.control`)
+    and what they are after it (#5069, ADR 0097). Who may do which is gtmworks's to check before it asks. A caller that names a
+    session, a method or an action not in ACTIONS is refused, before the Engine is asked."""
+    if set(params) - {"action"}:
+        raise Refused("params")
+    if "action" not in params:
+        answer = await client.rpc("session.control.read", session_id=session)
+        return {"control": answer.get("control") if isinstance(answer, dict) else None}
+    action = params["action"]
+    if not isinstance(action, str) or action not in ACTIONS:
+        raise Refused("action")
+    answer = await client.rpc("session.control", session_id=session, action=action)
+    answer = answer if isinstance(answer, dict) else {}
+    await went_on(client, session, answer.get("dispatch"), answer.get("goal_resume"))
+    return {"control": answer.get("control")}
 
 
 # The Engine's own id of a prompt, and the choices a Team chat answers a Permission request with: the Engine's own
@@ -139,12 +210,17 @@ async def command(connect: Callable[[], Any], session: str, params: dict) -> dic
         raise Refused("arg")
     async with connect() as client:
         answer = await client.rpc("command.dispatch", session_id=session, name=name, arg=arg, _timeout=COMMAND_WAIT)
+        # A goal resumed by its command (`/goal resume`, #5069) goes on as the shelf's Resume does: its message is the Engine's
+        # own instructions, never one to send as a person's.
+        if isinstance(answer, dict) and answer.get("goal_resume"):
+            if await went_on(client, session, answer, answer["goal_resume"], attached=False):
+                return {"type": "exec", "output": answer.get("notice") or ""}
     return answer if isinstance(answer, dict) else {}
 
 
 # The methods a caller may call, each the name the caller uses mapped to the function that runs it.
-METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "clarify": clarify, "approve": approve,
-                                                      "connection": connection, "command": command}
+METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "control": control, "clarify": clarify,
+                                                      "approve": approve, "connection": connection, "command": command}
 # The methods run beside the others, each given the way to a connection of its own in place of the watch's: a command may take long, and a Stop or an answer never waits
 # behind it. The Engine also keeps some of a command's work (`/cron add`) from a connection attached to a chat, and this one is not.
 APART = frozenset({"command"})
