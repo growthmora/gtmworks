@@ -1,0 +1,8 @@
+{
+ "issue": 5263,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Type or paste anywhere in a chat",
+  "body": "Read a reply, press on it or copy from it, then type: your words go in the message box, and so does what you paste. Before, they were lost, and an \"n\" among them opened a new chat."
+ }
+}

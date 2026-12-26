@@ -167,8 +167,8 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
 /** The keys that are the window's own from either page: the strip's, search's, Lead's dock's, a new chat's and a new Task's. */
 const windowKey=(event:KeyboardEvent)=>(event.altKey||event.ctrlKey&&event.metaKey)&&['KeyT','KeyW','BracketLeft','BracketRight','Enter'].includes(event.code)
  ||(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&['KeyK','KeyJ'].includes(event.code)||['Tab','Escape'].includes(event.key)||['KeyN','KeyT'].includes(event.code)&&atRest(event);
-/** The keys a page acts on wherever it is pressed: Space, Delete, `/`, a step undone or done again, and the microphone's. */
-const pageKey=(event:KeyboardEvent)=>['Delete','Backspace','/'].includes(event.key)||event.code==='Space'&&!(event.target instanceof Element&&event.target.closest('a,button,[role="button"],[role="separator"]')&&!event.ctrlKey&&!event.metaKey)
+/** The keys a page acts on wherever it is pressed: a letter or a sign (a chat's, #5263), Space, Delete, a step undone or done again, and the microphone's. */
+const pageKey=(event:KeyboardEvent)=>['Delete','Backspace','/'].includes(event.key)||event.key.length===1&&event.key!==' '&&!event.ctrlKey&&!event.metaKey&&!event.altKey||event.code==='Space'&&!(event.target instanceof Element&&event.target.closest('a,button,[role="button"],[role="separator"]')&&!event.ctrlKey&&!event.metaKey)
  ||(event.ctrlKey||event.metaKey)&&['KeyZ','KeyY','KeyA','KeyC','KeyV','KeyX','KeyD'].includes(event.code);
 // How the two share the room, in the box as wide as it is now.
 function useShare(box:React.RefObject<HTMLDivElement|null>,kept:number|null,on:boolean) {

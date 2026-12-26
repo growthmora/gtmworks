@@ -41,6 +41,18 @@ test('what the person has begun to write in the box\'s own place keeps the keybo
  expect(document.activeElement).toBe(document.body);
 });
 
+// A chat's box holds back what is typed while Stop is on its way, and puts it in afterwards (#5263).
+test('a letter the box\'s own place takes without writing it yet counts as begun, and a key that writes nothing does not', async () => {
+ const at = draw(); at('home').outerHTML = '<textarea id="home"></textarea>'; at('home').addEventListener('keydown', event => event.preventDefault()); at('send').focus();
+ for (const [key, keeps] of [['{ArrowUp}', 'send'], ['{Control>}c{/Control}', 'send'], ['n', 'home']] as const) {
+  at('send').disabled = true;
+  await expect.poll(on).toBe('home');
+  await userEvent.keyboard(key);
+  at('send').disabled = false; await looked();
+  expect(on(), key).toBe(keeps);
+ }
+});
+
 test('who moved on is not brought back, and a press or a Tab out of the box is let go', async () => {
  const at = draw(); at('send').focus();
  at('send').disabled = true;

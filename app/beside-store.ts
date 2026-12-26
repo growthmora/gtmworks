@@ -1,7 +1,7 @@
 'use client';
 import { besideKind, nothingKept, pageAt, pairIn, pairMark, readBeside, sideFor, type BesideKept, type Side, type Who } from '@/lib/beside.mjs';
 import { isTab, tabKey } from '@/lib/chat-tabs.mjs';
-import { askComposerFocus, composerAsked, takeComposerAsked, type ComposerAsked } from '@/lib/composer-focus';
+import { askComposerFocus, composerAsked, takeComposerAsked, writtenIn, type ComposerAsked } from '@/lib/composer-focus';
 import { readStore } from '@/lib/hydrated';
 import { sideHost, type SideGuest } from '@/lib/side-frame';
 
@@ -160,7 +160,10 @@ export function keyInGuest(event:KeyboardEvent) {
  let at=guestWindow as (Window&typeof globalThis)|null;
  try { const inner=at?.document.activeElement; if(inner?.tagName==='IFRAME') at=(inner as HTMLIFrameElement).contentWindow as typeof at; if(!at?.document) return; } catch { return; }
  const {code,key,ctrlKey,metaKey,altKey,shiftKey}=event;
- if(!(at.document.activeElement??at.document.body).dispatchEvent(new at.KeyboardEvent('keydown',{code,key,ctrlKey,metaKey,altKey,shiftKey,bubbles:true,cancelable:true}))) event.preventDefault();
+ let taken=!(at.document.activeElement??at.document.body).dispatchEvent(new at.KeyboardEvent('keydown',{code,key,ctrlKey,metaKey,altKey,shiftKey,bubbles:true,cancelable:true}));
+ // A key handed on writes nothing by itself, so its letter is put in the field that has the cursor there, or has just taken it (#5263).
+ if(!taken&&key.length===1&&!ctrlKey&&!metaKey&&!altKey&&at.document.activeElement?.matches(writtenIn)) taken=at.document.execCommand('insertText',false,key);
+ if(taken) event.preventDefault();
 }
 /** Gives a side the keyboard. */
 function focusSide(who:Who) {

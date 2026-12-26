@@ -8,11 +8,13 @@ export const writtenIn='input, textarea, select, [contenteditable]:not([contente
 // run and every Paperclip dialog. The phone drawer (#sidebar) takes role=dialog while it covers the page, and the
 // reference lets N work there.
 export const startsNewChat=(event:KeyboardEvent)=>event.code==='KeyN'&&atRest(event);
-/** Whether a single-key press is a shortcut: no other key held but Shift, no field being typed in, none pressed in an open
- * menu, whose own the letters are (lib/menu-keys, #5176), and no layer open. */
-export const atRest=(event:KeyboardEvent)=>!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.defaultPrevented&&!event.isComposing
+/** Whether a key pressed is nobody's yet: no field is being typed in, none pressed in an open menu, whose own the letters are
+ * (lib/menu-keys, #5176), and no layer open. */
+export const unclaimed=(event:KeyboardEvent)=>!event.defaultPrevented&&!event.isComposing
  &&!(event.target instanceof Element&&event.target.closest(`${writtenIn}, [role="menu"]`))
  &&!document.querySelector('dialog[open], [role="dialog"]:not(#sidebar), [role="alertdialog"]');
+/** Whether a single-key press is a shortcut: an unclaimed one, with no other key held but Shift. */
+export const atRest=(event:KeyboardEvent)=>!event.ctrlKey&&!event.altKey&&!event.metaKey&&unclaimed(event);
 
 // The address (path and query) a new chat is opening, whose composer takes the focus once it is drawn and nothing covers it. Asking also
 // tells the frame, which closes the phone drawer as it does for a new page. `words`, when given, are put in that box,

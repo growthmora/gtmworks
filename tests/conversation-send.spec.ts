@@ -138,6 +138,21 @@ test('a press that takes its own button away leaves the cursor in the message bo
  await send(page,'A long one\nDELAY 60'); await page.getByRole('button',{name:'Stop Lead'}).click(); await goesOn();
 });
 
+test('in a chat, what is typed or pasted after the page is loaded, a press on a reply or a copy is the message\'s (#5263)',async({page})=>{
+ await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+ const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`, at=`/c/rs-learning/conversations/${conversation}`;
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
+ await signIn(page,'omar@example.com',at); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
+ const box=page.getByRole('textbox',{name:'Message',exact:true}), reply=page.locator('.msg[data-author=agent]').last();
+ await page.keyboard.type('now shorter'); await expect(box).toHaveValue('now shorter'); await expect(page).toHaveURL(at);
+ await reply.getByText('Hi Omar.').click(); await page.keyboard.type(', please'); await expect(box).toHaveValue('now shorter, please');
+ await box.fill(''); await reply.hover(); await reply.getByRole('button',{name:'Copy'}).click(); await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('Hi Omar.');
+ await page.keyboard.press('Control+v'); await expect(box).toHaveValue('Hi Omar.'); await expect(box).toBeFocused();
+ await page.evaluate(async()=>{ const canvas=document.createElement('canvas'); canvas.width=canvas.height=8; const blob=await new Promise<Blob>(done=>canvas.toBlob(made=>done(made!))); await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); });
+ await reply.getByText('Hi Omar.').click(); await page.keyboard.press('Control+v'); await expect(page.locator('.composer').getByText('Pasted image')).toBeVisible();
+});
+
 test('a Conversation whose last message is the person\'s, with no Turn open, says no reply, and Try again runs it again, holding the words once',async({page})=>{
  test.setTimeout(180000);
  await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Plan the week',timestamp:3}]);
