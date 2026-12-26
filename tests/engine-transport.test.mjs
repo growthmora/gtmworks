@@ -196,6 +196,32 @@ test('a listener nothing connects to is down, asked one call at a time by every 
  assert.equal(outside.cause,'notAllowed'); assert.equal(outside.sent,false);
 });
 
+// The build bundles the transport into more than one chunk, and one web process runs the copies side by side (#5292).
+test('two copies of the transport in one process share a listener\'s call limit and its health', async()=>{
+ const second='../lib/engine/transport.mjs?second-copy';
+ const other=await import(second);
+ assert.notEqual(other.engineRequest,engineRequest,'the two are copies of their own');
+ const fake=await fakeHermes(); const engine=await listener();
+ const logged=mock.method(console,'log',()=>{});
+ try {
+  fake.settings.answerDelay=80;
+  const busy={address:fake.address,key:'test-only-key'};
+  const answers=await Promise.all(Array.from({length:20},(_,at)=>(at%2?engineRequest:other.engineRequest)(busy,{path:'/health'})));
+  assert.equal(answers.length,20,'a call one copy holds back is let through when the other\'s ends');
+  assert.ok(fake.settings.openAtMost>1,'calls still run side by side');
+  assert.ok(fake.settings.openAtMost<=callLimit,`at most ${callLimit} open at once from both copies, saw ${fake.settings.openAtMost}`);
+  const at={address:engine.address,key:'k'};
+  await engine.stop();
+  await failureOf(engineRequest(at,{path:'/health'}));
+  assert.deepEqual(other.listenerHealth(at,'api'),{state:'down',cause:'refused'},'down for the copy that made no call');
+  await failureOf(other.engineRequest(at,{path:'/health'}));
+  await engine.start();
+  await other.engineRequest(at,{path:'/health'});
+  assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null},'and back in both once one reached it');
+  assert.deepEqual(stateLines(logged),[['down','refused','api'],['up',null,'api']],'one line for each change, whichever copy saw it');
+ } finally { logged.mock.restore(); await engine.stop(); await fake.close(); }
+});
+
 test('an outcome that got no answer keeps its cause beside its state, without changing its shape', async()=>{
  const closed=await listener(); const address=closed.address; await closed.stop();
  const quiet=mock.method(console,'log',()=>{});
