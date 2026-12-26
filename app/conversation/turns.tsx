@@ -233,7 +233,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const putNow=useRef({messages,older}); useEffect(()=>{ putNow.current={messages,older}; });
  const putReply=useCallback((message:ConversationMessage)=>setPutting({words:message.parts?.join('\n\n')??message.body,
   changed:boardsChanged(putNow.current.messages),older:putNow.current.older?.()??null}),[setPutting]);
- const puts=writer&&(names||!!chatAgent&&!!view?.send);
+ const puts=writer&&(names?!!team:!!chatAgent&&!!view?.send);
  const sendAgain=useCallback((id:number)=>sendRef.current?.(id)?.(),[]);
  const laterAfter=useMemo(()=>{
   const out=new Array<boolean>(messages.length); let seen=false;

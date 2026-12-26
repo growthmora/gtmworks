@@ -21,7 +21,8 @@ function told(company:string,board:string,anew:boolean) {
  const now=fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}&proposed=1`,{cache:'no-store'}).then(async response=>{
   if(response.status===404||response.status===403) return 'closed'; if(!response.ok) return 'failed';
   // One nobody has named goes by its central topic, as in Work and on its tab.
-  const {board:read,proposed}=await response.json() as {board:{title:string|null,topic?:string|null,shared:boolean},proposed:string[]}; return {name:read.title??read.topic??null,shared:read.shared,proposed};
+  // A server not updated yet says nothing of what waits.
+  const {board:read,proposed=[]}=await response.json() as {board:{title:string|null,topic?:string|null,shared:boolean},proposed?:string[]}; return {name:read.title??read.topic??null,shared:read.shared,proposed};
  },()=>'failed' as const).then(answer=>{ setTimeout(()=>{ if(asked.get(key)===held) asked.delete(key); },2000); return answer as Told; });
  const held:{answer:Promise<Told>,before?:true}={answer:now}; asked.set(key,held); queueMicrotask(()=>{ held.before=true; }); return now;
 }

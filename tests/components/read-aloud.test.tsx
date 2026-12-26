@@ -287,7 +287,7 @@ test('one row under a reply holds Copy, then Read aloud, and the arrow keys move
  await expect.element(row.getByRole('button', { name: 'Read aloud' })).toBeVisible();
  expect(screen.getByRole('toolbar', { name: /Mira’s .+ reply/ }).elements(), 'a reply has one row').toHaveLength(1);
  const buttons = [...(row.element() as HTMLElement).querySelectorAll('button')].map(button => button.getAttribute('aria-label'));
- expect(buttons).toEqual(['Copy', 'Read aloud']);
+ expect(buttons).toEqual(['Copy', 'Read aloud', expect.stringMatching(/^More for Mira’s .+ reply$/)]);
  (row.getByRole('button', { name: 'Copy' }).element() as HTMLElement).focus();
  await userEvent.keyboard('{ArrowRight}');
  await expect.element(row.getByRole('button', { name: 'Read aloud' })).toHaveFocus();
