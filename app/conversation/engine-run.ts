@@ -369,6 +369,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     // that never will lets them go.
     let outcome=await endedRef.current();
     for(let tries=0;outcome==='again';tries++) {
+     // The Turn is over and told nothing to keep: a read that cannot answer must not keep the Agent thinking (#1101, #5302).
+     if(!seen&&!again.current) setWorking(false);
      await rest(Math.min(1000*2**tries,15000));
      if(stopped.signal.aborted) return;
      outcome=await endedRef.current();

@@ -125,7 +125,9 @@ test('a Plan board the Agent is not on is never "seen": who may add it there doe
  expect((await plan(page, 'GET', `boards/${board.id}/members`)).members.some((one: { id: string }) => one.id === lead)).toBe(false);
  await sees(side).getByRole('button', { name: 'Add Lead' }).press('Enter'); await expect(sees(side)).toHaveText('SeesClosed plan'); expect((await send(side)).carries).toEqual([{ board: { kind: 'plan', id: board.id, name: 'Closed plan' } }]);
  // Taken off with the chip still drawn: the message is not sent, its words stay, and the chip says why.
- await plan(page, 'DELETE', `boards/${board.id}/members/${lead}`); await box(side).fill('Not without you'); await box(side).press('Enter'); await expect(side.getByText('Not sent: the Agent was taken off the board beside this chat.')).toBeVisible(); await expect(box(side)).toHaveValue('Not without you'); await expect(sees(side)).toHaveAttribute('data-state', 'agentOff');
+ // The Turn before is over on the page, so the words are sent now: while one runs they wait in the queue instead (#5302).
+ await box(side).fill('Not without you'); await expect(side.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+ await plan(page, 'DELETE', `boards/${board.id}/members/${lead}`); await box(side).press('Enter'); await expect(side.getByText('Not sent: the Agent was taken off the board beside this chat.')).toBeVisible(); await expect(box(side)).toHaveValue('Not without you'); await expect(sees(side)).toHaveAttribute('data-state', 'agentOff');
  expect(heard().filter(one => one.includes('Not without you'))).toEqual([]);
 });
 

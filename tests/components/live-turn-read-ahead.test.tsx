@@ -105,3 +105,33 @@ test('an open reads its newest page and its usage once, though the sidebar names
  expect(reads.length).toBe(1);
  expect(usage).toBe(1);
 });
+
+// #5302: a page drawn while a Turn was open, which ended before the page's live read began. The live read finds no Turn and
+// the session cannot be read yet: nothing works, so the Agent is not drawn thinking while the read is asked again.
+test('a page opened on a Turn already over does not keep the Agent thinking while the session cannot be read', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const id = 'cv-over-unread';
+ const over = Promise.withResolvers<void>();
+ let fails = true; let failed = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: [{ id, at: asked.created_at, title: 'Count', turn: null }] }));
+  if (url.includes('&intent=read')) { if (fails) { failed += 1; return Promise.reject(new TypeError('Failed to fetch')); } return Promise.resolve(Response.json({ state: 'found', messages: [asked, reply], nextOffset: 2, hasMore: false })); }
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return over.promise.then(() => new Response(`${JSON.stringify({ end: 'none' })}\n`, { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ const frame = { ...record, conversation: { ...record.conversation, id } };
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+  <EngineLoaded initial={frame} team={false} open/></ConversationView></></SidebarLive>);
+ await vi.advanceTimersByTimeAsync(100);
+ await expect.poll(() => document.querySelectorAll('.msg[data-live]').length).toBe(1); // until the live read answers, the Turn is thought open
+ over.resolve();
+ await vi.advanceTimersByTimeAsync(3000);
+ await expect.poll(() => document.querySelectorAll('.msg[data-live]').length).toBe(0);
+ expect(failed).toBeGreaterThan(1);
+ // The read is still asked again: once it lands the reply is drawn.
+ fails = false;
+ await vi.advanceTimersByTimeAsync(20000);
+ await expect.poll(() => document.querySelector('.msg[data-author=agent]:not([data-live])')?.textContent ?? '').toContain('counted');
+});
