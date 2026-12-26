@@ -102,6 +102,9 @@ export function drawMarkdown(markdown, known = [], agents = []) {
       case 'quote': return el('blockquote', { dir: direction(part) }, part.blocks.map(block));
       case 'code': return el('pre', { dir: 'ltr' }, el('code', { text: part.text }));
       case 'rule': return el('hr');
+      // A table reads from the side of its own words, in a box that scrolls sideways when it is wider than the card.
+      case 'table': { const line = (cells, tag) => el('tr', {}, cells.map(cell => el(tag, { dir: 'auto' }, inline(cell))));
+        return el('div', { class: 'table-box', dir: direction(part) }, el('table', {}, el('thead', {}, line(part.head, 'th')), el('tbody', {}, part.rows.map(cells => line(cells, 'td'))))); }
       default: return null;
     }
   };

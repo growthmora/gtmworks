@@ -1,7 +1,7 @@
 // A Plan card's description and its comments, as the page reads them (#1373, #1376, spec #1365 stories 42 and 50). The description is kept as the Markdown a
 // person typed, byte for byte; this reads it into blocks and inline pieces the page draws as elements, so nothing in it
 // is ever read as HTML. It reads what the description editor writes: headings, bulleted and numbered lists (nested by
-// indent), quotes, code blocks, dividers, bold, italic, struck-through and code text, links, images the card holds
+// indent), quotes, code blocks, dividers, tables, bold, italic, struck-through and code text, links, images the card holds
 // (`files/<id>`, under the Add-on's own address), and mentions of the board's people
 // (`[@Name](mention:<person id>)`), of an Agent (`[@Name](agent:<Agent id>)`, #1384) and of a Plan card or a board
 // (`[@card](card:<card id>)`, `[@board](board:<board id>)`, #2455: the Add-on keeps no title in the text). A link to anything but the web or mail, and an image that is not one of the card's
@@ -141,8 +141,14 @@
   const quote = /^ {0,3}> ?/;
   const item = /^( *)([-*+]|(\d{1,9})[.)])(?:[ \t]+(.*))?$/;
   const blank = line => !line.trim();
-  /** Whether a line starts a block of its own, ending a paragraph above it. */
-  const starts = line => fence.test(line) || heading.test(line) || rule.test(line) || quote.test(line) || item.test(line);
+  /** A table's row: a line between bars. */
+  const row = /^\s*\|.*\|\s*$/;
+  /** A row's cells. A bar kept in a cell is written `\|`. */
+  const cells = line => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|'));
+  /** Whether a table starts at a line: a row, and under it a row of dashes. */
+  const tabled = (lines, at) => row.test(lines[at]) && at + 1 < lines.length && lines[at + 1].includes('|') && cells(lines[at + 1]).every(cell => /^:?-+:?$/.test(cell));
+  /** Whether the line at `at` starts a block of its own, ending a paragraph above it. */
+  const starts = (lines, at) => [fence, heading, rule, quote, item].some(mark => mark.test(lines[at])) || tabled(lines, at);
 
   /** The blocks of some lines of Markdown. @param {string[]} lines */
   function blocks(lines) {
@@ -170,6 +176,16 @@
         read.push({ kind: 'quote', blocks: blocks(said) });
         continue;
       }
+      if (tabled(lines, at)) {
+        const rows = [cells(line)];
+        at += 2;
+        while (at < lines.length && row.test(lines[at])) rows.push(cells(lines[at++]));
+        // As wide as its widest row, so no cell's words are left out.
+        const width = Math.max(...rows.map(one => one.length));
+        const [head, ...body] = rows.map(one => Array.from({ length: width }, (_, n) => inline(one[n] ?? '')));
+        read.push({ kind: 'table', head, rows: body });
+        continue;
+      }
       const first = item.exec(line);
       if (first) {
         const ordered = first[3] !== undefined, indent = first[1].length;
@@ -189,7 +205,7 @@
             }
             const deeper = /^ */.exec(following)[0].length >= inside;
             if (deeper) { own.push(following.slice(Math.min(/^ */.exec(following)[0].length, indent + next[2].length + 1))); at++; continue; }
-            if (starts(following)) break;
+            if (starts(lines, at)) break;
             own.push(following); at++;
           }
           list.items.push(blocks(own));
@@ -204,7 +220,7 @@
       }
       const said = [line];
       at++;
-      while (at < lines.length && !blank(lines[at]) && !starts(lines[at])) said.push(lines[at++]);
+      while (at < lines.length && !blank(lines[at]) && !starts(lines, at)) said.push(lines[at++]);
       read.push({ kind: 'paragraph', inline: inline(said.map(one => one.trim()).join('\n')) });
     }
     return read;
@@ -213,9 +229,9 @@
   /** A description's blocks. @param {string} markdown */
   const read = markdown => blocks(String(markdown).replace(/\r\n?/g, '\n').split('\n'));
   /** The text of a block or an inline piece, with all it holds. @returns {string} */
-  const said = part => part.text ?? [part.inline ?? part.blocks ?? part.items ?? []].flat(2).map(said).join(' ');
+  const said = part => part.text ?? [part.inline ?? part.blocks ?? part.items ?? [part.head ?? [], ...part.rows ?? []]].flat(3).map(said).join(' ');
   /**
-   * The direction of a list or a quote: its first letter's. The page says it, for `dir="auto"` passes over every
+   * The direction of a list, a quote or a table: its first letter's. The page says it, for `dir="auto"` passes over every
    * paragraph inside that has a `dir` of its own, and so read each Arabic list as left to right, its marks across from its words.
    */
   const direction = part => /^[\p{Script=Arabic}\p{Script=Hebrew}]$/u.test(said(part).match(/\p{L}/u)?.[0] ?? '') ? 'rtl' : 'ltr';
