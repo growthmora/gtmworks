@@ -60,7 +60,8 @@ test('a Card moved on the Engine moves on an open board within a second, and a c
  await expect(inColumn(page,'ready',card.id)).toBeVisible();
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
  let reloaded=false;
- page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) reloaded=true; });
+ // The page asked for again, not an address the page itself wrote, which 'framenavigated' says as well (#5278).
+ page.on('request',request=>{ if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloaded=true; });
  // An Agent starts on it.
  const moved=Date.now();
  const beforeRunning=seen.frames().length;
