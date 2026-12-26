@@ -1,5 +1,5 @@
 """The main Agent's work on webhooks, asked for in a chat (#5330, ADR 0078): make one, list them, change one, switch it off or
-on, test it and delete it, for the main Agent or any Agent of the team. Who may ask is decided before this module
+on, test it, delete it and put its secret into a Vercel project (vercel_env.py), for the main Agent or any Agent of the team. Who may ask is decided before this module
 (``manage_webhook`` in __init__.py, writers.py): only a turn an Administrator's own message started.
 
 Hermes keeps all of it, in the route it has for each webhook (webhooks.py): its secret, prompt, events, filters, Skills, tools
@@ -26,11 +26,13 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from . import removals, routines, teamchat, webhook_secrets, webhooks
+from . import removals, routines, teamchat, vercel_env, webhook_secrets, webhooks
 
 logger = logging.getLogger(__name__)
 TOOL = "gtmworks_manage_webhook"
-ACTIONS = ("make", "list", "change", "switch_off", "switch_on", "test", "delete")
+ACTIONS = ("make", "list", "change", "switch_off", "switch_on", "test", "delete", "put_in_vercel")
+# The kind of act each is in the Activity log; put_in_vercel names its own, one for each variable (vercel_env.py).
+ACTS = {"make": "made", "change": "changed", "switch_off": "switched_off", "switch_on": "switched_on", "test": "tested", "delete": "deleted"}
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 PROMPT_LIMIT = 4000
 EVENTS, EVENT_LIMIT, SKILLS, FILTER_LIMIT, FILTER_DEPTH = 20, 200, 10, 4000, 5
@@ -61,7 +63,9 @@ SCHEMA = {
     "name": TOOL,
     "description": (
         "Manage webhooks, the addresses an outside system (a form, a shop, a payment service) sends an event to so that an Agent "
-        "does its work: make, list, change, switch_off, switch_on, test and delete, for you or any Agent of the team. Do the "
+        "does its work: make, list, change, switch_off, switch_on, test and delete, for you or any Agent of the team. When the sender "
+        "runs on Vercel, put_in_vercel writes the webhook's secret into that project's environment variables, so nobody copies it "
+        "by hand. Do the "
         "work here and never send a person to a settings page for it. Only an Administrator of the Company may ask, in their "
         "own message. Before you make one, know what the Agent does with each event, who writes the event's words (that "
         "decides its power) and where the result goes; ask only for what you cannot tell. The answer holds the address for "
@@ -99,6 +103,13 @@ SCHEMA = {
                                              "run. When the person did not say where, ask them before calling.")},
             "event": {"type": "object", "description": "For test: the event to send, like one the sender would."},
             "told": {"type": "boolean", "description": "For test: true once you told the Administrator that the Agent does its real work with it."},
+            "project": {"type": "string", "description": ("For put_in_vercel: the Vercel project's name or id. The Administrator names it, the "
+                                                          "variable and the environment: ask for any they did not name, and never choose one.")},
+            "variable": {"type": "string", "description": "For put_in_vercel: the variable the secret goes into, for example WEBHOOK_SECRET."},
+            "environment": {"type": "string", "enum": list(vercel_env.ENVIRONMENTS), "description": "For put_in_vercel: where the variable holds."},
+            "address_variable": {"type": "string", "description": ("For put_in_vercel, when they want the webhook's address written too: the "
+                                                                   "name of a second variable for it.")},
+            "team": {"type": "string", "description": "For put_in_vercel: the Vercel team's id or short name, when the project is in one."},
         },
         "required": ["action"],
     },
@@ -359,15 +370,12 @@ def _switch(profile, agent, name, on: bool, events) -> tuple[dict, str | None]:
 def _delete(profile, agent, name, session, person) -> tuple[dict, str | None]:
     _required(profile, agent, name)
     # Kept where a removal of an Agent is (removals.py): one ask waits in a session, and naming another thing asks again.
-    asked, current, what = removals.asked(session), removals.turn(session), f"{profile}/{name}"
-    if not removals.answered(asked, person, what, current):
-        waiting = removals.same(asked, person, what) and bool(current) and current["turn_id"] == asked["turn_id"]
-        if not waiting:
-            removals.ask(session, person, what, current)
+    heard = removals.heard(session, person, f"{profile}/{name}")
+    if heard != "yes":
         return {"deleted": False, "webhook": {"name": name},
                 "ask": (f"Deleting the webhook {name} of {agent} removes its address and secret for good: a system that still sends to "
                         "it is refused. Nothing is deleted yet. "
-                        + ("The Administrator has not answered yet: ask" if waiting else "Ask") + " them, and call again for this one only "
+                        + ("The Administrator has not answered yet: ask" if heard == "waiting" else "Ask") + " them, and call again for this one only "
                         "after they answer yes in a new message. One is deleted for each yes.")}, None
     webhooks.change(profile, name, lambda _route: None)
     removals.done(session)
@@ -463,12 +471,36 @@ def listed(profile: str, agent: str, events) -> list[dict]:
     return [{"agent": agent, **_row(profile, one, events)} for one in webhooks.settle(profile)]
 
 
-def act(args: dict, profile: str, agent: str, session: str, person: str, events=None) -> tuple[dict, str | None]:
-    """One act on one webhook of one Agent. Answers what the tool says and the words the Activity log keeps of it (an empty
-    word is an act that needs none), None when nothing was done. ``events``: the main Agent's own public address."""
-    action, name = args.get("action"), str(args.get("name") or "").strip().lower()
-    if not NAME.match(name) or action == "make" and routines.secret_like(name):
+def _put_in_vercel(profile, agent, name, args, session, person, events) -> tuple[dict, list[tuple[str, str]]]:
+    _required(profile, agent, name)
+    secret = webhooks.held(profile)[name].get("secret")
+    if not isinstance(secret, str) or not secret:
+        raise Refused(f"{name} has no secret to send.")
+    try:
+        return vercel_env.put(args, profile, agent, name, secret, address(events, profile, name), session, person)
+    except vercel_env.Refused as error:
+        raise Refused(str(error)) from None
+
+
+def act(args: dict, profile: str, agent: str, session: str, person: str, events=None) -> tuple[dict, list[tuple[str, str]]]:
+    """What was asked of one webhook of one Agent. Answers what the tool says and the acts the Activity log keeps, none when
+    nothing was done: the kind of each and its words (empty for one that needs none). ``events``: the main Agent's own public
+    address."""
+    if args.get("action") == "put_in_vercel":
+        return _put_in_vercel(profile, agent, _name(args), args, session, person, events)
+    said, words = _done(args, profile, agent, session, person, events)
+    return said, [] if words is None else [(ACTS[args["action"]], words)]
+
+
+def _name(args: dict) -> str:
+    name = str(args.get("name") or "").strip().lower()
+    if not NAME.match(name) or args.get("action") == "make" and routines.secret_like(name):
         raise Refused("Give the webhook a short plain name: small English letters, digits, - and _, 64 at most.")
+    return name
+
+
+def _done(args: dict, profile: str, agent: str, session: str, person: str, events) -> tuple[dict, str | None]:
+    action, name = args.get("action"), _name(args)
     try:
         if action == "make":
             return _make(profile, agent, name, args, events)

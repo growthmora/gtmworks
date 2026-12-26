@@ -58,6 +58,12 @@ def held(home) -> list[str]:
             if isinstance(entry, dict) and entry.get("enabled") is not False and APP_NAME.match(str(name))]
 
 
+def entry(home, name: str) -> dict:
+    """One App's entry in a profile's ``mcp_servers`` as it is written there, its keys by ``${NAME}``; empty when it has none."""
+    found = _servers(_read_config(Path(home))).get(name)
+    return found if isinstance(found, dict) else {}
+
+
 def browser_sign_in(entry: dict) -> bool:
     """An App signed in in a browser (OAuth), whose token renews: written ``auth: oauth`` by gtmworks's Apps screen and
     by the Engine's own server route (lib/engine/apps.mjs prepareServer, appConfig)."""
