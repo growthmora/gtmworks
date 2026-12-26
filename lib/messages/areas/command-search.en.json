@@ -40,5 +40,6 @@
   "searchKindCard": "Card",
   "searchKindTask": "Task",
   "searchKindPerson": "Person",
+  "searchTaskArchived": "Archived",
   "searchTeamChatsOlder": "Messages in Team chats can be searched once your Company’s Agents are updated."
 }

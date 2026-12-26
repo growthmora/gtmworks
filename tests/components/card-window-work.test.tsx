@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { CardWindow } from '@/app/card-window';
@@ -212,6 +212,42 @@ test('an answer that takes its box away leaves the keyboard on the title, and a 
  await field.fill('The whole month.'); await userEvent.keyboard('{Enter}');
  await expect.element(field).toHaveValue('');
  await expect.element(field).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.poll(() => closed.mock.calls.length).toBe(1);
+});
+
+// #5278: the board beside the window answers while the window leaves, so a person who closes one Task and goes on to the
+// next presses it before the first is gone. The press is on the address at once and drawn a moment later.
+test('a Task pressed while another\'s window leaves is opened, before and after the leave would have ended', async () => {
+ const was = location.search; onTestFinished(() => { history.replaceState(history.state, '', location.pathname + was); });
+ const [first, second, third] = ['December ads', 'Course page', 'Old webinar'].map(title => cardOf({ title }));
+ const closed = vi.fn();
+ vi.stubGlobal('fetch', async (url: string) => {
+  const card = [first, second, third].find(one => url.includes(one.id));
+  return url.startsWith('/api/board/card?') && card ? Response.json({ card }) : Response.json({}, { status: 404 });
+ });
+ const windowOf = (id: string) => <LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={false} cardHref={to => `#${to}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={closed}/></div></LooksProvider>;
+ history.replaceState(history.state, '', `?card=${first.id}`);
+ const screen = await render(windowOf(first.id));
+ const title = screen.getByRole('heading', { level: 2 });
+ await expect.element(title).toHaveTextContent('December ads');
+ const dialog = document.querySelector<HTMLDialogElement>('dialog.cw')!;
+ const looks: boolean[] = []; const seen = new MutationObserver(() => looks.push(dialog.classList.contains('is-closing')));
+ seen.observe(dialog, { attributes: true, attributeFilter: ['class'] }); onTestFinished(() => seen.disconnect());
+ const leaves = (id: string) => { looks.length = 0; dialog.querySelector('#cw-title')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); history.replaceState(history.state, '', `?card=${id}`); };
+ // Drawn at once, before the leave has ended.
+ leaves(second.id);
+ await screen.rerender(windowOf(second.id));
+ await expect.element(title).toHaveTextContent('Course page');
+ // Drawn only after it: the window stops leaving for what the address names.
+ leaves(third.id);
+ await expect.poll(() => looks).toEqual([true, false]);
+ await screen.rerender(windowOf(third.id));
+ await expect.element(title).toHaveTextContent('Old webinar');
+ expect(dialog.open).toBe(true);
+ expect(closed).not.toHaveBeenCalled();
+ // With nothing else pressed the window goes, and the Task it left once can be left again.
  await userEvent.keyboard('{Escape}');
  await expect.poll(() => closed.mock.calls.length).toBe(1);
 });
