@@ -29188,6 +29188,30 @@ GRANT SELECT ON TABLE public.invitation_agent_access TO authenticated;
 GRANT SELECT,INSERT ON TABLE public.kanban_cards TO authenticated;
 
 --
+-- Name: COLUMN kanban_cards.company_id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(company_id) ON TABLE public.kanban_cards TO service_role;
+
+--
+-- Name: COLUMN kanban_cards.task_id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(task_id) ON TABLE public.kanban_cards TO service_role;
+
+--
+-- Name: COLUMN kanban_cards.made_by; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(made_by) ON TABLE public.kanban_cards TO service_role;
+
+--
+-- Name: COLUMN kanban_cards.board; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(board) ON TABLE public.kanban_cards TO service_role;
+
+--
 -- Name: TABLE lead_agent_requests; Type: ACL; Schema: public; Owner: postgres
 --
 

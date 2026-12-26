@@ -641,8 +641,9 @@ def _of_board(board: str, read):
 
 # Many Tasks of one board read whole in one answer (#4510, cards.py): those a board's own answer cannot say enough of.
 @router.get("/cards")
-def cards_whole(task: list[str] = Query(min_length=1, max_length=cards.MOST), board: str = Query(default="default", min_length=1, max_length=64)):
-    return _of_board(board, lambda: cards.whole(board, task))
+def cards_whole(task: list[str] = Query(min_length=1, max_length=cards.MOST), board: str = Query(default="default", min_length=1, max_length=64),
+                words: int = Query(default=0, ge=0, le=cards.WORDS)):
+    return _of_board(board, lambda: cards.whole(board, task, words=words))
 
 
 # The ids of a board's Tasks an Agent's file may be on, archived ones too (#4814, cards.py): those the Library reads.

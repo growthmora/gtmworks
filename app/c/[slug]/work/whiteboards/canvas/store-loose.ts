@@ -14,7 +14,7 @@ export type Point = { x: number, y: number };
 /** What the next press on the board does: puts a thing down, joins two with an arrow, or draws a box round several. */
 export type Tool = { is: 'put', kind: string, data?: Record<string, unknown> } | { is: 'join', from: string | null } | { is: 'select' } | null;
 /** How a joined piece of work is going (#5053), as the asking person may read it. */
-export type Work = Exclude<Read, { state: 'found' }> | Extract<Read, { state: 'found' }> & { href: string };
+export type Work = Exclude<Read, { state: 'found' }> | Omit<Extract<Read, { state: 'found' }>, 'came'> & { href: string, /** What came of a finished Task, as far as a page draws it (#5243). */ came?: { words: string, more?: boolean, print?: string } };
 export type Loose = {
  /** The node whose details are open beside the map (#5207, ./node-panel.tsx), and how often a person opened one: each time the keyboard goes there. */
  opened: string | null; opens: number;

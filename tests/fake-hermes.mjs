@@ -4673,8 +4673,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.cardsGone) return send(response,404,{detail:'Not Found'});
     const asked=url.searchParams.getAll('task');
     if(!asked.length||asked.length>200) return send(response,422,{detail:[{msg:'task'}]});
+    // What came of a done one is told only to who asks for so many letters of it (#5243).
+    const words=Number(url.searchParams.get('words')??0); if(!(words>=0&&words<=4001)) return send(response,422,{detail:[{msg:'words'}]});
+    const came=(/** @type {any} */ task)=>{ if(!words||task.status!=='done') return {}; const result=(task.result??'').trim(); return {result:result.slice(0,words),latest_summary:result?'':(task.latest_summary??'').trim().slice(0,words)}; };
     return send(response,200,{cards:Object.fromEntries(asked.flatMap(id=>{ const whole=state.detail(id); if(!whole) return [];
-     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status,assignee:whole.task.assignee??null},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
+     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status,assignee:whole.task.assignee??null,completed_at:whole.task.completed_at??null,...came(whole.task)},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
       runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
    }
    // The Tasks of a board an Agent's file may be on (#4814, gtmworks-plugin/cards.py with_files).

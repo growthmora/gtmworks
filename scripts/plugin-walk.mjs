@@ -191,6 +191,11 @@ export const steps={
    const [parent,child]=[first.card?.id,then.card?.id]; await board.link({parent,child}); if(await kept.lacks(`/api/plugins/gtmworks/cards?task=${parent}`)) return {state:'older'};
    const [many,one]=await Promise.all([board.tasks([parent,child]),board.task(child)]); return {many:many.get(child),one}; },
   works:said=>said.many?.state==='found'&&said.many.card.parents===1&&JSON.stringify(said.many.card.events)===JSON.stringify(said.one?.card?.events)},
+ // The words come from the plugin alone, which before #5243 said neither them nor when the Task was finished; an app goes on without them.
+ 'a whiteboard reads what came of a finished Task':{routes:['GET /cards'],
+  does:async({engine})=>{ const {board}=engine; const made=await board.make({title:'Ask ten schools',body:'',assignee:null,key:hex()}); const id=made.card?.id; const done=await board.complete({id,summary:'Seven of ten said yes'});
+   const one=(await board.tasks([id],{words:5})).get(id); return done.state==='completed'&&one?.state==='found'&&one.card.completedAt===null?{state:'older'}:{done,one}; },
+  works:said=>said.one?.state==='found'&&said.one.card.status==='done'&&[said.one.card.result,said.one.card.summary].includes('Seven')},
  'a Team chat is opened again':{routes:['GET /bot-chat'],
   does:async({on,kept})=>{ const chat=on().botChat; await chat.open({name:'Sara'}); const again=await chat.open({name:'Sara',limit:50}); return again.state==='found'&&again.page===undefined&&await kept.lacks('/api/plugins/gtmworks/bot-chat')?{state:'older'}:again; },
   works:said=>said.state==='found'&&!said.created&&Array.isArray(said.page?.messages)},

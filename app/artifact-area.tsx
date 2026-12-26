@@ -1,5 +1,6 @@
 'use client';
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { later } from '@/lib/later';
 import type { Card } from '@/lib/reply-embeds.mjs';
 import type { MessageFile } from '@/lib/conversations';
 import type { PreviewKind } from '@/app/reply-cards';
@@ -20,8 +21,8 @@ export const roomForBoth=860;
 const Place=createContext<Open>(()=>{});
 export const useOpenMade=()=>useContext(Place);
 
-const MadePane=lazy(()=>import('@/app/artifact-pane'));
-const BoardPane=lazy(()=>import('@/app/board-pane'));
+const MadePane=later(()=>import('@/app/artifact-pane'),file=>file.default);
+const BoardPane=later(()=>import('@/app/board-pane'),file=>file.default);
 
 /** The replies of one chat, whose made things open here. `texts`: every reply's words, in order, whose artifacts are the
  * versions. `files`: every file of the chat as it was handed over or changed, so that an open one is read again. */
@@ -36,7 +37,7 @@ export function MadeArea({chat,texts,files,c,children}:{chat:string,texts:string
  const shown=open!==null;
  useEffect(()=>{ if(shown||!opener.current) return; if(document.activeElement===document.body&&opener.current.isConnected) opener.current.focus(); opener.current=null; },[shown]);
  return <Place value={press}>{children}
-  {open?.chat===chat&&<Suspense fallback={null}>{'board' in open.what?<BoardPane key={open.at} what={open.what} from={opener} close={close} c={c}/>
-   :<MadePane key={open.at} what={open.what} from={opener} texts={texts} files={files} close={close} c={c}/>}</Suspense>}
+  {open?.chat===chat&&('board' in open.what?<BoardPane key={open.at} what={open.what} from={opener} close={close} c={c}/>
+   :<MadePane key={open.at} what={open.what} from={opener} texts={texts} files={files} close={close} c={c}/>)}
  </Place>;
 }

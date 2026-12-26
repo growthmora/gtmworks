@@ -1,11 +1,11 @@
 import { useContext, useLayoutEffect, useRef, type MouseEvent } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { directionOf } from '@/lib/bidi';
-import { agreementOf } from '@/lib/whiteboards/agreement.mjs';
 import { summaryOf, type Level } from '@/lib/whiteboards/levels.mjs';
 import { say } from '../../words';
 import { Words } from '../field';
 import { Icon } from '../line-icon';
+import { standingOf } from '../standing';
 import type { FlowNode } from '../store';
 import { WorkMark } from '../work-mark';
 import { PainterContext, useBoardMap, useMap } from '../use-map';
@@ -20,7 +20,7 @@ const drawn = 300;
 export function Topic({ id, data, positionAbsoluteX, positionAbsoluteY }: NodeProps<FlowNode>) {
  const { node } = data; const { title = '', note, link, join, level } = node.thing.data as { title?: string, note?: string, link?: string, join?: string, level?: Level };
  const summary = level ? summaryOf(note).slice(0, drawn) : '';
- const state = useMap(view => agreementOf(node.thing, view.today)?.state);
+ const state = useMap(view => standingOf(view, node.thing)?.state);
  const map = useBoardMap(); const painter = useContext(PainterContext); const box = useRef<HTMLDivElement>(null); const down = useRef<Element | null>(null);
  const chosen = useMap(view => view.picked.has(id)); const editing = useMap(view => view.editing === id); const target = useMap(view => view.target === id); const dragged = useMap(view => view.dragging.has(id));
  // The canvas has just put the node where it ends: it is painted where it is on its way there.

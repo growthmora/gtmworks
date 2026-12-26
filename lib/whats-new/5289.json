@@ -1,0 +1,8 @@
+{
+ "issue": 5289,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Files and whiteboards open sooner beside a chat",
+  "body": "The first file, page or whiteboard you open from a chat comes about a quarter of a second sooner, and so does the form that makes a Plan card of a whiteboard’s node."
+ }
+}

@@ -5,15 +5,16 @@ import { useReads } from '@/app/settled';
 import { dateFormatter } from '@/lib/activity-log.mjs';
 import { directionOf } from '@/lib/bidi';
 import { locale } from '@/lib/i18n.mjs';
-import { agreementOf, type Mark } from '@/lib/whiteboards/agreement.mjs';
+import type { Mark } from '@/lib/whiteboards/agreement.mjs';
 import { branchOf, type Thing } from '@/lib/whiteboards/doc.mjs';
 import { levelOf } from '@/lib/whiteboards/levels.mjs';
 import { counted, cutAt, describes, say, type Say } from '../words';
 import { mark, own, ownersOf, type Said } from './agree';
+import { cameSaid, standingOf } from './standing';
 import { useBoardMap, useMap } from './use-map';
 import type { View } from './store';
 
-// Whether a Goal, a Strategy or a Decision is agreed to, in the panel (#5241, ADR 0095): its state, who said so and when, its owner
+// Whether a Goal, a Strategy or a Decision is agreed to, in the panel (#5241, ADR 0095): its state, why it needs a look, who said so and when, its owner
 // and the day it is looked at again, what a person may answer, and every earlier time with the words as they were.
 type Key = Parameters<Say>[0];
 const saidBy = { agreed: 'agreedBy', kept: 'keptBy', stopped: 'stoppedBy' } as const;
@@ -23,10 +24,10 @@ const dayText = (day: string) => dateFormatter(locale, { dateStyle: 'medium', ti
 function Who({ words, name, day }: { words: Key, name: string, day: string }) { return <>{cutAt(words).map((part, at) => at % 2 ? <bdi key={at}>{part === '0' ? name : day}</bdi> : part)}</>; }
 
 export function AgreementOf({ thing, edits, writing, change }: { thing: Thing, edits: boolean, /** Its details are being written: nobody agrees to words that are half there. */ writing: boolean, change: (from: Element) => void }) {
- const map = useBoardMap(); const zone = useZone(); const today = useMap(view => view.today); const people = useMap(view => view.state.board.people); const box = useRef<HTMLElement>(null);
+ const map = useBoardMap(); const zone = useZone(); const today = useMap(view => view.today); const works = useMap(view => view.works); const board = useMap(view => view.state); const { people } = board.board; const box = useRef<HTMLElement>(null);
  const [busy, setBusy] = useState(false); const [stopping, setStopping] = useState(false); const [reading, setReading] = useState(false); const [earlier, setEarlier] = useState(false);
- const now = agreementOf(thing, today); if (!now) return null;
- const { state, mark: last, changed } = now; const all = thing.marks ?? [];
+ const now = standingOf({ state: board, works, today }, thing); if (!now) return null;
+ const { state, mark: last, changed, day, back } = now; const all = thing.marks ?? [];
  const name = (id: string | undefined) => id && people?.[id]?.name || say('aPerson'); const when = (at: string) => dateFormatter(locale, { dateStyle: 'medium', timeZone: zone }).format(new Date(at));
  // What was pressed goes with the answer, so the keyboard goes to what is said now.
  const answer = async (what: Said, why?: string) => { if (busy) return; setBusy(true); const done = await mark(map, thing, what, why); setBusy(false); if (done) { setStopping(false); setReading(false); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[data-state]')?.focus()); } };
@@ -34,7 +35,8 @@ export function AgreementOf({ thing, edits, writing, change }: { thing: Thing, e
   <div className="wb-agree__now" data-state={state} tabIndex={-1}><b>{say(`state_${state}`)}</b>
    {!last && <span>{say('nobodyAgreed')}</span>}
    {last && <span>{changed ? say('agreedChanged') : null} <Who words={changed ? 'agreedBy' : saidBy[last.how]} name={name(last.by)} day={when(last.at)} /></span>}
-   {state === 'look' && last?.look && <span>{say('dayCame', dayText(last.look))}</span>}
+   {back.length > 0 && <span>{cameSaid(back)}</span>}
+   {day && last?.look && <span>{say('dayCame', dayText(last.look))}</span>}
    {state === 'stopped' && last?.why && <span dir={directionOf(last.why, 'ltr')}>{last.why}</span>}
   </div>
   {state === 'stopped' && <OpenWork thing={thing} />}
