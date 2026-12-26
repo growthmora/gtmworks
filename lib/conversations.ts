@@ -110,7 +110,7 @@ export type Thought={text:string,ms?:number};
 // or with a call that asked its person's permission (#1637), which it carries above its card, or alone.
 export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';
 // The line of a Turn the Engine began for a goal or a loop (#5069): what follows it answers that Turn.
-const isStandingTurn=(message:{kind?:ConversationMessage['kind']})=>message.kind==='goalTurn'||message.kind==='loopTurn';
+export const isStandingTurn=(message:{kind?:ConversationMessage['kind']})=>message.kind==='goalTurn'||message.kind==='loopTurn';
 /** Whether a Team chat's stored message begins another Turn than the one before it: a person's, a Routine's result or failure, or a
  * goal's or a loop's own. */
 export const beginsTurn=(message:Pick<ConversationMessage,'author'|'kind'>)=>message.author==='person'||message.kind==='routine'||message.kind==='routineFailed'||isStandingTurn(message);

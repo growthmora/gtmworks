@@ -14,7 +14,9 @@ const agent=randomUUID(); const company=randomUUID(); const at={agent,company};
 let chat; const readers=[];
 const team=()=>fake.settings.chat.team;
 const stored=()=>fake.settings.sessions.get(chat).messages;
-const begun=()=>fake.settings.engineTurns.length;
+// This chat's own: the last Turn of an earlier test's goal may still come, on its own chat, after the list is cleared.
+const turns=()=>fake.settings.engineTurns.filter(turn=>turn.sessionId===chat);
+const begun=()=>turns().length;
 /** A Member's page on the chat: every shelf it was told. */
 const onChat=()=>{ const told=[]; readers.push(watchTeamChat(connection,at,undefined,shelf=>told.push(shelf))); return told; };
 const attached=()=>until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
@@ -75,17 +77,17 @@ test('a goal goes on by itself, a Stop ends its Turn and holds it, a Resume sets
  const told=onChat(); await attached(); fake.settings.liveHold=true;
  team().set(chat,{goal:goal({turns_used:0})}); await say('Draft the launch plan');
  await until(()=>fake.settings.runs.at(-1).release,'the first Turn'); fake.settings.release(fake.settings.runs.at(-1).id);
- await until(()=>fake.settings.engineTurns[0]?.release,'the goal\'s next Turn');
+ await until(()=>turns()[0]?.release,'the goal\'s next Turn');
  assert.match(String(stored().at(-1).content),/^\[Continuing toward your standing goal\]/); await followed(2);
  assert.equal((await stopTeamChatTurn(agent)).state,'stopped');
  await until(()=>told.at(-1).goal.state==='paused','the pause to be told');
  fake.settings.liveHold=false; const held=begun(); await quiet();
  assert.equal(begun(),held,'no Turn began behind the Stop'); assert.equal(team().goOn(chat),false);
  fake.settings.liveHold=true; assert.equal((await act('goal.resume')).shelf.goal.state,'active');
- await until(()=>fake.settings.engineTurns[held]?.release,'the Turn after the Resume');
+ await until(()=>turns()[held]?.release,'the Turn after the Resume');
  assert.equal(stored().at(-1).display_kind,'hidden');
  // A Member writes while it works: their message waits its turn, is answered, and the goal goes on after it.
- const asked=await say('REPLY the budget is 300'); fake.settings.release(fake.settings.engineTurns[held].id);
+ const asked=await say('REPLY the budget is 300'); fake.settings.release(turns()[held].id);
  await until(()=>fake.settings.runs.find(run=>run.id===asked)?.release,'the Member\'s Turn'); fake.settings.liveHold=false; fake.settings.release(asked);
  await until(()=>stored().some(row=>row.role==='assistant'&&row.content==='the budget is 300'),'the answer');
  const after=begun(); await until(()=>begun()>after,'the goal to go on');
@@ -95,7 +97,7 @@ test('a goal goes on by itself, a Stop ends its Turn and holds it, a Resume sets
 test('a Stop during a loop\'s run holds the loop until it is resumed, and one with a goal behind it holds both',async()=>{
  const told=onChat(); await attached(); fake.settings.liveHold=true;
  team().set(chat,{loop:loop({ticks_fired:0})}); team().run(chat);
- await until(()=>fake.settings.engineTurns[0]?.release,'the run');
+ await until(()=>turns()[0]?.release,'the run');
  assert.match(String(stored().at(-1).content),/^\[\/loop wakeup #1, every 5m\]/); await followed(1);
  team().set(chat,{goal:goal()});
  assert.equal((await stopTeamChatTurn(agent)).state,'stopped');

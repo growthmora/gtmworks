@@ -35,7 +35,9 @@ const team=()=>(fake.settings.chat as unknown as {team:{clear:(id:string)=>void,
 const session=()=>fake.settings.botChats.get(profile)!.id;
 const turns=()=>fake.settings.engineTurns as {id:string,release?:()=>void,liveEnded?:boolean}[];
 const release=()=>{ for(const run of [...fake.settings.runs,...turns()]) fake.settings.release(run.id); };
-/** The newest Turn the Engine began by itself, held. */
+const runs=()=>fake.settings.runs as {id:string,release?:()=>void}[];
+/** The Member's message sent after `before` others, once its Turn is held; and the newest Turn the Engine began by itself, held. */
+const asked=async(before:number)=>{ await expect.poll(()=>runs().length>before&&!!runs().at(-1)!.release,{timeout:20000}).toBe(true); return runs().at(-1)!.id; };
 const begun=async(after:number)=>{ await expect.poll(()=>turns().length>after&&!!turns().at(-1)!.release,{timeout:20000}).toBe(true); return turns().at(-1)!.id; };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const type=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Escape'); await expect(page.getByRole('listbox')).toHaveCount(0); await box(page).press('Enter'); };
@@ -62,14 +64,14 @@ test('a goal one Member sets shows to another with no reload; either pauses, cle
  await expect(viewer.locator('main .ro-line')).toBeVisible({timeout:20000});
  for(const each of [page,nour,lina,viewer]) await expect(each.locator('.strip')).toHaveCount(0);
  // Omar sets a goal: his own message in the goal's words. Its next Turn is held, so it stays at work.
- fake.settings.liveHold=true;
- await type(page,'/goal Draft the launch plan');
+ fake.settings.liveHold=true; const sent=runs().length;
+ await type(page,'/goal Draft the launch plan'); const first=await asked(sent);
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Draft the launch plan'})).toHaveCount(1,{timeout:20000});
  for(const each of [page,nour,lina,viewer]) { await expect(row(each,'goal')).toContainText('Draft the launch plan',{timeout:20000}); await expect(state(each,'goal')).toHaveAttribute('data-goal-state','active'); }
  // Nour pauses it; Omar, whose goal it is, sees it paused.
  await act(nour,'goal','Pause');
  for(const each of [page,lina,viewer]) await expect(state(each,'goal')).toHaveAttribute('data-goal-state','paused',{timeout:20000});
- release(); fake.settings.liveHold=false;
+ fake.settings.release(first); fake.settings.liveHold=false;
  // Nour, a Manager, sets a loop: her words alone are answered, and its row is everyone's.
  await type(nour,'/loop 5m Check the campaign inbox');
  for(const each of [page,nour,lina,viewer]) await expect(row(each,'loop')).toContainText('Check the campaign inbox',{timeout:20000});
@@ -106,37 +108,38 @@ test('Stop is Stop: no Turn of a goal or a loop begins behind it until someone r
  test.setTimeout(180000);
  await keepLive(page); fake.settings.liveHold=true;
  await signIn(page,'omar@example.com',at); await expect(box(page)).toBeVisible({timeout:20000});
- let count=turns().length;
- await type(page,'/goal Write four posts'); await expect(row(page,'goal')).toContainText('Write four posts',{timeout:20000}); release();
- await begun(count); await expect(lines(page,'goalTurn').last()).toHaveText('Went on with the goal',{timeout:20000});
- await page.locator('.composer__send.is-stop').click();
- await expect(state(page,'goal')).toHaveAttribute('data-goal-state','paused',{timeout:20000});
+ // Every Turn is held where it begins and let go by hand, one at a time, however slow the page is.
+ const stop=page.locator('.composer__send.is-stop'); const bubble=(words:string)=>page.locator('.msg[data-author=agent] .bubble').filter({hasText:words});
+ const goalsBefore=await lines(page,'goalTurn').count(); const loopsBefore=await lines(page,'loopTurn').count(); const start=turns().length;
+ let sent=runs().length; await type(page,'/goal Write four posts'); fake.settings.release(await asked(sent));
+ await begun(start); await expect(row(page,'goal')).toContainText('Write four posts',{timeout:20000}); await expect(lines(page,'goalTurn')).toHaveCount(goalsBefore+1,{timeout:20000}); await expect(lines(page,'goalTurn').last()).toHaveText('Went on with the goal');
+ await stop.click(); await expect(state(page,'goal')).toHaveAttribute('data-goal-state','paused',{timeout:20000}); await expect(stop).toHaveCount(0,{timeout:20000});
  // The stopped Turn over, a message is answered and its end, where a goal goes on, begins nothing; nor does the goal asked to go on.
- fake.settings.liveHold=false; count=turns().length; await expect(page.locator('.composer__send.is-stop')).toHaveCount(0,{timeout:20000});
- fake.settings.reply=()=>'Nothing else runs.'; await type(page,'What runs now?'); await expect(page.locator('.msg[data-author=agent] .bubble').last()).toHaveText('Nothing else runs.',{timeout:20000});
- expect(team().goOn(session())).toBe(false); expect(turns().length).toBe(count);
- fake.settings.liveHold=true; await act(page,'goal','Resume'); const held=await begun(count);
- await expect(state(page,'goal')).toHaveAttribute('data-goal-state','active',{timeout:20000});
+ fake.settings.reply=()=>'Nothing else runs.'; sent=runs().length; await type(page,'What runs now?'); fake.settings.release(await asked(sent));
+ await expect(bubble('Nothing else runs.')).toHaveCount(1,{timeout:20000}); await expect(stop).toHaveCount(0,{timeout:20000});
+ expect(team().goOn(session())).toBe(false); expect(turns().length).toBe(start+1);
+ await act(page,'goal','Resume'); const resumed=await begun(start+1); await expect(state(page,'goal')).toHaveAttribute('data-goal-state','active',{timeout:20000});
  // A Member writes while the goal is worked on: answered, and the goal goes on after it.
  fake.settings.reply=(input:string)=>/300/.test(input)?'The budget is 300, noted.':'Done with that part.';
- await type(page,'The budget is 300'); fake.settings.liveHold=false; count=turns().length; fake.settings.release(held); release();
- await expect(page.locator('.msg[data-author=agent] .bubble').filter({hasText:'The budget is 300, noted.'})).toBeVisible({timeout:20000});
- await expect.poll(()=>turns().length,{timeout:20000}).toBeGreaterThan(count);
- await act(page,'goal','Clear'); await row(page,'goal').getByRole('button',{name:'Clear goal',exact:true}).click(); await expect(row(page,'goal')).toHaveCount(0,{timeout:20000});
- // A goal with a completion contract, a loop, and a loop with a condition that ends it; the loop's run is stopped as a goal's Turn is.
- count=turns().length; await type(page,'/goal Plan the week -- outcome: five dated posts; verification: the file is there'); await expect.poll(()=>turns().length,{timeout:20000}).toBeGreaterThan(count);
- await act(page,'goal','Clear'); await row(page,'goal').getByRole('button',{name:'Clear goal',exact:true}).click(); await expect(row(page,'goal')).toHaveCount(0,{timeout:20000});
- fake.settings.liveHold=true; count=turns().length; await type(page,'/loop 1s Watch the inbox --until the inbox is empty');
- await begun(count); await expect(lines(page,'loopTurn').last()).toHaveText('Loop, run 1',{timeout:20000}); await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
- await page.locator('.composer__send.is-stop').click(); await expect(state(page,'loop')).toHaveAttribute('data-loop-state','paused',{timeout:20000});
+ sent=runs().length; await type(page,'The budget is 300'); await expect.poll(()=>runs().length,{timeout:20000}).toBeGreaterThan(sent);
+ fake.settings.release(resumed); fake.settings.release(await asked(sent)); await expect(bubble('The budget is 300, noted.')).toHaveCount(1,{timeout:20000});
+ const after=await begun(start+2); await expect(lines(page,'goalTurn')).toHaveCount(goalsBefore+3,{timeout:20000});
+ const clear=async(turn:string)=>{ await act(page,'goal','Clear'); await row(page,'goal').getByRole('button',{name:'Clear goal',exact:true}).click(); await expect(row(page,'goal')).toHaveCount(0,{timeout:20000}); fake.settings.release(turn); await expect(stop).toHaveCount(0,{timeout:20000}); };
+ await clear(after);
+ // A goal with a completion contract, and a loop with a condition that ends it; the loop's run is stopped as a goal's Turn is.
+ sent=runs().length; await type(page,'/goal Plan the week -- outcome: five dated posts; verification: the file is there'); fake.settings.release(await asked(sent));
+ const contract=await begun(start+3); await expect(lines(page,'goalTurn')).toHaveCount(goalsBefore+4,{timeout:20000}); await clear(contract);
+ await type(page,'/loop 1s Watch the inbox --until the inbox is empty');
+ await begun(start+4); await expect(lines(page,'loopTurn')).toHaveCount(loopsBefore+1,{timeout:20000}); await expect(lines(page,'loopTurn').last()).toHaveText('Loop, run 1');
+ await stop.click(); await expect(state(page,'loop')).toHaveAttribute('data-loop-state','paused',{timeout:20000}); await expect(stop).toHaveCount(0,{timeout:20000});
  // A run that falls due begins nothing.
- fake.settings.liveHold=false; count=turns().length; expect(team().run(session())).toBe(false); expect(turns().length).toBe(count);
- fake.settings.reply=()=>'The inbox is empty.\n\nLOOP_COMPLETE'; await act(page,'loop','Resume');
- await expect(state(page,'loop')).toHaveAttribute('data-loop-state','done',{timeout:20000}); await expect(page.locator('.msg[data-author=agent] .bubble').last()).toHaveText('The inbox is empty.',{timeout:20000});
+ expect(team().run(session())).toBe(false); expect(turns().length).toBe(start+5);
+ fake.settings.reply=()=>'The inbox is empty.\n\nLOOP_COMPLETE'; await act(page,'loop','Resume'); fake.settings.release(await begun(start+5));
+ await expect(state(page,'loop')).toHaveAttribute('data-loop-state','done',{timeout:20000}); await expect(bubble('The inbox is empty.')).toHaveCount(1,{timeout:20000}); await expect(bubble('The inbox is empty.')).toHaveText('The inbox is empty.');
  await act(page,'loop','Clear'); await expect(page.locator('.strip')).toHaveCount(0,{timeout:20000});
  // Live, on the live read, in what the page is answered and after a reload: one line each, and no word of the instructions.
  const drawn=async()=>[await lines(page,'goalTurn').count(),await lines(page,'loopTurn').allTextContents()] as const;
- const [goals,loops]=await drawn(); expect(goals).toBeGreaterThanOrEqual(4); expect(loops.slice(-2)).toEqual(['Loop, run 1','Loop, run 2']);
+ const [goals,loops]=await drawn(); expect(goals).toBe(goalsBefore+4); expect(loops.slice(loopsBefore)).toEqual(['Loop, run 1','Loop, run 2']);
  await expect(page.locator('.team-body')).not.toContainText(instructions);
  const live=await page.evaluate(()=>(window as unknown as {live:string}).live); expect(live).toContain('"shelf"'); expect(live).not.toMatch(instructions);
  expect(await (await page.request.get(`/api/team-chat?company=${company}&agent=${agent}`)).text()).not.toMatch(instructions);
