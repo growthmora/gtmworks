@@ -12,7 +12,7 @@ writes again; `quick` has 18 questions behind it and calls that take no time.
 
 | | Question | Written ahead | Written when needed |
 | --- | --- | --- | --- |
-| S1 | How long does a compaction wait for its summary, and how long may the summary's call take? | 900 s, 1,200 s | the same |
+| S1 | How long does a compaction wait for its summary, and how long may the summary's call take? | 600 s, 1,200 s (900 s when first measured; #5310) | the same |
 | S2 | Is the summary a prepared one (`prepared_summary` in the Engine's own telemetry line)? | Yes, in both Conversations | No |
 | S3 | `slow`: does the Turn go on while the summary is written? | Yes: 3 calls went to the model meanwhile, and the compaction took 77 ms | No: it took 3,164 ms |
 | S4 | `quick`: what does a compaction do that comes while the summary is still being written? | It waits for that one (2,470 ms, what was left of its 3 seconds) and starts no second | It took 3,164 ms |
@@ -34,6 +34,38 @@ writes again; `quick` has 18 questions behind it and calls that take no time.
   `_aux_stream_total_ceiling`), so a `context_total_ceiling_seconds` over 1,200 would change nothing alone.
 - A request already larger than the model's window waits one silence limit (300 seconds), not this one
   (`run_compress_context_with_progress_timeout`, `request_exceeds_window`). A try after a cut one can meet it, as the history has grown
-  meanwhile; the 900 seconds do not lengthen that try, they and the earlier start make the first cut rarer.
+  meanwhile.
 
 The probe does not say how long a real model takes: its fake one is timed. The measured waits are the ticket's (#5221).
+
+# Does a summary that grows at each compaction hold a Turn? (#5310)
+
+**It grows whatever the settings, and at 600 seconds no Turn waits longer than that for it.** Measured on 2026-12-26 on the same image. Run
+it again with `sh docs/engine-probes/prepared-summary/growing.sh` (about three minutes); it exits non-zero when an answer changed.
+
+One Conversation on each of two Engines, with the measured Agent's window (272,000 tokens) and trigger (231,200), until six Turns had
+waited. The fake model writes 49 tokens a second, keeps the whole summary before it and adds 36,000 characters, about what the
+live Agent's added. The clock is sixty times faster: the times in the configuration are divided by the script, and those Hermes fixes in its
+code by a plugin of the probe's own (`fast-clock/`). The seconds below are the Engine's; what the machine takes around a summary is
+multiplied with them, so a wait reads up to a minute or so long.
+
+| Wait | 600 s, the file's | 900 s, before |
+| --- | --- | --- |
+| 1 | 327 s, written (351 s) | 327 s, written (351 s) |
+| 2 | 565 s, written (626 s) | 564 s, written (626 s) |
+| 3 | 606 s, cut | 790 s, written (828 s) |
+| 4 | 369 s: cut at 301, then Hermes's fixed text | 907 s, cut |
+| 5 | 346 s, written (370 s) | 372 s: cut at 302, then Hermes's fixed text |
+| 6 | 545 s, written (563 s) | 329 s, written (370 s) |
+
+- The model writes for longer than the Turn waits, as the summary starts within 12% of the trigger.
+- The fixed text is what ends the growth: the next summary starts from it, a short one. The history it stands for is lost to the Agent's
+  context, a compaction sooner at 600 than at 900. The limit bounds the wait, not the length.
+- The cut that comes before the fixed text waited 301 seconds here because the request had outgrown the model's window by then (above). One that
+  has not waits the whole limit: the live Agent's did, and so did the prune's below.
+- A limit is one compaction's. After a cut Hermes tries again a minute later at the earliest, so one very long Turn can meet two.
+- **300 seconds**, the least Hermes takes, cut four of five summaries in a first form of this probe.
+- **`proactive_prune_tokens: 100000`** with the 900 seconds (`growing.sh prune`): written after 300, 592 and 809 seconds, then cut at 907 and
+  at 901. The same growth, and two Turns held as before. It made compactions rarer only where nearly all of a Conversation is
+  tool results over 8,000 characters (78 Turns for six tries, against 24), as it never touches the Turn at work, the last 20 messages or a
+  shorter result; and each prune writes sent history again, which breaks the prompt cache. It stays off.

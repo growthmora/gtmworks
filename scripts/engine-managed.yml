@@ -115,13 +115,17 @@ delegation:
 # account's history at OpenAI in a form no one can read, where gtmworks reads the summary's own rows
 # (lib/compaction-carrier.mjs). It writes it in the background, from within 12% of the trigger, so the Turn goes on meanwhile, and
 # a compaction that comes first waits for that one: written only when needed, 18 summaries of one main Agent held its Turns
-# about 140 minutes in 20 hours. 10 of them were cut at Hermes's limit (600 seconds, and 300 for the try after a cut one). A
-# summary of the longest prompt the Engine sends (about 230,000 characters) takes more than 600 to write, at the 49 tokens a
-# second measured, so it has 900 (docs/engine-probes/prepared-summary.md).
+# about 140 minutes in 20 hours.
+# The limit on that wait is 600 seconds (#5310). Hermes hands the model the summary before and asks it to keep all of it, with no cap
+# on the length, so each is longer than the last: one main Agent's took 352, 555 and 796 seconds, at 49 tokens a second, and the
+# next two were cut at the 900 allowed then, two Turns held 15 minutes each before Hermes's fixed text stood in and the length began
+# again. No setting of Hermes's keeps the length down: dropping old tool results (`proactive_prune_tokens`) makes compactions
+# rarer, at the price of the prompt cache, and the summary grows as before. At 600 the one that has outgrown the wait is given up a
+# compaction sooner, and those that took up to 569 (#5221) are still written (docs/engine-probes/prepared-summary.md).
 compression:
   codex_responses_native: false
   prepare_ahead: true
-  context_total_ceiling_seconds: 900
+  context_total_ceiling_seconds: 600
 # Hermes does not propose scheduled work of its own (v1.1): its card for that is one no chat of gtmworks draws, and an Agent
 # makes a Routine when a person asks. Its card for each Routine an Agent makes, and the few tools it gives one made with none
 # named, are no setting: the plugin answers the first (gtmworks-plugin/granted.py) and gives the Routine the tools it had

@@ -11,7 +11,7 @@ const chat=(run,name)=>run.chats.find(one=>one.name===name);
 const longest=calls=>Math.max(...calls.slice(1).map((at,index)=>at-calls[index]));
 const onlyCompaction=(run,name)=>{ const all=chat(run,name).attempts.filter(one=>one.commit_status==='committed'); if(all.length!==1) { console.log(`ANSWER CHANGED ${run.mode} ${name}: ${all.length} compactions, one recorded`); process.exit(1); } return all[0]; };
 
-answer('S1 seconds a compaction waits for its summary, and a summary call may take',[ahead.limits,inline.limits],[{wait:900,call:1200},{wait:900,call:1200}]);
+answer('S1 seconds a compaction waits for its summary, and a summary call may take',[ahead.limits,inline.limits],[{wait:600,call:1200},{wait:600,call:1200}]);
 
 for(const name of ['slow','quick']) {
  const [first,second]=[onlyCompaction(ahead,name),onlyCompaction(inline,name)];
