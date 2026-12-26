@@ -98,8 +98,12 @@ resume_updater_timer() {
 # The nightly backup (#4493) is due at an hour of the clock, and a run of the updater that takes it looks at no update. This
 # keeps it out of an area's runs whatever hour they cross: last taken now, and due twelve hours from this one. A moment in
 # the future does not: the updater counts it as none and writes its own, so a run across 03:00 took the backup (#5262).
+# The hour is exported for the runs the area starts, and given to the user's systemd for those of the timer the line put on
+# this machine (the one-line area's, whose unit names only PATH and DOCKER_HOST). A machine with cron alone keeps 03:00 for
+# that timer.
 nightly_backup_far() {
   export GTMWORKS_BACKUP_NIGHTLY_HOUR=$(( (10#$(date +%H) + 12) % 24 ))
+  systemctl --user set-environment "GTMWORKS_BACKUP_NIGHTLY_HOUR=$GTMWORKS_BACKUP_NIGHTLY_HOUR" 2> /dev/null || true
   date +%s > .gtmworks-nightly-backup
 }
 # The install's own Compose project and its database (docker-compose.install.yml).

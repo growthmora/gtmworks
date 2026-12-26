@@ -248,6 +248,7 @@ test('the install proof keeps the nightly backup out of its runs of the updater,
   m.freeze(Date.UTC(2026,11,23,hour,59)/1000);
   const far=spawnSync('/bin/bash',['-ec','. "$1"; nightly_backup_far; printf %s "${GTMWORKS_BACKUP_NIGHTLY_HOUR:-}"','_',resolve('scripts/ci-install-lib.sh')],{cwd:m.dir,env:{...m.env,TZ:'UTC'},encoding:'utf8'});
   ok(far);
+  assert.match(m.scheduler(),new RegExp(`^--user set-environment GTMWORKS_BACKUP_NIGHTLY_HOUR=${far.stdout}$`,'m'),'the timer the line put on the machine has the hour too');
   const extra=far.stdout?{GTMWORKS_BACKUP_NIGHTLY_HOUR:far.stdout}:{};
   // Its runs, over hours longer than any area takes.
   for(const later of [0,60,3600,3*3600]) { m.tick(later); ok(tick(extra)); assert.deepEqual(m.steps(),[],`set at ${hour}:59, a run ${later} s after the one before`); }
@@ -256,7 +257,7 @@ test('the install proof keeps the nightly backup out of its runs of the updater,
   ok(tick(extra)); assert.deepEqual(m.steps(),['backup']);
   ok(tick(extra)); assert.deepEqual(m.steps(),[]);
  }
- assert.doesNotMatch(readFileSync('scripts/ci-install-check.sh','utf8'),/echo \d+ > \.gtmworks-nightly-backup/,'every area sets it with nightly_backup_far');
+ assert.doesNotMatch(readFileSync('scripts/ci-install-check.sh','utf8'),/echo \d+ > \.gtmworks-nightly-backup/,'a moment in the future keeps no backup out');
 });
 
 test('the nightly backup never runs beside an update, and Update now goes first', t => {
