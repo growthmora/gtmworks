@@ -14,12 +14,6 @@
 /* Beside the chat the panel has no X: the top bar's button, the Agent's face and the chat's title hide it (#4548). */
 @media (min-width: 1024px) { .gw .dp-top .dp-close { display: none; } }
 .gw .dp-scroll { overflow-y: auto; min-height: 0; padding-bottom: 32px; }
-/* Every button of the panel has the app's round button (design-reference: .btn--sm), since app/shell/base.css takes the
-   browser's look off all of them; a block that draws its own differs below (#5271). */
-.gw .details :where(.btn) {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 var(--s3);
-  border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap;
-}
 /* The Agent's face at the top of the details glows past its box (app/face.css): the scrolling part starts under the
    head's buttons, which stay above it, so the glow is never cut off in a straight line (#697). */
 .gw .details .dp-top { position: relative; z-index: 1; pointer-events: none; }

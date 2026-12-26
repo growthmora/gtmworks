@@ -3,7 +3,6 @@ import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { AgentMemory } from '@/app/agent-memory';
-import { AgentRoutines } from '@/app/agent-routines';
 import { AgentWebhooks } from '@/app/agent-webhooks';
 import { BulkBar } from '@/app/board-bulk';
 import TaskMenu from '@/app/board-menu';
@@ -32,7 +31,7 @@ import '@/app/shell.css';
 import { openRows } from './open-rows';
 
 // #5271: Ctrl+Enter, ⌘+Enter on a Mac, saves what is written in every field of several lines, once for each press, where
-// Enter alone starts a new line; and every button in an Agent's side panel has the app's own round look.
+// Enter alone starts a new line.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'co' }), usePathname: () => '/c/co/settings' }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/member-note-actions', () => ({ saveMemberNote: vi.fn() }));
@@ -40,21 +39,23 @@ vi.mock('@/app/company-knowledge-actions', () => ({ saveCompanyKnowledge: vi.fn(
 vi.mock('@/app/c/[slug]/[[...section]]/skill-actions', () => ({ writeSkill: vi.fn() }));
 
 const words = 'Two posts a week';
-const none = () => undefined;
+const none = (): void => undefined;
 /** Everything the page saved, whichever way it saves it. */
-let saved: unknown[] = [];
+let saved: unknown[] = [], land = none;
 beforeEach(() => {
  localStorage.clear(); saved = [];
- const taken = <Answer,>(answer: Answer) => async (...sent: unknown[]) => { saved.push(sent.map(one => one instanceof FormData ? Object.fromEntries(one) : one)); return answer; };
+ // A save is on its way until the test ends.
+ const landed = new Promise<void>(resolve => { land = resolve; });
+ const taken = <Answer,>(answer: Answer) => async (...sent: unknown[]) => { saved.push(sent.map(one => one instanceof FormData ? Object.fromEntries(one) : one)); await landed; return answer; };
  vi.mocked(saveMemberNote).mockImplementation(taken('memberNoteSaved'));
  vi.mocked(saveCompanyKnowledge).mockImplementation(taken('companyKnowledgeSaved' as const));
  vi.mocked(writeSkill).mockImplementation(taken({ state: 'written' as const, name: 'recap' }));
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-  if (init?.body) { saved.push(JSON.parse(String(init.body))); return Response.json({}); }
+  if (init?.body) { saved.push(JSON.parse(String(init.body))); await landed; return Response.json({}); }
   return Response.json(String(url).includes('/places') ? { boards: [{ id: 'b1', name: 'Plan', lists: [{ id: 'l1', name: 'Ideas' }] }] } : { items: [], agents: [], models: [], skills: [], routines: [] });
  });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { land(); vi.unstubAllGlobals(); });
 
 const routine = { id: 'r1', name: 'Weekly recap', prompt: 'Write it.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: 'UTC', on: true,
  state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false } } as unknown as Routine;
@@ -100,15 +101,14 @@ for (const [name, node, label, open] of boxes) test(`${name}: Ctrl+Enter saves i
  await userEvent.keyboard('{Control>}{Enter>3/}{/Control}');
  await expect.poll(() => JSON.stringify(saved)).toContain('Two posts\\na week');
  expect(saved).toHaveLength(1);
+ // Pressed again while that is on its way.
+ await userEvent.keyboard('{Control>}{Enter}{/Control}');
+ expect(saved).toHaveLength(1);
 });
 
-test('the buttons of a memory note and of a new Routine in an Agent’s side panel are the app’s own round ones', async () => {
- await page.viewport(1440, 900);
- const screen = await render(<div className="gw"><aside className="details"><AgentMemory company="co" person="p1" agent={{ id: 'a1', name: 'Lead' }} notes={[{ id: 'memory:memory:0:4d2c1b0a9f8e', text: 'One post a week' }]} main={false} canReset={false} canEdit canForget={false}/>
-  <AgentRoutines company="co" person="p1" agent="a1" name="Lead" canManage canWrite/></aside></div>);
- await press('Edit: One post a week')(); await press('Add')();
- for (const button of [screen.getByRole('button', { name: 'Save', exact: true }), screen.getByRole('button', { name: 'Cancel', exact: true }).first(), screen.getByRole('button', { name: 'Cancel', exact: true }).last()]) {
-  const look = getComputedStyle(button.element());
-  expect([look.height, look.paddingLeft, look.borderRadius]).toEqual(['30px', '12px', '9999px']);
- }
+test('⌘+Enter, the key of a Mac, saves as Ctrl+Enter does', async () => {
+ const screen = await render(<MemberNote company="co" person="p1" note=""/>);
+ await screen.getByRole('textbox', { name: 'Your note for the agents' }).fill('Two posts a week');
+ await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+ await expect.poll(() => JSON.stringify(saved)).toContain('Two posts a week');
 });
