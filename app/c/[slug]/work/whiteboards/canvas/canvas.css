@@ -44,12 +44,13 @@
 /* The mark of the details opens them: a press near it is one on it, never one on the title. */
 .gw button.wb-node__mark::before { content: ""; position: absolute; inset: -10px -2px; } .gw button.wb-node__mark:last-child::before { right: -11px; } .gw .wb .wb-node__mark .gw-icon { width: 14px; height: 14px; }
 
-/* A node with a level (#5239) is a card: its level in words and a mark, its title, then its summary, three lines of it at most. */
+/* A node with a level (#5239) is a card: its level in words, its title, then its summary, three lines of it at most. */
 .gw .wb-node[data-level] { display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-content: normal; align-items: start; gap: 4px 12px; padding: 8px 12px 10px; border-radius: var(--gw-r-lg); }
 /* The marks stand at the end of the level's line: the title has the whole width, and a press in the middle of the card is on none of them. */
 .gw .wb-node[data-level] > :not(.wb-fold) { grid-column: 1 / -1; } .gw .wb-node[data-level] > .wb-node__level.wb-node__level { grid-area: 1 / 1; } .gw .wb-node[data-level] > .wb-node__marks.wb-node__marks { grid-area: 1 / 2; align-self: center; }
 .gw .wb-node[data-level][data-depth="1"] { padding: 10px 16px 12px; } .gw .wb-node[data-level][data-depth="0"] { padding: 12px 20px 16px; border-radius: var(--gw-r-card); } .gw .wb-node[data-level][data-depth="0"] .wb-node__title { text-align: start; }
-.gw .wb-node__level { display: inline-flex; align-items: center; gap: 5px; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 16px; } .gw .wb .wb-node__level .gw-icon { width: 14px; height: 14px; }
+/* The word alone: an icon on each of 300 cards made the map pan with more long frames than without them. */
+.gw .wb-node__level { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium); line-height: 16px; }
 .gw .wb-node[data-level] .wb-node__title { font-weight: var(--gw-fw-semibold); }
 .gw .wb-node__sum { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; min-width: 0; overflow: hidden; overflow-wrap: anywhere; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 18px; text-align: start; }
 /* Too far out to be read, it is not drawn, and keeps its room: no node moves. */

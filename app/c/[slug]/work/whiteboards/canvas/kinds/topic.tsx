@@ -4,7 +4,6 @@ import { directionOf } from '@/lib/bidi';
 import { summaryOf, type Level } from '@/lib/whiteboards/levels.mjs';
 import { say } from '../../words';
 import { Words } from '../field';
-import { LevelIcon } from '../level-mark';
 import { Icon } from '../line-icon';
 import type { FlowNode } from '../store';
 import { WorkMark } from '../work-mark';
@@ -27,7 +26,7 @@ export function Topic({ id, data, positionAbsoluteX, positionAbsoluteY }: NodePr
  // A browser gives a finger's tap on a small title to the button nearest it, but says where the finger was: only a press there is the mark's.
  const onIt = (event: MouseEvent) => !event.detail || event.currentTarget.contains(down.current);
  return <div ref={box} onPointerDownCapture={event => { down.current = document.elementFromPoint(event.clientX, event.clientY); }} className="wb-node" data-depth={Math.min(node.depth, 2)} data-side={node.side} data-color={node.color ?? undefined} data-chosen={chosen || undefined} data-target={target || undefined} data-dragged={dragged || undefined} data-editing={editing || undefined} data-level={level}>
-  {level && <span className="wb-node__level" aria-hidden="true"><LevelIcon level={level} />{say(`level_${level}`)}</span>}
+  {level && <span className="wb-node__level" aria-hidden="true">{say(`level_${level}`)}</span>}
   {editing ? <Words id={id} title={title} empty={say(node.depth === 0 ? 'centralTopic' : 'untitledNode')} label={say('nodeWords')} most={500} />
    : <span className="wb-node__title" aria-hidden="true" dir={directionOf(title, 'ltr')} data-empty={!title || undefined}>{title || say(node.depth === 0 ? 'centralTopic' : 'untitledNode')}</span>}
   {(note || link) && !editing && <span className="wb-node__marks" aria-hidden="true">

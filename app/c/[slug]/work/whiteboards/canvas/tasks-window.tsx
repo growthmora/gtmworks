@@ -89,7 +89,7 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
   const why = not.get(row.id); const work = row.join ? works.get(row.join) : undefined;
   if (at === row.id) return { words: say('tasksMakingThis') };
   if (row.join) return { words: <>{made.has(row.id) ? `${say('tasksMadeThis')} · ` : ''}{workSaid(row.join, work)}</> };
-  if (!row.ticked) return plan.levelled ? row.own ? null : { words: say('tasksStays') } : row.heading ? { words: say('tasksHeading') } : null;
+  if (!row.ticked) return row.stays ? { words: say('tasksStays') } : row.heading && !row.own ? { words: say('tasksHeading') } : null;
   if (row.stuck) return { words: said(row.stuck.why === 'elsewhere' ? 'tasksElsewhere' : row.stuck.why === 'closed' ? 'tasksClosed' : 'tasksBefore', nameOf(row.stuck.by)), bad: true };
   if (why) return { words: why.why === 'before' ? said('tasksBefore', nameOf(why.by)) : say(`tasksWhy_${why.why}`), bad: true };
   const three = row.after.slice(0, 3).map((node, index) => <Fragment key={node}>{index ? ', ' : ''}<bdi>{nameOf(node)}</bdi></Fragment>);

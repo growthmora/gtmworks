@@ -46,7 +46,7 @@ test('a heading with nothing under it is missing, and so is one in code or only 
 
 test('the summary is the first paragraph before any heading, in plain words and on one line', () => {
  assert.equal(summaryOf('We raise the **monthly** price to [240](https://example.com),\nfrom `200`.\n\nSecond.\n\n## Why\nCosts'), 'We raise the monthly price to 240, from 200.');
- assert.equal(summaryOf('- a list\n\nThen words'), 'Then words'); assert.equal(summaryOf('نرفع السعر **٢٠٪**\n# ليه'), 'نرفع السعر ٢٠٪');
+ assert.equal(summaryOf('- a list\n\nThen words'), 'Then words'); assert.equal(summaryOf('نرفع السعر **٢٠٪**\n# ليه'), 'نرفع السعر ٢٠٪'); assert.equal(summaryOf('__Grow__ _fast_ with snake_case_names'), 'Grow fast with snake_case_names');
  for (const none of [null, undefined, '', '\n\n', '# Why\nCosts went up', '- only a list', '---\n## Why\nx']) assert.equal(summaryOf(none), '', String(none));
 });
 
@@ -55,6 +55,8 @@ test('a part is written under its own heading: added once, at the end, in the la
  assert.equal(at('', 'evidence'), '## Evidence\n|'); assert.equal(at('Said shortly.\n', 'evidence'), 'Said shortly.\n\n## Evidence\n|'); assert.equal(at('جملة', 'measure', 'نكبر في API'), 'جملة\n\n## المقياس\n|');
  // One that stands there with nothing under it is not written twice, in whichever language it is.
  assert.equal(at('## Evidence', 'evidence'), '## Evidence\n|'); assert.equal(at('## الدليل:\n\n## Why\nx', 'evidence'), '## الدليل:\n|\n## Why\nx'); assert.equal(at('## Evidence\n## Why\nx', 'evidence'), '## Evidence\n|\n## Why\nx');
+ // Details that end inside code nobody closed: it is closed, or the heading would be code.
+ const open = underPart('Said.\n```\ncode', 'strategy', 'evidence', 'Grow').text; assert.equal(open, 'Said.\n```\ncode\n```\n\n## Evidence\n'); assert.equal(underPart(open, 'strategy', 'evidence', 'Grow').text, open);
  const once = underPart('Said.', 'strategy', 'evidence', 'Grow').text; assert.equal(underPart(once, 'strategy', 'evidence', 'Grow').text, once);
 });
 
@@ -73,7 +75,7 @@ const titled = (state, title) => [...state.things.values()].find(thing => thing.
 const set = (state, title, data) => { const thing = titled(state, title); state.things.set(thing.id, { ...thing, data: { ...thing.data, ...data } }); };
 const on = state => ({ state, ...arrange(state, new Map()), works: new Map(), kanban: 'default' });
 /** What the window shows of a branch as it opens. */
-function opens(state, title) { const all = on(state); const tops = [titled(state, title).id]; const first = firstTicks(all, tops); const plan = branchTasks(all, tops, { ticked: new Set(first) }); const names = id => state.things.get(id).data.title; return { ticked: plan.rows.filter(row => row.ticked).map(row => names(row.id)), stays: plan.levelled ? plan.rows.filter(row => !row.ticked && !row.join && !row.own).map(row => names(row.id)) : null }; }
+function opens(state, ...titles) { const all = on(state); const tops = titles.map(title => titled(state, title).id); const first = firstTicks(all, tops); const plan = branchTasks(all, tops, { ticked: new Set(first) }); const names = id => state.things.get(id).data.title; return { ticked: plan.rows.filter(row => row.ticked).map(row => names(row.id)), stays: plan.rows.filter(row => row.stays && !row.ticked && !row.join).map(row => names(row.id)) }; }
 
 test('a board with no levels is read by an Agent and ticked for Tasks as it was before there were levels', () => {
  // The outlines are what the code before #5239 gave for this very board.
@@ -81,7 +83,7 @@ test('a board with no levels is read by an Agent and ticked for Tasks as it was 
  set(state, 'Words', { folded: true, join: 'task:default:t_1' });
  assert.equal(outlineOf(state).outline, ["- Launch [00000000]", "  - Plan [00000001] (note: We sell to **schools** first. / # Why / They pay by the year.)", "    - Words [00000002] (folded; joined to a Task)", "    - Page [00000003] (link https://example.com/page)", "  - الأسعار [00000004] (note: # ليه / التكلفة زادت)", "    - [Idea] Yearly only [00000005]", "Placed anywhere:", "- note \"Ask Nour\" [00000006] (at -44,125; 180×180; yellow)"].join('\n'));
  assert.equal(outlineOf(state, { node: idOf(1) }).outline, ["- Plan [00000001]", "  > We sell to **schools** first.", "  > ", "  > # Why", "  > They pay by the year.", "  - Words [00000002] (folded; joined to a Task)", "  - Page [00000003] (link https://example.com/page)"].join('\n'));
- assert.deepEqual(opens(state, 'Plan'), { ticked: ['Page'], stays: null }); assert.deepEqual(opens(state, 'Launch'), { ticked: ['Page', '[Idea] Yearly only'], stays: null });
+ assert.deepEqual(opens(state, 'Plan'), { ticked: ['Page'], stays: [] }); assert.deepEqual(opens(state, 'Launch'), { ticked: ['Page', '[Idea] Yearly only'], stays: [] });
 });
 
 const plan = '- [Strategy] Schools\n  > Schools buy for a year.\n  - [Decision] Private first\n    > They decide in a week.\n    - [Work] List fifty\n    - [Work] Call ten\n  - [Decision] One price\n    - [Work] Price page\n    - [Work] The offer\n    - [Work] A film';
@@ -91,7 +93,7 @@ test('in a branch that holds Work, the Work is ticked and every other row stays 
  const more = board(`${plan}\n      - Script\n      - [Work] Cut it\n    - [Work] Post it\n      - Tags`); set(more, 'Call ten', { join: 'task:default:t_1' });
  assert.deepEqual(opens(more, 'Schools'), { ticked: ['List fifty', 'Price page', 'The offer', 'Cut it', 'Post it'], stays: ['Schools', 'Private first', 'One price', 'A film', 'Script', 'Tags'] });
  // Work alone elsewhere on the board says nothing of this branch, and one whose Work is all joined ticks nothing.
- const other = board(`${plan}\n- Party\n  - Cake`); assert.deepEqual(opens(other, 'Party'), { ticked: ['Cake'], stays: null }); set(other, 'List fifty', { join: 'task:default:t_1' }); set(other, 'Call ten', { join: 'task:default:t_2' }); assert.deepEqual(opens(other, 'Private first').ticked, []);
+ const other = board(`${plan}\n- Party\n  - Cake`); assert.deepEqual(opens(other, 'Party'), { ticked: ['Cake'], stays: [] }); const two = opens(other, 'Private first', 'Party'); assert.deepEqual([two.ticked.toSorted(), two.stays], [['Cake', 'Call ten', 'List fifty'], ['Private first']], 'chosen together, each branch goes by its own'); set(other, 'List fifty', { join: 'task:default:t_1' }); set(other, 'Call ten', { join: 'task:default:t_2' }); assert.deepEqual(opens(other, 'Private first').ticked, []);
  // More than one press makes: the first of them, and the rest are said to be there.
  const many = board(`- [Goal] Big\n${Array.from({ length: 60 }, (_, at) => `  - [Work] W${at}`).join('\n')}\n  - Loose`); assert.equal(opens(many, 'Big').ticked.length, mostTasks); assert.deepEqual(opens(many, 'Big').stays, ['Big', 'Loose']);
 });

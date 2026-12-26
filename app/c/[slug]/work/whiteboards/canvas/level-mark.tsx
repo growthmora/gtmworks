@@ -3,7 +3,7 @@ import { levelOf, type Level } from '@/lib/whiteboards/levels.mjs';
 import { say } from '../words';
 import { Icon } from './line-icon';
 
-/** The mark of a node's level (#5239), always beside its word: a target, a way, a fork, and what is handed in. */
+/** The mark of a node's level (#5239), always beside its word, in the bar, the menu and the panel: a target, a way, a fork, and what is handed in. */
 export function LevelIcon({ level }: { level: Level }) {
  return <Icon>{level === 'goal' ? <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.2" /></>
   : level === 'strategy' ? <><circle cx="6.5" cy="18" r="2" /><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8.5" /><path d="M15 3.5L17.5 6 15 8.5" /></>

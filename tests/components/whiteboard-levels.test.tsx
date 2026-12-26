@@ -55,7 +55,7 @@ test('what is placed anywhere has no level: with it alone chosen there is no but
 });
 
 test('a card shows its level in words, its title and three lines of its summary; with none there is no empty space', async () => {
- await open(); const one = card(1); const sum = one.querySelector<HTMLElement>('.wb-node__sum')!; expect([...one.children].slice(0, 2).map(each => each.textContent)).toEqual(['Strategy', 'Prices']); expect(one.querySelector('.wb-node__level svg')).not.toBeNull();
+ await open(); const one = card(1); const sum = one.querySelector<HTMLElement>('.wb-node__sum')!; expect([...one.children].slice(0, 2).map(each => each.textContent)).toEqual(['Strategy', 'Prices']);
  expect(sum.textContent).toMatch(/^We raise the monthly price to 240 before the new term/); expect(sum.offsetHeight).toBe(54); expect(sum.scrollHeight).toBeGreaterThan(54);
  // Details that begin with a heading: no summary, and the card ends under its title.
  expect(card(2).querySelector('.wb-node__sum')).toBeNull(); const title = card(2).querySelector('.wb-node__title')!.getBoundingClientRect(); const zoom = element(2).getBoundingClientRect().height / element(2).offsetHeight; expect((card(2).getBoundingClientRect().bottom - title.bottom) / zoom).toBeLessThan(14);

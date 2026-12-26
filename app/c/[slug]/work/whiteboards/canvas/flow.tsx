@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent as Press, type RefObject, type TouchEvent as Touched } from 'react';
-import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow, useViewportStore, type DimensionChange } from '@xyflow/react';
+import { Background, BackgroundVariant, MiniMap, ReactFlow, useOnViewportChange, useReactFlow, type DimensionChange } from '@xyflow/react';
 import { inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
 import { sizesToldLate } from '@/lib/client-errors';
@@ -125,9 +125,11 @@ export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefOb
 }
 
 /** Too far out for a card's summary to be read (#5239), the board says so once, and ./canvas.css draws none of them: each keeps its
- * room, so no node moves, and no node is drawn again. */
+ * room, so no node moves, and no node is drawn again. Said once the map is at rest: painting every card anew in the middle of a zoom
+ * is a frame a person sees. */
 function Far({ box }: { box: RefObject<HTMLElement | null> }) {
- const far = useViewportStore(({ transform }) => transform[2] < readable); useLayoutEffect(() => { box.current?.toggleAttribute('data-far', far); }, [box, far]); return null;
+ const { getZoom } = useReactFlow(); const tell = (zoom: number) => { box.current?.toggleAttribute('data-far', zoom < readable); };
+ useOnViewportChange({ onEnd: ({ zoom }) => tell(zoom) }); useLayoutEffect(() => { tell(getZoom()); }); return null;
 }
 
 /** The node a dragged one would hang under: the one the pointer is on, never the branch being dragged nor what it hangs under now. */
