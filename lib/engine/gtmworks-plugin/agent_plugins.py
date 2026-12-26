@@ -446,31 +446,38 @@ def _watch() -> None:
     each runs the plugin."""
     from hermes_constants import get_hermes_home
     home = str(get_hermes_home())
-    for name, until in trials().items():
-        with _timing:
-            due, clock = _trying.get((home, name), (0.0, None))
-            if clock is not None and clock.is_alive() and due <= until:
+    # Read under the lock: a trial read before it could be over, its clock gone, by the time a clock is started for it.
+    with _timing:
+        for name, until in trials().items():
+            clock_until, clock = _trying.get((home, name), (0.0, None))
+            # One clock for one ``until``: a plugin tried again gets a new one, though its old clock is ending right now. One
+            # on record as 0 is being switched off, by its clock here or in the other process.
+            if clock is not None and clock.is_alive() and until in (clock_until, 0):
                 continue
             if clock is not None:
                 clock.cancel()
-            clock = threading.Timer(max(1.0, until - time.time()), contextvars.copy_context().run, (_lapse, home, name))
+            clock = threading.Timer(max(1.0, until - time.time()), contextvars.copy_context().run, (_lapse, home, name, until))
             clock.daemon = True
             _trying[(home, name)] = (until, clock)
             clock.start()
 
 
-def _lapse(home: str, name: str) -> None:
+def _lapse(home: str, name: str, until: float) -> None:
     """The trial of a plugin nobody proved ends: it is switched off, and this process rid of it. One proved, removed or tried
-    again meanwhile is left as it is."""
-    with _timing:
-        _trying.pop((home, name), None)
+    again meanwhile is left as it is. ``until``: the clock's own, which stays in ``_trying`` until the plugin is off, so that
+    another plugin's clock starts no second one for it (#5255)."""
     try:
-        with contextlib.closing(_records()) as db, db:
-            due = db.execute("UPDATE plugin_trials SET until = 0 WHERE plugin = ? AND until <= ?", (name, time.time())).rowcount
-        if due:
-            logger.warning("gtmworks: the plugin %s was not proved in time, so it is switched off", name)
-            switch(name, False)
-        settle()
+        try:
+            with contextlib.closing(_records()) as db, db:
+                due = db.execute("UPDATE plugin_trials SET until = 0 WHERE plugin = ? AND until <= ?", (name, time.time())).rowcount
+            if due:
+                logger.warning("gtmworks: the plugin %s was not proved in time, so it is switched off", name)
+                switch(name, False)
+            settle()
+        finally:
+            with _timing:
+                if _trying.get((home, name), (None, None))[0] == until:
+                    del _trying[(home, name)]
         _watch()
     except Exception:  # noqa: BLE001 - its trial is still on record: the next question about the plugins tries again
         logger.warning("gtmworks: a plugin's trial was not ended", exc_info=True)
