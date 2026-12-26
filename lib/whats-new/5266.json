@@ -2,7 +2,7 @@
  "issue": 5266,
  "date": "2026-12-26",
  "en": {
-  "title": "Typing on the Plan board stays in the box",
-  "body": "A key typed in a search box on the Plan board is always written there. Before, on a slow computer, “?” could open the list of shortcuts instead."
+  "title": "Keys and right-click on the Plan board always work",
+  "body": "A key typed in a box on the Plan board is always written there, and a right-click on a card opens its quick editor. Before, on a slow computer, “?” could open the list of shortcuts instead, and a right-click could open the browser’s menu."
  }
 }

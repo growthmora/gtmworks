@@ -904,3 +904,28 @@ test('? typed in a field the page around the frame reached first is written ther
   await expect(list).toBeHidden();
  } finally { await context.close(); }
 });
+
+test('a right-click on a card\'s name the page around the frame reached first opens the card\'s quick editor (#5266)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Reached by the pointer'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'One'})).body.id as string;
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page), name=inner.locator(`[data-card="${card}"] .card-title-text`);
+  await expect(inner.locator('html')).toHaveAttribute('data-wired','true');
+  await expect(name).toHaveText('One');
+  // The name is drawn anew from its own markup, so it is a new element that only the outer page's observer is handed.
+  await page.evaluate(id=>new Promise<void>(done=>{
+   const old=document.querySelector<HTMLIFrameElement>('iframe[name="gw-plan"]')!.contentDocument!.querySelector(`[data-card="${id}"] .card-title-text`)!;
+   new MutationObserver(records=>{
+    Object.assign(window,{reached:records.flatMap(record=>[...record.addedNodes])});
+    done();
+   }).observe(old.parentElement!,{childList:true});
+   old.outerHTML=String(old.outerHTML);
+  }),card);
+  expect(await name.evaluate(node=>node instanceof Element),'the outer page reached the name first').toBe(false);
+  await name.click({button:'right'});
+  await expect(inner.locator('textarea.quick-name')).toHaveValue('One');
+ } finally { await context.close(); }
+});

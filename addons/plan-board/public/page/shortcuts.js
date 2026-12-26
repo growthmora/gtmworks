@@ -1,4 +1,4 @@
-import { api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, visitor, within } from './shared.js';
+import { api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, typing, visitor, within } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -37,9 +37,6 @@ export const starts = { when: 'board', after: ['card-keys'] };
 // Undo, redo and repeat are the store's (store/undo.mjs), read from the activity record: each is a write of its own,
 // one after the page's other writes, whose change comes back on the board's socket and is put on the board like anyone's.
 // Once a change of the person's own that Z undoes comes back, a notice offers to undo it, as recorded.
-
-/** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
-const typing = target => Boolean(within(target, 'input, textarea, select, [contenteditable]'));
 
 /**
  * A write whose change comes back on the socket as anyone's would, put on the board from there: after every write of
