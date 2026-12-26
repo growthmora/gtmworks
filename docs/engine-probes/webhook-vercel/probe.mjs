@@ -3,7 +3,7 @@
 // the machine's owner could; it is never printed.
 import {createHmac,randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {docker,engine,fail,main,makeProfile,manage,must,sleep} from '../engine-stack/engine.mjs';
+import {call,docker,engine,fail,filesWith,main,makeProfile,manage,must,sleep} from '../engine-stack/engine.mjs';
 import {eventAddress} from '../../../lib/agent-events.mjs';
 import {forgetTurns,openTurns,sendTurn,turnEvents} from '../../../lib/engine/turns.mjs';
 import {markOwnerSession,readAgentActs,webhookSecret} from '../../../lib/engine/plugin.mjs';
@@ -15,6 +15,8 @@ const answer=(id,got,want)=>{ const said=JSON.stringify(got), same=said===JSON.s
 const until=async(what,test,most=90000)=>{ for(const by=Date.now()+most;;) { const got=await test(); if(got) return got; if(Date.now()>by) fail(what,'never came'); await sleep(300); } };
 const inEngine=(...command)=>{ try { return execFileSync('docker',['exec',engine.container,...command],{encoding:'utf8',maxBuffer:1e8}).trim(); } catch(error) { return String(error.stdout??'').trim(); } };
 const requests=async()=>(await (await fetch(`${process.env.MODEL_ADDRESS}/requests`)).json());
+/** How many of the model's requests hold this, asked of each whole request, not of what `requests` keeps of it. */
+const sentWith=async text=>(await must('search the requests',call(process.env.MODEL_ADDRESS,`/requests?contains=${encodeURIComponent(text)}`,{key:''}))).count;
 const vercel=()=>JSON.parse(inEngine('cat','/tmp/vercel.json')||'{"calls":[],"envs":[]}');
 const textOf=message=>typeof message.content==='string'?message.content:JSON.stringify(message.content??'');
 
@@ -75,10 +77,11 @@ await main(async()=>{
  // Any 8 characters of it in a row, everywhere the Engine keeps, prints or sends anything: only its own two files of webhooks may.
  await sleep(1500);
  const pieces=Array.from({length:secret.length-7},(_,at)=>secret.slice(at,at+8));
- const files=inEngine('grep','-rlaF',...pieces.flatMap(piece=>['-e',piece]),'/opt/data').split('\n').filter(path=>path&&!/\/webhook_subscriptions\.json$/.test(path));
- const said={files,printed:execFileSync('sh',['-c',`docker logs ${engine.container} 2>&1`],{encoding:'utf8',maxBuffer:1e8}),model:JSON.stringify(await requests()),chat:JSON.stringify(await messages()),acts:JSON.stringify(acts)};
+ const found=filesWith(pieces), own=path=>/\/webhook_subscriptions\.json$/.test(path), files=found.filter(path=>!own(path));
+ const model=(await Promise.all(pieces.map(sentWith))).some(Boolean)?pieces[0]:'';
+ const said={files,printed:execFileSync('sh',['-c',`docker logs ${engine.container} 2>&1`],{encoding:'utf8',maxBuffer:1e8}),model,chat:JSON.stringify(await messages()),acts:JSON.stringify(acts)};
  answer('V10 the secret in the Engine\'s other files, its printed log, what the model was sent, the chat and the acts',Object.entries(said).filter(([,text])=>Array.isArray(text)?text.length:pieces.some(piece=>text.includes(piece))).map(([where,text])=>Array.isArray(text)?text:where),[]);
- answer('V11 and the search finds it where it is',pieces.some(piece=>inEngine('cat','/opt/data/webhook_subscriptions.json').includes(piece)),true);
+ answer('V11 and the search finds it where it is, and the requests\' search a word that was sent',found.some(own)&&await sentWith('HOOK_URL')>0,true);
  forgetTurns();
  if(bad) fail(`${bad} answer(s)`,'something else than recorded');
  console.log('every answer is as recorded');

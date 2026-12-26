@@ -3,7 +3,7 @@
 // finds what is there, without it. Everything the Engine keeps or prints is then searched for that value.
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {docker,engine,fail,main,makeProfile,manage,must,restartEngine,sleep} from '../engine-stack/engine.mjs';
+import {docker,engine,fail,filesWith,main,makeProfile,manage,must,restartEngine,sleep} from '../engine-stack/engine.mjs';
 import {forgetTurns,openTurns,sendTurn,turnEvents} from '../../../lib/engine/turns.mjs';
 
 const MAIN=`co-${'3'.repeat(32)}`, conn={address:engine.run,managementAddress:engine.manage,profile:MAIN,key:engine.key};
@@ -26,11 +26,11 @@ async function chat(ways,tag) {
  * row, as a log may cut what it prints), and what the container printed: nothing, a piece or the whole. */
 const where=way=>{
  const value=inEngine('cat',`/tmp/probe-values/${way}`); if(value.length<40) fail('the value',way);
- const pieces=Array.from({length:value.length-7},(_,at)=>value.slice(at,at+8)), any=pieces.flatMap(piece=>['-e',piece]);
- const files=(...patterns)=>[...new Set(inEngine('grep','-rlaF',...patterns,'/opt/data').split('\n').filter(Boolean).map(path=>path.split('/').pop()))].sort();
- const whole=files('-e',value), printed=execFileSync('sh',['-c',`docker logs ${engine.container} 2>&1`],{encoding:'utf8',maxBuffer:1e8});
- if(process.env.SHOW) console.log(inEngine('grep','-rahF',...any,'/opt/data').replaceAll(value,'<VALUE>').slice(0,1500));
- return [inEngine('cat','/tmp/probe-arrived').includes(value),whole,files(...any).filter(name=>!whole.includes(name)),printed.includes(value)?'whole':pieces.some(piece=>printed.includes(piece))?'a piece':'nothing'];
+ const pieces=Array.from({length:value.length-7},(_,at)=>value.slice(at,at+8));
+ const files=(...words)=>[...new Set(filesWith(words).map(path=>path.split('/').pop()))].sort();
+ const whole=files(value), printed=execFileSync('sh',['-c',`docker logs ${engine.container} 2>&1`],{encoding:'utf8',maxBuffer:1e8});
+ if(process.env.SHOW) console.log(inEngine('grep','-rahF',...pieces.flatMap(piece=>['-e',piece]),'/opt/data').replaceAll(value,'<VALUE>').slice(0,1500));
+ return [inEngine('cat','/tmp/probe-arrived').includes(value),whole,files(...pieces).filter(name=>!whole.includes(name)),printed.includes(value)?'whole':pieces.some(piece=>printed.includes(piece))?'a piece':'nothing'];
 };
 
 await main(async()=>{

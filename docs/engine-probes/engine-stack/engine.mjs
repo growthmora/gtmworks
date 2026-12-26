@@ -66,6 +66,15 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {availableParallelism} from 'node:os';
 export const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8'}).trim();
+/** The files under /opt/data that hold any of these words, for a probe that must show there are none: a search that did not
+ * read everything fails the probe, as "nowhere" is only true of a whole one. A file that went away meanwhile has it search again. */
+export function filesWith(words) {
+ for(let left=3;;left--) {
+  const read=spawnSync('docker',['exec',engine.container,'grep','-rlaF',...words.flatMap(word=>['-e',word]),'/opt/data'],{encoding:'utf8',maxBuffer:1e8});
+  if(read.status===0||read.status===1&&!read.stderr) return read.stdout.split('\n').filter(Boolean);
+  if(!left) fail('search the Engine\'s files',`${read.error??`status ${read.status}`} ${String(read.stderr).trim().slice(0,300)}`);
+ }
+}
 export const cores=()=>availableParallelism();
 export const loadAverage=()=>Number(readFileSync('/proc/loadavg','utf8').split(' ')[0]);
 export async function restartEngine() {

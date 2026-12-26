@@ -23,7 +23,7 @@ The stand-in repeats the secret in a log notification and in its answer to every
 | V8 | The control that copies the secret? | It still gives it, once. |
 | V9 | The acts kept? | One for each variable written, with the project, the variable and the environment. |
 | V10 | Any 8 characters of the secret in the Engine's other files, its printed log, what the model was sent, the chat or the acts? | Nowhere. |
-| V11 | Does that search find it where it is? | Yes, in Hermes's own file of webhooks. |
+| V11 | Does that search find it where it is, and does the search of the model's requests find a word that was sent? | Yes, in Hermes's own file of webhooks, and yes. |
 
 # The run
 
@@ -39,6 +39,6 @@ V7 the App's tools that were called: ["create_project_env","edit_project_env","f
 V8 the control still copies the secret: ["given",true]
 V9 the acts, oldest first: ["true orders made full","true batch made full","true orders secret_sent site/HOOK/preview","true orders address_sent site/HOOK_URL/preview","true orders secret_sent site/HOOK/production","true orders secret_sent site/HOOK/preview","true orders secret_copied"]
 V10 the secret in the Engine's other files, its printed log, what the model was sent, the chat and the acts: []
-V11 and the search finds it where it is: true
+V11 and the search finds it where it is, and the requests' search a word that was sent: true
 every answer is as recorded
 ```
