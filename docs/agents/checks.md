@@ -80,7 +80,7 @@ Run `sh docs/engine-probes/asked-calls/run.sh` (about two minutes, #5144). gtmwo
 
 ## Every Engine pin bump: a summary written before it is needed
 
-Run `sh docs/engine-probes/prepared-summary/run.sh` (about two minutes, #5221): a long Turn goes on while its summary is written, and the summary leaves the rows `lib/compaction-carrier.mjs` reads. It exits non-zero when an answer changed.
+Run `sh docs/engine-probes/prepared-summary/run.sh` (about two minutes, #5221): a long Turn goes on while its summary is written, and the summary leaves the rows `lib/compaction-carrier.mjs` reads. Run `sh docs/engine-probes/prepared-summary/growing.sh` too (about three minutes, #5310): a summary that grows at each compaction holds a Turn no longer than the managed limit each time. Each exits non-zero when an answer changed.
 
 ## Every Engine pin bump: an App reaching the open Conversations
 

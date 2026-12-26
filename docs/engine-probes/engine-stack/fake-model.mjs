@@ -35,6 +35,18 @@ const limits=new Map();
 // A probe that needs to see a tool's own cache file before the tool deletes it makes the no-tools side call (the aux
 // model of vision and video) wait this long, in milliseconds; 0 is the default and every other probe is unaffected.
 const auxDelay=(Number(process.env.AUX_DELAY_MS)||0)/1000;
+// SUMMARY_PACE, in tokens a second, makes a compaction's summary one a real model wrote on a live Agent (#5310): it keeps the
+// whole summary before it, adds as much again as that Agent's did, and is streamed at that pace. Unset, the short text above.
+const summaryPace=Number(process.env.SUMMARY_PACE)||0;
+const CHARS_A_TOKEN=3.73, FIRST_SUMMARY=64000, ADDED=36000;
+let summaries=0;
+const longSummary=messages=>{
+ const asked=text(messages.at(-1)?.content);
+ const before=/^PREVIOUS SUMMARY:\n([\s\S]*?)\n\nNEW TURNS TO INCORPORATE:/.exec(asked)?.[1];
+ if(before===undefined&&!asked.startsWith('TURNS TO SUMMARIZE:')) return null;
+ const line=`Part ${++summaries} of the work, with what was done and found. `, added=before?ADDED:FIRST_SUMMARY;
+ return `${before?`${before}\n\n`:'## Goal\nThe work.\n\n'}${line.repeat(Math.ceil(added/line.length))}`;
+};
 const text=content=>typeof content==='string'?content:Array.isArray(content)?content.map(part=>part?.text||'').join('\n'):'';
 const plan=(messages,tools)=>{
  // A request that offers no tools is the Engine's own side call (a title, a compaction summary): it gets a short text and
@@ -95,6 +107,23 @@ const videoRoutes=(request,response,url)=>{
  return false;
 };
 
+// The summary in small parts over the time it takes at the pace, as a model streams it; it stops when the Engine hangs up.
+const writeSlowly=async(response,body,written)=>{
+ const takes=written.length/CHARS_A_TOKEN/summaryPace*1000, parts=Math.ceil(takes/25), size=Math.ceil(written.length/parts), began=Date.now();
+ const usage={prompt_tokens:1000,completion_tokens:Math.ceil(written.length/CHARS_A_TOKEN),total_tokens:1000+Math.ceil(written.length/CHARS_A_TOKEN)};
+ if(body.stream) response.writeHead(200,{'Content-Type':'text/event-stream'});
+ const chunk=(choices,extra={})=>response.write(`data: ${JSON.stringify({id:'fake',object:'chat.completion.chunk',created:0,model:body.model,choices,...extra})}\n\n`);
+ for(let part=0;part<parts;part++) {
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,began+takes*(part+1)/parts-Date.now())));
+  if(response.destroyed) return;
+  if(body.stream) chunk([{index:0,delta:{role:'assistant',content:written.slice(part*size,(part+1)*size)},finish_reason:null}]);
+ }
+ if(!body.stream) { response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify({id:'fake',object:'chat.completion',created:0,model:body.model,choices:[{index:0,message:{role:'assistant',content:written},finish_reason:'stop'}],usage})); return; }
+ chunk([{index:0,delta:{},finish_reason:'stop'}]);
+ chunk([],{usage});
+ response.end('data: [DONE]\n\n');
+};
+
 const server=createServer((request,response)=>{
  const url=request.url.split('?')[0];
  if(videoRoutes(request,response,url)) return;
@@ -134,6 +163,8 @@ const server=createServer((request,response)=>{
    response.writeHead(429,{'Content-Type':'application/json'});
    return response.end(JSON.stringify({error:{message:'Rate limit reached for requests',type:'requests',code:'rate_limit_exceeded',resets_at:resetsAt}}));
   }
+  const written=summaryPace&&!body.tools?.length?longSummary(body.messages||[]):null;
+  if(written) return writeSlowly(response,body,written);
   if(delay) await new Promise(resolve=>setTimeout(resolve,delay*1000));
   const finish=call?'tool_calls':'stop';
   // Usage near what a real provider counts (about four characters a token), so the Engine's context accounting and its
