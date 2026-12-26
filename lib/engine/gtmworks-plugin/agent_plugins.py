@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import fcntl
 import logging
 import os
 import re
@@ -435,9 +436,25 @@ def _try(name: str, until: float | None) -> None:
             db.execute("INSERT INTO plugin_trials VALUES (?, ?)", (name, until))
 
 
+@contextlib.contextmanager
+def _turning():
+    """The profile's plugins turned by one caller at a time, in the gateway and the management process alike: a plugin's trial
+    and its switch in the config are two writes, and nobody else comes between them (#5258). Not to be entered twice."""
+    from hermes_constants import get_hermes_home
+    path = Path(get_hermes_home()) / "plugin-data" / "gtmworks" / "plugins.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            # Said, not left to the closing: a process forked meanwhile has this file open too, and would hold the lock on.
+            fcntl.flock(held, fcntl.LOCK_UN)
+
+
 def keep(name: str) -> dict:
     """gtmworks proved the plugin, so it stays. ``kept`` is False for one the Engine gave up first."""
-    with contextlib.closing(_records()) as db, db:
+    with _turning(), contextlib.closing(_records()) as db, db:
         return {"name": name, "kept": db.execute("DELETE FROM plugin_trials WHERE plugin = ? AND until > 0", (name,)).rowcount > 0}
 
 
@@ -468,11 +485,12 @@ def _lapse(home: str, name: str, until: float) -> None:
     another plugin's clock starts no second one for it (#5255)."""
     try:
         try:
-            with contextlib.closing(_records()) as db, db:
-                due = db.execute("UPDATE plugin_trials SET until = 0 WHERE plugin = ? AND until <= ?", (name, time.time())).rowcount
-            if due:
-                logger.warning("gtmworks: the plugin %s was not proved in time, so it is switched off", name)
-                switch(name, False)
+            with _turning():
+                with contextlib.closing(_records()) as db, db:
+                    due = db.execute("UPDATE plugin_trials SET until = 0 WHERE plugin = ? AND until <= ?", (name, time.time())).rowcount
+                if due:
+                    logger.warning("gtmworks: the plugin %s was not proved in time, so it is switched off", name)
+                    _switch(name, False)
             settle()
         finally:
             with _timing:
@@ -670,6 +688,15 @@ def install(name: str, sha: str, keys: dict) -> dict:
 
 def switch(name: str, on: bool) -> dict:
     """An installed plugin switched on, on trial until ``keep``, or off, in the profile's config."""
+    with _turning():
+        said = _switch(name, on)
+    if on:
+        _watch()
+    return said
+
+
+def _switch(name: str, on: bool) -> dict:
+    """``switch``, for a caller that is ``_turning`` already."""
     from hermes_cli import plugins_cmd as commands
     from hermes_cli.plugins_admission import AdmissionRefused
     from hermes_cli.plugins_cmd_catalog import refuse_if_installed_removed
@@ -688,16 +715,17 @@ def switch(name: str, on: bool) -> dict:
             refuse_if_installed_removed(key, tree)
         except commands.PluginOperationError as error:
             raise Refused(INCOMPATIBLE, line(error)) from error
-    # On trial before it is on, so that no moment has it on and unwatched.
-    _try(name, time.time() + TRIAL if on else None)
+    # On trial before it is on, and until it is off, so that no moment has it on and unwatched.
+    if on:
+        _try(name, time.time() + TRIAL)
     try:
         commands._activate_key(key, enable=on)
     except AdmissionRefused as error:
         _try(name, None)
         # What Hermes's resolver prints is for its own log; a plugin that stands in the way of this one is named.
         raise Refused(FAILED, NO_PACKAGES if str(error).startswith("venv:") else line(error)) from error
-    if on:
-        _watch()
+    if not on:
+        _try(name, None)
     return {"name": name, "key": key}
 
 
@@ -705,15 +733,16 @@ def remove(name: str) -> dict:
     """An installed plugin's files, record and switch taken out of the profile, by Hermes's own removal, and the keys typed in
     its box with them."""
     from hermes_cli.plugins_cmd import dashboard_remove_user_plugin
-    tree = folder_of(name)
-    if tree is None:
-        raise Refused(UNKNOWN)
-    key = key_of(tree)
-    said = dashboard_remove_user_plugin(tree.name)
-    if not said.get("ok"):
-        raise Refused(FAILED, line(said.get("error")))
-    _try(name, None)
-    _drop_keys(name)
+    with _turning():
+        tree = folder_of(name)
+        if tree is None:
+            raise Refused(UNKNOWN)
+        key = key_of(tree)
+        said = dashboard_remove_user_plugin(tree.name)
+        if not said.get("ok"):
+            raise Refused(FAILED, line(said.get("error")))
+        _try(name, None)
+        _drop_keys(name)
     return {"name": name, "key": key}
 
 
