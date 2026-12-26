@@ -1,4 +1,4 @@
-import { test, expect, laneRunAsync } from './fresh-seed';
+import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -45,5 +45,40 @@ test('a Conversation deleted with its Agent while open draws Page not found on t
   await page.goto('about:blank').catch(()=>{});
   await fake.close();
   await laneRunAsync(`do $$ begin delete from public.conversations where id='${conversation}'; delete from public.hermes_agents where id='${agent}'; end $$;`);
+ }
+});
+
+// #5232: the chat page lists the Company's Agents, then asks whom each new one works with. An Agent removed between the two is
+// gone, not a read that failed: its own chat draws Page not found, and another Agent's chat draws without it. The database
+// answers no row for a removed Agent (agent_audience); here it answers so for Critic while the list still holds it, as when
+// the removal lands between the two reads.
+test('an Agent removed while a chat page is being drawn: its own chat draws Page not found, another Agent\'s chat draws without it',async({page})=>{
+ const fake=await laneHermes();
+ const [ads,critic,conversation]=[randomUUID(),randomUUID(),randomUUID()];
+ const profileOf=(agent:string)=>`ag-${agent.replaceAll('-','')}`;
+ for(const agent of [ads,critic]) fake.settings.profiles.set(profileOf(agent),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ const audience=String((await laneRowsAsync(`select pg_get_functiondef('public.agent_audience(uuid,uuid)'::regprocedure) as body`))[0].body);
+ const withoutCritic=audience.replace('where h.id=agent and',"where h.id=agent and h.name<>'Critic' and");
+ expect(withoutCritic,'agent_audience still reads the Agent by its id').not.toBe(audience);
+ try {
+  await laneRunAsync(`do $$ begin
+   set local session_replication_role=replica;
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+    ('${ads}','${company}','${randomUUID()}','Ads',false,'${profileOf(ads)}'),('${critic}','${company}','${randomUUID()}','Critic',false,'${profileOf(critic)}');
+   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${omar}','${ads}','Ads');
+   set local session_replication_role=origin;
+  end $$;`);
+  await laneRunAsync(withoutCritic);
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await page.goto(`/c/rs-learning/chat/${critic}`);
+  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
+  // Omar already wrote to Ads, so its chat offers the other Agents, and asks of each.
+  await page.goto(`/c/rs-learning/chat/${ads}`);
+  await expect(page.locator('.chat .head-pill')).toHaveAccessibleName(/Ads/);
+ } finally {
+  await page.goto('about:blank').catch(()=>{});
+  await fake.close();
+  await laneRunAsync(audience);
+  await laneRunAsync(`do $$ begin delete from public.conversations where id='${conversation}'; delete from public.hermes_agents where id in ('${ads}','${critic}'); end $$;`);
  }
 });
