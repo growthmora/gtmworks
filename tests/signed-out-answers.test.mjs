@@ -30,6 +30,7 @@ function load(file,{user=true,permission='allowed',unread=false}) {
   '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
   '@/lib/diagnostics.mjs':{logActionFailure:()=>{}},
   '@/lib/attachments.mjs':require('../lib/attachments.mjs'),
+  '@/lib/carried-boards.mjs':require('../lib/carried-boards.mjs'),
   '@/lib/carried-check.mjs':(({carriedAsked,boardAsked,carriedJsonChars})=>new Proxy({carriedAsked,boardAsked,carriedJsonChars},{get:(own,each)=>own[each]??stub('@/lib/carried-check.mjs')[each]}))(require('../lib/carried-check.mjs')),
   '@/lib/message-reactions.mjs':require('../lib/message-reactions.mjs'),
   '@/lib/outside-assistant.mjs':require('../lib/outside-assistant.mjs'),

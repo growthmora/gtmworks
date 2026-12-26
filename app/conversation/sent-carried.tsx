@@ -19,9 +19,9 @@ const addressOf=(slug:string,{board,thing}:BoardCarried)=>board.kind==='kanban'?
 
 // What a sent message carried (#5173), under its words: the board it was written beside, and the Tasks and nodes put into it, by the names
 // they had then. A press asks first whether it is still there, so one deleted since says so in place of a page with nothing on it.
-export function SentCarried({carries,slug}:{carries?:readonly BoardCarried[],slug:string}) {
+export const SentCarried=({carries,slug}:{carries?:readonly BoardCarried[],slug:string})=>carries?.length?<SentChips carries={carries} slug={slug}/>:null;
+function SentChips({carries,slug}:{carries:readonly BoardCarried[],slug:string}) {
  const {t}=useI18n(); const router=useRouter(); const place=useComposerPlace(); const [asking,setAsking]=useState<string|null>(null); const [reads]=useState(readOrder);
- if(!carries?.length) return null;
  const open=async(one:BoardCarried,key:string,name:string)=>{
   if(asking) return; setAsking(key);
   const asked=new URLSearchParams({company:place?.company??'',kind:one.board.kind,board:one.board.id,...(one.thing?{thing:one.thing.id}:{})});
