@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, rmSync, existsSync, utimesSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { hex, releases, mainHex, mainRef, machine, ok } from './get-machine.mjs';
 
@@ -238,6 +238,25 @@ test('a nightly backup made while the clock was ahead does not end the nights un
  m.freeze(Date.UTC(2026,11,24,3,1)/1000);
  ok(tick());
  assert.deepEqual(m.steps(),['backup']);
+});
+
+// The install proof's areas run the updater at whatever hour CI starts them (#5262): one that ran across 03:00 had its run
+// of the updater take the nightly backup instead of looking at the update.
+test('the install proof keeps the nightly backup out of its runs of the updater, whatever hour they cross', t => {
+ const {m,tick}=nightly(t);
+ for(let hour=0;hour<24;hour++) {
+  m.freeze(Date.UTC(2026,11,23,hour,59)/1000);
+  const far=spawnSync('/bin/bash',['-ec','. "$1"; nightly_backup_far; printf %s "${GTMWORKS_BACKUP_NIGHTLY_HOUR:-}"','_',resolve('scripts/ci-install-lib.sh')],{cwd:m.dir,env:{...m.env,TZ:'UTC'},encoding:'utf8'});
+  ok(far);
+  const extra=far.stdout?{GTMWORKS_BACKUP_NIGHTLY_HOUR:far.stdout}:{};
+  // Its runs, over hours longer than any area takes.
+  for(const later of [0,60,3600,3*3600]) { m.tick(later); ok(tick(extra)); assert.deepEqual(m.steps(),[],`set at ${hour}:59, a run ${later} s after the one before`); }
+  // Its own check of the nightly backup, two nights after the last, still finds it due, and once.
+  writeFileSync(join(m.dir,'.gtmworks-nightly-backup'),`${m.now()-172800}\n`);
+  ok(tick(extra)); assert.deepEqual(m.steps(),['backup']);
+  ok(tick(extra)); assert.deepEqual(m.steps(),[]);
+ }
+ assert.doesNotMatch(readFileSync('scripts/ci-install-check.sh','utf8'),/echo \d+ > \.gtmworks-nightly-backup/,'every area sets it with nightly_backup_far');
 });
 
 test('the nightly backup never runs beside an update, and Update now goes first', t => {

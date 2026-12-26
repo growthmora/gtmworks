@@ -3018,8 +3018,7 @@ grep -Fx "gtmworks v0.0.0: $first" one-line.log || fail 'the log shows the image
 if grep -Ei 'compose build|\[\+\] Building' one-line.log; then fail 'the one line builds nothing'; fi
 grep -Fx 'http://gateway:8080/api/health 200' one-line.log || fail 'the install health probe returns 200'
 cd "$dir"
-# The nightly backup is due at an hour of the clock (#4493): last taken far from now, so it stays out of this area.
-echo 99999999999 > .gtmworks-nightly-backup
+nightly_backup_far
 probe 'after the one line'
 # #1546: the release files run the Plan board Add-on's published image, pinned by digest, with no build. The updater's
 # step (install.sh addon) pulls and starts it on this release install, and its row records the version as the updater
@@ -3345,9 +3344,8 @@ next=$(sed -n 's/^release_image=//p' release-next/install.sh)
 { curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tee updater-install.log
 grep -F "'$HOME/.local/bin/gtmworks' updater > /dev/null 2>&1 # gtmworks updater" "$CRONTAB_FILE" || fail 'the line puts the updater in cron'
 cd "$dir"
-# The nightly backup is due at an hour of the clock (#4493): last taken far from now, so it stays out of this area's runs
-# of the updater whatever hour the area runs at, until its own check.
-echo 99999999999 > .gtmworks-nightly-backup
+# Until the area's own check of the nightly backup (database_copy_and_nightly).
+nightly_backup_far
 # The app and work sandbox images v0.0.0 runs: its update keeps them and the update after it replaces them (#2110).
 app_before=$(cat .install-release) || fail 'read the release v0.0.0 runs'
 sandbox_before=$(cat .work-sandbox-image) || fail 'read the work sandbox image v0.0.0 runs'
@@ -4517,7 +4515,7 @@ chmod 755 "$workspace/company-agents-bin/systemctl" "$workspace/company-agents-b
 export PATH="$workspace/company-agents-bin:$HOME/.local/bin:$PATH"
 { curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tee company-agents-install.log
 cd "$dir"
-echo 99999999999 > .gtmworks-nightly-backup
+nightly_backup_far
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
   -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
   "$node_image" node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run before company add'
@@ -4679,7 +4677,7 @@ export PATH="$workspace/company-agents-bin:$HOME/.local/bin:$PATH"
 export PLAN_BOARD_EMAIL_SMTP="smtp://switch:$(node -e "console.log(require('node:crypto').randomBytes(12).toString('hex'))")@127.0.0.1:2525" PLAN_BOARD_EMAIL_FROM=plan-board@switch.test
 { curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tail -n 5
 cd "$dir"
-echo 99999999999 > .gtmworks-nightly-backup
+nightly_backup_far
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
   -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required "$node_image" node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run'
 main_agent_plugin_settled || fail 'the plugin is loaded on the first Engine'

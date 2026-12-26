@@ -95,6 +95,13 @@ resume_updater_timer() {
       fi;;
   esac
 }
+# The nightly backup (#4493) is due at an hour of the clock, and a run of the updater that takes it looks at no update. This
+# keeps it out of an area's runs whatever hour they cross: last taken now, and due twelve hours from this one. A moment in
+# the future does not: the updater counts it as none and writes its own, so a run across 03:00 took the backup (#5262).
+nightly_backup_far() {
+  export GTMWORKS_BACKUP_NIGHTLY_HOUR=$(( (10#$(date +%H) + 12) % 24 ))
+  date +%s > .gtmworks-nightly-backup
+}
 # The install's own Compose project and its database (docker-compose.install.yml).
 compose() { docker compose --env-file .env.install -f docker-compose.install.yml "$@"; }
 db() { compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
