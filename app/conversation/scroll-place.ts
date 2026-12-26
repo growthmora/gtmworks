@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject, type UIEvent } from 'react';
 import { isAside, unanswered, type ConversationMessage } from '@/lib/conversations';
+import { useLeftAt, useStands } from '@/app/conversation/left-at';
 import { awayFrom, keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
 import type { useEnginePage } from '@/app/conversation/engine-page';
 import type { useEngineRun } from '@/app/conversation/engine-run';
@@ -55,8 +56,8 @@ export function useStandsStill(box:RefObject<HTMLElement|null>,letGo:(view:HTMLE
 /** The reader's place in the transcript: at its end while nothing they did left it, and where they are while an older page is
  * read above. `messages` are the ones drawn; `placeholder`: the transcript is not drawn yet. Answers the transcript's element
  * (`box`), its scroll (`scrolled`), the read of the messages before the oldest (`older`), and whether to stay at the end
- * (`follow`), which the rail's jumps say; `newest` takes them there. */
-export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnType<typeof useEnginePage>,run:ReturnType<typeof useEngineRun>,messages:ConversationMessage[],placeholder:boolean}) {
+ * (`follow`), which the rail's jumps say; `newest` takes them there. `chat`: the Conversation, which opens again where they left it. */
+export function useReaderPlace({chat,engine,run,messages,placeholder}:{chat?:string,engine:ReturnType<typeof useEnginePage>,run:ReturnType<typeof useEngineRun>,messages:ConversationMessage[],placeholder:boolean}) {
  const box=useRef<HTMLDivElement>(null); const stick=useRef(true); const preserve=useRef<Held|null>(null);
  // The scrollTop this page set last, and the height it set it in, until its own scroll event comes: only the person's
  // scroll leaves the end (#1574).
@@ -78,6 +79,7 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
  // page is drawn (the oldest message drawn is another) the place stays held: a reply growing at the end, or a message
  // landing there, moves nothing above it.
  const oldest=messages[0]?.id;
+ const {land,waits,went,drop}=useLeftAt(chat,{count:messages.length,newest:messages.findLast(message=>message.id>0&&!isAside(message))?.id,stands:useStands({conversation:chat})});
  useLayoutEffect(()=>{
   const view=box.current; if(!view) return;
   const held=preserve.current;
@@ -87,13 +89,14 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
    if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
   }
   const sizes={scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}; holdSizes(sizes);
-  if(!held&&stick.current&&!stands(view)) toEnd(view,asked,sizes);
+  if(land(view)) stick.current=false;
+  else if(!held&&stick.current&&!stands(view)) toEnd(view,asked,sizes);
   noted(view);
- },[messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey,holdSizes,noted,stands]);
+ },[messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey,holdSizes,noted,stands,land]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
  // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn
- // drew: Try again sends that message.
+ // drew: Try again sends that message. So does a chat left at a message of an older page.
  const answeredRead=engine.page?.messages.filter(message=>!isAside(message));
  const askedUnread=unanswered(answeredRead?.at(-1))&&answeredRead?.at(-2)?.author!=='person';
  const fill=useRef<(sizes?:Sizes)=>void>(()=>{});
@@ -102,7 +105,9 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
    const view=box.current;
    // A failed older read is not retried here: the person can scroll again, and a good refresh clears it.
    if(!view||!engine.page||engine.older||engine.moreFailed||!engine.hasMore) return;
-   if(!engine.page.messages.length||askedUnread||tooShort(sizes??sizesOf(view))) void engine.more();
+   // A page that is going has no height, and reads nothing more.
+   const now=sizes??sizesOf(view); if(!now.clientHeight) return;
+   if(!engine.page.messages.length||askedUnread||waits()||tooShort(now)) void engine.more();
   };
  });
  useLayoutEffect(()=>fill.current(),[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]);
@@ -137,11 +142,12 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
   // A scroll this page made to the end is not the person leaving it, though content may have shrunk or a frame changed
   // before its event came: only a scroll that neither it nor the size last seen explains moves them (#1574, #2325, #2380).
   stick.current=keepsEnd(wanted,was,now,stick.current);
+  if(now.clientHeight) went(stick.current?null:view);
   // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(nearTop(view)) void readOlder();
  };
  // To the newest message now, wherever they are (#5081): a notification's press, and a message of their own.
- const newest=useCallback(()=>{ stick.current=true; preserve.current=null; if(box.current) toEnd(box.current,asked,{scrollHeight:box.current.scrollHeight,clientHeight:box.current.clientHeight}); },[]);
- return {box,older:readOlder,scrolled,newest,followEnd:(atEnd:boolean)=>{ stick.current=atEnd; }};
+ const newest=useCallback(()=>{ stick.current=true; preserve.current=null; drop(); went(null); if(box.current) toEnd(box.current,asked,{scrollHeight:box.current.scrollHeight,clientHeight:box.current.clientHeight}); },[drop,went]);
+ return {box,older:readOlder,scrolled,newest,followEnd:(atEnd:boolean)=>{ stick.current=atEnd; drop(); }};
 }
