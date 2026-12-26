@@ -55,6 +55,7 @@ export function watchOf(ctx) {
  const usage={model:'fake-model',input:0,output:0,total:0,calls:1};
 
  return {
+  publish:(/** @type {string} */ id,/** @type {string} */ type,/** @type {any} */ payload)=>publish(chatFor(id),type,payload),
   // Who is attached to a Bot Chat now, and the numbered frames of its latest turn: a test reads what a viewer was sent.
   state:{
    watchers:(/** @type {string} */ id)=>chatFor(id).watchers.size,
@@ -145,6 +146,7 @@ export function watchOf(ctx) {
     if(!chat.running||params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
     const run=chat.run;
     run.interrupted=true; run.stopped=true;
+    if(typeof params.hold_queue==='boolean') ctx.teamShelf.interrupted(params.session_id);
     // The turn is waiting on a hold, a prompt or a word: each ends.
     run.release?.(); run.resumeWriting?.();
     return ok({execution_state:'running'}),true;
@@ -159,6 +161,12 @@ export function watchOf(ctx) {
     if(!asked||asked.settled) return ok({status:'expired'}),true;
     asked.settled='answered'; asked.answer=String(params.answer??'');
     return ok({status:'resolved',prompt_id:asked.prompt_id}),true;
+   }],
+   [['session.control.read'],({params,ok})=>(ok({control:ctx.teamShelf.control(params.session_id)}),true)],
+   [['session.control'],({params,ok})=>{
+    const [kind,verb]=String(params.action).split('.');
+    ctx.teamShelf.act(params.session_id,kind,verb);
+    return ok({control:ctx.teamShelf.control(params.session_id)}),true;
    }],
    // A command or a Skill on a Bot Chat (#4476), as the plugin's route runs one (./commands.mjs).
    [['command.dispatch'],call=>ctx.botChatCommand(call,chatFor(call.params.session_id).running)],

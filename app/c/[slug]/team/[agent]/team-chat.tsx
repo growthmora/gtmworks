@@ -48,6 +48,7 @@ import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
 import { keepRun, keepSent, namedOwn, notAnswered, notHeld, readRun, readSent, sentAs, sentPlace, withSent, type SentMessage } from './team-sent';
 import type { NotAnswered } from '@/lib/model-causes';
+import { TeamShelfPanel, type ShelfResumes } from './team-shelf';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
 // the words it puts in the box for the person to change or send.
@@ -103,7 +104,7 @@ const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):Conversat
  return record.messages.some(drawnLive)?{...record,messages:record.messages.filter(message=>!drawnLive(message))}:record;
 };
 
-export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst,details=null}:{slug:string,company:string,agent:{id:string,name:string,connection_id?:string,main?:boolean,made?:DetailsAgent['made']},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number,details?:Promise<AgentDetailsView>|AgentDetailsView|null}) {
+export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst,resumes={goal:false,loop:false},details=null}:{slug:string,company:string,agent:{id:string,name:string,connection_id?:string,main?:boolean,made?:DetailsAgent['made']},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number,resumes?:ShelfResumes,details?:Promise<AgentDetailsView>|AgentDetailsView|null}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const [chatRead]=useState(newChatRead);
  const renamed=useAgentRenames(); const agentName=shownName(renamed,agent.id,agent.name);
@@ -513,6 +514,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      {writer&&shown.messages.length===0&&!more&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}
+     <TeamShelfPanel company={company} agent={agent.id} agentName={agentName} person={place?.person??null} shelf={live.shelf} setShelf={live.setShelf} writer={writer} resumes={resumes}/>
      {writer
       ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} teamAgent={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} members={members} carry={{company,agent:agent.id}}
        send={(message,sendKey,files,_after,_links,_chats,_said,carries)=>!files.length&&!hasThing(carries)&&alone(message)?typed(message,sendKey,carries):send(message,sendKey,files,undefined,carries)}/>

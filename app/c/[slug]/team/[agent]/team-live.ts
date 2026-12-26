@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useRouter } from 'next/navigation';
 import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import { onThisClock } from '@/app/conversation/engine-run';
@@ -11,6 +11,7 @@ import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Thought } from '@/lib/conversations';
 import type { LiveDelta, LiveDetail, LiveLine, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
+import type { TeamShelf } from '@/lib/engine/turns.mjs';
 
 // An Agent's Team chat Turn as it happens (#2081, ADR 0041): the page reads gtmworks's own live route
 // (app/api/team-chat-live), never the Engine, and draws what it reads with the Conversation's own parts, which take the
@@ -25,7 +26,8 @@ import type { LiveBeat } from '@/lib/live-beat.mjs';
 // What the Turn waits on a Member for (#2083, ADR 0041 item 6) is on the same read, as a private Conversation's is: `asking` is
 // each card the Turn asked, in order, while it is open and once it settled, answered here or by another Member, until the
 // Turn's end (a question answered stays above the Permission request the Turn asks next); a settled card
-// names who answered (`by`) once the read says it. A question is always drawn as a card of parts, so it takes a Member's own
+// names who answered (`by`) once the read says it. The chat's goal and loop (`shelf`, #5069) are on it too, told as it opens and each
+// time they change, whether a Turn runs or not. A question is always drawn as a card of parts, so it takes a Member's own
 // words beside its choices: the composer is the chat's, never the answer's.
 type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveBeat|LiveAskingLine|{[other:string]:unknown};
 const retryAfter=(failures:number)=>Math.min(1000*2**failures,15000);
@@ -38,7 +40,7 @@ function settledOver(now:Asking,settled:LiveSettled):Asking {
  return settled.by&&!now.settled.by?{...now,settled:{...now.settled,by:settled.by}}:now;
 }
 
-export function useTeamLive({company,agent,began,ended}:{company:string,agent:string,began?:()=>void,ended:()=>Promise<unknown>}):EngineLive&{asking:readonly Asking[],settle:(settled:LiveSettled)=>void} {
+export function useTeamLive({company,agent,began,ended}:{company:string,agent:string,began?:()=>void,ended:()=>Promise<unknown>}):EngineLive&{asking:readonly Asking[],settle:(settled:LiveSettled)=>void,shelf:TeamShelf|null,setShelf:Dispatch<SetStateAction<TeamShelf|null>>} {
  const [view,setView]=useState<LiveRun|null>(null);
  const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
  const [reply,setReply]=useState('');
@@ -47,6 +49,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
  const [wait,setWait]=useState('');
  const [working,setWorking]=useState(false);
  const [asking,setAsking]=useState<readonly Asking[]>([]);
+ const [shelf,setShelf]=useState<TeamShelf|null>(null);
  const settle=useCallback((settled:LiveSettled)=>setAsking(now=>now.map(each=>settledOver(each,settled))),[]);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
  const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
@@ -81,6 +84,8 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        if('moved' in line) { moved=true; continue; }
        // The main Agent made or removed an Agent (#4607): the lists that show the team are read again.
        if('made' in line) { invalidateAgentAbouts(); routerRef.current.refresh(); continue; }
+       // What stands on the chat, and no line of a Turn.
+       if('shelf' in line) { setShelf(line.shelf as TeamShelf|null); continue; }
        if(!open) { open=true; beganRef.current?.(); }
        if('end' in line) {
         open=false;
@@ -125,5 +130,5 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
   return ()=>{ stopped.abort(); };
  },[company,agent]);
 
- return {view,reply,thought,thinking,wait,working,details,asking,settle};
+ return {view,reply,thought,thinking,wait,working,details,asking,settle,shelf,setShelf};
 }

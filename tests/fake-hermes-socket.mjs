@@ -10,6 +10,7 @@ import { projectsOf, projectCalls } from './fake-hermes-socket/projects.mjs';
 import { foreignOf, foreignCalls } from './fake-hermes-socket/foreign.mjs';
 import { shelfOf, shelfCalls } from './fake-hermes-socket/shelf.mjs';
 import { watchOf } from './fake-hermes-socket/watch.mjs';
+import { teamShelfOf } from './fake-hermes-socket/team-shelf.mjs';
 import { ownerOf } from './fake-hermes-socket/owner.mjs';
 
 export { labelsOf } from './fake-hermes-socket/model.mjs';
@@ -42,7 +43,7 @@ export { labelsOf } from './fake-hermes-socket/model.mjs';
 // tests/fake-hermes-socket/ (#1753): the sessions and their state (sessions.mjs), a turn (turns.mjs), the Engine's
 // requests (requests.mjs), the commands (commands.mjs), the side tasks (side-tasks.mjs), files and images
 // (attachments.mjs), a session's rows reacted to and branched (rows.mjs), the projects (projects.mjs), a session from
-// another app (foreign.mjs), the shelf above the box (shelf.mjs) and the gateway's own Turn a send waits behind (owner.mjs), with the Engine's own words (words.mjs) and the fake model (model.mjs) they share. Each part
+// another app (foreign.mjs), the shelf above the box (shelf.mjs), a Bot Chat's goal and loop (team-shelf.mjs) and the gateway's own Turn a send waits behind (owner.mjs), with the Engine's own words (words.mjs) and the fake model (model.mjs) they share. Each part
 // is made from one `ctx`, the socket's parts made before it, and each method is answered by one part, named here.
 
 /**
@@ -58,8 +59,11 @@ export function chatSocket(settings,engine) {
  const {state,findRequest}=sessions;
  // The Bot Chat's watch (#2079): a viewer's calls on a Bot Chat's stored id, and the turn a Run of it plays.
  const watch=watchOf(ctx);
+ // The goal and the loop of a Bot Chat (#5069), which begin Turns of their own there.
+ ctx.teamShelf=teamShelfOf(ctx,watch); state.team=ctx.teamShelf.state;
  const viewerCalls=new Map(watch.calls().flatMap(([names,answer])=>names.map(name=>[name,answer])));
  state.watch={...watch.state,turn:watch.turn};
+ state.teamShelf=ctx.teamShelf;
  // A Bot Chat Run's words read as a gateway turn reads them (#2084): its `@file:` lines expanded from the files staged.
  state.expand=ctx.expanded;
  // A failure the Engine says of a session outside any turn (#4183): one `error` event with its words.

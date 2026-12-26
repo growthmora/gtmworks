@@ -6,6 +6,7 @@ import type { SessionMessage } from './engine.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { isStopRow } from './stopped-turn';
 import { silentRow } from './silent-turn';
+import { standingTurn } from './standing-turn.mjs';
 import { clean } from './team-chat-files';
 import { textOf } from './team-chat-message.mjs';
 
@@ -18,8 +19,9 @@ type Steps=NonNullable<PageMessage['steps']>;
 /** An Agent's row that made a call: no reply, even with narration, since the Turn's reply comes after its results. */
 export const madeCall=(message?:SessionMessage)=>message?.role==='assistant'&&(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop');
 // Whatever wakes the Agent starts a Turn: a Member's message, a Routine's result, another Agent's message or reply, a
-// delegation's result, gtmworks's wake. What the Engine hides and its own notes start none, as the Steps' own read has it.
-const startsTurn=(message:SessionMessage)=>message?.role==='user'&&message.display_kind!=='hidden'&&!engineNote(message);
+// delegation's result, gtmworks's wake, a goal or a loop going on (#5069), hidden when a Resume began it. What else the Engine
+// hides and its own notes start none, as the Steps' own read has it.
+const startsTurn=(message:SessionMessage)=>message?.role==='user'&&(message.display_kind!=='hidden'&&!engineNote(message)||!!standingTurn(message));
 const isReply=(message?:SessionMessage)=>isStopRow(message)||message?.role==='assistant'&&!madeCall(message)&&!!clean(textOf(message.content));
 
 /** Whether the Turn the person's message at `at` of `rows` started ended with the Agent having nothing to say (#4679). */

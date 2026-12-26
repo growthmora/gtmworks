@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { repliesIn, withoutTurnReply } from '../app/c/[slug]/team/[agent]/team-turn-reply.ts';
+import { existsSync, statSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+
+const root = new URL('../', import.meta.url);
+const file = url => existsSync(url) && statSync(url).isFile();
+registerHooks({ resolve(specifier, context, next) {
+ const base = specifier.startsWith('@/') ? new URL(specifier.slice(2), root) : /^\.\.?\//.test(specifier) && context.parentURL?.startsWith('file:') ? new URL(specifier, context.parentURL) : null;
+ if (base) for (const extension of ['', '.ts', '.tsx']) { const url = new URL(base.href + extension); if (file(url)) return { url: url.href, shortCircuit: true }; }
+ return next(specifier, context);
+} });
+const { repliesIn, withoutTurnReply } = await import('../app/c/[slug]/team/[agent]/team-turn-reply.ts');
 
 // #2731: a Team chat Turn's reply is drawn once. While the Turn is drawn live, the session's copy of its reply, which the
 // page's own read can bring before the live read's end, waits until that end lets the live words go; replies the page
@@ -51,4 +61,19 @@ test('a reply a later message follows waits while its own Turn is drawn live, to
  // A Routine's result is no reply to a Turn, and is drawn at once.
  const routine = { id: 6, author: 'agent', kind: 'routine', body: 'Two new leads', created_at: at(22) };
  assert.deepEqual(withoutTurnReply([asked, answer, routine], new Set(), first), [asked, routine]);
+});
+
+// #5069: a goal's or a loop's Turn begins with the Engine's own row, never a person's message, and one follows another.
+test('while a goal\'s Turn is drawn live its own reply waits, and the replies of the goal\'s Turns before it are drawn', () => {
+ const at = seconds => new Date(Date.UTC(2026, 11, 26, 9, 0, seconds)).toISOString();
+ const asked = { ...person, created_at: at(0) };
+ const went = { id: 5, author: 'engine', kind: 'goalTurn', body: '', created_at: at(20) };
+ const step = { id: 6, author: 'agent', body: 'Week one is drafted', created_at: at(39) };
+ const again = { id: 7, author: 'engine', kind: 'goalTurn', body: '', created_at: at(40) };
+ const own = { id: 8, author: 'agent', body: 'Week two is drafted', created_at: at(59) };
+ // A page opened while the second of them runs held no reply of the first.
+ assert.deepEqual(withoutTurnReply([asked, went, step, again, own], new Set(), Date.parse(at(40))), [asked, went, step, again]);
+ assert.deepEqual(withoutTurnReply([asked, went, step, again], new Set()), [asked, went, step, again], 'its start not heard');
+ // The Turn behind it began before the first one's end was read.
+ assert.deepEqual(withoutTurnReply([asked, went, step, again], new Set(), Date.parse(at(20))), [asked, went, again]);
 });

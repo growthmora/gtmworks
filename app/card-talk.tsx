@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { ownDirection } from '@/lib/bidi';
@@ -9,6 +9,9 @@ import { useFitBox } from '@/lib/fit-box';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
 import { CardDescription } from './card-description';
+import { readDraft } from '@/lib/unsent-draft';
+import { nextMoment } from './card-window-edit';
+import { usePersonName } from './person-face';
 import { boardChoice, boardQuery } from './board-read';
 import { toast } from './toast';
 import './card-talk.css';
@@ -48,23 +51,62 @@ const hintOf=(card:CompanyCard)=>!card.agent||card.column==='done'?'cwCommentHin
 // Where a restart with a note stopped (app/api/board/card/recover, `at`).
 const halfway:Record<string,string>={note:'cwRestartNote',stop:'cwRestartStop',start:'cwRestartStart'};
 
+type Going={card:string,body:string,at:number,after:number,done:number|null};
+/** The reader's comments on their way (#5323), for the window to draw after the Card's own. One is let go once a read of the
+ * Card holds it: a read asked after it was answered (`done`), or one with a comment of the same words newer than the last
+ * comment there was when it was sent (`after`). */
+export function useGoing(card:CompanyCard|null,readAt:number,person:string) {
+ const [going,setGoing]=useState<Going[]>([]); const name=usePersonName(person);
+ const due=going.filter(one=>card?.id===one.card&&!(one.done!==null&&readAt>one.done)&&!card.comments.some(comment=>comment.id>one.after&&comment.body.trim()===one.body));
+ return {
+  drawn:due.map((one,index):CompanyCard['comments'][number]=>({id:-1-index,author:{person:name},body:one.body,at:one.at})),
+  /** Sent, or refused with all that waited after it (`null`). */
+  send:(body:string|null)=>setGoing(list=>!card?list:body===null?list.filter(one=>one.done!==null||one.card!==card.id)
+   :[...list,{card:card.id,body,at:Date.now()/1000,after:Math.max(0,...card.comments.map(comment=>comment.id)),done:null}]),
+  /** The first of them was answered. */
+  answered:()=>{ const done=nextMoment(); setGoing(list=>{ const first=list.findIndex(one=>one.done===null&&one.card===card?.id); return list.map((one,index)=>index===first?{...one,done}:one); }); },
+ };
+}
+
 /** The comment field (cwComposerHTML). On a Card stopped on a question a comment is the answer, and the Agent goes on.
- * Beside Post, a running Card's note can start it again (#4908): the comment, the Engine's reclaim and Ready in one press. */
-export function CommentField({company,board=boardChoice(company),card,person,c,onDone}:{company:string,board?:string,card:CompanyCard,person:string,c:Say,onDone:Done}) {
- const kept=useKeptText(person,`card:${card.id}:comment`); const text=kept.text;
+ * Beside Post, a running Card's note can start it again (#4908): the comment, the Engine's reclaim and Ready in one press.
+ * A comment leaves the box as it is sent (#5323), and the window draws it, told by `onGoing`: what is typed next is another one,
+ * and those sent meanwhile go after it, in order. Refused, the words come back into the box, before any typed since (`null`
+ * then takes the drawn ones away). The browser keeps the last words sent until they are answered, as any unsent ones (#1746). */
+export function CommentField({company,board=boardChoice(company),card,person,c,onGoing,onDone}:{company:string,board?:string,card:CompanyCard,person:string,c:Say,onGoing?:(body:string|null)=>void,onDone:Done}) {
+ // `gone` while the words the browser keeps are on their way: the box is empty. `line` holds the comments not answered yet.
+ const [gone,setGone]=useState(false); const line=useRef<string[]>([]);
+ const place=`card:${card.id}:comment`; const kept=useKeptText(person,place); const text=gone?'':kept.text;
  const field=useRef<HTMLTextAreaElement>(null); const hint=c(hintOf(card)); useFitBox(field,text,hint);
- const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
+ const [sending,setSending]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
+ // A comment drawn above the box, or a refusal said under it, never pushes it out of sight.
+ useEffect(()=>{ if(gone||said) field.current?.closest('.cw-comp')?.scrollIntoView({block:'nearest'}); },[gone,said]);
  async function send() {
   if(!text.trim()||busy) return;
-  setBusy(true); setSaid('');
-  const answer=card.symbol?.kind==='question';
-  const sent=await post(company,board,'/api/board/card/comments',{company,card:card.id,body:text,answer});
-  setBusy(false);
-  if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
-  const access=accessRefusal(sent);
-  if(access) { setShut(true); setSaid(c(access)); return; }
-  setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
-  if(sent.body?.error==='cardNotAsking') onDone({});
+  setGone(true); setSaid(''); onGoing?.(text.trim());
+  if(line.current.push(text)>1) return;
+  setSending(true);
+  // Only the first answers the question the Card is stopped on: once it is answered there is nothing left to answer.
+  for(let answer=card.symbol?.kind==='question';line.current.length;answer=false) {
+   const sent=await post(company,board,'/api/board/card/comments',{company,card:card.id,body:line.current[0],answer});
+   // Typed since: in the box, or, with the window closed by now, what the browser keeps beside the last words sent.
+   const held=field.current?'':readDraft(person,place)?.text??''; const since=field.current?.value??(held===line.current.at(-1)?'':held);
+   if(sent.ok) {
+    line.current.shift();
+    if(!line.current.length) { setSending(false); if(!since) { kept.clear(); setGone(false); } }
+    onDone(sent.body??{}); continue;
+   }
+   const back=[...line.current,since].filter(words=>words.trim()); line.current=[];
+   if(back.length>1) kept.write(back.join('\n\n'));
+   setSending(false); setGone(false); onGoing?.(null);
+   const access=accessRefusal(sent);
+   const why=c(access??(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
+   // The window may be closed by now: its words wait in the box, and the page says so.
+   if(!field.current) { toast(why,{icon:'x'}); return; }
+   if(access) setShut(true);
+   setSaid(why);
+   if(sent.body?.error==='cardNotAsking') onDone({});
+  }
  }
  async function restart() {
   if(!text.trim()||busy) return;
@@ -85,8 +127,8 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
    <div className="composer__row">
     <label className="sr-only" htmlFor="ta-note">{c('cwWriteComment')}</label>
     <textarea ref={field} className="composer__input" id="ta-note" data-pasted="markdown" rows={1} dir="auto" placeholder={hint} value={text} disabled={busy} maxLength={commentLimit}
-     onChange={event=>kept.write(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
-    {card.column==='running'&&<button type="button" className="ib ib--sm" aria-label={c('cwRestart')} title={c('cwRestart')} disabled={!text.trim()||busy} onClick={()=>void restart()}><ShellIcon name="regen"/></button>}
+     onChange={event=>{ setGone(false); kept.write(event.target.value); }} onKeyDown={event=>sends(event,()=>void send())}/>
+    {card.column==='running'&&<button type="button" className="ib ib--sm" aria-label={c('cwRestart')} title={c('cwRestart')} disabled={!text.trim()||busy||sending} onClick={()=>void restart()}><ShellIcon name="regen"/></button>}
     <button type="button" className="composer__send" aria-label={c('cwPost')} title={c('cwPostTip')} disabled={!text.trim()||busy} onClick={()=>void send()}><ShellIcon name="send"/></button>
    </div>
   </div>}

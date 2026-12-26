@@ -36,6 +36,8 @@
 .gw .srow__txt { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
 .gw .srow__t { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-1); }
 .gw .srow__m { display: flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
+/* A Team chat's loop says more than a phone's line holds (#5069). */
+.gw .srow__m--loop { flex-wrap: wrap; row-gap: 2px; column-gap: 8px; }
 .gw .srow__m--fail { color: var(--gw-danger-text); }
 .gw .srow__m--wait { color: var(--gw-wait-text); }
 .gw .srow__end { flex: none; display: inline-flex; align-items: center; gap: 8px; }

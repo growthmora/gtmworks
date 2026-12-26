@@ -78,6 +78,12 @@ export function runTeamChatCommand(db:Database,run:At&{text:string,sendKey:strin
  return keptRun<TeamCommandRun>(`team:${run.person}:${run.agent}:${run.sendKey}`,()=>runOnce(db,run,sent));
 }
 
+// What keeps the Agent working by itself once it is run.
+const keepsWorking=new Set(['/goal','/subgoal','/loop']);
+// What the Engine answers a goal set in the words the chat's last message already said, in place of them (hermes_cli/goals
+// GOAL_ALREADY_SEEN_KICK): its own instruction, so the goal's words go.
+const goalSeen=/^\[Goal set\] /;
+
 const failures={
  busy:{error:'teamChatCommandBusy',status:409},
  older:{error:'agentsOlder',status:409},
@@ -112,6 +118,12 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:
  // The board open beside the chat (#5173) goes with the message it writes, and is asked before it runs.
  const refs=builds?carry:[]; const carried=await carriedFor(db,{company,person,agent,refs});
  if(carried.state!=='ok') return {state:'failed',error:carried.error,status:carried.status};
+ // A goal or a loop keeps the Agent working by itself, so it runs only where its shelf shows it and ends it (#5069): a plugin of
+ // an earlier release runs the command and has no shelf.
+ if(keepsWorking.has(name)) {
+  const shelf=await read.engine.teamChat.control({agent,company});
+  if(shelf.state!=='done') return {state:'failed',...failures[shelf.state==='replaced'?'failed':shelf.state]};
+ }
  const ran=await read.engine.teamChat.command({agent,company,name,arg,builds});
  if(ran.state==='output') return {state:'output',name,output:ran.output};
  if(ran.state==='unfit') return {state:'refused',name,who:'team'};
@@ -119,13 +131,13 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:
  // The Member's own message from here: one Run under their name, checked and sent as every message of this chat is. A send that
  // failed is asked again with the very message the command wrote, never by running it again: another wording under the same key
  // would be a second message to the Engine.
- const notice=ran.notice.trim();
+ const notice=ran.notice.trim(); const message=name==='/goal'&&goalSeen.test(ran.message)?arg:ran.message;
  const deliver=async():Promise<TeamCommandRun>=>{
-  const went=await sendTeamChat(db,{company,agent,person,message:ran.message,sendKey,...(refs.length?{carry:refs}:{})});
+  const went=await sendTeamChat(db,{company,agent,person,message,sendKey,...(refs.length?{carry:refs}:{})});
   if(went.state==='refused') return {state:'failed',error:went.error,status:went.status};
   if(went.state!=='started') return {state:'failed',...(sendFailures[went.state]??sendFailures.failed),kept:true,again:deliver};
   sent(went.run,went.engine);
-  return {state:'started',name,run:went.run,words:commandInvocationText(ran.message)??ran.message,...(notice?{notice}:{})};
+  return {state:'started',name,run:went.run,words:commandInvocationText(message)??message,...(notice?{notice}:{})};
  };
  return deliver();
 }

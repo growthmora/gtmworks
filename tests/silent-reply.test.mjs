@@ -29,6 +29,13 @@ test('a marker that closes a real answer on its own line is dropped, and nowhere
 /** @param {string[]} deltas */
 const streamed=deltas=>{ const hold=newHold(); const told=deltas.map(delta=>holdFeed(hold,delta)); return {told,rest:holdEnd(hold)}; };
 
+// #5069: the Engine tells an Agent to end a loop's last reply with this line, which stops the loop (hermes_cli/loops.py).
+test('the line that ends a loop is no word of the reply, stored or live',()=>{
+ assert.equal(spokenReply('The page is up.\n\nLOOP_COMPLETE'),'The page is up.');
+ assert.equal(spokenReply('Say LOOP_COMPLETE to end it.'),'Say LOOP_COMPLETE to end it.');
+ const live=streamed(['The page is up.\n','\nLOOP_','COMPLETE']); assert.equal((live.told.join('')+live.rest).trim(),'The page is up.');
+});
+
 test('a live reply is held while it could still be a marker, and told whole once it cannot',()=>{
  assert.deepEqual(streamed(['NO','_RE','PLY']),{told:['','',''],rest:''});
  assert.deepEqual(streamed(['**','NO_REPLY','**']),{told:['','',''],rest:''});
