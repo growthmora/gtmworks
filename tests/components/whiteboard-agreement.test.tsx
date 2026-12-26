@@ -87,6 +87,16 @@ test('words another person changed meanwhile are not agreed to: nothing is kept,
  expect(state(1)).toBe('Proposed'); expect(toasted()).toContain('It changed since you read it'); expect(now()).toBe('ProposedNobody has agreed to it yet.');
 });
 
+test('the words of three agreements in a row can all be read in Earlier, with their Markdown drawn', async () => {
+ await open(); await show(1);
+ for (const note of ['They **stay**.', '## Why\nThey *decide* fast.', '- [ ] Ask **Nour**']) {
+  await button('Edit details').click(); await page.getByRole('textbox', { name: 'Details' }).fill(note); await button('Done').click();
+  await expect.poll(() => state(1)).toBe('Proposed'); await button('Agree').click(); await expect.poll(() => state(1)).toBe('Agreed');
+ }
+ await button('Earlier (3)').click(); const all = [...document.querySelectorAll('.wb-agree__all li .wb-agree__words')]; expect(all.map(one => ['stay', 'decide', 'Nour'].filter(word => one.textContent!.includes(word)))).toEqual([['Nour'], ['decide'], ['stay']]);
+ expect([...all[2].querySelectorAll('strong, b')].map(one => one.textContent)).toContain('stay'); expect(all[1].querySelector('em, i')?.textContent).toBe('decide'); expect(all[0].querySelector('[role=checkbox], input[type=checkbox]')).not.toBeNull(); expect(all.map(one => one.textContent).join('')).not.toMatch(/\*|## |\[ \]/);
+});
+
 test('what needs a look is counted over the map and gone to one after another, and is kept, changed or stopped there', async () => {
  await open(); const due = button(/^Needs a look: /); await expect.element(due).toHaveAccessibleName('Needs a look: 2'); const at = () => document.querySelector('.wb-side__title')?.textContent;
  await due.click(); await expect.poll(at).toBe('No discounts'); await due.click(); await expect.poll(at).toBe('قرار قديم'); await due.click(); await expect.poll(at).toBe('No discounts');
