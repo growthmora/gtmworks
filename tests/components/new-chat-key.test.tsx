@@ -204,6 +204,13 @@ test('a chat asked for by a press takes the cursor as it is drawn, after the wor
  await expect.element(message).toHaveValue('محتاجين new lines now');
 });
 
+test('a link that asked for its chat with words for the box keeps them, though every link to a chat asks for the cursor', async () => {
+ askComposerFocus(chat, 'Quoted result ', '/c/rs-learning/conversations/'); askChatFocus(chat);
+ const screen = await render(boxAt(chat));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Quoted result ');
+});
+
 test('a new chat asked for in another chat leaves that one\'s box alone, though the new one may lead to a Conversation', async () => {
  history.replaceState(history.state, '', chatThere);
  const screen = await render(boxAt(chatThere));

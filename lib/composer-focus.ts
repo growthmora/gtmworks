@@ -40,11 +40,12 @@ export const ownKeyboard=()=>!window.matchMedia('(pointer: coarse)').matches;
 /**
  * A chat is opened to write in it, so its box takes the cursor (#5236): a new chat however it is opened, and one there already
  * unless `keepsRow`, opened from its row by the keyboard, which goes on along the list. A link with a query to a chat there
- * already leads to one message or act of it, whose the focus is; `?new` is a new Agent's, whose page places its own.
+ * already leads to one message or act of it, whose the focus is; `?new` is a new Agent's, whose page places its own. A link that
+ * asked for its chat itself, with words or a paste for the box (app/routine-ask.tsx), keeps its own request.
  */
 export function askChatFocus(href:string,keepsRow=false) {
  if(!ownKeyboard()) return;
- const {pathname,search,hash}=new URL(href,location.href); const [,company,kind,id]=/^\/c\/([^/]+)\/(chat|conversations|team)(?:\/([^/]+))?$/.exec(pathname)??[];
+ const {pathname,search,hash}=new URL(href,location.href); if(pendingComposerFocus===pathname+search) return; const [,company,kind,id]=/^\/c\/([^/]+)\/(chat|conversations|team)(?:\/([^/]+))?$/.exec(pathname)??[];
  if(kind==='chat') { if(!new URLSearchParams(search).has('new')) askComposerFocus(pathname+search,'',`/c/${company}/conversations/`); return; }
  if(kind&&id&&!keepsRow&&!search&&!hash) askComposerFocus(pathname);
 }
