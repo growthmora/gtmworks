@@ -86,8 +86,10 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
   if(opened) { factsRead.catch(()=>{}); redirect(`/c/${slug}/conversations/${opened}${first?`?first=${encodeURIComponent(first)}${invites?`&invites=${encodeURIComponent(invites)}`:''}`:''}`); }
  }
  const facts=await factsRead;
+ // Removed since the Agents were listed above (#5232): what the next visit draws, not a page that failed.
+ if(facts?.state==='gone') notFound();
  const askOf=asks?facts?.owners??[]:null;
- const emptyOf=(own:EmptyChatFacts,row:AgentRow):EmptyChat=>own.state==='known'?{state:'known',example:null}
+ const emptyOf=(own:Exclude<EmptyChatFacts,{state:'gone'}>,row:AgentRow):EmptyChat=>own.state==='known'?{state:'known',example:null}
   :own.state==='fresh'?{state:'fresh'}
   :own.state==='main'?{state:'main',reader:own.reader,owners:own.owners}
   :{state:'new',works:own.works,...newAgentStart(),made:madeOf(row,user.id)};
@@ -95,13 +97,14 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // The picker offers every Agent this reader sees (#171; design-reference: visibleAgents), so an Agent's empty chat can
  // become any of theirs with no navigation: each one's state is read beside the opened Agent's and handed to the client,
  // and its details when it is picked (#769). Only an Agent this reader already writes to shows the picker, so the others are read only then.
- const pickers=empty.state==='known'?await Promise.all(visible.map(async row=>{
+ const pickers=empty.state==='known'?(await Promise.all(visible.map(async row=>{
   const opened=row.id===agent?.id;
   const own=opened&&facts?facts:await emptyChatFacts(db,{company:company.id,agent:row.id,me:user.id,main:!!row.is_default,fresh:false,alone,owner,asks:false});
+  if(own.state==='gone') return null;
   return {agent:{id:row.id,connection_id:row.connection_id,name:row.name,main:row.is_default,made:madeOf(row,user.id)},
    // Only the opened Agent's details are read here; another Agent's are read when it is picked (#769).
    empty:opened?empty:emptyOf(own,row),details:opened?detailsRead:null};
- })):null;
+ }))).filter(choice=>choice!==null):null;
  // The roles the reader already asked Lead for, or had an Agent made from, as the Engine holds them (#2983): handed over
  // unread, so the gallery opens without waiting for the Engine and adds no role until they are read.
  const marks=mode==='ready'&&newAgent&&agent?readyRoleMarks(db,{company:company.id,lead:agent.id,person:user.id}):{};
