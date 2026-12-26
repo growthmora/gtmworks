@@ -20,6 +20,7 @@ import { useSettingsRedraw } from './settings-redraw';
 import { browserZone } from '@/lib/time-zone.mjs';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
+import { saveFormKey } from '@/lib/save-key';
 import { focusBack, whileSaving } from './while-saving';
 import { useKeptText } from './kept-text';
 import { LookFact } from './routine-look';
@@ -542,7 +543,7 @@ function RoutineEditor({t,company,person,agent,routine,idPrefix,onClose,onChange
    <input className="set-input" id={`${idPrefix}-name`} dir="auto" maxLength={200} value={name} onChange={event=>setName(event.target.value)}/></div>
   <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-text`}>{t('routineWhat')}</label>
    <textarea className="set-input set-textarea" id={`${idPrefix}-text`} dir="auto" maxLength={4000} value={text} aria-invalid={empty} aria-describedby={empty?`${idPrefix}-err`:undefined}
-    onChange={event=>{ setText(event.target.value); kept.write(event.target.value,opened.current.prompt); if(empty) setEmpty(false); }}/></div>
+    onChange={event=>{ setText(event.target.value); kept.write(event.target.value,opened.current.prompt); if(empty) setEmpty(false); }} onKeyDown={saveFormKey}/></div>
   {empty&&<span className="panel-form__err" id={`${idPrefix}-err`}>{t('routineWhatEmpty')}</span>}
   {choices.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineChoicesLoading')}</p>}
   {choices.state==='unread'&&<p className="set-hint" role="status">{t('routineChoicesUnread')}</p>}

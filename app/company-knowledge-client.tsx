@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { opensHere } from '@/lib/opens-here';
+import { saveKey } from '@/lib/save-key';
 import { useSaidWhen } from './agent-made';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
@@ -16,7 +17,7 @@ type KnowledgeOutcome=Awaited<ReturnType<typeof saveCompanyKnowledge>>;
 const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared','companyKnowledgeSavedOpenKept','companyKnowledgeClearedOpenKept','companyKnowledgeUnchanged'];
 
 // One part of the Company knowledge as an Owner or a Manager sees it (#27; design-reference: sovKnowHTML, saveKnow): the
-// page with its Edit button, which turns it into a text field. Escape cancels and Ctrl or Cmd+S saves; focus goes back to
+// page with its Edit button, which turns it into a text field. Escape cancels, Ctrl or Cmd with S or Enter saves; focus goes back to
 // Edit either way. The server checks the Role again, and the page is read again once it has saved. The save says what
 // text the editor opened: when someone else changed the page meanwhile the server refuses it (#1359), the person's words
 // stay in the field, and the page is read again and shown under it; the next save is made over that text. Edit is offered
@@ -91,6 +92,7 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
  // #2069: Enter at the end of a "•" line starts the next "• " line, and Enter on the empty bullet ends the list. The edit
  // is made natively, so one Ctrl+Z takes the "• " back; every other Enter is the browser's own.
  const enter=(event:KeyboardEvent<HTMLTextAreaElement>)=>{
+  saveKey(event,save);
   if(busy||event.key!=='Enter'||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||event.nativeEvent.isComposing||event.nativeEvent.keyCode===229) return;
   const box=event.currentTarget; if(box.selectionStart!==box.selectionEnd) return;
   const edit=knowledgeEnter(box.value,box.selectionStart); if(!edit) return;
