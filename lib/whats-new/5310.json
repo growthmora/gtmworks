@@ -3,6 +3,6 @@
  "date": "2026-12-26",
  "en": {
   "title": "A very long conversation holds you up for less time",
-  "body": "When a conversation with an agent has grown so long that its summary cannot be finished in time, the agent now gives up on that summary after 10 minutes instead of 15 and goes on."
+  "body": "When a conversation with an agent has grown so long that its summary cannot be finished in time, the agent now goes on after waiting 10 minutes for it instead of 15."
  }
 }
