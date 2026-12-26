@@ -10,6 +10,7 @@
   "loadFailed": "Couldn’t load this. Reload the page to try again.",
   "saveFailed": "Couldn’t save that change.",
   "saveFailedAway": "Couldn’t save that change. The board goes back once you’re connected.",
+  "savedOnceConnected": "You’re offline. Your changes are saved once you’re connected.",
   "signedOutHere": "Not saved: you’re signed out. Sign in again in another tab, then save it here.",
   "boardBehind": "Couldn’t read the board again. Still trying.",
   "nameMissing": "Write a name first.",

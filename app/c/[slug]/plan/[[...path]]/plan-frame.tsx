@@ -61,7 +61,7 @@ function outsideOf(search:string,hash:string) {
 const showsCard=(at:Window)=>Boolean(at.document.querySelector('.card-backdrop:not([hidden]) > .card-back:not(.cell-host)'));
 // What the page inside had changed and not saved yet as it was left (#4226, the Add-on's leaving.js): its writes that
 // waited their turn, sent here in their order once the one on its way is answered. The person goes on using gtmworks
-// meanwhile; closing the tab before they are saved asks first.
+// meanwhile; closing the tab before they are saved asks first. Offline they wait for the connection, as they did there (#5231).
 let saving=0;
 const stay=(event:BeforeUnloadEvent)=>event.preventDefault();
 async function saveRest(event:Event) {
@@ -69,7 +69,8 @@ async function saveRest(event:Event) {
  if(!saving++) window.addEventListener('beforeunload',stay);
  try {
   await after?.catch(()=>{});
-  for(const {url,init} of writes) { const answer=await fetch(url,init).catch(()=>null); await answer?.body?.cancel().catch(()=>{}); }
+  for(const {url,init} of writes) { if(navigator.onLine===false) await new Promise(back=>addEventListener('online',back,{once:true}));
+   const answer=await fetch(url,init).catch(()=>null); await answer?.body?.cancel().catch(()=>{}); }
  } finally { if(!--saving) window.removeEventListener('beforeunload',stay); }
 }
 export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell,signedOut=false}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string},signedOut?:boolean}) {
