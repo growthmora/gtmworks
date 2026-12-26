@@ -104,10 +104,11 @@ test('with the sides changed, the board in the window and the chat in the frame,
  await node(inner, 'Beta').click({ button: 'right' }); await inner.getByRole('menuitem', { name: 'Add to the message' }).click(); await expect(things(side)).toHaveCount(2);
  await expect(sees(side)).toBeVisible(); const { words, carries } = await send(side); expect(carries).toHaveLength(3); await expect(side.locator('li').filter({ hasText: words }).first().locator('.msg-carried .file-chip')).toHaveCount(3); await node(inner, 'Alpha').click(); await side.locator('li').filter({ hasText: words }).first().getByRole('button', { name: 'Open Beta on Turned map' }).click();
  await expect(node(inner, 'Beta').locator('[data-chosen], .is-chosen, [aria-selected="true"]').or(inner.locator('.wb-bar--node')).first()).toBeVisible(); await expect(page).not.toHaveURL(/node=/);
- // Deleted after it was sent, the board leaves its chip and its name.
- await laneRunAsync(`delete from public.whiteboards where id='${map}'`); await side.locator('li').filter({ hasText: words }).first().getByRole('button', { name: 'Open the board Turned map' }).click(); await expect(side.locator('.toast').filter({ hasText: 'Turned map is gone' }).first()).toBeVisible();
+ // Deleted after it was sent, the board leaves its chip and its name. The chat is on its own page by then: a deleted board's own page closes, and what is beside it too.
+ await page.goto(`${at}/${chat}`); const row = page.locator('li').filter({ hasText: words }).first(); await expect(row.getByRole('button', { name: 'Open the board Turned map' })).toBeVisible();
+ await laneRunAsync(`delete from public.whiteboards where id='${map}'`); await row.getByRole('button', { name: 'Open the board Turned map' }).click(); await expect(page.locator('.toast').filter({ hasText: 'Turned map is gone' }).first()).toBeVisible(); await expect(row.locator('.msg-carried .file-chip')).toHaveCount(3);
  // Asked for again, the message goes without the board that is gone.
- const had = heard().length; fake.settings.reply = () => 'Said again.'; await side.getByRole('button', { name: 'Regenerate' }).last().click(); await expect(side.locator('li[data-author=agent]').filter({ hasText: 'Said again.' })).toHaveCount(1, { timeout: 30000 }); expect(heard().length).toBeLessThanOrEqual(had); expect(heard().findLast(one => one.includes(words))).toBe(words);
+ const had = heard().length; fake.settings.reply = () => 'Said again.'; await page.getByRole('button', { name: 'Regenerate' }).last().click(); await expect(page.locator('li[data-author=agent]').filter({ hasText: 'Said again.' })).toHaveCount(1, { timeout: 30000 }); expect(heard().length).toBeLessThanOrEqual(had); expect(heard().findLast(one => one.includes(words))).toBe(words);
 });
 
 test('a message that waits its turn carries the board it was sent beside, whichever took its place since', async ({ page }) => {
