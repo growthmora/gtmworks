@@ -5,7 +5,8 @@ import { useBoards } from '@/app/board-kept';
 import { useReads } from '@/app/settled';
 import { toast } from '@/app/toast';
 import { useI18n } from '@/lib/i18n-client';
-import { branchTasks, firstTicks, headingsOf, mostTasks, type Row } from '@/lib/whiteboards/branch-tasks.mjs';
+import { branchTasks, firstTicks, mostTasks, type Row } from '@/lib/whiteboards/branch-tasks.mjs';
+import { taskWords } from '@/lib/whiteboards/task-words.mjs';
 import type en from '@/lib/messages/whiteboards.en.json';
 import { backTo, counted, cutAt, say } from '../words';
 import { Icon } from './line-icon';
@@ -57,7 +58,7 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
  const wanted = plan.rows.filter(row => row.ticked && !row.stuck); const count = wanted.length; const starts = wanted.filter(row => agentOf(row.id) && free(row)).length;
  const every = wanted.map(row => agentOf(row.id)); const mixed = every.some(one => one !== every[0]); const shared = mixed ? 'mixed' : every[0] ?? everyone;
  const untitled = wanted.some(row => !titleOf(row.id).trim()); const over = count - mostTasks; const ready = count > 0 && over <= 0 && !untitled && !plan.circles.length && !busy;
- const larger = plan.rows.filter(row => !row.heading && !row.join && !row.outside).length; const again = end !== null && end.how !== 'done' || not.size > 0;
+ const larger = plan.rows.filter(row => row.own && !row.join).length; const again = end !== null && end.how !== 'done' || not.size > 0;
 
  const change = <T,>(from: ReadonlyMap<string, T>, node: string, to: T) => new Map(from).set(node, to); const flip = (from: ReadonlySet<string>, node: string) => { const next = new Set(from); if (!next.delete(node)) next.add(node); return next; };
  const move = (row: Row, by: 1 | -1) => {
@@ -65,9 +66,8 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
   [list[place], list[other]] = [list[other], list[place]]; keep.current = { id: row.id, way: by < 0 ? 'up' : 'down' }; setOrder(change(order, row.under ?? '', list)); setTold(say('tasksMoved', nameOf(row.id), other + 1, list.length));
  };
  const describe = (node: string) => {
-  // The node's words, its note and a link back, under the headings it stands under: the nearest of them, when they are too many.
-  const words = wordsOf(node); const over = headingsOf(on, node).join(' › ');
-  return [over && say('tasksUnder', over.length > 4000 ? `…${over.slice(-4000)}` : over), titleOf(node).trim() !== words.trim() && words && say('tasksWords', words), state.things.get(node)?.data.note, backTo(slug, state.board.id)].filter(Boolean).join('\n\n');
+  const words = wordsOf(node);
+  return taskWords(on, node, { words: titleOf(node).trim() !== words.trim() && words ? say('tasksWords', words) : '', back: backTo(slug, state.board.id), under: headings => say('tasksUnder', headings) });
  };
  const make = async () => {
   if (!ready) return; const jobs: Job[] = plan.order.map(node => ({ node, after: rows.get(node)?.after ?? [], title: titleOf(node).trim(), description: describe(node), assignee: agentOf(node) && `agent:${agentOf(node)}`, line: into || null }));
@@ -89,7 +89,7 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
   const why = not.get(row.id); const work = row.join ? works.get(row.join) : undefined;
   if (at === row.id) return { words: say('tasksMakingThis') };
   if (row.join) return { words: <>{made.has(row.id) ? `${say('tasksMadeThis')} · ` : ''}{workSaid(row.join, work)}</> };
-  if (!row.ticked) return row.heading ? { words: say('tasksHeading') } : null;
+  if (!row.ticked) return plan.levelled ? row.own ? null : { words: say('tasksStays') } : row.heading ? { words: say('tasksHeading') } : null;
   if (row.stuck) return { words: said(row.stuck.why === 'elsewhere' ? 'tasksElsewhere' : row.stuck.why === 'closed' ? 'tasksClosed' : 'tasksBefore', nameOf(row.stuck.by)), bad: true };
   if (why) return { words: why.why === 'before' ? said('tasksBefore', nameOf(why.by)) : say(`tasksWhy_${why.why}`), bad: true };
   const three = row.after.slice(0, 3).map((node, index) => <Fragment key={node}>{index ? ', ' : ''}<bdi>{nameOf(node)}</bdi></Fragment>);

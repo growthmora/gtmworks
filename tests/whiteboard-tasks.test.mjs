@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { makeNodeTask } from '../lib/whiteboards/tasks.mjs';
 import { joinRead } from '../lib/whiteboards/joins.mjs';
+import { opened, branches } from '../lib/whiteboards/doc.mjs';
+import { taskWords } from '../lib/whiteboards/task-words.mjs';
 
 // One node of a whiteboard made into a Task that waits for those of others (#5149), against the test Engine: the order is the
 // Engine's own links, and nothing is made twice or without what it waits for. The database is stood in for.
@@ -92,5 +94,16 @@ test('what cannot be made says why, and makes nothing', async () => {
     assert.deepEqual(/** @type {any} */ (await make(one, 1, [], { board: id(998) })).error.code, 'P0002'); assert.equal((await make(one, 1, [], { company: id(5) })).state, 'gone', 'a whiteboard of another Company');
     assert.equal((await make(person({ edits: false }), 1)).state, 'readOnly'); assert.equal(kanban.tasks.length, 0);
     const none = await make(one, 1, [], { assignee: '' }); assert.equal(none.state, 'made'); assert.equal(kanban.tasks[0].assignee, null);
+  } finally { await fake.close(); }
+});
+
+test('a Task of Work whose Strategy, Decision and own details are as long as they may be, in Arabic, is taken by the Engine (#5239)', async () => {
+  const fake = await engineServing(company);
+  try {
+    const one = person({ count: 3 }); const long = (/** @type {number} */ most) => 'ضمان '.repeat(most).slice(0, most - 1).padEnd(most, 'ض');
+    ['strategy', 'decision', 'work'].forEach((level, at) => { const node = one.node(at + 1); node.parent = at ? id(at) : root; node.data = { title: `${level} ${long(500 - level.length - 1)}`, level, note: `لأن ${at} ${long(9994)}` }; });
+    const { data } = await one.db.rpc('whiteboard_changes', { b: whiteboard, since: 0 }); const state = opened(data); const description = taskWords({ state, kids: branches(state) }, id(3), { back: 'From a whiteboard: x', under: headings => `Under: ${headings}` });
+    assert.equal((await make(one, 3, [], { description })).state, 'made'); const kept = /** @type {any} */ (fake.settings.kanban.tasks[0]).body; assert.equal(kept, description); assert.ok(kept.length > 19_000);
+    for (const n of [1, 2]) { assert.equal(kept.split(one.node(n).data.title).length, 2, 'its title, once'); assert.equal(kept.split(one.node(n).data.note.slice(0, 1000)).length, 2, 'its summary, once'); } assert.ok(kept.includes(one.node(3).data.note));
   } finally { await fake.close(); }
 });

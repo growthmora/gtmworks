@@ -139,3 +139,11 @@ test('a node unjoined keeps which Task it was, so a Task made of it again is a n
  await open(branch.map(one => one.id === id(3) ? { ...one, data: { ...one.data, join: 'task:default:t_1' } } : one)); await userEvent.click(element(3)); await userEvent.click(button('Task or Plan card')); await userEvent.click(button('Unjoin'));
  await expect.poll(() => patched.flat()).toEqual([{ op: 'patch', id: id(3), set: { data: { join: null, past: 'task:default:t_1' } } }]);
 });
+
+test('in a branch that holds Work the Work alone is ticked and the rest stays here, and a Task says why it is there', async () => {
+ const levels = [put(0, 'topic', { title: 'Plan' }), put(1, 'topic', { title: 'المدارس', level: 'strategy', note: 'المدارس بتشتري **لسنة كاملة**.\n\n## ليه\nالميزانية' }, root), put(2, 'topic', { title: 'Private first', level: 'decision' }, id(1)), put(3, 'topic', { title: 'List fifty', level: 'work', note: 'Names' }, id(2)), put(4, 'topic', { title: 'A film', level: 'work' }, id(2)), put(5, 'topic', { title: 'Script' }, id(4)), put(6, 'topic', { title: 'Alone', level: 'work', join: 'task:default:t_9' }, id(1))];
+ await open(levels); await press(); expect(count()).toBe('2 Tasks will be made, none can start at once'); await expect.poll(rows).toEqual(['المدارس: Stays here', 'Private first: Stays here', '*List fifty: No Agent, so it will not start', '*A film: Waits for List fifty · No Agent, so it will not start', 'Script: Stays here', 'Alone: Task: To do']);
+ // A person may still tick one that stays, and leave out one that does not.
+ await userEvent.click(page.getByLabelText('Make a Task of Script')); await userEvent.click(page.getByLabelText('Make a Task of A film')); expect(rows().slice(2, 5)).toEqual(['*List fifty: No Agent, so it will not start', 'A film: ', '*Script: Waits for List fifty · No Agent, so it will not start']); await make('Make 2 Tasks');
+ await expect.poll(() => asked.length).toBe(2); expect(asked[0].description).toMatch(/^Under: Plan\n\nStrategy: المدارس\nالمدارس بتشتري لسنة كاملة\.\n\nDecision: Private first\n\nNames\n\nFrom a whiteboard: /); expect(asked[1].description).toMatch(/^Under: Plan › A film\n\nStrategy: /);
+});

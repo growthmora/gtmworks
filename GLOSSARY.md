@@ -233,8 +233,12 @@ A place in Work where people of a Company build a mind map together: one central
 _Avoid_: Plan board, Kanban board, canvas, diagram, a board on its own where two kinds could be meant
 
 **Node / عقدة**:
-One idea on a Whiteboard: a title, optional details (its note, written in Markdown, to-dos included), an optional link and a colour, hanging under another node or under the central topic, which is the one node with nothing above it. A node with everything under it is a branch; the nodes right under the central topic are the main branches. A choice, a step or a part is a node of its own; its reason, explanation, example, number or source goes in its details, read and written in the panel that opens beside the map.
+One idea on a Whiteboard: a title, optional details (its note, written in Markdown, to-dos included), an optional link and a colour, hanging under another node or under the central topic, which is the one node with nothing above it. A node with everything under it is a branch; the nodes right under the central topic are the main branches. A choice, a step or a part is a node of its own; its reason, explanation, example, number or source goes in its details, read and written in the panel that opens beside the map. It may say its Level.
 _Avoid_: Card, Task, item, bubble, topic (except the central topic, and `topic`, the word its kind is stored as)
+
+**Level / مستوى**:
+What a Node is for: Goal, Strategy, Decision or Work, or none. It is set by hand or by an Agent, any level may stand under any other, and nothing is refused for its place. A node with one is drawn as a card, with its level, its title and its summary, which is the first paragraph of its details. Each level has parts, such as Why and Evidence, that are headings in the details; one that is not there, or has nothing under it, is still missing, which is told and never required. Goal, Strategy and Decision are read for good; Work is what one person or Agent can hand in, and in a branch that holds Work the Work alone is ticked to become Tasks. The level Goal is a node a person reads on a Whiteboard; it is not the goal an Agent is given in a chat, which is the Engine's own and makes the Agent keep working until it is met.
+_Avoid_: Type, Kind (a Placed thing's), Stage, Status
 
 **Loose thing / عنصر حر**:
 Whatever is placed on a Whiteboard outside its mind map: a sticky note, a shape, plain text, a frame, an image. It stays where it was put, and Tidy up never moves it. A frame is a titled area; what stands in it moves with it and stays when it is deleted. An arrow joins any two things, nodes included, and goes when either does.

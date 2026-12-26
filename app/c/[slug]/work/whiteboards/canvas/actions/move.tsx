@@ -1,5 +1,6 @@
 import { inTree } from '@/lib/whiteboards/kinds.mjs';
 import { hang, inward, outward, step } from '@/lib/whiteboards/acts.mjs';
+import { makesTasks } from '@/lib/whiteboards/branch-tasks.mjs';
 import type { Act } from '@/lib/whiteboards/doc.mjs';
 import { say } from '../../words';
 import { chosenOf, mapOnly, type Action, type PanelProps } from '../action';
@@ -23,7 +24,8 @@ function Moves({ map, close }: PanelProps) {
  </div>;
 }
 
+/** On a phone a branch, which has Turn into Tasks as well, is moved with a finger alone. */
 export const move: Action = {
- key: 'move', label: (_, words) => words('move'), shown: mapOnly, off: view => !chosenOf(view)?.parent, Panel: Moves,
+ key: 'move', label: (_, words) => words('move'), shown: mapOnly, roomy: view => view.may.task && makesTasks(view, view.picked), off: view => !chosenOf(view)?.parent, Panel: Moves,
  icon: () => <Icon><path d="M12 3.5v17M3.5 12h17" /><path d="M9.5 6L12 3.5 14.5 6M9.5 18l2.5 2.5 2.5-2.5M6 9.5L3.5 12 6 14.5M18 9.5l2.5 2.5-2.5 2.5" /></Icon>,
 };

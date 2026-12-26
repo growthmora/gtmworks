@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent as Press, type RefObject, type TouchEvent as Touched } from 'react';
-import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow, type DimensionChange } from '@xyflow/react';
+import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow, useViewportStore, type DimensionChange } from '@xyflow/react';
 import { inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
 import { sizesToldLate } from '@/lib/client-errors';
@@ -119,8 +119,15 @@ export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefOb
   <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} />
   <Lines />
   <Marquee />
+  <Far box={box} />
   {overview && <MiniMap<FlowNode> className="wb-overview" pannable zoomable nodeColor={mark} nodeBorderRadius={8} ariaLabel={null} />}
  </ReactFlow>;
+}
+
+/** Too far out for a card's summary to be read (#5239), the board says so once, and ./canvas.css draws none of them: each keeps its
+ * room, so no node moves, and no node is drawn again. */
+function Far({ box }: { box: RefObject<HTMLElement | null> }) {
+ const far = useViewportStore(({ transform }) => transform[2] < readable); useLayoutEffect(() => { box.current?.toggleAttribute('data-far', far); }, [box, far]); return null;
 }
 
 /** The node a dragged one would hang under: the one the pointer is on, never the branch being dragged nor what it hangs under now. */
