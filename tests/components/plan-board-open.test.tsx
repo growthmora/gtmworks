@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { WorkTabs } from '@/app/work-tabs';
 import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
+import { lendBeside } from '@/app/beside-store';
 import { goToWork, openOnBoard, usePlanBoardShown } from '@/lib/plan-board-open';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 
@@ -122,6 +123,8 @@ test('a card or comment opened again goes to it wherever the page inside is, and
  expect(inside()).toBe(`${shown}?filter=complete:yes#comment-${comment}`);
  // Another Company's board is the router's to open.
  expect(openOnBoard('/c/birch/plan')).toBe(false);
+ // So is an Agent's Run on a card, gtmworks's own page under the board's address (#5284).
+ expect(openOnBoard(`/c/acme/plan/runs/${comment.slice(-36)}`)).toBe(false);
 });
 
 // #5171: gone back to from another page, the router draws the board it opened last at the address the page inside had gone on to.
@@ -135,4 +138,32 @@ test('the page inside starts at the address in the address bar, and the board it
  at.path = `/c/acme/plan/b/${boardA}`; await screen.rerender(<><Shown/><PlanBoardFrame key="back" title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={`/b/${boardA}`}/></>); await expect.poll(inside).toBe(`/c/acme/plan/addon/b/${boardA}?filter=mine`);
  expect(openOnBoard(`/c/acme/plan/b/${boardB}`)).toBe(true); await expect.element(screen.getByRole('status')).toHaveTextContent(boardB);
  await screen.rerender(<Shown/>); await expect.element(screen.getByRole('status')).toHaveTextContent('undefined');
+});
+
+// #5284: a link out of the board is the router's to open, so the app around the board, Lead's chat with it, stays as it is.
+test('a link out of the board opens through the router, the Plan tab at the board viewed last, and one pressed with Ctrl is the browser\'s', async () => {
+ const opened = vi.fn(); const back = lendBeside(opened);
+ await render(<PlanBoardFrame title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={`/b/${boardA}`}/>);
+ const inside = document.querySelector('iframe')!;
+ await expect.poll(() => inside.contentWindow!.location.pathname === `/c/acme/plan/addon/b/${boardA}` && inside.contentDocument!.readyState).toBe('complete');
+ const left: string[] = [];
+ // What reaches the page inside is the browser's to do; here it goes nowhere.
+ inside.contentDocument!.addEventListener('click', event => { left.push((event.target as HTMLAnchorElement).pathname); event.preventDefault(); });
+ const press = (href: string, held: MouseEventInit = {}) => {
+  const link = inside.contentDocument!.createElement('a'); link.href = href; link.target = '_top'; inside.contentDocument!.body.append(link);
+  link.dispatchEvent(new (inside.contentWindow as Window & typeof globalThis).MouseEvent('click', { bubbles: true, cancelable: true, ...held }));
+ };
+ const kanban = '/c/acme/work/kanban';
+ // Its load is told a moment after the page inside is complete: until then the browser follows its links.
+ await expect.poll(() => { if (!opened.mock.calls.length) press(kanban); return opened.mock.lastCall; }).toEqual([`${location.origin}${kanban}`]);
+ left.length = 0; opened.mockClear();
+ press(kanban, { ctrlKey: true }); press(kanban, { metaKey: true }); press(kanban, { shiftKey: true });
+ expect(left).toEqual([kanban, kanban, kanban]);
+ expect(opened).not.toHaveBeenCalled();
+ says(boardB);
+ press('/c/acme/work');
+ // The board on screen goes there itself.
+ await expect.poll(() => inside.contentWindow!.location.pathname).toBe(`/c/acme/plan/addon/b/${boardB}`);
+ expect(opened).not.toHaveBeenCalled();
+ back();
 });

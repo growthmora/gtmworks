@@ -60,7 +60,7 @@ export function useConversationArchive(company:string,changed?:(ids:string[],arc
   if(!gone.size) { toast(t(result.down?'conversationArchiveEngineDown':'conversationArchiveRefused'),{icon:'x'}); return; }
   const archived=chats.filter(chat=>gone.has(chat.id)), missed=chats.filter(chat=>!gone.has(chat.id));
   done(result.done,true);
-  const undo={label:t('boardUndo'),run:()=>{ dismissToast(); void restore(archived,result.pinned); }};
+  const undo={label:t('boardUndo'),undoes:true as const,run:()=>{ dismissToast(); void restore(archived,result.pinned); }};
   if(missed.length) toast(t('conversationsPartlyArchived',result.done.length,titles(missed)),{icon:'archive',action:undo});
   else toast(result.done.length>1?t('conversationsArchivedToast',result.done.length):t('conversationArchivedToast'),{icon:'archive',action:undo});
  };

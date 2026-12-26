@@ -275,7 +275,7 @@ export function turnsOf(ctx) {
    const row=store(chat)?.messages.find(each=>each.role==='user'&&each.row_id===chat.userRow);
    if(row&&prompt!==text) row.content=taken.length?`${prompt}\n${taken.map(path=>`@image:${path}`).join('\n')}`:prompt;
   }
-  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(prompt,replyTo(prompt)),prompt);
+  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(settings.plays?.(prompt)??prompt,replyTo(prompt)),prompt);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;

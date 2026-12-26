@@ -38,3 +38,11 @@ test('a send key past its ten minutes is let go, and one within them is still it
  assert.equal(takenSend(conversation,key),null);
  assert.equal(sends.has(`${conversation}:${key}`),false,'the expired entry is let go');
 });
+
+// #5242: a reply quoted into a new Conversation may call another Agent by name; a send that says it stays with its own does.
+test('a new Conversation goes to the Agent its words call, unless it says it stays with the one it names',async()=>{
+ const asked=[]; const agents=[{id:'ads',name:'Ads',is_default:true},{id:'mona',name:'Mona',is_default:false}];
+ const db={from:()=>({select:()=>({eq:async()=>({data:agents})})}),rpc:async(name,args)=>{ asked.push([name,args.agent]); return {data:null,error:{code:'42501'}}; }};
+ for(const more of [{},{pinned:true}]) assert.equal((await startConversationTurn(db,refusing,{company:'c',person:'p',conversation:crypto.randomUUID(),agent:'ads',message:'> @Mona has the list',sendKey:crypto.randomUUID(),...more})).state,'refused');
+ assert.deepEqual(asked,[['start_engine_conversation','mona'],['start_engine_conversation','ads']]);
+});

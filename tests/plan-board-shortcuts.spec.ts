@@ -403,6 +403,13 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   await expect(status).toHaveText(en.redone);
   await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
   await expect(one.locator('.label-bar')).toHaveCount(1);
+  // With Ctrl as in any other program (#5296): Ctrl+Z undoes, Ctrl+Shift+Z makes it again.
+  await page.keyboard.press('Control+z');
+  await expect(status).toHaveText(en.undone);
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
+  await page.keyboard.press('Control+Shift+Z');
+  await expect(status).toHaveText(en.redone);
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
   // R does the last change again on another card: the second label taken off One and put back, then R on Two puts it
   // there too; pressed again, Two has it already and there is nothing to repeat.
   await one.focus();
@@ -769,6 +776,11 @@ test(`a Member turns the board's keyboard shortcuts off and on from the shortcut
   expect(taken).toBe(false);
   expect((await contents(request,board)).lastChange).toBe(before);
   expect(cardIn(await contents(request,board),one)?.name).toBe('One renamed');
+  // Ctrl+Z is no single key: it undoes with the shortcuts off too, and Ctrl+Y makes it again (#5296).
+  await page.keyboard.press('Control+z');
+  await expect.poll(async()=>cardIn(await contents(request,board),one)?.name).toBe('One');
+  await page.keyboard.press('Control+y');
+  await expect.poll(async()=>cardIn(await contents(request,board),one)?.name).toBe('One renamed');
   // The shortcuts list shows the same setting, off, and turning it on there brings the keys back.
   await page.keyboard.press('?');
   const list=inner.getByRole('dialog',{name:en.shortcutsTitle});

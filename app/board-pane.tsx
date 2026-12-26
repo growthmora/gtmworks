@@ -19,7 +19,7 @@ import type { Answer } from '@/lib/whiteboards/doc.mjs';
 // never over the chat: made too narrow for both, it closes, and its card opens the board's own page.
 type Read=Answer&{person:string};
 export default function BoardPane({what,from,close,c}:{what:OpenedBoard,from:RefObject<HTMLElement|null>,close:()=>void,c:(key:string,...values:unknown[])=>string}) {
- const {board,company,slug}=what; const room=useRoom(from); const over=room?.over; const takePlace=useDetailsPlace(); const closeButton=useRef<HTMLButtonElement>(null);
+ const {board,company,slug,node}=what; const room=useRoom(from); const over=room?.over; const takePlace=useDetailsPlace(); const closeButton=useRef<HTMLButtonElement>(null);
  const [reads]=useReads(); const [read,setRead]=useState<Read|'closed'|'failed'|null>(null);
  const ask=useCallback(()=>reads.ask(signal=>fetch(`/api/whiteboards/${board}?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
   .then(async response=>response.ok?await response.json() as Read:response.status===404||response.status===403?'closed' as const:null),setRead,{failed:()=>setRead('failed')}),[board,company,reads]);
@@ -43,7 +43,7 @@ export default function BoardPane({what,from,close,c}:{what:OpenedBoard,from:Ref
   <div className="made__body" data-kind="whiteboard">{read===null?<p className="made__note" role="status">{c('boardReading')}</p>
    :read==='closed'?<p className="made__note" role="status">{c('boardClosed')}</p>
    :read==='failed'?<p className="made__note" role="alert">{c('boardFailed')} <button type="button" className="link-btn" onClick={()=>{ setRead(null); ask(); }}>{c('boardAgain')}</button></p>
-   :<OpenBoard company={company} slug={slug} person={read.person} first={read} back={null} gone={()=>setRead('closed')}/>}</div>
+   :<OpenBoard company={company} slug={slug} person={read.person} first={read} back={null} node={node} gone={()=>setRead('closed')}/>}</div>
   <PanelEdge part="beside" controls="made"/>
  </aside>,room.at);
 }

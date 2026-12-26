@@ -118,7 +118,7 @@ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,c
  const remove=async(project:Placed)=>{
   setDeleting(null);
   if(!await change(project,{act:'delete'})) return;
-  toast(t('projectDeleted',project.name),{icon:'trash',action:{label:t('boardUndo'),run:()=>{
+  toast(t('projectDeleted',project.name),{icon:'trash',action:{label:t('boardUndo'),undoes:true,run:()=>{
    // Made again with its name and colour, and hidden again if it was: the Engine gives it a new id.
    void act({agent:project.agent,act:'make',folder:project.folder,name:project.name,...(project.color?{color:project.color}:{})}).then(async answer=>{
     if(!answer.ok) failed(answer.error);

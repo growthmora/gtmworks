@@ -43,6 +43,7 @@
   "scShortcutsTitle": "Open shortcuts page",
   "scMentionTitle": "Autocomplete members",
   "scUndoTitle": "Undo, redo, repeat",
+  "scUndoSaid": "Command/Control with Z works too, as in any program.",
   "scScrollTitle": "Scroll sideways",
   "undone": "Undone.",
   "redone": "Redone.",

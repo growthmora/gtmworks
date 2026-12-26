@@ -42,7 +42,7 @@ export function Boards({ company, slug, makes, first }: { company: string, slug:
   if (what !== 'copy') change(board.id, { archived: what === 'archive' });
   if (!await send('POST', board.id, { do: what, ...what === 'copy' ? { name: say('copyOf', nameOf(board)) } : {} })) return;
   read();
-  if (what === 'archive') toast(say('nowArchived'), { icon: 'archive', ...undo ? { action: { label: say('undo'), run: () => void act(board, 'restore') } } : {} });
+  if (what === 'archive') toast(say('nowArchived'), { icon: 'archive', ...undo ? { action: { label: say('undo'), undoes: true, run: () => void act(board, 'restore') } } : {} });
   else toast(say(what === 'copy' ? 'nowCopied' : 'nowRestored'));
  };
  const rename = async (board: Listed, name: string) => {

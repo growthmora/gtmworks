@@ -75,7 +75,7 @@ test('changes made just before going to another page of gtmworks are saved, a fi
  } finally { await context.close(); }
 });
 
-test('the Kanban tab waits for a change on its way, and closing or reloading the page asks first (#4226)',async({browser})=>{
+test('the Kanban tab opens at once with a change on its way, which is saved, and closing or reloading the page asks first (#4226, #5284)',async({browser})=>{
  const {context,page,board,cards,saved}=await opened(browser);
  try {
   const inside=await drawn(page,board,cards[0]);
@@ -89,11 +89,16 @@ test('the Kanban tab waits for a change on its way, and closing or reloading the
   await page.reload({timeout:3000}).catch(()=>{});
   expect(asked).toEqual(['beforeunload']);
   await expect(inside.locator(`[data-card="${cards[1]}"]`)).toHaveClass(/complete/);
+  // The app around the board is not loaded again: what stands on its window is there on Kanban.
+  await page.evaluate(()=>{ Object.assign(window,{sameApp:true}); });
   await inside.getByRole('link',{name:'Kanban'}).click();
-  line.letGo();
   await page.waitForURL(/\/work\/kanban\?board=default$/);
-  expect(asked,'nothing was left to ask about').toEqual(['beforeunload']);
-  expect(await saved()).toEqual({done:['Post','Story'],files:[]});
+  await expect(page.locator('iframe')).toHaveCount(0);
+  expect(await page.evaluate(()=>'sameApp' in window)).toBe(true);
+  expect(await saved()).toEqual({done:[],files:[]});
+  line.letGo();
+  await expect.poll(saved,{timeout:20000}).toEqual({done:['Post','Story'],files:[]});
+  expect(asked,'leaving for Kanban asks nothing').toEqual(['beforeunload']);
  } finally { await context.close(); }
 });
 

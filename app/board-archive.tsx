@@ -102,7 +102,7 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
   if(!stops.length) setNoAnswer(unanswered.map(id=>titles.current.get(id)??''));
   if(archived.length) {
    done?.();
-   toast(archived.length>1?t('cardsArchivedToast',archived.length):t('cardArchivedToast'),{icon:'archive',action:{label:t('cardUndo'),run:()=>void restore(archived,{undo:true,board})}});
+   toast(archived.length>1?t('cardsArchivedToast',archived.length):t('cardArchivedToast'),{icon:'archive',action:{label:t('cardUndo'),undoes:true,run:()=>void restore(archived,{undo:true,board})}});
   }
  },undefined);
  const namedLine=(key:string,list:string[])=><LeftLine className="work-error bsel-left" sentence={t(key,'\u0000')} titles={list}/>;

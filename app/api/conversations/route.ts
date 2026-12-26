@@ -55,7 +55,7 @@ const steered=(done:object)=>'error' in done?refuse(String(done.error),Number((d
 // Nothing of the request is logged. A pick in the ready-made gallery names its role and no words (#993): its message is
 // the role's words and instructions, built here so the instructions never reach the browser (lib/ready-roles.ts).
 // A message takes files of any kind and links (#1494): each link an http or https address (lib/attachments.mjs
-// attachedLink), at most maxLinks.
+// attachedLink), at most maxLinks. `pinned`: a new Conversation stays with the Agent it names, whoever the words call (#5242).
 async function send(db:Database,person:string,body:Record<string,unknown>,chosen:File[],companyName:string) {
  if(body.role!==undefined) {
   if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length||body.links!==undefined||body.chats!==undefined||body.carry!==undefined) return refuse('conversationFailed',400);
@@ -125,7 +125,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(commandRefusal) return refuse(commandRefusal.error,commandRefusal.status);
  // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
  if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!put&&!body.message.trim()) return refuse('conversationFailed',400);
- const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,...(carry.length?{carry}:{}),rerun,messageId,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(again?{again:true}:{}),...(pressed?{pressed}:{})});
+ const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,...(carry.length?{carry}:{}),rerun,messageId,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(again?{again:true}:{}),...(body.pinned===true?{pinned:true}:{}),...(pressed?{pressed}:{})});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.
  if(engine.state==='nothing') return reply({state:'nothing'});
