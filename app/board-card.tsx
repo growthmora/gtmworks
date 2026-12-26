@@ -103,6 +103,8 @@ const onTask={onClick:({currentTarget,nativeEvent:press}:MouseEvent<HTMLElement>
  currentTarget.closest('.kcard')?.querySelector('.kcard__title')?.dispatchEvent(new globalThis.MouseEvent('click',{bubbles:true,cancelable:true,view:window,detail:press.detail,
   shiftKey:press.shiftKey,ctrlKey:press.ctrlKey,metaKey:press.metaKey,altKey:press.altKey}));
 }};
+/** So is a press the tile itself takes: one made in the moment it is scrolled into sight, before its inside is laid out (#5319). */
+export const onTile={onClick:(event:MouseEvent<HTMLElement>)=>{ if(event.target===event.currentTarget) onTask.onClick(event); }};
 
 /**
  * What a tile of the Engine's board draws inside it (spec #831, #834, #2156; the Engine's own page: TaskCard; in the new

@@ -24,7 +24,7 @@ import { BoardTabs } from '@/app/board-tabs';
 import { collapsedColumns, lanesChoice, useBoards, useKept } from '@/app/board-kept';
 import { useEscapeClears } from '@/app/escape-clears';
 import { onNewTask } from '@/lib/new-task-key';
-import { BoardCardBody, useCardLabel } from '@/app/board-card';
+import { BoardCardBody,onTile, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
 import TaskMenu, { taskCarried } from '@/app/board-menu';
@@ -305,7 +305,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   return [...byAgent.values()].sort((a,b)=>!a.agent?1:!b.agent?-1:compareNames(a.agent.name,b.agent.name));
  };
  // A tile on the board (app/board-card.tsx) inside the board's own drag and keyboard moves (#837).
- const cardView=(card:BoardCard,isOverlay=false,inLane=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} role={isOverlay?undefined:'article'}
+ const cardView=(card:BoardCard,isOverlay=false,inLane=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} {...(isOverlay?{}:onTile)} role={isOverlay?undefined:'article'}
   className={`${made===card.id?'is-flash':''}${isOverlay&&carriedAll?' kcard--multi':''}`} data-card={isOverlay?undefined:card.id} data-mine={card.waits?.mine||undefined} data-stale={card.stale||undefined} aria-label={isOverlay?undefined:labelOf(card)}>
   {carriedAll?<span>{b(...counted('bulkGhost',selected.size,selected.size))}</span>:<BoardCardBody card={card} inLane={inLane} href={cardHref(card.id)} open={event=>openCard(event,card.id)} pick={writer&&!isOverlay?{chosen:selected.has(card.id),label:b('bulkPick',card.title),flip:flipFor(card.id)}:null}
    link={{draggable:false,'data-more-focus':'',tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>}

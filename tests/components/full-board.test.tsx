@@ -51,6 +51,12 @@ test('a board of a year shows each column\'s first Tasks, then holds them all, a
  await expect.poll(() => drawn(last)).toBe(true);
  await expect.poll(() => { const box = tile(last).getBoundingClientRect(); return box.top >= 0 && box.bottom <= 900; }).toBe(true);
 
+ // A press made as a tile is scrolled into sight, before its inside is laid out, is taken by the tile and opens its Task.
+ const steps = vi.spyOn(history, 'pushState').mockImplementation(() => {});
+ tile('t_120').click();
+ expect(steps).toHaveBeenCalledExactlyOnceWith(null, '', expect.stringContaining('card=t_120'));
+ steps.mockRestore();
+
  // The board's own search reaches it as before.
  await screen.getByRole('button', { name: 'Search tasks', exact: true }).click();
  await userEvent.keyboard(`Finished ${finished}`);
