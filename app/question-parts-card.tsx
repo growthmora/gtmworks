@@ -12,6 +12,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { OwnWords, ownDirection } from '@/lib/bidi';
 import { useI18n } from '@/lib/i18n-client';
 import type { LivePart } from '@/lib/conversation-live.mjs';
+import { saveKey } from '@/lib/save-key';
 import { clearStages, emptyStage, partsGiven, stagePart, useStages, type PartGiven } from '@/app/conversation/staged-parts';
 
 // Sends every part's answer, in order; null when taken, else the refusal's message key.
@@ -65,7 +66,7 @@ export function QuestionPartsCard({id,parts,state,answer,fresh}:{/** The questio
      </button>)}</div>}
     {/* The person's own words, beside the choices too, as the single question takes them: typed, they replace the picks. */}
     {!now.skipped&&<div className="qpart__words"><textarea className="qpart__input" rows={2} dir="auto" maxLength={20000} aria-label={t('questionPartAnswer',part.text)} value={now.words} disabled={sending}
-      onChange={event=>{ const words=event.target.value; stage(at,was=>({...was,words,picks:words.trim()?[]:was.picks})); }}/></div>}
+      onChange={event=>{ const words=event.target.value; stage(at,was=>({...was,words,picks:words.trim()?[]:was.picks})); }} onKeyDown={event=>saveKey(event,()=>void confirm())}/></div>}
     <div className="qpart__skip"><button type="button" className="btn btn--secondary" disabled={sending} onClick={()=>stage(at,was=>was.skipped?emptyStage:{...emptyStage,skipped:true})}>{t(now.skipped?'questionUnskip':'questionSkip')}</button></div>
    </div>;
   })}

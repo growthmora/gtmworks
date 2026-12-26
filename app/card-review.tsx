@@ -10,6 +10,7 @@ import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { CardDescription } from './card-description';
 import { useKeptText } from './kept-text';
 import { movedByHand } from '@/lib/task-news';
+import { saveKey } from '@/lib/save-key';
 import { boardChoice, boardQuery } from './board-read';
 import { causeKey } from './card-talk';
 import './card-review.css';
@@ -73,7 +74,7 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
    <div className="cw-ans"><label className="sr-only" htmlFor="cw-reason">{c('cwReason')}</label>
     <textarea className="set-input set-textarea" id="cw-reason" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy} maxLength={commentLimit}
      aria-describedby="cw-reason-err" aria-invalid={empty||undefined} onChange={event=>{ kept.write(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
-     onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); cancel(); } }}/>
+     onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); cancel(); } else saveKey(event,()=>void decide('sendBack')); }}/>
     <span className="set-err" id="cw-reason-err" hidden={!empty}>{c('cwReasonEmpty')}</span></div>
    <div className="cw-call__acts"><button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={cancel}>{c('cwCancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>void decide('sendBack')}>{back}<span>{c('cwSendBack')}</span></button></div>

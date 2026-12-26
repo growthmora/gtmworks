@@ -1,6 +1,7 @@
 'use client';
 import { startTransition, useActionState, useState } from 'react';
 import { useHydrated } from '@/lib/hydrated';
+import { saveFormKey } from '@/lib/save-key';
 import { writeSkill } from './skill-actions';
 import type { SkillAnswer } from './skill-answer';
 import { useKeptField } from '@/app/kept-text';
@@ -51,7 +52,7 @@ export default function SkillWrite({company,person,slug,agents,file,words}:{comp
    <input type="hidden" name="company" value={company}/><input type="hidden" name="slug" value={slug}/>
    <label>{s('skillAgent')}{' '}<select className="field" name="agent" required value={agent} onChange={event=>setAgent(event.target.value)}>{agents.map(one=><option key={one.id} value={one.id}>{one.name}</option>)}</select></label>
    {file?<label>{s('skillFile')}{' '}<input key={round} name="file" type="file" accept=".md,text/markdown" required/></label>
-    :<label>{s('skillText')}{' '}<textarea className="field" name="content" dir="ltr" rows={8} required readOnly={!hydrated||pending} value={text} onChange={event=>type(event.target.value)}/></label>}
+    :<label>{s('skillText')}{' '}<textarea className="field" name="content" dir="ltr" rows={8} required readOnly={!hydrated||pending} value={text} onChange={event=>type(event.target.value)} onKeyDown={saveFormKey}/></label>}
    <button className="button" disabled={!hydrated||pending}>{s(file?'installSkill':'saveSkill')}</button>
   </form>
   {notice}

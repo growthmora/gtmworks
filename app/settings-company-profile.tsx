@@ -1,6 +1,7 @@
 'use client';
 import { useId, useRef, useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { saveFormKey } from '@/lib/save-key';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
 import { whileSaving } from './while-saving';
@@ -67,7 +68,7 @@ export function CompanyProfile({company,person='',companyName,details,owner}:{co
  const field=(key:string,label:string,value:string,set:(v:string)=>void,extra:{hint?:string,type?:string,max:number,area?:boolean,dir?:'auto'|'ltr'})=>{
   const common={className:'set-input',id:`${id}-${key}`,value,maxLength:extra.max,dir:extra.dir??'auto',onChange:(event:{target:{value:string}})=>{ set(event.target.value); setError(''); }};
   return <div className="set-field"><label className="set-label" htmlFor={`${id}-${key}`}>{t(label)}</label>
-   {extra.area?<textarea rows={3} {...common} className="set-input set-textarea"/>:<input type={extra.type??'text'} {...common}/>}
+   {extra.area?<textarea rows={3} {...common} className="set-input set-textarea" onKeyDown={saveFormKey}/>:<input type={extra.type??'text'} {...common}/>}
    </div>;
  };
  // Anyone but an Administrator reads these as facts, never as fields to type in or a switch to press (ADR 0073).

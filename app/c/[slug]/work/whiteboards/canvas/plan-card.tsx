@@ -3,6 +3,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { useKeptText } from '@/app/kept-text';
 import { useReads } from '@/app/settled';
 import { useI18n } from '@/lib/i18n-client';
+import { saveKey } from '@/lib/save-key';
 import '@/app/new-card.css';
 import { say } from '../words';
 
@@ -32,7 +33,7 @@ export function NewPlanCard({ slug, person, start, close, made }: { slug: string
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}>{say('newCardTitle')}</h2></div><button type="button" className="circle-btn" aria-label={t('close')} title={t('close')} onClick={() => box.current?.close()}><ShellIcon name="x" /></button></header>
    <div className="modal__body"><div className="nc-form">
     <div className="nc-field"><label className="nc-label" htmlFor={`${id}-name`}>{say('cardName')}</label><input ref={field} type="text" className="set-input nc-title" id={`${id}-name`} dir="auto" autoComplete="off" aria-required="true" aria-invalid={missing || undefined} maxLength={16384} value={name} onChange={event => { setName(event.target.value); setMissing(false); }} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void save(); } }} /></div>
-    <div className="nc-field"><label className="nc-label" htmlFor={`${id}-text`}>{say('cardDescription')}</label><textarea className="set-input set-textarea nc-desc" id={`${id}-text`} dir="auto" rows={5} maxLength={16384} value={description} onChange={event => setDescription(event.target.value)} /></div>
+    <div className="nc-field"><label className="nc-label" htmlFor={`${id}-text`}>{say('cardDescription')}</label><textarea className="set-input set-textarea nc-desc" id={`${id}-text`} dir="auto" rows={5} maxLength={16384} value={description} onChange={event => setDescription(event.target.value)} onKeyDown={event => saveKey(event, () => { if (!saving && into) void save(); })} /></div>
     {on && <><div className="nc-field"><label className="nc-label" htmlFor={`${id}-board`}>{say('cardBoard')}</label><select className="set-input" id={`${id}-board`} value={on.id} onChange={event => { setBoard(event.target.value); setList(''); }}>{all.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}</select></div>
      <div className="nc-field"><label className="nc-label" htmlFor={`${id}-list`}>{say('cardList')}</label><select className="set-input" id={`${id}-list`} value={into?.id ?? ''} disabled={!on.lists.length} onChange={event => setList(event.target.value)}>{on.lists.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}</select></div></>}
     {places === 'failed' && <p className="set-err" role="alert">{say('cardBoardsFailed')}</p>}{Array.isArray(places) && !on && <p className="set-err">{say('cardNoBoard')}</p>}{on && !into && <p className="set-err">{say('cardNoList')}</p>}
