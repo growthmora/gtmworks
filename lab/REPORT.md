@@ -219,18 +219,22 @@ The demo Company is nearly empty, and an install is not after a year. `lab/measu
 
 | | Task | Presses | Page changes | Waiting, s | To remember or copy |
 |---|---|---|---|---|---|
-| 81 | Open a Task on a board of 380 and write under it | 5 | 2 | 3.4 (1.4 on the empty board) | nothing |
-| 82 | Go through four Tasks, one after the other | 8 | 0 | 3.1 | nothing |
-| 83 | Move a Task to another column | 1 | 0 | 1.6 | nothing |
-| 84 | Finish a Task, from the board | 3 | 0 | 1.2 (0.6 on the empty board) | nothing |
-| 85 | Find a finished Task on the board by a word | 2 | 0 | 0.8 | nothing |
+| 81 | Open a Task on a board of 380 and write under it | 5 | 2 | 3.4 → **2.2** (1.4 on the empty board) | nothing |
+| 82 | Go through four Tasks, one after the other | 8 | 0 | 3.1 → **2.3** | nothing |
+| 83 | Move a Task to another column | 1 | 0 | 1.6 → **1.1** | nothing |
+| 84 | Finish a Task, from the board | 3 | 0 | 1.2 → **0.8** (0.6 on the empty board) | nothing |
+| 85 | Find a finished Task on the board by a word | 2 | 0 | 0.8 → 0.7 | nothing |
 | 86 | Open a card on a Plan board of 420 and tick a step | 3 | 2 | 0.7 | nothing |
-| 87 | Move a card to another list of that board | 1 | 0 | 1.1 | nothing |
+| 87 | Move a card to another list of that board | 1 | 0 | 1.1 → **0.7** | nothing |
 | 88 | Find a card on that board by a word | 1 | 1 | 0.2 | nothing |
-| 89 | Go on in a chat of 600 messages | 2 | 1 | 0.7 | nothing |
-| 90 | Answer in a Team chat of 1,200 messages | 2 | 1 | 0.5 | nothing |
+| 89 | Go on in a chat of 600 messages | 2 | 1 | 0.7 → 0.9 | nothing |
+| 90 | Answer in a Team chat of 1,200 messages | 2 | 1 | 0.5 → 0.6 | nothing |
 
-**The baseline, before any change.** The chats hold: they draw 50 messages at a time. The Kanban board does not: every finished Task of the year is drawn in full, seen or not, so opening one Task goes from 0.3 s to 1.3, and a carried one moves about 15 times a second.
+**Now** is #5320, merged: only the tiles in sight are laid out. The chats (89, 90) were not touched, and their difference is noise.
+
+One of the three walks of task 81 failed: Escape, pressed right after a comment was sent, did not close the Task. It was not #5320: on `main` the comment's box goes off while it is sent, so for a moment the keyboard is nowhere. Looked at closely, the same moment also loses words: "and more words" typed right after Enter became "more words", and "e words" on a connection of 250 ms, where the comment itself showed only after 0.56 s. With #5327 it shows in about 0.1 s on either connection and every word is kept.
+
+**What was wrong in the baseline.** The chats hold: they draw 50 messages at a time. The Kanban board does not: every finished Task of the year is drawn in full, seen or not, so opening one Task goes from 0.3 s to 1.3, and a carried one moves about 15 times a second.
 
 Before it, the same daily acts were tried with the connection cut in the middle (a message, an answer on its way, a new Task, a comment, a step, a Task finished, a Plan card's name, comment and move, a whiteboard). Nothing typed was lost, each said what happened, and an answer missed for 40 seconds was there 0.2 s after the connection came back. Nothing to repair, so it has no table.
 
@@ -273,8 +277,9 @@ Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh`
 | [#5306](https://github.com/growthmora/gtmworks/pull/5306) (#5304) | The search box finds a chat marked Done, by its name and by what was said in it, and an archived Plan card by its name, each after the rest and marked Archived. A Plan card is found by its name also when other cards mention the words. Before, the box said "Nothing matches". | Task 63: 5 presses to 2; task 64: 6 to 3 |
 | [#5309](https://github.com/growthmora/gtmworks/pull/5309) (#5307) | An answer copied out, with Copy or by hand, pastes into an email or a document ready to send: headings, lists, tables, links and bold, no marks to clean and no black blocks. The same for a Task, a Plan card and a file an Agent wrote. | Tasks 71 to 77: from 17 marks, or up to 92% of the words unreadable, to nothing left by hand |
 | [#5313](https://github.com/growthmora/gtmworks/pull/5313) (#5311) | A brief pasted from a document keeps its addresses, headings, lists and tables, in a chat, a Task, a Plan card, a comment and a whiteboard. Before, the addresses went without a word. | tasks 78 to 80: what is left to put right by hand, 2 addresses, 2 headings and 5 list marks to nothing |
+| [#5320](https://github.com/growthmora/gtmworks/pull/5320) (#5319) | A Kanban or Plan board with a year of work on it answers almost as an empty one: a Task opens, moves and closes without the wait, and a carried card follows the hand. | tasks 81 to 84 and 87: 0.4 to 1.2 s less each |
 
-Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes.
+Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
 
 ## 4. What was left, and questions
@@ -304,7 +309,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** nothing open; the Kanban board of a busy year is next (the ninth ten).
+**On its way:** #5327, a comment on a Task shows as it is sent and the words typed after it are kept.
 
 ## 5. What could not be judged here
 

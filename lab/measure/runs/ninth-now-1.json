@@ -1,0 +1,197 @@
+[
+ {
+  "n": 81,
+  "name": "Open a Task on a board of 380 and write under it",
+  "presses": 5,
+  "typed": 29,
+  "again": 0,
+  "pages": 2,
+  "waited": 2,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Work · 436 ms",
+   "Kanban · 587 ms",
+   "The Task · 753 ms",
+   "types “The new hours are on the door”",
+   "Send · 27 ms",
+   "Close · 232 ms"
+  ]
+ },
+ {
+  "n": 82,
+  "name": "Go through four Tasks, one after the other",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 2.4,
+  "longest": {
+   "at": "Task 1",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Task 1 · 414 ms",
+   "Close · 222 ms",
+   "Task 2 · 390 ms",
+   "Close · 226 ms",
+   "Task 3 · 350 ms",
+   "Close · 216 ms",
+   "Task 4 · 353 ms",
+   "Close · 217 ms"
+  ]
+ },
+ {
+  "n": 83,
+  "name": "Move a Task to another column",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 1.1,
+  "longest": {
+   "at": "Carry it",
+   "seconds": 1.1
+  },
+  "carried": [],
+  "steps": [
+   "Carry it · 1090 ms"
+  ]
+ },
+ {
+  "n": 84,
+  "name": "Finish a Task, from the board",
+  "presses": 3,
+  "typed": 27,
+  "again": 0,
+  "pages": 0,
+  "waited": 1,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 584 ms",
+   "Complete · 117 ms",
+   "types “The three prices are agreed”",
+   "Done · 284 ms"
+  ]
+ },
+ {
+  "n": 85,
+  "name": "Find a finished Task on the board by a word",
+  "presses": 2,
+  "typed": 11,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.7,
+  "longest": {
+   "at": "Its words, letter by letter",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Search tasks · 185 ms",
+   "Its words, letter by letter · 306 ms",
+   "The Task · 247 ms"
+  ]
+ },
+ {
+  "n": 86,
+  "name": "Open a card on a Plan board of 420 and tick a step",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.7,
+  "longest": {
+   "at": "The step",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "The card · 145 ms",
+   "The step · 412 ms",
+   "Close · 153 ms"
+  ]
+ },
+ {
+  "n": 87,
+  "name": "Move a card to another list of that board",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.7,
+  "longest": {
+   "at": "Carry it",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "Carry it · 677 ms"
+  ]
+ },
+ {
+  "n": 88,
+  "name": "Find a card on that board by a word",
+  "presses": 1,
+  "typed": 15,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.2,
+  "longest": {
+   "at": "Filter",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "Filter · 176 ms",
+   "types “gift cards reel”",
+   "Only those · 14 ms"
+  ]
+ },
+ {
+  "n": 89,
+  "name": "Go on in a chat of 600 messages",
+  "presses": 2,
+  "typed": 26,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.8,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 647 ms",
+   "types “And one more, in two lines”",
+   "Send · 147 ms"
+  ]
+ },
+ {
+  "n": 90,
+  "name": "Answer in a Team chat of 1,200 messages",
+  "presses": 2,
+  "typed": 27,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.6,
+  "longest": {
+   "at": "Lead",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Lead · 405 ms",
+   "types “Then I will read it tonight”",
+   "Send · 197 ms"
+  ]
+ }
+]
