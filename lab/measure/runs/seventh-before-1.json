@@ -1,0 +1,228 @@
+[
+ {
+  "n": 61,
+  "who": "maya",
+  "name": "Find a sentence in a long chat, and read it there",
+  "presses": 17,
+  "typed": 7,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.2,
+  "longest": {
+   "at": "Open it",
+   "seconds": 0.5
+  },
+  "carried": [
+   "the words: looked for by eye through 15 screens"
+  ],
+  "steps": [
+   "Search · 210 ms",
+   "types “playful”",
+   "An answer · 440 ms",
+   "Open it · 531 ms",
+   "goes back through 15 screens"
+  ]
+ },
+ {
+  "n": 62,
+  "who": "maya",
+  "name": "From a file in the Library to the place it was made",
+  "presses": 18,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 2.6,
+  "longest": {
+   "at": "Library",
+   "seconds": 1
+  },
+  "carried": [
+   "the words: looked for by eye through 14 screens"
+  ],
+  "steps": [
+   "More · 182 ms",
+   "Library · 1023 ms",
+   "The file · 416 ms",
+   "Go to the conversation · 995 ms",
+   "goes back through 14 screens"
+  ]
+ },
+ {
+  "n": 63,
+  "who": "maya",
+  "name": "Find a chat marked Done last week",
+  "presses": 5,
+  "typed": 11,
+  "again": 0,
+  "pages": 2,
+  "waited": 2.3,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.9
+  },
+  "carried": [
+   "that the chat was put away: the search says nothing matches"
+  ],
+  "steps": [
+   "Search · 209 ms",
+   "types “arabic brew”",
+   "An answer · 402 ms",
+   "Close the search · 75 ms",
+   "All conversations · 380 ms",
+   "Archived · 373 ms",
+   "The chat · 869 ms"
+  ]
+ },
+ {
+  "n": 64,
+  "who": "maya",
+  "name": "Bring back a Plan card put away last week",
+  "presses": 6,
+  "typed": 15,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.5,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.6
+  },
+  "carried": [
+   "its board, and that it was put away: the search does not know it"
+  ],
+  "steps": [
+   "Search · 208 ms",
+   "types “tasting box for”",
+   "Close the search · 82 ms",
+   "Work · 604 ms",
+   "The board’s menu · 135 ms",
+   "Archived items · 138 ms",
+   "Restore · 317 ms"
+  ]
+ },
+ {
+  "n": 65,
+  "who": "maya",
+  "name": "Bring back a Task put away last week",
+  "presses": 3,
+  "typed": 18,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.3,
+  "longest": {
+   "at": "Open it",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Search · 232 ms",
+   "types “refresh the google”",
+   "An answer · 345 ms",
+   "Open it · 535 ms",
+   "Restore · 152 ms"
+  ]
+ },
+ {
+  "n": 66,
+  "who": "maya",
+  "name": "Send a result back with what to change",
+  "presses": 4,
+  "typed": 26,
+  "again": 0,
+  "pages": 1,
+  "waited": 1,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Inbox · 268 ms",
+   "The Task · 274 ms",
+   "Send back · 194 ms",
+   "Save it · 223 ms"
+  ]
+ },
+ {
+  "n": 67,
+  "who": "maya",
+  "name": "Run a Routine now, and read what it made",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.1,
+  "longest": {
+   "at": "Routines",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "More · 192 ms",
+   "Routines · 661 ms",
+   "Run now · 121 ms",
+   "The Routine · 97 ms"
+  ]
+ },
+ {
+  "n": 68,
+  "who": "maya",
+  "name": "Ask about a file from the computer",
+  "presses": 5,
+  "typed": 37,
+  "again": 0,
+  "pages": 1,
+  "waited": 2,
+  "longest": {
+   "at": "Attach a file",
+   "seconds": 0.9
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 396 ms",
+   "Plus · 534 ms",
+   "picks it on the computer",
+   "Attach a file · 944 ms",
+   "Send · 97 ms"
+  ]
+ },
+ {
+  "n": 69,
+  "who": "maya",
+  "name": "Ask again after an answer failed",
+  "presses": 3,
+  "typed": 30,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.8,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 409 ms",
+   "Send · 203 ms",
+   "Try again · 196 ms"
+  ]
+ },
+ {
+  "n": 70,
+  "who": "maya",
+  "name": "Take back a chat put away by mistake",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Undo",
+   "seconds": 0.2
+  },
+  "carried": [
+   "six seconds to reach the notice; Ctrl+Z does nothing"
+  ],
+  "steps": [
+   "Undo · 214 ms"
+  ]
+ }
+]

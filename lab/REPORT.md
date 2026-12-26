@@ -169,6 +169,27 @@ Tasks 46, 49, 52 and 56 are shorter with #5288, measured on its own build, three
 
 Run it again: `node lab/measure/sixth.mjs`.
 
+### The seventh ten: going back to what was said, made or put away
+
+In the same Company, on `main` at `124ab3b83`, three runs from a clean start. The chat of tasks 61 and 62 has some 35 questions and answers, as one has after two or three weeks.
+
+| | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
+|---|---|---|---|---|---|---|
+| 61 | Find a sentence in a long chat, and read it there | **17** | 1 | 1.2 | 0 | the search box shows the sentence, then opens the chat at its end: the sentence is looked for by eye, back through 15 screens |
+| 62 | From a file in the Library to the place it was made | **18** | 2 | 2.5 | 0 | the same: "Go to the conversation" opens its end, 14 screens after the file |
+| 63 | Find a chat marked Done last week | 5 | 2 | 2.2 | 0 | that it was put away: the search box says "Nothing matches", for its name and for its words |
+| 64 | Bring back a Plan card put away last week | 6 | 1 | 1.5 | 0 | that it was put away, and on which board: the search box does not know it |
+| 65 | Bring back a Task put away last week | 3 | 1 | 1.3 | 0 | nothing, since #5282 |
+| 66 | Send a result back with what to change | 4 | 1 | 1.1 | 0 | nothing |
+| 67 | Run a Routine now, and read what it made | 4 | 1 | 1.1 | 0 | nothing |
+| 68 | Ask about a file from the computer | 5 | 1 | 2.0 | 0 | nothing |
+| 69 | Ask again after an answer failed | 3 | 1 | 0.9 | 0 | nothing |
+| 70 | Take back a chat put away by mistake | 1 | 0 | 0.2 | 0 | six seconds to find the notice and reach its button: Ctrl+Z does nothing |
+
+Tasks 61 and 62 are the costliest of all seventy. A screen gone back through is counted as one press. Task 4 did not show it, because its chat fits on one screen: a fault of my own walk. A Team chat already opens at the sentence (#5082), so a private one can too. In 63 and 64 two of the presses are the look in the search box that finds nothing.
+
+Run it again: `node lab/measure/seventh.mjs`.
+
 ## 3. What merged
 
 | Pull request | What a person gains | Measured |
@@ -199,6 +220,7 @@ Run it again: `node lab/measure/sixth.mjs`.
 | [#5275](https://github.com/growthmora/gtmworks/pull/5275) (#5271) | Ctrl+Enter, or ⌘+Enter, saves in seventeen boxes of several lines where it did nothing: an Agent's instructions and memory, a Routine, a Task's completion summary, the reason a result is sent back, your note and more. A chat's options, where its model is changed, open in sight. | Task 48: 6 presses to 5 |
 | [#5281](https://github.com/growthmora/gtmworks/pull/5281) (#5278) | A Task pressed just after another was closed opens, on the Kanban board and in Inbox. Before, a press made while the first window slid away was undone. | closing one and opening the next at once: 4 of 8 lost to none of 20 |
 | [#5282](https://github.com/growthmora/gtmworks/pull/5282) (#5276) | The search box finds a Task by its title after it was archived, on every board, and says that it is archived. | Task 47: 6 presses to 2, 2 page changes to 1, 2.1 s to 1.0 |
+| [#5294](https://github.com/growthmora/gtmworks/pull/5294) (#5289) | The first file, page or whiteboard opened beside a chat, and the form that makes a Plan card of a node, are drawn as their code arrives, not 0.3 s later. | a file 0.4 s to 0.15, a whiteboard 0.9 to 0.55, the form 0.37 to 0.1 |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -232,9 +254,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 **On its way:** #5288 (#5284): Kanban, Whiteboards and every other link out of a Plan board open without loading the whole app again. Lead's chat stays open through it, with the question half written in it. An Agent's Run opens from its card also while two pages are open; before, that press did nothing (tasks 46, 49, 52, 56).
 
-#5294 (#5289): the first file, page or whiteboard opened beside a chat, and the form that makes a Plan card of a node, are drawn as their code arrives, not 300 ms later: a file 0.4 s to 0.15, a whiteboard 0.9 to 0.55, the form 0.37 to 0.1.
-
-#5288 waits for the repair of `main` (#5290, another session's): the whole suite runs on it, and two tests about a stopped Engine fail on `main` itself since #5286 or #5287.
+#5298 (#5296): Ctrl+Z, or ⌘Z, takes back what a notice offers to undo: a chat, a Task or a card put away by mistake, a setting, a move. On a Plan board it undoes as Z does.
 
 ## 5. What could not be judged here
 
