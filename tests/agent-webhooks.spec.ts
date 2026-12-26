@@ -7,7 +7,8 @@ import { signIn } from './sign-in';
 
 // An Agent's incoming webhooks (#3707 closing slice, #4203): on its Tools tab an Administrator adds a route and sees its
 // secret once with how to sign, copies its public address, turns it off and on, and deletes it; an event signed with that
-// secret and sent to that address with no session starts a Run, and the Activity log says so. Every Member who sees the
+// secret and sent to that address with no session starts a Run, and the Activity log says so, as it says who added, switched
+// and deleted the webhook (#5335). Every Member who sees the
 // Agent reads the routes, while only an Administrator changes them and the route refuses the rest.
 // Screenshots for the delivery record are written to design/compare/3707 when DELIVERY_SHOTS is set.
 const company = '10000000-0000-0000-0000-000000000001';
@@ -120,7 +121,11 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  await page.goto('/c/rs-learning/log');
  const line = page.getByText(/started a run of .*Lead.* for an outside event, through the webhook/);
  await expect(line).toHaveCount(2);
- await expect(page.getByText('new-lead')).toHaveCount(2);
+ // And who added the webhook, turned it off and on and deleted it (#5335); the two that were refused left no line.
+ for (const act of ['made for Lead', 'switched off for Lead', 'switched on for Lead', 'deleted from Lead']) await expect(page.getByText(new RegExp(`${act} the webhook`)), act).toHaveCount(1);
+ await expect(page.getByText('new-lead')).toHaveCount(6);
+ await expect(page.getByText('lead-form')).toHaveCount(0);
+ await expect(page.getByText(secret)).toHaveCount(0);
  await expect(page.getByText('Mona')).toHaveCount(0);
 });
 
@@ -140,6 +145,11 @@ test('a webhook that is already gone is deleted with no error, and turning one o
  await rowOf(page, 'gone-toggle').getByRole('button', { name: 'Turn off' }).click();
  await expect(panel.getByRole('alert')).toHaveText('This webhook was already deleted.');
  await expect(rowOf(page, 'gone-toggle')).toHaveCount(0);
+
+ // Neither was this person's act, so the log does not say they did it (#5335).
+ await page.goto('/c/rs-learning/log');
+ await expect(page.getByText(/deleted from Lead the webhook/)).toHaveCount(1);
+ await expect(page.getByText(/gone-(delete|toggle)/)).toHaveCount(0);
 });
 
 test('a Manager, a Contributor and a Viewer read the Agent\'s webhooks with no way to change them, and the route refuses them', async ({ page }) => {

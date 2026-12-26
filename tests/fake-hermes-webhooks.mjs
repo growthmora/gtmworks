@@ -38,6 +38,7 @@ export function answerWebhooks(settings,{url,method,body,loaded,send}) {
  const shown=({secret,...route})=>({...route,secret_set:!!secret});
  if(url.pathname==='/api/plugins/gtmworks/webhooks'&&method==='POST') {
   if(!loaded(profile)||!settings.profiles.has(profile)) send(404,{detail:'Not found'});
+  else if(settings.webhookReadFails) send(500,{detail:'The webhooks could not be read.'});
   else send(200,{ok:true,webhooks:settleWebhooks(settings,profile)});
   return true;
  }
@@ -59,7 +60,7 @@ export function answerWebhooks(settings,{url,method,body,loaded,send}) {
   else {
    const route={name,profile,description:body?.description??'',events:body?.events??[],prompt:body?.prompt??'',deliver:body?.deliver??'log',enabled:true,signature:'generic',secret:randomBytes(24).toString('base64url')};
    settings.webhooks.set(name,route);
-   send(200,{...shown(route),secret:route.secret});
+   send(200,{...shown(route),...(settings.webhookSecretUnsaid?{}:{secret:route.secret})});
   }
   return true;
  }

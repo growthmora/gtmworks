@@ -121,3 +121,22 @@ test('a webhook already gone is deleted, and one switched is gone, while an Agen
   assert.equal((await removeWebhook(connection, 'lead')).state, 'unreachable');
  } finally { await fake.close(); }
 });
+
+// #5335: what the Activity log says a person did is what the Engine did for them, which the state alone does not tell.
+test('an answer says whether the Engine did the act: not for one already gone, and still for one whose listener was not reached', async () => {
+ const { fake, on } = await make();
+ const connection = on(main);
+ try {
+  assert.equal((await createWebhook(connection, { name: 'lead', events: [], prompt: 'x' })).kept, true);
+  assert.equal((await createWebhook(connection, { name: 'lead', events: [], prompt: 'x' })).kept, undefined, 'a name in use');
+  fake.settings.webhookSecretUnsaid = true;
+  assert.deepEqual(await createWebhook(connection, { name: 'unsaid', events: [], prompt: 'x' }), { state: 'failed', item: null, secret: null, kept: true }, 'made, with no secret in the answer');
+  assert.equal((await toggleWebhook(connection, 'lead', false)).kept, true);
+  assert.equal((await toggleWebhook(connection, 'missing', false)).kept, false);
+  // The Engine deletes it, and the read of the listener after it fails: the person is told it failed, and deletes it again.
+  fake.settings.webhookReadFails = true;
+  assert.deepEqual(await removeWebhook(connection, 'lead'), { state: 'unreachable', kept: true });
+  fake.settings.webhookReadFails = false;
+  assert.deepEqual(await removeWebhook(connection, 'lead'), { state: 'saved', kept: false }, 'one act, said once');
+ } finally { await fake.close(); }
+});
