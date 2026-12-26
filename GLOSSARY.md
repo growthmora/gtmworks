@@ -253,7 +253,7 @@ What finished work brought to a Whiteboard: a done Task's result, or its latest 
 _Avoid_: Result (a number about marketing), outcome, feedback, report
 
 **Walk through / جولة**:
-A Whiteboard read from the top down, a page at a time, by a person who did not build it: a page for each Goal, then one for each Strategy with why, what was decided, and who is on what; what was stopped, and what stands under no Strategy, on a page each at the end. It is the board as it is now, by the reader's own right, and nothing of it is prepared or kept.
+A Whiteboard read from its Goals down to its Strategies, a page at a time, by a person who did not build it. It is the board as it is now, by the reader's own right, and nothing of it is prepared or kept.
 _Avoid_: presentation, slides, slideshow, tour, report
 
 **Loose thing / عنصر حر**:

@@ -50,8 +50,8 @@ function Open() {
  useLayoutEffect(() => { const held = document.activeElement; if (!held || held === document.body || held === box.current) room.current?.focus({ preventScroll: true }); });
  const keys = (event: KeyboardEvent) => {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  // A wide table with the keyboard on it is moved by the arrows itself.
-  const on = event.target as Element; if (on !== room.current && on.scrollWidth > on.clientWidth && getComputedStyle(on).overflowX === 'auto') return;
+  // A wide table with the keyboard on it, or on a link in it, is moved by the arrows itself.
+  for (let on = event.target as Element | null; on && on !== room.current && on !== box.current; on = on.parentElement) if (on.scrollWidth > on.clientWidth && getComputedStyle(on).overflowX === 'auto') return;
   event.preventDefault(); go(index + ((event.key === 'ArrowLeft') === rtl ? 1 : -1));
  };
  const title = state.board.title ?? (String(state.things.get(root)?.data.title ?? '') || say('untitled')); const place = say('walkPlace', index + 1, pages.length);

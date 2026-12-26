@@ -43,6 +43,6 @@
   .gw.wb-walk .wb-walk__head { padding-block: 4px; padding-inline: 16px 4px; } .gw.wb-walk .wb-walk__x { width: 44px; height: 44px; }
   .gw.wb-walk .wb-walk__page { gap: 24px; padding: 24px 16px 32px; } .gw.wb-walk .wb-walk__parts { grid-auto-flow: row; gap: 28px; }
   .gw.wb-walk .wb-walk__foot { padding-inline: 16px; } .gw.wb-walk .btn { min-height: 44px; } .gw.wb-walk .wb-walk__go { min-width: 44px; min-height: 44px; }
-  .gw.wb-walk .wb-walk__name { align-items: center; } .gw.wb-walk .de-a { padding-block: 14px; }
+  .gw.wb-walk .wb-walk__name { align-items: center; } .gw.wb-walk .de-a { display: inline-block; min-width: 44px; max-width: 100%; padding-block: 14px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { .gw.wb-walk, .gw.wb-walk .wb-walk__page { animation: none; } }

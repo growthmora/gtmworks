@@ -81,7 +81,8 @@
 /* A Viewer is given no tool. */
 .gw .wb-bar:empty { display: none; }
 @container wb (max-width: 640px) {
-  .gw .wb-bar--place { top: 60px; left: 8px; padding: 0; transform: none; } .gw .wb-bar--place .wb-act { position: relative; }
+  /* Under the bar over the map, which is as wide as the screen with everything in it. */
+  .gw .wb-bar--place { top: 112px; left: 8px; padding: 0; transform: none; } .gw .wb-bar--place .wb-act { position: relative; }
   .gw .wb-hand, .gw .wb-offer, .gw .wb-agent { top: auto; bottom: 112px; left: 8px; right: auto; max-width: calc(100% - 16px); transform: none; flex-wrap: wrap; padding: 4px 4px 4px 12px; }
   .gw .wb-act[data-roomy] { display: none; }
 }

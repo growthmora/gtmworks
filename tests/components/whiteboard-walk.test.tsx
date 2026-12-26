@@ -103,3 +103,22 @@ test('details at their longest and forty pieces of work are all there, reached b
  for (const one of [...walk()!.querySelectorAll<HTMLElement>('.wb-walk__page *')]) if (getComputedStyle(one).overflowY !== 'visible') expect(one.scrollHeight, one.className).toBeLessThanOrEqual(one.clientHeight + 1);
  await userEvent.keyboard('{End}'); await expect.poll(() => { const end = lines.at(-1)!.getBoundingClientRect(); return end.bottom <= room().getBoundingClientRect().bottom && end.top > 0; }).toBe(true);
 });
+
+test('the arrows move a wide table with the keyboard on a link in it, and turn the page from a link outside one', async () => {
+ const wide = (cell: string) => `|${Array.from({ length: 12 }, () => cell).join('|')}|`; const note = `Sum.\n\n## The numbers\n[outside](https://a.test)\n\n${wide('a'.repeat(30))}\n${wide('---')}\n${wide('[inside](https://b.test)')}`;
+ await open([put(0, 'Plan', null), put(1, 'Schools', 0, { level: 'goal', note }), put(2, 'Private', 1, { level: 'strategy' })]); await start(); const table = walk()!.querySelector<HTMLElement>('.de-tw')!; expect(table.scrollWidth).toBeGreaterThan(table.clientWidth);
+ table.querySelector('a')!.focus(); await userEvent.keyboard('{ArrowRight}'); expect(place()).toBe('1 of 2'); await expect.poll(() => table.scrollLeft).toBeGreaterThan(0);
+ [...walk()!.querySelectorAll('a')].find(one => one.textContent === 'outside')!.focus(); await userEvent.keyboard('{ArrowRight}'); expect(place()).toBe('2 of 2');
+});
+
+test('on a phone two short links side by side are each 44 px to press, and neither lies over the other', async () => {
+ await page.viewport(390, 844); await open([put(0, 'Plan', null), put(1, 'Schools', 0, { level: 'strategy', note: 'Sum.\n\n## Why\n[i](https://a.test)[j](https://b.test)' })]); await start();
+ const [i, j] = [...walk()!.querySelectorAll('.de-a')].map(one => one.getBoundingClientRect()); for (const one of [i, j]) { expect(one.width).toBeGreaterThanOrEqual(44); expect(one.height).toBeGreaterThanOrEqual(44); }
+ expect(j.left >= i.right || j.top >= i.bottom).toBe(true);
+});
+
+test('on the narrowest phone the bar over the map is whole with a node that needs a look, and no other bar lies over it', async () => {
+ await page.viewport(360, 740); await open([put(0, 'Plan', null), put(1, 'Schools', 0, { level: 'goal' }, mark('agreed', { look: '2026-01-01' }))], true); document.querySelector<HTMLElement>('.gw')!.style.width = '360px';
+ const box = (name: string) => document.querySelector(`.wb-bar--${name}`)!.getBoundingClientRect(); await expect.poll(() => box('board').right).toBeLessThanOrEqual(360); expect([...document.querySelectorAll('.wb-bar--board .wb-btn')].slice(0, 2).map(one => one.getAttribute('data-act'))).toEqual(['look', 'walk']);
+ expect(box('board').left).toBeGreaterThanOrEqual(0); expect(box('place').top).toBeGreaterThanOrEqual(box('board').bottom);
+});

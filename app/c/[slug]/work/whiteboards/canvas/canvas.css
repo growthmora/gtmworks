@@ -141,7 +141,7 @@
 @container wb (max-width: 640px) {
   .gw .wb-name { top: 8px; left: 8px; right: 8px; max-width: none; padding-block: 0; } .gw .wb-name__title { flex: 1; } .gw .wb-name__field { flex: 1; height: 40px; }
   .gw .wb-name__title > :is(button, span) { min-height: 44px; } .gw .wb-name__title > button { width: 100%; }
-  .gw .wb-bar--board { top: 60px; right: 8px; padding: 0; } .gw .wb-bar--node { left: 8px; right: 8px; bottom: 8px; justify-content: space-between; gap: 0; padding: 0; transform: none; }
+  .gw .wb-bar--board { top: 60px; right: 8px; gap: 0; padding: 0; } .gw .wb-bar--node { left: 8px; right: 8px; bottom: 8px; justify-content: space-between; gap: 0; padding: 0; transform: none; }
   .gw .wb-bar--zoom { right: 8px; bottom: 60px; padding: 0; } .gw .wb-zoom__n { display: none; } .gw .wb .wb-overview { right: 8px; bottom: 112px; width: 132px; height: 88px; }
   .gw .wb-btn { min-width: 44px; height: 44px; padding: 0; } .gw .wb-btn[data-words] { padding: 0; }
   .gw .wb-act { position: static; }

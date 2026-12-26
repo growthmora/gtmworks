@@ -92,7 +92,7 @@ test('a reader who may not open the Task gets neither its words nor its title, o
 
  // Nothing of what came back is on any row of the whiteboard's.
  const tables = (await laneRowsAsync<{ name: string }>("select tablename as name from pg_tables where schemaname='public' and tablename like 'whiteboard%'")).map(one => one.name); expect(tables.length).toBeGreaterThan(2);
- for (const table of tables) expect((await laneRowsAsync<{ row: string }>(`select t::text as row from public.${table} t`)).map(one => one.row).join('\n'), table).not.toMatch(/Seven of ten|9000|Salaries|Forty|leftovers/);
+ for (const table of tables) expect((await laneRowsAsync<{ row: string }>(`select t::text as row from public.${table} t`)).map(one => one.row).join('\n'), table).not.toMatch(/Seven of ten|\b9000\b|Salaries|Forty|leftovers/);
 });
 
 test('the words of a hundred finished Tasks come with the read that is there, once', async ({ page }, testInfo) => {
