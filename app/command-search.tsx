@@ -81,7 +81,7 @@ export function CommandSearch(who:Who) {
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
  // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
- const [reads]=useState(()=>({conversations:readOrder(),work:readOrder(),people:readOrder(),messages:readOrder(),plan:readOrder()}));
+ const [reads]=useState(()=>({conversations:readOrder(),work:readOrder(),people:readOrder(),messages:readOrder(),plan:readOrder(),archive:readOrder()}));
  const [open,setOpen]=useState(false); const [query,setQuery]=useState('');
  // The row a person moved to, by its id: rows that come in above it (a slower read's) never put another under Enter.
  const [selected,setSelected]=useState<string|null>(null);
@@ -93,6 +93,8 @@ export function CommandSearch(who:Who) {
  const [work,setWork]=useState<Work>({kanban:[],tasks:[],people:[]});
  const [workRead,setWorkRead]=useState<{board:ReadState,people:ReadState}>({board:'reading',people:'reading'});
  const [planFound,setPlanFound]=useState<PlanFound|null>(null);
+ // The archived Tasks of every board, by name (#5276): asked for once an opening, when words are typed, never as the box opens.
+ const [archive,setArchive]=useState<{state:'unasked'|ReadState,tasks:Work['tasks']}>({state:'unasked',tasks:[]});
  const [kept,setKept]=useState<BoxEntry[]>([]);
  const recentKey=`gw-search-recent:${person}:${company}`;
 
@@ -107,9 +109,9 @@ export function CommandSearch(who:Who) {
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
   setOpen(true);
   // Read every time it opens, so a Conversation renamed or started a moment ago is found.
-  reads.conversations.fence(); reads.work.fence(); reads.people.fence();
+  reads.conversations.fence(); reads.work.fence(); reads.people.fence(); reads.archive.fence();
   reads.conversations.ask(()=>readConversations(company),setConversations,{failed:()=>setConversations(null)});
-  setWork({kanban:[],tasks:[],people:[]}); setWorkRead({board:'reading',people:readPeople?'reading':'read'}); setPlanFound(null);
+  setWork({kanban:[],tasks:[],people:[]}); setWorkRead({board:'reading',people:readPeople?'reading':'read'}); setPlanFound(null); setArchive({state:'unasked',tasks:[]});
   reads.work.ask(signal=>fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null),
    read=>{ setWork(now=>({...now,kanban:read.boards??[],tasks:read.cards??[]})); setWorkRead(now=>({...now,board:'read'})); },{failed:()=>setWorkRead(now=>({...now,board:'failed'}))});
   if(readPeople) reads.people.ask(()=>readPeople(company),people=>{ setWork(now=>({...now,people})); setWorkRead(now=>({...now,people:'read'})); },{failed:()=>setWorkRead(now=>({...now,people:'failed'}))});
@@ -138,7 +140,7 @@ export function CommandSearch(who:Who) {
  const heldApps=useHeldApps({company,person});
  const added=useMemo(()=>(heldApps??[]).filter(app=>app.source==='custom').map(app=>({key:app.key,name:app.name})),[heldApps]);
  const pool=useMemo(()=>[...boxEntries({slug,role,writer,installOwner,plan,agents,roles,added,t}),
-  ...workEntries({slug,t,kanban:work.kanban,tasks:work.tasks,people:work.people,planBoards:planFound?.boards,planCards:planFound?.cards})],[slug,role,writer,installOwner,plan,agents,roles,added,t,work,planFound]);
+  ...workEntries({slug,t,kanban:work.kanban,tasks:work.tasks,archived:archive.tasks,people:work.people,planBoards:planFound?.boards,planCards:planFound?.cards})],[slug,role,writer,installOwner,plan,agents,roles,added,t,work,archive.tasks,planFound]);
  const pairs=usePairs({person,company});
  const entries=useMemo(()=>[
   ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
@@ -166,10 +168,21 @@ export function CommandSearch(who:Who) {
   },250);
   return ()=>{ leave(); clearTimeout(timer); };
  },[open,planQuery,slug,reads]);
+ // The archive is one list for the whole opening, so it is asked for once, after the same two letters and pause.
+ const archiveDue=open&&!!notice&&archive.state==='unasked';
+ useEffect(()=>{
+  if(!archiveDue) return;
+  const timer=setTimeout(()=>{
+   setArchive({state:'reading',tasks:[]});
+   reads.archive.ask(signal=>fetch(`/api/board/archive?every=1&company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks']}:null),
+    read=>setArchive({state:'read',tasks:read.cards??[]}),{failed:()=>setArchive({state:'failed',tasks:[]})});
+  },250);
+  return ()=>clearTimeout(timer);
+ },[archiveDue,company,reads]);
  const answered=messages&&messages.q===notice?messages:null;
  // Until this opening's read is back, a search that finds nothing else is not yet "nothing": it says it is still looking.
- const reading=conversations===undefined||(!!notice&&!answered)||workRead.board==='reading'||workRead.people==='reading'||(!!planQuery&&planFound?.q!==planQuery);
- const missed=workRead.board==='failed'||workRead.people==='failed'||(!!planQuery&&planFound?.q===planQuery&&!!planFound.failed);
+ const reading=conversations===undefined||(!!notice&&(!answered||archive.state==='unasked'||archive.state==='reading'))||workRead.board==='reading'||workRead.people==='reading'||(!!planQuery&&planFound?.q!==planQuery);
+ const missed=workRead.board==='failed'||workRead.people==='failed'||archive.state==='failed'||(!!planQuery&&planFound?.q===planQuery&&!!planFound.failed);
  const found=useMemo(()=>findInBox(entries,query),[entries,query]);
  // The hits are the person's own Conversations, drawn in today's title and Agent from their own read; one already under
  // Conversations by its name is not shown twice. The four shown are counted after that, so four names cannot hide the

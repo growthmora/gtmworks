@@ -159,6 +159,15 @@ test('a Viewer reads the archived list and an archived Card with no control to a
  await expect(sheet.getByRole('region',{name:'Archived'}).getByRole('button')).toHaveCount(0);
  await sheet.getByRole('button',{name:'More',exact:true}).click();
  await expect(page.getByRole('menuitem',{name:/Restore|Archive/})).toHaveCount(0);
+ // The search box finds it too, says that it is archived and on which board, and opens it there (#5276).
+ await page.goto('/c/rs-learning/numbers');
+ await expect(page.locator('[data-workspace]').first()).toBeWired();
+ await page.keyboard.press('Control+k');
+ await page.getByRole('combobox',{name:'Search'}).fill('old web');
+ await expect(page.getByRole('option',{name:/^Old webinar/})).toContainText('Archived · ');
+ await page.keyboard.press('Enter');
+ await expect(sheet.getByRole('region',{name:'Archived'})).toBeVisible();
+ await expect(sheet.getByRole('heading',{level:2})).toHaveText('Old webinar');
  const archived=await page.request.post('/api/board/archive',{data:{company:rs,cards:[cards.email]}});
  expect(archived.status()).toBe(403);
  const restored=await page.request.patch('/api/board/archive',{data:{company:rs,cards:[cards.old]}});
