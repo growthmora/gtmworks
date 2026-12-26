@@ -1,7 +1,7 @@
 'use client';
 // The Conversation's transcript once its messages are read (#1753): the turns the Engine's page holds and the Run open
 // as it happens, in place of the placeholder. Where each part of the Conversation lives: docs/conversation-code.md.
-import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useSidebarChats } from '@/app/sidebar-live';

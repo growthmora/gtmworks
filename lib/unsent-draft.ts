@@ -1,4 +1,4 @@
-import type { Carried } from './carried-boards.mjs';
+import type { BoardCarried } from './carried-boards.mjs';
 
 // A person's unsent message, kept in their own browser for each place they write in (#1478; spec #1460 A7, A8, A9): a
 // Conversation by its id, a Team chat by its Company and Agent, a new chat by the page it is written on (#4239). Nothing of it reaches a table or another device (ADR
@@ -25,7 +25,7 @@ import type { Carried } from './carried-boards.mjs';
 // box says so rather than calling it unsent.
 // `carries` (#5173): the Tasks and nodes put into the message, and the board beside the chat of one refused under its `key`, which
 // is a new message with another; the server checks each again.
-export type KeptDraft={text:string,files:string[],key?:string,sent?:true,after?:string,links?:string[],chats?:{id:string,title:string}[],carries?:Carried[],from?:string};
+export type KeptDraft={text:string,files:string[],key?:string,sent?:true,after?:string,links?:string[],chats?:{id:string,title:string}[],carries?:BoardCarried[],from?:string};
 type Entry={person:string,drafts:Record<string,KeptDraft>};
 
 const entryKey='gtmworks:unsent';
@@ -88,7 +88,7 @@ export function readDraft(person:string,place:string):KeptDraft|null {
 // opened on keeps nothing, and one with no box of its own to say it (a comment, an answer) keeps only what it holds.
 // `from` is the text a title, a description or a knowledge page opened on (#1746), so a save over a change made meanwhile
 // is refused as changed still after a reload (#1743, #1359); an empty one is a change too, a page cleared.
-export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string,links:string[]=[],chats:{id:string,title:string}[]=[],from?:string,carries:readonly Carried[]=[]) {
+export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string,links:string[]=[],chats:{id:string,title:string}[]=[],from?:string,carries:readonly BoardCarried[]=[]) {
  if(!draftOwnedBy(person)) return;
  const entry=readEntry(person);
  const changed=typeof from==='string'&&from!==text;

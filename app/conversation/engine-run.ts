@@ -1,5 +1,5 @@
 'use client';
-import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';

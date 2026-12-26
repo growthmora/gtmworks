@@ -1,5 +1,5 @@
 import type { SidebarNow } from '@/app/sidebar-live';
-import type { Carried } from './carried-boards.mjs';
+import type { BoardCarried } from './carried-boards.mjs';
 import type { ComposerAsked } from './composer-focus';
 
 // A page drawn beside the one that is open (#5172, ADR 0094): the real page, in a frame named `gw-side`, as Lead's dock is drawn in one
@@ -14,7 +14,7 @@ export const inSideFrame=()=>typeof window!=='undefined'&&window.name===sideFram
 export type LinkBox={conversation:string,at:()=>DOMRect|null,over:(chat:{id:string,title:string}|null)=>void,add:(chat:{id:string,title:string})=>void};
 /** The message box of a chat, as a Task or a node of the board beside it is put into the message (#5173): where it stands in its own
  * window, what it does as one is held over it, and its answer to one let go there. `agent`: whom the chat is with. */
-export type ThingBox={agent:string,at:()=>DOMRect|null,over:(thing:Carried|null)=>void,add:(things:readonly Carried[])=>void};
+export type ThingBox={agent:string,at:()=>DOMRect|null,over:(thing:BoardCarried|null)=>void,add:(things:readonly BoardCarried[])=>void};
 /** Of the page beside. `go`: opens a page in its own side, with what a message box there is to be given; it makes no step of
  * the browser's history, which the window writes. `leave`: it is closed; calls back
  * once nothing it sent to be kept is on its way, or answers false when nothing is. `told`: the answer of the side panel's poll. `back`: takes the keyboard.

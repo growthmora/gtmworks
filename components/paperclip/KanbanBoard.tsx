@@ -1,6 +1,6 @@
 'use client';
 import { dragToBox, type ThingDrag } from '@/app/beside-board';
-import type { Carried } from '@/lib/carried-boards.mjs';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { useI18n } from '@/lib/i18n-client';
@@ -100,7 +100,7 @@ function KanbanTrash({label,hint,drop,over,carrying}:{label:string,hint:string,d
 
 export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,onTrash,trash,renderOverlay,carried,message,children}:{label:string,busy:boolean,cards:{id:I,title:string,column:string}[],columnName:(column:string)=>string,
  onTrash?:(card:I)=>void,trash?:{label:string,hint:string,drop:string},
- /** What a dragged Card is to the message box beside the board (#5173). */ message?:(id:I)=>Carried[],
+ /** What a dragged Card is to the message box beside the board (#5173). */ message?:(id:I)=>BoardCarried[],
  carried?:(id:I)=>ReadonlySet<I>|null,onMove:(card:I,column:string,before:I|null,from:{left:number,top:number}|true)=>Promise<boolean>|boolean,renderOverlay:(id:I)=>ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  const [activeId,setActiveId]=useState<I|null>(null);

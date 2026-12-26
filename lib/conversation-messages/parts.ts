@@ -1,6 +1,6 @@
 import type { SessionMessage } from '../engine.mjs';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from '../attachments.mjs';
-import { carriedOf, type Carried } from '../carried-boards.mjs';
+import { carriedOf, type BoardCarried } from '../carried-boards.mjs';
 import { linkedSession } from '../conversation-links.mjs';
 import { replyFileTags } from '../media-tags.mjs';
 import { outsideAssistantOf } from '../outside-assistant-mark.mjs';
@@ -96,7 +96,7 @@ function messagesOf(text:string):Sent[] {
 // `waits` (#5168): the row of a message in the Engine's queue names no image yet, so the images are known by the names of the
 // copies the send made (`copies`), after those of its files.
 // `carries` (#5173): the boards, Tasks and nodes it carries, lines of their own after its words (lib/carried-boards.mjs).
-function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:boolean):{body:string,images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string,carries?:Carried[]}|null {
+function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:boolean):{body:string,images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string,carries?:BoardCarried[]}|null {
  // A Turn an Outside assistant sent starts with its marker line (#2135): the mark is drawn under the message, never read
  // as its words, and what it carried goes after it.
  const marked=outsideAssistantOf(text);
@@ -104,7 +104,7 @@ function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:bool
  // A press on a button of an Agent's page (#4565) starts with its own marker line, said under the message the same way.
  const press=marked?null:pressOf(text);
  if(press) text=press.text;
- const from:{via?:string,pressed?:string,carries?:Carried[]}={...(marked?{via:marked.assistant}:{}),...(press?{pressed:press.page}:{})};
+ const from:{via?:string,pressed?:string,carries?:BoardCarried[]}={...(marked?{via:marked.assistant}:{}),...(press?{pressed:press.page}:{})};
  const taken=(path:string)=>engineImagePath(path)&&(!images||images.has(path));
  const lines=text.split('\n'); const shown:string[]=[];
  for(let found=imageRefLine.exec(lines.at(-1)??'');found&&taken(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { shown.unshift(unquoted(found[1])); lines.pop(); }
@@ -130,7 +130,7 @@ function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:bool
 /** @param {SessionMessage} [message] */
 // A person's row is read as a Turn on the Engine's socket keeps it (#1494), every private Conversation's since #1511; a
 // row a Run wrote before, with no such head, is read as the Run wrote it.
-export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string,carries?:Carried[]} {
+export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string,carries?:BoardCarried[]} {
  const text=textOf(message?.content);
  if(message?.role==='assistant') return {...replyFileTags(spokenReply(text.replace(oldToolBlock,'')),[profile],held),images:[],refs:[]};
  const sent=socketParts(text,images,queuedRow(message));

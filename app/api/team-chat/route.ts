@@ -1,3 +1,4 @@
+import { hasThing } from '@/lib/carried-boards.mjs';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
@@ -69,7 +70,7 @@ export async function POST(request:NextRequest) {
    try { body=await request.json() as Record<string,unknown>; } catch { return refuse('teamChatFailed',400); }
   }
   // The board open beside the chat and the Tasks and nodes put into the message (#5173), by ids alone.
-  const carry=body&&typeof body==='object'?carriedAsked(body.carry):null; const put=!!carry?.some(one=>one.thing);
+  const carry=body&&typeof body==='object'?carriedAsked(body.carry):null; const put=hasThing(carry);
   // A message may be files alone, a Task or a node alone, words alone, or all of them.
   if(!carry||!isUuid(body.company)||!isUuid(body.agent)
    ||!isUuid(body.sendKey)||typeof body.message!=='string'||!body.message.trim()&&!files.length&&!put)

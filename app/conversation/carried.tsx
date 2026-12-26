@@ -4,10 +4,12 @@ import { offerThingBox, useBoardBeside } from '@/app/beside-board';
 import { useComposerPlace } from '@/app/composer-place';
 import { toast } from '@/app/toast';
 import { ShellIcon } from '@/components/shell-icon';
-import { carriedKey, carriedRef, maxCarried, type BoardKind, type BoardRef, type Carried, type CarriedRef } from '@/lib/carried-boards.mjs';
+import { carriedKey, carriedRef, maxCarried, type BoardKind, type BoardRef, type BoardCarried, type CarriedRef } from '@/lib/carried-boards.mjs';
 import type { BoardSeen } from '@/lib/carried-check.mjs';
 import { readStore } from '@/lib/hydrated';
+import { readOrder } from '@/lib/read-order';
 import { useI18n } from '@/lib/i18n-client';
+import { isolate, named } from '@/lib/bidi';
 
 // What the next message of a chat carries (#5173), in its box: "Sees: <board>" while a board is open beside the chat, and each Task and
 // node put into the message from it (app/beside-board.ts). The message holds only what these chips say, by ids; the server reads the
@@ -16,11 +18,13 @@ import { useI18n } from '@/lib/i18n-client';
 
 /** The chat a box writes in. `conversation`: a private one's id, a new chat's own included; a Team chat has none. */
 export type CarryChat={company:string,agent:string,conversation?:string};
+/** A Task's and a node's own icon and word. */
+export const thingLooks={kanban:{icon:'todo',kind:'carriedTask',mark:'task'},whiteboard:{icon:'branch',kind:'carriedNode',mark:'node'},plan:{icon:'branch',kind:'carriedNode',mark:'node'}} as const satisfies Record<BoardKind,object>;
 export const boardIcons={whiteboard:'branch',kanban:'board',plan:'calendar'} as const satisfies Record<BoardKind,string>;
 /** What a message carries as its request names it: nothing at all when it carries nothing. */
-export const carryOf=(carries:readonly Carried[]=[]):{carry?:string}=>carries.length?{carry:JSON.stringify(carries.map(carriedRef) satisfies CarriedRef[])}:{};
+export const carryOf=(carries:readonly BoardCarried[]=[]):{carry?:string}=>carries.length?{carry:JSON.stringify(carries.map(carriedRef) satisfies CarriedRef[])}:{};
 /** The same as one text, which tells a message sent again from another. */
-export const keysOf=(carries:readonly Carried[])=>carries.map(carriedKey).join('\n');
+export const keysOf=(carries:readonly BoardCarried[])=>carries.map(carriedKey).join('\n');
 
 // ---- the boards whose chip is off ----
 const mostOff=200;
@@ -45,29 +49,28 @@ export function useCarried({chat,box,busy,added}:{chat?:CarryChat,box:RefObject<
  const store=offFor(place?.person??'',company); const offs=useSyncExternalStore(store.subscribe,store.get,()=>none);
  const offKey=ref?`${conversation??`team/${agent}`} ${carriedKey({board:ref})}`:''; const off=offs.includes(offKey);
  const asked=ref?new URLSearchParams({company,agent,...(conversation?{conversation}:{}),kind:ref.kind,board:ref.id}).toString():'';
- const [read,setRead]=useState<{of:string,seen:BoardSeen}|null>(null); const [asks,setAsks]=useState(0); const again=useCallback(()=>setAsks(count=>count+1),[]);
+ const [read,setRead]=useState<{of:string,seen:BoardSeen}|null>(null); const [asks,setAsks]=useState(0); const [reads]=useState(readOrder); const again=useCallback(()=>setAsks(count=>count+1),[]);
+ // Read again and not answered, the board stays as it was last read: a message is checked by the server as it is sent.
  useEffect(()=>{
   if(!asked) return;
-  const letGo=new AbortController();
-  fetch(`/api/carried-board?${asked}`,{cache:'no-store',signal:letGo.signal}).then(async response=>{ if(!response.ok) throw new Error('unread'); return await response.json() as BoardSeen; })
-   .catch(():BoardSeen=>({state:'unread'})).then(seen=>{ if(!letGo.signal.aborted) setRead({of:asked,seen}); });
-  return ()=>letGo.abort();
- },[asked,asks]);
+  const taken=(seen:BoardSeen)=>setRead(was=>seen.state==='unread'&&was?.of===asked?was:{of:asked,seen});
+  return reads.ask(async signal=>{ const response=await fetch(`/api/carried-board?${asked}`,{cache:'no-store',signal}); return response.ok?await response.json() as BoardSeen:null; },taken,{failed:()=>taken({state:'unread'})});
+ },[asked,asks,reads]);
  // Who is on a Plan board may change while the person is on another page.
  useEffect(()=>{ if(!asked) return; window.addEventListener('focus',again); return ()=>window.removeEventListener('focus',again); },[asked,again]);
  const seen=ref&&read?.of===asked?read.seen:null;
  const board:BoardChip|null=ref&&seen&&seen.state!=='closed'&&seen.state!=='gone'?{ref,off,...seen}:null;
 
- const [things,setThings]=useState<readonly Carried[]>([]); const [layer,setLayer]=useState<Carried|null>(null); const [said,setSaid]=useState('');
- const set=useCallback((next:readonly Carried[])=>setThings(next.filter(one=>one.thing)),[]);
+ const [things,setThings]=useState<readonly BoardCarried[]>([]); const [layer,setLayer]=useState<BoardCarried|null>(null); const [said,setSaid]=useState('');
+ const set=useCallback((next:readonly BoardCarried[])=>setThings(next.filter(one=>one.thing)),[]);
  // What a drop is answered from, which comes from another window at any time.
  const held=useRef({things,busy,t,seen,ref}); useEffect(()=>{ held.current={things,busy,t,seen,ref}; });
  const takes=!!chat;
  useEffect(()=>{
   if(!takes) return;
-  const add=(asked:readonly Carried[])=>{
-   const {things:now,busy:sending,t:words,seen:board,ref:open}=held.current; const beside=(one:Carried)=>!!open&&carriedKey({board:open})===carriedKey({board:one.board});
-   const names=(all:readonly Carried[])=>all.map(one=>one.thing?.words||words('carriedUnnamed')).join(', ');
+  const add=(asked:readonly BoardCarried[])=>{
+   const {things:now,busy:sending,t:words,seen:board,ref:open}=held.current; const beside=(one:BoardCarried)=>!!open&&carriedKey({board:open})===carriedKey({board:one.board});
+   const names=(all:readonly BoardCarried[])=>all.map(one=>one.thing?.words||words('carriedUnnamed')).join(', ');
    const refuse=(why:string,...values:unknown[])=>{ const line=words(why,...values); setSaid(line); toast(line,{icon:'alert'}); };
    if(sending) { refuse('carriedBusy'); return; }
    if(board?.state==='closed'&&asked.some(beside)) { refuse('carriedNotEveryone'); return; }
@@ -94,7 +97,7 @@ export function useCarried({chat,box,busy,added}:{chat?:CarryChat,box:RefObject<
  const sees=board?.state==='sees'&&!off?[{board:{...board.ref,name:board.name}}]:[];
  return {board,things,layer,said,adding,addAgent,again,set,
   /** What the message sent now carries: the board only while its chip says "Sees". */
-  now:():Carried[]=>[...sees,...things],
+  now:():BoardCarried[]=>[...sees,...things],
   takeOff:()=>{ store.put(offKey,true); setSaid(t('carriedOff')); },putBack:board&&off?()=>{ store.put(offKey,false); again(); }:null,
   remove:(key:string)=>set(things.filter(one=>carriedKey(one)!==key)),clear:()=>set([])};
 }
@@ -107,8 +110,8 @@ export function CarriedChips({carrying,agent,board:shown,after}:{carrying:Return
  const off=()=>{ carrying.takeOff(); after(); };
  return <div className="boxchips boxchips--carried" role="group" aria-label={t('carriedChips')}>
   {board&&<SeesChip board={board} agent={agent} adding={carrying.adding} add={()=>void carrying.addAgent()} again={carrying.again} off={off}/>}
-  {things.map(one=>{ const key=carriedKey(one), words=one.thing?.words||t('carriedUnnamed'), kind=one.board.kind==='kanban'?'carriedTask':'carriedNode'; return <span key={key} className="rchip-set rchip-set--ref" data-carried={one.board.kind==='kanban'?'task':'node'}>
-   <span className="rchip" title={words}><ShellIcon name={one.board.kind==='kanban'?'todo':'branch'}/><span className="sr-only">{t(kind)}</span><bdi className="rchip__n" dir="auto">{words}</bdi></span>
+  {things.map(one=>{ const key=carriedKey(one), words=one.thing?.words||t('carriedUnnamed'), looks=thingLooks[one.board.kind]; return <span key={key} className="rchip-set rchip-set--ref" data-carried={looks.mark}>
+   <span className="rchip" title={words}><ShellIcon name={looks.icon}/><span className="sr-only">{t(looks.kind)}</span><bdi className="rchip__n" dir="auto">{words}</bdi></span>
    <button type="button" className="rchip__x" aria-label={t('carriedRemove',words)} title={t('carriedRemove',words)} onClick={()=>{ carrying.remove(key); after(); }}><ShellIcon name="x"/></button></span>; })}
  </div>;
 }
@@ -120,16 +123,16 @@ function SeesChip({board,agent,adding,add,again,off}:{board:BoardChip,agent:stri
  if(board.state==='agentOff') {
   const who=board.admins.length?t('carriedAskOne',new Intl.ListFormat('en',{type:'disjunction'}).format(board.admins.slice(0,3))):t('carriedAskAdmin');
   return <span className="rchip-set rchip-set--off" data-carried="board" data-state="agentOff">
-   <span className="rchip" title={t('carriedAgentNotOn',agent,name)}><ShellIcon name="alert"/><bdi className="rchip__n" dir="auto">{t('carriedAgentNotOn',agent,name)}</bdi></span>
-   {board.mayAdd?<button type="button" className="link-btn rchip__do" disabled={adding} onClick={add}>{t('carriedAddAgent',agent)}</button>:<span className="rchip__who" title={who}>{who}</span>}{cross}</span>;
+   <span className="rchip" title={t('carriedAgentNotOn',agent,name)}><ShellIcon name="alert"/><span className="rchip__n">{named(t,'carriedAgentNotOn',agent,name)}</span></span>
+   {board.mayAdd?<button type="button" className="link-btn rchip__do" disabled={adding} onClick={add}>{t('carriedAddAgent',agent)}</button>:<span className="rchip__who" title={who}>{isolate(who,false)}</span>}{cross}</span>;
  }
  return <span className="rchip-set rchip-set--off" data-carried="board" data-state="unread"><span className="rchip"><ShellIcon name="alert"/><span className="rchip__n">{t('carriedNotRead')}</span></span>
   <button type="button" className="link-btn rchip__do" onClick={again}>{t('tryAgain')}</button></span>;
 }
 
 /** Over the box while a Task or a node is held over it. */
-export function CarriedDropLayer({thing}:{thing:Carried}) {
+export function CarriedDropLayer({thing}:{thing:BoardCarried}) {
  const {t}=useI18n();
- return <div className="drop" aria-hidden="true" data-drop="carried"><span className="drop__ic"><ShellIcon name={thing.board.kind==='kanban'?'todo':'branch'}/></span><span className="drop__txt"><span className="drop__t">{t('carriedDrop')}</span>
+ return <div className="drop" aria-hidden="true" data-drop="carried"><span className="drop__ic"><ShellIcon name={thingLooks[thing.board.kind].icon}/></span><span className="drop__txt"><span className="drop__t">{t('carriedDrop')}</span>
   <span className="drop__m"><bdi dir="auto">{thing.thing?.words||t('carriedUnnamed')}</bdi></span></span></div>;
 }

@@ -22,7 +22,7 @@ import { mentionSource } from '@/app/conversation/mentions';
 import { ArriveAtMessage } from '@/app/conversation/arrive';
 import { PageTalkPlace, type PageTalk } from '@/app/agent-made-page';
 import { referenceText } from '@/lib/reference-text.mjs';
-import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
+import { hasThing, type BoardCarried } from '@/lib/carried-boards.mjs';
 import { carryOf } from '@/app/conversation/carried';
 import { MessageBox, type MessageBoxHandle, type Sent } from '@/app/conversation-composer';
 import { citesOf } from '@/lib/cites.mjs';
@@ -458,7 +458,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const typed=async(message:string,sendKey:string,carries:readonly BoardCarried[]=[]):Promise<Sent>=>{
   const known=[...record.messages,...sent.map(one=>one.message)].map(each=>each.id); const after=record.messages.at(-1)?.id??null;
   const offline=navigator.onLine===false;
-  const {failure,answer}=await runSlash<TeamCommandRun>(commandsRoute,{company,agent:agent.id,text:marksOf(message).words.trim(),sendKey});
+  const {failure,answer}=await runSlash<TeamCommandRun>(commandsRoute,{company,agent:agent.id,text:marksOf(message).words.trim(),sendKey,...carryOf(carries)});
   if(!answer) return failure??(offline?'teamChatCommandUnreached':'commandUnknown');
   switch(answer.state) {
   case 'words': return await send(message,sendKey,[],undefined,carries);
@@ -467,7 +467,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   case 'whoami': addCommandNote(agent.id,{name:answer.name,output:'',after,said:{kind:'whoami',role:answer.role}}); return null;
   case 'started': {
    if(answer.notice) addCommandNote(agent.id,{name:answer.name,output:answer.notice,after});
-   const mine=ownMessage(answer.words);
+   const mine=ownMessage(answer.words,carries.length?{carries:[...carries]}:{});
    run.current=answer.run; setFailedTurn(null); setOpen(true);
    changeSent(list=>[...list.filter(one=>!(one.end&&sentAs(one.message)===sentAs(mine))),{message:mine,known,run:answer.run}]);
    return null;
@@ -515,7 +515,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      </div>}
      {writer
       ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} teamAgent={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} members={members} carry={{company,agent:agent.id}}
-       send={(message,sendKey,files,_after,_links,_chats,_said,carries)=>!files.length&&!carries?.some(one=>one.thing)&&alone(message)?typed(message,sendKey,carries):send(message,sendKey,files,undefined,carries)}/>
+       send={(message,sendKey,files,_after,_links,_chats,_said,carries)=>!files.length&&!hasThing(carries)&&alone(message)?typed(message,sendKey,carries):send(message,sendKey,files,undefined,carries)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
     </div>
    </div>

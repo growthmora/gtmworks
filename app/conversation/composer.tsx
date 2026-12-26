@@ -1,5 +1,5 @@
 'use client';
-import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
+import { hasThing, type BoardCarried } from '@/lib/carried-boards.mjs';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -182,8 +182,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     else if(answered==='queueBusy') { later=true; change(queue=>queueActs.handing(queue,id,false)); }
     // A press that was refused (#4565) says why and is gone: nothing of it waits in the person's name.
     else if(entry.pressed&&answered!=='conversationFailed') { again=true; toast(t(typeof answered==='string'?answered:'conversationFailed'),{icon:'alert'}); change(queue=>queueActs.remove(queue,id)); }
-    // The board it was sent beside can no longer be named (#5173): it waits without it, and its person is told.
-    else if(entry.carries&&answered.startsWith('carried')) { toast(t('carriedQueueDropped'),{icon:'alert'}); change(queue=>queueActs.pause(queueActs.uncarried(queueActs.handing(queue,id,false),id))); }
+    // The board it was sent beside can no longer be named (#5173): it waits without it, and its person is told. One that
+    // could not be checked just now keeps it, and the queue pauses as for any refusal.
+    else if(entry.carries&&answered!=='carriedUnread'&&answered.startsWith('carried')) { toast(t('carriedQueueDropped'),{icon:'alert'}); change(queue=>queueActs.pause(queueActs.uncarried(queueActs.handing(queue,id,false),id))); }
     // No answer at all (`conversationFailed`): the Engine may have taken it. It stays first, asked again under its key
     // as the page next looks at the queue: a moment later, longer each time in a row, or as the network comes back
     // (#4175). Refused otherwise, the queue pauses.
@@ -249,7 +250,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    const typed=message.trim();
    // A message with cites (#5034) goes as one with a file does: at once, never as the edit of a queued one, an answer or a command.
    // So does one with a Task or a node put into it (#5173); the board beside the chat alone is none, and waits with the words.
-   const attached=files.length>0||links.length>0||chats.length>0||carries.some(one=>one.thing)||citesOf(message).cites.length>0;
+   const attached=files.length>0||links.length>0||chats.length>0||hasThing(carries)||citesOf(message).cites.length>0;
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
    // another tab sent meanwhile is queued again as these words. What the chat says by itself (an App that finished
    // connecting) is a message of its own, never the edit's words nor an answer to the Turn's question (#4650).
@@ -302,7 +303,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
       return null;
      }
     }
-    const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
+    const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey,...carryOf(carries)});
     if(failure||!answer) return failure??'conversationFailed';
     if(answer.state==='refused') return {blocked:t(refusalKey(answer.who),answer.name),name:answer.name};
     // /undo (#1509): the session lost its last turns, so the page reads it again; the message taken back is in the box.
@@ -322,7 +323,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      // A Turn a command starts may come with the Engine's notice (/moa's model for this one Turn): a line of its own.
      if(answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice,after});
      // The Skill's run is drawn as the message the person sent, as any message is, while its Turn works.
-     sending?.(sendKey,typed,[])?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
+     sending?.(sendKey,typed,[],{files:[],links:[],chats:[],carries})?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
      asked(answer.run); sent?.();
      return null;
     }

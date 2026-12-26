@@ -2,7 +2,7 @@ import type { BuildRequest } from './asked-build.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import type { Reaction } from './message-reactions.mjs';
 import type { Answered } from './team-chat-marks.mjs';
-import type { Carried } from './carried-boards.mjs';
+import type { BoardCarried } from './carried-boards.mjs';
 import type { KanbanNotice } from './kanban-notice.mjs';
 import type { ModelCause } from './model-causes';
 import type { PluginOffered } from './engine/agent-plugin-offers.mjs';
@@ -98,7 +98,7 @@ export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null,
 // `queued` (#5168): a message the Engine queued behind the Turn that runs, drawn after it until its own Turn begins (lib/queued-rows.mjs).
 // `pressed` (#4565): the page whose button the person pressed; the words are the button's (lib/page-press.mjs).
 // `carries` (#5173): the board that was open beside the chat, and the Tasks and nodes put into it (lib/carried-boards.mjs).
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,silent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,standsFor?:string[],subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,queued?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered,mentions?:{name:string,own?:true}[],carries?:Carried[]};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,silent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,standsFor?:string[],subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,queued?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered,mentions?:{name:string,own?:true}[],carries?:BoardCarried[]};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};

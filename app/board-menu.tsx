@@ -12,7 +12,7 @@ import { toast } from '@/app/toast';
 import { cardAddress } from '@/lib/card-address';
 import { useHandOver } from '@/lib/hand-over-ask';
 import { boxBeside } from '@/app/beside-board';
-import type { Carried } from '@/lib/carried-boards.mjs';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { boardChoice, type BoardCard, type BoardColumn } from '@/app/board-read';
 import './archive-confirm.css';
 import './board-bulk.css';
@@ -38,9 +38,9 @@ export function taskHanded(company:string,card:{id:string,title:string,descripti
  return {kind:'task' as const,name:card.title,words:[card.title,card.description?.trim()].filter(Boolean).join('\n\n'),href:(slug:string)=>cardAddress(slug,card.id,board==='default'?undefined:board)};
 }
 /** A Task as a message carries it (#5173); the message box knows the board's own name. */
-export const taskCarried=(company:string,{id,title}:{id:string,title:string},board=boardChoice(company)):Carried=>({board:{kind:'kanban',id:board,name:''},thing:{id,words:title}});
+export const taskCarried=(company:string,{id,title}:{id:string,title:string},board=boardChoice(company)):BoardCarried=>({board:{kind:'kanban',id:board,name:''},thing:{id,words:title}});
 /** "Add to the message", while a chat's box beside the board takes Tasks. */
-export function toMessage(t:(key:string)=>string,things:()=>Carried[]) {
+export function toMessage(t:(key:string)=>string,things:()=>BoardCarried[]) {
  return boxBeside()?[{key:'message',icon:'chat' as const,label:t('carriedAdd'),run:()=>boxBeside()?.box.add(things())}]:[];
 }
 /** The mark of a move by hand. */

@@ -1,5 +1,6 @@
 'use client';
-import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
+import { writesMessage } from '@/lib/skill-invocation.mjs';
+import { hasThing, type BoardCarried } from '@/lib/carried-boards.mjs';
 import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { later } from '@/lib/later';
@@ -384,8 +385,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const stillBlocked=!!blocked&&leading.toLowerCase()===blocked.name.toLowerCase();
  const clashes=(list:SlashList|null,name:string)=>!!slash&&isListed(list,name);
  const clash=(files.length>0||links.length>0||linking.chats.length>0||cites.length>0||things.length>0||!!replyTo||people.length>0)&&clashes(slashList,leading);
- // A command carries no board, so the box then says nothing of one.
- const carriesNow=()=>clashes(slashList,leading)||editing?[]:carrying.now();
+ // A command that writes no message carries no board, so the box then says nothing of one. A Skill's words are a message.
+ const boardless=clashes(slashList,leading)&&!slashList?.skills.some(entry=>entry.name===leading)&&!writesMessage(leading)&&leading!=='/steer';
+ const carriesNow=()=>boardless||editing?[]:carrying.now();
  // Words past the limit as they would be sent (#1585, lib/message-length.mjs): the line under the box names the limit,
  // Send is off and the words stay, as for files. A box that takes any file says to attach them as one.
  const tooLong=messageTooLong(withAll(text));
@@ -1042,7 +1044,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // The Conversations linked in the box go with a message from the box (#1505), and stay in it should the send not go.
   const chats=fromBox?linking.chats:[];
   // The board the box shows as seen now, and what was put into the message (#5173): another beside it later is not this message's.
-  const carries=carriesNow(); const put=carries.some(one=>one.thing);
+  const carries=carriesNow(); const put=hasThing(carries);
   // The picked references go after it and before the words, as the Engine's own references (#1501).
   if(fromBox) said=withAll(said);
   // The message it answers is not words of its own (#5083): alone it is no message.
@@ -1143,7 +1145,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The floating box watches this element: live voice replaces it, and the box drawn again after is a new one.
  const boxRef=useCallback((node:HTMLDivElement|null)=>{ box.current=node; attachBox?.(node); },[attachBox]);
  if(live.panel) return live.panel;
- const carries=files.length+links.length+linking.chats.length+things.length; const onlyMentions=people.length>0&&!carries&&!cites.length&&!replyTo; const onlyCites=cites.length>0&&!carries&&!replyTo&&!people.length; const onlyAnswer=!!replyTo&&!carries&&!cites.length&&!people.length;
+ const attached=files.length+links.length+linking.chats.length+things.length; const onlyMentions=people.length>0&&!attached&&!cites.length&&!replyTo; const onlyCites=cites.length>0&&!attached&&!replyTo&&!people.length; const onlyAnswer=!!replyTo&&!attached&&!cites.length&&!people.length;
  // The line under the box: words past the limit say so while they are there; otherwise the last refusal.
  const line=tooLong?tooLongLine:error;
  return <>{openFile&&<FilePreview key={opened} file={openFile} agent={agent} close={closePreview} remove={()=>remove(files.indexOf(openFile))} putBack={words=>putBack(openFile,words)}/>}
@@ -1167,12 +1169,12 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   {(stillBlocked||clash)&&<div className="composer__lines" role="status">{stillBlocked&&blocked?<p className="composer__ctx composer__ctx--block"><ShellIcon name="lock"/><span>{blocked.line}</span>
     <button type="button" className="link-btn" onClick={()=>{ const rest=chips.length?text:text.replace(/^\s*\S+\s*/,''); setChips([]); setBlocked(null); put(rest,0); }}>{t('commandRemove',blocked.name)}</button></p>
    :<p className="composer__ctx composer__ctx--block"><ShellIcon name="alert"/><span>{t(onlyMentions?'teamChatCommandWithMention':onlyAnswer?'teamChatCommandWithReply':onlyCites?'commandWithCite':'commandWithAttachment')}</span>
-    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); setLinks([]); citing.clear(); answering.clear(); mentioning.clear(); linking.clear(); carrying.clear(); touched(); field.current?.focus(); }}>{t(onlyMentions?'teamChatMentionsRemove':onlyAnswer?'teamChatReplyRemove':onlyCites?'commandRemoveCites':cites.length?'commandRemoveAttached':carries>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
+    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); setLinks([]); citing.clear(); answering.clear(); mentioning.clear(); linking.clear(); carrying.clear(); touched(); field.current?.focus(); }}>{t(onlyMentions?'teamChatMentionsRemove':onlyAnswer?'teamChatReplyRemove':onlyCites?'commandRemoveCites':cites.length?'commandRemoveAttached':attached>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
   {chips.length>0&&<div className="boxchips">{chips.map(chip=><span key={chip} className="rchip-set"><span className="rchip" aria-label={t('slashSkillChip',chip)}><ShellIcon name="spark"/><span className="rchip__n" dir="ltr">{chip}</span></span>
    <button type="button" className="rchip__x" aria-label={t('slashRemoveSkill',chip)} onClick={()=>{ setChips([]); if(blocked) setBlocked(null); field.current?.focus(); }}><ShellIcon name="x"/></button></span>)}</div>}
   {references.length>0&&<div className="boxchips boxchips--refs">{references.map(reference=><ReferenceChip key={`${reference.kind}:${reference.value}`} reference={reference}
    remove={()=>{ dropReference(reference); field.current?.focus(); }}/>)}</div>}
-  {carry&&!editing&&<CarriedChips carrying={carrying} agent={agent||teamAgent||''} board={!clashes(slashList,leading)} after={()=>{ touched(); field.current?.focus(); }}/>}
+  {carry&&!editing&&<CarriedChips carrying={carrying} agent={agent||teamAgent||''} board={!boardless} after={()=>{ touched(); field.current?.focus(); }}/>}
   {/* Read replies aloud is on (#1482): the quiet line at the top of the box, with Turn off. */}
   <ReadRepliesLine off={()=>field.current?.focus()}/>
   {attachAny?(files.length>0||links.length>0||linking.chats.length>0||cites.length>0||!!replyTo)&&<div ref={tiles} className="att-row" role="list" aria-label={t('attachedList')} onKeyDown={event=>{ if(event.key==='Escape'&&opened) { event.preventDefault(); event.stopPropagation(); closePreview(); } }}>

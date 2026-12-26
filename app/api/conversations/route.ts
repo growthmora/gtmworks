@@ -1,3 +1,4 @@
+import { hasThing } from '@/lib/carried-boards.mjs';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
@@ -89,7 +90,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(!chats) return refuse('conversationFailed',400);
  // The board open beside the chat and the Tasks and nodes put into the message (#5173), by ids alone: their names and words are
  // read as this person's by lib/carried-check.mjs, never taken from the page.
- const carry=carriedAsked(body.carry); const put=!!carry?.some(one=>one.thing);
+ const carry=carriedAsked(body.carry); const put=hasThing(carry);
  if(!carry||rerun&&carry.length) return refuse('conversationFailed',400);
  // A press on a button of a page the Agent made (#4565) is words alone, no longer than a button may send, and names its page.
  if(body.pressed!==undefined) {

@@ -1,4 +1,4 @@
-import type { Carried as BoardCarried } from './carried-boards.mjs';
+import type { BoardCarried } from './carried-boards.mjs';
 import { useEffect, useState } from 'react';
 import { reportWait } from './waits';
 import { newFiling, type Filing } from './turn-filing';

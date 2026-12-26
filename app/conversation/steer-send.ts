@@ -1,4 +1,4 @@
-import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { keepSentImages, steerKey } from '@/lib/sent-images';
 import { carryOf } from '@/app/conversation/carried';
 import { postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';

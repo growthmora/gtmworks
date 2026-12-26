@@ -1,6 +1,6 @@
 'use client';
 import { useSyncExternalStore } from 'react';
-import type { BoardRef, Carried } from '@/lib/carried-boards.mjs';
+import type { BoardRef, BoardCarried } from '@/lib/carried-boards.mjs';
 import { tabBoard } from '@/lib/chat-tabs.mjs';
 import { readStore } from '@/lib/hydrated';
 import { sideHost, type ThingBox } from '@/lib/side-frame';
@@ -38,7 +38,7 @@ export function boxBeside():{box:ThingBox,at:(point:{x:number,y:number})=>{x:num
 
 /** A Task or nodes of this window's board on their way, from the start of the drag to its end; null while no message box beside takes them.
  * A pointer over a page in a frame is that page's, so a frame of this window lets it through meanwhile (app/shell/beside.css). */
-export function dragToBox(things:readonly Carried[]) {
+export function dragToBox(things:readonly BoardCarried[]) {
  const beside=boxBeside(); if(!beside||!things.length) return null;
  const frames=document.documentElement; frames.toggleAttribute('data-thing-drag',true); let over=false;
  const show=(now:boolean)=>{ if(now!==over) { over=now; beside.box.over(now?things[0]:null); } return over; };

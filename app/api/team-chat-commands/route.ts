@@ -3,6 +3,8 @@ import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { runTeamChatCommand, teamChatArguments, teamChatCommands } from '@/lib/team-chat-commands';
 import { keepWriterAfter } from '@/lib/team-chat-writer-row';
+import { carriedAsked, carriedJsonChars } from '@/lib/carried-check.mjs';
+import { hasThing } from '@/lib/carried-boards.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
@@ -38,12 +40,14 @@ export async function POST(request:NextRequest) {
   if(!user) return refuse('signedOut',401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return refuse('teamChatNotAllowed',403);
   // The words escaped at worst and 5,000 characters for the other fields (lib/message-length.mjs).
-  const raw=await request.text(); if(raw.length>messageJsonChars+5000) return refuse('conversationTooLong',400);
+  const raw=await request.text(); if(raw.length>messageJsonChars+5000+carriedJsonChars) return refuse('conversationTooLong',400);
   let body:Record<string,unknown>|null; try { body=JSON.parse(raw) as Record<string,unknown>|null; } catch { return refuse('teamChatCommandFailed',400); }
   if(!body||typeof body!=='object'||!isUuid(body.company)||!isUuid(body.agent)||typeof body.text!=='string'||!body.text.trim()) return refuse('teamChatCommandFailed',400);
   const {company,agent,text,sendKey}=body as {company:string,agent:string,text:string,sendKey?:unknown};
   const completing=body.intent==='complete';
   if(completing?text.length>2000:!isUuid(sendKey)) return refuse('teamChatCommandFailed',400);
+  // The board open beside the chat (#5173), by its id; a Task or a node never goes with a command.
+  const carry=carriedAsked(body.carry); if(!carry||hasThing(carry)) return refuse('teamChatCommandFailed',400);
   if(messageTooLong(text)) return refuse('conversationTooLong',400);
   const allowed=await routePermission(db,file,'POST',company,user.id);
   if(allowed==='failed') return refuse('teamChatCommandUnreached',503);
@@ -53,7 +57,7 @@ export async function POST(request:NextRequest) {
    return completed.state==='listed'?reply({items:completed.items,from:completed.from}):refuse(completed.error,completed.status);
   }
   let writer:Promise<void>|undefined;
-  const ran=await runTeamChatCommand(db,{company,agent,person:user.id,text,sendKey:sendKey as string},(run,engine)=>{ writer=keepWriterAfter(db,engine,{company,agent,run}); });
+  const ran=await runTeamChatCommand(db,{company,agent,person:user.id,text,sendKey:sendKey as string,...(carry.length?{carry}:{})},(run,engine)=>{ writer=keepWriterAfter(db,engine,{company,agent,run}); });
   await writer;
   return ran.state==='failed'?refuse(ran.error,ran.status):reply(ran);
  } catch { return refuse('teamChatCommandFailed',500); }

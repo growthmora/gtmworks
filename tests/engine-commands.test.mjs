@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { argumentsFor, commandRoles, commandsFor, typedCommand, writesMessage } from '../lib/engine-commands.mjs';
+import { argumentsFor, commandRoles, commandsFor, typedCommand } from '../lib/engine-commands.mjs';
+import { writesMessage } from '../lib/skill-invocation.mjs';
 
 // The commands gate of ADR 0046 item 5 (#1490), held to the pinned Engine's own catalogue as the probe recorded it
 // (docs/engine-probes/conversation-socket/commands.json, written by docs/engine-probes/conversation-socket/run.sh): run

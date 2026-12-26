@@ -1,5 +1,5 @@
 'use client';
-import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { useCallback, useSyncExternalStore } from 'react';
 
 // The queue above the box (#1500; spec #1460 A98-A107; design-reference-conversation: 3-steer-queue-shelf, "Queue"): the

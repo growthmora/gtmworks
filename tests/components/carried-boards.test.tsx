@@ -6,7 +6,7 @@ import { tellBeside, thingBox } from '@/app/beside-board';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import { ToastHost } from '@/app/toast';
-import type { Carried } from '@/lib/carried-boards.mjs';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import type { BoardSeen } from '@/lib/carried-check.mjs';
 import type { ConversationMessage } from '@/lib/conversations';
 import '@/app/tokens.css';
@@ -21,7 +21,7 @@ afterEach(async () => { for (const one of drawn.splice(0)) await one.unmount(); 
 // #5173: what the message box says of the board beside its chat, and of what was put into the message, by what the server answers. Drawn in a
 // Team chat, whose box a private Conversation shares; the real boards, both kinds of chat and the drag are carried-boards.spec.ts.
 const map = 'b5173000-0000-4000-8000-000000000030', plan = 'b5173000-0000-4000-8000-000000000040', long = 'خطة الإطلاق لحملة الخريف في كل الفروع '.repeat(6).trim();
-const thing = (id: string, words = `Node ${id}`): Carried => ({ board: { kind: 'whiteboard', id: map, name: '' }, thing: { id, words } });
+const thing = (id: string, words = `Node ${id}`): BoardCarried => ({ board: { kind: 'whiteboard', id: map, name: '' }, thing: { id, words } });
 type Sent = { message: string, sendKey: string, carry?: string };
 async function open({ seen = { state: 'sees', name: 'Launch' } as BoardSeen, refuse = null as string | null, messages = [] as ConversationMessage[], there = 'here', width = 900 } = {}) {
  const now = { seen, refuse, there }; const sent: Sent[] = [], asked: string[] = [], added: string[] = [];
@@ -44,11 +44,13 @@ const field = () => document.querySelector<HTMLTextAreaElement>('.composer__inpu
 const write = async (words: string) => { field().focus(); await userEvent.type(field(), words); };
 
 test('the chip follows the board beside: seen by its name, nothing where nothing may be said, and what is sent names it by its id alone', async () => {
- const { sent, now } = await open(); expect(chip()).toBeNull(); await write('Before{Enter}'); await expect.poll(() => sent.length).toBe(1); expect(sent[0]).not.toHaveProperty('carry');
+ const { sent, asked, now } = await open(); expect(chip()).toBeNull(); await write('Before{Enter}'); await expect.poll(() => sent.length).toBe(1); expect(sent[0]).not.toHaveProperty('carry');
  tellBeside(`work/whiteboards/${map}`); await expect.poll(() => chip()?.textContent).toBe('SeesLaunch'); await write('With it{Enter}'); await expect.poll(() => sent.length).toBe(2);
  expect(JSON.parse(sent[1].carry!)).toEqual([{ board: { kind: 'whiteboard', id: map } }]);
  for (const state of ['closed', 'gone'] as const) { now.seen = { state }; window.dispatchEvent(new Event('focus')); await expect.poll(chip).toBeNull(); expect(document.body.textContent).not.toContain('Secret'); now.seen = { state: 'sees', name: 'Launch' }; window.dispatchEvent(new Event('focus')); await expect.poll(() => chip()?.dataset.state).toBe('sees'); }
- now.seen = { state: 'unread' }; window.dispatchEvent(new Event('focus')); await expect.poll(() => chip()?.dataset.state).toBe('unread'); expect(chip()!.textContent).not.toContain('Sees'); now.seen = { state: 'sees', name: 'Launch' }; chip()!.querySelector<HTMLElement>('.rchip__do')!.click(); await expect.poll(() => chip()?.textContent).toBe('SeesLaunch');
+ // Read once, it stays as it was while a later read fails, and its message is checked by the server; one never read says so.
+ const before = asked.length; now.seen = { state: 'unread' }; window.dispatchEvent(new Event('focus')); await expect.poll(() => asked.length).toBe(before + 1); await new Promise(done => setTimeout(done, 100)); expect(chip()?.dataset.state).toBe('sees'); await write('Still with it{Enter}'); await expect.poll(() => sent.length).toBe(3); expect(sent[2].carry).toBe(sent[1].carry);
+ tellBeside('work/kanban?board=default'); await expect.poll(() => chip()?.dataset.state).toBe('unread'); expect(chip()!.textContent).not.toContain('Sees'); now.seen = { state: 'sees', name: 'Launch' }; chip()!.querySelector<HTMLElement>('.rchip__do')!.click(); await expect.poll(() => chip()?.textContent).toBe('SeesLaunch');
  tellBeside(null); await expect.poll(chip).toBeNull();
 });
 

@@ -9,7 +9,7 @@ import { fileTagName } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
 import { pastedContent } from './attachments.mjs';
-import type { Carried } from './carried-boards.mjs';
+import type { BoardCarried } from './carried-boards.mjs';
 import { messageParts, textOf, type Reader } from './conversation-messages/parts';
 import { importedSources } from './foreign-log.mjs';
 import { openingFor } from './lead-opening.mjs';
@@ -159,7 +159,7 @@ export const fileKey=/^([ifcv])(\d{1,15})-(\d{1,2})$/;
 type NamedChange=ChangedFile&{work?:true};
 /** The files a message carries: a person's images, files and links, or those an Agent's reply names (filesNamed).
  * @param {SessionMessage} message @param {number} id @param {Reader} reader */
-function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string,pressed?:string,carries?:Carried[]} {
+function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string,pressed?:string,carries?:BoardCarried[]} {
  const {paths,beside,images:shown,refs,copies=[],via,pressed,carries}=messageParts(message,reader.profile,reader.images,reader.held);
  const files:NamedFile[]=shown.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the

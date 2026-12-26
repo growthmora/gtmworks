@@ -32,6 +32,8 @@ async function hold(page: Page, from: ReturnType<Page['locator']>, to: { x: numb
  const spot = (await from.boundingBox())!; const x = spot.x + spot.width / 2, y = spot.y + spot.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 9, y + 4, { steps: 3 }); await page.mouse.move(to.x, to.y, { steps: 10 });
 }
 const middle = async (one: ReturnType<Page['locator']>) => { const spot = (await one.boundingBox())!; return { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 }; };
+/** The page's next read of the board beside its chat, whole: what its box says of it is known from then on. */
+const boardRead = async (page: Page) => { const answer = await page.waitForResponse(one => one.url().includes('/api/carried-board?')); await answer.finished(); };
 const node = (scope: Scope, name: string) => scope.locator('.react-flow__node').filter({ hasText: name });
 
 test('each kind of board beside a private chat is seen by its name, the message carries its kind and id, and nobody reads the line it travels in', async ({ page }) => {
@@ -51,13 +53,17 @@ test('the chip taken off is off for that chat and that board until the + menu pu
  test.setTimeout(120000); await wide(page, chat); const map = await whiteboard(page, 'Off map'), other = await whiteboard(page, 'Other map'); await with_(page, `work/whiteboards/${map}`); const side = host(page);
  await expect(sees(side)).toHaveText('SeesOff map'); await sees(side).getByRole('button', { name: 'Don’t show Off map to the Agent' }).press('Enter'); await expect(sees(side)).toHaveCount(0); await expect(box(side)).toBeFocused();
  const without = await send(side); expect(without.text).toBe(without.words);
- await page.reload(); await drawn.map(guest(page)); await expect(box(side)).toBeVisible(); await page.waitForTimeout(1500); await expect(sees(side)).toHaveCount(0);
+ const again = boardRead(page); await page.reload(); await again; await drawn.map(guest(page)); await expect(box(side)).toBeVisible(); await expect(sees(side)).toHaveCount(0);
  // Another board, and the same one beside another chat, are seen.
  await tabbed(page, `work/whiteboards/${other}`); await with_(page, `work/whiteboards/${other}`); await expect(sees(side)).toHaveText('SeesOther map');
  await with_(page, `work/whiteboards/${map}`, `conversations/${chats[1]}`); await expect(sees(side)).toHaveText('SeesOff map');
  await with_(page, `work/whiteboards/${map}`); await drawn.map(guest(page)); await expect(sees(side)).toHaveCount(0);
  await side.locator('.composer__btn[aria-haspopup="menu"]').press('Enter'); await side.getByRole('menuitem', { name: 'Let the Agent see Off map' }).press('Enter'); await expect(sees(side)).toHaveText('SeesOff map');
  expect((await send(side)).carries).toHaveLength(1);
+ // What /plan writes is a message, so the board stays with it; a command that writes none says nothing of a board.
+ await box(side).fill('/'); await expect(side.getByRole('option', { name: /\/plan/ }).first()).toBeVisible(); await box(side).fill('/title Launch'); await expect(sees(side)).toHaveCount(0); const word = randomUUID().slice(0, 8); await box(side).fill(`/plan ${word}`); await expect(sees(side)).toHaveText('SeesOff map'); await box(side).press('Enter');
+ const row = side.locator('li').filter({ hasText: `/plan ${word}` }).first(); await expect(row.locator('.msg-carried .file-chip')).toHaveText('Off map'); await expect.poll(() => carriedOf(heard().findLast(one => one.includes(word)) ?? '').carries).toHaveLength(1);
+ await page.reload(); await expect(row.locator('.msg-carried .file-chip')).toHaveText('Off map', { timeout: 20000 }); await expect(side).not.toContainText(raw);
 });
 
 test('a node dropped onto the box goes into the message and stays where it was on the board; Escape and a drop elsewhere change nothing; two of the same words are told apart', async ({ page }) => {
@@ -96,7 +102,7 @@ test('with the sides changed, the board in the window and the chat in the frame,
  test.setTimeout(150000); await wide(page, chat); const map = await whiteboard(page, 'Turned map', ['Alpha', 'Beta']); await tabbed(page, `work/whiteboards/${map}`); await drawn.map(page); await besideKey(page, tab(page, chat).locator('a')); const side = guest(page), inner = host(page); await drawn.chat(side); await drawn.map(inner); await expect(sees(side)).toHaveText('SeesTurned map');
  const before = await items(page, map); await hold(page, node(inner, 'Alpha'), await middle(page.locator('.side--guest .side-frame').contentFrame().locator('.composer__input'))); await expect(side.locator('[data-drop="carried"]')).toBeVisible(); await page.mouse.up(); await expect(things(side)).toHaveText(['Node:Alpha']); expect(await items(page, map)).toEqual(before);
  await node(inner, 'Beta').click({ button: 'right' }); await inner.getByRole('menuitem', { name: 'Add to the message' }).click(); await expect(things(side)).toHaveCount(2);
- const { words } = await send(side); await node(inner, 'Alpha').click(); await side.locator('li').filter({ hasText: words }).first().getByRole('button', { name: 'Open Beta on Turned map' }).click();
+ await expect(sees(side)).toBeVisible(); const { words, carries } = await send(side); expect(carries).toHaveLength(3); await expect(side.locator('li').filter({ hasText: words }).first().locator('.msg-carried .file-chip')).toHaveCount(3); await node(inner, 'Alpha').click(); await side.locator('li').filter({ hasText: words }).first().getByRole('button', { name: 'Open Beta on Turned map' }).click();
  await expect(node(inner, 'Beta').locator('[data-chosen], .is-chosen, [aria-selected="true"]').or(inner.locator('.wb-bar--node')).first()).toBeVisible(); await expect(page).not.toHaveURL(/node=/);
  // Deleted after it was sent, the board leaves its chip and its name.
  await laneRunAsync(`delete from public.whiteboards where id='${map}'`); await side.locator('li').filter({ hasText: words }).first().getByRole('button', { name: 'Open the board Turned map' }).click(); await expect(side.locator('.toast').filter({ hasText: 'Turned map is gone' }).first()).toBeVisible();
@@ -124,7 +130,7 @@ test('a Plan board the Agent is not on is never "seen": who may add it there doe
 
 test('in a Team chat a board is named only when everyone there may see it: a private whiteboard has no chip, a shared one has', async ({ page }) => {
  test.setTimeout(120000); await wide(page, `team/${lead}`); const closed = await whiteboard(page, 'Secret map'), open = await whiteboard(page, 'Open map', ['Alpha']); await ask(page, 'POST', `/api/whiteboards/${open}`, { company, do: 'share' });
- await with_(page, `work/whiteboards/${closed}`, `team/${lead}`); const side = host(page); await drawn.map(guest(page)); await page.waitForTimeout(1000); await expect(sees(side)).toHaveCount(0); await node(guest(page), 'One').click({ button: 'right' }); await guest(page).getByRole('menuitem', { name: 'Add to the message' }).click(); await expect(page.getByText('Not everyone in this chat can see that board').first()).toBeVisible(); await expect(things(side)).toHaveCount(0);
+ const read = boardRead(page); await with_(page, `work/whiteboards/${closed}`, `team/${lead}`); await read; const side = host(page); await drawn.map(guest(page)); await expect(sees(side)).toHaveCount(0); await node(guest(page), 'One').click({ button: 'right' }); await guest(page).getByRole('menuitem', { name: 'Add to the message' }).click(); await expect(page.getByText('Not everyone in this chat can see that board').first()).toBeVisible(); await expect(things(side)).toHaveCount(0);
  const without = await send(side); expect(without.text).not.toContain('Secret map'); expect(without.carries).toEqual([]);
  await with_(page, `work/whiteboards/${open}`, `team/${lead}`); await expect(sees(side)).toHaveText('SeesOpen map'); await drawn.map(guest(page)); await node(guest(page), 'Alpha').click({ button: 'right' }); await guest(page).getByRole('menuitem', { name: 'Add to the message' }).click(); await expect(things(side)).toHaveCount(1);
  const { words, carries } = await send(side); expect(carries.map(one => one.thing?.words ?? one.board.name)).toEqual(['Open map', 'Alpha']); await expect(side.locator('li').filter({ hasText: words }).first().locator('.msg-carried .file-chip')).toHaveText(['Open map', 'Alpha']);
