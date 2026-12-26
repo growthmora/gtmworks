@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
 import { holdFocus } from '@/lib/held-focus';
+import { takeStrayKeys } from '@/lib/message-letters';
 import { askComposerFocus, keepLetter, onComposerFocus, ownKeyboard, takeComposerFocus, takeComposerPaste, takeLetters, writtenIn } from '@/lib/composer-focus';
 import { commandList, insertToken, mentionedAgent, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { holdsWords, searchFold, startsWords } from '@/lib/arabic-search.mjs';
@@ -1032,6 +1033,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const writeOn=()=>{ if(ownKeyboard()) field.current?.focus(); };
  // A control of the chat that goes by its own act, as a request answered, a reply tried again or a Turn stopped, leaves the cursor in the box (#5254).
  useEffect(()=>{ const chat=field.current?.closest<HTMLElement>('.chat'); return chat&&ownKeyboard()?holdFocus(chat,()=>field.current):undefined; },[]);
+ // Words typed after a press outside the box go in it (#5263).
+ useEffect(()=>takeStrayKeys(()=>field.current),[]);
  function sendPressed() {
   if(busy||flying.current||dictation.sending) return;
   if(voice&&dictation.recording) { dictation.finishAndSend(); return; }
