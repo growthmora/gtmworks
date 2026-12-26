@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { actionsOfKind, automaticLineKey, dayOf, daysBack, describeEntry, groupByDay, logCursor, logEmptyNote, logKindLabels, logKinds, matchesFilters, parseBefore, parseKind, parseLogPeriod, parseWho } from '../lib/activity-log.mjs';
 import { i18n } from '../lib/i18n.mjs';
+import { activityLogHref } from '../lib/settings-sections.mjs';
 
 // One log for the Company (#11): what each kind of row says, the page's filters and its days.
 const omar = '20000000-0000-0000-0000-000000000001', writer = '30000000-0000-0000-0000-000000000001', lead = 'a0000000-0000-0000-0000-000000000001';
@@ -809,6 +810,21 @@ test('a Task deleted for good says so with its title as it was (#2161)', () => {
  // A row with no title still reads, without an object.
  assert.deepEqual(describeEntry({ subject: 'company', action: 'task_deleted', details: { task: 'abc' } }).act, ['logActTaskDeleted']);
  assert.deepEqual(i18n().t('logActTaskDeleted'), 'deleted the task for good');
+});
+
+// #5283: a line about a Task names the Task and its board, so it opens it. A row from before the log kept the board, one
+// whose board is no slug the Engine reads, and a deleted Task carry no link.
+test('a line about a Task carries its address on its own board (#5283)', () => {
+ const acts = { task_archived: 'task', task_restored: 'task', task_reclaimed: 'task', task_reassigned: 'task', run_terminated: 'task', kanban_card_made: 'task_id' };
+ for (const [action, id] of Object.entries(acts)) {
+  const line = details => describeEntry({ subject: 'company', action, details: { [id]: 't_1a2b3c4d', title: 'December ads', ...details } });
+  const { link, obj } = line({ board: 'launch' });
+  assert.deepEqual([link, obj], [{ kind: 'task', id: 't_1a2b3c4d', board: 'launch' }, 'December ads'], action);
+  assert.equal(activityLogHref('rs', 'viewer', link), '/c/rs/work/kanban?card=t_1a2b3c4d&board=launch');
+  assert.equal(line({}).link, undefined, `${action} with no board`);
+  assert.equal(line({ board: '../etc' }).link, undefined, `${action} on no board the Engine reads`);
+ }
+ assert.equal(describeEntry({ subject: 'company', action: 'task_deleted', details: { task: 't_1a2b3c4d', board: 'launch', title: 'December ads' } }).link, undefined);
 });
 
 // #2157: a Task made from the board names its maker, its title and the Engine's column it landed in.

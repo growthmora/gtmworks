@@ -101,6 +101,20 @@ test('a Routine line links only while the Engine holds its id',()=>{
  expect(entryLine(row,removed,i18n().t,new Map()).link).toBeUndefined();
 });
 
+// #5283: a Task's line links only to a Task the reader sees on its board: one deleted since, or given to an Agent hidden
+// from them, keeps the row's words and no link, and a board that did not answer keeps the link it had.
+test('a Task line links only while the reader sees the Task on its board',()=>{
+ const people={members:[],agents:[]};
+ const row={id:6,created_at:'2026-12-14T09:00:00Z',actor_kind:'person' as const,actor_id:karim,subject:'company' as const,agent_id:null,
+  action:'task_archived',details:{task:'t_1',board:'launch',title:'December ads'}};
+ const line=(tasks?:ReadonlyMap<string,ReadonlySet<string>>)=>entryLine(row,people,i18n().t,undefined,tasks);
+ const link={kind:'task',id:'t_1',board:'launch'};
+ expect(line(new Map([['launch',new Set(['t_1'])]])).link).toEqual(link);
+ const unseen=line(new Map([['launch',new Set(['t_2'])]]));
+ expect([unseen.link,unseen.obj]).toEqual([undefined,'December ads']);
+ expect(line(new Map([['default',new Set(['t_2'])]])).link).toEqual(link);
+ expect(line().link).toEqual(link);
+});
 
 // #3996: the knowledge edits of the log rows shown are read by their company_audit id, with the reader's own session;
 // an empty or failed read is told apart, so a failed read never marks a kept edit as having lost its text.

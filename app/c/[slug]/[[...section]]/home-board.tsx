@@ -6,7 +6,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { metricValue } from '@/lib/home-data.mjs';
 import { stoppedCount } from '@/lib/board-columns.mjs';
 import { useBoard, useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
-import { cardAddress } from '@/lib/card-address';
+import { cardAddress } from '@/lib/card-address.mjs';
 import { BoardNotMember } from '@/app/board-not-member';
 
 // Home's parts that show the Company's Engine board (spec #831, #846), read in the browser after the page has drawn as

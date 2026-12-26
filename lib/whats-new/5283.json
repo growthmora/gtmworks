@@ -1,0 +1,8 @@
+{
+ "issue": 5283,
+ "date": "2026-12-26",
+ "en": {
+  "title": "The Activity log opens the Task it names",
+  "body": "From this update on, a line that says who made, archived, restored, took back or gave a Task, or stopped its run, opens that Task on its own board."
+ }
+}

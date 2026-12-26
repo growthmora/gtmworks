@@ -7676,10 +7676,10 @@ ALTER FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, sett
 COMMENT ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid) IS 'One Activity row of a change to the Kanban board''s orchestration settings: the setting, what it went to and the Agent it names, under the Owner''s name the server names (#2163); the server''s alone (#3365).';
 
 --
--- Name: log_board_task(uuid, text, uuid, text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_board_task(uuid, text, uuid, text, text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) RETURNS void
+CREATE FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid, board text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -7688,25 +7688,26 @@ begin
  if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role in ('owner','manager','contributor'))
   then raise exception 'boardTaskNotAllowed' using errcode='42501'; end if;
  if change is null or act is null or act not in ('task_reclaimed','task_reassigned','run_terminated','task_archived','task_restored')
-  or task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
+  or task is null or task !~ '^[A-Za-z0-9_-]{1,64}$'
+  or board is null or board !~ '^[a-z0-9][a-z0-9_-]{0,63}$' then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
  if agent is not null then
   select a.name into named from public.hermes_agents a where a.id=agent and a.company_id=c;
   if named is null then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
  end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,person,public.log_actor_kind(c,person),(select name from public.people where id=person),'company',agent,
-   act,jsonb_strip_nulls(jsonb_build_object('task',task,'title',left(btrim(coalesce(title,'')),200),'agent_name',named,'change',change)),
+   act,jsonb_strip_nulls(jsonb_build_object('task',task,'board',board,'title',left(btrim(coalesce(title,'')),200),'agent_name',named,'change',change)),
    'board_task',nextval('public.board_task_log_ids'),now())
   on conflict do nothing;
 end $_$;
 
-ALTER FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) OWNER TO postgres;
+ALTER FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid, board text) OWNER TO postgres;
 
 --
--- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid, board text); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) IS 'One Activity row of an act on a Kanban Task: a reclaim, a reassign, an ended Run, an archive or a restore, under the person''s name the server names, with the Task''s id and its title and Agent (#2159, #3339); the server''s alone (#3357).';
+COMMENT ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid, board text) IS 'One Activity row of an act on a Kanban Task: a reclaim, a reassign, an ended Run, an archive or a restore, under the person''s name the server names, with the Task''s id, its board, its title and its Agent (#2159, #3339, #5283); the server''s alone (#3357).';
 
 --
 -- Name: log_business_line(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8011,10 +8012,10 @@ $$;
 ALTER FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) OWNER TO postgres;
 
 --
--- Name: log_kanban_card_made(uuid, uuid, text, text, text, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_kanban_card_made(uuid, uuid, text, text, text, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text DEFAULT NULL::text) RETURNS void
+CREATE FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, board text, assistant text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -8023,22 +8024,23 @@ begin
  if maker is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=maker and m.removed_at is null
    and m.role in ('owner','manager','contributor')) then raise exception 'cardNotAllowed' using errcode='42501'; end if;
  if task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' or named='' or char_length(named)>500
-  or placed is null or placed !~ '^[A-Za-z][A-Za-z0-9_-]{0,63}$' then raise exception 'cardInvalid' using errcode='22023'; end if;
+  or placed is null or placed !~ '^[A-Za-z][A-Za-z0-9_-]{0,63}$'
+  or log_kanban_card_made.board is null or log_kanban_card_made.board !~ '^[a-z0-9][a-z0-9_-]{0,63}$' then raise exception 'cardInvalid' using errcode='22023'; end if;
  if assistant is not null and (assistant<>btrim(assistant) or char_length(assistant) not between 1 and 100 or assistant ~ '[[:cntrl:]]')
   then raise exception 'cardInvalid' using errcode='22023'; end if;
  if agent is not null and not exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c) then
   raise exception 'cardInvalid' using errcode='22023';
  end if;
- if not exists(select 1 from public.kanban_cards k where k.company_id=c and k.task_id=task and k.made_by=maker) then
+ if not exists(select 1 from public.kanban_cards k where k.company_id=c and k.board=log_kanban_card_made.board and k.task_id=task and k.made_by=maker) then
   raise exception 'cardNotAllowed' using errcode='42501';
  end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
   values (c,maker,'person',(select name from public.people where id=maker),'company',agent,'kanban_card_made',
-   jsonb_build_object('task_id',task,'title',named,'column',placed),'kanban_cards',nextval('public.kanban_card_log_seq'),now(),assistant)
+   jsonb_build_object('task_id',task,'board',log_kanban_card_made.board,'title',named,'column',placed),'kanban_cards',nextval('public.kanban_card_log_seq'),now(),assistant)
   on conflict do nothing;
 end $_$;
 
-ALTER FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text) OWNER TO postgres;
+ALTER FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, board text, assistant text) OWNER TO postgres;
 
 --
 -- Name: log_library_change(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -26031,11 +26033,11 @@ REVOKE ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uu
 GRANT ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid, person uuid) TO service_role;
 
 --
--- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid, board text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid, board text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid, person uuid, board text) TO service_role;
 
 --
 -- Name: FUNCTION log_business_line(c uuid, slug text, name text); Type: ACL; Schema: public; Owner: postgres
@@ -26118,11 +26120,11 @@ GRANT ALL ON FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text
 REVOKE ALL ON FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) FROM PUBLIC;
 
 --
--- Name: FUNCTION log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, board text, assistant text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text) TO service_role;
+REVOKE ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, board text, assistant text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, board text, assistant text) TO service_role;
 
 --
 -- Name: FUNCTION log_library_change(c uuid, agent uuid, act text, root text, path text); Type: ACL; Schema: public; Owner: postgres

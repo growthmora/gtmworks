@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { cardAddress } from '@/lib/card-address';
+import { cardAddress } from '@/lib/card-address.mjs';
 import { joinRead } from '@/lib/whiteboards/joins.mjs';
 import type { Work as Read } from '@/lib/whiteboards/works.mjs';
 import type { Loose } from './store-loose';

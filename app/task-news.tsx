@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
-import { cardAddress } from '@/lib/card-address';
+import { cardAddress } from '@/lib/card-address.mjs';
 import { inDockFrame } from '@/lib/early-frame';
 import { takeNews, type News } from '@/lib/task-news';
 import { pushState } from '@/addons/plan-board/public/page/push-client.js';

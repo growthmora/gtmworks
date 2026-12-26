@@ -10,6 +10,8 @@ import Page from '@/app/page-frame';
 import { actionsOfKind, logEmptyNote, parseBefore, parseKind, parseLogPeriod, parseWho, whoValue, type LogRow } from '@/lib/activity-log.mjs';
 import { logPeople, readKnowledgeEdits, readLogPage, type LiveRoutines } from '@/lib/activity-log-read';
 import { readCompanyRoutines } from '@/lib/agent-routines.mjs';
+import { readTasksSeen } from '@/lib/company-board.mjs';
+import { boardSlugOf } from '@/lib/board-slug.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { LogDays, LogFilters } from './log-client';
 import { LogEntry } from './entries';
@@ -59,11 +61,14 @@ async function LogBody({db,slug,company:companyId,me,role,who,before,kind,span,t
  mustRead({data:null,error},'the Activity log');
  // A Routine's line opens the Routine the Engine holds for its Agent (#3384): its ids are read once, and only when the
  // page names a Routine. An Engine that does not answer leaves every link the row already carries, and it may not hold
- // the log for longer than `routinesWait`: a link is no reason to wait on the Engine.
+ // the log for longer than `engineWait`: a link is no reason to wait on the Engine. The boards of the Tasks the page names
+ // are read beside it, the same way (#5283); a deleted Task's line opens nothing, so its board is not read for it.
  const named=rows.some(row=>row.subject==='agent'&&typeof row.details?.routine_id==='string');
- const routinesWait=2000;
- const routinesRead=named?await Promise.race([readCompanyRoutines(db,{company:companyId}).catch(()=>null),
-  new Promise<null>(resolve=>setTimeout(()=>resolve(null),routinesWait))]):null;
+ const boards=[...new Set(rows.filter(row=>row.action!=='task_deleted').map(row=>boardSlugOf(row.details?.board)).filter(board=>board!==null))];
+ const engineWait=2000;
+ const [routinesRead,tasks]=await Promise.all([named?Promise.race([readCompanyRoutines(db,{company:companyId}).catch(()=>null),
+   new Promise<null>(resolve=>setTimeout(()=>resolve(null),engineWait))]):null,
+  boards.length?readTasksSeen(db,{company:companyId,me,boards,wait:engineWait}).catch(()=>undefined):undefined]);
  const routineAgents=routinesRead?.state==='found'?routinesRead.agents:null;
  const routines: LiveRoutines|undefined=routineAgents
   ?new Map(routineAgents.filter(agent=>agent.routines).map(agent=>[agent.agent,new Set((agent.routines??[]).map(routine=>routine.id))])):undefined;
@@ -93,7 +98,7 @@ async function LogBody({db,slug,company:companyId,me,role,who,before,kind,span,t
  return <>
   <LogFilters slug={slug} filters={filterState} people={peopleOptions} former={formerOptions} agents={agentOptions} about={aboutOptions} count={n}/>
   <div className="lgp-body">
-   {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row as LogRow} people={people} me={me} t={t} slug={slug} role={role} routines={routines}/>}))}/>
+   {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row as LogRow} people={people} me={me} t={t} slug={slug} role={role} routines={routines} tasks={tasks}/>}))}/>
     :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:total})}/>}
    {(older||before)&&<nav className="lg-pages" aria-label={t('logPages')}>
     <p className="lg-more">{before?t(...counted('logShowingOlder',entries.length)):t('logShowing',entries.length)}</p>
