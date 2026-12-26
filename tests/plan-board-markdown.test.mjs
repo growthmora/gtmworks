@@ -81,9 +81,14 @@ test('a line between bars with a row of dashes under it reads as a table, its ce
  // A bar kept in a cell, in its words or its code.
  assert.deepEqual(read('| a \\| b | `c\\|d` |\n|---|---|'),[table([[text('a | b')],[{kind:'code',text:'c|d'}]])]);
  // A row longer than the head keeps its words, and a table stands in a quote and a list's item too.
- assert.deepEqual(read('| a |\n| - |\n| b | c |'),[table([[text('a')],[]],[[text('b')],[text('c')]])]);
- assert.deepEqual(read('> | a |\n> | - |'),[{kind:'quote',blocks:[table([[text('a')]])]}]);
- assert.deepEqual(read('- one\n  | a |\n  | - |'),[{kind:'list',ordered:false,start:1,items:[[paragraph(text('one')),table([[text('a')]])]]}]);
+ assert.deepEqual(read('| a |\n| -- |\n| b | c |'),[table([[text('a')]],[[text('b')],[text('c')]])]);
+ assert.deepEqual(read('> | a |\n> | -- |'),[{kind:'quote',blocks:[table([[text('a')]])]}]);
+ assert.deepEqual(read('- one\n  | a |\n  | -- |'),[{kind:'list',ordered:false,start:1,items:[[paragraph(text('one')),table([[text('a')]])]]}]);
+ // One dash is no row of dashes, as on a Task.
+ assert.deepEqual(read('| a |\n| - |')[0].kind,'paragraph');
+ // A wide head over thousands of short rows is only the cells written.
+ const [big]=read(`${'|'.repeat(8000)}\n|--|\n${'||\n'.repeat(2700)}`);
+ assert.equal(big.rows.flat().length,2700);
  // Bars with no dashes under them are words, and so is a line of bars over a divider.
  assert.deepEqual(read('| a | b |\n| c | d |'),[paragraph(text('| a | b |'),{kind:'break'},text('| c | d |'))]);
  assert.deepEqual(read('| a |\n---'),[paragraph(text('| a |')),{kind:'rule'}]);
@@ -92,7 +97,7 @@ test('a line between bars with a row of dashes under it reads as a table, its ce
  const mentioning=`| Who | Card |\n| --- | --- |\n| [@Rami](agent:${agent}) | [@card](card:${card}) |`;
  assert.deepEqual([agentMentionsIn(mentioning),linksIn(mentioning).cards],[[agent],[card]]);
  const { direction }=globalThis.planBoardMarkdown;
- assert.deepEqual(['| البند |\n| - |\n| Cup |','| 1 |\n| - |\n| كوب |','| Item |\n| - |\n| كوب |'].map(one=>direction(read(one)[0])),['rtl','rtl','ltr']);
+ assert.deepEqual(['| البند |\n| -- |\n| Cup |','| 1 |\n| -- |\n| كوب |','| Item |\n| -- |\n| كوب |'].map(one=>direction(read(one)[0])),['rtl','rtl','ltr']);
 });
 
 test('a list and a quote stand on the side of their own first letter, so an Arabic one has its marks beside its words',()=>{

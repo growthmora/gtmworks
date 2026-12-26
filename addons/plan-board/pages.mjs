@@ -373,8 +373,8 @@ function markdownOf(markdown) {
    case 'code': return `<pre dir="ltr"><code>${escape(part.text)}</code></pre>`;
    case 'rule': return '<hr>';
    case 'table': {
-    const line=(/** @type {any[][]} */ cells,/** @type {'th'|'td'} */ tag)=>`<tr>${cells.map(cell=>`<${tag} dir="auto">${inline(cell)}</${tag}>`).join('')}</tr>`;
-    return `<div class="table-box" dir="${direction(part)}"><table><thead>${line(part.head,'th')}</thead><tbody>${part.rows.map((/** @type {any[][]} */ cells)=>line(cells,'td')).join('')}</tbody></table></div>`;
+    const tableRow=(/** @type {any[][]} */ cells,/** @type {'th'|'td'} */ tag)=>`<tr>${cells.map(cell=>`<${tag} dir="auto">${inline(cell)}</${tag}>`).join('')}</tr>`;
+    return `<div class="table-box" dir="${direction(part)}"><table><thead>${tableRow(part.head,'th')}</thead><tbody>${part.rows.map((/** @type {any[][]} */ cells)=>tableRow(cells,'td')).join('')}</tbody></table></div>`;
    }
    default: return '';
   }

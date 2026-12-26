@@ -146,9 +146,9 @@
   /** A row's cells. A bar kept in a cell is written `\|`. */
   const cells = line => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|'));
   /** Whether a table starts at a line: a row, and under it a row of dashes. */
-  const tabled = (lines, at) => row.test(lines[at]) && at + 1 < lines.length && lines[at + 1].includes('|') && cells(lines[at + 1]).every(cell => /^:?-+:?$/.test(cell));
+  const startsTable = (lines, at) => row.test(lines[at]) && at + 1 < lines.length && lines[at + 1].includes('|') && cells(lines[at + 1]).every(cell => /^:?-{2,}:?$/.test(cell));
   /** Whether the line at `at` starts a block of its own, ending a paragraph above it. */
-  const starts = (lines, at) => [fence, heading, rule, quote, item].some(mark => mark.test(lines[at])) || tabled(lines, at);
+  const starts = (lines, at) => [fence, heading, rule, quote, item].some(mark => mark.test(lines[at])) || startsTable(lines, at);
 
   /** The blocks of some lines of Markdown. @param {string[]} lines */
   function blocks(lines) {
@@ -176,14 +176,12 @@
         read.push({ kind: 'quote', blocks: blocks(said) });
         continue;
       }
-      if (tabled(lines, at)) {
-        const rows = [cells(line)];
+      if (startsTable(lines, at)) {
+        const head = cells(line).map(inline), rows = [];
         at += 2;
-        while (at < lines.length && row.test(lines[at])) rows.push(cells(lines[at++]));
-        // As wide as its widest row, so no cell's words are left out.
-        const width = Math.max(...rows.map(one => one.length));
-        const [head, ...body] = rows.map(one => Array.from({ length: width }, (_, n) => inline(one[n] ?? '')));
-        read.push({ kind: 'table', head, rows: body });
+        while (at < lines.length && row.test(lines[at])) rows.push(cells(lines[at++]).map(inline));
+        // Each row holds the cells written in it, never filled out to the widest: one wide row over thousands of short ones would be millions.
+        read.push({ kind: 'table', head, rows });
         continue;
       }
       const first = item.exec(line);
