@@ -103,9 +103,9 @@ test('a double press sends one message',async({page})=>{
 
 test('a chat opened by a press, and one just sent in, has the cursor in its box: what is typed next is there whole (#5236)',async({page})=>{
  const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`;
- await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,title,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','Stockists','${session}')`);
- fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
- await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`); await settled(page);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Stockists this week',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
+ await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
  const box=page.getByRole('textbox',{name:'Message',exact:true}), row=(name:string)=>page.locator('.sidebar').getByRole('link',{name:new RegExp(`^${name}`)});
  // Typed at once after the press, while the page is still opening: the "n" is the message's.
  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click(); await page.keyboard.type('new plan for week two');

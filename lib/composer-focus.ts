@@ -22,10 +22,10 @@ export const atRest=(event:KeyboardEvent)=>!event.ctrlKey&&!event.altKey&&!event
 // `paste`, when given, goes in that box as the same words pasted there would (a Routine's result, app/routine-ask.tsx).
 let pendingComposerFocus:string|null=null; let pendingWords=''; let pendingSentOn:string|null=null; let pendingPaste='';
 const listeners=new Set<()=>void>();
-export const askComposerFocus=(path:string,words='',sentOn:string|null=null,paste='')=>{ pendingComposerFocus=path; pendingWords=words; pendingSentOn=sentOn; pendingPaste=paste; typed=''; askedAt=performance.now(); listeners.forEach(listener=>listener()); };
+export const askComposerFocus=(path:string,words='',sentOn:string|null=null,paste='')=>{ pendingComposerFocus=path; pendingWords=words; pendingSentOn=sentOn; pendingPaste=paste; typed=''; askedAt=performance.now(); askedOn=location.pathname+location.search; listeners.forEach(listener=>listener()); };
 // Letters typed while a chat is on its way are the message's, never the page's keys ("N" leaves it for another chat), as in
 // Lead's dock (#5205): they are kept and go in its box with the cursor, after what stands there (#5236).
-let typed=''; let askedAt=-Infinity; const drawnWithinMs=1000;
+let typed=''; let askedAt=-Infinity; let askedOn=''; const drawnWithinMs=1000;
 export const keepLetter=(event:Pick<KeyboardEvent,'key'|'ctrlKey'|'metaKey'|'altKey'|'preventDefault'>)=>{
  if(event.key.length!==1||event.ctrlKey||event.metaKey||event.altKey) return false;
  event.preventDefault(); typed+=event.key; return true;
@@ -52,9 +52,9 @@ export function askChatFocus(href:string,keepsRow=false) {
 export const offerComposerFocusAgain=()=>{ if(pendingComposerFocus!==null) listeners.forEach(listener=>listener()); };
 export const onComposerFocus=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 // The words asked for (an empty string when none), or null when the focus was not asked for this address or one it
-// sends the person on to.
+// sends the person on to; the page it was asked on, still there meanwhile, is not where it leads (#5236).
 export const takeComposerFocus=(path:string):string|null=>{
- if(pendingComposerFocus===null||(pendingComposerFocus!==path&&!(pendingSentOn&&path.startsWith(pendingSentOn)))) return null;
+ if(pendingComposerFocus===null||(pendingComposerFocus!==path&&!(pendingSentOn&&path!==askedOn&&path.startsWith(pendingSentOn)))) return null;
  pendingComposerFocus=null; pendingSentOn=null; const words=pendingWords; pendingWords=''; return words;
 };
 // What waits to be pasted in the box that has just taken the focus.

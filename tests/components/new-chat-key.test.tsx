@@ -204,6 +204,17 @@ test('a chat asked for by a press takes the cursor as it is drawn, after the wor
  await expect.element(message).toHaveValue('محتاجين new lines now');
 });
 
+test('a new chat asked for in another chat leaves that one\'s box alone, though the new one may lead to a Conversation', async () => {
+ history.replaceState(history.state, '', chatThere);
+ const screen = await render(boxAt(chatThere));
+ setPageBeingOpened(chat); askChatFocus(chat); type('new');
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).not.toHaveFocus();
+ setPageBeingOpened(null);
+ await screen.rerender(boxAt('/c/rs-learning/conversations/opening'));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('new');
+});
+
 test('a chat opened from its row by the keyboard, one opened at a message, and one whose reader went to another field meanwhile leave the focus where it is', async () => {
  const screen = await render(<><input aria-label="Find"/><NewChatKey href={chat}/></>);
  for (const ask of [() => askChatFocus(chatThere, true), () => askChatFocus(`${chatThere}?message=m1`)]) {
