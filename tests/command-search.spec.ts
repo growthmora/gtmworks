@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -9,14 +10,18 @@ const lead='a1476000-0000-0000-0000-000000000001';
 const conversation='c1476000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
+// The Conversation's session in the Engine, a new one each time the file starts: the lane's server keeps for 15 s that an
+// Engine answered a session missing, as the fake of a file run between two repeats of this one does (#5299).
+let session='';
 // The Contributor's one Conversation with Lead, an Engine session on Lead's profile whose title is its first message. It
 // is made in beforeAll, so a retry in a new worker starts from the seed again rather than inserting the rows twice (#1617).
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ session=`session-${randomUUID()}`;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // Its second message holds words its title does not (#1551), Arabic among them.
- fake.settings.sessions.set(`session-${conversation}`,{profile,messages:[
+ fake.settings.sessions.set(session,{profile,messages:[
   {role:'user',content:'Launch-week report',timestamp:Math.floor(Date.now()/1000)-60},
   {role:'assistant',content:'Make three Reels Ideas for تلات products',timestamp:Math.floor(Date.now()/1000)-30},
   // A tool's output, which the Engine indexes too (#2943): its words are found by no one's search.
@@ -28,7 +33,7 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${lead}','Lead','session-${conversation}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${lead}','Lead','${session}')`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 async function asPerson(page:Page,email:string,id:string) {
@@ -110,10 +115,10 @@ test('a word inside a message is found under "In messages" and opens the Convers
 // #5299: the words found are read where they stand, however far back in the chat, and not looked for from its end.
 test('a word said long ago in a Conversation opens it at the message, and another result goes to its own',async({page})=>{
  test.setTimeout(90000);
- const long='c1476000-0000-0000-0000-000000005299', started=Math.floor(Date.now()/1000)-300*60;
+ const long=randomUUID(), started=Math.floor(Date.now()/1000)-300*60;
  fake.settings.sessions.set(`session-${long}`,{profile,messages:Array.from({length:160},(_,at)=>({role:at%2?'assistant':'user',finish_reason:at%2?'stop':undefined,timestamp:started+at*60,message_uid:`long-${at}`,
   content:at===2?'Which pelican suits the poster?':at===3?`${'A long answer first. '.repeat(120)}\n\nThe **heron** suits it better.`:at%2?`Answer ${at}`:`Question ${at}`}))});
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${long}','${company}','${contributor}','${lead}','Lead','session-${long}') on conflict do nothing`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${long}','${company}','${contributor}','${lead}','Lead','session-${long}')`);
  await asPerson(page,'reviewer@example.com',contributor);
  await pressSearchKey(page);
  const field=page.getByRole('combobox',{name:'Search'});
