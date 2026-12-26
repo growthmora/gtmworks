@@ -100,6 +100,13 @@ test('closed, it comes back for a person\'s own press and never for what the pag
  screen.getByLabelText('Message').element().focus();
  await userEvent.keyboard('half a thought');
  await action();
+ // A new line, and Enter that ends an input method's word, are typing too.
+ await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+ await action();
+ await screen.rerender(page);
+ expect(screen.container.querySelector('[role="alert"]')).toBeNull();
+ screen.getByLabelText('Message').element().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+ await action();
  await screen.rerender(page);
  expect(screen.container.querySelector('[role="alert"]')).toBeNull();
  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
