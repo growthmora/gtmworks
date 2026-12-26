@@ -1,0 +1,44 @@
+[
+ {
+  "n": 81,
+  "name": "Open a Task on a board of 380 and write under it",
+  "presses": 5,
+  "typed": 29,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.6,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 429 ms",
+   "Kanban · 558 ms",
+   "The Task · 330 ms",
+   "types “The new hours are on the door”",
+   "Send · 43 ms",
+   "Close · 205 ms"
+  ]
+ },
+ {
+  "n": 84,
+  "name": "Finish a Task, from the board",
+  "presses": 3,
+  "typed": 27,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.6,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 239 ms",
+   "Complete · 175 ms",
+   "types “The three prices are agreed”",
+   "Done · 145 ms"
+  ]
+ }
+]

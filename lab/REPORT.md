@@ -207,11 +207,34 @@ An answer is rarely finished here: it goes into an email, a document or a sheet,
 | 79 | Bring a brief from a document into a Plan card | 3 | 0 | 0 | 2 addresses, 2 headings, 5 list marks → **nothing** |
 | 80 | Bring a brief from a document into a new Task | 3 | 0 | 0.2 | 2 addresses, 2 headings, 5 list marks → **nothing** |
 
-Tasks 71 to 77 are #5309, merged. Tasks 78 to 80 are #5313, on its way: a brief pasted in [a Task](looks/brought-in/task.png), and an outline on [a whiteboard's node](looks/brought-in/whiteboard.png), which was a flat row of nodes before. The three pastes [before](looks/copied-out/before.png) and [now](looks/copied-out/after.png). The cause was shared: a copy carried the dark page's colours and icons, or the Markdown marks alone.
+Tasks 71 to 77 are #5309, merged. Tasks 78 to 80 are #5313, merged: a brief pasted in [a Task](looks/brought-in/task.png), and an outline on [a whiteboard's node](looks/brought-in/whiteboard.png), which was a flat row of nodes before. The three pastes [before](looks/copied-out/before.png) and [now](looks/copied-out/after.png). The cause was shared: a copy carried the dark page's colours and icons, or the Markdown marks alone.
 
 A fault of my own walk, put right: the first table said the same of task 77 as of 76, because the walk had pasted what it copied in 76. It now fails when nothing new was copied, and both tasks were measured again on `main`.
 
 Run it again: `node lab/measure/eighth.mjs`.
+
+### The ninth ten: the same work in a Company with a year in it
+
+The demo Company is nearly empty, and an install is not after a year. `lab/measure/year.mjs` puts an invented year in it: 480 private chats (360 marked Done), one of 600 messages, a Team chat of 1,200, 380 Tasks on the Kanban board (340 of them finished), 1,220 Plan cards on 11 boards, one of them with 420, and 6,000 lines of the log. Three runs, each from a clean start.
+
+| | Task | Presses | Page changes | Waiting, s | To remember or copy |
+|---|---|---|---|---|---|
+| 81 | Open a Task on a board of 380 and write under it | 5 | 2 | 3.4 (1.4 on the empty board) | nothing |
+| 82 | Go through four Tasks, one after the other | 8 | 0 | 3.1 | nothing |
+| 83 | Move a Task to another column | 1 | 0 | 1.6 | nothing |
+| 84 | Finish a Task, from the board | 3 | 0 | 1.2 (0.6 on the empty board) | nothing |
+| 85 | Find a finished Task on the board by a word | 2 | 0 | 0.8 | nothing |
+| 86 | Open a card on a Plan board of 420 and tick a step | 3 | 2 | 0.7 | nothing |
+| 87 | Move a card to another list of that board | 1 | 0 | 1.1 | nothing |
+| 88 | Find a card on that board by a word | 1 | 1 | 0.2 | nothing |
+| 89 | Go on in a chat of 600 messages | 2 | 1 | 0.7 | nothing |
+| 90 | Answer in a Team chat of 1,200 messages | 2 | 1 | 0.5 | nothing |
+
+**The baseline, before any change.** The chats hold: they draw 50 messages at a time. The Kanban board does not: every finished Task of the year is drawn in full, seen or not, so opening one Task goes from 0.3 s to 1.3, and a carried one moves about 15 times a second.
+
+Before it, the same daily acts were tried with the connection cut in the middle (a message, an answer on its way, a new Task, a comment, a step, a Task finished, a Plan card's name, comment and move, a whiteboard). Nothing typed was lost, each said what happened, and an answer missed for 40 seconds was there 0.2 s after the connection came back. Nothing to repair, so it has no table.
+
+Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
 ## 3. What merged
 
@@ -249,8 +272,9 @@ Run it again: `node lab/measure/eighth.mjs`.
 | [#5301](https://github.com/growthmora/gtmworks/pull/5301) (#5299) | A message found by the search box, and a file in the Library, open the private chat at that message, lit for a moment. Before, the chat opened at its end and the message was looked for by eye. | Task 61: 17 presses to 2; task 62: 18 to 4 |
 | [#5306](https://github.com/growthmora/gtmworks/pull/5306) (#5304) | The search box finds a chat marked Done, by its name and by what was said in it, and an archived Plan card by its name, each after the rest and marked Archived. A Plan card is found by its name also when other cards mention the words. Before, the box said "Nothing matches". | Task 63: 5 presses to 2; task 64: 6 to 3 |
 | [#5309](https://github.com/growthmora/gtmworks/pull/5309) (#5307) | An answer copied out, with Copy or by hand, pastes into an email or a document ready to send: headings, lists, tables, links and bold, no marks to clean and no black blocks. The same for a Task, a Plan card and a file an Agent wrote. | Tasks 71 to 77: from 17 marks, or up to 92% of the words unreadable, to nothing left by hand |
+| [#5313](https://github.com/growthmora/gtmworks/pull/5313) (#5311) | A brief pasted from a document keeps its addresses, headings, lists and tables, in a chat, a Task, a Plan card, a comment and a whiteboard. Before, the addresses went without a word. | tasks 78 to 80: what is left to put right by hand, 2 addresses, 2 headings and 5 list marks to nothing |
 
-Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
+Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes.
 
 
 ## 4. What was left, and questions
@@ -280,7 +304,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5313 (#5311): a brief pasted from a document keeps its addresses, headings, lists and tables, in a chat, a Task, a Plan card, a comment and a whiteboard (tasks 78 to 80).
+**On its way:** nothing open; the Kanban board of a busy year is next (the ninth ten).
 
 ## 5. What could not be judged here
 
