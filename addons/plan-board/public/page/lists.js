@@ -14,6 +14,7 @@ import { startDrag } from './drag.js';
 import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
+import { offerAgain, offeredIn } from './card-words.js';
 import { chip, datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
 import { collapsedByFilter, matchesOf, shown } from './filter.js';
@@ -36,6 +37,8 @@ export function draw(focus, { keepCard = false } = {}) {
   const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
+  // The names its list offers stay offered under it (#5302): closed, Enter added the card with half a name in its title.
+  const offered = typing && offeredIn(typing);
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
   const scrolled = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
   const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, held.board.lists.map(drawList));
@@ -56,7 +59,9 @@ export function draw(focus, { keepCard = false } = {}) {
   if (!keepCard) redraw();
   if (focus) canvas.querySelector(focus)?.focus();
   onFront?.();
-  if (typing) canvas.querySelector(focus)?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
+  const box = typing && canvas.querySelector(focus);
+  box?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
+  if (box && offered) offerAgain(box, offered);
 }
 
 /** A pinned list stays in view at the board's start while the board scrolls (#1380): each after the pinned before it, as wide as they are drawn. */

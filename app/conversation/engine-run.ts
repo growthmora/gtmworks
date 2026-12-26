@@ -132,7 +132,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const reading=useRef<AbortController|null>(null);
  // The words and thinking drawn so far, and the Turn they are of: a read again of that Turn plays it from its start, and they
  // stay until it has caught up; one that follows another Turn lets them go (#4789). Kept across the reads `online` asks anew.
- const drawn=useRef<{run:string|null,said:string,thought:string}>({run:null,said:'',thought:''});
+ const drawn=useRef<{run:string|null,said:string,thought:string,steps?:true}>({run:null,said:'',thought:''});
  // A limit the poll told while a live read runs waits for that read's end (#2669 review): the poll never replaces an open
  // Turn's state, and the read's end, a Turn's or none, then offers the limit the poll last told, after its own outcome.
  const pendingLimit=useRef<{at:number|null,was:number|null}|null>(null);
@@ -315,7 +315,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         // session, which holds its reply, is read.
         if(drawn.current.run!==null&&drawn.current.run!==line.run) { said=''; thoughtSaid=''; letDrawnGo(); void catchUp(null); }
         drawn.current.run=line.run;
-        readRun=line.run; readKey=key; filing?.frame(key,{kind:'steps',turn:line.run,steps:line.steps.length+(line.now?1:0)}); namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(before=>before&&before.run===line.run&&stepsIn(line)<stepsIn(before)?before:onThisClock(line,before)); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
+        readRun=line.run; readKey=key; filing?.frame(key,{kind:'steps',turn:line.run,steps:line.steps.length+(line.now?1:0)}); namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; drawn.current.steps=true; setThinking(false); } setView(before=>before&&before.run===line.run&&stepsIn(line)<stepsIn(before)?before:onThisClock(line,before)); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
         // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
         // that no retry waits (a send let it go, and its end was not read here).
         const waited=retryRef.current;
@@ -369,6 +369,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     // that never will lets them go.
     let outcome=await endedRef.current();
     for(let tries=0;outcome==='again';tries++) {
+     // The Turn is over and nothing of it is drawn: a read that cannot answer must not keep the Agent thinking (#1101, #5302).
+     if(stopped.signal.aborted) return;
+     if(!seen&&!again.current&&!drawn.current.said&&!drawn.current.thought&&!drawn.current.steps) setWorking(false);
      await rest(Math.min(1000*2**tries,15000));
      if(stopped.signal.aborted) return;
      outcome=await endedRef.current();

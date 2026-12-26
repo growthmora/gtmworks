@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import RecentChats, { type Chat } from '@/app/recent-chats';
+import { startedHere } from '@/app/conversation-places';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import { markConversations } from '@/app/conversation-archive-actions';
 import { FailureNotice } from '@/lib/failure-notice';
@@ -99,6 +100,29 @@ test('the rows keep their places while the pointer is on the list, each still sa
  await userEvent.hover(screen.getByRole('link', { name: /^Ad copy/ }));
  await screen.rerender(byDay(chatsAt(new Date()).slice(0, 1)));
  await expect.poll(heads).toEqual(['Today']);
+ await screen.unmount();
+});
+
+// #5302: a chat is started and left again before the sidebar's next read lists it, the pointer on the row pressed.
+test('a chat just started and left before the list was told of it takes its place at once, the pointer still on the list', async () => {
+ const page = (current: string, chats: Chat[]) => <SidebarViewProvider company="co-s" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
+  <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-s" current={current} chats={chats}/>
+ </SidebarViewProvider>;
+ const [started, old] = chatsAt(new Date());
+ const long: Chat = { id: 'c-4', title: 'Answered after a year', at: new Date().toISOString() };
+ const other: Chat = { id: 'c-3', title: 'Sent by another device', at: new Date().toISOString() };
+ startedHere('c-1');
+ const screen = await render(page('c-1', [old]));
+ await userEvent.hover(screen.getByRole('link', { name: /^Ad copy/ }));
+ await screen.rerender(page('c-4', [old]));
+ await screen.rerender(page('c-2', [old]));
+ await screen.rerender(page('c-2', [started, other, long, old]));
+ await expect.element(screen.getByRole('link', { name: /^Plan the launch week/ })).toBeVisible();
+ // One started elsewhere, and an old one opened here that the list did not hold, wait until the reader leaves the list.
+ expect(screen.getByRole('link', { name: /^Answered after a year/ }).query()).toBeNull();
+ expect(screen.getByRole('link', { name: /^Sent by another device/ }).query()).toBeNull();
+ await userEvent.hover(screen.getByRole('button', { name: 'Elsewhere' }));
+ await expect.element(screen.getByRole('link', { name: /^Sent by another device/ })).toBeVisible();
  await screen.unmount();
 });
 

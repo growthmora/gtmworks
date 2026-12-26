@@ -29,6 +29,13 @@ export function namedIn(text) {
   return people.size || labels.size ? { name: said.name, people: [...people], labels: [...labels] } : { name: text, people: [], labels: [] };
 }
 
+/** Each title's box with its list: the one chosen in it while it is open, and how it opens again. */
+const offers = new WeakMap();
+/** What a title's box offers now, for the box drawn in its place as the board is drawn again (#5302); null while its list is closed. */
+export const offeredIn = area => offers.get(area)?.now() ?? null;
+/** The list open again under the box drawn in its place, on the one chosen in the last, or on none. */
+export const offerAgain = (area, was) => offers.get(area)?.again(was);
+
 /** The list a title's box offers under it, and the keys it takes while it is open (`key` answers whether it took one). */
 export function offerNames(area) {
   const list = el('ul', { id: 'card-words', class: 'suggestions', role: 'listbox', hidden: true });
@@ -64,6 +71,14 @@ export function offerNames(area) {
     area.dispatchEvent(new Event('input'));
     area.focus();
   };
+  offers.set(area, {
+    now: () => offered.length ? { chosen: offered[chosen]?.id ?? null } : null,
+    again: was => {
+      offer();
+      const at = offered.findIndex(one => one.id === was.chosen);
+      if (at >= 0 || was.chosen === null) { chosen = at; draw(); }
+    },
+  });
   area.addEventListener('input', offer);
   area.addEventListener('blur', close);
   const key = event => {
