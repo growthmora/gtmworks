@@ -67,7 +67,7 @@ async function readNow(company:string,board:string,card:string):Promise<CompanyC
 export function StatusActions({company,board=boardChoice(company),card,c,columnName,onDone,onArchive}:{company:string;board?:string;card:CompanyCard;c:Say;columnName:(column:string)=>string;onDone:Done;onArchive?:()=>void}) {
  const {t}=useI18n();
  // Undo (#3705): runs `back` only while the Task is still as the act left it (`still`), and says how it went.
- const offerUndo=(said:string,still:(now:CompanyCard)=>boolean,back:(now:CompanyCard)=>Promise<boolean>)=>toast(said,{action:{label:t('boardUndo'),run:()=>void (async()=>{
+ const offerUndo=(said:string,still:(now:CompanyCard)=>boolean,back:(now:CompanyCard)=>Promise<boolean>)=>toast(said,{action:{label:t('boardUndo'),undoes:true,run:()=>void (async()=>{
   const now=await readNow(company,board,card.id);
   if(!now||!still(now)) { toast(c('cwUndoChanged'),{icon:'x'}); return; }
   const ok=await back(now);

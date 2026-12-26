@@ -7,10 +7,12 @@ import { usePathname } from 'next/navigation';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { isolate } from '@/lib/bidi';
+import { isUndo } from '@/lib/composer-undo.mjs';
 import { leave } from '@/lib/motion';
 import { topModal } from '@/lib/top-modal';
 
-type ToastAction={label:string,run:()=>void};
+// `undoes`: it takes back what the person just did, so Ctrl+Z, or ⌘Z, presses it too (#5296).
+type ToastAction={label:string,run:()=>void,undoes?:true};
 // `from`: the page a toast raised as its page opens another was raised on (opensPage); its clock waits until the page
 // shown is another one.
 // `time`: how long it shows, where its raiser says (an update's turn, #3409); else as `toastTime` says.
@@ -84,6 +86,14 @@ export function dismissToast() {
  show(null);
 }
 
+/** Whether a toast waits for the pointer and the focus on it: one with an action, whose raiser gave it no time. */
+const waitsFor=(current:Toast)=>!!current.action&&current.time===undefined;
+/** Its button pressed, by the pointer or by Ctrl+Z: it has its whole time again. */
+function press(current:Toast) { if(waitsFor(current)) { on.clear(); startClock(current); } current.action?.run(); }
+const writing=(target:EventTarget|null)=>target instanceof HTMLElement&&(target.isContentEditable||target.matches('input,textarea'));
+/** An open whiteboard, whose Ctrl+Z is the map's own (whiteboards/canvas/canvas.tsx). */
+const onMap=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.wb-beside');
+
 export function ToastHost() {
   const state=useSyncExternalStore(subscribe,()=>shown,()=>null);
  const pathname=usePathname();
@@ -97,14 +107,28 @@ export function ToastHost() {
   dialogs.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-modal']});
   return ()=>{ dialogs.disconnect(); stop(); queue.length=0; show(null); liveRegion().remove(); };
  },[]);
+ // Ctrl+Z, or ⌘Z, takes back the last thing done. While a toast offers to undo it that is the toast's button, once, wherever the
+ // focus is: a field with the cursor in it has the key only for what was written there since.
+ const undoing=state&&!state.leaving&&state.toast.action?.undoes?state.toast:null;
+ useEffect(()=>{
+  if(!undoing) return;
+  let wrote=false, undone=false;
+  const write=()=>{ wrote=true; };
+  const key=(event:KeyboardEvent)=>{
+   if(undone||!isUndo(event)||event.repeat||event.isComposing||wrote&&writing(event.target)||onMap(event.target)) return;
+   event.preventDefault(); event.stopPropagation(); undone=true; press(undoing);
+  };
+  document.addEventListener('input',write,true); document.addEventListener('keydown',key,true);
+  return ()=>{ document.removeEventListener('input',write,true); document.removeEventListener('keydown',key,true); };
+ },[undoing]);
  if(!state) return null;
  const {toast:current,leaving}=state;
- const waits=!!current.action&&current.time===undefined&&!leaving;
+ const waits=waitsFor(current)&&!leaving;
  const come=(what:'pointer'|'focus')=>{ on.add(what); stop(); stop=()=>{}; };
  const gone=(what:'pointer'|'focus')=>{ if(on.delete(what)) startClock(current); };
  return createPortal(<div key={current.id} className={`toast${leaving?' is-leaving':''}`}
   {...(waits?{onPointerEnter:()=>come('pointer'),onPointerLeave:()=>gone('pointer'),onFocus:()=>come('focus'),onBlur:()=>gone('focus')}:{})}>
   <ShellIcon name={current.icon}/><span>{isolate(current.text,false)}</span>
-  {current.action&&<button type="button" className="toast__act" onClick={()=>{ if(waits) { on.clear(); startClock(current); } current.action?.run(); }}>{current.action.label}</button>}
+  {current.action&&<button type="button" className="toast__act" aria-keyshortcuts={current.action.undoes&&'Control+Z Meta+Z'} onClick={()=>press(current)}>{current.action.label}</button>}
  </div>,liveRegion());
 }

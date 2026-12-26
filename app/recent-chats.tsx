@@ -317,7 +317,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  const {rename,dialog}=useConversationRename(company);
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
  // back exactly the Conversations that changed.
- const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),run:()=>{ void change(ids,kind,on); }});
+ const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),undoes:true as const,run:()=>{ void change(ids,kind,on); }});
  // The action takes 500 at a time (markConversations), so a longer list goes in parts; a part that fails says so, and
  // the ones that changed stay changed and are what Undo puts back.
  const change=async(ids:string[],kind:'pin'|'read',on:boolean)=>{
@@ -348,7 +348,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   // Its time before: the one it was snoozed to, or else its last activity, a time already past, which leaves it out of
   // Snoozed at the place and the unread mark it had, also when an earlier snooze is what had put it there.
   const was=chat.snoozedUntil??(isAhead(chat.at)?null:chat.at);
-  toast(hides?snoozedUntil(t,hides,new Date()):t('conversationUnsnoozedToast'),{icon:'clock',...(back?{}:{action:{label:t('boardUndo'),run:()=>{ dismissToast(); void setSnooze(chat,was,true); }}})});
+  toast(hides?snoozedUntil(t,hides,new Date()):t('conversationUnsnoozedToast'),{icon:'clock',...(back?{}:{action:{label:t('boardUndo'),undoes:true,run:()=>{ dismissToast(); void setSnooze(chat,was,true); }}})});
   return true;
  };
  const unsnooze=(chat:Chat)=>setSnooze(chat,null);

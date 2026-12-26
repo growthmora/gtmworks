@@ -42,7 +42,7 @@ export async function moveCard({company,card,from,to,t,columnName,workflow,onBoa
  const landed=(answer.cards as {id:string,column:string}[]|undefined)?.find(found=>found.id===card)?.column??to;
  const shape={columns:answer.columns??workflow?.columns??[],manual:answer.manual??workflow?.manual??{},archived:'archived'};
  const back=fromWindow?undoTarget(shape,landed,from):canMove(shape,landed,from)?from:null;
- const undo=back?{label:t('boardUndo'),run:()=>{ void changeCard(company,card,{column:back,...as},board).then(answer=>{
+ const undo=back?{label:t('boardUndo'),undoes:true as const,run:()=>{ void changeCard(company,card,{column:back,...as},board).then(answer=>{
   if(!answer.ok) { toast(t('boardUndoRefused'),{icon:'x'}); return; }
   onBoard(answer); toast(t('boardBackIn',columnName(back)));
  }); }}:undefined;

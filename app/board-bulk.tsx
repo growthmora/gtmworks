@@ -85,7 +85,7 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
    // Each group of Tasks goes back to the column it came from, where the Engine's own moves allow it.
    const groups=new Map<string,string[]>();
    for(const id of done.changed) { const from=before.get(id)??''; if(from&&canMove(shape,to,from)) groups.set(from,[...groups.get(from)??[],id]); }
-   const undo=groups.size?{label:b('bulkUndo'),run:()=>{ void (async()=>{
+   const undo=groups.size?{label:b('bulkUndo'),undoes:true as const,run:()=>{ void (async()=>{
     // A Task the Engine's moves do not take back is not offered, and says so as a refused one does.
     const offered=new Set([...groups.values()].flat());
     let refusedAny=done.changed.some(id=>!offered.has(id));

@@ -27,7 +27,8 @@ export const starts = { when: 'board', after: ['card-keys'] };
 // adds a card after it, `,` and `.` move it to the end of the list on its left or right and `<` and `>` to its top, R does
 // the person's last change again on it, and on the open card `-` adds a checklist and J and K go to the next and previous
 // card. On the board: J and K go down and up a list, N adds a card to the empty list under the pointer, B opens the
-// switcher of boards, `]` opens or closes the board menu, Z undoes the person's last change and Shift+Z makes it again.
+// switcher of boards, `]` opens or closes the board menu, Z undoes the person's last change and Shift+Z makes it again,
+// each with Ctrl (or Cmd) as well, as in any other program, and Ctrl+Y makes it again too (#5296).
 // Ctrl (or Cmd) with C or X copies or cuts the card under the pointer, and with V pastes it into the list under the
 // pointer, on this board or another; text or a link pasted there makes a card, and a link pasted on the open card is
 // attached to it. F opens the board's filter with its keyword box focused, `/` puts the focus in the search box in the
@@ -233,6 +234,10 @@ export function start() {
   document.addEventListener('paste', pasted);
   // Right-click on a card of the selection goes to what is done with the cards selected, as E does (right-click.js).
   document.addEventListener('keydown', event => {
+    // With Ctrl or Cmd it is no single key, so it works with the shortcuts turned off too, as copying a card does.
+    const step = !event.defaultPrevented && !event.isComposing && !event.altKey && (event.ctrlKey || event.metaKey) && held.board && canChange && !typing(event.target)
+      && { z: event.shiftKey ? 'redo' : 'undo', y: event.ctrlKey && !event.shiftKey && 'redo' }[keyOf(event)];
+    if (step) { event.preventDefault(); if (!event.repeat) undoAct(step); return; }
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !held.board || typing(event.target) || !shortcutsOn()) return;
     const key = keyOf(event);
     // Z and Shift+Z, with a card open or not, and from a button that has the focus.
