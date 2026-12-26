@@ -133,7 +133,6 @@ test('through the gate, each new trigger fires once on its event, each new actio
   const marker=(await call(api,'POST',`lists/${ideas}/cards`,{name:'Marker'})).body.id as string;
   await step('POST',`cards/${marker}/comments`,{body:'The last one'});
   const bound=Number((await laneRowsAsync(`select max(id) as id from plan_board.activity where board_id='${board}' and card_id='${marker}'`))[0].id);
-  // The kinds each rule hears, from the Add-on's own module.
   const behind=async()=>{
    const rules=await laneRowsAsync<{id:string,trigger:unknown}>(`select id,trigger from plan_board.rules where board_id='${board}'`);
    const waiting:string[]=[];

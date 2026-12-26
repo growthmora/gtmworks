@@ -243,7 +243,7 @@ test('a notification left to be sent when its person turned its event off is not
   await query(`update plan_board.notifications set mail_pending=true where id=${note}`);
   // The read mailOut makes just before it sends, against the real schema: still to be sent and unread, but not of an event
   // they are emailed, so not due — even when the pass before it had already chosen this notification (#2003). Its send is
-  // the running pass's below: mail-out reads the page's words, which this spec loads as Playwright compiles it.
+  // the running pass's below.
   const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`);
   try { expect(await store.stillDue(company,people.manager,[note])).toEqual([]); } finally { await store.end(); }
   const mails=()=>mailsTo('manager@example.com');
