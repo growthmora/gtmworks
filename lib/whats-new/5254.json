@@ -1,0 +1,8 @@
+{
+ "issue": 5254,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Keep typing after a press",
+  "body": "After you allow a request, pick an answer, try a reply again or stop an Agent, the cursor is in the message box. Before, the next words you typed were lost."
+ }
+}

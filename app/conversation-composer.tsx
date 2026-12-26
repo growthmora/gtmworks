@@ -7,6 +7,7 @@ import { later } from '@/lib/later';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
+import { holdFocus } from '@/lib/held-focus';
 import { askComposerFocus, keepLetter, onComposerFocus, ownKeyboard, takeComposerFocus, takeComposerPaste, takeLetters, writtenIn } from '@/lib/composer-focus';
 import { commandList, insertToken, mentionedAgent, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { holdsWords, searchFold, startsWords } from '@/lib/arabic-search.mjs';
@@ -1029,6 +1030,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const letters=!busy&&(back||cursorTaken)&&document.activeElement===field.current?takeLetters():''; if(letters) document.execCommand('insertText',false,letters);
  },[busy,cursorTaken]);
  const writeOn=()=>{ if(ownKeyboard()) field.current?.focus(); };
+ // A control of the chat that goes by its own act, as a request answered, a reply tried again or a Turn stopped, leaves the cursor in the box (#5254).
+ useEffect(()=>{ const chat=field.current?.closest<HTMLElement>('.chat'); return chat&&ownKeyboard()?holdFocus(chat,()=>field.current):undefined; },[]);
  function sendPressed() {
   if(busy||flying.current||dictation.sending) return;
   if(voice&&dictation.recording) { dictation.finishAndSend(); return; }
