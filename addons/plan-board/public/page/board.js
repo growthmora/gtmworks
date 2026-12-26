@@ -251,7 +251,7 @@ async function connected() {
   for (let tries = 0; away() || tries; tries++) {
     if (away()) await new Promise(back => addEventListener('online', back, { once: true }));
     // The browser says so as the network comes, often a moment before the server can be reached.
-    if (await api('GET', 'me', undefined, false, {}, readLimit).then(() => true, error => Boolean(error.status))) return;
+    try { await api('GET', 'me', undefined, false, {}, readLimit); return; } catch (error) { if (error.status) return; }
     await new Promise(tried => setTimeout(tried, later(tries)));
   }
 }
