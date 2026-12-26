@@ -635,6 +635,27 @@ test('a file a question names stays drawn while the Turn waits on it',async({pag
  await expect(tab.locator('.file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
 });
 
+test('words sent from the message box answer the parts of a question still open, beside what its card already holds (#5251)',async({page})=>{
+ test.setTimeout(120000);
+ const other=await fresh(); const conversation=await fresh();
+ await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ const box=page.getByLabel('Message',{exact:true}); await expect(box).toBeVisible({timeout:20000});
+ await send(page,'CALL clarify {"questions":[{"question":"Which offer leads?","choices":["Free delivery","A tasting box"]},{"question":"Who is it for?","choices":["Subscribers","Everyone"]},{"question":"Which days?","choices":["Monday","Friday"],"multi_select":true}]}\nREPLY Written for them.');
+ const card=page.locator('.reply-card--parts'); await expect(card.getByRole('status')).toHaveText('0 of 3 answered',{timeout:20000});
+ await card.getByRole('group',{name:'Which offer leads?'}).getByRole('button',{name:'A tasting box'}).click();
+ // A look at another chat leaves the choice on the card.
+ await page.locator('.sidebar').locator(`a[href$="/conversations/${other}"]`).first().click(); await page.waitForURL(`**/conversations/${other}`); await expect(card).toHaveCount(0);
+ await page.locator('.sidebar').locator(`a[href$="/conversations/${conversation}"]`).first().click();
+ await expect(card.getByRole('status')).toHaveText('1 of 3 answered',{timeout:20000});
+ await expect(card.getByRole('button',{name:'A tasting box'})).toHaveAttribute('aria-pressed','true');
+ await send(page,'Subscribers first, on Friday');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Written for them\./,{timeout:20000});
+ await expect(page.getByText('1 queued')).toHaveCount(0);
+ const tool=fake.settings.sessions.get(await storedOf(conversation))!.messages.find((row:{role:string})=>row.role==='tool') as {content:string};
+ expect(JSON.parse(tool.content).responses.map((each:{status:string,user_response:unknown})=>[each.status,each.user_response]))
+  .toEqual([['answered','A tasting box'],['answered','Subscribers first, on Friday'],['answered',['Subscribers first, on Friday']]]);
+});
+
 test('a question of three parts shows its progress, takes words in place of a choice, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
