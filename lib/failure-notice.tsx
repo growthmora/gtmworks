@@ -43,7 +43,7 @@ export function FailureNotice() { const {t}=useI18n();
   const show=(cause:Cause)=>setFailed(now=>now&&causes[now].weight>causes[cause].weight?now:cause);
   // Closing the notice is no press of the page's, and neither is typing: only Enter in a text box sends something, not Shift+Enter or an input method's.
   const press=(event:Event)=>{ const at=event.target instanceof Element?event.target:null;
-   if(at?.closest('.failure-notice')||event instanceof KeyboardEvent&&(event.key!=='Enter'||event.shiftKey||event.isComposing)&&at?.closest('input,textarea,[contenteditable]')) return;
+   if(at?.closest('.failure-notice')||event instanceof KeyboardEvent&&(event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)&&at?.closest('input,textarea,[contenteditable]')) return;
    pressedAt.current=performance.now(); };
   // A request refused while the page goes is refused after beforeunload, before or after pagehide (Chromium does both), so
   // the notice decides in the page's next task: a page that is going never runs it, and one that went has said pagehide.
