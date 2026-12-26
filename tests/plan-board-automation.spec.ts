@@ -422,8 +422,7 @@ test(`a board Admin makes the list's automations from its menu, mentioning an Ag
   await panel.locator('#rule-every').selectOption('month');
   await panel.locator('#rule-month-on').selectOption('lastWorking');
   const day=(n:number)=>new Intl.DateTimeFormat('en',{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,1+n)));
-  // Read as the Add-on reads it, an ES module of its own: a static import would hand a transformed copy to every later
-  // file of this worker that loads the Add-on's store.
+  // Read as the Add-on reads it, an ES module of its own.
   const {workdays}=await import(pathToFileURL(resolve('addons/plan-board/public/workdays.mjs')).href) as typeof import('../addons/plan-board/public/workdays.mjs');
   const week=workdays(zone);
   await expect(panel.locator('#rule-workdays')).toHaveText(fill(en.ruleWorkdaysAre,day(week[0]),day(week[4]),zone));
