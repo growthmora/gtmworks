@@ -1,7 +1,7 @@
 #!/bin/sh
 # The probe of #5331: is the value of an argument kept or logged when a plugin's tool calls an App from a chat? On a throwaway
 # Engine of the pinned image with this release's managed configuration, it prints the answers of docs/engine-probes/secret-argument.md,
-# exits non-zero when one is not as recorded, and removes everything it made. About a minute and a half.
+# exits non-zero when one is not as recorded, and removes everything it made. About two minutes.
 # SHOW=1 prints the log lines too, the value taken out of them.
 #
 #   sh docs/engine-probes/secret-argument/run.sh

@@ -3,7 +3,7 @@
 // The secret is read from the Engine's own file, as only the machine's owner could; it is never printed.
 import {createHmac,randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {docker,engine,fail,main,makeProfile,manage,must,sleep} from '../engine-stack/engine.mjs';
+import {docker,engine,fail,filesWith,main,makeProfile,manage,must,sleep} from '../engine-stack/engine.mjs';
 import {agentEventIn,eventAddress,eventLimits} from '../../../lib/agent-events.mjs';
 import {surfaceCapabilities} from '../../../lib/engine/handle/surfaces.mjs';
 import {openBotChat} from '../../../lib/engine/bot-chat.mjs';
@@ -123,7 +123,7 @@ await main(async()=>{
  answer('C10 a deletion: there after the turn that asked, gone in the next, and its address refuses',[asks.deleted,still,gone.deleted,secretOf(MAIN,'lead')??null,await event(lead.webhook.address,secrets.lead,{text:'x'})],[false,true,true,null,401]);
 
  // Everywhere the Engine keeps anything: only its own two files of webhooks may hold a secret.
- const where=[secrets.lead,secrets.payment,sales].flatMap(secret=>inEngine('grep','-rlaF',secret,'/opt/data').split('\n').filter(Boolean)).filter(path=>!/\/webhook_subscriptions\.json$/.test(path));
+ const where=filesWith([secrets.lead,secrets.payment,sales]).filter(path=>!/\/webhook_subscriptions\.json$/.test(path));
  const printed=execFileSync('sh',['-c',`docker logs ${engine.container} 2>&1`],{encoding:'utf8',maxBuffer:1e8});
  const acts=(await readAgentActs(conn,{})).acts.filter(one=>one.tool==='gtmworks_manage_webhook');
  const everywhere=[printed,JSON.stringify(acts),JSON.stringify(await a.messages())];

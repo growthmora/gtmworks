@@ -1,0 +1,8 @@
+{
+ "issue": 5331,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Put a webhook’s secret into Vercel",
+  "body": "When the system that sends the events runs on Vercel, ask the main agent to put the webhook’s secret into that project. Name the project, the variable and the environment; it asks before it writes to production or replaces a variable, and the secret never appears in the chat."
+ }
+}
