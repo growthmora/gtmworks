@@ -4,6 +4,8 @@ What `./ci.sh install pages-switch` measured on a real install, with the version
 
 Replay: `./ci.sh install pages-switch` on a machine with 22 GB free, or on a runner `gh workflow run ci.yml --ref <revision> -f install_area=pages-switch`. The area fails when any journey fails once, or waits 2 seconds.
 
+Since #5322 each run keeps `pages-switch-evidence.json`, on a runner in the `install-lane` artifact, also when it fails: the revision, both builds, each phase's start, every request's start, end, status and phase on one monotonic clock, the tabs' sockets with when each closed, and the faults. The same journeys run for at least 30 seconds before the switch begins, kept apart as the phase `control`: what the same machine does at rest. `node scripts/pages-switch-evidence.mjs <file>` reads the totals the log prints from it, for each journey, phase and the control. A file with no control, or with too few requests for the cadence, is inconclusive, never passed. The runs below were made before it and have neither.
+
 ## The switch of 2026-12-24, twice, at `046e71d3`
 
 GitHub runners with 4 CPUs, which also ran the browser, the builds and the registry: runs 51565517899 and 51565555404. The release changes the pages, the worker, the Plan board and one staged migration. Under way: a reply of 600 words, a permission request with a draft beside it, three messages, three moves of a card, one job that came due with no worker, 15 reminders, and four open tabs.

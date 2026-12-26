@@ -15,7 +15,8 @@ caddy_image='caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790
 #
 # A failure keeps the sentence and the prefix of the area that prints it: fail_prefix names the step the area ran in
 # before the move (#402).
-fail() { echo "${fail_prefix}$1" >&2; exit 1; }
+# An area that names a file in fail_log keeps there what it found wrong (pages-switch, #5322).
+fail() { echo "${fail_prefix}$1" >&2; [[ -z ${fail_log:-} ]] || echo "$1" >> "$fail_log"; exit 1; }
 # An area's `install.sh update "$INSTALL_REF"` downloads that commit's source, while the install it updates and the image
 # its checks run in come from this checkout: a source other than the checkout (a pull request's head behind its merge
 # with main) has the Engine load another plugin revision than the image expects, and the checks after it wait out their

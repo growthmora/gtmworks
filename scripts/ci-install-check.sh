@@ -4643,6 +4643,7 @@ probe 'after every Company updated by itself'
 # tabs from before ask for files and actions of a build of their own. scripts/check-install-pages-switch.mjs is the people at
 # work through the first switch and judges what they saw; what it cannot see from a browser is judged here. After it, a
 # version that fails its private check, one that dies once it serves, a run cut off at each step, and the wait for old tabs.
+# The first switch leaves pages-switch-evidence.json (#5322), read by scripts/pages-switch-evidence.mjs.
 pages_switch() {
 cd "$root"
 area_setup
@@ -4650,10 +4651,25 @@ fail_prefix='pages switch check failed: '
 set -o pipefail
 workspace=$PWD
 dir="$workspace/company-agents-home/gtmworks"
-trap 'status=$?; : > "$RUNNER_TEMP/switch-over"; if [ "$status" -ne 0 ]; then docker logs switch-people 2>&1 | tail -n 60 || true; for kept in "$RUNNER_TEMP"/switch-log-*; do echo "--- $kept"; tail -n 40 "$kept"; done 2> /dev/null; cat "$dir"/.gtmworks-switch/state "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; docker rm -f switch-people switch-model > /dev/null 2>&1 || true; exit "$status"' EXIT
+trap 'status=$?; : > "$RUNNER_TEMP/switch-over"; if [ "$status" -ne 0 ]; then docker logs switch-people 2>&1 | tail -n 60 || true; for kept in "$RUNNER_TEMP"/switch-log-*; do echo "--- $kept"; tail -n 40 "$kept"; done 2> /dev/null; cat "$dir"/.gtmworks-switch/state "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; docker rm -f switch-people switch-model > /dev/null 2>&1 || true; keep_switch_evidence "$status"; exit "$status"' EXIT
 # What is judged and found wrong, but leaves the rest worth judging: one run names every fault it met, and fails at its end.
 local missed=0
-miss() { echo "MISSED: $*"; missed=$((missed + 1)); }
+# Each is also a line for the evidence file: of the first switch, which the file is of, or of what the area plays later.
+fail_log="$RUNNER_TEMP/switch-wrong"
+: > "$RUNNER_TEMP/switch-wrong"; : > "$RUNNER_TEMP/switch-wrong-later"
+miss() { echo "MISSED: $*"; echo "$*" >> "$fail_log"; missed=$((missed + 1)); }
+# The evidence of the first switch (#5322), which the people write as they work, kept however the area ends: with the
+# faults judged here added to it, its totals read from it once more, and copied out of the lane's work folder as
+# pair-handoff's is.
+rm -f "$workspace/pages-switch-evidence.json"
+keep_switch_evidence() {
+  local evidence="$workspace/pages-switch-evidence.json" kept
+  [[ -f $evidence ]] || { echo 'the run ended before any evidence was written'; return 0; }
+  [[ $1 == 0 || -s $RUNNER_TEMP/switch-wrong || -s $RUNNER_TEMP/switch-wrong-later ]] || echo 'the area stopped on a command that failed' >> "$fail_log"
+  echo 'what pages-switch-evidence.json holds:'
+  node "$workspace/scripts/pages-switch-evidence.mjs" "$evidence" faults "$RUNNER_TEMP/switch-wrong" "$RUNNER_TEMP/switch-wrong-later" || true
+  for kept in "$RUNNER_TEMP" ${SWITCH_EVIDENCE_OUT:+"$SWITCH_EVIDENCE_OUT"}; do cp "$evidence" "$kept/" 2> /dev/null || true; done
+}
 # What each app and Plan board of a switch said, kept after a version that was taken back is gone.
 ( while [[ -d "$RUNNER_TEMP" && ! -f "$RUNNER_TEMP/switch-over" ]]; do
     for kept in $(docker ps --format '{{.Names}}.{{.ID}}' 2> /dev/null | grep -E 'gtmworks-install-(web|plan-board|worker)-' || true); do [[ -f "$RUNNER_TEMP/switch-log-$kept" ]] || docker logs -f "${kept#*.}" > "$RUNNER_TEMP/switch-log-$kept" 2>&1 & done; sleep 1; done ) > /dev/null 2>&1 &
@@ -4740,6 +4756,7 @@ catcher switch-mail-old "$old_board" || fail 'the mail catcher'
 docker run -d --name switch-people --network host --ipc=host -v "$workspace:$workspace" -w "$workspace" \
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e APP_ORIGIN=http://localhost:3000 \
   -e SWITCH_STATE="$dir/.gtmworks-switch/state" -e SWITCH_MODEL=http://127.0.0.1:4496 \
+  -e SWITCH_EVIDENCE="$workspace/pages-switch-evidence.json" -e SWITCH_BUILD="$new_build" -e SWITCH_REVISION="${SWITCH_REVISION:-$(git -C "$workspace" rev-parse HEAD 2> /dev/null || true)}" \
   mcr.microsoft.com/playwright:v1.64.1-noble node scripts/check-install-pages-switch.mjs people > /dev/null || fail 'the people'
 for attempt in $(seq 1 240); do
   docker logs switch-people 2>&1 | grep -qx 'the people are at work' && break
@@ -4748,6 +4765,8 @@ for attempt in $(seq 1 240); do
 done
 docker logs switch-people
 agents_containers > "$RUNNER_TEMP/switch-agents-before" || fail 'read the Agents'
+# The same work with no switch first, for at least 30 seconds: what this machine does at rest (#5322).
+people begin 120 || fail 'the control before the switch'
 # Beside the switch: every start and end of a worker, as Docker tells them, and a catcher in the new Plan board as soon as
 # there is one. Nothing is asked of Docker over and over: what a person waits for is measured on this same machine.
 docker events --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=worker \
@@ -4775,7 +4794,7 @@ echo "workers: $(paste -sd ' ' "$RUNNER_TEMP/switch-workers")"
 [[ $(visited) == "$new_build" ]] || miss 'a new visit gets the new build'
 echo 'what each container holds in memory while two versions run:'
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(serving web) $(serving plan-board) $(serving worker) || true
-people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || miss 'what the people saw'
+people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || { echo 'MISSED: what the people saw'; missed=$((missed + 1)); } # its faults are in the file already
 ids=$(people state 60)
 field() { node -e "const s=JSON.parse(require('node:fs').readFileSync(0,'utf8')); console.log([].concat(eval('s.'+process.argv[1])).join('\n'))" "$1" <<< "$ids"; }
 card=$(field ids.card) member=$(field ids.member) tag=$(field ids.tag)
@@ -4808,6 +4827,7 @@ probe 'after the version before went'
 gtmworks status || fail 'gtmworks status finds the install whole'
 
 echo '== a version that fails its private check never receives a visitor'
+fail_log="$RUNNER_TEMP/switch-wrong-later"
 switch_release 0.0.2 "RUN sed -i 's#^ const raw=request.url#if((request.url??\"\").includes(\"/home\")) { response.writeHead(500); response.end(); return undefined; }\\n&#' /app/scripts/web-requests.mjs && grep -q writeHead\(500\) /app/scripts/web-requests.mjs" "$board_1"
 bad_build=$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)
 before=$(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort)
