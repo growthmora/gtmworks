@@ -2131,7 +2131,7 @@ jobs:
           [[ $area =~ ^[a-z-]*$ && $area != all ]] || { echo "no area of the install proof is named \"$area\": the whole proof is install_room, or no area" >&2; exit 2; }
           [[ $INSTALL_ROOM != true ]] || export INSTALL_ROOM_SAMPLES=$SAMPLES
           sudo chown -R 0:0 .
-          sudo --preserve-env=GH_TOKEN,INSTALL_ROOM_SAMPLES env "PATH=$PATH" HOME=/root ./ci.sh install $area
+          sudo --preserve-env=GH_TOKEN,INSTALL_ROOM_SAMPLES,GITHUB_STEP_SUMMARY env "PATH=$PATH" HOME=/root ./ci.sh install $area
       - name: the floor the sample certifies
         if: ${{ always() && steps.place.outcome == 'success' && inputs.install_room == true }}
         run: node scripts/install-lane-room.mjs "$RUNNER_TEMP/install-room.samples"

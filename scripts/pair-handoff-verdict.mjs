@@ -143,14 +143,17 @@ export function coherentPairs(visits,allowed,{browserVisits=0}={}) {
 }
 
 /** Every intended effect is in durable storage exactly once: an effect read back zero times is lost, more than once
- * duplicated. @param {{key:string,count:number|null}[]} effects */
+ * duplicated. @param {{key:string,count:number|null,lines?:ReturnType<typeof strayLines>}[]} effects */
 export function exactlyOnce(effects) {
  if(!effects.length) return unknown('no effect recorded');
  const unread=effects.filter(effect=>effect.count===null).map(effect=>effect.key);
  // A lost or duplicated effect read back is a failure, whatever else could not be read; the unread ones are kept.
  const lost=effects.filter(effect=>effect.count===0).map(effect=>effect.key);
  const doubled=effects.filter(effect=>effect.count!==null&&effect.count>1).map(effect=>effect.key);
- if(lost.length||doubled.length) return fail(`${lost.length} lost, ${doubled.length} duplicated`,{lost,doubled,unread});
+ if(lost.length||doubled.length) {
+  const lines=effects.flatMap(effect=>effect.count===0?effect.lines??[]:[]).slice(0,brokenLinesKept);
+  return fail(`${lost.length} lost, ${doubled.length} duplicated`,{lost,doubled,unread,...(lines.length?{lines}:{})});
+ }
  if(unread.length) return unknown(`${unread.length} effects were not read back`,{unread});
  return pass(`${effects.length} effects each read back exactly once`);
 }
@@ -317,6 +320,20 @@ export function routedTo(lines,owner) {
  const to=lines.flatMap(line=>line.to??[null]);
  if(to.some(where=>where!==null&&where!==owner)) return 0;
  return to.includes(null)?null:1;
+}
+
+/** How many of the gateway's lines that broke a check its evidence keeps (#5321). */
+const brokenLinesKept=10;
+/** The lines another than `owner` answered, as the evidence keeps them: the path, the build named and who answered, with no
+ * address, cookie or query. A destination the run has no name for is an address, and is not kept.
+ * @param {{uri?:string,identity?:string,to:(string|null)[]|null}[]} lines @param {string} owner */
+export const strayLines=(lines,owner)=>lines.filter(line=>routedTo([line],owner)===0).slice(0,brokenLinesKept)
+ .map(({uri,identity,to})=>({path:uri??null,build:identity||null,answeredBy:(to??[]).map(where=>where!==null&&/^[\d.]+$|:/.test(where)?'another address':where)}));
+/** An effect for `exactlyOnce` counted by the gateway's lines (`routedTo`), with the lines that broke it.
+ * @param {string} key @param {Parameters<typeof strayLines>[0]} lines @param {string} owner */
+export function routedEffect(key,lines,owner) {
+ const count=routedTo(lines,owner);
+ return {key,count,...(count===0?{lines:strayLines(lines,owner)}:{})};
 }
 
 /** Every destination of the lines given, a line that names none (`to` null) kept as null, so `oneOwner` reads it as not
@@ -1276,6 +1293,15 @@ export function judgeAgain(evidence,expected=expectedObservations) {
  return verdicts;
 }
 
+/** A run in a few lines, for the job's summary and the end of its log (#5321): go, no-go or inconclusive, and each verdict
+ * that is not a pass. The area ends green on a no-go, so this is where it is said. @param {Record<string,Judged>} verdicts */
+export function summaryOf(verdicts) {
+ const rest=Object.entries(verdicts).filter(([,{verdict}])=>verdict!=='pass');
+ const said=`The isolated pair handoff proof: ${overall(verdicts)}.`;
+ if(!rest.length) return `${said} Every verdict passed.`;
+ return [`${said} Not passed:`,...rest.map(([name,{verdict,reason}])=>`- ${name}: ${verdict}: ${reason}${separateClaims.includes(name.replace(/^missing: /,''))?' (judged apart)':''}`)].join('\n');
+}
+
 /** The broken fixtures a run did not catch: every observation expected to fail whose verdict is not a pass of `caught`.
  * @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'|'inconclusive'}>}} evidence */
 export function missedFixtures(evidence) {
@@ -1324,7 +1350,8 @@ export function fixtureCoverage(evidence) {
 export const allowedFrom=steps=>(/** @type {number} */ at)=>[...steps].filter(step=>step.from<=at).pop()?.identities??[];
 
 // `node scripts/pair-handoff-verdict.mjs <evidence.json>` prints every verdict again; with `--fixtures` it exits 1 when a
-// deliberately broken fixture went uncaught, which is what the install area requires of a run.
+// deliberately broken fixture went uncaught, which is what the install area requires of a run; with `--summary` it says
+// go or no-go and each verdict that is not a pass (`summaryOf`).
 if(process.argv[1]&&import.meta.url===(await import('node:url')).pathToFileURL(process.argv[1]).href) {
  const { readFileSync }=await import('node:fs');
  const evidence=JSON.parse(readFileSync(process.argv[2],'utf8'));
@@ -1344,5 +1371,6 @@ if(process.argv[1]&&import.meta.url===(await import('node:url')).pathToFileURL(p
   process.exit(0);
  }
  const verdicts=judgeAgain(evidence);
+ if(process.argv[3]==='--summary') { console.log(summaryOf(verdicts)); process.exit(0); }
  console.log(JSON.stringify({overall:overall(verdicts),verdicts:Object.fromEntries(Object.entries(verdicts).map(([name,judged])=>[name,`${judged.verdict}: ${judged.reason}`]))},null,1));
 }
