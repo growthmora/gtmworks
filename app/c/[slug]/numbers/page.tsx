@@ -1,11 +1,11 @@
 import '../../../log.css';
 import '../../../numbers.css';
-import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
+import { Arriving } from '@/lib/later';
 import { approvalQueue } from '@/lib/approval-queue';
 import { feedSince, parsePeriod } from '@/lib/numbers.mjs';
 import type { LogRow } from '@/lib/activity-log.mjs';
@@ -50,9 +50,8 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
   <main className="numbers-page">
    <div className="dash">
     <DashPlace/>
-    <Suspense key={period} fallback={<>{roleAtLeast(role,'manager')&&<NumbersHead/>}<NumbersPlaceholder/></>}>
-     <Figures db={db} person={user.id} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t}/>
-    </Suspense>
+    <Arriving key={period} meanwhile={<>{roleAtLeast(role,'manager')&&<NumbersHead/>}<NumbersPlaceholder/></>}
+     part={figures({db,person:user.id,company:company.id,slug,period,writer:roleAtLeast(role,'contributor'),role,queue,t})}/>
    </div>
   </main>
  </Page>;
@@ -60,7 +59,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 type I18n=import('@/lib/i18n.mjs').I18n;
-async function Figures({db,person,company,slug,period,writer,role,queue,t}:{db:Db,person:string,company:string,slug:string,period:'7'|'30',writer:boolean,role:string,queue:ReturnType<typeof approvalQueue>,t:I18n['t']}) {
+async function figures({db,person,company,slug,period,writer,role,queue,t}:{db:Db,person:string,company:string,slug:string,period:'7'|'30',writer:boolean,role:string,queue:ReturnType<typeof approvalQueue>,t:I18n['t']}) {
  const seesMoney=roleAtLeast(role,'manager');
  const [{data:agentRows,error:logUnread,count:agentLines},{items,available},kept]=await Promise.all([
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).eq('actor_kind','agent').gte('created_at',feedSince()).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(500),
