@@ -1,5 +1,5 @@
 -- #5331: the main Agent puts a webhook's secret, and its address, into a Vercel project for an Administrator
--- (lib/engine/gtmworks-plugin/vercel_env.py). The plugin records an act for each variable written, and gtmworks writes the Activity
+-- (lib/engine/gtmworks-plugin/vercel_env.py). The plugin records an act for each variable written, or that may be, and gtmworks writes the Activity
 -- log's row from it, with the Administrator as its actor (lib/agent-acts.mjs). The row names the webhook, the project, the variable
 -- and its environments, and never holds a value: the secret is the Engine's, and Vercel's once sent.
 --
@@ -7,14 +7,15 @@
 -- table, column or row of anyone's is dropped.
 
 -- One variable written, once however often the plugin's record is read: `act` is the plugin's own id for it. `agent` null is the
--- Company's main Agent. `did` says which of the two went there.
+-- Company's main Agent. `did` says which of the two went there, and whether Vercel took it
+-- or gave no answer after it was sent (unsure).
 create function public.record_main_agent_webhook_sent(c uuid, act text, actor uuid, agent uuid, webhook text, did text, project text,
   variable text, environments text[], acted_at double precision) returns boolean
  language plpgsql security definer set search_path='' as $$
 declare held public.hermes_agents; hidden boolean;
 begin
  if c is null or act is null or act !~ '^[0-9a-f]{32}$' or webhook is null or webhook !~ '^[a-z0-9][a-z0-9_-]{0,63}$'
-  or did is null or did not in ('secret_sent','address_sent')
+  or did is null or did not in ('secret_sent','address_sent','secret_unsure','address_unsure')
   or project is null or project !~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' or variable is null or variable !~ '^[A-Za-z][A-Za-z0-9_]{0,99}$'
   or coalesce(cardinality(environments),0)=0 or not environments <@ array['production','preview','development']
   then raise exception 'webhookInvalid' using errcode='22023'; end if;

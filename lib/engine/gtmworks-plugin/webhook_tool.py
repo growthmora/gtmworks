@@ -31,6 +31,8 @@ from . import removals, routines, teamchat, vercel_env, webhook_secrets, webhook
 logger = logging.getLogger(__name__)
 TOOL = "gtmworks_manage_webhook"
 ACTIONS = ("make", "list", "change", "switch_off", "switch_on", "test", "delete", "put_in_vercel")
+# The kind of act each is in the Activity log; put_in_vercel names its own, one for each variable (vercel_env.py).
+ACTS = {"make": "made", "change": "changed", "switch_off": "switched_off", "switch_on": "switched_on", "test": "tested", "delete": "deleted"}
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 PROMPT_LIMIT = 4000
 EVENTS, EVENT_LIMIT, SKILLS, FILTER_LIMIT, FILTER_DEPTH = 20, 200, 10, 4000, 5
@@ -368,15 +370,12 @@ def _switch(profile, agent, name, on: bool, events) -> tuple[dict, str | None]:
 def _delete(profile, agent, name, session, person) -> tuple[dict, str | None]:
     _required(profile, agent, name)
     # Kept where a removal of an Agent is (removals.py): one ask waits in a session, and naming another thing asks again.
-    asked, current, what = removals.asked(session), removals.turn(session), f"{profile}/{name}"
-    if not removals.answered(asked, person, what, current):
-        waiting = removals.same(asked, person, what) and bool(current) and current["turn_id"] == asked["turn_id"]
-        if not waiting:
-            removals.ask(session, person, what, current)
+    heard = removals.heard(session, person, f"{profile}/{name}")
+    if heard != "yes":
         return {"deleted": False, "webhook": {"name": name},
                 "ask": (f"Deleting the webhook {name} of {agent} removes its address and secret for good: a system that still sends to "
                         "it is refused. Nothing is deleted yet. "
-                        + ("The Administrator has not answered yet: ask" if waiting else "Ask") + " them, and call again for this one only "
+                        + ("The Administrator has not answered yet: ask" if heard == "waiting" else "Ask") + " them, and call again for this one only "
                         "after they answer yes in a new message. One is deleted for each yes.")}, None
     webhooks.change(profile, name, lambda _route: None)
     removals.done(session)
@@ -483,13 +482,25 @@ def _put_in_vercel(profile, agent, name, args, session, person, events) -> tuple
         raise Refused(str(error)) from None
 
 
-def act(args: dict, profile: str, agent: str, session: str, person: str, events=None) -> tuple[dict, str | None | list[tuple[str, str]]]:
-    """One act on one webhook of one Agent. Answers what the tool says and the words the Activity log keeps of it (an empty
-    word is an act that needs none), None when nothing was done, or a list when it did several, each with its own kind.
-    ``events``: the main Agent's own public address."""
-    action, name = args.get("action"), str(args.get("name") or "").strip().lower()
-    if not NAME.match(name) or action == "make" and routines.secret_like(name):
+def act(args: dict, profile: str, agent: str, session: str, person: str, events=None) -> tuple[dict, list[tuple[str, str]]]:
+    """What was asked of one webhook of one Agent. Answers what the tool says and the acts the Activity log keeps, none when
+    nothing was done: the kind of each and its words (empty for one that needs none). ``events``: the main Agent's own public
+    address."""
+    if args.get("action") == "put_in_vercel":
+        return _put_in_vercel(profile, agent, _name(args), args, session, person, events)
+    said, words = _done(args, profile, agent, session, person, events)
+    return said, [] if words is None else [(ACTS[args["action"]], words)]
+
+
+def _name(args: dict) -> str:
+    name = str(args.get("name") or "").strip().lower()
+    if not NAME.match(name) or args.get("action") == "make" and routines.secret_like(name):
         raise Refused("Give the webhook a short plain name: small English letters, digits, - and _, 64 at most.")
+    return name
+
+
+def _done(args: dict, profile: str, agent: str, session: str, person: str, events) -> tuple[dict, str | None]:
+    action, name = args.get("action"), _name(args)
     try:
         if action == "make":
             return _make(profile, agent, name, args, events)
@@ -499,8 +510,6 @@ def act(args: dict, profile: str, agent: str, session: str, person: str, events=
             return _switch(profile, agent, name, action == "switch_on", events)
         if action == "delete":
             return _delete(profile, agent, name, session, person)
-        if action == "put_in_vercel":
-            return _put_in_vercel(profile, agent, name, args, session, person, events)
         return _test(profile, agent, name, args)
     except webhooks.Taken:
         raise Refused(f"{agent} has a webhook named {name} already.") from None

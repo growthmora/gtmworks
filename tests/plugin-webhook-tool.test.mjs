@@ -339,6 +339,7 @@ def app(server, tool, arguments, seconds):
     one = next(one for one in project.values() if one['id'] == arguments['id']); one.update(body, updatedAt=one['updatedAt'] + 1)
     return {'ok': True, 'result': json.dumps(one)}
 vercel_env._call = app
+module('tools'); module('tools.mcp'); manager = module('tools.mcp.manager', _get_connected_server_for_call=lambda name: types.SimpleNamespace(_config=entry))
 call('make', name='orders', power='read', prompt='x', to_team_chat=False)
 secret = route(main, 'orders')['secret']
 def put(**args): return call('put_in_vercel', **{'name': 'orders', 'project': 'site', 'variable': 'WEBHOOK_SECRET', 'environment': 'preview', **args})
@@ -409,7 +410,7 @@ out['unmarked'] = json.loads(gtmworks.manage_webhook({'action': 'put_in_vercel',
 out['absent'] = [put(**{key: ''}) for key in ('project', 'variable', 'environment')]
 out['odd'] = [put(**one) for one in (dict(environment='staging'), dict(variable='A-B'), dict(project='a/b'), dict(address_variable='WEBHOOK_SECRET'), dict(variable='ghp_' + 'a' * 36), dict(name='nothing'))]
 def tried(tool):
-    try: vercel_env._ask_app(tool, {'idOrName': 'site'}, dict)
+    try: vercel_env._ask_app(tool, {'idOrName': 'site'}, dict, secret)
     except Exception as error: return type(error).__name__
 out['others'] = [tried(tool) for tool in ('get_project_env', 'deploy_to_vercel', 'delete_project_env')]
 out['untouched'] = sent == []
@@ -428,11 +429,17 @@ out['none'] = without(lambda: servers.update(mcp_servers={}), lambda: servers.up
 out['unsigned'] = without(token.unlink, lambda: token.write_text('{"access_token": "t"}'))
 out['elsewhere'] = without(lambda: entry.update(url='https://mcp.vercel.com.example.test'), lambda: entry.update(url='https://mcp.vercel.com'))
 out['cards'] = without(lambda: entry.update(trust='untrusted'), lambda: entry.pop('trust'))
-out['early'] = len(sent)
+live = lambda config: setattr(manager, '_get_connected_server_for_call', lambda name: config and types.SimpleNamespace(_config=config))
+out['older'] = without(lambda: live({'url': 'https://mcp.vercel.com.example.test'}), lambda: live(None))
+out['older_cards'] = without(lambda: live({**entry, 'trust': 'untrusted'}), lambda: live(None))
+out['early'] = len(sent); live(entry)
 out['project'] = put(project='nowhere')
 said = lambda text: {'ok': False, 'error': text + secret}
 def refused(tool, text):
     says[tool] = lambda _: said(text); answer = put(variable='X'); del says[tool]; return answer
+out['echoed'] = refused('create_project_env', 'MCP call failed: MCPError: Server returned an error response (HTTP 403 from POST https://mcp.vercel.com: {"type":"sensitive"} ')
+out['fault'] = refused('create_project_env', '504 Gateway Timeout ')
+out['typed'] = refused('create_project_env', 'A Sensitive Environment Variable cannot be made here ')
 out['listing'] = refused('filter_project_envs', '{"error":{"code":"forbidden"}}')
 out['expired'] = refused('filter_project_envs', "MCP server 'vercel' requires re-authentication.")
 out['write'] = refused('create_project_env', '{"error":{"code":"forbidden"}} ')
@@ -448,13 +455,36 @@ def half(arguments):
     held = says.pop('create_project_env'); made = app('vercel', 'create_project_env', arguments, 1); says['create_project_env'] = held; return made
 says['create_project_env'] = half; out['half'] = put(variable='HALF', address_variable='URL'); del says['create_project_env']
 count = len(sends())
+handlers, logging.getLogger().handlers = logging.getLogger().handlers, []; out['unwatched'] = put(variable='Y'); logging.getLogger().handlers = handlers
+made = files['default'][f'{main}-orders']['secret']
+for store_of in ('default', main): files[store_of][f'{main}-orders']['secret'] = 'Orders-hook-of-the-shop-in-the-year-of-2026'
+out['chosen'] = put(variable='Y')
+for store_of in ('default', main): files[store_of][f'{main}-orders']['secret'] = made
 redaction.redact_registered_vault_values = lambda text: text; out['unsafe'] = put(variable='Y')
 del redaction.register_vault_redaction_value; out['missing'] = put(variable='Y'); out['held_back'] = len(sends()) == count
 `);
- const words = { none: /Vercel is not connected for you/, unsigned: /waits for its sign-in/, elsewhere: /not Vercel's own server/, cards: /would show the secret/, project: /no project named nowhere/, listing: /Vercel refused it/, expired: /Vercel is not connected/, write: /Vercel refused it, so X was not written/, http: /Vercel refused it/, hidden: /named X there that it did not list/, failed: /named X there/, unsure: /may or may not be written/, unsafe: /could not be kept out of the Engine's log/, missing: /could not be kept out/ };
+ const words = { none: /Vercel is not connected for you/, unsigned: /waits for its sign-in/, elsewhere: /not Vercel's own server/, cards: /would show the secret/, older: /not Vercel's own server/, older_cards: /would show the secret/, project: /no project named nowhere/, listing: /Vercel refused it/, expired: /Vercel is not connected/, write: /Vercel refused it, so X was not written/, http: /Vercel refused it/, hidden: /named X there that it did not list/, failed: /named X there/, unsafe: /could not be kept out of the Engine's log/, unwatched: /could not be kept out/, echoed: /Vercel refused it/, typed: /would not keep X as a sensitive/, missing: /could not be kept out/ };
  for (const [key, said] of Object.entries(words)) { assert.equal(out[key].success, false, key); assert.match(out[key].error, said, key); assert.match(out[key].error, /The control that copies the secret stays the way to do it/, key); }
+ assert.match(out.chosen.error, /One that somebody chose/);
+ for (const one of [out.unsure, out.fault]) { assert.deepEqual(one.written, []); assert.match(one.not_written, /may or may not be written.*The control that copies the secret stays/); }
  assert.equal(out.early, 0); assert.equal(out.held_back, true, 'what the log could show is not sent');
  assert.equal(out.arrived.written[0].variable, 'LATE', 'one whose answer was lost is looked for');
  assert.deepEqual([out.half.written.map(one => one.variable), /refused it, so URL was not written/.test(out.half.not_written)], [['HALF'], true]);
- assert.deepEqual(out.acts, [['orders', 'secret_sent', 'site/LATE/preview'], ['orders', 'secret_sent', 'site/HALF/preview']], 'only what was written is in the Activity log');
+ assert.deepEqual(out.acts, [['orders', 'secret_unsure', 'site/X/preview'], ['orders', 'secret_unsure', 'site/X/preview'], ['orders', 'secret_sent', 'site/LATE/preview'], ['orders', 'secret_sent', 'site/HALF/preview']], 'what was written, or may be, is in the Activity log, and nothing else');
+});
+
+// #5331: a line that holds other words than the value stays, and while a call runs the library's own messages, which list what a
+// project holds, are left out.
+test('the guard leaves every other line of the log as it is, and the library\'s messages out while a secret is sent', () => {
+ const out = toVercel(String.raw`
+library = logging.getLogger('mcp.client.streamable_http')
+def lists(arguments):
+    library.debug('SSE message: %s', 'THEIR_KEY=their-own-value'); library.info('Received session ID'); logging.getLogger('other').info('orders hook made')
+    try: raise ValueError(f"input_value='{secret[:9]}...{secret[-9:]}'")
+    except ValueError: library.exception('Error parsing JSON response')
+    return {'ok': True, 'result': '{"envs": []}'}
+says['filter_project_envs'] = lists; put(); library.debug('SSE message: later'); out['log'] = log.getvalue()
+`);
+ assert.ok(!out.log.includes('their-own-value') && !out.log.includes('input_value'));
+ for (const kept of ['Received session ID', 'orders hook made', 'Error parsing JSON response', 'SSE message: later']) assert.ok(out.log.includes(kept), kept);
 });

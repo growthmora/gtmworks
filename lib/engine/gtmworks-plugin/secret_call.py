@@ -20,15 +20,17 @@ import logging
 import re
 import threading
 
-# As Hermes makes a webhook's (secrets.token_urlsafe): nothing a log, JSON or an address would write in another form.
-PLAIN = re.compile(r"^[A-Za-z0-9_-]{16,200}$")
+# As Hermes makes a webhook's (secrets.token_urlsafe(32)): nothing a log, JSON or an address would write in another form, and random.
+# Words somebody chose are refused, as their pieces are in lines that have nothing to do with them: more than half of
+# a random one's characters are capitals and digits, and fewer than eleven of 43 come once in about 100,000.
+RANDOM = re.compile(r"^(?=(?:[^A-Z0-9]*[A-Z0-9]){11})[A-Za-z0-9_-]{40,200}$")
 # The library's logger that prints an answer it cannot read, in the text of an exception.
 LIBRARY = "mcp.client.streamable_http"
 # So few of its characters in a row are the value's, not chance.
 PIECE = 5
 # Values remembered for a late line, as many as the Engine's own store holds for a profile.
 MOST = 64
-WITHHELD = "gtmworks: a line was left out, as it held part of a secret sent to an App"
+WITHHELD = "gtmworks: a line was left out, as it could hold part of a secret sent to an App"
 
 
 class Unsafe(Exception):
@@ -36,7 +38,8 @@ class Unsafe(Exception):
 
 
 class _Cut(logging.Filter):
-    """Leaves a piece of a sent value out of a line: the App's words when they hold one, and the text of an exception."""
+    """Leaves a piece of a sent value out of a line: the App's words when they hold one, and the text of an exception. While a
+    call runs, the library's DEBUG lines are left out whole: they are the messages themselves, other values an App lists included."""
 
     def __init__(self):
         super().__init__()
@@ -63,7 +66,7 @@ class _Cut(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
-            if self._holds(record.getMessage()):
+            if self._holds(record.getMessage()) or self._running and record.name == LIBRARY and record.levelno <= logging.DEBUG:
                 record.msg, record.args = WITHHELD, ()
             if (record.exc_info or record.exc_text) and (
                     self._running and record.name == LIBRARY
@@ -77,18 +80,20 @@ class _Cut(logging.Filter):
 _cut = _Cut()
 
 
-def _held_back(value: str) -> bool:
+def _hold_back(value: str) -> bool:
+    """The value given to the Engine's store, and whether that now keeps it out of a line."""
     from agent.redact_vault_values import redact_registered_vault_values, register_vault_redaction_value
     register_vault_redaction_value(value)
     return value not in redact_registered_vault_values(f"a {value} b")
 
 
 def call(call_mcp, server: str, tool: str, arguments: dict, value: str, seconds: float) -> dict:
-    """``call_mcp`` with ``value`` somewhere in ``arguments``; Unsafe, with nothing sent, when the log could show it."""
+    """``call_mcp`` with ``value`` somewhere in ``arguments``, or perhaps in the answer; Unsafe, with nothing sent, when the log
+    could show it."""
     try:
         # A line is written under the home of whoever logs it: this profile's, or the Engine's own for the App's connection
         # and for a profile made since the Engine started, which a context with nothing set is in.
-        safe = bool(PLAIN.match(value)) and _held_back(value) and contextvars.Context().run(_held_back, value)
+        safe = bool(RANDOM.match(value)) and _hold_back(value) and contextvars.Context().run(_hold_back, value)
         writers = logging.getLogger().handlers
         for writer in writers:
             writer.addFilter(_cut)

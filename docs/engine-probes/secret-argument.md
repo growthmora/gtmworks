@@ -30,9 +30,11 @@ What the guard is, and what the runs showed:
   own, so the value is registered in both.
 - **A filter for a value that was cut.** The library cuts what it prints of a message it cannot read, and the Engine cuts a
   notification at 2000 characters and a refusal's body at 1200 bytes. That store knows a whole value alone.
-- **The filter is on the root logger's handlers.** On the loggers known to print an App's words it was not enough: at DEBUG,
-  `tools.registry` printed pieces of a `garble` too (`tool error body truncated for context`).
-- With no store, no handler, or a value of another form than Hermes makes, nothing is sent (`tests/plugin-webhook-tool.test.mjs`).
+- **The filter is on the root logger's handlers.** An earlier version had it on the loggers known to print an App's words, and that
+  was not enough: at DEBUG, `tools.registry` printed pieces of a `garble` too (`tool error body truncated for context`). That run
+  is not the one below.
+- With no store, no handler, or a value that is not random as Hermes's are, nothing is sent, and while a call runs the library's own
+  DEBUG lines, which are the messages themselves, are left out (`tests/plugin-webhook-tool.test.mjs`).
 
 What it does not cover:
 
@@ -46,7 +48,7 @@ What it does not cover:
 
 ```
 engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
-default: how each call ended: ["ok","error","error","ok","error","error","ok","ok","error","error"]
+default: how each call ended: ["ok","error","error","ok","error","error","ok","ok","error","error","ok","error"]
 default put: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,[],[],"nothing"]
 default refuse: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,[],[],"nothing"]
 default reject: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,[],[],"nothing"]
@@ -56,6 +58,8 @@ default cutreject: it arrived, the files that hold it whole, those that hold a p
 default cutlog: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,[],[],"nothing"]
 default bare-log: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,["agent.log"],[],"nothing"]
 default bare-garble: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,[],["agent.log","errors.log"],"nothing"]
+default bare-refuse: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,[],[],"nothing"]
+default bare-put: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,[],[],"nothing"]
 default bare-reject: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,["agent.log","errors.log"],[],"nothing"]
 DEBUG: how each call ended: ["ok","error","error","ok","error","error","ok","ok"]
 DEBUG put: it arrived, the files that hold it whole, those that hold a piece, what was printed: [true,[],[],"nothing"]

@@ -214,14 +214,15 @@ test('an act on a webhook is written with its name and what was done, the main A
 test('a webhook\'s secret put into Vercel is written with the project, the variable and its environments, and one that names anything else is passed over (#5331)', async () => {
  const act=(seq,old,value)=>({seq,id:`${String(seq).padStart(2,'0')}${'e'.repeat(30)}`,tool:agentWebhookTool,session:'sends',person:owner,agent_profile:agentProfile,agent_name:'SEO',
   setting:'payments',old,new:value,old_chars:null,new_chars:null,at:1764590000+seq});
- const acts=[act(1,'secret_sent','shop.site/WEBHOOK_SECRET/production,preview'),act(2,'address_sent','shop/URL/preview'),act(3,'secret_sent','shop/A/staging'),act(4,'secret_sent','shop'),act(5,'secret_sent',null)];
+ const acts=[act(1,'secret_sent','shop.site/WEBHOOK_SECRET/production,preview'),act(2,'address_sent','shop/URL/preview'),act(3,'secret_sent','shop/A/staging'),act(4,'secret_sent','shop'),act(5,'secret_sent',null),act(6,'secret_unsure','shop/A/preview')];
  const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}}, db=adopting();
  const read=await adoptAgentActs(db,{company,from:{on,session:'sends'}});
  const row=(seq,values)=>({c:company,act:acts[seq-1].id,actor:owner,agent,webhook:'payments',acted_at:1764590000+seq,...values});
  assert.deepEqual(db.calls.filter(call=>call.name.startsWith('record_main_agent_webhook')).map(call=>[call.name,call.args]),[
   ['record_main_agent_webhook_sent',row(1,{did:'secret_sent',project:'shop.site',variable:'WEBHOOK_SECRET',environments:['production','preview']})],
-  ['record_main_agent_webhook_sent',row(2,{did:'address_sent',project:'shop',variable:'URL',environments:['preview']})]]);
- assert.deepEqual([read.written,read.cursor],[2,5]);
+  ['record_main_agent_webhook_sent',row(2,{did:'address_sent',project:'shop',variable:'URL',environments:['preview']})],
+  ['record_main_agent_webhook_sent',row(6,{did:'secret_unsure',project:'shop',variable:'A',environments:['preview']})]]);
+ assert.deepEqual([read.written,read.cursor],[3,6]);
 });
 
 // #1568 (ADR 0062): a save an Agent made by itself (a Skill learned, improved or removed, a note saved to its memory) is

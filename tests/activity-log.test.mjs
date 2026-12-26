@@ -894,6 +894,7 @@ test('a webhook\'s secret put into Vercel names the project, the variable and it
  assert.equal(said(line.to), 'shop, WEBHOOK_SECRET, production, preview');
  assert.equal(said(row('address_sent', { project: 'shop', withheld: true }).to), 'shop, production, preview');
  for (const did of ['secret_sent', 'address_sent']) assert.match(t(row(did).act[0], 'Desk'), /into Vercel for Desk .*webhook$/, did);
+ for (const did of ['secret_unsure', 'address_unsure']) assert.match(t(row(did).act[0], 'Desk'), /to Vercel for Desk, with no answer, .*webhook$/, did);
 });
 
 // #4203: an outside system's event that started a Run names the Agent and the webhook it came through.

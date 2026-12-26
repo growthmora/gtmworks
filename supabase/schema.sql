@@ -11354,7 +11354,7 @@ CREATE FUNCTION public.record_main_agent_webhook_sent(c uuid, act text, actor uu
 declare held public.hermes_agents; hidden boolean;
 begin
  if c is null or act is null or act !~ '^[0-9a-f]{32}$' or webhook is null or webhook !~ '^[a-z0-9][a-z0-9_-]{0,63}$'
-  or did is null or did not in ('secret_sent','address_sent')
+  or did is null or did not in ('secret_sent','address_sent','secret_unsure','address_unsure')
   or project is null or project !~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' or variable is null or variable !~ '^[A-Za-z][A-Za-z0-9_]{0,99}$'
   or coalesce(cardinality(environments),0)=0 or not environments <@ array['production','preview','development']
   then raise exception 'webhookInvalid' using errcode='22023'; end if;

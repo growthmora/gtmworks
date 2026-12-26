@@ -237,5 +237,7 @@
   "logActWebhookAddressSent": "put into Vercel for {0} the address of the webhook",
   "logWebhook.production": "production",
   "logWebhook.preview": "preview",
-  "logWebhook.development": "development"
+  "logWebhook.development": "development",
+  "logActWebhookSecretUnsure": "sent to Vercel for {0}, with no answer, the secret of the webhook",
+  "logActWebhookAddressUnsure": "sent to Vercel for {0}, with no answer, the address of the webhook"
 }

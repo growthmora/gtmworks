@@ -6,7 +6,7 @@ it out of the Engine's log). The Agent is told the project, the variable, the en
 words: Vercel's may repeat the value, so none of them is passed on, raised or logged.
 
 What is there is read first, by name, environments and id alone. Vercel lists each variable with its value, which is dropped as it
-is read. Production, and a variable that is there already, are written only in a later turn, after the same Administrator's yes to
+is read, and the list is asked for behind the same guard, as one may be this very secret. Production, and a variable that is there already, are written only in a later turn, after the same Administrator's yes to
 exactly that (removals.py). A new variable is made with no leave to replace, so one Vercel did not list is not overwritten.
 """
 from __future__ import annotations
@@ -44,7 +44,8 @@ UNSURE = ("Vercel gave no answer that could be read after {variable} was sent, s
           "Administrator to look for it in the project's settings.")
 THERE = ("Vercel has a variable named {variable} there that it did not list for your sign-in, and it was not replaced. The "
          "Administrator changes it in Vercel, or chooses another name.")
-UNSAFE = "This secret could not be kept out of the Engine's log, so it was not sent."
+UNSAFE = ("This secret could not be kept out of the Engine's log, so it was not sent. One that somebody chose, in place of one Hermes "
+          "made, never can be.")
 DEPLOY = ("The project reads the variable only after a new deployment. None was started: tell the Administrator that they need one. "
           "The secret is not in this answer and you never have it.")
 
@@ -59,16 +60,21 @@ class _Failed(Exception):
     """A call of the App that did not do it: which of the words above says so."""
 
 
+class _Unsure(_Failed):
+    """It was sent, and may be written or not."""
+
+
 def register(ctx) -> None:
     global _call
     _call = app_read.app_call(ctx)
 
 
-def _ask_app(tool: str, arguments: dict, shape, secret: str | None = None):
+def _ask_app(tool: str, arguments: dict, shape, secret: str):
+    """One tool's answer. ``secret`` is what must stay out of the log, whether it is in what is sent or in what is answered."""
     if tool not in TOOLS:
         raise app_read.Refused(f"{APP}/{tool}")
     try:
-        said = secret_call.call(_call, APP, tool, arguments, secret, SECONDS) if secret else _call(APP, tool, arguments, SECONDS)
+        said = secret_call.call(_call, APP, tool, arguments, secret, SECONDS)
     except secret_call.Unsafe:
         raise _Failed(UNSAFE) from None
     except Exception:  # noqa: BLE001 - its text may hold what was sent
@@ -84,18 +90,20 @@ def _why(said: str) -> str:
         return NOT_CONNECTED
     if re.search(r"already exists|env_conflict|env_already_exists", said, re.IGNORECASE):
         return THERE
-    if re.search(r"sensitive", said, re.IGNORECASE):
+    # Its own words about the type, not what it was sent, which it may repeat.
+    if re.search(r"\bsensitive\b", re.sub(r"type[\\\"'\s:=]+sensitive", "", said), re.IGNORECASE):
         return NOT_SENSITIVE
     if re.search(r"not_found|project[^.]{0,120}not found|\b404\b", said, re.IGNORECASE):
         return NO_PROJECT
-    # The Engine's own words for a call that broke, not the App's: whether it was done is not known, unless it was turned down.
-    return UNREAD if said.startswith("MCP") and not re.search(r"\(HTTP 4\d\d ", said) else REFUSED
+    # The Engine's own words for a call that broke, or the App's for a fault of its own: whether it was done is not known.
+    fault = re.search(r"time[d ]*out|internal[ _]server|unavailable|bad gateway|\b50[0234]\b", said, re.IGNORECASE)
+    return UNREAD if fault or said.startswith("MCP") and not re.search(r"\(HTTP 4\d\d ", said) else REFUSED
 
 
-def _there(where: dict, environment: str) -> dict[str, dict]:
+def _there(where: dict, environment: str, secret: str) -> dict[str, dict]:
     """The project's variables that hold in this environment, by name: id, environments, whether it is a sensitive one and when
     it was last written. One for a single Git branch is another variable."""
-    said = _ask_app(LIST, where, (dict, list))
+    said = _ask_app(LIST, where, (dict, list), secret)
     found = {}
     for one in said if isinstance(said, list) else said.get("envs") or []:
         targets = one.get("target") or []
@@ -106,23 +114,23 @@ def _there(where: dict, environment: str) -> dict[str, dict]:
     return found
 
 
-def _write(where: dict, environment: str, variable: str, value: str, held: dict | None, secret: bool) -> dict:
-    """One variable written. A secret is of Vercel's sensitive type, which shows it to nobody again; only an environment for
-    development alone may do without, where Vercel does not take the type."""
+def _write(where: dict, environment: str, variable: str, held: dict | None, secret: str, address: str | None) -> dict:
+    """One variable written: the secret or, when it is given, the address. A secret is of Vercel's sensitive type, which shows it
+    to nobody again; only one for development alone may do without, where Vercel does not take the type."""
     into = held["environments"] if held else [environment]
-    if held and (held["sensitive"] or not secret):
+    if held and (held["sensitive"] or address):
         kinds = [None]  # it stays of the type it has
-    elif not secret:
+    elif address:
         kinds = ["encrypted"]
     else:
         kinds = ["sensitive", "encrypted"] if into == ["development"] else ["sensitive"]
     for kind in kinds:
-        body = {"value": value, **({"type": kind} if kind else {})}
+        body = {"value": address or secret, **({"type": kind} if kind else {})}
         try:
             if held:
-                _ask_app(EDIT, {**where, "id": held["id"], "requestBody": body}, dict, value if secret else None)
+                _ask_app(EDIT, {**where, "id": held["id"], "requestBody": body}, dict, secret)
             else:
-                made = _ask_app(CREATE, {**where, "requestBody": {"key": variable, "target": into, **body}}, dict, value if secret else None)
+                made = _ask_app(CREATE, {**where, "requestBody": {"key": variable, "target": into, **body}}, dict, secret)
                 if made.get("failed"):
                     raise _Failed(_why(str(made["failed"])))
         except _Failed as failed:
@@ -130,17 +138,17 @@ def _write(where: dict, environment: str, variable: str, value: str, held: dict 
                 continue
             if str(failed) != UNREAD:
                 raise
-            if not _written(where, environment, variable, held):
-                raise _Failed(UNSURE) from None
+            if not _written(where, environment, variable, held, secret):
+                raise _Unsure(UNSURE) from None
         return {"variable": variable, "environments": into, "replaced": bool(held),
-                "sensitive": secret and (kind == "sensitive" or bool(held and held["sensitive"]))}
+                "sensitive": not address and (kind == "sensitive" or bool(held and held["sensitive"]))}
     raise _Failed(REFUSED)
 
 
-def _written(where: dict, environment: str, variable: str, held: dict | None) -> bool:
+def _written(where: dict, environment: str, variable: str, held: dict | None, secret: str) -> bool:
     """Whether the variable is there, and newer than it was, after a write whose answer did not come."""
     try:
-        now = _there(where, environment).get(variable)
+        now = _there(where, environment, secret).get(variable)
     except Exception:  # noqa: BLE001 - not known, and said so
         return False
     return bool(now) and (not held or now["id"] != held["id"] or now["at"] != held["at"])
@@ -171,7 +179,16 @@ def _connected() -> None:
     home = Path(get_hermes_home())
     if APP not in apps.held(home) or APP in apps.waiting(home):
         raise Refused(NOT_CONNECTED + COPY)
-    entry = apps.entry(home, APP)
+    from tools.mcp.manager import _get_connected_server_for_call
+    _plainly_vercel(apps.entry(home, APP))
+    # A call goes over the connection that is up, which may be older than the settings.
+    live = _get_connected_server_for_call(APP)
+    if live is not None:
+        _plainly_vercel(getattr(live, "_config", None) or {})
+
+
+def _plainly_vercel(entry: dict) -> None:
+    """Refused unless these settings of an App are Vercel's own server, called without a card that shows what is sent."""
     at = urlsplit(str(entry.get("url") or ""))
     if (at.scheme, at.netloc) != SERVER:
         raise Refused(NOT_VERCEL + COPY)
@@ -183,7 +200,7 @@ def _connected() -> None:
 def put(args: dict, profile: str, agent: str, name: str, secret: str, address: str | None, session: str,
         person: str) -> tuple[dict, list[tuple[str, str]]]:
     """The secret of the webhook, and with ``address_variable`` its address, written; answers what the tool says and an act for
-    each variable written: its kind, and ``project/variable/environments`` for the Activity log."""
+    each variable written, or that may be: its kind, and ``project/variable/environments`` for the Activity log."""
     where, environment, variable, second = _asked(args)
     if second and not address:
         raise Refused("This webhook's address is not known here, so leave address_variable out. Nothing was sent.")
@@ -191,31 +208,32 @@ def put(args: dict, profile: str, agent: str, name: str, secret: str, address: s
     project = where["idOrName"]
     said = {"webhook": {"name": name}, "project": project, "environment": environment}
     try:
-        there = _there(where, environment)
+        there = _there(where, environment, secret)
     except _Failed as failed:
         raise Refused(str(failed).format(project=project, variable=variable) + COPY) from None
     held = {one: there.get(one) for one in (variable, second) if one}
     if environment == "production" or any(held.values()):
-        asked, current = removals.asked(session), removals.turn(session)
-        what = "/".join([APP, profile, name, *map(str, where.values()), environment,
-                         *(f"{one}={found['id'] + ','.join(found['environments']) if found else ''}" for one, found in held.items())])
-        if not removals.answered(asked, person, what, current):
-            waiting = removals.same(asked, person, what) and bool(current) and current["turn_id"] == asked["turn_id"]
-            if not waiting:
-                removals.ask(session, person, what, current)
-            return {**said, "written": [], "ask": _question(agent, name, project, environment, held, waiting)}, []
+        asked = "/".join([APP, profile, name, *map(str, where.values()), environment,
+                          *(f"{one}={found['id'] + ','.join(found['environments']) if found else ''}" for one, found in held.items())])
+        heard = removals.heard(session, person, asked)
+        if heard != "yes":
+            return {**said, "written": [], "ask": _question(agent, name, project, environment, held, heard == "waiting")}, []
         removals.done(session)
     written, acts, failure = [], [], None
-    for kind, one, value in (("secret_sent", variable, secret), ("address_sent", second, address)):
+    for what, one in (("secret", variable), ("address", second)):
         if not one or failure:
             continue
+        place = f"{project}/{one}/{','.join(held[one]['environments'] if held[one] else [environment])}"
         try:
-            written.append({"what": kind.partition("_")[0], **_write(where, environment, one, value, held[one], kind == "secret_sent")})
-            acts.append((kind, f"{project}/{one}/{','.join(written[-1]['environments'])}"))
+            written.append({"what": what, **_write(where, environment, one, held[one], secret, address if what == "address" else None)})
+            acts.append((f"{what}_sent", place))
         except _Failed as failed:
-            failure = str(failed).format(project=project, variable=one)
-    if not written:
-        raise Refused(failure + COPY)
+            failure = str(failed).format(project=project, variable=one) + COPY
+            # It may be there, so the Activity log says that much.
+            if isinstance(failed, _Unsure):
+                acts.append((f"{what}_unsure", place))
+    if not acts:
+        raise Refused(failure)
     return {**said, "written": written, **({"not_written": failure} if failure else {}), "next": DEPLOY}, acts
 
 

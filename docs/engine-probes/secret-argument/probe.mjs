@@ -42,7 +42,7 @@ await main(async()=>{
  await until('the App in a chat',async()=>(await chat(['put'],'first'))[0]==='ok');
  // Three failures in a row and Hermes pauses the App, so no more than two stand together before an answer.
  const none=[true,[],[],'nothing'], both=['agent.log','errors.log'], refused=['refuse','reject','garble','cutreject'];
- const guarded=['put','refuse','reject','log','garble','cutreject','cutlog'], bare={'bare-log':[true,['agent.log'],[],'nothing'],'bare-garble':[true,[],both,'nothing'],'bare-reject':[true,both,[],'nothing']};
+ const guarded=['put','refuse','reject','log','garble','cutreject','cutlog'], bare={'bare-log':[true,['agent.log'],[],'nothing'],'bare-garble':[true,[],both,'nothing'],'bare-refuse':none,'bare-put':none,'bare-reject':[true,both,[],'nothing']};
  const looked=async(tag,ways,wanted)=>{
   answer(`${tag}: how each call ended`,await chat(ways,tag),ways.map(way=>refused.includes(way.replace('bare-',''))?'error':'ok'));
   for(const way of ways) answer(`${tag} ${way}: it arrived, the files that hold it whole, those that hold a piece, what was printed`,where(`${tag}-${way}`),wanted(way));

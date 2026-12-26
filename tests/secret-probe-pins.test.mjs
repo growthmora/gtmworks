@@ -23,7 +23,7 @@ test('in the recorded runs a guarded value arrived and is nowhere, at both log l
  assert.deepEqual(guarded.map(([way]) => way), ['default', 'DEBUG'].flatMap(level => ['put', 'refuse', 'reject', 'log', 'garble', 'cutreject', 'cutlog'].map(way => `${level} ${way}`)));
  for (const [way, said] of guarded) assert.deepEqual(said, [true, [], [], 'nothing'], way);
  const bare = rows.filter(([way]) => way.includes('bare-'));
- assert.equal(bare.length, 4); for (const [way, [, whole, pieces]] of bare) assert.ok(whole.length + pieces.length, way);
+ assert.deepEqual(bare.filter(([, [, whole, pieces]]) => whole.length + pieces.length).map(([way]) => way), ['default bare-log', 'default bare-garble', 'default bare-reject', 'DEBUG bare-put']);
  const chat = recorded('webhook-vercel');
  assert.match(chat, /^V10 the secret in .*: \[\]$/m); assert.match(chat, /^V11 .*: true$/m);
 });

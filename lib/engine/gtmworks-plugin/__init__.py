@@ -1235,15 +1235,9 @@ def remove_agent(args: dict, **kwargs) -> str:
         if not found:
             return _refused(f"No Agent named {name} is on the team.")
         person = mark["person"]
-        asked = removals.asked(session)
-        current = removals.turn(session)
-        if not removals.answered(asked, person, found.name, current):
-            waiting = removals.same(asked, person, found.name) and bool(current) and current["turn_id"] == asked["turn_id"]
-            # Asked again in the turn it was asked in: what was asked stays under its own turn. Anything else is a
-            # first call, for the Agent it names.
-            if not waiting:
-                removals.ask(session, person, found.name, current)
-            return _answer(True, agent=found.display_name, removed=False, ask=_asking(found.display_name, waiting))
+        heard = removals.heard(session, person, found.name)
+        if heard != "yes":
+            return _answer(True, agent=found.display_name, removed=False, ask=_asking(found.display_name, heard == "waiting"))
         profiles.delete_profile(found.name, yes=True)
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not remove the Agent ({type(exc).__name__}).")
@@ -1268,8 +1262,6 @@ def remove_agent(args: dict, **kwargs) -> str:
 # The webhook tool (#5330, ADR 0078, webhook_tool.py). An event's own Run, a Routine's and any turn no Administrator's message
 # started hold no mark, so this refuses there whatever the event says.
 NOT_OWNER_WEBHOOK = ("Only an Administrator of this Company can manage a webhook. An Administrator asks for this " + OWN_MESSAGE)
-WEBHOOK_ACTS = {"make": "made", "change": "changed", "switch_off": "switched_off", "switch_on": "switched_on", "test": "tested",
-                "delete": "deleted"}
 
 
 def manage_webhook(args: dict, **kwargs) -> str:
@@ -1292,14 +1284,13 @@ def manage_webhook(args: dict, **kwargs) -> str:
             team = [(profile, shown)] if name else [(_profile(), _shown())] + [
                 (one.name, one.display_name) for one in _team(profiles)]
             return _answer(True, webhooks=[row for one in team for row in webhook_tool.listed(*one, events)])
-        said, detail = webhook_tool.act(args, profile, shown, session, mark["person"], events)
+        said, done = webhook_tool.act(args, profile, shown, session, mark["person"], events)
     except webhook_tool.Refused as refusal:
         return _refused(str(refusal))
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         logger.warning("gtmworks: a webhook was not managed: %s", type(exc).__name__)
         return _refused(f"The Engine could not do it ({type(exc).__name__}). Read the webhooks again before you try once more.")
     unlogged = {}
-    done = detail if isinstance(detail, list) else [] if detail is None else [(WEBHOOK_ACTS[action], detail)]
     for kind, words in done:
         try:
             acts.add(webhook_tool.TOOL, session, mark["person"], profile, shown, said["webhook"]["name"], old=kind, new=words)
