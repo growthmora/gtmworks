@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import RecentChats, { type Chat } from '@/app/recent-chats';
+import { startedHere } from '@/app/conversation-places';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import { markConversations } from '@/app/conversation-archive-actions';
 import { FailureNotice } from '@/lib/failure-notice';
@@ -107,10 +108,10 @@ test('a chat just started and left before the list was told of it takes its plac
  const page = (current: string, chats: Chat[]) => <SidebarViewProvider company="co-s" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
   <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-s" current={current} chats={chats}/>
  </SidebarViewProvider>;
- const [today, listed] = chatsAt(new Date());
- const started = { ...today, created: new Date().toISOString() }, old = { ...listed, created: yesterday().toISOString() };
- const long: Chat = { id: 'c-4', title: 'Answered after a year', at: new Date().toISOString(), created: '2025-12-26T10:00:00.000Z' };
+ const [started, old] = chatsAt(new Date());
+ const long: Chat = { id: 'c-4', title: 'Answered after a year', at: new Date().toISOString() };
  const other: Chat = { id: 'c-3', title: 'Sent by another device', at: new Date().toISOString() };
+ startedHere('c-1');
  const screen = await render(page('c-1', [old]));
  await userEvent.hover(screen.getByRole('link', { name: /^Ad copy/ }));
  await screen.rerender(page('c-4', [old]));

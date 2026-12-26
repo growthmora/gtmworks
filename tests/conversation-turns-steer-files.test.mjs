@@ -95,6 +95,21 @@ test('a copy another send took as its own stays when the send that wrote it is r
  assert.ok(copiesLeft().includes(`${work}/attachments/shared.png`));
 });
 
+test('a refused send leaves the same file another send wrote after its own was gone',async()=>{
+ const {conversation}=await working('go\nDELAY 1\nREPLY done');
+ const engine=engineOf(conversation), path=`${work}/attachments/twice.png`;
+ const send=()=>prepareAttachments(engine,{text:'Look',files:[fileOf('twice.png','image/png','\x89PNG\r\n\x1a\ntwice')],links:[],refs:[],steer:true});
+ // One writes it, another takes it, the Agent deletes it, and a third writes it anew.
+ const first=await send(); await send();
+ fake.settings.fileBytes.delete(path); fake.settings.files.set(`${work}/attachments`,fake.settings.files.get(`${work}/attachments`).filter(file=>file.name!=='twice.png'));
+ const third=await send();
+ await letCopiesGo(engine.uncopy,first.copies);
+ assert.ok(copiesLeft().includes(path));
+ // Its own writer's refusal still takes it back.
+ await letCopiesGo(engine.uncopy,third.copies);
+ assert.ok(!copiesLeft().includes(path));
+});
+
 test('a steer taken while the session is compacted is told as the next Turn at once, never as landed',async()=>{
  const {conversation,session,turn,live}=await working('go\nDELAY 1\nCALL skills_list {}\nREPLY the first');
  fake.settings.chat.compact(live);

@@ -10,6 +10,7 @@ import { useSidebarRefresh } from '@/app/sidebar-live';
 import { MoreMenuItems, useMoreMenu, type MoreMenuItem } from '@/app/more-menu';
 import { useConversationText } from '@/app/conversation/text';
 import { clockOf, useZone } from '@/app/agent-made';
+import { startedHere } from '@/app/conversation-places';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationBranches } from '@/lib/conversation-branch';
 import './archive-confirm.css';
@@ -73,7 +74,7 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
    // and the person opens what was adopted rather than a second Conversation or a refusal.
    if(!response.ok||body.state!=='branched'||typeof body.conversation!=='string'||!body.conversation) { setFailed(typeof body.error==='string'?body.error:'conversationBranchFailed'); setBusy(false); return; }
    toast(own('conversationBranched'),{icon:'branch',opensPage:true});
-   refreshList?.();
+   startedHere(body.conversation); refreshList?.();
    router.push(`/c/${slug}/conversations/${body.conversation}`);
   } catch { setFailed('conversationBranchFailed'); setBusy(false); return; }
  };

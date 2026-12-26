@@ -41,6 +41,7 @@ import { addCommandNote, useCommandNotes } from '@/lib/command-notes';
 import { newChatTab } from '@/app/chat-tabs-store';
 import { useSaidCommand } from '@/app/said-command';
 import { ProviderLimitLine } from '@/app/provider-limit';
+import { startedHere } from '@/app/conversation-places';
 import type { ProviderLimits } from '@/lib/provider-limit';
 
 const ReadyMade=later(()=>import('@/app/ready-made'),file=>file.default);
@@ -170,6 +171,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // Its tab, as it was when the message was sent, is the Conversation's from now on (#5035); a person who went to another one
  // meanwhile is left there.
  const moveTo=(into:string)=>{
+  startedHere(into);
   chatTab.current?.becomes(into,current?.id??'',left.current);
   if(chatTab.current&&left.current) return new Promise<never>(()=>{});
   continuePage(`/c/${slug}/conversations/${into}`);
