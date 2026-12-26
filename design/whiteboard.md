@@ -79,7 +79,8 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   then its parts beside each other, one under another on a phone. A state is the same word as on the card, beside every name. Nothing on a page is
   folded or cut: it scrolls, and the next page begins at its top. What is not written is said in a sentence, in the shell's second text. A page slides 48 px from the side it
   comes from, and not with reduced motion. The walk is read the way most of its Goals' and Strategies' titles are written: on a board in Arabic it is laid out from
-  right to left, Next is at the left and the left arrow goes on. The interface round it stays left to right (ADR 0070).
+  right to left, Next is at the left and the left arrow goes on. It is the one
+  place laid out so, for its pages are what people wrote, which keeps its own direction; the interface stays English and left to right (ADR 0070).
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.

@@ -5,7 +5,7 @@ import { directionOf } from '@/lib/bidi';
 import { lineDirection } from '@/lib/card-description.mjs';
 import type { Thing } from '@/lib/whiteboards/doc.mjs';
 import { levelOf, summaryOf } from '@/lib/whiteboards/levels.mjs';
-import { nearest, pageOf, partWritten, walkOf, type Page, type Told } from '@/lib/whiteboards/walk.mjs';
+import { nearest, pageOf, partWritten, titlesOf, walkOf, type Page, type Told } from '@/lib/whiteboards/walk.mjs';
 import { counted, describes, say, type Say } from '../words';
 import { Icon } from './line-icon';
 import { titleOf } from './node-panel';
@@ -33,7 +33,7 @@ function Open() {
  // `was`: the pages as they were a moment ago, to know where a person is when theirs has gone. `way`: which way they came to it.
  const [at, setAt] = useState(() => ({ key: pages[0]?.key ?? '', turn: 0, way: 0, moved: '', was: names }));
  // It is read the way most of its titles are written, and is not turned round while somebody reads it.
- const [rtl] = useState(() => lineDirection(names.map(([, title]) => title).join(' ')) === 'rtl');
+ const [rtl] = useState(() => lineDirection(titlesOf(pages).join(' ')) === 'rtl');
  if (pages.length && JSON.stringify(names) !== JSON.stringify(at.was)) {
   const { key } = pages[nearest(at.was.map(one => one[0]), pages, at.key)]; const had = quoted(at.was.find(one => one[0] === at.key)?.[1] ?? '');
   setAt(key === at.key ? { ...at, was: names } : { key, turn: at.turn + 1, way: 0, was: names, moved: say(pageOf(pages, at.key) >= 0 ? 'walkNowStopped' : state.things.has(at.key) || at.key === 'stopped' || at.key === 'elsewhere' ? 'walkGone' : 'walkDeleted', had) });
@@ -42,11 +42,12 @@ function Open() {
  const go = (to: number) => { if (to !== index && pages[to]) setAt({ ...at, key: pages[to].key, turn: turn + 1, way: Math.sign(to - index), moved: '' }); };
  /** Closed, the keyboard is back on the button that opened it; `open`: the node whose details open beside the map in its place. */
  const leave = (open?: string) => { if (!map.get().walking) return; box.current?.close(); map.walk(false); if (open) map.open(open); else { const button = document.querySelector<HTMLElement>('.wb-btn[data-act="walk"]'); if (button) button.focus(); else map.focus(); } };
- const over = !pages.length; const shut = useRef(leave); useEffect(() => { shut.current = leave; });
- useEffect(() => { if (over) { shut.current(); toast(say('walkOver')); } }, [over]);
+ const empty = !pages.length; const lastLeave = useRef(leave); useEffect(() => { lastLeave.current = leave; });
+ useEffect(() => { if (empty) { lastLeave.current(); toast(say('walkOver')); } }, [empty]);
  useLayoutEffect(() => { const dialog = box.current; if (dialog && !dialog.open) dialog.showModal(); }, []);
- // A new page is read from its top. The keyboard stays on the button that turned it, and comes to the page when what held it went with the last one.
- useLayoutEffect(() => { if (!room.current) return; room.current.scrollTop = 0; const held = document.activeElement; if (!turn || !held || held === document.body || held === box.current) room.current.focus({ preventScroll: true }); }, [turn]);
+ // A new page is read from its top. The keyboard stays on the button that turned it, and comes to the page when what held it has gone, with the page or by a change on the board.
+ useLayoutEffect(() => { if (room.current) room.current.scrollTop = 0; if (!turn) room.current?.focus({ preventScroll: true }); }, [turn]);
+ useLayoutEffect(() => { const held = document.activeElement; if (!held || held === document.body || held === box.current) room.current?.focus({ preventScroll: true }); });
  const keys = (event: KeyboardEvent) => {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   // A wide table with the keyboard on it is moved by the arrows itself.
@@ -97,7 +98,7 @@ function None({ words }: { words: Key }) { return <p className="wb-walk__quiet">
 function Written({ thing, part, heading, none }: { thing: Thing, part: string, heading: Key, none: Key }) {
  const words = partWritten(thing, part); return <section><h3><Words>{say(heading)}</Words></h3>{words ? <CardDescription body={words} c={describes} whole /> : <None words={none} />}</section>;
 }
-function Parts({ bare, ...rest }: Ways & { told: Omit<Told, 'thing'>, bare?: boolean }) { const { decisions, work, closed } = rest.told; return decisions.length || work.length || closed ? <div className="wb-walk__parts"><Lists {...rest} bare={bare} /></div> : null; }
+function Parts({ told, ...rest }: Ways & { told: Omit<Told, 'thing'>, bare?: boolean }) { const { decisions, work, closed } = told; return decisions.length || work.length || closed ? <div className="wb-walk__parts"><Lists told={told} {...rest} /></div> : null; }
 /** What was decided, and who is on what. `bare`: a list with nothing in it is not there at all. */
 function Lists({ told: { decisions, work, closed }, root, open, bare }: Ways & { told: Omit<Told, 'thing'>, bare?: boolean }) {
  const any = work.length > 0 || closed > 0;

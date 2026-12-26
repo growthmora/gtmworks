@@ -77,11 +77,18 @@ test('a change made while it is open shows on the page being read; a page that g
  elsewhere(...[1, 8, 9, 10, 12].map(gone)); await expect.poll(walk).toBeNull(); expect(bar()).toBeNull(); await expect.element(page.getByText('The whiteboard has no Goal or Strategy any more, so the walk closed.')).toBeVisible();
 });
 
+test('the keyboard comes back to the page when another person takes away what held it', async () => {
+ await open(); await start(); await userEvent.keyboard('{ArrowRight}'); const held = page.getByRole('button', { name: /^Open the details: .No discounts/ }).element() as HTMLElement; held.focus(); elsewhere(gone(3), gone(5), gone(6)); await expect.poll(() => held.isConnected).toBe(false);
+ expect(document.activeElement).toBe(room()); await userEvent.keyboard('{ArrowRight}'); expect(title()).toBe('Public schools');
+});
+
 test('a board with neither a Goal nor a Strategy has no button; one read from right to left goes on with the left arrow', async () => {
  await open([put(0, 'Plan', null), put(1, 'No discounts', 0, { level: 'decision' })]); expect(bar()).toBeNull(); expect(document.querySelector('.wb-btn[data-act="picture"]')).not.toBeNull();
  elsewhere(put(2, 'أربعين مدرسة', 0, { level: 'goal' }), put(3, 'المدارس الخاصة الأول', 2, { level: 'strategy', note: '## ليه\nبيدفعوا في ميعادهم' })); await expect.poll(bar).not.toBeNull(); await start(); expect(getComputedStyle(walk()!).direction).toBe('rtl');
  await userEvent.keyboard('{ArrowRight}'); expect(place()).toBe('1 of 3'); await userEvent.keyboard('{ArrowLeft}'); expect(place()).toBe('2 of 3'); expect(parts().Why).toEqual(['بيدفعوا في ميعادهم']);
- const [back, next] = ['Back', 'Next'].map(name => button(name).element().getBoundingClientRect().x); expect(next).toBeLessThan(back); await userEvent.keyboard('{ArrowRight}'); expect(place()).toBe('1 of 3');
+ // The interface's own English titles do not turn it round.
+ await userEvent.keyboard('{Escape}'); elsewhere(put(2, 'النمو', 0, { level: 'goal' }), put(3, 'المدارس', 2, { level: 'strategy' }), put(4, 'الراديو', 2, { level: 'strategy' }, mark('stopped'))); await start(); expect(place()).toBe('1 of 4'); expect(getComputedStyle(walk()!).direction).toBe('rtl'); await userEvent.keyboard('{ArrowLeft}');
+ const [back, next] = ['Back', 'Next'].map(name => button(name).element().getBoundingClientRect().x); expect(next).toBeLessThan(back); await userEvent.keyboard('{ArrowRight}'); expect(place()).toBe('1 of 4');
 });
 
 test('a page slides in from the side it comes from, and does not with reduced motion', async () => {
