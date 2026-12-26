@@ -1,0 +1,5 @@
+{
+ "issue": 5323,
+ "date": "2026-12-26",
+ "en": { "title": "A comment on a Task is there as you send it", "body": "Press Enter and go on typing: the comment shows at once and your next words are the next comment. If one can’t be posted, it says so and gives you your words back." }
+}

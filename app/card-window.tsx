@@ -11,7 +11,7 @@ import { useReads } from './settled';
 import { columnText, type CardSymbol } from '@/lib/board-columns.mjs';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { CardDescription, PlainWords } from './card-description';
-import { CardCallout, CommentField, RunControl, causeKey } from './card-talk';
+import { CardCallout, CommentField, RunControl, causeKey, useGoing } from './card-talk';
 import { EstimateSaid, useEstimate } from './card-estimate';
 import { markdownChoice, useBoards, useKept } from './board-kept';
 import { toast } from './toast';
@@ -277,6 +277,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  // the control can leave the page with the act, as an ended Run's does.
  const [unlogged,setUnlogged]=useState('');
  const talked=(answer:BoardAnswer)=>{ if(answer.logged===false) setUnlogged(id); onBoard(answer); read.reread(); };
+ const going=useGoing(card,read.at,me);
  const [runSaid,setRunSaid]=useState({id,text:''});
  // Another Card opened from this one (a Card it waits for) starts on its own Comments, with the keyboard on its title.
  const [shown,setShown]=useState<{id:string,tab:Tab}>({id,tab:'comments'}); const tab=shown.id===id?shown.tab:'comments';
@@ -363,7 +364,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
    <span className="cwp__id num" title={c('cwTaskId')}><span className="sr-only">{c('cwTaskId')}: </span>{card.id}</span></div>}
  </div></aside>;
  // ---- Comments, Activity, Runs ----
- const tabs:[Tab,ShellIconName,string,number|null][]=[['comments','chat',c('cwComments'),card?card.comments.length:null],['activity','history',c('cwActivity'),card?card.activity.length:null],['runs','play',c('cwRuns'),card?card.runs.length:null],['log','terminal',c('cwLog'),null]];
+ const tabs:[Tab,ShellIconName,string,number|null][]=[['comments','chat',c('cwComments'),card?card.comments.length+going.drawn.length:null],['activity','history',c('cwActivity'),card?card.activity.length:null],['runs','play',c('cwRuns'),card?card.runs.length:null],['log','terminal',c('cwLog'),null]];
  const order=tabs.map(([key])=>key);
  const pick=(next:Tab)=>{ setTab(next); requestAnimationFrame(()=>document.getElementById(`cw-tab-${next}`)?.focus()); };
  const tabKeys=(event:KeyboardEvent)=>{ const now=order.indexOf(tab); const step:Record<string,number>={ArrowRight:1,ArrowLeft:-1};
@@ -381,7 +382,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const comments=(list:CompanyCard['comments'])=>list.length?byDay(list,comment=>{
   const who='person' in comment.author?comment.author.person:comment.author.agent?.name??c('cwAnAgent');
   const face='person' in comment.author?<Letter name={comment.author.person} size={28}/>:comment.author.agent?<AgentFace agent={comment.author.agent.id} size={28}/>:<NoOne size={28}/>;
-  return <li key={comment.id} className="lg-row lg-row--note">{face}<div className="lg-body"><p className="lg-line"><b className="lg-name"><bdi>{who}</bdi></b> <span className="lg-time num">{time(comment.at)}</span></p>
+  return <li key={comment.id} className="lg-row lg-row--note" aria-busy={comment.id<0||undefined}>{face}<div className="lg-body"><p className="lg-line"><b className="lg-name"><bdi>{who}</bdi></b> <span className="lg-time num">{time(comment.at)}</span></p>
    {comment.body.trim()&&<div className="lg-note lg-note--md" dir={ownDirection(comment.body)}><CardDescription body={comment.body} c={c}/></div>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}</div></li>;
  }):empty('cwNoComments');
  const drawn=(events:CompanyCard['activity'],own:CompanyCard['steps']):(CompanyCard['activity'][number]&{step?:true})[]=>!steps?events
@@ -400,7 +401,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
    {editable&&card&&run.state==='running'&&run.endedAt==null&&<EndRun key={`end:${run.id}`} company={company} board={cardOn} card={card.id} run={run.id} c={c} onDone={talked}/>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
  const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
-  :tab==='comments'?comments(card.comments):tab==='activity'?<>{card.steps.length>0&&<label className="cw-steps"><input type="checkbox" checked={steps} onChange={event=>setSteps(event.target.checked)}/><span>{c('cwSteps')}</span></label>}{activity(drawn(card.activity,card.steps))}</>:tab==='runs'?runs(card.runs):<CardLog key={card.id} company={company} board={cardOn} card={card.id} live={card.column==='running'} c={c}/>;
+  :tab==='comments'?comments([...card.comments,...going.drawn]):tab==='activity'?<>{card.steps.length>0&&<label className="cw-steps"><input type="checkbox" checked={steps} onChange={event=>setSteps(event.target.checked)}/><span>{c('cwSteps')}</span></label>}{activity(drawn(card.activity,card.steps))}</>:tab==='runs'?runs(card.runs):<CardLog key={card.id} company={company} board={cardOn} card={card.id} live={card.column==='running'} c={c}/>;
  // The window's own acts in its More menu (#4908): copies for everyone, an estimate for a Member who may write.
  const copy=(key:string,label:string,words:string):MoreItem=>({key,icon:'copy',label,run:()=>void writeClipboard(words).then(ok=>toast(c(ok?'cwCopied':'cwNotCopied'),ok?undefined:{icon:'x'}))});
  const formats=formatted??!plainFirst;
@@ -461,7 +462,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
      <div className="cw-list" id="cw-list" role="tabpanel" aria-labelledby={`cw-tab-${tab}`} tabIndex={-1}>{panel}</div>
      <div className="cw-comp">{roleChanged?<p className="cw-said is-bad" role="alert">{c('cwRoleChanged')}</p>
       :!writer?<p className="ro-line"><ShellIcon name="eye"/><span>{c('cwReadOnly')}</span></p>
-      :card&&!card.archived&&<CommentField key={card.id} company={company} board={cardOn} card={card} person={me} c={c} onDone={talked}/>}</div>
+      :card&&!card.archived&&<CommentField key={card.id} company={company} board={cardOn} card={card} person={me} c={c} onGoing={going.send} onDone={answer=>{ going.answered(); talked(answer); }}/>}</div>
     </section>}
    </div>
   </div>
