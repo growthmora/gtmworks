@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { agentWhiteboardAnswer } from '../lib/whiteboards/agent.mjs';
 import { opened, play } from '../lib/whiteboards/doc.mjs';
+import { levels, missingOf } from '../lib/whiteboards/levels.mjs';
 import { writesIn } from '../lib/whiteboards/here.mjs';
 
 // #5051 (ADR 0092): the four whiteboard tools of gtmworks's plugin (lib/engine/gtmworks-plugin/whiteboards.py), run as the Engine runs
@@ -130,6 +131,23 @@ test('a list\'s > lines come as its nodes\' details, and a to-do ticked by an Ag
  await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'delete', id: drawn.made[0].id }] });
 });
 
+test('a Goal with its Strategies, their Decisions and their Work, each with its details, is drawn in one call, in Arabic and in English', async () => {
+ const [board] = db.boards.values(); const nodes = () => [...board.state.things.values()]; const titled = title => nodes().find(thing => thing.data.title === title);
+ const tree = [['[Goal] نوصل لألف مشترك', '٣٠٠ مشترك دلوقتي، وعايزين ألف قبل يونيو.\n\n## الأرقام\n٣٠٠ (لوحة التقارير، 20 ديسمبر 2026)'], ['  [Strategy] Sell to schools', 'Schools buy for a year.\n\n## Why\nThey pay up front'], ['    [Decision] نبدأ بالمدارس الخاصة', 'الخاصة بتقرر أسرع.'], ['      [Work] قايمة بخمسين مدرسة', '## المطلوب\nقايمة فيها الاسم والرقم'], ['    [Decision] One price', 'One price for a whole school.'], ['      [Work] Write the price page', '## Done when\nIt is live'],
+  ['  [Strategy] محتوى كل أسبوع', 'فيديو كل أسبوع.'], ['    [Decision] TikTok first', 'Students are there.'], ['      [Work] سيناريو أول فيديو', 'نص دقيقة واحدة.'], ['      [Idea] A podcast', 'Later.']];
+ const list = tree.flatMap(([line, note]) => { const lead = line.length - line.trimStart().length; const pad = ' '.repeat(lead); return [`${pad}- ${line.trim()}`, ...note.split('\n').map(one => `${pad}  > ${one}`)]; }).join('\n'); const many = nodes().length;
+ const came = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'outline', outline: list }] }); assert.equal(came.refused, undefined); assert.equal(nodes().length, many + 10);
+ for (const [line, note] of tree) { const [, word, title] = /^\[(\w+)\] (.*)$/.exec(line.trim()); const node = titled(word === 'Idea' ? line.trim() : title); assert.equal(node.data.note, note); assert.equal(node.data.level, word === 'Idea' ? undefined : word.toLowerCase(), line); }
+ assert.equal(titled('قايمة بخمسين مدرسة').parent, titled('نبدأ بالمدارس الخاصة').id); assert.deepEqual(came.made.map(one => one.title), ['نوصل لألف مشترك']);
+ // Read on the whole board, each says its level and its summary, never the first letters of its details.
+ const read = await uses('chat-1', 'whiteboard_read', { board: board.id }); assert.match(read.outline, /- نوصل لألف مشترك \[\w+\] \(Goal; summary: ٣٠٠ مشترك دلوقتي، وعايزين ألف قبل يونيو\.\)/); assert.match(read.outline, /- قايمة بخمسين مدرسة \[\w+\] \(Work; has a note\)/); assert.match(read.outline, /- \[Idea\] A podcast \[\w+\] \(note: Later\.\)/);
+ const id = came.made[0].id; const one = await uses('chat-1', 'whiteboard_read', { board: board.id, id }); assert.match(one.outline, /^- نوصل لألف مشترك \[\w+\] \(Goal\)\n {2}> ٣٠٠ مشترك/);
+ // An act changes a node's level and nothing else of it, and takes it off; a word that is no level is refused by itself.
+ const idea = new RegExp('- \\[Idea\\] A podcast \\[(\\w+)\\]').exec(read.outline)[1]; const set = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'edit', id: idea, level: 'strategy' }, { do: 'edit', id, level: 'none' }, { do: 'edit', id: idea, level: 'dream' }, { do: 'add', to: id, title: '[Work] Call five schools' }] });
+ assert.deepEqual(set.refused.map(one => [one.ask, one.reason]), [[3, 'levelInvalid']]); assert.match(set.refused[0].why, /goal, strategy, decision and work/); assert.equal(titled('[Idea] A podcast').data.level, 'strategy'); assert.equal(titled('نوصل لألف مشترك').data.level, undefined); assert.match(titled('نوصل لألف مشترك').data.note, /الأرقام/); assert.equal(titled('Call five schools').data.level, 'work');
+ await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'delete', id }] }); assert.equal(nodes().length, many);
+});
+
 test('an image of the work folder is put on the board, and read back as a file there', async () => {
  const [board] = db.boards.values();
  const came = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'add', kind: 'image', file: `/work/${profile}/shop.png` }, { do: 'add', kind: 'image', file: `/work/${profile}/notes.txt` }, { do: 'add', kind: 'image', file: '/etc/passwd' }] });
@@ -164,7 +182,7 @@ test('a board is renamed and archived, never shared, made private or deleted: th
 
 /** Each tool as an Agent is given it: its name, words and what it takes. */
 const schemas = () => {
- const ran = spawnSync('python3', ['-c', "import importlib,json,sys,types\np=types.ModuleType('gtmworks');p.__path__=[sys.argv[1]];sys.modules['gtmworks']=p\nm=importlib.import_module('gtmworks.whiteboards')\nprint(json.dumps([json.dumps([n,*s]) for n,s in m.SCHEMAS.items()]))", plugin], { encoding: 'utf8' });
+ const ran = spawnSync('python3', ['-c', "import importlib,json,sys,types\np=types.ModuleType('gtmworks');p.__path__=[sys.argv[1]];sys.modules['gtmworks']=p\nm=importlib.import_module('gtmworks.whiteboards')\nprint(json.dumps([json.dumps([n,*s],ensure_ascii=False) for n,s in m.SCHEMAS.items()], ensure_ascii=False))", plugin], { encoding: 'utf8' });
  assert.equal(ran.status, 0, ran.stderr); return JSON.parse(ran.stdout);
 };
 test('both tools that draw say what is a node and what is its details, and how details are written', () => {
@@ -174,7 +192,12 @@ test('both tools that draw say what is a node and what is its details, and how d
  }
 });
 
-test('the tools\' descriptions together are at most 4,000 characters, and the wrong key is refused', async () => {
- const words = schemas(); assert.ok(words.reduce((sum, one) => sum + one.length, 0) <= 4000, `${words.reduce((sum, one) => sum + one.length, 0)}`);
+test('the tools say what each level is for, and name every part of it as the board does, in both languages', () => {
+ const words = schemas().join('\n'); for (const said of [/\[Goal\], \[Strategy\], \[Decision\] or \[Work\], any under any other/, /read for good and hold everything worked out about them, each figure with its source and date/, /a first paragraph that says it in one or two sentences/, /Work is what one person or Agent can hand in, so somebody can say it is done/, /Levels, and what a node of each holds: as whiteboard_make says/]) assert.match(words, said);
+ for (const level of levels) for (const title of ['Grow', 'نكبر']) for (const { heading } of missingOf(level, null, title)) assert.ok(words.includes(heading), heading);
+});
+
+test('the tools\' descriptions together are at most 4,900 characters, and the wrong key is refused', async () => {
+ const words = schemas(); assert.ok(words.reduce((sum, one) => sum + one.length, 0) <= 4900, `${words.reduce((sum, one) => sum + one.length, 0)}`);
  const said = await agentWhiteboardAnswer(new Request('http://x/', { method: 'POST', headers: { authorization: 'Bearer wrong', 'x-gtmworks-profile': profile }, body: '{}' }), { service: db, engine: async () => ({ key: 'the-key' }) }); assert.equal(said.status, 403); assert.ok(asks.every(url => url === '/api/agent-whiteboards'));
 });

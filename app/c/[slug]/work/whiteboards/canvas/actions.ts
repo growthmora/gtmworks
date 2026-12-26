@@ -15,6 +15,7 @@ import { frame } from './actions/frame';
 import { grow } from './actions/grow';
 import { hand } from './actions/hand';
 import { image } from './actions/image';
+import { level } from './actions/level';
 import { message } from './actions/message';
 import { move } from './actions/move';
 import { note } from './actions/note';
@@ -63,6 +64,7 @@ export const nodeActions: Action[][] = [[
  edit,
  open,
  about,
+ level,
  color,
 ], [
  // Where it is.

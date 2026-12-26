@@ -1,0 +1,5 @@
+{
+ "issue": 5239,
+ "date": "2026-12-26",
+ "en": { "title": "A whiteboard's node can say what it is: Goal, Strategy, Decision or Work", "body": "Give a node a level from its bar, the right-click menu or its panel, and it becomes a card with its summary; the panel says what is still missing, and Turn into Tasks ticks the Work alone, each Task carrying the Decision and the Strategy it comes from." }
+}

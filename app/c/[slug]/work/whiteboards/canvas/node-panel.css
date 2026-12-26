@@ -35,6 +35,10 @@
 .gw .wb-side__now { max-height: 240px; margin: 0; padding: 8px 12px; border-inline-start: 2px solid var(--gw-border-1); overflow-y: auto; overflow-wrap: anywhere; }
 .gw .wb-side__acts { display: flex; justify-content: flex-end; gap: 8px; }
 .gw .wb-side :is(.wb-side__link, .wb-side__make) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; } .gw .wb-side__link a { color: var(--gw-accent); overflow-wrap: anywhere; }
+.gw .wb-side :is(.wb-side__levels, .wb-side__missing) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.gw .wb-side__level { display: flex; align-items: center; gap: 6px; margin: -12px 0 0; color: var(--gw-text-2); font-weight: var(--gw-fw-medium); } .gw .wb-side :is(.wb-side__level, .wb-side__levels) .gw-icon { width: 16px; height: 16px; flex: none; }
+.gw .wb-side__levels .btn { gap: 6px; } .gw .wb-side__levels .btn[aria-pressed="true"] { background: var(--gw-primary); color: var(--gw-on-primary); }
+.gw .wb-side__missing li:not(:has(button)) { color: var(--gw-text-2); } .gw .wb-side__missing li:not(:has(button)):not(:last-child)::after { content: ","; }
 .gw .wb-side__work { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; } .gw .wb-side__work p { display: grid; min-width: 0; margin: 0; overflow-wrap: anywhere; } .gw .wb-side__work span { color: var(--gw-text-2); }
 .gw .wb-side .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--gw-r-xs); font: inherit; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; cursor: pointer; }
 .gw .wb-side .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); } .gw .wb-side .btn--secondary { background: var(--gw-bg-tertiary); color: var(--gw-text-1); box-shadow: none; }

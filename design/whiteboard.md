@@ -55,7 +55,13 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   and who added it. Details look as a card's description does. It slides in, but not with reduced motion.
 - **A node that has details** says so by a mark after its title, a button that opens it. On a phone it is
   44 px tall and no wider than the room beside the title: a tap on a title, however short, chooses the node. Its
-  words are never drawn on the map.
+  words are not drawn on the map, except the summary of a node with a level.
+- **A node with a level** (#5239) is a card, 16 px round where a node without one keeps its own shape: the level's word on
+  one line with the node's marks at its end, the title under it in semibold, then the summary, three lines of it at most. No
+  details, or details that begin with a heading, and the card ends under its title. The level is a word, never a
+  colour: the card keeps its branch's. Its icon is for the bar, the menu and the panel: 300 of them on the map cost frames. Under 60% the summary is not drawn and its room stays, so no node moves; a picture always shows it.
+  In the panel the four levels and "No level" are one row under the title, and what is still missing is a row of headings to
+  press after the details, plain words for a reader.
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.
