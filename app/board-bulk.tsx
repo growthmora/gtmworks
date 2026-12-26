@@ -161,7 +161,7 @@ export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,o
   </div>
   {completing&&<div className="bbar__complete">
    <label className="sr-only" htmlFor="bbar-summary">{b('bulkCompleteSummary')}</label>
-   <textarea className="set-input set-textarea" id="bbar-summary" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>{ if(!stuck) complete(); })}/>
+   <textarea className="set-input set-textarea" id="bbar-summary" data-pasted="markdown" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>{ if(!stuck) complete(); })}/>
    <div className="bbar__send">
     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setSummary(''); }}>{b('bulkCancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" disabled={stuck} onClick={complete}>{b('bulkCompleteSend')}</button>

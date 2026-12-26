@@ -1,0 +1,8 @@
+{
+ "issue": 5311,
+ "date": "2026-12-26",
+ "en": {
+  "title": "What you paste keeps its links, headings and lists",
+  "body": "Paste a brief from a document or an email into a Task, a Plan card, a comment or a whiteboard, and its headings, lists, tables and links come with it. In a chat, a linked word brings its address, so the Agent can open it."
+ }
+}

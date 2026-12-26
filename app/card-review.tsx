@@ -72,7 +72,7 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
     {waiting==='reviewFailed'&&<p className="cw-call__why">{c('cwReviewFailedWhy')} {c(causeKey[card.cause??'unknown'])}</p>}</div></div>
   {writer&&(open?<>
    <div className="cw-ans"><label className="sr-only" htmlFor="cw-reason">{c('cwReason')}</label>
-    <textarea className="set-input set-textarea" id="cw-reason" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy} maxLength={commentLimit}
+    <textarea className="set-input set-textarea" id="cw-reason" data-pasted="markdown" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy} maxLength={commentLimit}
      aria-describedby="cw-reason-err" aria-invalid={empty||undefined} onChange={event=>{ kept.write(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
      onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); cancel(); } else saveKey(event,()=>void decide('sendBack')); }}/>
     <span className="set-err" id="cw-reason-err" hidden={!empty}>{c('cwReasonEmpty')}</span></div>

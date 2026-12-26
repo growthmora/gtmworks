@@ -11,6 +11,7 @@ import { isAdmin } from './who.js';
 import { closed, readArchived } from './board-menu.js';
 import { forgetPicked, namedIn, offerNames } from './card-words.js';
 import { titled } from '../titled.mjs';
+import { pastedLines } from '../pasted-words.mjs';
 
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
 // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
@@ -355,10 +356,10 @@ export function openComposer(listId, after) {
 // What was last pasted in the composer: words still as they were pasted are an answer, and any others someone's own (#5197).
 let pastedWords = '';
 export function drawComposer(list) {
-  const text = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
+  const text = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'data-pasted': 'lines', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
   text.value = held.draft;
   text.addEventListener('input', () => { held.draft = text.value; });
-  text.addEventListener('paste', event => { pastedWords = event.clipboardData?.getData('text/plain').trim() ?? ''; });
+  text.addEventListener('paste', event => { pastedWords = pastedLines(event.clipboardData).trim(); });
   // The people and labels its title names are on it from the start (#5153, card-words.js).
   const names = offerNames(text);
   // The card is on the board at once, where the API will put it, and the composer stays open below it for the next.

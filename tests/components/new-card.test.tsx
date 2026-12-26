@@ -123,7 +123,7 @@ test('an answer pasted in the title puts its first line there and the rest under
  const sent = engine(); const onMade = vi.fn();
  const screen = await open({ onMade });
  const title = screen.getByLabelText('Title'), description = screen.getByLabelText('Description');
- const paste = (words: string) => { const data = new DataTransfer(); data.setData('text/plain', words); const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }); title.element().dispatchEvent(event); return event.defaultPrevented; };
+ const paste = (words: string, html = '') => { const data = new DataTransfer(); data.setData('text/plain', words); if (html) data.setData('text/html', html); const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }); title.element().dispatchEvent(event); return event.defaultPrevented; };
  expect(paste('Autumn captions'), 'one line is the browser’s own paste').toBe(false);
  await userEvent.fill(description, 'For the shop page.');
  expect(paste('## Three captions\r\n\r\nOne **idea** each.\n1. فنجان الخريف\n')).toBe(true);
@@ -141,6 +141,12 @@ test('an answer pasted in the title puts its first line there and the rest under
  expect(paste(advice)).toBe(true);
  await expect.element(title).toHaveValue('Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads');
  await expect.element(description).toHaveValue(advice);
+ await userEvent.fill(title, ''); await userEvent.fill(description, '');
+ // A brief copied in a document keeps its headings, lists and links; the title is its words alone (#5311).
+ expect(paste('The brief\nWhat we need\nOne email', '<h1><a href="https://example.com/brief">The brief</a></h1><h2>What we need</h2><ul><li>One <b>email</b></li></ul>')).toBe(true);
+ await expect.element(title).toHaveValue('The brief');
+ await expect.element(description).toHaveValue('# [The brief](https://example.com/brief)\n\n## What we need\n\n- One **email**');
+ await expect.element(description).toHaveAttribute('data-pasted', 'markdown');
  await userEvent.fill(title, ''); await userEvent.fill(description, '');
  paste('Captions\nOne idea each.');
  await screen.getByRole('button', { name: 'Add task' }).click();

@@ -7,6 +7,8 @@ import { held, personNamed } from './state.js';
 import { finishDictation, micFor, recordingIn, stopDictation, writingIn } from './dictation.js';
 import { linkMention, linkOption, linksFound } from './mention-links.js';
 import { holds } from '../folded.mjs';
+import { keyOf } from '../key-of.mjs';
+import { pictureOfWords } from '../pasted-words.mjs';
 import { calledApart } from './faces.js';
 import { keepWords, keptWords } from './kept-words.js';
 
@@ -265,7 +267,7 @@ function editorFor(card) {
   if (held.describing?.card === card.id) return held.describing;
   const id = card.id;
   const restored = drafts.get(id) !== card.description;
-  const area = el('textarea', { class: 'description-input', dir: 'auto', rows: '8', maxlength: '16384', 'data-focus': 'description', 'aria-label': t('description'),
+  const area = el('textarea', { class: 'description-input', 'data-pasted': 'markdown', dir: 'auto', rows: '8', maxlength: '16384', 'data-focus': 'description', 'aria-label': t('description'),
     placeholder: t('descriptionPlaceholder'), 'aria-autocomplete': 'list', 'aria-controls': 'description-suggestions' });
   area.value = drafts.get(id) ?? '';
   const suggestions = el('ul', { id: 'description-suggestions', class: 'suggestions', role: 'listbox', hidden: true });
@@ -469,7 +471,7 @@ function editorFor(card) {
   }
   area.addEventListener('paste', event => {
     const files = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
-    if (!files.length) return;
+    if (!files.length || pictureOfWords(event.clipboardData)) return;
     event.preventDefault();
     upload(files);
   });
@@ -502,7 +504,7 @@ function editorFor(card) {
     // Escape leaves the description as it was, and the card stays open.
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stopDescribing(false); return; }
     if (mod && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); stopDescribing(true); return; }
-    if (mod && !event.shiftKey && !event.altKey && (event.key === 'b' || event.key === 'i')) { event.preventDefault(); if (event.key === 'b') wrap('**', t('boldText')); else wrap('_', t('italicText')); }
+    if (mod && !event.shiftKey && !event.altKey && 'bi'.includes(keyOf(event))) { event.preventDefault(); if (keyOf(event) === 'b') wrap('**', t('boldText')); else wrap('_', t('italicText')); }
   });
   return editor;
 }

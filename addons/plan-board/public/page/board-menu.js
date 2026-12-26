@@ -314,7 +314,7 @@ function drawAbout(body) {
     admins ? el('ul', { class: 'people about-admins' }, admins.map(one => el('li', {}, el('span', { class: 'about-face', 'aria-hidden': 'true', text: initials(one.name) }), el('bdi', { text: one.name })))) : el('p', { class: 'empty', text: '…' }),
     el('h3', { text: t('description') }));
   if (!canChange) { body.append(el('p', { class: 'description', dir: 'auto', text: held.board.description || t('noDescription') })); return; }
-  const text = el('textarea', { id: 'board-description', rows: '6', maxlength: '16384', dir: 'auto', 'aria-label': t('description'), placeholder: t('boardDescriptionPlaceholder') });
+  const text = el('textarea', { id: 'board-description', 'data-pasted': 'words', rows: '6', maxlength: '16384', dir: 'auto', 'aria-label': t('description'), placeholder: t('boardDescriptionPlaceholder') });
   // What is typed and not yet saved stays while the panel is drawn again; a description changed elsewhere shows
   // only in a box not being edited.
   const typed = document.getElementById('board-description');

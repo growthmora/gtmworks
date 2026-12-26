@@ -141,6 +141,21 @@ test('an image pasted from the clipboard is a "Pasted image" tile with the time 
  await vi.waitFor(() => expect(tiles()[0]).toMatch(/^Pasted imagePasted at \d{1,2}:\d{2}\s[AP]M · 2 KB$/));
 });
 
+test('words from a document keep their addresses and lists, cells that bring a picture of themselves are words, and Ctrl+Z takes the paste alone back (#5311)', async () => {
+ const screen = await box(); const field = screen.getByRole('textbox', { name: 'Message' }); await userEvent.type(field, 'Read ');
+ const paste = (html: string, text: string, files: File[] = []) => act(async () => { const data = carrying(files); data.setData('text/html', html); data.setData('text/plain', text); field.element().dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
+ await paste('<h2>The plan</h2><p><a href="https://example.com/brief">the <b>brief</b></a>:</p><ul><li>One</li></ul>', 'The plan\nthe brief:\nOne');
+ const whole = 'Read The plan\n\nthe brief (https://example.com/brief):\n\n- One'; await expect.element(field).toHaveValue(whole);
+ await userEvent.keyboard('{Control>}z{/Control}'); await expect.element(field).toHaveValue('Read ');
+ await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}'); await expect.element(field).toHaveValue(whole);
+ // With no address and no list to add it is the browser's own paste, here one a script made, which writes nothing.
+ await paste('<table><tr><td>Post</td><td>Day</td></tr></table>', 'Post\tDay', [file('image.png', new Uint8Array(2048), 'image/png')]);
+ await expect.element(field).toHaveValue(whole); expect(tiles()).toEqual([]);
+ // Longer than the box takes, it is a file with its addresses.
+ await paste(`<ul>${'<li><a href="https://example.com/post">A post</a></li>'.repeat(120)}</ul>`, 'A post\n'.repeat(120));
+ await vi.waitFor(() => expect(tiles()).toEqual(['- A post (https://example.com/post)Pasted content · 120 lines']));
+});
+
 test('Add a link takes a link, says when something is not one, and the message goes with it', async () => {
  const send = vi.fn<Send>(async () => null);
  const screen = await box({ send });

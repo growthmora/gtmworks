@@ -279,7 +279,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
    <button type="button" className="sbtn" onClick={()=>setState({phase:'editing'})}><ShellIcon name="pencil"/>{t('projectIdeaWrite')}</button></div></div>;
  else {
   body=<><label className="sr-only" htmlFor="idea-text">{t('projectIdeaFile')}</label>
-   <textarea ref={area} id="idea-text" className="idea__ta" spellCheck dir="auto" value={text} readOnly={!!state.ask} onChange={event=>typed(event.target.value)}/>
+   <textarea ref={area} id="idea-text" data-pasted="markdown" className="idea__ta" spellCheck dir="auto" value={text} readOnly={!!state.ask} onChange={event=>typed(event.target.value)}/>
    {state.ask&&<div className="idea__ask" role="group" aria-labelledby="idea-ask"><p id="idea-ask"><b>{t('projectIdeaReplace')}</b> {t('projectIdeaReplaceSay',project.agentName)}</p>
     <div className="idea__askacts"><button type="button" className="sbtn sbtn--quiet" autoFocus onClick={()=>setState({phase:'editing'})}>{t('projectIdeaKeep')}</button>
      <button type="button" className="sbtn sbtn--primary" onClick={()=>void generate()}><ShellIcon name="spark"/>{t('projectIdeaReplaceIt')}</button></div></div>}</>;

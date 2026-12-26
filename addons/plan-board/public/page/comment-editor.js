@@ -50,7 +50,7 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
   // The mentions this box holds already, as it writes them: what follows one is the comment's own words.
   const written = new Set();
   const listId = `mentions-${Math.random().toString(36).slice(2)}`;
-  const area = el('textarea', { class: 'comment-input', dir: 'auto', rows: cancel ? '3' : '2', maxlength: '16384', 'aria-label': label, placeholder: t('writeComment'),
+  const area = el('textarea', { class: 'comment-input', 'data-pasted': 'markdown', dir: 'auto', rows: cancel ? '3' : '2', maxlength: '16384', 'aria-label': label, placeholder: t('writeComment'),
     'aria-autocomplete': 'list', 'aria-controls': listId, 'aria-expanded': 'false' });
   area.value = typed;
   const people = el('ul', { class: 'mention-list', id: listId, role: 'listbox', 'aria-label': t('mentionSomeone'), hidden: true });
