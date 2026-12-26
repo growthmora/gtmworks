@@ -136,6 +136,8 @@ export function setDraftFailure(agent: string, key: string | null) {
 export function registerSave(element: HTMLElement | null) { saveButton = element; }
 /** @param {HTMLElement|null} element */
 export function registerFirstField(element: HTMLElement | null) { firstField = element; }
+/** Save pressed by the key a field of several lines has for it (lib/save-key.ts), while there is something to save. */
+export function pressSave() { if (differs()) saveButton?.click(); }
 /** The focus on the first field the page edits: the bar is hidden once nothing differs, after a Cancel or a save (#3518). */
 export function focusFirstField() { firstField?.focus(); }
 

@@ -13,6 +13,7 @@ import { cardAddress } from '@/lib/card-address';
 import { useHandOver } from '@/lib/hand-over-ask';
 import { boxBeside } from '@/app/beside-board';
 import type { BoardCarried } from '@/lib/carried-boards.mjs';
+import { saveKey } from '@/lib/save-key';
 import { boardChoice, type BoardCard, type BoardColumn } from '@/app/board-read';
 import './archive-confirm.css';
 import './board-bulk.css';
@@ -127,7 +128,7 @@ function CompleteDialog({many,count,send,cancel}:{many:boolean,count:number,send
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="tm-title">{heading}</h2></div></header>
    <div className="modal__body">
     <label className="sr-only" htmlFor="tm-summary">{say(key('bulkCompleteSummary','cwCompleteSummary'))}</label>
-    <textarea id="tm-summary" className="set-input set-textarea" rows={3} dir="auto" autoFocus value={summary} maxLength={20000} placeholder={say(key('bulkCompleteHint','cwCompleteHint'))} onChange={event=>setSummary(event.target.value)}/>
+    <textarea id="tm-summary" className="set-input set-textarea" rows={3} dir="auto" autoFocus value={summary} maxLength={20000} placeholder={say(key('bulkCompleteHint','cwCompleteHint'))} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>void go())}/>
    </div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{say(key('bulkCancel','cwCancel'))}</button>

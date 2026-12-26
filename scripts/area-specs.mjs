@@ -292,6 +292,7 @@ export const NO_BROWSER_SPECS = [
   'lib/made-agents.mjs',
   'lib/media-tags.mjs',
   'lib/menu-keys.ts',
+  'lib/save-key.ts',
   'lib/menu-place.mjs',
   'lib/model-causes.ts',
   'lib/motion.ts',

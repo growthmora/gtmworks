@@ -10,6 +10,7 @@ import { saveMemberNote } from './member-note-actions';
 import { useKeptField } from './kept-text';
 import { noteLimit, secretLike } from '@/lib/secret-text.mjs';
 import en from '@/lib/messages/member-note.en.json';
+import { saveFormKey } from '@/lib/save-key';
 
 // A Member's own note for the Agents in this Company, laid out as the reference lays out standing instructions (a quiet
 // label over a card holding the text, a hint with the count, and Save). It is checked here for length and anything
@@ -51,7 +52,7 @@ function NoteForm({company,person,note}:{company:string,person:string,note:strin
    <div className="set-field">
     <label className="sr-only" htmlFor="ac-note">{t('memberNote')}</label>
     <input type="hidden" name="company" value={company}/>
-    <textarea className="set-input set-textarea" id="ac-note" name="note" rows={6} dir="auto" placeholder={t('memberNotePlaceholder')} aria-describedby="ac-note-count ac-note-status" aria-invalid={!!failed||undefined} readOnly={!hydrated} value={value} onChange={event=>{ box.type(event.target.value); setEdited(true); }}/>
+    <textarea className="set-input set-textarea" id="ac-note" name="note" rows={6} dir="auto" placeholder={t('memberNotePlaceholder')} aria-describedby="ac-note-count ac-note-status" aria-invalid={!!failed||undefined} readOnly={!hydrated} value={value} onChange={event=>{ box.type(event.target.value); setEdited(true); }} onKeyDown={saveFormKey}/>
     <div className="set-hint-row"><SetCount id="ac-note-count" count={value.trim().length} limit={noteLimit}/></div>
    </div>
    <p id="ac-note-status" className={failed?'set-err':'set-hint'} role={failed?'alert':'status'}>{shown?t(shown,count(noteLimit)):box.restored?say('settingsSaveBar'):null}</p>
