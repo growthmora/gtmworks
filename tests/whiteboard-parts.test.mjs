@@ -42,5 +42,5 @@ test('the canvas library is asked for by an open whiteboard\'s own files alone',
   const walk = (/** @type {string} */ folder) => { for (const entry of readdirSync(`${root}/${folder}`, { withFileTypes: true })) { const path = `${folder}/${entry.name}`; if (entry.isDirectory()) walk(path); else if (/\.(tsx?|mjs|css)$/.test(entry.name) && /['"]@xyflow\/|\/canvas\/canvas'/.test(read(path))) found.push(path); } };
   folders.forEach(walk);
   assert.deepEqual(found.filter(path => !path.startsWith(`${page}/`)), ['app/c/[slug]/work/whiteboards/open-board.tsx']);
-  assert.match(read('app/c/[slug]/work/whiteboards/open-board.tsx'), /dynamic\(\(\) => import\('\.\/canvas\/canvas'\), \{ ssr: false \}\)/);
+  assert.match(read('app/c/[slug]/work/whiteboards/open-board.tsx'), /later\(\(\) => import\('\.\/canvas\/canvas'\), file => file\.default\)/);
 });
