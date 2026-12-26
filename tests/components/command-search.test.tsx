@@ -177,6 +177,29 @@ test('an archived Conversation is found by its name and by its words, after the 
  expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-8');
 });
 
+// #5304: a Task that holds the words typed somewhere in its title is answered before the Plan board, whose card has them as its name.
+test('a Plan card with the name typed is the row highlighted, though it comes in after a Task that only holds the words', async () => {
+ const asked: string[] = []; let plan: (response: Response) => void = () => {};
+ vi.stubGlobal('fetch', (address: string) => {
+  if (address.includes('/plan/addon/api/search')) { asked.push(address); return new Promise<Response>(done => { plan = done; }); }
+  return Promise.resolve(Response.json({ boards: [], cards: address.startsWith('/api/board/every') ? [{ id: 't7', title: 'Prices for the tasting box' }] : [] }));
+ });
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ let read = 0;
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-late-card" role="contributor" writer plan agents={agents} conversations={conversations} messages={async () => { read++; return { items: [], failed: false }; }}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.fill(screen.getByRole('combobox'), 'tasting box');
+ await expect.element(screen.getByRole('option', { name: /^Prices for the tasting box/ })).toBeVisible();
+ await expect.poll(() => [read, asked.length]).toEqual([1, 1]);
+ // The box asks for cards by their names alone.
+ expect(new URL(asked[0], 'http://app').searchParams.get('names')).toBe('1');
+ plan(Response.json({ boards: [], cards: [{ id: 'c3', name: 'Tasting box for subscribers', archived: true, list: { name: 'Ideas' }, board: { name: 'Autumn' } }] }));
+ await expect.poll(() => names(screen)).toEqual(['Tasting box for subscribersArchived · Ideas · Autumn', 'Prices for the tasting box']);
+ await expect.element(screen.getByRole('option', { name: /^Tasting box for subscribers/ })).toHaveAttribute('aria-selected', 'true');
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenLastCalledWith('/c/rs/plan/c/c3');
+});
+
 test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => { const screen = await drawn('owner', true);
  const before = screen.getByRole('button', { name: 'Before' });
  await before.click();

@@ -216,9 +216,9 @@ export function CommandSearch(who:Who) {
  // The pairs of pages kept, and the one on screen to keep (#5172), are there before a word is typed.
  const items=useMemo(()=>wanted?groups.flatMap(({items:shown})=>shown):[...recent,...pairs.entries],[wanted,groups,recent,pairs.entries]);
  // The row highlighted holds until the words change or the person moves, though a slower read puts rows above it (#5174).
- // One that is not the name typed holds once the messages are read, which come above it (#5193).
+ // One that is not the name typed holds once every read is back (#5193, #5304): a message or a Plan card may still come above it.
  const choice=wanted&&!items.some(entry=>entry.id===selected)?firstChoice(items,wanted):undefined;
- if(choice&&(!notice||answered||typedByName(choice,wanted))) setSelected(choice.id);
+ if(choice&&(!reading||typedByName(choice,wanted))) setSelected(choice.id);
  const current=Math.max(0,items.findIndex(entry=>entry.id===(choice?.id??selected)));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
