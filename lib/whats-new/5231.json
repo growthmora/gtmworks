@@ -1,0 +1,8 @@
+{
+ "issue": 5231,
+ "date": "2026-12-26",
+ "en": {
+  "title": "A Plan board keeps your work while you're offline",
+  "body": "Cards, checklist items, moves and dates you add while your connection is gone stay on the board and are saved once it is back. Before, they disappeared."
+ }
+}

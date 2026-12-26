@@ -1,5 +1,5 @@
 'use client';
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentAbout as AboutRead } from '@/lib/agent-about.mjs';
 import type { AgentVoice as VoiceRead } from '@/lib/agent-voice.mjs';
@@ -7,7 +7,7 @@ import type { AgentArchive as ArchiveRead } from '@/lib/agent-archive.mjs';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { AgentSkillRow } from './settings-agent-form';
 import { StandingPermissions } from './standing-permissions';
-import { AgentName, AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive } from './settings-lazy';
+import { AgentName, AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive, bringAgentCode } from './settings-lazy';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
 
@@ -20,7 +20,10 @@ type How={state:string,own:boolean,instructions:string,sectionChars:number,limit
 type Skills={state:string,own:boolean,skills:AgentSkillRow[]|null}|null;
 type Permissions={state:string,permissions:StandingPermission[]|null};
 export type AgentModelRead={models:{agents:{model:string|null,own:boolean,choosable:boolean,effort:string|null,fallback?:{model:string|null}|null,options:{provider:string,providerName:string,model:string}[]|null}[]}|null};
-const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean,waiting?:(data:T)=>boolean):PartRead<T>=>useSettingsPart<T>(partUrl(company,part,{agent}),asked,good,waiting);
+const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean,waiting?:(data:T)=>boolean):PartRead<T>=>{
+ useEffect(()=>{ bringAgentCode(part); },[part]);
+ return useSettingsPart<T>(partUrl(company,part,{agent}),asked,good,waiting);
+};
 // One empty list for every draw: StandingPermissions treats a new list as the server's list drawn again.
 const none:StandingPermission[]=[];
 

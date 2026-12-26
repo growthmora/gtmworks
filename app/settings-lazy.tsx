@@ -1,6 +1,7 @@
 'use client';
-import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ComponentProps, type ComponentType } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import { useHydrated } from '@/lib/hydrated';
+import { later } from '@/lib/later';
 import { HeldLooks, useCompanyLooks } from '@/lib/agent-looks-client';
 import { DrawnParts, useDrawnParts } from './settings-part-read';
 import type { ModelsParts as Parts } from './settings-models-parts';
@@ -18,26 +19,36 @@ import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from '.
 // copy arriving after holds every id of the section twice for a moment (`section#md-jobs` on #2504's run). With none, the
 // server holds the shell back the few milliseconds the part's code takes, and sends it in the page. The parts inside it are
 // drawn directly, so each read lands in state below this one lazy.
+// A part drawn by the server is `streamed`, in a boundary of its own; one first drawn in the browser is `opened`, as its code
+// arrives: a boundary would hold it until 300 ms after its empty fallback (lib/later.tsx).
+type OnDemand<P extends object>={streamed:ComponentType<P>,opened:ComponentType<P>};
+function onDemand<Part extends (props:never)=>ReactNode>(code:()=>Promise<Part>):OnDemand<Parameters<Part>[0]>&{bring:()=>void} {
+ const load=code as ()=>Promise<(props:Parameters<Part>[0])=>ReactNode>;
+ return {streamed:lazy(()=>load().then(part=>({default:part}))),opened:later(load,part=>part),bring:()=>{ load().catch(()=>{ /* Asked for again when the part is drawn. */ }); }};
+}
 const LazyModelsParts=lazy(()=>import('./settings-models-parts').then(module=>({default:module.ModelsParts})));
-const LazyNote=lazy(()=>import('./member-note'));
-const LazyCapabilities=lazy(()=>import('./settings-capabilities'));
-const LazyEngine=lazy(()=>import('./settings-engine'));
-const LazyVoiceSettings=lazy(()=>import('./settings-voice').then(module=>({default:module.VoiceSettings})));
-const LazyToolKeys=lazy(()=>import('./settings-tool-keys').then(module=>({default:module.ToolKeys})));
-const LazyKnowledge=lazy(()=>import('./company-knowledge-client'));
-const LazyEditedAt=lazy(()=>import('./company-knowledge-client').then(module=>({default:module.KnowledgeEditedAt})));
-const LazyAbout=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentAbout})));
-const LazySkills=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentSkills})));
-const LazyInstructions=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentInstructions})));
-const LazyInstructionsRead=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentInstructionsReadOnly})));
-const LazyName=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentName})));
-const LazySaveBar=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentSaveBar})));
-const LazyVoice=lazy(()=>import('./settings-agent-voice').then(module=>({default:module.AgentVoice})));
-const LazyVoiceSpeed=lazy(()=>import('./settings-agent-voice').then(module=>({default:module.AgentVoiceSpeed})));
-const LazyEffort=lazy(()=>import('./settings-agent-effort').then(module=>({default:module.AgentEffort})));
-const LazyArchive=lazy(()=>import('./settings-agent-archive').then(module=>({default:module.AgentArchive})));
-const LazyAgentFallback=lazy(()=>import('./settings-models').then(module=>({default:module.AgentFallbackModel})));
-const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:module.AgentModel})));
+const LazyNote=onDemand(()=>import('./member-note').then(module=>module.default));
+const LazyCapabilities=onDemand(()=>import('./settings-capabilities').then(module=>module.default));
+const LazyEngine=onDemand(()=>import('./settings-engine').then(module=>module.default));
+const LazyVoiceSettings=onDemand(()=>import('./settings-voice').then(module=>module.VoiceSettings));
+const LazyToolKeys=onDemand(()=>import('./settings-tool-keys').then(module=>module.ToolKeys));
+const LazyKnowledge=onDemand(()=>import('./company-knowledge-client').then(module=>module.default));
+const LazyEditedAt=onDemand(()=>import('./company-knowledge-client').then(module=>module.KnowledgeEditedAt));
+const LazyAbout=onDemand(()=>import('./settings-agent-form').then(module=>module.AgentAbout));
+const LazySkills=onDemand(()=>import('./settings-agent-form').then(module=>module.AgentSkills));
+const LazyInstructions=onDemand(()=>import('./settings-agent-form').then(module=>module.AgentInstructions));
+const LazyInstructionsRead=onDemand(()=>import('./settings-agent-form').then(module=>module.AgentInstructionsReadOnly));
+const LazyName=onDemand(()=>import('./settings-agent-form').then(module=>module.AgentName));
+const LazySaveBar=onDemand(()=>import('./settings-agent-form').then(module=>module.AgentSaveBar));
+const LazyVoice=onDemand(()=>import('./settings-agent-voice').then(module=>module.AgentVoice));
+const LazyVoiceSpeed=onDemand(()=>import('./settings-agent-voice').then(module=>module.AgentVoiceSpeed));
+const LazyEffort=onDemand(()=>import('./settings-agent-effort').then(module=>module.AgentEffort));
+const LazyArchive=onDemand(()=>import('./settings-agent-archive').then(module=>module.AgentArchive));
+const LazyAgentFallback=onDemand(()=>import('./settings-models').then(module=>module.AgentFallbackModel));
+const LazyModel=onDemand(()=>import('./settings-models').then(module=>module.AgentModel));
+// The code of each part of an Agent's page, by its read: brought beside the read, so it is here when the part is drawn.
+const agentCode:Record<string,{bring:()=>void}[]|undefined>={about:[LazyAbout],how:[LazyInstructions],skills:[LazySkills],voice:[LazyVoice],agentModel:[LazyModel,LazyEffort],archive:[LazyArchive]};
+export function bringAgentCode(part:string) { agentCode[part]?.forEach(code=>code.bring()); }
 // A part drawn on the server can reach the browser in a segment of its own that React reveals a moment later (#2818):
 // React's server puts a finished part of more than 500 bytes after the page's first bytes, and the browser batches the
 // reveals, up to 300 ms apart. A part given new props before its boundary has hydrated is drawn again by the browser while
@@ -52,7 +63,7 @@ const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:modu
 // True while React hydrates (it reads the server's value then), false for a part first drawn in the browser.
 // Only a part hydrating what the server drew is held: one mounted in the browser (a client navigation) takes its props as
 // they are, so a part whose code arrives after its props changed never starts from the older ones.
-export function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
+export function Held<P extends object>({part:{streamed:Streamed,opened:Opened},props}:{part:OnDemand<P>,props:P}) {
  const looks=useCompanyLooks(); const drawn=useDrawnParts();
  const hydrating=!useHydrated();
  const [held]=useState(()=>hydrating?{props,looks,drawn}:null);
@@ -60,7 +71,8 @@ export function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,
  const shown=live||!held?{props,looks,drawn}:held;
  const shownProps=shown.props, shownLooks=shown.looks, shownDrawn=shown.drawn;
  // The element's identity is what React compares (a new one is an update), so it is kept by hand, not left to the compiler.
- return useMemo(()=><Suspense fallback={null}><HeldLooks looks={shownLooks}><DrawnParts kept={shownDrawn}><Part {...shownProps}/></DrawnParts></HeldLooks><Hydrated done={()=>setLive(true)}/></Suspense>,[Part,shownProps,shownLooks,shownDrawn]);
+ return useMemo(()=>held?<Suspense fallback={null}><HeldLooks looks={shownLooks}><DrawnParts kept={shownDrawn}><Streamed {...shownProps}/></DrawnParts></HeldLooks><Hydrated done={()=>setLive(true)}/></Suspense>
+  :<Opened {...shownProps}/>,[held,Streamed,Opened,shownProps,shownLooks,shownDrawn]);
 }
 // Inside the part's boundary: its layout effect runs once the boundary has hydrated (or mounted), before the browser paints.
 function Hydrated({done}:{done:()=>void}) { useLayoutEffect(()=>{ done(); },[done]); return null; }
