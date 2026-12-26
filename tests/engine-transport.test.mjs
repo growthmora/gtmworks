@@ -208,6 +208,20 @@ test('an outcome that got no answer keeps its cause beside its state, without ch
  } finally { quiet.mock.restore(); }
 });
 
+// The build bundles the transport more than once, and one process runs the copies side by side (#5290).
+test('a failure one copy of the transport throws keeps its cause in another copy', async()=>{
+ const second='../lib/engine/transport.mjs?another-copy';
+ const other=await import(second);
+ assert.notEqual(other.engineRequest,engineRequest,'the two are copies of their own');
+ const gone=createServer(); await new Promise(resolve=>gone.listen(0,'127.0.0.1',resolve));
+ const address=`http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */(gone.address()).port}`;
+ await new Promise(resolve=>gone.close(resolve));
+ const error=await engineRequest({address,key:'k'},{path:'/x'}).then(()=>null,failure=>failure);
+ assert.ok(error instanceof other.EngineFailure,'the class every copy checks');
+ assert.equal(other.failureCause(error),'refused');
+ assert.equal(other.withCause({state:'unreachable'},error).cause,'refused');
+});
+
 test('one worker pass reads a Company\'s Engine record once, and the next pass reads it again', async()=>{
  let reads=0;
  const db={from:table=>({select:()=>({eq:()=>({maybeSingle:async()=>{ if(table==='companies') reads++; return {data:null,error:null}; }})})})};
