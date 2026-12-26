@@ -1,0 +1,199 @@
+[
+ {
+  "n": 71,
+  "name": "Put an answer into an email",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.6,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 446 ms",
+   "Copy · 193 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 72,
+  "name": "Put part of an answer into an email",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.8,
+  "longest": {
+   "at": "Selects the words",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 322 ms",
+   "Selects the words · 424 ms",
+   "Copies them · 11 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 73,
+  "name": "Put a whole answer into a document by selecting it",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.9,
+  "longest": {
+   "at": "Selects the words",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 299 ms",
+   "Selects the words · 556 ms",
+   "Copies them · 8 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 74,
+  "name": "Put an answer’s table into a document",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.5,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 332 ms",
+   "Copy on the table · 132 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 75,
+  "name": "Put a file an Agent wrote into a document",
+  "presses": 5,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.3,
+  "longest": {
+   "at": "Library",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "More · 103 ms",
+   "Library · 719 ms",
+   "The file · 312 ms",
+   "Copy · 186 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 76,
+  "name": "Put a Task’s description into an email",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.5,
+  "longest": {
+   "at": "Selects the words",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 213 ms",
+   "Selects the words · 313 ms",
+   "Copies them · 18 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 77,
+  "name": "Put a Plan card’s description into an email",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.3,
+  "longest": {
+   "at": "Selects the words",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Selects the words · 277 ms",
+   "Copies them · 7 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 78,
+  "name": "Bring a brief from a document into a chat",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.5,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.4
+  },
+  "carried": [
+   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
+  ],
+  "steps": [
+   "The chat · 414 ms",
+   "Pastes · 60 ms"
+  ]
+ },
+ {
+  "n": 79,
+  "name": "Bring a brief from a document into a Plan card",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Pastes",
+   "seconds": 0
+  },
+  "carried": [
+   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
+  ],
+  "steps": [
+   "Pastes · 9 ms"
+  ]
+ },
+ {
+  "n": 80,
+  "name": "Bring a brief from a document into a new Task",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "New task",
+   "seconds": 0.2
+  },
+  "carried": [
+   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
+  ],
+  "steps": [
+   "New task · 221 ms",
+   "Pastes · 17 ms"
+  ]
+ }
+]

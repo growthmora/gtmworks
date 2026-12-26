@@ -6,17 +6,17 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 0.5,
+  "waited": 0.6,
   "longest": {
    "at": "The chat",
-   "seconds": 0.4
+   "seconds": 0.5
   },
   "carried": [
    "17 marks of Markdown to take out or make into headings, lists and a table"
   ],
   "steps": [
-   "The chat · 407 ms",
-   "Copy · 114 ms",
+   "The chat · 459 ms",
+   "Copy · 133 ms",
    "pastes"
   ]
  },
@@ -27,7 +27,7 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 0.8,
+  "waited": 0.7,
   "longest": {
    "at": "Selects the words",
    "seconds": 0.4
@@ -36,9 +36,9 @@
    "92% of the words cannot be read: near white on white"
   ],
   "steps": [
-   "The chat · 317 ms",
-   "Selects the words · 430 ms",
-   "Copies them · 31 ms",
+   "The chat · 337 ms",
+   "Selects the words · 373 ms",
+   "Copies them · 33 ms",
    "pastes"
   ]
  },
@@ -49,10 +49,10 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 0.8,
+  "waited": 0.9,
   "longest": {
-   "at": "The chat",
-   "seconds": 0.5
+   "at": "Selects the words",
+   "seconds": 0.6
   },
   "carried": [
    "85% of the words cannot be read: near white on white",
@@ -61,9 +61,9 @@
    "the word “Copy” of a button to take out"
   ],
   "steps": [
-   "The chat · 460 ms",
-   "Selects the words · 342 ms",
-   "Copies them · 20 ms",
+   "The chat · 328 ms",
+   "Selects the words · 569 ms",
+   "Copies them · 22 ms",
    "pastes"
   ]
  },
@@ -74,17 +74,17 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 0.4,
+  "waited": 0.5,
   "longest": {
    "at": "The chat",
-   "seconds": 0.3
+   "seconds": 0.4
   },
   "carried": [
    "the table itself: three columns run together, to be drawn again"
   ],
   "steps": [
-   "The chat · 309 ms",
-   "Copy on the table · 96 ms",
+   "The chat · 376 ms",
+   "Copy on the table · 78 ms",
    "pastes"
   ]
  },
@@ -95,7 +95,7 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 1.3,
+  "waited": 1.2,
   "longest": {
    "at": "Library",
    "seconds": 0.6
@@ -104,10 +104,10 @@
    "17 marks of Markdown to take out or make into headings, lists and a table"
   ],
   "steps": [
-   "More · 174 ms",
-   "Library · 582 ms",
-   "The file · 361 ms",
-   "Copy · 177 ms",
+   "More · 112 ms",
+   "Library · 566 ms",
+   "The file · 251 ms",
+   "Copy · 312 ms",
    "pastes"
   ]
  },
@@ -118,19 +118,20 @@
   "typed": 0,
   "again": 0,
   "pages": 0,
-  "waited": 0.5,
+  "waited": 0.4,
   "longest": {
    "at": "Selects the words",
-   "seconds": 0.3
+   "seconds": 0.2
   },
   "carried": [
+   "the heading and the lists to make again",
    "31% of the words cannot be read: near white on white",
    "a black block to take out"
   ],
   "steps": [
    "The Task · 185 ms",
-   "Selects the words · 268 ms",
-   "Copies them · 15 ms",
+   "Selects the words · 237 ms",
+   "Copies them · 14 ms",
    "pastes"
   ]
  },
@@ -147,12 +148,12 @@
    "seconds": 0.2
   },
   "carried": [
-   "31% of the words cannot be read: near white on white",
+   "the heading to make again",
    "a black block to take out"
   ],
   "steps": [
-   "Selects the words · 227 ms",
-   "Copies them · 14 ms",
+   "Selects the words · 218 ms",
+   "Copies them · 4 ms",
    "pastes"
   ]
  },
@@ -172,8 +173,8 @@
    "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
   ],
   "steps": [
-   "The chat · 331 ms",
-   "Pastes · 36 ms"
+   "The chat · 328 ms",
+   "Pastes · 45 ms"
   ]
  },
  {
@@ -192,7 +193,7 @@
    "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
   ],
   "steps": [
-   "Pastes · 6 ms"
+   "Pastes · 17 ms"
   ]
  },
  {
@@ -211,7 +212,7 @@
    "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
   ],
   "steps": [
-   "New task · 184 ms",
+   "New task · 151 ms",
    "Pastes · 6 ms"
   ]
  }
