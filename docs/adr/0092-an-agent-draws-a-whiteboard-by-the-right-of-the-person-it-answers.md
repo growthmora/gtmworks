@@ -49,6 +49,21 @@ tickets open it: an Agent draws on it (#5051), other things are put on it (#5052
    while the page is looked at. A reader who may not open the work is told that and nothing more.
 10. **A Task or a card is made from a node by the form each already has.** The board gives it the first words and a key that is
     the node's, so a second press, or a press after a lost answer, finds what the first made.
+11. **An Agent reads its place first, then what it needs** (#5240). The first read of a board with a Goal, a Strategy or a Decision
+    gives each of those with its id and its summary and counts the rest where it stands, so what is told and what is counted
+    come to every node. From there it asks by id, by words, by level, or for what is new since a version. The search is over one
+    board's words as the page's own is, marks and forms of alef aside; no index is kept and nothing is summed up by a model.
+12. **Every answer ends with the board's version**, the number the board already gives each change, and says to read with it
+    first when the talk comes back, for nothing else tells an Agent that a person changed the board between two messages. What is
+    new since it comes from the same rows, and comes in one call with whatever else is needed of the board.
+13. **An Agent changes the part that changed.** Words once in the details for others, what stands under a heading, a paragraph more:
+    each is one act, and gtmworks leaves every other line as it is.
+14. **An Agent writes over no words it was not given whole, as they are now.** Titles, details, links and a board's name are held to
+    this, and words changed for others are held to the whole lines they stand in; a place, a color, a level and a fold are not, and neither is a delete, which one press takes back. An act that would is
+    refused by itself, with the words. What a chat was given, and the titles that were there then, are known to the web server alone, by the chat's own session; a change is
+    worked out on the board as it was read: the database refuses one worked out on an older board, and it is worked out again.
+15. **A board goes by its title too**, among those the person may read. Two of one title are both named and nothing is done; one
+    the person may not read is answered as one that is not there.
 
 ## Considered options
 
@@ -58,6 +73,13 @@ tickets open it: an Agent draws on it (#5051), other things are put on it (#5052
   [ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md) is where what is people's lives.
 - **Keeping a copy of a Task's status with the node.** Rejected: it would be a second copy of what Hermes holds, wrong the
   moment the Task moves, and readable by people the Task is closed to.
+- **Refusing every change to a node a person touched since.** Rejected: a colour or a move would cost the Agent a reading, and an edit of one
+  part loses nothing of another.
+- **Keeping in the database what each chat was given.** Rejected: it would be a record of what the Engine's sessions hold. Forgotten at a
+  restart, it costs one refusal that carries the words, and a line that says an earlier version is to be asked for by the Agent.
+- **Keeping it in gtmworks's plugin.** Rejected: whether words may be written over is settled in the same step that writes them, on the
+  board as it is then, and that step is gtmworks's. The plugin would answer from a board that has moved.
+- **A summary of a board kept by an Agent.** Rejected: it would be a second copy, old at the next change.
 - **A picture made on the server.** Rejected: it needs a browser there, and would not be what the person sees.
 
 ## Consequences
@@ -66,6 +88,7 @@ tickets open it: an Agent draws on it (#5051), other things are put on it (#5052
   The next person cannot open that board, but the Agent may still speak of what it read. Drawing something private is for a
   private Conversation.
 - Who is writing where, and which Turn became nobody's, are in the memory of the process that serves `/api`: a restart forgets
-  them, as it closes the pages' sockets.
+  them, as it closes the pages' sockets. What a chat was given of a board is there too, for a day: after a restart, or once the Engine
+  made the chat shorter and gave it another session, an Agent's first change of words it once read is refused with those words.
 - Undo reaches the last turn on a board and only for a day; what came before is taken back by hand.
 - A node's status is as old as the last question, eight seconds at the most while the board is looked at.
