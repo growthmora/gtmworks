@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, sendTurn, stopMarked, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { markAgain } from '../lib/engine/plugin.mjs';
 import { isCutRow, isStopRow } from '../lib/stopped-turn.ts';
 import { turnLines } from '../lib/conversation-live.mjs';
 
@@ -135,4 +136,34 @@ test('a Stop whose mark lands after the read stopped waiting is drawn stopped on
   live.abort();
   assert.equal(closing(session),'stopped','the page\'s read after it draws the Turn stopped');
  } finally { fake.settings.turnStopHold=null; release?.(); }
+});
+
+// #5280: the mark is the one record that a person stopped the Turn, a Team chat's too, and a write cut on its way is sent
+// again by nothing under it: asked once, the chat said "Your request was not processed" for good, with nobody named.
+async function stoppedWithMarkCut(cuts) {
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY never seen'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ markAgain.ms=1; fake.settings.turnStopCuts=cuts;
+ try {
+  assert.equal(await stopTurn({conversation}),'stopped');
+  await ended(conversation);
+  await stopMarked(conversation);
+  return {session,left:fake.settings.turnStopCuts};
+ } finally { markAgain.ms=200; fake.settings.turnStopCuts=0; }
+}
+
+test('a stop\'s mark cut on its way to the Engine is asked for again, so the Turn is drawn stopped (#5280)',async()=>{
+ const {session}=await stoppedWithMarkCut(2);
+ assert.equal(closing(session),'stopped');
+ assert.equal(fake.settings.turnStops.filter(call=>call.session===session).length,1,'one ask reached the Engine');
+});
+
+test('a stop\'s mark that never reaches the Engine is asked for three times, then logged (#5280)',async t=>{
+ const lines=[]; t.mock.method(console,'error',line=>{ lines.push(String(line)); });
+ const {session,left}=await stoppedWithMarkCut(9);
+ assert.equal(left,6,'three asks, no more');
+ assert.equal(closing(session),'did not finish');
+ assert.equal(lines.filter(line=>line.includes("a stop's mark not kept: unreachable")).length,1,'the log names what was lost');
 });
