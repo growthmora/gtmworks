@@ -406,7 +406,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // A message sent while the placeholder stood (#1896) is drawn as sent from here, before the composer sends through this.
  useLayoutEffect(()=>{ store.drawEarly(sending); },[]); // eslint-disable-line react-hooks/exhaustive-deps
  const placeholder=!engine.page&&engine.mode==='reading';
- const {box,older,scrolled,newest,followEnd}=useReaderPlace({engine,run,messages:shown.messages,placeholder});
+ const {box,older,scrolled,newest,followEnd}=useReaderPlace({chat:conversation.id,engine,run,messages:shown.messages,placeholder});
  useBroughtToNewest(newest);
  // The value the frame, its title and its composer draw from; one object while nothing it holds changed, so feeding it
  // never re-renders them for nothing (#2215).
