@@ -77,17 +77,33 @@ out['no key'] = [refused(keys) for keys in ({'OPENAI_API_KEY': 'x'}, {'ONE_KEY':
 # A plugin switched on and not proved is switched off by the clock of this process; one proved, or tried again, is not.
 stub('hermes_constants', get_hermes_home=lambda: home)
 import time
-given_up, settled = [], []
-real = ap.switch, ap.settle
-ap.switch = lambda name, on: (given_up.append([name, on]), ap._try(name, None))
+# The clocks are rung by hand, so nothing here waits on the runner's own speed (#5255): the clock of the one proved rings
+# while the late one is still being switched off, which must not start a second clock for the late one.
+class Clock:
+    def __init__(self, wait, run, args): self.wait, self.rings, self.now = wait, lambda: run(*args), 'made'
+    def start(self): self.now = 'waits'; clocks.append(self)
+    def is_alive(self): return self.now in ('waits', 'rings')
+    def cancel(self): self.now = 'over' if self.now == 'waits' else self.now
+def ring():
+    for clock in clocks:  # one started by another's ring is rung too
+        if clock.now == 'waits' and clock.wait < 60:
+            clock.now = 'rings'; clock.rings(); clock.now = 'over'
+given_up, settled, clocks = [], [], []
+real = ap.switch, ap.settle, ap.threading
+ap.threading = Row(Timer=Clock)
+ap.switch = lambda name, on: (given_up.append([name, on]), ring(), ap._try(name, None))
 ap.settle = lambda: settled.append(1)
-for name, until in (('late', 0.5), ('proved', 0.5), ('longer', 60)):
+for name, until in (('late', -1), ('proved', -1), ('longer', 3600)):
     ap._try(name, time.time() + until)
 ap._watch(); ap._watch()
 out['trial'] = {'on trial': sorted(ap.trials()), 'clocks': len(ap._trying), 'kept': ap.keep('proved')['kept']}
-time.sleep(1.6)
-out['trial'].update({'given up': given_up, 'after': sorted(ap.trials()), 'kept too late': ap.keep('late')['kept'], 'settled': len(settled)})
-ap.switch, ap.settle = real
+ring()
+out['trial'].update({'given up': list(given_up), 'after': sorted(ap.trials()), 'kept too late': ap.keep('late')['kept'], 'settled': len(settled)})
+# One tried again while its old clock is ending has a clock for the new trial, and one alone.
+ap.settle = lambda: (ap._try('again', time.time() + 3600), ap._watch())
+ap._try('again', -1); ap._watch(); ring()
+out['tried again'] = [sorted(ap.trials()), [clock.now for clock in clocks].count('waits')]
+ap.switch, ap.settle, ap.threading = real
 # A key the host was not started with is what a fresh one is for; the host waits for the calls it is answering.
 import os
 env = {'HAD_KEY': os.environ['HAD_KEY'], 'NEW_KEY': 'n'}
@@ -98,8 +114,8 @@ lacks = lambda *keys: ap._lacks_key(host, [Row(name='x', requires_env=list(keys)
 out['host'] = {'had': lacks('HAD_KEY'), 'new': lacks('HAD_KEY', 'NEW_KEY'), 'not given': lacks('NO_KEY'), 'none': lacks()}
 env['HAD_KEY'] = 'changed'; out['host']['changed'] = lacks('HAD_KEY')
 import threading
-host._channel._pending[1] = 'a call'; threading.Timer(0.3, host._channel._pending.clear).start()
-began = time.monotonic(); ap._calls_ended(host); out['host']['waited'] = 0.2 < time.monotonic() - began < 5
+host._channel._pending[1] = 'a call'; began = time.monotonic(); threading.Timer(0.3, host._channel._pending.clear).start()
+ap._calls_ended(host); out['host']['waited'] = 0.2 < time.monotonic() - began < 5
 host._channel._pending[2] = 'the start of a stuck plugin'; began = time.monotonic(); ap._calls_ended(host, 1); out['host']['not for a stuck one'] = time.monotonic() - began < 5
 
 # --- the box
@@ -214,6 +230,7 @@ test('the keys typed for a plugin go when it is removed, but for one the Agent h
 
 test('a plugin nobody proved in time is switched off by the Engine itself, and one proved is not',()=>{
  assert.deepEqual(out.trial,{'on trial':['late','longer','proved'],clocks:3,kept:true,'given up':[['late',false]],after:['longer'],'kept too late':false,settled:2});
+ assert.deepEqual(out['tried again'],[['again','longer'],2],'one tried again as its clock ends is on a trial with a clock of its own');
  assert.equal(out['on trial'].said.targets[0].state,'not_connected','the turn does not go on with a plugin that is still on trial');
 });
 
