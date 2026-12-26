@@ -9,8 +9,8 @@ Kept as each Turn begins and let go as it ends, by the Engine's own record of th
 - nobody, for a press on an Agent's page, a Routine, a board Task, another Agent's message, and a Turn the Engine began;
 - unknown, for a Team chat's message with no author: a person's too long to name one, or a Turn that began by itself.
 
-A sub-agent acts for whoever its parent's Turn answers, while that Turn runs: it can go on working after it, and is nobody's
-from then on (#5277). What cannot be told is nobody's.
+A sub-agent acts for whoever the Turn that sent it answers, while that Turn runs: it can wait for its place and begin after it, or
+go on working, and is nobody's from then on (#5277). What cannot be told is nobody's.
 """
 from __future__ import annotations
 
@@ -49,8 +49,26 @@ def _let_go(db, turn: str) -> None:
                    "WHERE parent IN (SELECT turn FROM over)", (turn, NOBODY))
 
 
-def began(session_id="", turn_id="", user_message=None, conversation_history=None, platform="", parent_session_id="",
-          **_kwargs) -> None:
+def sent(parent_session_id="", parent_turn_id="", child_session_id="", **_kwargs) -> None:
+    """As a Turn sends a sub-agent, which may wait before it begins: whose that Turn is. The Turn goes by its own id, for its chat gets
+    another session when it is compacted."""
+    child, turn = str(child_session_id or ""), str(parent_turn_id or "")
+    if not child:
+        return
+    db = _db()
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM turn_askers WHERE session_id = ?", (child,))
+            db.execute("INSERT INTO turn_askers (session_id, turn_id, how, writer, message_row, message_uid, session, began, parent) "
+                       "SELECT ?, '', how, writer, message_row, message_uid, session, began, turn_id FROM turn_askers "
+                       "WHERE turn_id != '' AND turn_id = CASE WHEN ? != '' THEN ? ELSE turn_id END AND (? != '' OR session_id = ?) LIMIT 1",
+                       (child, turn, turn, turn, str(parent_session_id or "")))
+    finally:
+        db.close()
+
+
+def began(session_id="", turn_id="", user_message=None, conversation_history=None, platform="", **_kwargs) -> None:
     """At the start of each Turn: whose message it answers."""
     session = str(session_id or "")
     if not session:
@@ -62,8 +80,8 @@ def began(session_id="", turn_id="", user_message=None, conversation_history=Non
             # First, so a Turn whose start cannot be read is never taken for the one before it, which has ended, told or not.
             for (before,) in db.execute("SELECT turn_id FROM turn_askers WHERE session_id = ?", (session,)).fetchall():
                 _let_go(db, before)
-            db.execute("DELETE FROM turn_askers WHERE session_id = ? OR began <= ?", (session, now - LIFE))
-        how, writer, row, uid, chat, since, parent, under = NOBODY, "", None, None, session, now, "", ""
+            db.execute("DELETE FROM turn_askers WHERE session_id = ? AND turn_id != '' OR began <= ?", (session, now - LIFE))
+        how, writer, row, uid, chat, since, parent, own = NOBODY, "", None, None, session, now, "", True
         if presses.PRESSED.match(presses._text(user_message)):
             pass
         elif surface.chat_of(platform) == writers.PLATFORM:
@@ -73,16 +91,15 @@ def began(session_id="", turn_id="", user_message=None, conversation_history=Non
             last = conversation_history[-1] if isinstance(conversation_history, list) and conversation_history else {}
             how, row, uid = PERSON, last.get("_row_id"), last.get("message_uid")
         else:
-            # A sub-agent's: its parent's own Turn, when that is running.
-            under = str(parent_session_id or "")
+            # A sub-agent's, when a Turn sent it: that Turn's, never the one its chat is in by now.
+            own = False
         with db:
-            # The parent's Turn is read and the sub-agent's row written in one step: a Turn that ends beside it lets it go.
+            # What the sending left is read and this Turn written in one step: a Turn that ends beside it lets it go.
             db.execute("BEGIN IMMEDIATE")
-            if under:
-                held = db.execute("SELECT how, writer, message_row, message_uid, session, began, turn_id FROM turn_askers "
-                                  "WHERE session_id = ? AND turn_id != ''", (under,)).fetchone()
-                if held:
-                    how, writer, row, uid, chat, since, parent = held
+            held = db.execute("SELECT how, writer, message_row, message_uid, session, began, parent FROM turn_askers WHERE session_id = ?", (session,)).fetchone()
+            if held and not own:
+                how, writer, row, uid, chat, since, parent = held
+            db.execute("DELETE FROM turn_askers WHERE session_id = ?", (session,))
             db.execute("INSERT INTO turn_askers (session_id, turn_id, how, writer, message_row, message_uid, session, began, parent) "
                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (session, str(turn_id or ""), how, writer, row if isinstance(row, int) else None,

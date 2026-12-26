@@ -56,7 +56,7 @@ for (const [width, height] of [[1440, 900], [900, 900], [390, 844]] as const) te
  expect(await page.locator('.wb-node[data-state]').evaluateAll(all => all.every(one => { const [box, word] = [one, one.querySelector('.wb-node__state')!].map(each => each.getBoundingClientRect()); return word.left >= box.left && word.right <= box.right && (word as DOMRect).height <= 30; }))).toBe(true);
  await page.reload(); await ready(page); await expect(page.locator('.wb-node__state')).toHaveText(['Proposed', 'Stopped', 'Agreed']);
  // A copy starts with everything proposed.
- const copy = (await call(page, `/api/whiteboards/${at.id}`, 'POST', { company, do: 'copy', title: 'Copy' })).body; if (copy?.id) { const items = (await call(page, `/api/whiteboards/${copy.id}?company=${company}`)).body.items as Item[]; expect(items.some(one => one.marks)).toBe(false); }
+ const copy = (await call(page, `/api/whiteboards/${at.id}`, 'POST', { company, do: 'copy', name: 'Copy' })).body; const items = (await call(page, `/api/whiteboards/${copy.id}?company=${company}`)).body.items as Item[]; expect([items.length, items.some(one => one.marks)]).toEqual([6, false]);
  await context.close();
 });
 
@@ -76,6 +76,9 @@ test('who agreed and when are the server\'s, a page that agrees while another ch
   if (agreed.status === 200) { expect(after.marks!.length).toBe(before.marks!.length + 1); expect(after.marks![0].title, 'the words that were seen').toBe(title); } else { expect(agreed.body.error).toBe('whiteboardNodeChanged'); expect(after.marks!.length, 'nothing is kept').toBe(before.marks!.length); }
   title = next;
  }
+ // And held to it: the change has the board and is not done yet when the agreement comes, which waits for it and is refused.
+ const last = (await read()).marks!; const changing = laneRunAsync(`do $$ begin perform 1 from public.whiteboards where id='${at.id}' for update; update public.whiteboard_items set data=jsonb_set(data,'{title}','"Sixty schools"') where id='${id}'; perform pg_sleep(3); end $$`); await expect.poll(async () => (await laneRowsAsync<{ n: number }>("select count(*)::int as n from pg_stat_activity where query like 'do $$ begin perform 1 from public.whiteboards%' and wait_event='PgSleep'"))[0].n).toBe(1);
+ const waited = await call(other, marks, 'POST', { company, node: id, do: 'agree', saw: saw(title, last[0].id) }); await changing; title = 'Sixty schools'; expect([waited.status, waited.body.error]).toEqual([409, 'whiteboardNodeChanged']); expect((await read()).marks).toHaveLength(last.length); expect((await read()).data.title).toBe(title);
  test.info().annotations.push({ type: 'at once', description: came.join(' ') });
  const viewer = await (await browser.newContext()).newPage(); await signIn(viewer, 'viewer@example.com', `${list}/${at.id}`); await ready(viewer); expect((await call(viewer, marks, 'POST', { company, node: id, do: 'agree', saw: saw(title, (await read()).marks![0].id) })).status).toBe(403); expect((await call(viewer, `${marks}?company=${company}`)).status).toBe(403);
  await node(viewer, title).locator('button.wb-node__mark').click(); const box = viewer.getByRole('region', { name: 'Agreement' }); await expect(box.locator('.wb-agree__now b')).toHaveText('Proposed'); await expect(box.locator('.wb-agree__owned')).toContainText('Owner'); await expect(box.getByRole('button', { name: /^(Agree|Not this|Stop it|Keep it|Change owner or day)$/ })).toHaveCount(0); await expect(box.getByRole('button', { name: /^Earlier/ })).toBeVisible();

@@ -1,10 +1,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(51);
 -- #5241 (ADR 0095): who agreed to a node of a whiteboard, to which words, and when it is looked at again. The person and the
 -- time are the server's; a node that changed since it was read is agreed to by nobody; an Agent does none of it; a person takes
 -- back their own last mark alone; and marks are read with their board or not at all.
 -- The people: 1 an Administrator, 2 a Manager, 3 and 5 Contributors, 4 a Viewer of the Company; 5 is in another too.
+insert into auth.users(id,email) values ('b5241000-0000-0000-0000-0000000000ee','elsewhere@example.test');
+insert into public.people(id,name) values ('b5241000-0000-0000-0000-0000000000ee','Somebody Elsewhere');
+insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','b5241000-0000-0000-0000-0000000000ee','contributor');
 create function pg_temp.act_as(n int) returns void language sql as $$
  select set_config('request.jwt.claims','{"aal":"aal1"}',true),set_config('request.jwt.claim.sub','20000000-0000-0000-0000-00000000000'||n,true) $$;
 create function pg_temp.p(n int) returns uuid language sql as $$ select ('20000000-0000-0000-0000-00000000000'||n)::uuid $$;
@@ -94,13 +97,15 @@ select is(pg_temp.last(1)->>'how','agreed','a Viewer reads who agreed on a share
 select throws_ok($$select pg_temp.mark(1,'kept')$$,'42501','whiteboardReadOnly','and keeps nothing, though it is theirs');
 select throws_ok(format('select public.whiteboard_own(pg_temp.b(),pg_temp.n(1),%s,pg_temp.p(3))',pg_temp.last(1)->>'id'),'42501','whiteboardReadOnly','nor gives it to another');
 select set_config('test.mark',pg_temp.last(1)->>'id',true);
+select set_config('request.jwt.claim.sub','b5241000-0000-0000-0000-0000000000ee',true);
+select throws_ok($$select public.whiteboard_changes(pg_temp.b())$$,'P0002','whiteboardNotFound','a person of another Company reads none, of a shared board either');
 select pg_temp.act_as(3); select public.whiteboard_share(pg_temp.b(),false);
 select pg_temp.act_as(1);
 select throws_ok($$select public.whiteboard_changes(pg_temp.b())$$,'P0002','whiteboardNotFound','a private board''s marks are not another Member''s to read');
 select throws_ok($$select public.whiteboard_mark(pg_temp.b(),pg_temp.n(1),'agreed','{}')$$,'P0002','whiteboardNotFound','nor to add to');
 select throws_ok($$select public.whiteboard_unmark(pg_temp.b(),pg_temp.n(1),current_setting('test.mark')::bigint)$$,'P0002','whiteboardNotFound','or take from');
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-0000000000ee',true);
-select throws_ok($$select public.whiteboard_changes(pg_temp.b())$$,'P0002','whiteboardNotFound','and nobody''s of another Company');
+select set_config('request.jwt.claim.sub','b5241000-0000-0000-0000-0000000000ee',true);
+select throws_ok($$select public.whiteboard_changes(pg_temp.b())$$,'P0002','whiteboardNotFound','and not a person''s of another Company');
 
 -- An Agent, though the person it answers may do it.
 select pg_temp.act_as(3);

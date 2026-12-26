@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agreementOf, dayIn, earlierOf, readState, sameWords } from '../lib/whiteboards/agreement.mjs';
+import { agreementOf, readState, sameWords } from '../lib/whiteboards/agreement.mjs';
+import { dayOf } from '../lib/activity-log.mjs';
 import { asked } from '../lib/whiteboards/agent-acts.mjs';
 import { opened, play, take } from '../lib/whiteboards/doc.mjs';
 import { reverse, deedOf } from '../lib/whiteboards/undo.mjs';
@@ -51,13 +52,12 @@ test('a to-do ticked, a move, a colour, a link and a fold leave it agreed, and a
 });
 
 test('the day it is looked at again is the reader\'s own: today needs a look and tomorrow does not, on both sides of midnight in two time zones', () => {
- const first = board(words, [agreed({ look: '2027-03-26' })]); const at = (time, zone) => now(first, dayIn(zone, new Date(time))).state;
+ const first = board(words, [agreed({ look: '2027-03-26' })]); const at = (time, zone) => now(first, dayOf(time, zone)).state;
  // Midnight in Cairo (two hours ahead of UTC that day), and in Los Angeles (seven behind).
  assert.deepEqual([at('2027-03-25T21:59:59Z', 'Africa/Cairo'), at('2027-03-25T22:00:00Z', 'Africa/Cairo')], ['agreed', 'look']);
  assert.deepEqual([at('2027-03-26T06:59:59Z', 'America/Los_Angeles'), at('2027-03-26T07:00:00Z', 'America/Los_Angeles')], ['agreed', 'look']);
  assert.deepEqual([at('2027-03-25T23:00:00Z', 'Africa/Cairo'), at('2027-03-25T23:00:00Z', 'America/Los_Angeles')], ['look', 'agreed'], 'one moment, two readers');
  assert.equal(now(edit(first, { title: 'x' }), '2028-01-01').state, 'proposed', 'words nobody agreed to have no day');
- assert.equal(dayIn('Nowhere/None', new Date('2027-03-25T23:00:00Z')), '2027-03-25', 'a zone that is not known is UTC');
 });
 
 test('what was stopped stays stopped however its words change, until it is agreed to', () => {
@@ -68,9 +68,9 @@ test('what was stopped stays stopped however its words change, until it is agree
 
 test('each earlier time has its own words, though those that repeat are sent once', () => {
  const first = board(words, [agreed({ id: 9, how: 'kept' }), agreed({ id: 8, title: 'Thirty schools' }), agreed({ id: 7, note: 'Old', title: undefined })]);
- assert.deepEqual(earlierOf(first.things.get(goal)).map(({ title, note, level }) => [title, note, level]), [['Forty schools', words.note, 'goal'], ['Thirty schools', words.note, 'goal'], ['Thirty schools', 'Old', 'goal']]);
+ assert.deepEqual(first.things.get(goal).marks.map(({ title, note, level }) => [title, note, level]), [['Forty schools', words.note, 'goal'], ['Thirty schools', words.note, 'goal'], ['Thirty schools', 'Old', 'goal']]);
  // Another change of the node leaves them as they were.
- assert.equal(earlierOf(edit(first, { title: 'x', note: '' }).things.get(goal))[0].title, 'Forty schools');
+ assert.equal(edit(first, { title: 'x', note: '' }).things.get(goal).marks[0].title, 'Forty schools');
 });
 
 test('a node deleted and brought back by Undo has its own marks at once', () => {

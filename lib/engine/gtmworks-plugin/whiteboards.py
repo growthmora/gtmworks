@@ -271,6 +271,7 @@ TOOLS = tuple(SCHEMAS)
 def register(ctx) -> None:
     """The tools, and what they act by, on every Agent's profile."""
     ctx.register_hook("pre_llm_call", askers.began)
+    ctx.register_hook("subagent_start", askers.sent)
     ctx.register_hook("on_session_end", askers.ended)
     for name, (description, properties, required) in SCHEMAS.items():
         schema = {"name": name, "description": description, "parameters": {"type": "object", "properties": properties, "required": required}}

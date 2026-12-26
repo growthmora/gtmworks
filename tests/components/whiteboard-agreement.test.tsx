@@ -22,20 +22,21 @@ const items = () => [put(0, 'Plan', null), put(1, 'Forty schools', 0, { level: '
 class Socket extends EventTarget { static OPEN = 1; readyState = 1; close() {} send() {} }
 beforeEach(async () => { sessionStorage.clear(); localStorage.clear(); vi.stubGlobal('WebSocket', Socket); await page.viewport(1400, 900); });
 afterEach(() => { vi.unstubAllGlobals(); });
-let asked: Record<string, unknown>[]; let elsewhere: (n: number, data: Record<string, unknown>) => void; let things: () => Map<string, Thing>;
+let asked: Record<string, unknown>[]; let elsewhere: (n: number, data: Record<string, unknown>, marked?: 'marked' | { owner: string }) => void;  let things: () => Map<string, Thing>;
 
-async function open({ edits = true } = {}) {
+const visited: Record<string, unknown> = { state: 'found', title: 'Visit', status: 'Done', done: true, who: [] };
+async function open({ edits = true, work = visited } = {}) {
  const people: Record<string, { name: string, here: boolean }> = { [omar]: { name: 'Omar', here: true }, [mona]: { name: 'منى', here: false } }; const board = { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'Omar', edits, restores: false, people } as Answer['board'];
  let state = opened({ board, items: items() }); const first = { board, items: items() }; let seq = 1; let next = 10; asked = []; things = () => state.things;
  const whole = () => ({ board: { ...board, seq }, items: [...state.things.values()].map(one => ({ ...one, seq })) }); const set = (n: string, marks: unknown[]) => { state.things.set(n, { ...state.things.get(n)!, marks: marks as Thing['marks'] }); seq += 1; };
- elsewhere = (n, data) => { state = play(state, [{ op: 'patch', id: id(n), set: { data } }]); seq += 1; };
+ elsewhere = (n, data, marked) => { const marks = state.things.get(id(n))!.marks ?? []; if (marked) { set(id(n), marked === 'marked' ? [{ ...marks[0], id: next += 1, by: mona }, ...marks] : [{ ...marks[0], ...marked }, ...marks.slice(1)]); return; } state = play(state, [{ op: 'patch', id: id(n), set: { data } }]); seq += 1; };
  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const body = init?.body ? JSON.parse(String(init.body)) as Record<string, any> : {}; // eslint-disable-line @typescript-eslint/no-explicit-any
   if (init?.method === 'PATCH') { state = play(state, body.acts as Act[]); seq += 1; return Response.json(whole()); }
   if (String(input).includes('/marks') && init?.method !== 'POST') return Response.json({ people: [{ id: 'r', name: 'Nour' }, { id: omar, name: 'Omar' }] });
-  if (!String(input).includes('/marks')) return String(input).includes('/works') ? Response.json({ works: { 'task:default:t1': { state: 'found', title: 'Visit', status: 'Done', done: true, who: [] } } }) : Response.json(whole());
+  if (!String(input).includes('/marks')) return String(input).includes('/works') ? Response.json({ works: { 'task:default:t1': work } }) : Response.json(whole());
   asked.push(body); const thing = state.things.get(body.node)!; const marks = thing.marks ?? []; const { title = '', note = '', level = '' } = thing.data;
-  if (body.do === 'back') set(body.node, marks.slice(1)); else if (body.do === 'own') { if (body.owner === 'r') people.r = { name: 'Nour', here: true }; set(body.node, [{ ...marks[0], ...body.owner ? { owner: body.owner } : {}, ...body.look ? { look: body.look } : {} }, ...marks.slice(1)]); } else {
+  if (body.do === 'back' && marks[0]?.id !== body.mark) return Response.json({ error: 'whiteboardNodeChanged' }, { status: 409 }); if (body.do === 'back') set(body.node, marks.slice(1)); else if (body.do === 'own') { if (body.owner === 'r') people.r = { name: 'Nour', here: true }; set(body.node, [{ ...marks[0], ...body.owner ? { owner: body.owner } : {}, ...body.look ? { look: body.look } : {} }, ...marks.slice(1)]); } else {
    if (title !== body.saw.title || note !== body.saw.note || (marks[0]?.id ?? null) !== body.saw.mark) return Response.json({ error: 'whiteboardNodeChanged' }, { status: 409 });
    set(body.node, [{ id: next += 1, how: { agree: 'agreed', keep: 'kept', stop: 'stopped' }[body.do as string], by: omar, at: new Date().toISOString(), title, note, level, ...body.do === 'stop' ? { why: body.why || undefined, owner: marks[0]?.owner } : { owner: omar, look: day(90) } }, ...marks]);
   }
@@ -64,6 +65,18 @@ test('one press agrees to the words on the page; changed, they are proposed agai
  document.querySelector<HTMLElement>('[role="tree"]')!.focus(); await userEvent.keyboard('{Control>}z{/Control}'); await expect.poll(() => state(1)).toBe('Agreed');
 });
 
+test('Undo on the toast takes back each of the three, and says so when somebody answered after it', async () => {
+ const undo = () => page.getByRole('status').getByRole('button', { name: 'Undo' }).last(); await open(); await show(2);
+ await button('Keep it').click(); await expect.poll(() => state(2)).toBe('Agreed'); await undo().click(); await expect.poll(() => state(2)).toBe('Needs a look'); expect(now()).toContain('Agreed by Omar');
+ await button('Stop it').click(); await button('Stop it').click(); await expect.poll(() => state(2)).toBe('Stopped'); await undo().click(); await expect.poll(() => state(2)).toBe('Needs a look');
+ await button('Keep it').click(); await expect.poll(() => state(2)).toBe('Agreed'); elsewhere(2, {}, 'marked'); await undo().click(); await expect.poll(toasted).toContain('Somebody answered after you'); expect(things().get(id(2))!.marks).toHaveLength(3);
+});
+
+test('nobody agrees while the details are being written: they are saved or let go first', async () => {
+ await open(); await show(2); await button('Change it').click(); await expect.element(button('Keep it')).not.toBeInTheDocument(); await expect.element(page.getByText('The details are being written. Save or cancel them, then answer.')).toBeVisible();
+ await button('Cancel').click(); await expect.element(button('Keep it')).toBeVisible();
+});
+
 test('Undo on the toast takes that one back', async () => {
  await open(); await show(1); await button('Agree').click(); await expect.poll(() => state(1)).toBe('Agreed'); await page.getByRole('status').getByRole('button', { name: 'Undo' }).click(); await expect.poll(() => state(1)).toBe('Proposed');
  expect(asked.at(-1)).toMatchObject({ do: 'back', node: id(1), mark: 11 });
@@ -88,10 +101,16 @@ test('Not this asks for one line that may be empty, and says how much work under
  await show(4); await button('Stop it').click(); await button('Stop it').click(); await expect.poll(() => state(4)).toBe('Stopped'); expect(document.querySelector('.wb-agree__work')?.textContent).toBe('1 piece of work under it is still open.');
 });
 
+test('work that could not be read is not counted as open', async () => {
+ await open({ work: { state: 'unread' } }); await show(4); await button('Stop it').click(); await button('Stop it').click(); await expect.poll(() => state(4)).toBe('Stopped'); await expect.poll(() => document.querySelector('.wb-agree__work')?.textContent).toBe('2 pieces of work are under it. How many are still open could not be read.');
+});
+
 test('the owner and the day are changed together, and one who left the Company owns nothing', async () => {
  await open(); await show(4); const owned = () => document.querySelector('.wb-agree__owned dl')?.textContent; expect(owned()).toMatch(/^OwnerNo owner/); await button('Change owner or day').click();
  await userEvent.selectOptions(page.getByRole('combobox', { name: 'Owner' }), 'Nour'); await userEvent.fill(page.getByLabelText('Look again on'), day(0)); await page.getByRole('region', { name: 'Agreement' }).getByRole('button', { name: 'Done' }).click();
  await expect.poll(owned).toMatch(/^OwnerNour/); expect(asked).toEqual([expect.objectContaining({ do: 'own', mark: 3, owner: 'r', look: day(0) })]); expect(state(4)).toBe('Needs a look');
+ // What another changed while the form was open is not changed back.
+ await expect.element(button('Change owner or day')).toHaveFocus(); await button('Change owner or day').click(); elsewhere(4, {}, { owner: omar }); await userEvent.fill(page.getByLabelText('Look again on'), day(5)); await page.getByRole('region', { name: 'Agreement' }).getByRole('button', { name: 'Done' }).click(); await expect.poll(owned).toMatch(/^OwnerOmar/); expect(asked.at(-1)).not.toHaveProperty('owner');
  await expect.element(button('Change owner or day')).toHaveFocus();
 });
 

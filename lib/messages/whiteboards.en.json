@@ -351,11 +351,15 @@
  "earlier": "Earlier ({0})",
  "openWorkOne": "{0} piece of work under it is still open.",
  "openWorkMany": "{0} pieces of work under it are still open.",
+ "openWorkUnknownOne": "{0} piece of work is under it. Whether it is still open could not be read.",
+ "openWorkUnknownMany": "{0} pieces of work are under it. How many are still open could not be read.",
  "openWorkNone": "No work under it is open.",
  "needsLook": "Needs a look: {0}",
  "nowAgreed": "Agreed",
  "nowKept": "Kept, with a new day",
  "nowStopped": "Stopped",
  "markUndone": "Undone",
+ "undoLate": "Somebody answered after you, so it stays as it is.",
+ "writingFirst": "The details are being written. Save or cancel them, then answer.",
  "agreeChanged": "It changed since you read it, so nothing was kept. Read it again."
 }
