@@ -1,0 +1,51 @@
+[
+ {
+  "n": 52,
+  "who": "maya",
+  "name": "Make a Task wait for another",
+  "presses": 5,
+  "typed": 7,
+  "again": 0,
+  "pages": 2,
+  "waited": 3.5,
+  "longest": {
+   "at": "Work",
+   "seconds": 1.3
+  },
+  "carried": [],
+  "steps": [
+   "Work · 1327 ms",
+   "Kanban · 1104 ms",
+   "The Task · 672 ms",
+   "Waits for · 219 ms",
+   "Pick it · 175 ms"
+  ]
+ },
+ {
+  "n": 56,
+  "who": "maya",
+  "name": "Draw a plan on a whiteboard",
+  "presses": 10,
+  "typed": 28,
+  "again": 0,
+  "pages": 3,
+  "waited": 1.5,
+  "longest": {
+   "at": "New whiteboard",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "Work · 206 ms",
+   "Whiteboards · 314 ms",
+   "New whiteboard · 708 ms",
+   "Autumn launch · 39 ms",
+   "A child · 48 ms",
+   "Email · 23 ms",
+   "One beside it · 51 ms",
+   "Reels · 23 ms",
+   "One beside it · 52 ms",
+   "Cafés · 29 ms"
+  ]
+ }
+]

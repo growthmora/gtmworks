@@ -1,0 +1,44 @@
+[
+ {
+  "n": 61,
+  "who": "maya",
+  "name": "Find a sentence in a long chat, and read it there",
+  "presses": 2,
+  "typed": 7,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.3,
+  "longest": {
+   "at": "Open it",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Search · 282 ms",
+   "types “playful”",
+   "An answer · 448 ms",
+   "Open it · 595 ms"
+  ]
+ },
+ {
+  "n": 62,
+  "who": "maya",
+  "name": "From a file in the Library to the place it was made",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 2.5,
+  "longest": {
+   "at": "Library",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "More · 143 ms",
+   "Library · 1003 ms",
+   "The file · 432 ms",
+   "Go to the conversation · 896 ms"
+  ]
+ }
+]

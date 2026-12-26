@@ -221,6 +221,8 @@ Run it again: `node lab/measure/seventh.mjs`.
 | [#5281](https://github.com/growthmora/gtmworks/pull/5281) (#5278) | A Task pressed just after another was closed opens, on the Kanban board and in Inbox. Before, a press made while the first window slid away was undone. | closing one and opening the next at once: 4 of 8 lost to none of 20 |
 | [#5282](https://github.com/growthmora/gtmworks/pull/5282) (#5276) | The search box finds a Task by its title after it was archived, on every board, and says that it is archived. | Task 47: 6 presses to 2, 2 page changes to 1, 2.1 s to 1.0 |
 | [#5294](https://github.com/growthmora/gtmworks/pull/5294) (#5289) | The first file, page or whiteboard opened beside a chat, and the form that makes a Plan card of a node, are drawn as their code arrives, not 0.3 s later. | a file 0.4 s to 0.15, a whiteboard 0.9 to 0.55, the form 0.37 to 0.1 |
+| [#5288](https://github.com/growthmora/gtmworks/pull/5288) (#5284) | Kanban, Whiteboards and every other link out of a Plan board open without loading the whole app again, and Lead's chat stays open through it, with the question half written in it. An Agent's Run opens from its card also while two pages are open: before, that press did nothing. | the wait for Kanban from a board 0.2 to 0.4 s less, the whole of tasks 46, 49, 52 and 56 0.1 to 0.3 s less |
+| [#5298](https://github.com/growthmora/gtmworks/pull/5298) (#5296) | Ctrl+Z, or ⌘Z, takes back what a notice offers to undo: a chat, a Task or a card put away by mistake, a setting, a move. On a Plan board it undoes as Z does. | task 70: back at once, where Ctrl+Z did nothing and the notice's button was there for six seconds |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -252,9 +254,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5288 (#5284): Kanban, Whiteboards and every other link out of a Plan board open without loading the whole app again. Lead's chat stays open through it, with the question half written in it. An Agent's Run opens from its card also while two pages are open; before, that press did nothing (tasks 46, 49, 52, 56).
-
-#5298 (#5296): Ctrl+Z, or ⌘Z, takes back what a notice offers to undo: a chat, a Task or a card put away by mistake, a setting, a move. On a Plan board it undoes as Z does.
+**On its way:** #5301 (#5299): a result of the search box that is a private chat, and the Library's "Go to the conversation", open the chat at the message, with the words lit, not at its end. Measured on its branch: task 61 takes 2 presses for 17, task 62 takes 4 for 18.
 
 ## 5. What could not be judged here
 
