@@ -1023,10 +1023,11 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const at=document.activeElement; if(at===field.current||!said&&at?.matches(writtenIn)) return; field.current.focus(); setTaken(now=>now+1); }; take(); return onComposerFocus(take); },[pathname,search]);
  // The next message is written in the same box: the button that sent this one, disabled a moment later, does not keep the focus (ADR 0074, #5236).
  // The cursor just taken goes after what the box holds, once a draft kept there is drawn, which comes back as the box does.
- useEffect(()=>{ const box=field.current; if(cursorTaken&&box&&document.activeElement===box) box.setSelectionRange(box.value.length,box.value.length); },[cursorTaken]);
- // What was typed before that, or while a send that failed was on its way, follows it. Not at the first draw, whose draft is not in the box yet.
+ useLayoutEffect(()=>{ const box=field.current; if(cursorTaken&&box&&document.activeElement===box) box.setSelectionRange(box.value.length,box.value.length); },[cursorTaken]);
+ // What was typed before that, or while a send or a stop was on its way, follows it, as the box opens and not a moment later: a
+ // letter typed between the two took its place (#5263). Not at the first draw, whose draft is not in the box yet.
  const sentFrom=useRef(false);
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const back=sentFrom.current; sentFrom.current=busy;
   const letters=!busy&&(back||cursorTaken)&&document.activeElement===field.current?takeLetters():''; if(letters) document.execCommand('insertText',false,letters);
  },[busy,cursorTaken]);

@@ -339,3 +339,18 @@ test('a letter typed outside the box while a message is on its way begins the ne
  sent();
  await expect.element(message).toHaveValue('and now');
 });
+
+test('what is typed while a message is on its way is in the box as it opens, so a letter typed at that moment follows it', async () => {
+ let sent = () => {}; const screen = await render(boxAt(chatThere, { send: () => new Promise(resolve => { sent = () => resolve(null); }) }));
+ const message = screen.getByRole('textbox', { name: 'Message' }), box = message.element() as HTMLTextAreaElement;
+ for (const round of ['one', 'two', 'three']) {
+  await message.fill(`Three subject lines, ${round}`);
+  await userEvent.keyboard('{Enter}');
+  await expect.element(message).toHaveAttribute('readonly');
+  await userEvent.keyboard('and now');
+  const opened = new Promise<string>(resolve => { const seen = new MutationObserver(() => { if (box.readOnly) return; seen.disconnect(); const held = box.value; document.execCommand('insertText', false, '!'); resolve(held); }); seen.observe(box, { attributes: true, attributeFilter: ['readonly'] }); });
+  sent();
+  expect(await opened, round).toBe('and now');
+  await expect.element(message).toHaveValue('and now!');
+ }
+});
