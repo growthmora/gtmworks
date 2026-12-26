@@ -35,8 +35,10 @@ export type Loose = {
  branch: readonly string[] | null;
  /** The right-click menu that is open (./menu.tsx): of what is chosen, or of the empty board. */
  menu: 'things' | 'board' | null;
+ /** The day it is where the reader is, which says whether a node's day to look again has come (#5241). */
+ today: string;
 };
-export const loose0: Loose = { opened: null, opens: 0, tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null, branch: null, menu: null };
+export const loose0: Loose = { opened: null, opens: 0, tool: null, pulling: null, noting: null, offer: null, working: [], works: new Map(), may: { task: false, card: false }, making: null, branch: null, menu: null, today: '' };
 
 type On = {
  view: () => View; set: (next: Partial<View>) => void; act: (acts: Act[], then?: Then) => boolean; mayEdit: () => boolean; finish: () => void; newId: () => string;
@@ -59,6 +61,7 @@ export function looseMap({ view, set, act, mayEdit, finish, newId, writing, pull
   fits(how: () => void) { whole = how; }, fit: () => whole(),
   /** The right-click menu opens, which puts the tool in the hand away, or closes. */
   menu(menu: Loose['menu']) { if (view().menu !== menu || menu && view().tool) set({ menu, ...menu ? { tool: null } : {} }); },
+  day(today: string) { if (view().today !== today) set({ today }); },
   tool(tool: Tool) { finish(); set({ tool: mayEdit() ? tool : null }); },
   /** A thing put down with its middle at a point, or in the middle of what is in sight, ready to write in. */
   put(kind: string, at: Point = where(false), data: Record<string, unknown> = {}) {

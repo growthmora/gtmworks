@@ -62,6 +62,12 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   colour: the card keeps its branch's. Its icon is for the bar, the menu and the panel: 300 of them on the map cost frames. Under 60% the summary is not drawn and its room stays, so no node moves; a picture always shows it.
   In the panel the four levels and "No level" are one row under the title, and what is still missing is a row of headings to
   press after the details, plain words for a reader.
+- **Whether a node is agreed to** (#5241, ADR 0095) is a word beside the level's on the card, never a colour or an icon alone: Proposed in
+  regular weight, Agreed in semibold, Needs a look in semibold with a line round it. Stopped is drawn quietly: no fill, a broken
+  line round the card and quieter words, still at the contrast of the shell's second text; its branch keeps its place and its look.
+  In the panel it stands before the details: the word, who and when, what a person may answer, the owner and the day, and every time
+  somebody answered. The one answer expected of the person is the primary button. "Needs a look" stands first in the bar over the map while there is one,
+  its number alone where the bar has no words.
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.

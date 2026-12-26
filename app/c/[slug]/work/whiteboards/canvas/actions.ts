@@ -16,6 +16,7 @@ import { grow } from './actions/grow';
 import { hand } from './actions/hand';
 import { image } from './actions/image';
 import { level } from './actions/level';
+import { look } from './actions/look';
 import { message } from './actions/message';
 import { move } from './actions/move';
 import { note } from './actions/note';
@@ -87,6 +88,9 @@ export const nodeActions: Action[][] = [[
 
 /** What is done to the whole board, in the bar over the map. */
 export const boardActions: Action[][] = [[
+ // What waits for somebody.
+ look,
+], [
  // What a person did.
  undo,
  redo,

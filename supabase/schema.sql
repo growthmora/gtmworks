@@ -15065,12 +15065,24 @@ begin
     and (a.id in (select i.agent_id from public.whiteboard_items i where i.board_id = b and not i.removed) or a.id in (select d.agent_id from public.whiteboard_agent_changes d where d.board_id = b and d.deed is not null))),
    -- The last turn an Agent changed it in, while it can be taken back.
    'drew',(select jsonb_build_object('agent',d.agent_id,'turn',d.turn,'at',d.at,'archived',coalesce((d.deed ->> 'archived')::boolean,false)) from public.whiteboard_agent_changes d where d.board_id = b and d.deed is not null order by d.at desc limit 1),
+   -- Who agreed, kept, stopped or owns something on it, by name, and whether they are still in the Company.
+   'people',(select jsonb_object_agg(p.id,jsonb_build_object('name',p.name,'here',exists(select 1 from public.members k where k.company_id = board.company_id and k.person_id = p.id and k.removed_at is null)))
+    from public.people p where p.id in (select unnest(array[m.person_id,m.owner_id]) from public.whiteboard_marks m where m.board_id = b)),
    'edits',board.archived_since is null and public.whiteboard_edits(board.company_id),
    'restores',board.archived_since is not null and public.whiteboard_edits(board.company_id)),
   'items', coalesce((select jsonb_agg(case when i.removed then jsonb_build_object('id',i.id,'seq',i.seq,'removed',true)
     else jsonb_build_object('id',i.id,'seq',i.seq,'kind',i.kind,'parent',i.parent_id,'rank',i.rank,'x',i.x,'y',i.y,'data',i.data)
-     || case when i.agent_id is null then '{}'::jsonb else jsonb_build_object('agent',i.agent_id) end end order by i.seq, i.id)
-   from public.whiteboard_items i where i.board_id = b and i.seq > coalesce(since,0) and (coalesce(since,0) > 0 or not i.removed)), '[]'::jsonb));
+     || case when i.agent_id is null then '{}'::jsonb else jsonb_build_object('agent',i.agent_id) end
+     || case when said.marks is null then '{}'::jsonb else jsonb_build_object('marks',said.marks) end end order by i.seq, i.id)
+   from public.whiteboard_items i left join lateral (
+    -- The newest first; words the same as those of the one after it, or as the node's now, are left out (lib/whiteboards/agreement.mjs puts them back).
+    select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',m.id,'how',m.how,'by',m.person_id,'at',m.at,'why',m.why,'owner',m.owner_id,'look',m.look_on,
+      'title',case when m.title <> m.next_title then m.title end,'note',case when m.note <> m.next_note then m.note end,'level',case when m.level <> m.next_level then m.level end)) order by m.id desc) as marks
+     from (select k.*, lag(k.title,1,coalesce(i.data ->> 'title','')) over last as next_title, lag(k.note,1,coalesce(i.data ->> 'note','')) over last as next_note,
+       lag(k.level,1,coalesce(i.data ->> 'level','')) over last as next_level
+      from public.whiteboard_marks k where k.board_id = b and k.item_id = i.id window last as (order by k.id desc)) m
+    ) said on not i.removed
+   where i.board_id = b and i.seq > coalesce(since,0) and (coalesce(since,0) > 0 or not i.removed)), '[]'::jsonb));
 end $$;
 
 ALTER FUNCTION public.whiteboard_changes(b uuid, since bigint) OWNER TO postgres;
@@ -15245,6 +15257,63 @@ end $$;
 ALTER FUNCTION public.whiteboard_kinds(b uuid, ids uuid[]) OWNER TO postgres;
 
 --
+-- Name: whiteboard_marks; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.whiteboard_marks (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    board_id uuid NOT NULL,
+    item_id uuid NOT NULL,
+    how text NOT NULL,
+    person_id uuid NOT NULL,
+    at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    title text NOT NULL,
+    note text NOT NULL,
+    level text NOT NULL,
+    why text,
+    owner_id uuid,
+    look_on date,
+    CONSTRAINT whiteboard_marks_check CHECK (((how = 'stopped'::text) = (look_on IS NULL))),
+    CONSTRAINT whiteboard_marks_check1 CHECK (((how = 'stopped'::text) OR (why IS NULL))),
+    CONSTRAINT whiteboard_marks_how_check CHECK ((how = ANY (ARRAY['agreed'::text, 'kept'::text, 'stopped'::text]))),
+    CONSTRAINT whiteboard_marks_level_check CHECK ((level = ANY (ARRAY['goal'::text, 'strategy'::text, 'decision'::text]))),
+    CONSTRAINT whiteboard_marks_why_check CHECK (((char_length(why) >= 1) AND (char_length(why) <= 500)))
+);
+
+ALTER TABLE public.whiteboard_marks OWNER TO postgres;
+
+--
+-- Name: TABLE whiteboard_marks; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.whiteboard_marks IS 'Each time a person agreed to, kept or stopped a Goal, a Strategy or a Decision on a whiteboard: who, when, the words as they were, why it was stopped, and who owns it from then on and the day it is looked at again (#5241).';
+
+--
+-- Name: COLUMN whiteboard_marks.owner_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.whiteboard_marks.owner_id IS 'Who the node is asked about, a person of the Company; it gives them no right. The last row''s is the node''s.';
+
+--
+-- Name: COLUMN whiteboard_marks.look_on; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.whiteboard_marks.look_on IS 'The day it is looked at again, as the reader''s own calendar says it. None once it is stopped.';
+
+--
+-- Name: whiteboard_last_mark(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.whiteboard_last_mark(b uuid, item uuid) RETURNS public.whiteboard_marks
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select m from public.whiteboard_marks m where m.board_id = b and m.item_id = item order by m.id desc limit 1 $$;
+
+ALTER FUNCTION public.whiteboard_last_mark(b uuid, item uuid) OWNER TO postgres;
+
+--
 -- Name: whiteboard_list(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15282,6 +15351,53 @@ begin
 end $$;
 
 ALTER FUNCTION public.whiteboard_make(c uuid) OWNER TO postgres;
+
+--
+-- Name: whiteboard_mark(uuid, uuid, text, jsonb, text, date, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.whiteboard_mark(b uuid, item uuid, how text, saw jsonb, why text DEFAULT NULL::text, today date DEFAULT NULL::date, since bigint DEFAULT 0) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+ thing public.whiteboard_items := public.whiteboard_to_mark(b,item); was public.whiteboard_marks := public.whiteboard_last_mark(b,item);
+ words text := thing.data ->> 'level'; utc date := (now() at time zone 'utc')::date; owns uuid := auth.uid();
+begin
+ if coalesce(thing.data ->> 'title','') <> coalesce(saw ->> 'title','')
+  or coalesce(thing.data ->> 'note','') <> coalesce(saw ->> 'note','') or coalesce(words,'') <> coalesce(saw ->> 'level','')
+  or was.id is distinct from (saw ->> 'mark')::bigint then raise exception 'whiteboardNodeChanged' using errcode = '55000'; end if;
+ if words is null or words not in ('goal','strategy','decision') or how is null or how not in ('agreed','kept','stopped')
+  or how = 'kept' and (was.id is null or was.how = 'stopped') or how = 'stopped' and was.how = 'stopped' then
+  raise exception 'whiteboardInvalid' using errcode = '22023'; end if;
+ -- Keeping it, and stopping it, leave it with who owns it while they are in the Company.
+ if how <> 'agreed' then select coalesce((select k.person_id from public.members k where k.company_id = thing.company_id and k.person_id = was.owner_id and k.removed_at is null),
+  case when how = 'kept' then owns end) into owns; end if;
+ insert into public.whiteboard_marks(company_id,board_id,item_id,how,person_id,title,note,level,why,owner_id,look_on)
+  values (thing.company_id,b,item,how,auth.uid(),coalesce(thing.data ->> 'title',''),coalesce(thing.data ->> 'note',''),words,
+   case when how = 'stopped' then nullif(left(btrim(regexp_replace(coalesce(why,''),'\s+',' ','g')),500),'') end,owns,
+   case when how <> 'stopped' then least(greatest(coalesce(today,utc),utc - 1),utc + 1) + case words when 'decision' then 30 else 90 end end);
+ return public.whiteboard_marked(b,item,since);
+end $$;
+
+ALTER FUNCTION public.whiteboard_mark(b uuid, item uuid, how text, saw jsonb, why text, today date, since bigint) OWNER TO postgres;
+
+--
+-- Name: whiteboard_marked(uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.whiteboard_marked(b uuid, item uuid, since bigint) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare at bigint;
+begin
+ update public.whiteboards set seq = seq + 1, changed_at = now() where id = b returning seq into at;
+ update public.whiteboard_items set seq = at where board_id = b and id = item;
+ return public.whiteboard_changes(b,coalesce(since,0));
+end $$;
+
+ALTER FUNCTION public.whiteboard_marked(b uuid, item uuid, since bigint) OWNER TO postgres;
 
 --
 -- Name: whiteboards; Type: TABLE; Schema: public; Owner: postgres
@@ -15368,6 +15484,26 @@ end $$;
 ALTER FUNCTION public.whiteboard_opened(b uuid) OWNER TO postgres;
 
 --
+-- Name: whiteboard_own(uuid, uuid, bigint, uuid, date, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.whiteboard_own(b uuid, item uuid, mark bigint, owner uuid DEFAULT NULL::uuid, look date DEFAULT NULL::date, since bigint DEFAULT 0) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare thing public.whiteboard_items := public.whiteboard_to_mark(b,item); was public.whiteboard_marks := public.whiteboard_last_mark(b,item); utc date := (now() at time zone 'utc')::date;
+begin
+ if was.id is null or was.id is distinct from mark then raise exception 'whiteboardNodeChanged' using errcode = '55000'; end if;
+ if was.how = 'stopped' or owner is null and look is null or look not between utc - 1 and utc + 3660
+  or owner is not null and not exists(select 1 from public.members k where k.company_id = thing.company_id and k.person_id = owner and k.removed_at is null) then
+  raise exception 'whiteboardInvalid' using errcode = '22023'; end if;
+ update public.whiteboard_marks set owner_id = coalesce(owner,owner_id), look_on = coalesce(look,look_on) where id = was.id;
+ return public.whiteboard_marked(b,item,since);
+end $$;
+
+ALTER FUNCTION public.whiteboard_own(b uuid, item uuid, mark bigint, owner uuid, look date, since bigint) OWNER TO postgres;
+
+--
 -- Name: whiteboard_reads(public.whiteboards); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15428,6 +15564,67 @@ end $$;
 ALTER FUNCTION public.whiteboard_to_change(b uuid) OWNER TO postgres;
 
 --
+-- Name: whiteboard_items; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.whiteboard_items (
+    board_id uuid NOT NULL,
+    id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    kind text NOT NULL,
+    parent_id uuid,
+    rank double precision DEFAULT 0 NOT NULL,
+    x double precision,
+    y double precision,
+    data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    seq bigint NOT NULL,
+    removed boolean DEFAULT false NOT NULL,
+    changed_by uuid,
+    agent_id uuid,
+    CONSTRAINT whiteboard_items_check CHECK ((parent_id <> id)),
+    CONSTRAINT whiteboard_items_check1 CHECK (((x IS NULL) = (y IS NULL))),
+    CONSTRAINT whiteboard_items_data_check CHECK (((jsonb_typeof(data) = 'object'::text) AND (octet_length((data)::text) <= 32768))),
+    CONSTRAINT whiteboard_items_data_check1 CHECK ((((data ->> 'link'::text) IS NULL) OR ((data ->> 'link'::text) ~* '^https?://'::text))),
+    CONSTRAINT whiteboard_items_kind_check CHECK ((kind ~ '^[a-z][a-z-]{0,30}$'::text)),
+    CONSTRAINT whiteboard_items_x_check CHECK (((x >= ('-1000000'::integer)::double precision) AND (x <= (1000000)::double precision))),
+    CONSTRAINT whiteboard_items_y_check CHECK (((y >= ('-1000000'::integer)::double precision) AND (y <= (1000000)::double precision)))
+);
+
+ALTER TABLE public.whiteboard_items OWNER TO postgres;
+
+--
+-- Name: TABLE whiteboard_items; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.whiteboard_items IS 'Each thing on a whiteboard by its kind: where it hangs, its place when a person put it there by hand, its words, note, link and colour, and the change that wrote it last. A deleted one keeps its row with no words, so an open board learns it went (#5050).';
+
+--
+-- Name: COLUMN whiteboard_items.agent_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.whiteboard_items.agent_id IS 'The Agent that put it on the board, if one did (#5051).';
+
+--
+-- Name: whiteboard_to_mark(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.whiteboard_to_mark(b uuid, item uuid) RETURNS public.whiteboard_items
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare board public.whiteboards; thing public.whiteboard_items;
+begin
+ if public.whiteboard_agent() is not null or auth.uid() is null then raise exception 'whiteboardByPerson' using errcode = '42501'; end if;
+ board := public.whiteboard_to_change(b);
+ if board.archived_since is not null then raise exception 'whiteboardArchived' using errcode = '55000'; end if;
+ select * into thing from public.whiteboard_items i where i.board_id = b and i.id = item and not i.removed;
+ if not found then raise exception 'whiteboardNodeChanged' using errcode = '55000'; end if;
+ return thing;
+end $$;
+
+ALTER FUNCTION public.whiteboard_to_mark(b uuid, item uuid) OWNER TO postgres;
+
+--
 -- Name: whiteboard_turn(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15457,6 +15654,24 @@ begin
 end $$;
 
 ALTER FUNCTION public.whiteboard_turn_undone(b uuid, of_turn text) OWNER TO postgres;
+
+--
+-- Name: whiteboard_unmark(uuid, uuid, bigint, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.whiteboard_unmark(b uuid, item uuid, mark bigint, since bigint DEFAULT 0) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare thing public.whiteboard_items := public.whiteboard_to_mark(b,item); was public.whiteboard_marks := public.whiteboard_last_mark(b,item);
+begin
+ if was.id is distinct from mark then raise exception 'whiteboardNodeChanged' using errcode = '55000'; end if;
+ if was.person_id is distinct from auth.uid() then raise exception 'whiteboardNotYours' using errcode = '42501'; end if;
+ delete from public.whiteboard_marks where id = was.id;
+ return public.whiteboard_marked(b,thing.id,since);
+end $$;
+
+ALTER FUNCTION public.whiteboard_unmark(b uuid, item uuid, mark bigint, since bigint) OWNER TO postgres;
 
 --
 -- Name: withhold_agent_name(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -18429,45 +18644,17 @@ ALTER TABLE public.whiteboard_image_drops OWNER TO postgres;
 COMMENT ON TABLE public.whiteboard_image_drops IS 'Whiteboards deleted for good, waiting for the worker to empty each one''s folder of images in the private `whiteboards` bucket (#5052).';
 
 --
--- Name: whiteboard_items; Type: TABLE; Schema: public; Owner: postgres
+-- Name: whiteboard_marks_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
-CREATE TABLE public.whiteboard_items (
-    board_id uuid NOT NULL,
-    id uuid NOT NULL,
-    company_id uuid NOT NULL,
-    kind text NOT NULL,
-    parent_id uuid,
-    rank double precision DEFAULT 0 NOT NULL,
-    x double precision,
-    y double precision,
-    data jsonb DEFAULT '{}'::jsonb NOT NULL,
-    seq bigint NOT NULL,
-    removed boolean DEFAULT false NOT NULL,
-    changed_by uuid,
-    agent_id uuid,
-    CONSTRAINT whiteboard_items_check CHECK ((parent_id <> id)),
-    CONSTRAINT whiteboard_items_check1 CHECK (((x IS NULL) = (y IS NULL))),
-    CONSTRAINT whiteboard_items_data_check CHECK (((jsonb_typeof(data) = 'object'::text) AND (octet_length((data)::text) <= 32768))),
-    CONSTRAINT whiteboard_items_data_check1 CHECK ((((data ->> 'link'::text) IS NULL) OR ((data ->> 'link'::text) ~* '^https?://'::text))),
-    CONSTRAINT whiteboard_items_kind_check CHECK ((kind ~ '^[a-z][a-z-]{0,30}$'::text)),
-    CONSTRAINT whiteboard_items_x_check CHECK (((x >= ('-1000000'::integer)::double precision) AND (x <= (1000000)::double precision))),
-    CONSTRAINT whiteboard_items_y_check CHECK (((y >= ('-1000000'::integer)::double precision) AND (y <= (1000000)::double precision)))
+ALTER TABLE public.whiteboard_marks ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.whiteboard_marks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
-
-ALTER TABLE public.whiteboard_items OWNER TO postgres;
-
---
--- Name: TABLE whiteboard_items; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON TABLE public.whiteboard_items IS 'Each thing on a whiteboard by its kind: where it hangs, its place when a person put it there by hand, its words, note, link and colour, and the change that wrote it last. A deleted one keeps its row with no words, so an open board learns it went (#5050).';
-
---
--- Name: COLUMN whiteboard_items.agent_id; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.whiteboard_items.agent_id IS 'The Agent that put it on the board, if one did (#5051).';
 
 --
 -- Name: work_projects; Type: TABLE; Schema: public; Owner: postgres
@@ -19613,6 +19800,13 @@ ALTER TABLE ONLY public.whiteboard_items
     ADD CONSTRAINT whiteboard_items_pkey PRIMARY KEY (board_id, id);
 
 --
+-- Name: whiteboard_marks whiteboard_marks_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.whiteboard_marks
+    ADD CONSTRAINT whiteboard_marks_pkey PRIMARY KEY (id);
+
+--
 -- Name: whiteboards whiteboards_id_company_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -20293,6 +20487,12 @@ CREATE INDEX whiteboard_agent_changes_board ON public.whiteboard_agent_changes U
 --
 
 CREATE INDEX whiteboard_items_changes ON public.whiteboard_items USING btree (board_id, seq);
+
+--
+-- Name: whiteboard_marks_item; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX whiteboard_marks_item ON public.whiteboard_marks USING btree (board_id, item_id, id DESC);
 
 --
 -- Name: whiteboards_company; Type: INDEX; Schema: public; Owner: postgres
@@ -22353,6 +22553,34 @@ ALTER TABLE ONLY public.whiteboard_items
     ADD CONSTRAINT whiteboard_items_changed_by_fkey FOREIGN KEY (changed_by) REFERENCES public.people(id);
 
 --
+-- Name: whiteboard_marks whiteboard_marks_board_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.whiteboard_marks
+    ADD CONSTRAINT whiteboard_marks_board_id_company_id_fkey FOREIGN KEY (board_id, company_id) REFERENCES public.whiteboards(id, company_id) ON DELETE CASCADE;
+
+--
+-- Name: whiteboard_marks whiteboard_marks_board_id_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.whiteboard_marks
+    ADD CONSTRAINT whiteboard_marks_board_id_item_id_fkey FOREIGN KEY (board_id, item_id) REFERENCES public.whiteboard_items(board_id, id) ON DELETE CASCADE;
+
+--
+-- Name: whiteboard_marks whiteboard_marks_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.whiteboard_marks
+    ADD CONSTRAINT whiteboard_marks_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.people(id);
+
+--
+-- Name: whiteboard_marks whiteboard_marks_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.whiteboard_marks
+    ADD CONSTRAINT whiteboard_marks_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id);
+
+--
 -- Name: whiteboards whiteboards_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -23557,6 +23785,12 @@ ALTER TABLE public.whiteboard_items ENABLE ROW LEVEL SECURITY;
 CREATE POLICY whiteboard_items_read ON public.whiteboard_items FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.whiteboards w
   WHERE (w.id = whiteboard_items.board_id))));
+
+--
+-- Name: whiteboard_marks; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.whiteboard_marks ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: whiteboards; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -28240,6 +28474,12 @@ REVOKE ALL ON FUNCTION public.whiteboard_kinds(b uuid, ids uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.whiteboard_kinds(b uuid, ids uuid[]) TO authenticated;
 
 --
+-- Name: FUNCTION whiteboard_last_mark(b uuid, item uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.whiteboard_last_mark(b uuid, item uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION whiteboard_list(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -28252,6 +28492,19 @@ GRANT ALL ON FUNCTION public.whiteboard_list(c uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.whiteboard_make(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.whiteboard_make(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION whiteboard_mark(b uuid, item uuid, how text, saw jsonb, why text, today date, since bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.whiteboard_mark(b uuid, item uuid, how text, saw jsonb, why text, today date, since bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.whiteboard_mark(b uuid, item uuid, how text, saw jsonb, why text, today date, since bigint) TO authenticated;
+
+--
+-- Name: FUNCTION whiteboard_marked(b uuid, item uuid, since bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.whiteboard_marked(b uuid, item uuid, since bigint) FROM PUBLIC;
 
 --
 -- Name: TABLE whiteboards; Type: ACL; Schema: public; Owner: postgres
@@ -28271,6 +28524,13 @@ REVOKE ALL ON FUNCTION public.whiteboard_of(b uuid) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.whiteboard_opened(b uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.whiteboard_opened(b uuid) TO authenticated;
+
+--
+-- Name: FUNCTION whiteboard_own(b uuid, item uuid, mark bigint, owner uuid, look date, since bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.whiteboard_own(b uuid, item uuid, mark bigint, owner uuid, look date, since bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.whiteboard_own(b uuid, item uuid, mark bigint, owner uuid, look date, since bigint) TO authenticated;
 
 --
 -- Name: FUNCTION whiteboard_reads(w public.whiteboards); Type: ACL; Schema: public; Owner: postgres
@@ -28298,6 +28558,18 @@ REVOKE ALL ON FUNCTION public.whiteboard_thing(i jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.whiteboard_to_change(b uuid) FROM PUBLIC;
 
 --
+-- Name: TABLE whiteboard_items; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.whiteboard_items TO authenticated;
+
+--
+-- Name: FUNCTION whiteboard_to_mark(b uuid, item uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.whiteboard_to_mark(b uuid, item uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION whiteboard_turn(b uuid, of_turn text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -28310,6 +28582,13 @@ GRANT ALL ON FUNCTION public.whiteboard_turn(b uuid, of_turn text) TO authentica
 
 REVOKE ALL ON FUNCTION public.whiteboard_turn_undone(b uuid, of_turn text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.whiteboard_turn_undone(b uuid, of_turn text) TO authenticated;
+
+--
+-- Name: FUNCTION whiteboard_unmark(b uuid, item uuid, mark bigint, since bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.whiteboard_unmark(b uuid, item uuid, mark bigint, since bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.whiteboard_unmark(b uuid, item uuid, mark bigint, since bigint) TO authenticated;
 
 --
 -- Name: FUNCTION withhold_agent_name(); Type: ACL; Schema: public; Owner: postgres
@@ -29169,12 +29448,6 @@ GRANT SELECT ON TABLE public.waiting_items TO authenticated;
 --
 
 GRANT SELECT,DELETE ON TABLE public.whiteboard_image_drops TO service_role;
-
---
--- Name: TABLE whiteboard_items; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT ON TABLE public.whiteboard_items TO authenticated;
 
 --
 -- Name: TABLE work_projects; Type: ACL; Schema: public; Owner: postgres
