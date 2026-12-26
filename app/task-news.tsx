@@ -1,6 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { cardAddress } from '@/lib/card-address';
@@ -41,8 +42,8 @@ export default function TaskNews({slug,company,person}:{slug:string,company:stri
    }
    // One after another, each opening its own Task; past a few, the rest are one toast that opens the board.
    const named=news.length>eachUpTo+1?news.slice(0,eachUpTo):news; const rest=news.length-named.length;
-   for(const one of named) toast(t(said[one.what],one.title),{inTurn:true,icon:one.what==='done'?'check':'alert',action:{label:t('taskNewsOpen'),run:()=>{ dismissToast(); router.push(href(one)); }}});
-   if(rest) toast(t(...counted('taskNewsMore',rest,rest)),{inTurn:true,icon:'bell',action:{label:t('taskNewsBoard'),run:()=>{ dismissToast(); router.push(`/c/${slug}/work/kanban`); }}});
+   for(const one of named) toast(t(said[one.what],one.title),{inTurn:true,icon:one.what==='done'?'check':'alert',action:{label:t('taskNewsOpen'),run:()=>{ dismissToast(); openPage(href(one),router.push); }}});
+   if(rest) toast(t(...counted('taskNewsMore',rest,rest)),{inTurn:true,icon:'bell',action:{label:t('taskNewsBoard'),run:()=>{ dismissToast(); openPage(`/c/${slug}/work/kanban`,router.push); }}});
   };
   const timer=setTimeout(()=>void tell().catch(()=>{}),inFront()?0:behind);
   return ()=>clearTimeout(timer);

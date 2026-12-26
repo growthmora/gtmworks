@@ -8,6 +8,7 @@ import { startTransition, useEffect, useLayoutEffect, useRef, useState, useTrans
 import { toast } from '@/app/toast';
 import { askedToOpen, pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { opensHere } from './opens-here';
+import { takenBeside } from '@/app/beside-store';
 
 const requests = new Set<{ path: string }>();
 const started = new EventTarget();
@@ -124,7 +125,8 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
     props.onClick?.(event);
     if (event.defaultPrevented || !opensHere(event, event.currentTarget)) return;
     const path = new URL(opening ?? href, location.href).pathname;
-    if (!open) return setPageBeingOpened(path);
+    // With two pages open, the side the page belongs in may be the other one (#5172).
+    if (!open) { if (takenBeside(href)) event.preventDefault(); else setPageBeingOpened(path); return; }
     event.preventDefault();
     // A later press, of this link or another way to the same page, asks again, and its answer is the one that counts.
     const last = latest.current = askedToOpen();
@@ -132,7 +134,7 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
     const wanted = () => last() && pageBeingOpened() === path;
     ask(async () => {
       const address = await open(wanted);
-      if (address && wanted()) startTransition(() => router.push(address));
+      if (address && wanted() && !takenBeside(address)) startTransition(() => router.push(address));
       else if (wanted()) setPageBeingOpened(null);
     });
   };

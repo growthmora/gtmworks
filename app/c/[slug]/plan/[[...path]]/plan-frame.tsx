@@ -6,7 +6,9 @@ import { openSearchBox } from '@/app/command-search';
 import { ShellBell } from '@/app/shell-bell';
 import { writesAre } from '@/app/session-lost';
 import { passAppKeys } from '@/lib/frame-keys';
-import { planOpenEvent, setPlanBoardShown } from '@/lib/plan-board-open';
+import { keyboardIsFree } from '@/lib/side-frame';
+import { openPage, sideOpen, sideUsed } from '@/app/beside-store';
+import { planOpenEvent, planReplaceEvent, setPlanBoardShown } from '@/lib/plan-board-open';
 import { useI18n } from '@/lib/i18n-client';
 import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
@@ -144,8 +146,17 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   at.addEventListener('planboard:address',follow);
   // The strip's keys, pressed in the page inside, before it takes them (#5171).
   if(!alone) at.addEventListener('keydown',pressTabKey,true);
+  // With two pages open (#5172): this side is the one in use, and a link out of the board opens in the side it belongs in.
+  if(!alone) {
+   at.addEventListener('pointerdown',sideUsed,true); at.addEventListener('focusin',sideUsed,true);
+   at.addEventListener('click',event=>{
+    const link=(event.target as Element).closest?.<HTMLAnchorElement>('a[target="_top"]');
+    if(!link||!sideOpen()||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey) return;
+    event.preventDefault(); event.stopPropagation(); openPage(link.href);
+   },true);
+  }
   const focused=document.activeElement;
-  if(!focused||focused===document.body||focused===inside.current) at.focus();
+  if((!focused||focused===document.body||focused===inside.current)&&keyboardIsFree()) at.focus();
  },[frame,addon,alone]);
  useEffect(()=>{
   const pass=(event:Event)=>{
@@ -181,14 +192,14 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
     const to=new URL(`${addon}${insideOf(address.slice(frame.length))||'/'}`,window.location.origin);
     const shown=at.location.pathname.replace(/\/$/,'')===to.pathname.replace(/\/$/,'')&&!at.document.querySelector('main.closed');
     if(shown&&!to.search) to.search=at.location.search;
-    if(!shown||to.hash||to.search!==at.location.search) at.location.assign(to.href);
+    if(!shown||to.hash||to.search!==at.location.search) at.location[event.type===planReplaceEvent?'replace':'assign'](to.href);
     // Its tab is marked from the press.
     const board=/^\/b\/([^/?#]+)/.exec(address.slice(frame.length))?.[1]; if(board||address===frame) setPlanBoardShown(board??null);
     event.preventDefault();
    } catch { /* not readable: the router opens it */ }
   };
-  window.addEventListener(planOpenEvent,open);
-  return ()=>window.removeEventListener(planOpenEvent,open);
+  window.addEventListener(planOpenEvent,open); window.addEventListener(planReplaceEvent,open);
+  return ()=>{ window.removeEventListener(planOpenEvent,open); window.removeEventListener(planReplaceEvent,open); };
  },[frame,addon]);
  // A page that finished loading before this frame was hydrated fired its load unheard: it is read once now.
  useEffect(()=>{

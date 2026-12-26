@@ -21,5 +21,6 @@
   "quickHelpTabClose": "Close the tab",
   "quickHelpTabReopen": "Reopen the last closed tab",
   "quickHelpTabStep": "Next or previous tab",
-  "quickHelpTabs": "Chats and boards you open are tabs above every page."
+  "quickHelpBeside": "Open the chat, board or tab in focus beside the page",
+  "quickHelpTabs": "Chats and boards you open are tabs above every page. Drag one, or a row of the list, over the page to open it beside."
 }

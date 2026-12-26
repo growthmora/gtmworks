@@ -114,7 +114,7 @@ test('a right-click on the open tab opens the ⋯ menu\'s own items, for a Viewe
   at.go(conversation(1)); const { tabs, getByRole, container, unmount } = await show({ writer }); await expect.poll(tabs).toEqual(['*Chat 1']);
   const items = async () => { await expect.element(getByRole('menu')).toBeVisible(); const all = [...container.querySelectorAll('[role="menuitem"]')].map(item => item.textContent); await userEvent.keyboard('{Escape}'); await expect.poll(() => container.querySelector('[role="menu"]')).toBeNull(); return all; };
   await userEvent.click(getByRole('button', { name: 'More for open tabs' })); const dots = await items();
-  await userEvent.click(container.querySelector('.chat-tab')!, { button: 'right' }); expect(await items()).toEqual(dots); expect(dots).toHaveLength(7);
+  await userEvent.click(container.querySelector('.chat-tab')!, { button: 'right' }); expect(await items()).toEqual(dots); expect(dots).toHaveLength(8); expect(dots[0]).toMatch(/^Open beside/);
   await unmount();
  }
 });

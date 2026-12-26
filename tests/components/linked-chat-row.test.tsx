@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { ChatRowLink, chatLinkStore } from '@/app/conversation/linked-chat-row';
 import { LinkChatPicker } from '@/app/conversation/linked-chat';
+import { carriedPage } from '@/app/beside-carry';
 import { SidebarLive } from '@/app/sidebar-live';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import { fakeClock, untilDrawn } from './fake-clock';
@@ -11,21 +12,20 @@ import { fakeClock, untilDrawn } from './fake-clock';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
-// #2827: a row of the person's list follows the link store on every draw, as the React Compiler builds it: it can be
-// dragged once a box that takes a link opens after the row was drawn, and is faded while it is the row dragged.
-afterEach(() => { chatLinkStore.set({ dragged: null, target: null }); vi.useRealTimers(); vi.unstubAllGlobals(); });
+// #2827: a row of the person's list follows what is carried on every draw, as the React Compiler builds it: it is faded while it is
+// the row dragged, and says which page it is to whatever hears the drag (#5172).
+afterEach(() => { chatLinkStore.set({ target: null }); carriedPage.set(null); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const launch = { id: 'launch', title: 'Our launch subject line' };
 const row = () => page.getByRole('link', { name: launch.title });
 
-test('a row drawn before the box opens becomes draggable, is faded while it is dragged and not after', async () => {
+test('a row names the page it opens and itself for a drag, is faded while it is the one carried and not after', async () => {
  await render(<><ChatRowLink chat={launch} here={false} href="/c/rs-learning/conversations/launch">{launch.title}</ChatRowLink></>);
- await expect.element(row()).not.toHaveAttribute('draggable');
- chatLinkStore.set({ target: 'here' });
- await expect.element(row()).toHaveAttribute('draggable', 'true');
- chatLinkStore.set({ dragged: launch });
+ await expect.element(row()).toHaveAttribute('data-beside', 'conversations/launch');
+ await expect.element(row()).toHaveAttribute('data-beside-name', launch.title);
+ carriedPage.set({ page: 'conversations/launch', name: launch.title });
  await expect.element(row()).toHaveClass('is-dragged');
- chatLinkStore.set({ dragged: null });
+ carriedPage.set({ page: 'conversations/other', name: 'Another' });
  await expect.element(row()).not.toHaveClass('is-dragged');
 });
 

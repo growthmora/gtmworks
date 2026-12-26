@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { clockOf, useZone } from '@/app/agent-made';
 import { dateFormatter } from '@/lib/activity-log.mjs';
@@ -148,7 +149,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,lead,ro
    :{company,conversation:pick.conversation,agent,role:role.id,sendKey:pick.sendKey});
   const at=clock(); const stillOpen=active.current;
   if(!refused&&!lost&&(answer as {state?:string}|null)?.state==='nothing') { forgetReadyAsk(scope,role.id); if(stillOpen) leave(chat(pick.conversation)); return; }
-  const open={label:t('open'),run:()=>router.push(chat(pick.conversation))};
+  const open={label:t('open'),run:()=>{ openPage(chat(pick.conversation),router.push); }};
   // Another tab may have had the same key's ask taken meanwhile (#2946): a confirmed ask is never made uncertain again.
   const confirmed=readyAsks(scope)[role.id];
   const taken=lost&&confirmed?.state==='asked'&&confirmed.conversation===pick.conversation&&confirmed.sendKey===pick.sendKey;
