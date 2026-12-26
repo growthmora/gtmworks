@@ -51,6 +51,7 @@ test('an Administrator copies a new webhook\'s secret from the reply once, and n
  for(const [width,height] of [[1440,900],[390,844]] as const) {
   await page.setViewportSize({width,height}); await card.scrollIntoViewIfNeeded();
   expect(await fits(page)).toBe(true);
+  expect(await card.evaluate(node=>[...node.querySelectorAll('*')].every(one=>one.getBoundingClientRect().right<=node.getBoundingClientRect().right+1))).toBe(true);
   await page.screenshot({path:`test-results/screenshots/webhook-box-${width}.png`});
  }
  await copy.click();
@@ -91,6 +92,9 @@ test('the Agent\'s page says each webhook\'s power, its Routine and its filters,
  await expect(fact('stranger','power')).toHaveText('Reads and answers: a run only searches the web, reads pages and images, and answers.');
  await expect(fact('stranger','filters')).toHaveText('Only when \u2068city\u2069 is “\u2068القاهرة الجديدة\u2069”; \u2068amount\u2069 is there or not \u2068state\u2069 is one of “\u2068draft\u2069”, “\u2068ملغي\u2069”.');
  await expect(fact('sales','routine')).toHaveText('Hands its events to the routine تسجيل المبيعات.');
+ // What a person wrote keeps its own direction beside the English around it.
+ expect(await fact('sales','prompt').locator('bdi').allTextContents()).toEqual(['any event','سجّل الدفعة في الشيت']);
+ await expect(fact('sales','routine').locator('bdi')).toHaveText('تسجيل المبيعات');
  await expect(fact('sales','skills')).toHaveText('Loads the skills invoices.');
  await expect(row('told').locator('[data-fact="routine"]').first()).toHaveText('Each result goes to this Agent’s Team chat.');
  for(const [width,height] of [[1440,900],[390,844]] as const) {
@@ -98,6 +102,7 @@ test('the Agent\'s page says each webhook\'s power, its Routine and its filters,
   expect(await fits(page)).toBe(true);
   const clipped=await row(long).evaluate(node=>[...node.querySelectorAll('.panel-row__t, .panel-row__d')].some(one=>one.scrollWidth>one.clientWidth+1));
   expect(clipped).toBe(false);
+  await row('stranger').scrollIntoViewIfNeeded();
   await page.screenshot({path:`test-results/screenshots/webhook-page-${width}.png`});
  }
 });

@@ -35,6 +35,16 @@ test('a Step\'s Routine put on another Agent names that Agent, drops a hidden on
  assert.ok(!JSON.stringify(named).includes('ag-'),'no profile leaves the server');
 });
 
+// #5330: a webhook made for an Agent is named by it, and one made for an Agent the reader does not see is not told.
+test('a Step\'s webhook names its Agent, drops a hidden one, and carries no profile', () => {
+ const seen=[{agent:'a-desk',name:'Desk',connection:'c-1',profile:'ag-desk'}];
+ const step=(webhook)=>({tool:'gtmworks_manage_webhook',preview:null,state:'done',...(webhook?{webhook}:{})}); const copy='c'.repeat(32);
+ const [named]=namedMessages([{id:1,author:'agent',author_name:'Lead',body:'Done.',created_at:'2026-12-26T08:00:00Z',
+  steps:{seconds:1,list:[step({name:'payments',copy,profile:'ag-desk'}),step({name:'leads',copy,profile:'ag-hidden'})]}}],seen,['ag-desk','ag-hidden']);
+ assert.deepEqual(named.steps.list,[step({name:'payments',copy,agent:{id:'a-desk',name:'Desk'}}),step()]);
+ assert.ok(!JSON.stringify(named).includes('ag-'),'no profile leaves the server');
+});
+
 // #1548: the Agent the main Agent made in a Step is the reply's "Agent made" card, drawn from the Agent's row the reader
 // sees with the Apps the tool gave it, once however many Steps name it; one the reader does not see has no card, and no
 // profile leaves the server.

@@ -486,6 +486,18 @@ test('an app the main Agent gave an Agent reads as given, working or waiting for
  assert.deepEqual([i18n().t('logActAppGivenFor', 'Analyst'), i18n().t('logAppWaitsSignIn')], ['gave Analyst', 'Waits for a sign-in']);
 });
 
+// #5330: each act on a webhook the main Agent did for an Administrator, and the copy of a new one's secret.
+test('an act on a webhook names the Agent, the webhook and what was done; a word this version does not know is left out', () => {
+ const row = (did, detail) => describeEntry({ subject: 'agent', action: `agent_webhook_${did}`, details: { agent_name: 'Desk', webhook: 'payments', ...(detail ? { detail } : {}), act: 'a'.repeat(32) } });
+ const made = row('made', 'full');
+ assert.deepEqual([made.act, made.obj, made.to], [['logActWebhookMade', { text: 'Desk' }], 'payments', { key: 'logWebhook.full' }]);
+ assert.deepEqual(row('changed', 'prompt,filters').to, { key: 'logRoutineOptionPair', values: [{ key: 'logWebhook.prompt' }, { key: 'logWebhook.filters' }] });
+ assert.deepEqual(row('tested', 'something_new').to, undefined);
+ const { t } = i18n();
+ for (const did of ['made', 'changed', 'switched_off', 'switched_on', 'tested', 'deleted', 'secret_copied']) assert.match(t(row(did).act[0], 'Desk'), /Desk .*webhook$/, did);
+ for (const part of ['full', 'read', 'prompt', 'events', 'filters', 'skills', 'routine', 'to_team_chat', 'started', 'routine_took', 'filtered', 'refused']) assert.ok(!t(row('tested', part).to.key).startsWith('logWebhook'), part);
+});
+
 // #2593: an App the main Agent gave a new Agent as it made it names the main Agent and the Agent made; the person who asked
 // is the row's actor. A give asked for by name, and every row written before, reads as it did.
 test('an App given as the main Agent made an Agent says the main Agent made it and gave it', () => {
