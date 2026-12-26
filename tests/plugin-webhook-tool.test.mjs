@@ -374,7 +374,7 @@ out['still'] = webhook_secrets.waits(json.loads(answers[0])['secret_copy'])
   ['create_project_env', null, { key: 'OTHER', target: ['preview'], value: 'SECRET', type: 'sensitive' }],
   ['create_project_env', null, { key: 'DEV_SECRET', target: ['development'], value: 'SECRET', type: 'sensitive' }], ['create_project_env', null, { key: 'DEV_SECRET', target: ['development'], value: 'SECRET', type: 'encrypted' }]]);
  assert.deepEqual(out.tools, ['create_project_env', 'filter_project_envs'], 'and no deployment is started');
- assert.deepEqual(out.acts, [['orders', 'secret_sent', 'site/WEBHOOK_SECRET/preview'], ['orders', 'address_sent', 'site/WEBHOOK_URL/preview'], ['orders', 'secret_sent', 'site/OTHER/preview'], ['orders', 'secret_sent', 'site/DEV_SECRET/development']]);
+ assert.deepEqual(out.acts, [['orders', 'secret_sent', 'site/WEBHOOK_SECRET/preview'], ['orders', 'address_sent', 'site/WEBHOOK_URL/preview'], ['orders', 'secret_sent', 'team_1/site/OTHER/preview'], ['orders', 'secret_sent', 'site/DEV_SECRET/development']]);
  assert.equal(out.still, true, 'the control that copies it is not used up');
 });
 
@@ -392,9 +392,10 @@ project['SHARED'] = {'key': 'SHARED', 'id': 'shared', 'target': ['production', '
 project['BRANCH'] = {'key': 'BRANCH', 'id': 'branch', 'target': ['preview'], 'type': 'encrypted', 'value': 'their-own-value', 'gitBranch': 'x', 'updatedAt': 1}
 turn(); out['replace'] = put(variable='SHARED')
 project['SHARED']['id'] = 'made-again'; turn(); out['changed'] = put(variable='SHARED')
+project['SHARED']['updatedAt'] = 7; turn(); out['edited'] = put(variable='SHARED')
 turn(); out['replaced'] = put(variable='SHARED'); out['once'] = put(variable='SHARED')
 `);
- for (const key of ['first', 'same_turn', 'unasked', 'another', 'back', 'somebody', 'mine_again', 'replace', 'changed', 'once']) assert.deepEqual([out[key].success, out[key].written, /Nothing is written yet/.test(out[key].ask)], [true, [], true], key);
+ for (const key of ['first', 'same_turn', 'unasked', 'another', 'back', 'somebody', 'mine_again', 'replace', 'changed', 'edited', 'once']) assert.deepEqual([out[key].success, out[key].written, /Nothing is written yet/.test(out[key].ask)], [true, [], true], key);
  assert.match(out.first.ask, /reaches the live site/); assert.match(out.same_turn.ask, /has not answered yet/);
  assert.match(out.replace.ask, /reaches the live site.*SHARED is there already, for production and preview: a yes replaces it in all of them, and what it holds now is lost/);
  assert.deepEqual(out.before, []);
@@ -449,7 +450,7 @@ out['unsure'] = refused('create_project_env', 'MCP call failed: TimeoutError ')
 says['create_project_env'] = {'ok': True, 'result': json.dumps({'created': [], 'failed': [{'error': {'code': 'ENV_CONFLICT', 'value': secret}}]})}; out['failed'] = put(variable='X'); del says['create_project_env']
 def lost(arguments):
     del says['create_project_env']; app('vercel', 'create_project_env', arguments, 1); return said('MCP call failed: TimeoutError ')
-says['create_project_env'] = lost; out['arrived'] = put(variable='LATE')
+says['create_project_env'] = lost; out['arrived'] = put(variable='LATE', address_variable='LATE_URL')
 def half(arguments):
     if arguments['requestBody']['key'] == 'URL': return said('forbidden ')
     held = says.pop('create_project_env'); made = app('vercel', 'create_project_env', arguments, 1); says['create_project_env'] = held; return made
@@ -466,11 +467,11 @@ del redaction.register_vault_redaction_value; out['missing'] = put(variable='Y')
  const words = { none: /Vercel is not connected for you/, unsigned: /waits for its sign-in/, elsewhere: /not Vercel's own server/, cards: /would show the secret/, older: /not Vercel's own server/, older_cards: /would show the secret/, project: /no project named nowhere/, listing: /Vercel refused it/, expired: /Vercel is not connected/, write: /Vercel refused it, so X was not written/, http: /Vercel refused it/, hidden: /named X there that it did not list/, failed: /named X there/, unsafe: /could not be kept out of the Engine's log/, unwatched: /could not be kept out/, echoed: /Vercel refused it/, typed: /would not keep X as a sensitive/, missing: /could not be kept out/ };
  for (const [key, said] of Object.entries(words)) { assert.equal(out[key].success, false, key); assert.match(out[key].error, said, key); assert.match(out[key].error, /The control that copies the secret stays the way to do it/, key); }
  assert.match(out.chosen.error, /One that somebody chose/);
- for (const one of [out.unsure, out.fault]) { assert.deepEqual(one.written, []); assert.match(one.not_written, /may or may not be written.*The control that copies the secret stays/); }
+ for (const one of [out.unsure, out.fault, out.arrived]) { assert.deepEqual(one.written, []); assert.match(one.not_written, /may or may not be written.*The control that copies the secret stays/); }
  assert.equal(out.early, 0); assert.equal(out.held_back, true, 'what the log could show is not sent');
- assert.equal(out.arrived.written[0].variable, 'LATE', 'one whose answer was lost is looked for');
+ assert.match(out.arrived.not_written, /LATE_URL was not tried/, 'one that is there after a lost answer may be somebody else\'s, so nothing is built on it');
  assert.deepEqual([out.half.written.map(one => one.variable), /refused it, so URL was not written/.test(out.half.not_written)], [['HALF'], true]);
- assert.deepEqual(out.acts, [['orders', 'secret_unsure', 'site/X/preview'], ['orders', 'secret_unsure', 'site/X/preview'], ['orders', 'secret_sent', 'site/LATE/preview'], ['orders', 'secret_sent', 'site/HALF/preview']], 'what was written, or may be, is in the Activity log, and nothing else');
+ assert.deepEqual(out.acts, [['orders', 'secret_unsure', 'site/X/preview'], ['orders', 'secret_unsure', 'site/X/preview'], ['orders', 'secret_unsure', 'site/LATE/preview'], ['orders', 'secret_sent', 'site/HALF/preview']], 'what was written, or may be, is in the Activity log, and nothing else');
 });
 
 // #5331: a line that holds other words than the value stays, and while a call runs the library's own messages, which list what a

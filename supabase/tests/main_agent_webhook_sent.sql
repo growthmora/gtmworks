@@ -23,11 +23,11 @@ select is((select row(actor_id,actor_kind,actor_name=(select name from public.pe
 set local role service_role;
 select is(pg_temp.sent('0123456789abcdef0123456789a05331','20000000-0000-0000-0000-000000000001','b5331000-0000-0000-0000-000000000001','shop.site','WEBHOOK_SECRET','{preview}'),
  false,'the same act read again writes nothing');
-select is(pg_temp.sent('1123456789abcdef0123456789a05331','20000000-0000-0000-0000-000000000001',null,'site','ghp_abcdefghijklmnopqrstuvwxyz0123456789','{preview}'),
- true,'one with no Agent named is the main Agent''s, and one with a name like a credential is still recorded');
+select is(pg_temp.sent('1123456789abcdef0123456789a05331','20000000-0000-0000-0000-000000000001',null,'acme/site','ghp_abcdefghijklmnopqrstuvwxyz0123456789','{preview}'),
+ true,'one with no Agent named is the main Agent''s, a project may have its team, and one with a name like a credential is still recorded');
 reset role;
-select is((select row(agent_id,details ? 'variable',(details->>'withheld')::boolean)::text from public.company_log where details->>'act'='1123456789abcdef0123456789a05331'),
- row('b5331000-0000-0000-0000-000000000003'::uuid,false,true)::text,'with that name kept out of the row and marked withheld');
+select is((select row(agent_id,details->>'project',details ? 'variable',(details->>'withheld')::boolean)::text from public.company_log where details->>'act'='1123456789abcdef0123456789a05331'),
+ row('b5331000-0000-0000-0000-000000000003'::uuid,'acme/site'::text,false,true)::text,'with that name kept out of the row and marked withheld');
 set local role service_role;
 select throws_ok($$select pg_temp.sent('2123456789abcdef0123456789a05331','20000000-0000-0000-0000-000000000002','b5331000-0000-0000-0000-000000000001','site','A','{preview}')$$,
  '42501','webhookNotAllowed','a Manager is not an Administrator and writes nothing');

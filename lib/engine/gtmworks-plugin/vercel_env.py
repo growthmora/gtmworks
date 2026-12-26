@@ -5,12 +5,14 @@ The secret is read here, inside the Engine, and goes to Vercel through the App t
 it out of the Engine's log). The Agent is told the project, the variable, the environment and how it ended, in this module's own
 words: Vercel's may repeat the value, so none of them is passed on, raised or logged.
 
-What is there is read first, by name, environments and id alone. Vercel lists each variable with its value, which is dropped as it
-is read, and the list is asked for behind the same guard, as one may be this very secret. Production, and a variable that is there already, are written only in a later turn, after the same Administrator's yes to
-exactly that (removals.py). A new variable is made with no leave to replace, so one Vercel did not list is not overwritten.
+What is there is read first, by name, environments, id and when it was written alone. Vercel lists each variable with its value,
+which is dropped as it is read, and the list is asked for behind the same guard, as one may be this very secret. Production, and a
+variable that is there already, are written only in a later turn, after the same Administrator's yes to exactly that
+(removals.py). A new variable is made with no leave to replace, so one Vercel did not list is not overwritten.
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -102,7 +104,7 @@ def _why(said: str) -> str:
 
 def _there(where: dict, environment: str, secret: str) -> dict[str, dict]:
     """The project's variables that hold in this environment, by name: id, environments, whether it is a sensitive one and when
-    it was last written. One for a single Git branch is another variable."""
+    it was last written, all of which a yes to replace it is for. One for a single Git branch is another variable."""
     said = _ask_app(LIST, where, (dict, list), secret)
     found = {}
     for one in said if isinstance(said, list) else said.get("envs") or []:
@@ -138,20 +140,11 @@ def _write(where: dict, environment: str, variable: str, held: dict | None, secr
                 continue
             if str(failed) != UNREAD:
                 raise
-            if not _written(where, environment, variable, held, secret):
-                raise _Unsure(UNSURE) from None
+            # Not looked for: one that is there now, or is newer, may be somebody else's write.
+            raise _Unsure(UNSURE) from None
         return {"variable": variable, "environments": into, "replaced": bool(held),
                 "sensitive": not address and (kind == "sensitive" or bool(held and held["sensitive"]))}
     raise _Failed(REFUSED)
-
-
-def _written(where: dict, environment: str, variable: str, held: dict | None, secret: str) -> bool:
-    """Whether the variable is there, and newer than it was, after a write whose answer did not come."""
-    try:
-        now = _there(where, environment, secret).get(variable)
-    except Exception:  # noqa: BLE001 - not known, and said so
-        return False
-    return bool(now) and (not held or now["id"] != held["id"] or now["at"] != held["at"])
 
 
 def _asked(args: dict) -> tuple[dict, str, str, str]:
@@ -200,12 +193,12 @@ def _plainly_vercel(entry: dict) -> None:
 def put(args: dict, profile: str, agent: str, name: str, secret: str, address: str | None, session: str,
         person: str) -> tuple[dict, list[tuple[str, str]]]:
     """The secret of the webhook, and with ``address_variable`` its address, written; answers what the tool says and an act for
-    each variable written, or that may be: its kind, and ``project/variable/environments`` for the Activity log."""
+    each variable written, or that may be: its kind, and ``[team/]project/variable/environments`` for the Activity log."""
     where, environment, variable, second = _asked(args)
     if second and not address:
         raise Refused("This webhook's address is not known here, so leave address_variable out. Nothing was sent.")
     _connected()
-    project = where["idOrName"]
+    project = "/".join([*(value for key, value in where.items() if key != "idOrName"), where["idOrName"]])
     said = {"webhook": {"name": name}, "project": project, "environment": environment}
     try:
         there = _there(where, environment, secret)
@@ -214,14 +207,17 @@ def put(args: dict, profile: str, agent: str, name: str, secret: str, address: s
     held = {one: there.get(one) for one in (variable, second) if one}
     if environment == "production" or any(held.values()):
         asked = "/".join([APP, profile, name, *map(str, where.values()), environment,
-                          *(f"{one}={found['id'] + ','.join(found['environments']) if found else ''}" for one, found in held.items())])
+                          *(f"{one}={json.dumps(found) if found else ''}" for one, found in held.items())])
         heard = removals.heard(session, person, asked)
         if heard != "yes":
             return {**said, "written": [], "ask": _question(agent, name, project, environment, held, heard == "waiting")}, []
         removals.done(session)
-    written, acts, failure = [], [], None
+    written, acts, failure = [], [], ""
     for what, one in (("secret", variable), ("address", second)):
-        if not one or failure:
+        if not one:
+            continue
+        if failure:
+            failure += f" {one} was not tried."
             continue
         place = f"{project}/{one}/{','.join(held[one]['environments'] if held[one] else [environment])}"
         try:

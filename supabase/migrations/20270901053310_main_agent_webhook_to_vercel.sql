@@ -7,7 +7,8 @@
 -- table, column or row of anyone's is dropped.
 
 -- One variable written, once however often the plugin's record is read: `act` is the plugin's own id for it. `agent` null is the
--- Company's main Agent. `did` says which of the two went there, and whether Vercel took it
+-- Company's main Agent. `project` has its team before it, `team/project`, when one was
+-- named. `did` says which of the two went there, and whether Vercel took it
 -- or gave no answer after it was sent (unsure).
 create function public.record_main_agent_webhook_sent(c uuid, act text, actor uuid, agent uuid, webhook text, did text, project text,
   variable text, environments text[], acted_at double precision) returns boolean
@@ -16,7 +17,7 @@ declare held public.hermes_agents; hidden boolean;
 begin
  if c is null or act is null or act !~ '^[0-9a-f]{32}$' or webhook is null or webhook !~ '^[a-z0-9][a-z0-9_-]{0,63}$'
   or did is null or did not in ('secret_sent','address_sent','secret_unsure','address_unsure')
-  or project is null or project !~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' or variable is null or variable !~ '^[A-Za-z][A-Za-z0-9_]{0,99}$'
+  or project is null or project !~ '^([A-Za-z0-9][A-Za-z0-9._-]{0,99}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' or variable is null or variable !~ '^[A-Za-z][A-Za-z0-9_]{0,99}$'
   or coalesce(cardinality(environments),0)=0 or not environments <@ array['production','preview','development']
   then raise exception 'webhookInvalid' using errcode='22023'; end if;
  select * into held from public.hermes_agents a where a.company_id=c
