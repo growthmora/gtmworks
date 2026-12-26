@@ -1,13 +1,13 @@
-import { agreementOf } from '@/lib/whiteboards/agreement.mjs';
 import { inOrder } from '@/lib/whiteboards/doc.mjs';
 import type { Action } from '../action';
 import { Icon } from '../line-icon';
+import { standingOf } from '../standing';
 import type { View } from '../store';
 
-let last: { state: View['state'], today: string, due: string[] } | null = null;
-/** The nodes whose day to look again has come (#5241), in the order the map is read, one in a folded branch among them. */
-function dueOf({ state, kids, today }: View): string[] {
- if (last?.state !== state || last.today !== today) last = { state, today, due: inOrder(kids, state.board.root).filter(id => { const thing = state.things.get(id); return thing && agreementOf(thing, today)?.state === 'look'; }) };
+let last: { state: View['state'], works: View['works'], today: string, due: string[] } | null = null;
+/** The nodes whose day to look again has come (#5241) or that work came back to (#5243), in the order the map is read, one in a folded branch among them. */
+function dueOf({ state, kids, works, today }: View): string[] {
+ if (last?.state !== state || last.works !== works || last.today !== today) last = { state, works, today, due: inOrder(kids, state.board.root).filter(id => { const thing = state.things.get(id); return thing && standingOf({ state, works, today }, thing)?.state === 'look'; }) };
  return last.due;
 }
 /** How many nodes need a look, there only while one does; each press opens the next of them, whose panel holds the three answers. */

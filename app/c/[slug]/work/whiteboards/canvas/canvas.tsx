@@ -5,6 +5,7 @@ import './canvas.css';
 import './loose.css';
 import './node-panel.css';
 import './agreement.css';
+import './came-back.css';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -17,6 +18,7 @@ import { say } from '../words';
 import { boardActions, nodeActions, placeActions } from './actions';
 import { AgentHere } from './agent-here';
 import { Bar } from './bar';
+import { CameUnread, NowLooks } from './came-back';
 import { Flow } from './flow';
 import { Hint } from './hint';
 import { putImages } from './images';
@@ -108,12 +110,12 @@ export default function Canvas({ company, slug, person, first, back, gone: left 
    <Bar className="wb-bar--board" actions={boardActions} label={say('boardTools')} />
    <Bar className="wb-bar--place" actions={placeActions} label={say('placeTools')} />
    <Bar className="wb-bar--node" actions={nodeActions} label={say('nodeTools')} />
-   <Offer /><Hint /><AgentHere />
+   <Offer /><Hint /><AgentHere /><CameUnread />
    <Zoom box={box} overview={overview} setOverview={setOverview} />
    <Menu />
   </section>
   <NodePanel />
   </div>
-  <Works /><Day /><Making />
+  <Works /><Day /><NowLooks /><Making />
  </ReactFlowProvider></PainterContext></MapContext></PlaceContext>;
 }

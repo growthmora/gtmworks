@@ -1,0 +1,18 @@
+/* What came back when work was done (#5243): on its own node and on the Decision it stands under. */
+.gw .wb-came :is(p, ul, h4), .gw .wb-came__of :is(p, h4) { margin: 0; }
+.gw .wb-came h3 { outline: none; }
+.gw .wb-side section.wb-came > ul { justify-self: stretch; min-width: 0; }
+.gw .wb-came > ul { display: grid; gap: 12px; padding: 0; list-style: none; }
+.gw .wb-came li { display: grid; gap: 2px; min-width: 0; justify-items: start; overflow-wrap: anywhere; }
+.gw .wb-came li > .wb-side__go { width: calc(100% + 16px); max-width: none; margin-inline: -8px; color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
+.gw .wb-came p, .gw .wb-came__of > p { color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .wb-came li > p { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.gw .wb-came h4, .gw .wb-came__of h4 { color: var(--gw-text-3); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); }
+.gw .wb-came__new { color: var(--gw-wait-text); font-weight: var(--gw-fw-semibold); }
+.gw .wb-came__words { justify-self: stretch; min-width: 0; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .wb-came__of { display: grid; flex: 1 0 100%; min-width: 0; gap: 8px; justify-items: start; } .gw .wb-came__of .wb-side__details { justify-self: stretch; min-width: 0; overflow-wrap: anywhere; }
+
+/* Work under a Decision that could not be read: said on the board, under what an Agent is doing there. */
+.gw .wb-unread { top: 68px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding-inline-start: 14px; gap: 8px; color: var(--gw-text-1); } .gw .wb-unread[hidden] { display: none; }
+.gw .wb-agent + .wb-unread { top: 124px; }
+@container wb (max-width: 640px) { .gw .wb-unread { top: auto; bottom: 112px; left: 8px; right: auto; max-width: calc(100% - 16px); transform: none; flex-wrap: wrap; padding: 4px 4px 4px 12px; } .gw .wb-agent + .wb-unread { top: auto; bottom: 168px; } }
