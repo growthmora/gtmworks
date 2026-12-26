@@ -1,0 +1,231 @@
+[
+ {
+  "n": 41,
+  "who": "maya",
+  "name": "Allow an Agent what it asks leave for, and read what came of it",
+  "presses": 3,
+  "typed": 18,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.6,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 725 ms",
+   "types “Publish the teaser”",
+   "Send · 381 ms",
+   "Allow once · 503 ms"
+  ]
+ },
+ {
+  "n": 42,
+  "who": "maya",
+  "name": "Answer an Agent’s question, then ask the next thing",
+  "presses": 4,
+  "typed": 44,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.5,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 558 ms",
+   "types “Write the plan’s first line”",
+   "Send · 357 ms",
+   "Team · 439 ms",
+   "types “Now a shorter one”",
+   "Send · 181 ms"
+  ]
+ },
+ {
+  "n": 43,
+  "who": "maya",
+  "name": "Ask about one passage of a reply",
+  "presses": 4,
+  "typed": 21,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.1,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 745 ms",
+   "Cite is offered · 65 ms",
+   "Cite · 133 ms",
+   "types “Is this one too long?”",
+   "Send · 169 ms"
+  ]
+ },
+ {
+  "n": 44,
+  "who": "maya",
+  "name": "Have an Agent follow a Skill, by its name",
+  "presses": 4,
+  "typed": 24,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.9,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 618 ms",
+   "The list · 130 ms",
+   "What every agent of the company must know\n/company-knowledge",
+   "Pick it · 32 ms",
+   "for the winter roast",
+   "Send · 157 ms"
+  ]
+ },
+ {
+  "n": 45,
+  "who": "maya",
+  "name": "Get another answer, and keep the first",
+  "presses": 4,
+  "typed": 20,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.9,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.6
+  },
+  "carried": [
+   "the first answer, copied before it is replaced"
+  ],
+  "steps": [
+   "The chat · 627 ms",
+   "types “Give me one headline”",
+   "Send · 520 ms",
+   "Copy · 140 ms",
+   "Regenerate · 614 ms"
+  ]
+ },
+ {
+  "n": 46,
+  "who": "maya",
+  "name": "Put away everything that is done",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.4,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Work · 380 ms",
+   "Kanban · 763 ms",
+   "Next columns · 60 ms",
+   "Archive everything in Done · 157 ms",
+   "Done is empty · 10 ms"
+  ]
+ },
+ {
+  "n": 47,
+  "who": "maya",
+  "name": "Find a Task that was put away, and read it",
+  "presses": 6,
+  "typed": 11,
+  "again": 0,
+  "pages": 2,
+  "waited": 2.2,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 0.8
+  },
+  "carried": [
+   "which board it was on, and that it may be archived"
+  ],
+  "steps": [
+   "Search · 224 ms",
+   "types “set budgets”",
+   "An answer · 361 ms",
+   "Out of the search · 68 ms",
+   "Work · 390 ms",
+   "Kanban · 815 ms",
+   "Show archived · 111 ms",
+   "The Task · 202 ms"
+  ]
+ },
+ {
+  "n": 48,
+  "who": "maya",
+  "name": "Put right what an Agent remembers",
+  "presses": 5,
+  "typed": 41,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.4,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 598 ms",
+   "Memory · 404 ms",
+   "Edit · 346 ms",
+   "Save · 34 ms"
+  ]
+ },
+ {
+  "n": 49,
+  "who": "maya",
+  "name": "Give a Task to another Agent",
+  "presses": 5,
+  "typed": 5,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.5,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "Work · 401 ms",
+   "Kanban · 709 ms",
+   "The Task · 280 ms",
+   "Assignee · 125 ms",
+   "Pick it · 35 ms"
+  ]
+ },
+ {
+  "n": 50,
+  "who": "maya",
+  "name": "Give a chat a stronger model",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.2,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "The chat · 660 ms",
+   "Activity · 271 ms",
+   "scrolls the panel",
+   "Its options · 87 ms",
+   "Model · 55 ms",
+   "models: 2",
+   "Pick it · 109 ms"
+  ]
+ }
+]

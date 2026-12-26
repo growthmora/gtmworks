@@ -125,6 +125,27 @@ In task 36 my walk pressed Escape twice for nothing before, and its files say 9;
 
 Run it again: `node lab/measure/fourth.mjs`.
 
+### The fifth ten, the small acts inside a chat and a board
+
+In the same Company of sixteen Agents, on `main` at `8e1218749`, three runs from a clean start.
+
+| | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
+|---|---|---|---|---|---|---|
+| 41 | Allow an Agent what it asks leave for, and read what came of it | 3 | 1 | 1.6 | 0 | nothing |
+| 42 | Answer an Agent’s question, then ask the next thing | 4 | 1 | 1.7 | 0 | nothing |
+| 43 | Ask about one passage of a reply | 4 | 1 | 1.3 | 0 | nothing |
+| 44 | Have an Agent follow a Skill, by its name | 4 | 1 | 0.9 | 0 | nothing |
+| 45 | Get another answer, and keep the first | 4 | 1 | 1.8 | 0 | the first answer, copied before it is replaced |
+| 46 | Put away everything that is done | 4 | 2 | 1.4 | 0 | nothing |
+| 47 | Find a Task that was put away, and read it | 6 | 2 | 2.1 | 0 | which board it was on, and that it may be archived |
+| 48 | Put right what an Agent remembers | 5 | 1 | 1.2 | 0 | nothing |
+| 49 | Give a Task to another Agent | 5 | 2 | 1.5 | 0 | nothing |
+| 50 | Give a chat a stronger model | 6 | 1 | 1.1 | 0 | nothing |
+
+Task 47 is the costliest and the only one with no short way: the search box finds a Task only while it is on its board. #5276 below repairs that. In task 45 "Regenerate" replaces the answer it had; keeping both would be something new, so it is a note for a later round of ideas. In task 50 the scroll down to the chat's options is one of the six presses.
+
+Run it again: `node lab/measure/fifth.mjs`.
+
 ## 3. What merged
 
 | Pull request | What a person gains | Measured |
@@ -151,6 +172,8 @@ Run it again: `node lab/measure/fourth.mjs`.
 | [#5252](https://github.com/growthmora/gtmworks/pull/5252) (#5251) | When an Agent asks several things at once, an answer typed in the message box reaches it. Before, the answer waited in the queue behind the Agent, which waited for the answer, for up to an hour. Choices made on the card stay there while you look at another chat. | found on the fifth walk |
 | [#5249](https://github.com/growthmora/gtmworks/pull/5249) (#5248) | The three Agents you used last always stay in sight in the side panel. Before, Agents not opened yet pushed them behind "N more", one press further away each time. |
 | [#5257](https://github.com/growthmora/gtmworks/pull/5257) (#5254) | After Allow once, an answer picked, Regenerate or Stop, the cursor is in the message box. Before, the next words were lost. |
+| [#5270](https://github.com/growthmora/gtmworks/pull/5270) (#5263) | In a chat, what is typed or pasted after a press on a reply, a copy, Back or a page load goes in the message box. Before, it was lost, and an "n" among the letters opened a new chat with the main Agent: "and shorter", written for one Agent, ended as "d shorter" for another. |
+| [#5275](https://github.com/growthmora/gtmworks/pull/5275) (#5271) | Ctrl+Enter, or ⌘+Enter, saves in seventeen boxes of several lines where it did nothing: an Agent's instructions and memory, a Routine, a Task's completion summary, the reason a result is sent back, your note and more. A chat's options, where its model is changed, open in sight. | Task 48: 6 presses to 5 |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -182,9 +205,9 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5270 (in a chat, what is typed or pasted after a press on a reply, a copy, Back or a page load goes in the message box. Before, it was lost, and an "n" among the letters opened a new chat with the main Agent: "and shorter", written for one Agent, ended as "d shorter" for another).
+**On its way:** #5281 (a Task pressed just after another was closed opens, on the Kanban board and in Inbox. Before, a press made while the first window slid away was undone: 4 of 8 were lost in the test that closes one and opens the next).
 
-#5275 (Ctrl+Enter, or ⌘+Enter, saves in seventeen boxes of several lines where it did nothing: an Agent's instructions and memory, a Routine, a Task's completion summary, the reason a result is sent back, your note and more; and a chat's options, where its model is changed, open in sight).
+#5276 (the search box finds a Task by its title after it was archived, on every board, and says that it is archived; task 47).
 
 ## 5. What could not be judged here
 
