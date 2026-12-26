@@ -136,17 +136,24 @@ test('the Tasks a reader may see on the boards named are read archived ones too,
   const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
   const loose=kanban.task({title:'Nobody has it',status:'todo'}).id;
   const there=kanban.on('launch').task({title:'Launch post',status:'todo',assignee:profileOf(ads)}).id;
-  const seen=await readTasksSeen(reader(),{company,me:omar,boards:['default','launch']});
+  const seen=await readTasksSeen(reader(),{company,me:omar,boards:['default','launch'],wait:5000});
   assert.deepEqual([...seen.keys()].sort(),['default','launch']);
   assert.deepEqual([...seen.get('default')].sort(),[live,archived,loose].sort());
   assert.ok(!seen.get('default').has(hidden));
   assert.deepEqual([...seen.get('launch')],[there]);
   // A Viewer does not see a Task with no Agent that no row of gtmworks's vouches for.
-  assert.ok(!(await readTasksSeen(reader(),{company,me:vic,boards:['default']})).get('default').has(loose));
+  assert.ok(!(await readTasksSeen(reader(),{company,me:vic,boards:['default'],wait:5000})).get('default').has(loose));
+  // A board removed from the Engine has no Task to open; one that is slow holds back no answer already in.
+  const gone=await readTasksSeen(reader(),{company,me:omar,boards:['launch','removed'],wait:5000});
+  assert.deepEqual([gone.get('removed').size,[...gone.get('launch')]],[0,[there]]);
+  const slow=reader(); const stuck={...slow,from:table=>{ const read=slow.from(table); let launch=false;
+   if(table!=='kanban_cards') return read;
+   const eq=read.eq; read.eq=(column,value)=>{ launch||=column==='board'&&value==='launch'; if(launch) read.then=()=>{}; return eq(column,value); }; return read; }};
+  assert.deepEqual([...(await readTasksSeen(stuck,{company,me:omar,boards:['default','launch'],wait:1500})).keys()],['default']);
   // A reader the database answers nothing for, and an Engine that does not answer, name no board at all.
-  assert.equal((await readTasksSeen(reader(agents,[],null),{company,me:omar,boards:['default']})).size,0);
+  assert.equal((await readTasksSeen(reader(agents,[],null),{company,me:omar,boards:['default'],wait:5000})).size,0);
  } finally { await fake.close(); }
- assert.equal((await readTasksSeen(reader(),{company,me:omar,boards:['default','launch']})).size,0);
+ assert.equal((await readTasksSeen(reader(),{company,me:omar,boards:['default','launch'],wait:5000})).size,0);
 });
 
 test('a Task is given to an Agent only: the board names no Member for it and no publishing date (#2155)', async () => {

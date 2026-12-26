@@ -66,9 +66,9 @@ async function LogBody({db,slug,company:companyId,me,role,who,before,kind,span,t
  const named=rows.some(row=>row.subject==='agent'&&typeof row.details?.routine_id==='string');
  const boards=[...new Set(rows.filter(row=>row.action!=='task_deleted').map(row=>boardSlugOf(row.details?.board)).filter(board=>board!==null))];
  const engineWait=2000;
- const inTime=<T,>(read:Promise<T>)=>Promise.race([read.catch(()=>null),new Promise<null>(resolve=>setTimeout(()=>resolve(null),engineWait))]);
- const [routinesRead,tasks]=await Promise.all([named?inTime(readCompanyRoutines(db,{company:companyId})):null,
-  boards.length?inTime(readTasksSeen(db,{company:companyId,me,boards})):null]);
+ const [routinesRead,tasks]=await Promise.all([named?Promise.race([readCompanyRoutines(db,{company:companyId}).catch(()=>null),
+   new Promise<null>(resolve=>setTimeout(()=>resolve(null),engineWait))]):null,
+  boards.length?readTasksSeen(db,{company:companyId,me,boards,wait:engineWait}).catch(()=>undefined):undefined]);
  const routineAgents=routinesRead?.state==='found'?routinesRead.agents:null;
  const routines: LiveRoutines|undefined=routineAgents
   ?new Map(routineAgents.filter(agent=>agent.routines).map(agent=>[agent.agent,new Set((agent.routines??[]).map(routine=>routine.id))])):undefined;
@@ -98,7 +98,7 @@ async function LogBody({db,slug,company:companyId,me,role,who,before,kind,span,t
  return <>
   <LogFilters slug={slug} filters={filterState} people={peopleOptions} former={formerOptions} agents={agentOptions} about={aboutOptions} count={n}/>
   <div className="lgp-body">
-   {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row as LogRow} people={people} me={me} t={t} slug={slug} role={role} routines={routines} tasks={tasks??undefined}/>}))}/>
+   {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row as LogRow} people={people} me={me} t={t} slug={slug} role={role} routines={routines} tasks={tasks}/>}))}/>
     :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:total})}/>}
    {(older||before)&&<nav className="lg-pages" aria-label={t('logPages')}>
     <p className="lg-more">{before?t(...counted('logShowingOlder',entries.length)):t('logShowing',entries.length)}</p>
