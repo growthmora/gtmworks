@@ -170,6 +170,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Conversation's own strings (`conversation.en.json`) | `text.tsx` | |
 | A person's own coloured labels on Conversations (#3908): the provider, the row's marks, the group's mark and the label dialog | `app/conversation-labels.tsx` | `conversation-labels.css` |
 | A person's own snooze of a Conversation until a time (#3909): the Snoozed group's Unsnooze and the dialog's presets and picked time; kept on the Conversation's own row (`lib/sidebar.mjs` settleSnooze, `app/api/conversation-snooze/route.ts`) | `app/conversation-snooze.tsx` | `conversation-snooze.css` |
+| The read mark an open page makes by itself, as a Conversation is opened or left and as a reply lands in the open one (#5250): a route, so it goes on working on a page left open across an update; the action a person presses writes the same mark (`markRead` in `lib/conversation-read.ts`, `app/api/conversation-read/route.ts`) | `app/recent-chats.tsx` | |
 | A person's own saved views of the Conversations panel (#3911): the view menu's saved list and its name dialog (lib/sidebar.mjs addSavedView, applySavedView, `public.sidebar_views`) | `app/conversation-saved-views.tsx` | `conversation-saved-views.css` |
 
 The voice bar and reading aloud are their own modules already (`app/read-aloud.tsx`, `app/live-voice.tsx`, `app/wake-word.tsx`).

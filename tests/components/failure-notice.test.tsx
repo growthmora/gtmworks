@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
+import { UnrecognizedActionError } from 'next/dist/client/components/unrecognized-action-error';
 import { FailureNotice } from '@/lib/failure-notice';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -24,7 +26,8 @@ test('a server action that cannot be sent shows the failure and is reported', as
  const screen = await render(<><FailureNotice/></>);
  await expect(action()).rejects.toThrow('Failed to fetch (connection)');
  await nextTask();
- await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.element(screen.getByRole('alert').getByText('Something went wrong. Check your connection and try again.', { exact: true })).toBeVisible();
+ expect(screen.container.querySelector('.failure-notice')?.textContent).not.toContain('Reload');
  expect(reports).toEqual(['Failed to fetch (connection)']);
 });
 
@@ -57,4 +60,106 @@ test('a page shown again from the back-forward cache reports a failure again', a
  await nextTask();
  await expect.element(screen.getByRole('alert')).toBeVisible();
  expect(reports).toEqual(['Failed to fetch (back again)']);
+});
+
+// #5250: an answer that came is never told as a lost connection. The browser's fetch, answered as the server answers a
+// server action; every report the notice sends is recorded.
+function answered(answer: () => Response) {
+ const reports: string[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (String(input) === '/api/client-errors') { reports.push(JSON.parse(String(init?.body)).message); return new Response(null, { status: 204 }); }
+  return answer();
+ }));
+ return reports;
+}
+const olderBuild = () => new Response('Server action not found.', { status: 409, headers: { 'x-nextjs-action-not-found': '1', 'content-type': 'text/plain' } });
+const updated = 'gtmworks was updated while this page was open. Reload the page to go on.';
+
+test('an action of an older build says gtmworks was updated, with Reload, and stays until it is closed', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const reports = answered(olderBuild);
+ const screen = await render(<><FailureNotice/></>);
+ expect((await action()).status).toBe(409);
+ await expect.element(screen.getByRole('alert').getByText(updated, { exact: true })).toBeVisible();
+ expect(screen.container.textContent).not.toMatch(/connection/i);
+ await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
+ expect(reports).toEqual(['A server action of an older build was refused with status 409']);
+ await vi.advanceTimersByTimeAsync(60000);
+ await expect.element(screen.getByRole('alert').getByText(updated, { exact: true })).toBeVisible();
+});
+
+test('closed, it comes back for a person\'s own press and never for what the page asks by itself', async () => {
+ answered(olderBuild);
+ const page = <><button type="button" onClick={() => void action()}>Save</button><FailureNotice/></>;
+ const screen = await render(page);
+ await action();
+ await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+ await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+ // Right after Close, whose press is the notice's own.
+ await action();
+ await screen.rerender(page);
+ expect(screen.container.querySelector('[role="alert"]')).toBeNull();
+ await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+ await expect.element(screen.getByRole('alert').getByText(updated, { exact: true })).toBeVisible();
+});
+
+test('an action refused because another account signed in names that, with Reload', async () => {
+ const reports = answered(() => Response.json({ error: 'sessionOther' }, { status: 409 }));
+ const screen = await render(<><FailureNotice/></>);
+ const response = await action();
+ expect(await response.json()).toEqual({ error: 'sessionOther' });
+ await expect.element(screen.getByRole('alert').getByText('Another account is signed in, so this page no longer works.', { exact: true })).toBeVisible();
+ expect(screen.container.textContent).not.toMatch(/connection/i);
+ await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
+ expect(reports).toEqual(['A server action was refused with status 409: another account is signed in']);
+});
+
+test('an action answered with an error does not blame the connection, and the notice leaves by itself', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const reports = answered(() => new Response('', { status: 500 }));
+ const screen = await render(<><FailureNotice/></>);
+ await action();
+ await expect.element(screen.getByRole('alert').getByText('Something went wrong. Try again.', { exact: true })).toBeVisible();
+ expect(screen.container.textContent).not.toMatch(/connection|Reload/i);
+ expect(reports).toEqual(['A server action was answered with status 500']);
+ await vi.advanceTimersByTimeAsync(8000);
+ await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
+// Next throws for the caller too, and a caller that handles nothing leaves a rejection: what fetch itself threw is the
+// connection's, any other is not, and neither takes the place of the notice that needs a reload. The runner fails a file
+// on any unhandled rejection the window hears, so each is told to the notice's own listener alone.
+async function drawnHearing() {
+ const heard: ((event: PromiseRejectionEvent) => void)[] = [];
+ const listen = window.addEventListener.bind(window);
+ const spy = vi.spyOn(window, 'addEventListener').mockImplementation((type: string, listener: unknown, options?: unknown) => {
+  if (type === 'unhandledrejection') heard.push(listener as (event: PromiseRejectionEvent) => void);
+  else listen(type, listener as EventListener, options as AddEventListenerOptions);
+ });
+ const screen = await render(<><FailureNotice/></>);
+ spy.mockRestore();
+ return { screen, reject: (reason: unknown) => heard.forEach(listener => listener(new PromiseRejectionEvent('unhandledrejection', { promise: new Promise(() => {}), reason }))) };
+}
+
+test('a rejection nobody handled does not blame the connection, and never hides Reload', async () => {
+ answered(olderBuild);
+ const { screen, reject } = await drawnHearing();
+ reject(new Error('a fault of the page'));
+ await expect.element(screen.getByRole('alert').getByText('Something went wrong. Try again.', { exact: true })).toBeVisible();
+ await action();
+ await expect.element(screen.getByRole('alert').getByText(updated, { exact: true })).toBeVisible();
+ reject(new Error('another fault of the page'));
+ // Closed, the older build's own rejection brings nothing back.
+ await expect.element(screen.getByRole('alert').getByText(updated, { exact: true })).toBeVisible();
+ await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+ reject(new UnrecognizedActionError('not found'));
+ await screen.rerender(<><FailureNotice/></>);
+ expect(screen.container.querySelector('[role="alert"]')).toBeNull();
+});
+
+test('a request that was not sent, and that nobody handled, blames the connection', async () => {
+ browserFetch('Failed to fetch (nobody handled)');
+ const { screen, reject } = await drawnHearing();
+ reject(await window.fetch('/api/read').catch((error: unknown) => error));
+ await expect.element(screen.getByRole('alert').getByText('Something went wrong. Check your connection and try again.', { exact: true })).toBeVisible();
 });
