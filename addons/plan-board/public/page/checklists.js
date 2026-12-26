@@ -301,7 +301,7 @@ function moveItem(card, id, to, index) {
 }
 
 /** The popovers of a card's checklists: adding one, deleting one, and an item's member, due date and actions. */
-export function drawChecklistPopover(card, list, shell, close, searchBox, matches) {
+export function drawChecklistPopover(card, list, shell, close, searchBox, finds) {
   // The card and item as the page has them now: a board read again while a form was open has new ones in their place.
   const cardNow = () => cardOf(card.id)?.card;
   const itemNow = id => cardNow()?.checklists.flatMap(one => one.items).find(one => one.id === id);
@@ -374,7 +374,7 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
   if (!found) return null;
   const { item } = found;
   if (held.popover === 'item-member') {
-    const people = held.board.people.filter(person => matches(calledApart(person)));
+    const people = finds(held.board.people, calledApart);
     const pick = person => {
       const card = cardNow(), item = itemNow(found.item.id);
       if (!item) return close();

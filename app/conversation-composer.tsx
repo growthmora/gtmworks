@@ -13,6 +13,7 @@ import { pastedWords, pictureOfWords } from '@/addons/plan-board/public/pasted-w
 import { askComposerFocus, keepLetter, onComposerFocus, ownKeyboard, takeComposerFocus, takeComposerPaste, takeLetters, writtenIn } from '@/lib/composer-focus';
 import { commandList, insertToken, mentionedAgent, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { holdsWords, searchFold, startsWords } from '@/lib/arabic-search.mjs';
+import { begunFirst, meant, named } from '@/addons/plan-board/public/meant.mjs';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
 import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
@@ -182,11 +183,11 @@ function referenceSuggestions(q:string,known:{folder:string,list:ReferenceList}|
  if(linkTyped.test(q)) return [{kind:'links',insert:'',reference:{kind:'url',value:q}}];
  const folder=referenceFolder(q); const word=q.slice(q.lastIndexOf('/')+1);
  if(!known||known.folder!==folder) return [];
- const matches=(name:string)=>startsWords(name,word);
+ const matching=<T,>(list:readonly T[],nameOf:(one:T)=>string)=>named(list,word,(one,words)=>startsWords(nameOf(one),words));
  const most=q?20:2;
- const [files,folders,images]=referenceKinds.map(({kind,of})=>known.list.entries.filter(entry=>entry.kind===of&&matches(entry.name)).slice(0,most)
+ const [files,folders,images]=referenceKinds.map(({kind,of})=>matching(known.list.entries.filter(entry=>entry.kind===of),entry=>entry.name).slice(0,most)
   .map(entry=>({kind,insert:'',reference:{kind:entry.kind,value:entry.path}} as Suggestion)));
- const tools=folder?[]:known.list.tools.filter(tool=>matches(tool.name)).slice(0,most)
+ const tools=folder?[]:matching(known.list.tools,tool=>tool.name).slice(0,most)
   .map(tool=>({kind:'tools' as const,insert:'',reference:{kind:'tool' as const,value:tool.name,description:tool.description}}));
  return [...files,...folders,...images,...tools];
 }
@@ -198,10 +199,14 @@ const referenceName=(reference:Reference)=>reference.kind==='url'?reference.valu
 // the message, so a later "/" offers Skills alone; each narrowed by the start of its code; the person's most used first
 // while nothing is typed after the "/".
 function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{type:string,q:string},engine?:{list:SlashList,atStart:boolean,uses:Record<string,number>}):Suggestion[] {
- const agents=token.type==='@'?callable.filter(agent=>holdsWords(agent.name,token.q)):[];
+ // Enter takes the first, so a name that begins with what was typed comes before one that only holds it (#5334).
+ const agents=token.type==='@'?begunFirst(named(callable,token.q,(agent,words)=>holdsWords(agent.name,words)),token.q,agent=>agent.name):[];
  const atStart=engine?engine.atStart:true;
- const matches=token.type==='/'&&atStart?commands.filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
- const starts=(entry:SlashEntry)=>entry.name.slice(1).toLowerCase().startsWith(token.q);
+ // What follows the "/" is one question to both lists, so it is read on the other keyboard only when neither has it.
+ const begins=(name:string,words:string)=>name.slice(1).toLowerCase().startsWith(words);
+ const q=token.type==='/'?meant(token.q,words=>atStart&&commands.some(item=>begins(item.command,words))||!!engine&&[...atStart?engine.list.commands:[],...engine.list.skills].some(entry=>begins(entry.name,words))):token.q;
+ const matches=token.type==='/'&&atStart?commands.filter(item=>begins(item.command,q)):[];
+ const starts=(entry:SlashEntry)=>begins(entry.name,q);
  const own=new Set(commands.map(item=>item.command));
  const engineCommands=token.type==='/'&&engine&&atStart?engine.list.commands.filter(entry=>!own.has(entry.name)&&starts(entry)).map(entry=>({...entry,skill:false})):[];
  const skills=token.type==='/'&&engine?engine.list.skills.filter(starts).map(entry=>({...entry,skill:true})):[];
@@ -209,7 +214,7 @@ function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{t
  // count, is the person's own in this browser.
  const uses=engine?.uses??{}; const count=(entry:SlashEntry&{skill:boolean})=>entry.skill?entry.usage??0:uses[entry.name]??0;
  const used=token.type==='/'&&!token.q?[...engineCommands,...skills].filter(entry=>count(entry)>0).sort((one,other)=>count(other)-count(one)).slice(0,3):[];
- const entry=(kind:'used'|'commands'|'skills')=>(each:SlashEntry&{skill:boolean})=>({kind,insert:each.skill?'':`${each.name} `,entry:each,q:token.q});
+ const entry=(kind:'used'|'commands'|'skills')=>(each:SlashEntry&{skill:boolean})=>({kind,insert:each.skill?'':`${each.name} `,entry:each,q});
  return [
   ...agents.map(agent=>({kind:'agents' as const,insert:`@${agent.name} `,agent,named:!!token.q&&[agent.name,agent.name.split(/\s/)[0]].some(name=>searchFold(name)===searchFold(token.q))})),
   ...used.map(entry('used')),
@@ -757,7 +762,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // as does a "/" the Engine reads none of.
   const typed=token.type==='@'?value.slice(token.start+1,token.end):'';
   const absent=!!mention&&token.type==='@'&&typed!=='';
-  const ready=absent&&!items.length?mention.ready?.find(role=>startsWords(`${role.name} ${role.words??''}`,typed)):undefined;
+  const ready=absent&&!items.length?named(mention.ready??[],typed,(role,words)=>startsWords(`${role.name} ${role.words??''}`,words))[0]:undefined;
   if(!items.length&&!ready&&!absent&&!engine) { setList(null); return; }
   setPlusOpen(false);
   setList(current=>{

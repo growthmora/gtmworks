@@ -8,6 +8,7 @@ import { icon } from '../card-icons.js';
 import { linkName, linkOption, linksFound } from './mention-links.js';
 import { showShare } from './sharing.js';
 import { folded, holds } from '../folded.mjs';
+import { begunFirst, meant } from '../meant.mjs';
 import { finishDictation, micFor, recordingIn, writingIn } from './dictation.js';
 import { keepWords, keptWords } from './kept-words.js';
 
@@ -71,20 +72,24 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     const before = area.value.slice(0, area.selectionStart);
     const at = /(?:^|\s)@([^@\n]{0,40})$/.exec(before);
     const query = at && !mentionOver(at[1]) ? at[1].toLocaleLowerCase() : null;
-    const named = one => one.name !== '?' && holds(one.name, query);
+    const called = held.board.members.map(id => personOf(id)), linked = () => links.query === query.trim() ? links.found : [];
+    const holdsIt = (one, words) => one.name !== '?' && holds(one.name, words);
+    // The names of all three lists are one question, so it is read on the other keyboard only when none of them has it (#5334).
+    const words = query === null ? null : meant(query, words => ['card', 'board'].some(group => group.startsWith(words.trim())) || [...called, ...offeredAgents, ...linked()].some(one => holdsIt(one, words)));
+    const named = list => begunFirst(list.filter(one => holdsIt(one, words)), words, one => one.name);
     if (query !== null && query.trim() && links.query !== query.trim()) {
       links = { query: query.trim(), found: [] };
       const asking = links;
       linksFound(query).then(found => { if (found && links === asking) { asking.found = found; if (document.activeElement === area) offerMore(); } });
     }
     // @card and @board (#3703, TRELLO-GAPS b/card): every other person on the card, or on the board, mentioned at once.
-    const groups = query === null ? [] : ['card', 'board'].filter(group => group.startsWith(query.trim()) && everyoneOn(group).length)
+    const groups = query === null ? [] : ['card', 'board'].filter(group => group.startsWith(words.trim()) && everyoneOn(group).length)
       .map(group => ({ group, id: group, name: `@${group}`, said: t(group === 'card' ? 'mentionEveryCard' : 'mentionEveryBoard', String(everyoneOn(group).length)) }));
-    offered = query === null ? [] : [...groups, ...held.board.members.map(id => personOf(id)).filter(named).slice(0, 8),
-      ...offeredAgents.filter(named).slice(0, 4).map(agent => ({ ...agent, agent: true })),
-      ...links.query === query.trim() ? links.found.filter(named) : []];
+    offered = query === null ? [] : [...groups, ...named(called).slice(0, 8),
+      ...named(offeredAgents).slice(0, 4).map(agent => ({ ...agent, agent: true })),
+      ...linked().filter(one => holdsIt(one, words))];
     // A space after a name closes the list once nothing longer is named so: the person or Agent was picked or typed whole.
-    if (query !== null && /\s$/.test(query) && !offered.some(person => { const name = folded(person.name), said = folded(query); return name.startsWith(said) || (name.startsWith(said.trim()) && said.trim() && name !== said.trim()); })) offered = [];
+    if (query !== null && /\s$/.test(query) && !offered.some(person => { const name = folded(person.name), said = folded(words); return name.startsWith(said) || (name.startsWith(said.trim()) && said.trim() && name !== said.trim()); })) offered = [];
     // The list ends with one line that opens the board's Share (#2940), to bring in a Company Member who is not on the
     // board: an option like the others, so the keyboard reaches it. A visitor's board has no Share.
     else if (query !== null && !visiting) offered.push({ share: true, id: 'share', name: t('mentionNotOnBoard') });

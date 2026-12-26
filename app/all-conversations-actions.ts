@@ -10,6 +10,7 @@ import { conversationChoices, cursorTokens } from '@/lib/conversation-filter.mjs
 import { ownMessageHits, withArchivedHits } from '@/lib/conversation-search.mjs';
 import { perGroup } from '@/lib/command-search.mjs';
 import { startsWords } from '@/lib/arabic-search.mjs';
+import { named as namedBy } from '@/addons/plan-board/public/meant.mjs';
 import { drawnNumber } from '@/lib/conversation-messages';
 import { teamChatHits, type TeamChatHit } from '@/lib/team-chat-search';
 import { companyEngine, seenAgents } from '@/lib/engine/handle.mjs';
@@ -90,7 +91,7 @@ export const searchBoxMessages=withActionLog('searchBoxMessages',async function 
   withArchivedHits(ownMessageHits([...reads.values()],own,drawnNumber),put.filter(chat=>chat.session&&chat.profile),async archived=>[...(await searchIn(archived,new Set())).values()],drawnNumber),
   teamChatHits(db,{company,shown:shown??[],reads}),
  ]);
- const said=new Set(mine.items.map(hit=>hit.id)), named=boxed(put.filter(chat=>startsWords(chat.title,text))).slice(0,perGroup);
+ const said=new Set(mine.items.map(hit=>hit.id)), named=boxed(namedBy(put,text,(chat,words)=>startsWords(chat.title,words))).slice(0,perGroup);
  return {items:mine.items,team:team.items,away:[...named,...boxed(put.filter(chat=>said.has(chat.id)&&!named.some(one=>one.id===chat.id)))],
   failed:mine.failed||team.failed||!conversations||!shown,...(team.older?{older:true}:{})};
 });

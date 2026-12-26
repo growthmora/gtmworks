@@ -11,6 +11,7 @@ import { useComposerPlace } from '@/app/composer-place';
 import { maxLinkedChats } from '@/lib/attachments.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { startsWords } from '@/lib/arabic-search.mjs';
+import { named } from '@/addons/plan-board/public/meant.mjs';
 import { toast } from '@/app/toast';
 import { offerLinkBox } from '@/app/beside-carry';
 import { chatLinkStore, type LinkedChat } from '@/app/conversation/linked-chat-row';
@@ -129,9 +130,8 @@ export function LinkChatPicker({conversation,agents,close}:{conversation:string,
  const company=place?.company, read=place?.conversations;
  useEffect(()=>{ let left=false; if(company&&read) void read(company).then(found=>{ if(!left&&found) setEvery(found); },()=>{}); return ()=>{ left=true; }; },[company,read]);
  const yours=(every??listed??[]).filter(chat=>chat.id!==conversation);
- const fits=(name:string)=>startsWords(name,typed);
- const found=yours.filter(chat=>fits(chat.title)); const own=found.slice(0,pickedAtOnce);
- const teams=agents.filter(agent=>fits(t('teamChatWith',agent.name)));
+ const found=named(yours,typed,(chat,words)=>startsWords(chat.title,words)); const own=found.slice(0,pickedAtOnce);
+ const teams=named(agents,typed,(agent,words)=>startsWords(t('teamChatWith',agent.name),words));
  const many=yours.length>pickedAtOnce||agents.length>pickedAtOnce;
  const link=(chat:LinkedChat)=>{ close(true); for(const ask of chatLinkStore.asks) ask(chat,true); };
  const keys=(event:ReactKeyboardEvent)=>{

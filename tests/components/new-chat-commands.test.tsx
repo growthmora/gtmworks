@@ -182,3 +182,15 @@ test('a list still open gets a Skill just added, keeps the entry marked, and wai
  await box(screen).fill('words');
  expect(waits).toHaveLength(3);
 });
+
+test('a command or a Skill typed with the keyboard on the other language is offered, and Enter puts its own name in (#5334)', async () => {
+ const screen = await chat();
+ await box(screen).fill('/ةثثن');
+ await expect.element(option(screen, /\/weekly-recap/)).not.toBeInTheDocument();
+ await box(screen).fill('/صثثن');
+ await expect.element(option(screen, /\/weekly-recap/)).toBeVisible();
+ await box(screen).fill('/حم');
+ await expect.element(option(screen, /\/plan/)).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(box(screen)).toHaveValue('/plan ');
+});

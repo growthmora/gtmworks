@@ -8,6 +8,7 @@ import { useReads } from '@/app/settled';
 import { toast } from '@/app/toast';
 import { ShellIcon } from '@/components/shell-icon';
 import { searchFold } from '@/lib/arabic-search.mjs';
+import { named } from '@/addons/plan-board/public/meant.mjs';
 import { directionOf } from '@/lib/bidi';
 import { useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
@@ -51,8 +52,8 @@ export function Boards({ company, slug, makes, first }: { company: string, slug:
  };
  const remove = async (board: Listed) => { setDeleting(null); reads.fence(); setBoards(now => now?.filter(one => one.id !== board.id) ?? null); if (await send('DELETE', board.id)) toast(say('nowDeleted'), { icon: 'trash' }); };
 
- const asked = searchFold(words.trim()); const inList = (boards ?? []).filter(board => board.archived === archived);
- const shown = asked ? inList.filter(board => searchFold(`${nameOf(board)} ${board.topic ?? ''}`).includes(asked)) : inList;
+ const asked = words.trim(); const inList = (boards ?? []).filter(board => board.archived === archived);
+ const shown = asked ? named(inList, asked, (board, wanted) => searchFold(`${nameOf(board)} ${board.topic ?? ''}`).includes(searchFold(wanted))) : inList;
  const newBoard = makes && <button type="button" className="wbl-btn wbl-btn--main" disabled={making} onClick={() => void make()}><ShellIcon name="plus" />{say('newWhiteboard')}</button>;
  if (!boards?.length && !failed) return <main className="wbl" aria-busy={busy}><div className="wbl-empty"><ShellIcon name="branch" /><p>{say(makes ? 'emptyLine' : 'emptyRead')}</p>{newBoard}</div></main>;
  return <main className="wbl" aria-busy={busy}>

@@ -39,6 +39,7 @@ import '@/app/board.css';
 import '@/app/kanban-look.css';
 import type { MadeBoard } from './new-card';
 import { compareNames } from '@/lib/arabic-search.mjs';
+import { named } from '@/addons/plan-board/public/meant.mjs';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
 const NewCard=later(()=>import('./new-card'),file=>file.default);
@@ -133,7 +134,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const [query,setQuery]=useState('');
  const lanes=useKept(lanesChoice,company)??defaults?.lanes??true; const setLanes=(on:boolean)=>lanesChoice.write(company,on);
  const filtered=filter.who!=='all'||filter.line!=='all'||!!query.trim();
- const drawn=(cards??[]).filter(card=>shown(card,filter)&&matchesSearch(card,query));
+ const drawn=named((cards??[]).filter(card=>shown(card,filter)),query,matchesSearch);
  // A board that has just been read draws each column's first Tasks at once, more than a screen holds, and the rest right after
  // (#5319): a year's finished Tasks do not keep the open ones waiting. Everything else counts and reaches them all from the start.
  const whole=useDeferredValue(cards!==null,false); const atFirst=(list:BoardCard[])=>whole?list:list.slice(0,firstTasks);

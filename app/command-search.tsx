@@ -10,6 +10,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { noChange } from '@/lib/hydrated';
 import { locale } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
+import { meant } from '@/addons/plan-board/public/meant.mjs';
 import { useShellPlace } from './shell-place';
 import { shownName, useAgentRenames } from './agent-renames';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
@@ -187,7 +188,11 @@ export function CommandSearch(who:Who) {
  // Until this opening's read is back, a search that finds nothing else is not yet "nothing": it says it is still looking.
  const reading=conversations===undefined||(!!notice&&(!answered||archive.state==='unasked'||archive.state==='reading'))||workRead.board==='reading'||workRead.people==='reading'||(!!planQuery&&planFound?.q!==planQuery);
  const missed=workRead.board==='failed'||workRead.people==='failed'||archive.state==='failed'||(!!planQuery&&planFound?.q===planQuery&&!!planFound.failed);
- const found=useMemo(()=>findInBox(entries,query),[entries,query]);
+ // What was typed names something, or is in a message; where it is neither, it is read on the other keyboard (#5334). A Latin
+ // word may still be in a message being read, and Enter would open the wrong thing: it waits for that. Arabic is read at once.
+ const asTyped=!!answered&&answered.items.length+answered.team.length>0||reading&&/[a-z]/i.test(wanted);
+ const said=useMemo(()=>asTyped?wanted:meant(wanted,words=>findInBox(entries,words).items.length>0),[entries,wanted,asTyped]);
+ const found=useMemo(()=>findInBox(entries,said),[entries,said]);
  // The hits are the person's own Conversations, drawn in today's title and Agent from their own read; one already under
  // Conversations by its name is not shown twice. The four shown are counted after that, so four names cannot hide the
  // only hit inside a message.
@@ -217,8 +222,8 @@ export function CommandSearch(who:Who) {
  const items=useMemo(()=>wanted?groups.flatMap(({items:shown})=>shown):[...recent,...pairs.entries],[wanted,groups,recent,pairs.entries]);
  // The row highlighted holds until the words change or the person moves, though a slower read puts rows above it (#5174).
  // One that is not the name typed holds once every read is back (#5193, #5304): a message or a Plan card may still come above it.
- const choice=wanted&&!items.some(entry=>entry.id===selected)?firstChoice(items,wanted):undefined;
- if(choice&&(!reading||typedByName(choice,wanted))) setSelected(choice.id);
+ const choice=wanted&&!items.some(entry=>entry.id===selected)?firstChoice(items,said):undefined;
+ if(choice&&(!reading||typedByName(choice,said))) setSelected(choice.id);
  const current=Math.max(0,items.findIndex(entry=>entry.id===(choice?.id??selected)));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
