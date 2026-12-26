@@ -240,6 +240,25 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The twelfth ten: looked away in the middle, and back
+
+A working day is interrupted all the time: part of the way through a long chat, a board or a page, somebody presses the tab of another chat to look something up, and then their way back. "Screens" is how many times they turn the wheel, a screen at a time, before what they were at is in sight again. In a Company with a year of work.
+
+| | Task | Presses | Screens scrolled again | Waiting, s | What goes wrong |
+|---|---|---|---|---|---|
+| 111 | Read on in a long private chat after a look at another | 2 | 5 | 0.6 | the chat is at its end again |
+| 112 | Read on in a Team chat after a look at another | 2 | 5 | 0.5 | the same |
+| 113 | Go on from the card one was at, on a Plan board | 2 | 6 | 1.3 | the board is at its first list, and each list at its top |
+| 114 | Go on from the Task one was at, on the Kanban board | 2 | 6 | 0.8 | the same |
+| 115 | Look at three results of one search | 6 | 0 | 1.1 | the words are typed again for each result, 24 letters |
+| 116 | Read on in a Plan card's comments | 3 | 2 | 1.4 | the board's tab closes the card that was open; it opens at its top |
+| 117 | Read on in an Agent's own page | 2 | 1 | 0.5 | the page is at its top |
+| 118 | Go on in a long page of Settings | 2 | 3 | 0.5 | the page is at its top |
+| 119 | Go on in the list of all conversations | 2 | 2 | 0.7 | the list keeps its place only when a chat was opened from it |
+| 120 | Write a message from what another chat says, in two looks | 3 | 3 | 0.8 | the chat read is at its end again at each look |
+
+Three clean runs, the same presses and screens in each. Found sound on the way: a whiteboard keeps its place and its size, a Task's window comes back with Back, a draft is kept, and the list of all conversations comes back as it was after one of its chats was opened.
+
 ### The eleventh ten: on an Arabic keyboard
 
 Somebody who writes Arabic keeps the keyboard on Arabic. The names of Agents, teammates, boards and commands around them are mostly in Latin letters. A name typed as the keyboard stands (`@ؤخ` for `@co`) found nothing anywhere, so each one cost the word cleared, the keyboard changed, the word typed again and the keyboard changed back. A person's hands do this many times a day, and nothing on the screen says why the list is empty.

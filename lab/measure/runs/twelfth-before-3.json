@@ -1,0 +1,223 @@
+[
+ {
+  "n": 111,
+  "name": "Read on in a long private chat after a look at another",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.4,
+  "longest": {
+   "at": "Back",
+   "seconds": 0.3
+  },
+  "carried": [
+   "where they were (“2:00 AMNow make it short…”)"
+  ],
+  "steps": [
+   "Another chat · 159 ms",
+   "Back · 287 ms"
+  ],
+  "screens": 5
+ },
+ {
+  "n": 112,
+  "name": "Read on in a Team chat after a look at another",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.5,
+  "longest": {
+   "at": "Back",
+   "seconds": 0.4
+  },
+  "carried": [
+   "where they were (“LeadDec 13, 2:45 AMLast …”)"
+  ],
+  "steps": [
+   "Another chat · 116 ms",
+   "Back · 392 ms"
+  ],
+  "screens": 5
+ },
+ {
+  "n": 113,
+  "name": "Go on from the card one was at, on a Plan board",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.1,
+  "longest": {
+   "at": "Back",
+   "seconds": 0.6
+  },
+  "carried": [
+   "where they were (“Single origin press note…”)"
+  ],
+  "steps": [
+   "Another chat · 491 ms",
+   "Back · 588 ms"
+  ],
+  "screens": 6
+ },
+ {
+  "n": 114,
+  "name": "Go on from the Task one was at, on the Kanban board",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.8,
+  "longest": {
+   "at": "Another chat",
+   "seconds": 0.4
+  },
+  "carried": [
+   "where they were (“Barista class survey 1.5…”)"
+  ],
+  "steps": [
+   "Another chat · 430 ms",
+   "Back · 324 ms"
+  ],
+  "screens": 6
+ },
+ {
+  "n": 115,
+  "name": "Look at three results of one search",
+  "presses": 6,
+  "typed": 12,
+  "again": 24,
+  "pages": 3,
+  "waited": 1,
+  "longest": {
+   "at": "Its row",
+   "seconds": 0.3
+  },
+  "carried": [
+   "the words of the search",
+   "the words of the search"
+  ],
+  "steps": [
+   "Search · 166 ms",
+   "The results · 7 ms",
+   "Its row · 258 ms",
+   "Search · 107 ms",
+   "The results · 4 ms",
+   "Its row · 125 ms",
+   "Search · 164 ms",
+   "The results · 4 ms",
+   "Its row · 162 ms"
+  ],
+  "screens": 0
+ },
+ {
+  "n": 116,
+  "name": "Read on in a Plan card’s comments",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 3,
+  "waited": 1.4,
+  "longest": {
+   "at": "Back",
+   "seconds": 0.7
+  },
+  "carried": [
+   "which card was open",
+   "where they were (“MCMaya Chen Dec 26, 2026…”)"
+  ],
+  "steps": [
+   "Another chat · 417 ms",
+   "Back · 685 ms",
+   "Again · 290 ms"
+  ],
+  "screens": 2
+ },
+ {
+  "n": 117,
+  "name": "Read on in an Agent’s own page",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.5,
+  "longest": {
+   "at": "Another chat",
+   "seconds": 0.4
+  },
+  "carried": [
+   "where they were (“Harvest story price list…”)"
+  ],
+  "steps": [
+   "Another chat · 360 ms",
+   "Back · 123 ms"
+  ],
+  "screens": 1
+ },
+ {
+  "n": 118,
+  "name": "Go on in a long page of Settings",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.4,
+  "longest": {
+   "at": "Another chat",
+   "seconds": 0.3
+  },
+  "carried": [
+   "where they were (“State snapshotsHeld off …”)"
+  ],
+  "steps": [
+   "Another chat · 330 ms",
+   "Back · 109 ms"
+  ],
+  "screens": 3
+ },
+ {
+  "n": 119,
+  "name": "Go on in the list of all conversations",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.6,
+  "longest": {
+   "at": "Another chat",
+   "seconds": 0.4
+  },
+  "carried": [
+   "where they were (“Gift cards reel script 1…”)"
+  ],
+  "steps": [
+   "Another chat · 385 ms",
+   "Back · 244 ms"
+  ],
+  "screens": 2
+ },
+ {
+  "n": 120,
+  "name": "Write a message from what another chat says, in two looks",
+  "presses": 3,
+  "typed": 54,
+  "again": 0,
+  "pages": 3,
+  "waited": 0.9,
+  "longest": {
+   "at": "The chat read",
+   "seconds": 0.4
+  },
+  "carried": [
+   "where they were"
+  ],
+  "steps": [
+   "The chat written in · 181 ms",
+   "The chat read · 399 ms",
+   "The chat written in · 283 ms"
+  ],
+  "screens": 3
+ }
+]
