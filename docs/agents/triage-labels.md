@@ -64,7 +64,7 @@ An area is one of these labels (Omar, decision 0178, 2026-12-12). A new area is 
 | `area:docs` | ROADMAP and the docs |
 | `area:install` | The install, updates, images and the release to a live copy |
 | `area:kanban-board` | The Kanban board: Tasks and their Runs |
-| `area:layout` | The app's frame: its shell, sidebar, tabs and what every page loads |
+| `area:layout` | The app's frame: its shell, tabs and what every page loads |
 | `area:outside-assistant` | The outside assistant |
 | `area:plan-board` | The Plan board Add-on |
 | `area:providers` | Settings › Providers: keys and models |
