@@ -175,20 +175,41 @@ In the same Company, on `main` at `124ab3b83`, three runs from a clean start. Th
 
 | | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
 |---|---|---|---|---|---|---|
-| 61 | Find a sentence in a long chat, and read it there | **17** | 1 | 1.2 | 0 | the search box shows the sentence, then opens the chat at its end: the sentence is looked for by eye, back through 15 screens |
-| 62 | From a file in the Library to the place it was made | **18** | 2 | 2.5 | 0 | the same: "Go to the conversation" opens its end, 14 screens after the file |
-| 63 | Find a chat marked Done last week | 5 | 2 | 2.2 | 0 | that it was put away: the search box says "Nothing matches", for its name and for its words |
-| 64 | Bring back a Plan card put away last week | 6 | 1 | 1.5 | 0 | that it was put away, and on which board: the search box does not know it |
+| 61 | Find a sentence in a long chat, and read it there | 17 → **2** | 1 | 1.2 → 1.3 | 0 | nothing (#5301). Before: the search box showed the sentence, then opened the chat at its end, 15 screens after it |
+| 62 | From a file in the Library to the place it was made | 18 → **4** | 2 | 2.5 | 0 | nothing (#5301). Before: "Go to the conversation" opened its end, 14 screens after the file |
+| 63 | Find a chat marked Done last week | 5 → **2** | 2 → **1** | 2.2 → **0.8** | 0 | nothing (#5306, on its way). Before: the search box said "Nothing matches", for its name and for its words |
+| 64 | Bring back a Plan card put away last week | 6 → **3** | 1 | 1.5 → **0.7** | 0 | nothing (#5306, on its way). Before: its board, and that it was put away |
 | 65 | Bring back a Task put away last week | 3 | 1 | 1.3 | 0 | nothing, since #5282 |
 | 66 | Send a result back with what to change | 4 | 1 | 1.1 | 0 | nothing |
 | 67 | Run a Routine now, and read what it made | 4 | 1 | 1.1 | 0 | nothing |
 | 68 | Ask about a file from the computer | 5 | 1 | 2.0 | 0 | nothing |
 | 69 | Ask again after an answer failed | 3 | 1 | 0.9 | 0 | nothing |
-| 70 | Take back a chat put away by mistake | 1 | 0 | 0.2 | 0 | six seconds to find the notice and reach its button: Ctrl+Z does nothing |
+| 70 | Take back a chat put away by mistake | 1 | 0 | 0.2 → **0** | 0 | nothing (#5298). Before: six seconds to find the notice and reach its button; Ctrl+Z did nothing |
 
-Tasks 61 and 62 are the costliest of all seventy. A screen gone back through is counted as one press. Task 4 did not show it, because its chat fits on one screen: a fault of my own walk. A Team chat already opens at the sentence (#5082), so a private one can too. In 63 and 64 two of the presses are the look in the search box that finds nothing.
+Tasks 61 and 62 were the costliest of all seventy. A screen gone back through is counted as one press. Task 4 did not show it, because its chat fits on one screen: a fault of my own walk. A Team chat already opens at the sentence (#5082), so a private one can too. In 63 and 64 two of the presses are the look in the search box that finds nothing.
 
 Run it again: `node lab/measure/seventh.mjs`.
+
+### The eighth ten: work taken out of gtmworks, and work brought in
+
+An answer is rarely finished here: it goes into an email, a document or a sheet, and briefs come from one. Three runs, each from a clean start, before any change. The presses are few; the cost is what is left to put right after the paste, so it is counted in the last column. The other place is a plain white page, as an email or a document is.
+
+| | Task | Presses | Page changes | Waiting, s | What is left to put right by hand |
+|---|---|---|---|---|---|
+| 71 | Put an answer into an email (its Copy) | 3 | 1 | 0.6 | 17 marks (`**`, `##`, `\|`) to take out, and the headings, lists and table to make again |
+| 72 | Put part of an answer into an email (selected) | 4 | 1 | 0.7 | 92% of the words cannot be read: near white on white |
+| 73 | Put a whole answer into a document (selected) | 4 | 1 | 0.8 | 85% of the words cannot be read, on a black block, with the table's icon as large as the page and the word "Copy" of a button |
+| 74 | Put an answer's table into a document (its Copy) | 3 | 1 | 0.4 | the table: its columns run together as words |
+| 75 | Put a file an Agent wrote into a document (its Copy) | 5 | 1 | 1.3 | the same 17 marks |
+| 76 | Put a Task's description into an email (selected) | 4 | 0 | 0.4 | black blocks, and 31% of the words cannot be read |
+| 77 | Put a Plan card's description into an email (selected) | 3 | 0 | 0.2 | the same |
+| 78 | Bring a brief from a document into a chat | 3 | 1 | 0.4 | 2 addresses lost and nothing said, so the Agent never sees them; 2 headings, 5 list marks |
+| 79 | Bring a brief from a document into a Plan card | 3 | 0 | 0 | the same |
+| 80 | Bring a brief from a document into a new Task | 3 | 0 | 0.2 | the same |
+
+All ten leave work. [The three pastes, as they come out today](looks/copied-out/before.png). The cause is shared: a copy carries the dark theme's colours and the page's own icons, or the Markdown marks alone.
+
+Run it again: `node lab/measure/eighth.mjs`.
 
 ## 3. What merged
 
@@ -223,6 +244,7 @@ Run it again: `node lab/measure/seventh.mjs`.
 | [#5294](https://github.com/growthmora/gtmworks/pull/5294) (#5289) | The first file, page or whiteboard opened beside a chat, and the form that makes a Plan card of a node, are drawn as their code arrives, not 0.3 s later. | a file 0.4 s to 0.15, a whiteboard 0.9 to 0.55, the form 0.37 to 0.1 |
 | [#5288](https://github.com/growthmora/gtmworks/pull/5288) (#5284) | Kanban, Whiteboards and every other link out of a Plan board open without loading the whole app again, and Lead's chat stays open through it, with the question half written in it. An Agent's Run opens from its card also while two pages are open: before, that press did nothing. | the wait for Kanban from a board 0.2 to 0.4 s less, the whole of tasks 46, 49, 52 and 56 0.1 to 0.3 s less |
 | [#5298](https://github.com/growthmora/gtmworks/pull/5298) (#5296) | Ctrl+Z, or ⌘Z, takes back what a notice offers to undo: a chat, a Task or a card put away by mistake, a setting, a move. On a Plan board it undoes as Z does. | task 70: back at once, where Ctrl+Z did nothing and the notice's button was there for six seconds |
+| [#5301](https://github.com/growthmora/gtmworks/pull/5301) (#5299) | A message found by the search box, and a file in the Library, open the private chat at that message, lit for a moment. Before, the chat opened at its end and the message was looked for by eye. | Task 61: 17 presses to 2; task 62: 18 to 4 |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -254,7 +276,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5301 (#5299): a result of the search box that is a private chat, and the Library's "Go to the conversation", open the chat at the message, with the words lit, not at its end. Measured on its branch: task 61 takes 2 presses for 17, task 62 takes 4 for 18.
+**On its way:** #5306 (#5304): the search box finds a chat marked Done, by its name and by what was said in it, and an archived Plan card by its name, each after the rest and marked Archived. Next: what is copied out of gtmworks arrives as a person sees it, readable and with its headings, lists and tables (tasks 71 to 77).
 
 ## 5. What could not be judged here
 

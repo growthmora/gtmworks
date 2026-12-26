@@ -1,0 +1,44 @@
+[
+ {
+  "n": 63,
+  "who": "maya",
+  "name": "Find a chat marked Done last week",
+  "presses": 2,
+  "typed": 11,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.9,
+  "longest": {
+   "at": "An answer",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Search · 149 ms",
+   "types “arabic brew”",
+   "An answer · 389 ms",
+   "Open it · 325 ms"
+  ]
+ },
+ {
+  "n": 64,
+  "who": "maya",
+  "name": "Bring back a Plan card put away last week",
+  "presses": 3,
+  "typed": 15,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.8,
+  "longest": {
+   "at": "Open it",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Search · 151 ms",
+   "types “tasting box for”",
+   "Open it · 414 ms",
+   "Send to board · 200 ms"
+  ]
+ }
+]

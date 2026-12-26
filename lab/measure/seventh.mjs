@@ -83,7 +83,7 @@ const tasks={
 const only=process.argv[3]?.split(',').map(Number); const out=[];
 for(const [index,[name,[before,run]]] of Object.entries(tasks).entries()) { const n=index+61; if(only&&!only.includes(n)) continue;
  const {page}=await as('maya'); await home(page); let failed=''; let walk=new Walk(page,name);
- try { if(before) { await before(page); walk.end(); walk=new Walk(page,name); } await run(walk,page); } catch(error) { failed=String(error.message).split('\n').slice(0,4).join(' '); await page.screenshot({path:`/tmp/walk-${n}.png`}); }
+ try { if(before) { await before(page); walk.end(); walk=new Walk(page,name); } await run(walk,page); } catch(error) { if(process.env.SHOT) { await page.screenshot({path:`${process.env.SHOT}-${n}.png`}).catch(()=>{}); console.log(page.url()); } failed=String(error.message).split('\n').slice(0,4).join(' '); await page.screenshot({path:`/tmp/walk-${n}.png`}); }
  const kept={n,who:'maya',...walk.end(),...(failed?{failed}:{})}; out.push(kept); console.log(`${n}. ${name}: ${kept.presses} presses, ${kept.pages} pages, ${kept.waited} s, typed ${kept.typed}, again ${kept.again}${kept.carried.length?`, carries ${kept.carried.join('; ')}`:''}${failed?` FAILED ${failed}`:''}`);
  if(process.env.STEPS||failed) console.log(kept.steps.map(step=>`   ${step}`).join('\n')); }
 if(process.argv[2]) writeFileSync(process.argv[2],JSON.stringify(out,null,1));

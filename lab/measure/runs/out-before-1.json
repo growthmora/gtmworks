@@ -1,0 +1,218 @@
+[
+ {
+  "n": 71,
+  "name": "Put an answer into an email",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.6,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.5
+  },
+  "carried": [
+   "17 marks of Markdown to take out or make into headings, lists and a table"
+  ],
+  "steps": [
+   "The chat · 487 ms",
+   "Copy · 134 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 72,
+  "name": "Put part of an answer into an email",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.7,
+  "longest": {
+   "at": "Selects the words",
+   "seconds": 0.4
+  },
+  "carried": [
+   "92% of the words cannot be read: near white on white"
+  ],
+  "steps": [
+   "The chat · 330 ms",
+   "Selects the words · 388 ms",
+   "Copies them · 5 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 73,
+  "name": "Put a whole answer into a document by selecting it",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.9,
+  "longest": {
+   "at": "Selects the words",
+   "seconds": 0.5
+  },
+  "carried": [
+   "85% of the words cannot be read: near white on white",
+   "a black block to take out",
+   "1 icon as large as the page to take out",
+   "the word “Copy” of a button to take out"
+  ],
+  "steps": [
+   "The chat · 331 ms",
+   "Selects the words · 510 ms",
+   "Copies them · 19 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 74,
+  "name": "Put an answer’s table into a document",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.4,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.3
+  },
+  "carried": [
+   "the table itself: three columns run together, to be drawn again"
+  ],
+  "steps": [
+   "The chat · 295 ms",
+   "Copy on the table · 95 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 75,
+  "name": "Put a file an Agent wrote into a document",
+  "presses": 5,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.2,
+  "longest": {
+   "at": "Library",
+   "seconds": 0.6
+  },
+  "carried": [
+   "17 marks of Markdown to take out or make into headings, lists and a table"
+  ],
+  "steps": [
+   "More · 109 ms",
+   "Library · 561 ms",
+   "The file · 390 ms",
+   "Copy · 101 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 76,
+  "name": "Put a Task’s description into an email",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "Selects the words",
+   "seconds": 0.2
+  },
+  "carried": [
+   "31% of the words cannot be read: near white on white",
+   "a black block to take out"
+  ],
+  "steps": [
+   "The Task · 192 ms",
+   "Selects the words · 229 ms",
+   "Copies them · 12 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 77,
+  "name": "Put a Plan card’s description into an email",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Selects the words",
+   "seconds": 0.2
+  },
+  "carried": [
+   "31% of the words cannot be read: near white on white",
+   "a black block to take out"
+  ],
+  "steps": [
+   "Selects the words · 216 ms",
+   "Copies them · 10 ms",
+   "pastes"
+  ]
+ },
+ {
+  "n": 78,
+  "name": "Bring a brief from a document into a chat",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.3,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.3
+  },
+  "carried": [
+   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
+  ],
+  "steps": [
+   "The chat · 299 ms",
+   "Pastes · 46 ms"
+  ]
+ },
+ {
+  "n": 79,
+  "name": "Bring a brief from a document into a Plan card",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Pastes",
+   "seconds": 0
+  },
+  "carried": [
+   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
+  ],
+  "steps": [
+   "Pastes · 14 ms"
+  ]
+ },
+ {
+  "n": 80,
+  "name": "Bring a brief from a document into a new Task",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "New task",
+   "seconds": 0.1
+  },
+  "carried": [
+   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
+  ],
+  "steps": [
+   "New task · 142 ms",
+   "Pastes · 15 ms"
+  ]
+ }
+]
