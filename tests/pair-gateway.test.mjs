@@ -2,11 +2,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { docker, gatewayImage, nodeImage, present, skip } from './gateway-docker.mjs';
-import { routedConf } from '../scripts/pair-routing.mjs';
+import { parseGatewayLog, routedConf } from '../scripts/pair-routing.mjs';
+import { exactlyOnce, routedEffect } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3651: the gateway answers every page a candidate is given within the blind limit, whatever the candidate does. Each
 // case runs the install's own gateway image (docker-compose.install.yml) with the very file the pair proof writes
@@ -58,8 +60,8 @@ process.on('SIGTERM',()=>{ void stopping.close().then(()=>process.exit(0)); });
 
 let folder='', port=0, candidate='';
 /** The gateway's file for the candidate at its address, written where the gateway reads it, and reloaded. */
-const routeTo=(/** @type {string} */ address)=>{
- writeFileSync(join(folder,'default.conf'),routedConf(readFileSync(join(root,'scripts/install-nginx.conf'),'utf8'),{page:address,builds:{gA:'web',gB:address}}));
+const routeTo=(/** @type {string} */ address,/** @type {object} */ more={})=>{
+ writeFileSync(join(folder,'default.conf'),routedConf(readFileSync(join(root,'scripts/install-nginx.conf'),'utf8'),{page:address,builds:{gA:'web',gB:address},...more}));
 };
 const reload=()=>docker('exec',`${run}-gateway`,'nginx','-s','reload');
 /** The gateway's worker processes now, by PID. A reload's old workers stay until their requests end, and keep the
@@ -91,6 +93,12 @@ async function freshCandidate(role='page') {
  const listening=()=>spawnSync('docker',['exec',`${run}-web`,'wget','-qO-','-T','1',`http://${candidate}:3000/seen`],{stdio:'ignore'}).status===0;
  for(const end=Date.now()+30000;!listening();await sleep(50)) if(Date.now()>end) throw new Error('the candidate never listened');
  routeTo(candidate);
+ await reloaded();
+ for(const end=Date.now()+30000;Date.now()<end;) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
+ throw new Error('the candidate never served');
+}
+/** The gateway reloaded, and only its new workers left. */
+async function reloaded() {
  const oldWorkers=workers();
  reload();
  // Wait for the reload's old workers to finish: a worker from before it can still hold the candidate's address failed
@@ -98,8 +106,6 @@ async function freshCandidate(role='page') {
  // cannot stop at the first gB an old unmarked worker answers (#3751, #4111).
  const oldGone=()=>{ const now=workers(); return [...oldWorkers].every(pid=>!now.has(pid)); };
  for(const end=Date.now()+30000;!oldGone();await sleep(50)) if(Date.now()>end) throw new Error('the gateway kept its old workers');
- for(const end=Date.now()+30000;Date.now()<end;) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
- throw new Error('the candidate never served');
 }
 
 before(async () => {
@@ -270,4 +276,36 @@ test('the gateway\'s line of a page a frozen candidate held names each destinati
  // logs it as 0.000; the client's elapsed time is monotonic.
  const waited=answer.took/1000;
  assert.ok(Math.abs(answered[0]+answered[1]-waited)<0.15,`the two add up to the page's wait: ${answered.join('+')} against ${waited.toFixed(3)}`);
+});
+
+test('the pages back on the owner, the candidate kept for its own tabs: a page\'s own socket goes to the build it names, every other socket to the owner (#5321)', { skip }, async () => {
+ await freshCandidate();
+ /** An upgrade as a browser asks it: the build of the page process that answered it. */
+ const socket=(/** @type {string} */ path)=>new Promise((done,failed)=>{
+  const asked=request(`http://127.0.0.1:${port}${path}`,{headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':'cGFpci1nYXRld2F5LTEyMw=='}},answer=>{ let text=''; answer.on('data',chunk=>{ text+=chunk; }); answer.on('end',()=>done(/g[AB]/.exec(text)?.[0]??null)); });
+  asked.on('error',failed); asked.end();
+ });
+ /** The gateway's lines of the candidate's page's sockets marked `mark`, judged as the proof judges what a kept tab asked. */
+ const judged=(/** @type {string} */ mark)=>{
+  const lines=parseGatewayLog(docker('exec',`${run}-gateway`,'cat','/var/log/nginx/pair-proof.log'),new Map([[candidate,'candidate']])).filter(line=>line.pair===mark&&line.identity==='gB');
+  assert.equal(lines.length,1,'the gateway logged the socket with the build it names');
+  return exactlyOnce([routedEffect('nothing of its build answered by A',lines,'candidate')]);
+ };
+ routeTo(candidate,{page:'web'});
+ await reloaded();
+ assert.equal((await page('/sign-in')).build,'gA','the pages are back on the owner');
+ const kept=`socket-${process.pid}`;
+ assert.equal(await socket(`/api/page-open?dpl=gB&pair=${kept}`),'gB','the candidate\'s own page');
+ assert.equal(await socket('/api/page-open?dpl=gA'),'gA','the owner\'s own page');
+ assert.equal(await socket('/api/page-open?dpl=gC'),'gA','a build neither is: the owner, as on an install');
+ assert.equal(await socket('/api/board/events?dpl=gB'),'gA','a board\'s socket is the owner\'s, whatever it names');
+ assert.equal(judged(kept).verdict,'pass');
+ // The broken fixture: that socket left on the owner, as it was before.
+ routeTo(candidate,{page:'web',socketByBuild:false});
+ await reloaded();
+ const stray=`stray-${process.pid}`;
+ assert.equal(await socket(`/api/page-open?dpl=gB&pair=${stray}`),'gA');
+ const caught=judged(stray);
+ assert.equal(caught.verdict,'fail');
+ assert.deepEqual(/** @type {any} */(caught).lines,[{path:'/api/page-open',build:'gB',answeredBy:['another address']}],'the evidence says which request it was, and no address');
 });

@@ -4903,7 +4903,8 @@ cat .gtmworks-switches
 # and verdicts are kept in RUNNER_TEMP and in PAIR_EVIDENCE_OUT when set. PAIR_DRIVER, when set, names a driver on
 # another host that runs the proof's browser and probes (#3755, scripts/pair-driver.mjs); it is passed by name, so its
 # token is never on a command line. The area fails when the proof could not run to its end, or when a deliberately
-# broken fixture was not caught: a no-go is a result, not a failure of the area.
+# broken fixture was not caught: a no-go is a result, not a failure of the area. Whether it is go or no-go, with each
+# verdict that is not a pass, ends its log and is written to the job's summary (#5321).
 pair_handoff() {
 cd "$root"
 area_setup
@@ -4941,8 +4942,14 @@ ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate PAIR_REPEAT_IMAGE
 # The evidence is kept before any failure is named: in RUNNER_TEMP on CI (the job uploads it), and where
 # PAIR_EVIDENCE_OUT names, outside the lane's work folder that ./ci.sh removes (the checkout it was run from).
 for kept in "$RUNNER_TEMP" ${PAIR_EVIDENCE_OUT:+"$PAIR_EVIDENCE_OUT"}; do cp pair-handoff-evidence.json "$kept/" 2> /dev/null || true; done
+local fixtures=0 said
+node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fixtures=$?
+if said=$(node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --summary); then
+  echo "$said"
+  [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$said" >> "$GITHUB_STEP_SUMMARY"
+fi
 [[ $ran == 0 ]] || fail 'the pair handoff proof ran to its end'
-node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fail 'every deliberately broken fixture is caught'
+[[ $fixtures == 0 ]] || fail 'every deliberately broken fixture is caught'
 }
 
 # A whole run sampled for the lane's floor (./ci.sh install with INSTALL_ROOM_SAMPLES, #3681) has each area's start marked

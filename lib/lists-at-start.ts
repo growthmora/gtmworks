@@ -3,10 +3,12 @@ import { createClient } from '@supabase/supabase-js';
 import { readCompanyLists } from './conversation-list';
 import { supabaseSettings } from './supabase-settings.mjs';
 
-// As a web process starts, it reads what every page's sidebar shows of each Company's Conversations (#4510), so the first
-// person to open a page after an update waits for none of it (lib/conversation-list.ts readCompanyLists). With its own
-// service-role client, as the Turns are taken up again (lib/conversation-turns-resume.mjs), and again a little later while an
-// Engine or the database does not answer: an install's Engine may start after gtmworks does.
+// As the web process that holds the install's state starts, it reads what every page's sidebar shows of each Company's
+// Conversations (#4510), so the first person to open a page after an update waits for none of it (lib/conversation-list.ts
+// readCompanyLists). A page process opens nothing at its start (lib/web-role.mjs), so it reads them as it takes over, before
+// any visitor is sent to it (#5321). With its own service-role client, as the Turns are taken up again
+// (lib/conversation-turns-resume.mjs), and again a little later while an Engine or the database does not answer: an install's
+// Engine may start after gtmworks does.
 const tries=[0,15000,60000];
 const companyPage=500;
 type Db=Parameters<typeof readCompanyLists>[0];
@@ -24,6 +26,9 @@ export async function readLists(db:Db,companies?:string[]):Promise<string[]> {
  for(const company of all) if(!await readCompanyLists(db,company).catch(()=>false)) unread.push(company);
  return unread;
 }
+
+/** A page process leaves its reader where the takeover finds it: `lib/takeover.mjs` runs outside Next's build, this inside. */
+export function leaveListsForTakeover() { (globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.listsAtTakeover')]=readListsAtStart; }
 
 export function readListsAtStart() {
  const url=supabaseSettings().url, key=process.env.SUPABASE_SERVICE_ROLE_KEY;

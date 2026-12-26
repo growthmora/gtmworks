@@ -50,7 +50,7 @@ export type PersonConversation={id:string,owner:string,agent:string,agentName:st
 // is cut to the newest.
 // `chat`: the profile's team chat, its Bot Chat (#1028): the sidebar marks it from its last activity. Null when there is none.
 // `early`: the first good read's whole list, held until a later read finds something written: the process makes that read
-// as it starts (readCompanyLists), before any person's rows have named a session.
+// as it starts, or as it takes over (readCompanyLists), before any person's rows have named a session.
 // `mark`: the Agent's store as the last read found it, which the next read names.
 type Kept=SessionsKept&{reading:Promise<void>|null};
 const memory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.sessionLists')]??=new Map<string,Kept>()) as Map<string,Kept>;
@@ -84,7 +84,7 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
 
 // The lists' memory is this process's own, so the first page after an update or a restart was drawn only once every Agent's
 // sessions and the last words of its Conversations had been read, two calls an Agent (#4510). The process reads them itself
-// as it starts (lib/lists-at-start.ts), from what the Engine lists: whose Conversation a session is stays with the
+// as it starts, or as it takes over (lib/lists-at-start.ts), from what the Engine lists: whose Conversation a session is stays with the
 // person's own rows, which this never reads. A few Agents at a time, as nobody waits for it; a page asked meanwhile shares
 // the reads that are out.
 const startLanes=4;

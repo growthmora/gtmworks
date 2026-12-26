@@ -39,7 +39,7 @@ import { chromium } from 'playwright';
 import { answersRead, completeFrom, watchAnswers } from './pair-answer-whole.mjs';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
 import { connectionLives, tcpTable } from './pair-handoff-connections.mjs';
-import { acknowledgedChoiceKept, acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, fixedReference, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
+import { acknowledgedChoiceKept, acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, fixedReference, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedEffect, routedTo, strayLines, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
 // #3527, the integrated replay: every observation is recorded raw, for scripts/pair-handoff-verdict.mjs to judge again from
 // it: the bytes each file was served against its build's own manifest, each document's status and route, requests that
 // failed before an answer and whether its code ran, the install's own rows of each comment and move (never a substring
@@ -2237,9 +2237,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  /** A press of the old tab saved exactly once (#3532): one successful answer to its own request, which the gateway sent
   * to A (`web`), and the choice stored when read back (acknowledgedWrite). */
  const savedOnce=(press,choice)=>acknowledgedWrite({answers:press.actions,stored:press.saved===choice,lines:log,owner:'web'});
- /** The gateway's lines of the browser's own requests (#3532), by each one's id; a request with no id, or none logged,
+ /** The gateway's lines of the browser's own requests, by each one's id. @param {{request?:string|null}[]} requests */
+ const linesOf=requests=>requests.flatMap(asked=>asked.request?log.filter(line=>line.request===asked.request):[]);
+ /** Such a press as an effect, with the lines of its requests that another than A answered (#5321). */
+ const pressOnA=(key,press,choice)=>({key,count:savedOnce(press,choice),lines:strayLines(linesOf(press.actions),'web')});
+ /** Where the browser's own requests went (#3532), by the gateway's lines of each; a request with no id, or none logged,
   * is a destination not observed (null), never left out. @param {{request?:string|null}[]} requests */
- const requestDestinations=requests=>[...new Set(requests.flatMap(asked=>{ const lines=asked.request?log.filter(line=>line.request===asked.request):[]; return lines.length?destinationsOf(lines):[null]; }))];
+ const requestDestinations=requests=>[...new Set(requests.flatMap(asked=>{ const lines=linesOf([asked]); return lines.length?destinationsOf(lines):[null]; }))];
  // The delayed replies (#3527): when each began and ended against the switch's confirmation, the gateway's own line of each
  // (sent to A), its status and its bytes against A's own and, for the RSC read, against the same read made on A before
  // and after.
@@ -2250,8 +2254,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  brokenFixture('a delayed reply cut short','delayedReplies',[{...delayedObserved,rsc:{...delayedObserved.rsc,digest:`${delayedObserved.rsc.digest??''}-cut`,size:typeof delayedObserved.rsc.size==='number'?Math.floor(delayedObserved.rsc.size/2):null}}]);
  observe('old tab: lazily loaded files of its own build','servedBytes',[bytesOf(oldLazy,digests.A),oldModule]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
- observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline choice ${firstChoice}`,count:savedOnce(baselineChoice,firstChoice)},{key:`choice ${secondChoice} pressed after the switch`,count:savedOnce(switchedChoice,secondChoice)}]]);
- observe('old tab: Server Action saved exactly once after rollback','exactlyOnce',[[{key:`choice ${firstChoice} pressed after rollback`,count:savedOnce(rolledChoice,firstChoice)}]]);
+ observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[pressOnA(`baseline choice ${firstChoice}`,baselineChoice,firstChoice),pressOnA(`choice ${secondChoice} pressed after the switch`,switchedChoice,secondChoice)]]);
+ observe('old tab: Server Action saved exactly once after rollback','exactlyOnce',[[pressOnA(`choice ${firstChoice} pressed after rollback`,rolledChoice,firstChoice)]]);
  observe('old tab: no forced navigation after its Server Action','noForcedNavigation',[{opened:oldMarker,now:oldMarkerAfterAction}]);
  observe('old tab: no forced navigation on an in-app move after the switch','noForcedNavigation',[{opened:homeMarker,now:softMove.kept,moved:softMove.moved}]);
  const draftsRead=[oldDraftAfterSwitch,oldDraftDuring,oldDraftAfterRollback];
@@ -2291,12 +2295,12 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const bLines=log.filter(line=>line.identity===builds.B&&line.at>=bChoice.from-60000&&line.at<=bChoice.to+10000&&!(line.status===421&&line.to===null));
  /** One effect on B (#3532): answered, and each of the request's own gateway lines names B as the one who answered; a
   * line naming another fails, one naming none (or no line) is not observed, whatever its neighbours say (routedTo). */
- const onB=(/** @type {typeof log} */ lines,/** @type {boolean} */ answered)=>!answered?0:routedTo(lines,'candidate');
+ const onB=(/** @type {string} */ key,/** @type {typeof log} */ lines,/** @type {boolean} */ answered)=>!answered?{key,count:0}:routedEffect(key,lines,'candidate');
  observe('candidate-era tab after rollback: files, RSC read and Server Action on its own build','exactlyOnce',[[
-  ...bLazy.map(found=>({key:`its file ${found.file}`,count:onB(log.filter(line=>line.pair===found.pair),found.status===200)})),
-  ...(bMove.reads.length?bMove.reads.map((read,index)=>({key:`its RSC read ${index+1} on B`,count:onB(read.request?log.filter(line=>line.request===read.request):[],read.status===200)})):[{key:'its RSC read on B',count:null}]),
-  {key:'its Server Action on B',count:acknowledgedWrite({answers:bChoice.actions,stored:bChoice.saved===bChoiceTo,lines:log,owner:'candidate'})},
-  {key:'nothing of its build answered by A',count:routedTo(bLines,'candidate')}]]);
+  ...bLazy.map(found=>onB(`its file ${found.file}`,log.filter(line=>line.pair===found.pair),found.status===200)),
+  ...(bMove.reads.length?bMove.reads.map((read,index)=>onB(`its RSC read ${index+1} on B`,linesOf([read]),read.status===200)):[{key:'its RSC read on B',count:null}]),
+  {key:'its Server Action on B',count:acknowledgedWrite({answers:bChoice.actions,stored:bChoice.saved===bChoiceTo,lines:log,owner:'candidate'}),lines:strayLines(linesOf(bChoice.actions),'candidate')},
+  routedEffect('nothing of its build answered by A',bLines,'candidate')]]);
  observe('candidate-era tab after rollback: its files are its build\'s own bytes','servedBytes',[bytesOf(bLazy,digests.B),bModule]);
  observe('candidate-era tab after rollback: no forced navigation','noForcedNavigation',[{opened:bMarker,now:bMove.kept===bMarker&&bDraftKept!==bDraft?'draft lost':bMove.kept,moved:bMove.moved}]);
  observe('fail closed: an unknown identity and a retired build are refused','refusedRequests',[refusals]);
@@ -2430,7 +2434,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const routing={boundary:record.boundary,fault:record.fault,validated:record.validated&&{at:record.validated.at,passed:record.validated.passed},revalidated:record.revalidated&&{at:record.revalidated.at,passed:record.revalidated.passed},
    commit:record.commit&&{from:record.commit.from,effective:record.commit.effective??null,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:{...record.held,conversationStream:streamAcross({from:record.from,to:record.to})},
    // The routing seen in use: requests the gateway sent to the candidate from the commit to the route back.
-   candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null,
+   // An open page's own socket goes to its build whatever serves the pages, so it shows no routing in use (#5321).
+   candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')&&line.uri!=='/api/page-open').length:null,
    // The failover seen: requests logged after the fault whose own line tried the candidate and then A (`web`).
    // A read that began after the fault and was answered before the route back's end (200), whose own line tried the
    // candidate and then A (`web`): a 502 that tried both is no failover, and one begun or answered after the route back

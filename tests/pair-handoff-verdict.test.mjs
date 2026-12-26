@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { accessUnchanged, delayedReplies, fixedReference, baselineLimit, blindness, caught, cleanBaseline, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases, heldBack, separateClaims } from '../scripts/pair-handoff-verdict.mjs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { accessUnchanged, delayedReplies, fixedReference, baselineLimit, blindness, caught, cleanBaseline, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases, heldBack, routedEffect, separateClaims, summaryOf } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -196,6 +199,34 @@ test('exactly once: each effect read back once passes; a lost write or a duplica
   assert.equal(exactlyOnce([...effects,{key:'retried comment',count:2}]).verdict,'fail');
   assert.equal(exactlyOnce([...effects,{key:'description',count:0}]).verdict,'fail');
   assert.equal(exactlyOnce([...effects,{key:'unread',count:null}]).verdict,'inconclusive');
+});
+
+test('exactly once on the gateway\'s lines keeps up to ten of those that broke it: the path, the build and who answered (#5321)', () => {
+  const line=(uri,to)=>({at:1,from:'172.18.0.1',uri,pair:'secret-mark',request:'id',identity:'gB',to});
+  const right=line('/_next/static/b.js',['candidate']);
+  assert.deepEqual(routedEffect('its file',[right],'candidate'),{key:'its file',count:1});
+  assert.deepEqual(routedEffect('its file',[],'candidate'),{key:'its file',count:null});
+  const failed=exactlyOnce([routedEffect('its build',[right,line('/api/page-open',['web']),line('/late',['172.18.0.9'])],'candidate')]);
+  assert.equal(failed.verdict,'fail');
+  assert.deepEqual(failed.lines,[{path:'/api/page-open',build:'gB',answeredBy:['web']},{path:'/late',build:'gB',answeredBy:['another address']}]);
+  const many=[1,2].map(n=>routedEffect(`effect ${n}`,Array.from({length:12},(_,at)=>line(`/${n}/${at}`,['web'])),'candidate'));
+  assert.equal(many[0].lines.length,10); assert.equal(exactlyOnce(many).lines.length,10);
+});
+
+test('a run\'s summary says go or no-go and names each verdict that is not a pass, and exits 0 on a no-go (#5321)', () => {
+  const pass={verdict:'pass',reason:'fine'}, fail={verdict:'fail',reason:'4 start-up effects'};
+  assert.equal(summaryOf({a:pass}),'The isolated pair handoff proof: go. Every verdict passed.');
+  assert.equal(summaryOf({a:pass,b:fail,[separateClaims[0]]:{verdict:'inconclusive',reason:'the same host'}}),
+    `The isolated pair handoff proof: no-go. Not passed:\n- b: fail: 4 start-up effects\n- ${separateClaims[0]}: inconclusive: the same host (judged apart)`);
+  const dir=mkdtempSync(join(tmpdir(),'pair-summary-'));
+  try {
+    const file=join(dir,'evidence.json');
+    writeFileSync(file,JSON.stringify({format:evidenceFormat,observations:{'Agent events exactly once':{check:'exactlyOnce',args:[[{key:'a Turn',count:0}]]}}}));
+    const run=spawnSync(process.execPath,['scripts/pair-handoff-verdict.mjs',file,'--summary'],{encoding:'utf8'});
+    assert.equal(run.status,0);
+    assert.match(run.stdout,/^The isolated pair handoff proof: no-go\. Not passed:\n/);
+    assert.match(run.stdout,/^- Agent events exactly once: fail: 1 lost, 0 duplicated$/m);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
 
 test('live events: every one once and in order passes; a missing, doubled or reordered event fails', () => {
