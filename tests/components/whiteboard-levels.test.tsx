@@ -65,10 +65,10 @@ test('a card shows its level in words, its title and three lines of its summary;
 
 test('the summary goes when the map is too far out to read it, and no node is measured anew or moved', async () => {
  await open(); const far = () => document.querySelector('.wb')!.hasAttribute('data-far'); const sum = () => getComputedStyle(card(1).querySelector('.wb-node__sum')!).visibility; const places = () => [1, 2, 3, 4].map(n => [element(n).style.transform, element(n).offsetHeight]); expect([far(), sum()]).toEqual([false, 'visible']); const was = places();
- const view = document.querySelector<HTMLElement>('.react-flow__viewport')!; const zoomed = async (name: string) => { for (let time = 0; time < 3; time += 1) { const before = document.querySelector('.wb-zoom__n')!.textContent; await button(name).click(); await expect.poll(() => document.querySelector('.wb-zoom__n')!.textContent).not.toBe(before);
+ const view = document.querySelector<HTMLElement>('.react-flow__viewport')!; const zoomed = async (name: string, times: number) => { for (let time = 0; time < times; time += 1) { const before = document.querySelector('.wb-zoom__n')!.textContent; await button(name).click(); await expect.poll(() => document.querySelector('.wb-zoom__n')!.textContent).not.toBe(before);
   await expect.poll(async () => { const now = view.style.transform; await new Promise(next => requestAnimationFrame(() => requestAnimationFrame(next))); return now === view.style.transform; }).toBe(true); } };
- await zoomed('Zoom out'); await expect.poll(far).toBe(true); expect(sum()).toBe('hidden'); expect(places()).toEqual(was);
- await zoomed('Zoom in'); await expect.poll(far).toBe(false); expect(sum()).toBe('visible'); expect(places()).toEqual(was);
+ await zoomed('Zoom out', 3); await expect.poll(far).toBe(true); expect(sum()).toBe('hidden'); expect(places()).toEqual(was);
+ await zoomed('Zoom in', 3); await expect.poll(far).toBe(false); expect(sum()).toBe('visible'); expect(places()).toEqual(was);
 });
 
 test('the panel tells what is missing; a press puts the heading at the end once with the keyboard under it, and saves nothing before Done', async () => {
