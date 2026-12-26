@@ -30,11 +30,9 @@ const allEvents=['mentions','comments','dueDates','removedFromCard','attachments
 
 test.describe.configure({mode:'serial'});
 let catcher:Awaited<ReturnType<typeof smtpCatcher>>;
-// The Add-on's reader of a message, an ES module of the Add-on's own, read as one (a static import fails
-// tests/spec-addon-imports.test.mjs).
+// The Add-on's reader of a message, an ES module of the Add-on's own, read as one.
 let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
-// The largest file a card takes, read as the Add-on's own module with readMessage (a static import fails
-// tests/spec-addon-imports.test.mjs).
+// The largest file a card takes, read as the Add-on's own module with readMessage.
 let largestFile:typeof import('../addons/plan-board/contract.mjs').largestFile;
 // The Add-on's store, read as the Add-on reads it, for the case that proves `stillDue` against the real schema (as
 // plan-board-erase.spec.ts reads the store): the running Add-on's own schema and row policies are the real ones.
