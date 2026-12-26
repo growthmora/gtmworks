@@ -1,0 +1,223 @@
+[
+ {
+  "n": 31,
+  "who": "maya",
+  "name": "Find a finished Task and read its result",
+  "presses": 2,
+  "typed": 11,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.8,
+  "longest": {
+   "at": "Open it",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Search · 211 ms",
+   "types “autumn menu”",
+   "It is found · 30 ms",
+   "Open it · 525 ms"
+  ]
+ },
+ {
+  "n": 32,
+  "who": "maya",
+  "name": "Change what an Agent is told to do",
+  "presses": 5,
+  "typed": 34,
+  "again": 0,
+  "pages": 2,
+  "waited": 2,
+  "longest": {
+   "at": "Its settings",
+   "seconds": 1.5
+  },
+  "carried": [],
+  "steps": [
+   "The Agent · 330 ms",
+   "Its settings · 1457 ms",
+   "How it works · 65 ms",
+   "To its end · 10 ms",
+   "Save · 144 ms"
+  ]
+ },
+ {
+  "n": 33,
+  "who": "maya",
+  "name": "See which Agent was used most this month",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1,
+  "longest": {
+   "at": "Usage",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 419 ms",
+   "Usage · 622 ms"
+  ]
+ },
+ {
+  "n": 34,
+  "who": "maya",
+  "name": "Ask a teammate about a card, on the card",
+  "presses": 6,
+  "typed": 29,
+  "again": 0,
+  "pages": 3,
+  "waited": 1.5,
+  "longest": {
+   "at": "The board",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Work · 455 ms",
+   "The board · 517 ms",
+   "The card · 225 ms",
+   "Write a comment · 150 ms",
+   "The name is offered · 22 ms",
+   "Pick it · 15 ms",
+   "Save · 76 ms"
+  ]
+ },
+ {
+  "n": 35,
+  "who": "jonah",
+  "name": "Answer a teammate’s question on a card",
+  "presses": 4,
+  "typed": 30,
+  "again": 0,
+  "pages": 1,
+  "waited": 2.9,
+  "longest": {
+   "at": "The bell",
+   "seconds": 1.7
+  },
+  "carried": [],
+  "steps": [
+   "The bell · 1673 ms",
+   "The question · 1046 ms",
+   "Reply · 125 ms",
+   "Save · 51 ms"
+  ]
+ },
+ {
+  "n": 36,
+  "who": "maya",
+  "name": "Go through what waits on me, one after the other",
+  "presses": 7,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.1,
+  "longest": {
+   "at": "Inbox",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Inbox · 381 ms",
+   "The first one · 232 ms",
+   "Pass · 171 ms",
+   "Close it · 10 ms",
+   "The next one · 143 ms",
+   "Unblock · 136 ms",
+   "Close it · 17 ms"
+  ]
+ },
+ {
+  "n": 37,
+  "who": "maya",
+  "name": "Write a Routine, with a look at a chat halfway",
+  "presses": 9,
+  "typed": 49,
+  "again": 0,
+  "pages": 4,
+  "waited": 3.4,
+  "longest": {
+   "at": "The chat",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 324 ms",
+   "Routines · 390 ms",
+   "Add a routine · 123 ms",
+   "types “Read last week’s orders and name one bean to push”",
+   "Chats · 512 ms",
+   "The chat · 805 ms",
+   "Settings · 582 ms",
+   "Routines · 206 ms",
+   "Add a routine · 192 ms",
+   "Add · 294 ms"
+  ]
+ },
+ {
+  "n": 38,
+  "who": "maya",
+  "name": "Put a fact right in what the Agents know",
+  "presses": 4,
+  "typed": 25,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.5,
+  "longest": {
+   "at": "Company knowledge",
+   "seconds": 0.9
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 487 ms",
+   "Company knowledge · 892 ms",
+   "Edit · 76 ms",
+   "Save · 49 ms"
+  ]
+ },
+ {
+  "n": 39,
+  "who": "maya",
+  "name": "Put a link from elsewhere on a card",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.2,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 648 ms",
+   "The card · 312 ms",
+   "Paste · 206 ms"
+  ]
+ },
+ {
+  "n": 40,
+  "who": "maya",
+  "name": "Start the next campaign from this month’s board",
+  "presses": 4,
+  "typed": 15,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.4,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 564 ms",
+   "The board’s menu · 149 ms",
+   "Copy board · 176 ms",
+   "types “Winter Campaign”",
+   "Copy it · 525 ms"
+  ]
+ }
+]

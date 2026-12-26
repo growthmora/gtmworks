@@ -1,0 +1,229 @@
+[
+ {
+  "n": 21,
+  "who": "maya",
+  "name": "Move this week’s work on the Calendar to another day",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.7,
+  "longest": {
+   "at": "The board",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 507 ms",
+   "The board · 602 ms",
+   "The views · 161 ms",
+   "Calendar · 116 ms",
+   "scrolls down to this week",
+   "Drag it · 318 ms"
+  ]
+ },
+ {
+  "n": 22,
+  "who": "jonah",
+  "name": "See only my cards that are due soon",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.5,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 557 ms",
+   "The board · 547 ms",
+   "Filter · 158 ms",
+   "Mine · 104 ms",
+   "Due in the next week · 74 ms",
+   "Close it · 18 ms"
+  ]
+ },
+ {
+  "n": 23,
+  "who": "maya",
+  "name": "Correct a message just sent",
+  "presses": 4,
+  "typed": 33,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.9,
+  "longest": {
+   "at": "Send",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "New chat · 527 ms",
+   "types “What would you change frist?”",
+   "Send · 981 ms",
+   "Edit · 163 ms",
+   "Rerun · 239 ms"
+  ]
+ },
+ {
+  "n": 24,
+  "who": "maya",
+  "name": "Add an Agent for a new kind of work",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 2,
+  "longest": {
+   "at": "Ready-made",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "New agent · 141 ms",
+   "Ready-made · 963 ms",
+   "Add it · 893 ms"
+  ]
+ },
+ {
+  "n": 25,
+  "who": "maya",
+  "name": "Give an Agent a file it keeps",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.2,
+  "longest": {
+   "at": "Files",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "The Agent · 331 ms",
+   "Files · 515 ms",
+   "Add · 335 ms"
+  ]
+ },
+ {
+  "n": 26,
+  "who": "maya",
+  "name": "Turn a paragraph of advice into a Task",
+  "presses": 13,
+  "typed": 32,
+  "again": 44,
+  "pages": 3,
+  "waited": 3,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 0.6
+  },
+  "carried": [
+   "cut: the title, by hand, out of the paragraph"
+  ],
+  "steps": [
+   "The Agent · 298 ms",
+   "types “What would you change this week?”",
+   "Send · 464 ms",
+   "Copy · 86 ms",
+   "Work · 481 ms",
+   "Kanban · 650 ms",
+   "New task · 409 ms",
+   "The title · 133 ms",
+   "Paste · 64 ms",
+   "The description · 56 ms",
+   "Paste again · 25 ms",
+   "Back to the title · 101 ms",
+   "Select it all · 5 ms",
+   "types again “Move EGP 1,500 a day to the brew-guide video”",
+   "Add task · 225 ms"
+  ]
+ },
+ {
+  "n": 27,
+  "who": "maya",
+  "name": "Put a conversation off until tomorrow",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 1,
+  "longest": {
+   "at": "Tomorrow",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Its menu · 212 ms",
+   "Snooze · 250 ms",
+   "Tomorrow · 527 ms"
+  ]
+ },
+ {
+  "n": 28,
+  "who": "jonah",
+  "name": "Answer a teammate in the Team chat",
+  "presses": 2,
+  "typed": 35,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Reply",
+   "seconds": 0.1
+  },
+  "carried": [],
+  "steps": [
+   "Reply · 140 ms",
+   "types “Agreed, I will read it before noon.”",
+   "Send · 79 ms"
+  ]
+ },
+ {
+  "n": 29,
+  "who": "maya",
+  "name": "Move a Routine to another day",
+  "presses": 7,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 2,
+  "longest": {
+   "at": "Routines",
+   "seconds": 0.9
+  },
+  "carried": [],
+  "steps": [
+   "More · 438 ms",
+   "Routines · 882 ms",
+   "The Routine · 170 ms",
+   "Change time · 91 ms",
+   "picks Tuesday",
+   "Save · 407 ms"
+  ]
+ },
+ {
+  "n": 30,
+  "who": "maya",
+  "name": "Ask the lead Agent about the week’s numbers",
+  "presses": 4,
+  "typed": 53,
+  "again": 0,
+  "pages": 1,
+  "waited": 2,
+  "longest": {
+   "at": "Send",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "Numbers · 586 ms",
+   "Ask Lead · 275 ms",
+   "The box · 140 ms",
+   "types “Why did leads rise while sales stayed flat this week?”",
+   "Send · 1046 ms"
+  ]
+ }
+]

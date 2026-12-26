@@ -1,0 +1,79 @@
+[
+ {
+  "n": 5,
+  "name": "Plan one piece of work on a board: who, when, label, three steps",
+  "presses": 21,
+  "typed": 31,
+  "again": 0,
+  "pages": 4,
+  "waited": 2.9,
+  "longest": {
+   "at": "The board",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Plan board · 390 ms",
+   "The board · 510 ms",
+   "Add a card · 157 ms",
+   "types “Barista video 604”",
+   "Add it · 34 ms",
+   "The card · 152 ms",
+   "Members · 153 ms",
+   "Layla · 124 ms",
+   "Labels · 193 ms",
+   "Social · 98 ms",
+   "Add · 189 ms",
+   "Dates · 104 ms",
+   "Next month · 66 ms",
+   "The day · 82 ms",
+   "Save the date · 89 ms",
+   "Checklist · 197 ms",
+   "Add the checklist · 121 ms",
+   "types “Script”",
+   "Step Script · 48 ms",
+   "types “Shoot”",
+   "Step Shoot · 34 ms",
+   "types “Cut”",
+   "Step Cut · 65 ms",
+   "Close the item · 13 ms",
+   "Close the card · 78 ms"
+  ]
+ },
+ {
+  "n": 7,
+  "name": "Read what four Routines made overnight, and go on from one",
+  "presses": 16,
+  "typed": 27,
+  "again": 33,
+  "pages": 4,
+  "waited": 3,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.8
+  },
+  "carried": [
+   "copy: the result, by marking it",
+   "retype: which Routine it came from"
+  ],
+  "steps": [
+   "More · 83 ms",
+   "Routines · 387 ms",
+   "Weekly ad spend check · 144 ms",
+   "Last result · 134 ms",
+   "Weekly shot list · 80 ms",
+   "Last result · 137 ms",
+   "Newsletter draft · 77 ms",
+   "Last result · 119 ms",
+   "Search ranking check · 65 ms",
+   "Last result · 114 ms",
+   "marks the result with the mouse",
+   "Copy · 5 ms",
+   "Chats · 286 ms",
+   "New private conversation with Ads Analyst · 569 ms",
+   "types again “From your weekly ad spend check: ”",
+   "Paste · 7 ms",
+   "Send · 798 ms"
+  ]
+ }
+]

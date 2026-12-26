@@ -1,0 +1,299 @@
+[
+ {
+  "n": 11,
+  "who": "maya",
+  "name": "Ask one of fifteen Agents, found by its name",
+  "presses": 3,
+  "typed": 40,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.3,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Search · 161 ms",
+   "the answers · 15 ms",
+   "Open it · 339 ms",
+   "types “Draft the reel for the autumn roast”",
+   "Send · 785 ms"
+  ]
+ },
+ {
+  "n": 12,
+  "who": "maya",
+  "name": "Give a Task to one of fifteen Agents, by the keyboard",
+  "presses": 7,
+  "typed": 40,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.3,
+  "longest": {
+   "at": "New task",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Search · 352 ms",
+   "New task · 497 ms",
+   "types “Cut the brew guide reel to 20 seconds”",
+   "To the description · 8 ms",
+   "To the Agent · 14 ms",
+   "Open the list · 63 ms",
+   "Video Producer · 52 ms",
+   "Add task · 359 ms"
+  ]
+ },
+ {
+  "n": 13,
+  "who": "maya",
+  "name": "Bring a new teammate in, with a Role and all the Agents",
+  "presses": 19,
+  "typed": 3,
+  "again": 0,
+  "pages": 1,
+  "waited": 3,
+  "longest": {
+   "at": "Make an invite link",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 316 ms",
+   "Members · 286 ms",
+   "Make an invite link · 367 ms",
+   "types “Sam”",
+   "One Agent · 87 ms",
+   "One Agent · 91 ms",
+   "One Agent · 82 ms",
+   "One Agent · 115 ms",
+   "One Agent · 114 ms",
+   "One Agent · 104 ms",
+   "One Agent · 203 ms",
+   "One Agent · 131 ms",
+   "One Agent · 129 ms",
+   "One Agent · 113 ms",
+   "One Agent · 72 ms",
+   "One Agent · 177 ms",
+   "One Agent · 98 ms",
+   "One Agent · 123 ms",
+   "Make link · 277 ms",
+   "Copy link · 125 ms"
+  ]
+ },
+ {
+  "n": 14,
+  "who": "jonah",
+  "name": "Move six cards of a campaign a week later",
+  "presses": 32,
+  "typed": 0,
+  "again": 120,
+  "pages": 8,
+  "waited": 4.7,
+  "longest": {
+   "at": "The board",
+   "seconds": 0.6
+  },
+  "carried": [
+   "count: a week on each of twelve dates"
+  ],
+  "steps": [
+   "Work · 550 ms",
+   "The board · 575 ms",
+   "Tasting box for subscribers · 351 ms",
+   "Its dates · 188 ms",
+   "A date’s box · 61 ms",
+   "types again “2026-12-28”",
+   "A date’s box · 71 ms",
+   "types again “2027-01-15”",
+   "Save · 107 ms",
+   "Autumn roast launch email · 208 ms",
+   "Its dates · 137 ms",
+   "A date’s box · 68 ms",
+   "types again “2026-12-28”",
+   "A date’s box · 71 ms",
+   "types again “2026-12-29”",
+   "Save · 98 ms",
+   "Three-week social caption bank · 154 ms",
+   "Its dates · 140 ms",
+   "A date’s box · 129 ms",
+   "types again “2026-12-29”",
+   "A date’s box · 67 ms",
+   "types again “2027-01-04”",
+   "Save · 100 ms",
+   "Launch key visual: Copperleaf autumn roast · 195 ms",
+   "Its dates · 115 ms",
+   "A date’s box · 63 ms",
+   "types again “2026-12-28”",
+   "A date’s box · 80 ms",
+   "types again “2027-01-01”",
+   "Save · 98 ms",
+   "Reel storyboard: morning brew ritual · 184 ms",
+   "Its dates · 124 ms",
+   "A date’s box · 66 ms",
+   "types again “2026-12-30”",
+   "A date’s box · 62 ms",
+   "types again “2027-01-11”",
+   "Save · 96 ms",
+   "Landing page copy for the autumn blend · 215 ms",
+   "Its dates · 138 ms",
+   "A date’s box · 51 ms",
+   "types again “2026-12-25”",
+   "A date’s box · 66 ms",
+   "types again “2026-12-28”",
+   "Save · 105 ms"
+  ]
+ },
+ {
+  "n": 15,
+  "who": "jonah",
+  "name": "A Task that stopped: see why, and start it again",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 2.1,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "Work · 476 ms",
+   "Kanban · 1013 ms",
+   "The stopped Task · 457 ms",
+   "Ready · 124 ms"
+  ]
+ },
+ {
+  "n": 16,
+  "who": "layla",
+  "name": "A first day: find what is mine, tick a step, ask about the next",
+  "presses": 7,
+  "typed": 49,
+  "again": 0,
+  "pages": 3,
+  "waited": 2,
+  "longest": {
+   "at": "My next card",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "Work · 591 ms",
+   "My next card · 736 ms",
+   "Tick the step · 188 ms",
+   "Write a comment · 183 ms",
+   "the people · 27 ms",
+   "Maya · 22 ms",
+   "Comment · 109 ms",
+   "Close · 138 ms"
+  ]
+ },
+ {
+  "n": 17,
+  "who": "maya",
+  "name": "Answer a colleague’s comment from the bell",
+  "presses": 4,
+  "typed": 23,
+  "again": 0,
+  "pages": 1,
+  "waited": 3,
+  "longest": {
+   "at": "The bell",
+   "seconds": 1.6
+  },
+  "carried": [],
+  "steps": [
+   "The bell · 1598 ms",
+   "The comment · 986 ms",
+   "Reply · 331 ms",
+   "Comment · 132 ms"
+  ]
+ },
+ {
+  "n": 18,
+  "who": "jonah",
+  "name": "Back after a week: what the Agents finished, and what changed on the board",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.2,
+  "longest": {
+   "at": "Board updates",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Inbox · 261 ms",
+   "Board updates · 457 ms",
+   "More · 160 ms",
+   "Activity log · 367 ms"
+  ]
+ },
+ {
+  "n": 19,
+  "who": "jonah",
+  "name": "Start next month’s board from this one",
+  "presses": 4,
+  "typed": 16,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.6,
+  "longest": {
+   "at": "Create board",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Work · 467 ms",
+   "The board’s menu · 196 ms",
+   "Copy board · 113 ms",
+   "types “January Campaign”",
+   "Create board · 836 ms"
+  ]
+ },
+ {
+  "n": 20,
+  "who": "jonah",
+  "name": "Send three Tasks of one kind to three Agents",
+  "presses": 17,
+  "typed": 154,
+  "again": 142,
+  "pages": 2,
+  "waited": 4.8,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Work · 484 ms",
+   "Kanban · 519 ms",
+   "New task · 375 ms",
+   "types “Winter blend, Copywriter”",
+   "types “Three captions for the winter blend, warm and short, ready b”",
+   "Description · 400 ms",
+   "Agent · 141 ms",
+   "Copywriter · 212 ms",
+   "Add task · 227 ms",
+   "New task · 364 ms",
+   "types “Winter blend, Arabic Copywriter”",
+   "types again “Three captions for the winter blend, warm and short, ready b”",
+   "Description · 333 ms",
+   "Agent · 146 ms",
+   "Arabic Copywriter · 187 ms",
+   "Add task · 286 ms",
+   "New task · 178 ms",
+   "types “Winter blend, Social Planner”",
+   "types again “Three captions for the winter blend, warm and short, ready b”",
+   "Description · 319 ms",
+   "Agent · 129 ms",
+   "Social Planner · 279 ms",
+   "Add task · 235 ms"
+  ]
+ }
+]

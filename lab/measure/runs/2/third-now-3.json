@@ -1,0 +1,220 @@
+[
+ {
+  "n": 21,
+  "who": "maya",
+  "name": "Move this week’s work on the Calendar to another day",
+  "presses": 5,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.8,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "Work · 658 ms",
+   "The board · 600 ms",
+   "The views · 133 ms",
+   "Calendar · 105 ms",
+   "Drag it · 333 ms"
+  ]
+ },
+ {
+  "n": 22,
+  "who": "jonah",
+  "name": "See only my cards that are due soon",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.4,
+  "longest": {
+   "at": "The board",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 532 ms",
+   "The board · 584 ms",
+   "Filter · 139 ms",
+   "Mine · 73 ms",
+   "Due in the next week · 99 ms",
+   "Close it · 18 ms"
+  ]
+ },
+ {
+  "n": 23,
+  "who": "maya",
+  "name": "Correct a message just sent",
+  "presses": 4,
+  "typed": 33,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.8,
+  "longest": {
+   "at": "Send",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "New chat · 360 ms",
+   "types “What would you change frist?”",
+   "Send · 1040 ms",
+   "Edit · 112 ms",
+   "Rerun · 238 ms"
+  ]
+ },
+ {
+  "n": 24,
+  "who": "maya",
+  "name": "Add an Agent for a new kind of work",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.9,
+  "longest": {
+   "at": "Add it",
+   "seconds": 0.9
+  },
+  "carried": [],
+  "steps": [
+   "New agent · 144 ms",
+   "Ready-made · 843 ms",
+   "Add it · 898 ms"
+  ]
+ },
+ {
+  "n": 25,
+  "who": "maya",
+  "name": "Give an Agent a file it keeps",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.9,
+  "longest": {
+   "at": "Files",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "The Agent · 267 ms",
+   "Files · 416 ms",
+   "Add · 214 ms"
+  ]
+ },
+ {
+  "n": 26,
+  "who": "maya",
+  "name": "Turn a paragraph of advice into a Task",
+  "presses": 9,
+  "typed": 32,
+  "again": 0,
+  "pages": 3,
+  "waited": 3,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "The Agent · 352 ms",
+   "types “What would you change this week?”",
+   "Send · 481 ms",
+   "Copy · 108 ms",
+   "Work · 693 ms",
+   "Kanban · 635 ms",
+   "New task · 421 ms",
+   "The title · 75 ms",
+   "Paste · 10 ms",
+   "Add task · 240 ms"
+  ]
+ },
+ {
+  "n": 27,
+  "who": "maya",
+  "name": "Put a conversation off until tomorrow",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.9,
+  "longest": {
+   "at": "Tomorrow",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Its menu · 145 ms",
+   "Snooze · 318 ms",
+   "Tomorrow · 439 ms"
+  ]
+ },
+ {
+  "n": 28,
+  "who": "jonah",
+  "name": "Answer a teammate in the Team chat",
+  "presses": 2,
+  "typed": 35,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Reply",
+   "seconds": 0.1
+  },
+  "carried": [],
+  "steps": [
+   "Reply · 123 ms",
+   "types “Agreed, I will read it before noon.”",
+   "Send · 96 ms"
+  ]
+ },
+ {
+  "n": 29,
+  "who": "maya",
+  "name": "Move a Routine to another day",
+  "presses": 7,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.6,
+  "longest": {
+   "at": "Routines",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "More · 308 ms",
+   "Routines · 658 ms",
+   "The Routine · 148 ms",
+   "Change time · 89 ms",
+   "picks Tuesday",
+   "Save · 410 ms"
+  ]
+ },
+ {
+  "n": 30,
+  "who": "maya",
+  "name": "Ask the lead Agent about the week’s numbers",
+  "presses": 3,
+  "typed": 53,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.7,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "Numbers · 551 ms",
+   "Ask Lead · 375 ms",
+   "types “Why did leads rise while sales stayed flat this week?”",
+   "Send · 747 ms"
+  ]
+ }
+]

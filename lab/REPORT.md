@@ -16,40 +16,45 @@ If only one is built, my pick is **Marks**: it needs no extra model use, both ve
 
 ## 2. The ten tasks
 
-> **The waiting figures in the four tables below are too high, before and now alike, and are being measured again.** The tool that
-> timed them looked at the page only every half second once 0.3 s had passed, so a wait of 0.35 s was written down as 0.8 s. Found
-> on 25 December, when an Agent's page that opens in 0.5 s was written down as 1.3 s. Presses, page changes and words typed again
-> are counted, not timed, and stand. So do the times given for #5212, which were read on the page's own clock.
+> **All waiting figures were measured again on 25 December.** The tool that timed them looked at the page only every half second
+> once 0.3 s had passed, so a wait of 0.35 s could be written down as 0.8 s. It now looks every 20 ms. Every task was walked again on
+> both builds, three runs of each, each on a server just started, and the middle one is in the tables. This machine was slower that
+> day than on the day of the first baseline (sending a first message took 0.75 s against 0.5 s, on the same code), so compare before
+> and now inside a row, never with a figure you remember from an older version of this page. A difference of 0.2 s or less is noise.
+> Presses, page changes and words typed again are counted, not timed, and did not change.
+
+**In short:** presses fell in 9 of the forty tasks and words typed again in 4. Waiting fell clearly in 4 (5, 6, 7 and 36) and is the same in the rest: it was never long here.
 
 Measured on `main` at `991da0e67`, the production build, with the demo Company, as an Administrator, at 1440x900. Each task starts
-on the page the app opens on and takes the shortest way the product offers with its own controls. Three runs; waiting is the
-middle one. **An arrow is before and now**; now is `main` at `389901152` with the last two pull requests of section 3 on it, three
-runs, each from a clean start.
+on the page the app opens on and takes the shortest way the product offers with its own controls. **An arrow is before and now.**
+Now, in all four tables, is `main` at `65f52e46a` with #5219 and #5225, before they merged.
 
 | | Task | Presses | Page changes | Waiting, s | Words typed again | To remember or copy |
 |---|---|---|---|---|---|---|
-| 1 | Ask an Agent and put the answer on a Plan card | 10 | 5 | 2.4 | 0 | copy: the answer, to the clipboard; remember: which card on which board it is for |
-| 2 | Correct an Agent while it works, then one passage of its answer | 6 | 2 | 1.1 | 0 | nothing |
-| 3 | Turn a request into a Task, then review what came back | 12 → 13 | 4 | 3.2 → 3.7 | 131 letters → **0** | copy: the answer, once (before: remember it, and type it again); remember: what is wrong with the work, while the reason is written over it |
-| 4 | Find what an Agent said last week, and go on from it | 3 | 1 | 0.8 | 0 | remember: a word that was in it |
-| 5 | Plan one piece of work on a board: who, when, label, three steps | 20 → **17** | 4 | 2.6 → **2.0** | 0 | nothing |
-| 6 | Answer what waits on you: a question and a piece of work | 6 | 1 | 1.6 | 0 | nothing |
-| 7 | Read what four Routines made overnight, and go on from one | 16 → **8** | 4 → **3** | 3.9 → **2.5** | 33 letters → **0** | nothing |
-| 8 | Have an Agent do something every week | 8 | 1 | 0.6 | 0 | nothing |
-| 9 | Use a file an Agent made in another Agent’s chat | 8 | 3 | 2.3 | 0 | copy: the file’s words; a picture or a PDF must be downloaded and attached again |
-| 10 | Hand an answer to a teammate and ask for their word on it | 7 | 2 | 1.2 | 0 | copy: the answer, to the clipboard; retype: which conversation it came from |
+| 1 | Ask an Agent and put the answer on a Plan card | 10 | 5 | 3.1 → 3.0 | 0 | copy: the answer, to the clipboard; remember: which card on which board it is for |
+| 2 | Correct an Agent while it works, then one passage of its answer | 6 | 2 | 1.4 | 0 | nothing |
+| 3 | Turn a request into a Task, then review what came back | 12 → 13 | 4 | 3.9 → 3.7 | 131 letters → **0** | copy: the answer, once (before: remember it, and type it again); remember: what is wrong with the work, while the reason is written over it |
+| 4 | Find what an Agent said last week, and go on from it | 3 | 1 | 1.2 | 0 | remember: a word that was in it |
+| 5 | Plan one piece of work on a board: who, when, label, three steps | 20 → **17** | 4 | 3.0 → **2.4** | 0 | nothing |
+| 6 | Answer what waits on you: a question and a piece of work | 6 | 1 | 2.0 → **1.6** | 0 | nothing |
+| 7 | Read what four Routines made overnight, and go on from one | 16 → **8** | 4 → **3** | 3.1 → **2.4** | 33 letters → **0** | nothing |
+| 8 | Have an Agent do something every week | 8 | 1 | 1.0 → 1.1 | 0 | nothing |
+| 9 | Use a file an Agent made in another Agent’s chat | 8 | 3 | 2.5 → 2.6 | 0 | copy: the file’s words; a picture or a PDF must be downloaded and attached again |
+| 10 | Hand an answer to a teammate and ask for their word on it | 7 | 2 | 1.2 → 1.4 | 0 | copy: the answer, to the clipboard; retype: which conversation it came from |
 
 How to read it:
 
 - **A press** is one click, or one key or key pair that does something: Enter, Ctrl+V. Typing the person's own new words is not counted.
 - **Waiting** is from a press until the next thing needed can be used. The local Engine answers at once, so an Agent's own thinking
-  is not in it, and a real install adds its network. Nobody here waits long: the longest single wait in a clean run is 0.6 s.
+  is not in it, and a real install adds its network. The longest single waits in the forty tasks are the bell (1.7 s, of which 1.5 s
+  is on purpose, section 4), an Agent's settings the first time (1.5 s, repaired in #5233), the list of ready-made Agents (up to 1.3 s) and
+  the first message of a new chat (0.7 to 1.0 s). Every other wait is a second or less.
 - **The cost is in the path, not in the wait.** Four of the ten end with the same three moves: copy an answer, find the place it is for,
   paste it. Those are 1, 7, 9 and 10. Task 3 is the same, retyped.
 - **A person can also ask the Agent to do the carrying.** One that is a member of a board can write the card itself, and any Agent can make a Task.
   That is one message and the Agent's own time. The local Engine has no model, so that way is not in the table.
 - **Task 3 has a press more and nothing to retype.** The answer is copied and pasted, and becomes the Task's title and description.
-- **The other waits are the same.** The new runs each start on a server just started, so a first opening costs up to 0.5 s more; 3 and 7 hold that.
+- **Task 3's waiting before is timed on the old build with today's way of doing it**, pasting; the other figures of its row are the old way's.
 - **Task 5 was the dearest.** A card's people, label, date and checklist each opened a box of their own. The first table said 21
   presses; 20 is right, since Shift+Enter in the composer already added a card and opened it, and the walk had missed that.
 - **Task 7 was second.** What a Routine wrote in the night was in Settings, two presses for each Routine, and the page of a run ended there:
@@ -59,41 +64,41 @@ Run it again: `bash lab/measure/up.sh <repository>` for a clean start (45 s), th
 
 ### The next ten, as other people
 
-A new Contributor, an Administrator of a Company with sixteen Agents, and somebody back after a week. Measured the same way; two runs now, waiting is the longer.
+A new Contributor, an Administrator of a Company with sixteen Agents, and somebody back after a week. Measured the same way, before and now as in the first table.
 
 | | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
 |---|---|---|---|---|---|---|
-| 11 | Ask one of sixteen Agents, by its name | 4 or more → **3** | 2 | 1.3 → 1.5 | 0 | nothing now; before, the search box highlighted a message, not the Agent whose name was typed |
-| 12 | Give a Task to one of sixteen Agents, by the keyboard | 9 → **7** | 2 | 1.1 → **0.9** | 0 | nothing now; before, the menu was walked with the arrows |
-| 13 | Invite a teammate, with a Role and every Agent | **19** | 1 | 2.7 | 0 | one switch for each Agent: question 1 |
-| 14 | Move six cards of a campaign a week later | 37 → **32** (the 37 is counted, not walked: 5 presses only closed the card before) | 8 | 4.5 | **120 letters** | each card's two dates are read, counted a week on, and typed |
-| 15 | Start a stopped Task again | 4 | 2 | 1.5 | 0 | nothing |
-| 16 | A Contributor's first day: find the work, tick a step, ask | 7 | 3 | 1.7 | 0 | nothing |
-| 17 | Answer a comment from the bell | 4 | 1 | 3.4 | 0 | the bell is read 1.5 s after a page opens, on purpose, so that the page comes first |
-| 18 | Back after a week: see what moved, open it | 4 | 2 | 1.0 | 0 | nothing |
-| 19 | Next month's board from this month's | 4 | 2 | 1.7 | 0 | nothing |
-| 20 | Three alike Tasks for three Agents | **17** | 2 | 4.3 | **142 letters** | each Task is written from nothing |
+| 11 | Ask one of sixteen Agents, by its name | 4 or more → **3** | 2 | 1.5 → 1.4 | 0 | nothing now; before, the search box highlighted a message, not the Agent whose name was typed |
+| 12 | Give a Task to one of sixteen Agents, by the keyboard | 9 → **7** | 2 | 1.2 | 0 | nothing now; before, the menu was walked with the arrows |
+| 13 | Invite a teammate, with a Role and every Agent | **19** | 1 | 2.9 → 3.0 | 0 | one switch for each Agent: question 1 |
+| 14 | Move six cards of a campaign a week later | 37 → **32** (the 37 is counted, not walked: 5 presses only closed the card before) | 8 | 4.6 (before not walked) | **120 letters** | each card's two dates are read, counted a week on, and typed |
+| 15 | Start a stopped Task again | 4 | 2 | 1.7 → 1.9 | 0 | nothing |
+| 16 | A Contributor's first day: find the work, tick a step, ask | 7 | 3 | 2.0 | 0 | nothing |
+| 17 | Answer a comment from the bell | 4 | 1 | 3.0 → 3.2 | 0 | the bell is read 1.5 s after a page opens, on purpose, so that the page comes first |
+| 18 | Back after a week: see what moved, open it | 4 | 2 | 1.3 → 1.2 | 0 | nothing |
+| 19 | Next month's board from this month's | 4 | 2 | 1.6 | 0 | nothing |
+| 20 | Three alike Tasks for three Agents | **17** | 2 | 4.6 → 4.7 | **142 letters** | each Task is written from nothing |
 
 Run it again: `bash lab/measure/up.sh <repository>`, `bash lab/measure/team.sh <repository>`, then `node lab/measure/others.mjs`.
 
 ### The third ten, everyday work of another kind
 
-Planning on the Calendar, keeping order, and changing what is already set, in the same Company of sixteen Agents. Before is `main` at `389901152`; now adds #5199, #5201 and #5208 below. Three runs of each, the middle one.
+Planning on the Calendar, keeping order, and changing what is already set, in the same Company of sixteen Agents. Before is `main` at `389901152`. What changed these is #5199, #5201 and #5208 below.
 
 | | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
 |---|---|---|---|---|---|---|
-| 21 | Move this week's work on the Calendar to another day | 6 → **5** | 2 | 1.9 | 0 | nothing now; before, the month opened at its top and was scrolled down to this week first |
-| 22 | See only my cards that are due soon | 6 | 2 | 1.6 → 1.5 | 0 | nothing |
-| 23 | Correct a message just sent | 4 | 2 | 2.5 → 2.4 | 0 | nothing |
-| 24 | Add an Agent for a new kind of work | 3 | 2 | 2.3 → 2.4 | 0 | nothing |
-| 25 | Give an Agent a file it keeps | 3 | 1 | 1.4 → 1.2 | 0 | nothing |
-| 26 | Turn a paragraph of advice into a Task | 13 → **9** | 3 | 3.7 | 44 letters → **0** | nothing now; before, its title was cut out of the paragraph and typed |
-| 27 | Put a conversation off until tomorrow | 3 | 0 | 1.2 | 0 | nothing |
-| 28 | Answer a teammate in the Team chat | 2 | 0 | 0.4 → 0.5 | 0 | nothing |
-| 29 | Move a Routine to another day | 7 | 1 | 2.2 → 2.5 | 0 | nothing |
-| 30 | Ask the lead Agent about the week's numbers | 4 → **3** | 1 | 2.5 → 2.4 | 0 | nothing now; before, whoever typed straight after Ctrl+J left the page |
+| 21 | Move this week's work on the Calendar to another day | 6 → **5** | 2 | 1.7 | 0 | nothing now; before, the month opened at its top and was scrolled down to this week first |
+| 22 | See only my cards that are due soon | 6 | 2 | 1.3 | 0 | nothing |
+| 23 | Correct a message just sent | 4 | 2 | 1.9 → 1.8 | 0 | nothing |
+| 24 | Add an Agent for a new kind of work | 3 | 2 | 2.0 → 2.1 | 0 | nothing |
+| 25 | Give an Agent a file it keeps | 3 | 1 | 1.1 → 1.0 | 0 | nothing |
+| 26 | Turn a paragraph of advice into a Task | 13 → **9** | 3 | 3.0 | 44 letters → **0** | nothing now; before, its title was cut out of the paragraph and typed |
+| 27 | Put a conversation off until tomorrow | 3 | 0 | 1.0 | 0 | nothing |
+| 28 | Answer a teammate in the Team chat | 2 | 0 | 0.3 → 0.2 | 0 | nothing |
+| 29 | Move a Routine to another day | 7 | 1 | 1.6 | 0 | nothing |
+| 30 | Ask the lead Agent about the week's numbers | 4 → **3** | 1 | 2.0 → 1.7 | 0 | nothing now; before, whoever typed straight after Ctrl+J left the page |
 
-A tenth or two of a second either way is the machine, not the app. Tasks 25 and 26 have fewer than three runs on one side: in the others my walk went wrong, not the app. The files are in `lab/measure/runs/`.
+The files are in `lab/measure/runs/2/`; those directly in `lab/measure/runs/` are the older ones, whose waiting is not to be used.
 
 These runs showed one wait that no table had named: the first time a dialog is opened, it stood still for a third of a second with its code already there. That is #5212 below, and is not in this table.
 
@@ -101,22 +106,22 @@ Run it again: `up.sh` and `team.sh` as above, then `node lab/measure/third.mjs`.
 
 ### The fourth ten, work begun again and questions between people
 
-In the same Company of sixteen Agents. Before is `main` at `fa50630fc`; now adds #5216, #5219 and #5225 below. Three runs of each, the middle one.
+In the same Company of sixteen Agents. Before is `main` at `fa50630fc`. What changed these is #5216, #5219 and #5225 below.
 
 | | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
 |---|---|---|---|---|---|---|
-| 31 | Find a finished Task and read its result | 2 | 1 | 0.8 | 0 | nothing |
-| 32 | Change what an Agent is told to do | 5 | 2 | 2.3 → 2.2 | 0 | the wait: more than a second of it is the Agent's own page |
-| 33 | See which Agent was used most this month | 2 | 1 | 1.4 | 0 | nothing |
-| 34 | Ask a teammate about a card, on the card | 6 | 3 | 1.7 | 0 | nothing |
-| 35 | Answer a teammate's question on a card | 4 | 1 | 2.7 → 2.9 | 0 | the bell's wait, as in task 17 |
-| 36 | Go through what waits on me, one after the other | 7 | 1 | 2.5 → **1.1** | 0 | nothing now, and Enter and Escape are enough; before, Escape closed nothing after an answer |
-| 37 | Write a Routine, with a look at a chat halfway | 9 | 4 | 3.6 → 3.5 | 49 letters → **0** | nothing now; before, its words were gone after the look |
-| 38 | Put a fact right in what the Agents know | 4 | 1 | 1.3 → 1.6 | 0 | nothing |
-| 39 | Put a link from elsewhere on a card | 3 | 2 | 1.2 | 0 | nothing: it is pasted on the open card |
-| 40 | Start the next campaign from this month's board | 6 → **4** | 2 | 2.0 → 1.7 | 0 | nothing now; before, the new name was typed in front of the old one unless that was chosen first |
+| 31 | Find a finished Task and read its result | 2 | 1 | 0.9 → 0.7 | 0 | nothing |
+| 32 | Change what an Agent is told to do | 5 | 2 | 2.1 → 2.0 | 0 | the wait: 1.5 s of it is the Agent's settings, opened for the first time. #5233 repairs that |
+| 33 | See which Agent was used most this month | 2 | 1 | 1.0 → 0.9 | 0 | nothing |
+| 34 | Ask a teammate about a card, on the card | 6 | 3 | 1.5 | 0 | nothing |
+| 35 | Answer a teammate's question on a card | 4 | 1 | 2.7 | 0 | the bell's wait, as in task 17 |
+| 36 | Go through what waits on me, one after the other | 7 | 1 | 2.2 → **1.0** | 0 | nothing now, and Enter and Escape are enough; before, Escape closed nothing after an answer |
+| 37 | Write a Routine, with a look at a chat halfway | 9 | 4 | 3.3 → 3.4 | 49 letters → **0** | nothing now; before, its words were gone after the look |
+| 38 | Put a fact right in what the Agents know | 4 | 1 | 1.0 → 1.1 | 0 | nothing |
+| 39 | Put a link from elsewhere on a card | 3 | 2 | 1.1 | 0 | nothing: it is pasted on the open card |
+| 40 | Start the next campaign from this month's board | 6 → **4** | 2 | 1.5 → 1.4 | 0 | nothing now; before, the new name was typed in front of the old one unless that was chosen first |
 
-A few tenths either way is the machine. In task 36 my walk pressed Escape twice for nothing before, and its files say 9; the table counts a person who knows to press Close.
+In task 36 my walk pressed Escape twice for nothing before, and its files say 9; the table counts a person who knows to press Close.
 
 Run it again: `node lab/measure/fourth.mjs`.
 
@@ -137,7 +142,7 @@ Run it again: `node lab/measure/fourth.mjs`.
 | [#5201](https://github.com/growthmora/gtmworks/pull/5201) (#5200) | The Calendar opens on today's week, and a board's page no longer slides under its bar when a card is dragged past its foot. | Task 21: 6 presses to 5 |
 | [#5208](https://github.com/growthmora/gtmworks/pull/5208) (#5205) | Ctrl+J opens Ask Lead with the cursor in its box, from a board too, and what is typed at once is kept. Before, "new numbers please" typed on Numbers left the page and ended as "mbers please" in another chat. A draft left in a box is no longer lost to words typed as it opens. | Task 30: 4 presses to 3 |
 | [#5212](https://github.com/growthmora/gtmworks/pull/5212) (#5210) | New task, Edit tiles, a board's Orchestration settings and Connect apps come as soon as their code does, the first time they are opened. | from about 360 ms after the press to between 60 and 145 |
-| [#5216](https://github.com/growthmora/gtmworks/pull/5216) (#5214) | Going through the Inbox: a Task that waits opens over the same page. After an answer, a pass or a move, Escape closes it and the next one has the keyboard, so Enter opens it. Before, each Task loaded the whole page again, and each act left the keyboard on nothing, on the board too. | Task 36: 2.5 s of waiting to 1.1; Enter and Escape alone take a person through the list |
+| [#5216](https://github.com/growthmora/gtmworks/pull/5216) (#5214) | Going through the Inbox: a Task that waits opens over the same page. After an answer, a pass or a move, Escape closes it and the next one has the keyboard, so Enter opens it. Before, each Task loaded the whole page again, and each act left the keyboard on nothing, on the board too. | Task 36: 2.2 s of waiting to 1.0; Enter and Escape alone take a person through the list |
 | [#5219](https://github.com/growthmora/gtmworks/pull/5219) (#5218) | Copy board, Create board from template, a label's, an attachment's and a chat's name open with the old name chosen, so the new one is typed over it. Before, a copy came out as "Winter CampaignAutumn Campaign". | Task 40: 6 presses to 4 |
 | [#5225](https://github.com/growthmora/gtmworks/pull/5225) (#5222) | A Routine half written is still there after a look at another page or a reload, and so are an Agent's memory note, a Skill, your note, your bio and the company's description. Before, all six were lost and nothing was said. | Task 37: 49 letters typed again to none |
 
@@ -166,7 +171,12 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - All 46 kinds of link on 23 pages open in the same page, the Inbox's Tasks since #5216.
 - What is typed and then left, on every form that takes a sentence: a Task, a message, a card and Company knowledge keep it, an Agent's settings ask first, and the six of #5225 keep it now. Left as it is: a Business line's two short fields. Escape in Company knowledge and in a Task's description is Cancel, on purpose, and drops the words.
 
+- With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself: #5234, on its way.
+
+**On its way:** #5233 (an Agent's settings and Numbers are drawn as they arrive) and #5234 (what is added to a Plan board without a connection stays on it and is saved once it is back).
+
 ## 5. What could not be judged here
 
 - How long an Agent really thinks, and what its answers are worth: the local Engine is the test one, with no model.
 - What a real install's network adds to each wait.
+- How the waiting compares with the first days' figures: the machine's own speed changes from day to day.
