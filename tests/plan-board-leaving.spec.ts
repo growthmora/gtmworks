@@ -121,3 +121,43 @@ test('the browser is asked to hold the page back only while something is unsaved
   expect(await saved()).toEqual({done:['Post','Story'],files:[]});
  } finally { await context.close(); }
 });
+
+test('what is added and changed while the connection is gone stays on the board, and is saved once it is back (#5231)',async({browser})=>{
+ const {context,page,board,cards,saved}=await opened(browser);
+ try {
+  const inside=await drawn(page,board,cards[0]);
+  const list=inside.locator('[data-list]').first(), names=list.locator('.card .card-name');
+  await context.setOffline(true);
+  await list.getByRole('button',{name:'Add a card'}).click();
+  for(const words of ['Call the roaster about the lids','اطلب قايمة الأسعار']) { await page.keyboard.type(words); await page.keyboard.press('Enter'); }
+  await expect(inside.locator('#status')).toHaveText('You’re offline. Your changes are saved once you’re connected.');
+  await completed(inside,cards[0]);
+  const all=['Post','Story','Reel','Call the roaster about the lids','اطلب قايمة الأسعار'];
+  await expect(names).toHaveText(all);
+  // What the person writes next is theirs through the board's catching up.
+  await list.getByRole('textbox',{name:'Card title'}).fill('Half a tit');
+  await context.setOffline(false);
+  const stored=async()=>((await (await page.request.get(`${addon}/api/boards/${board}`)).json()) as {lists:{cards:{name:string}[]}[]}).lists[0].cards.map(card=>card.name);
+  await expect.poll(stored,{timeout:20000}).toEqual(all);
+  await expect.poll(saved).toEqual({done:['Post'],files:[]});
+  await expect(names).toHaveText(all);
+  await expect(list.getByRole('textbox',{name:'Card title'})).toHaveValue('Half a tit');
+  // Each is a card of the board now: it opens.
+  await names.nth(3).click();
+  await expect(inside.locator('.card-window').getByText('Call the roaster about the lids').first()).toBeVisible();
+ } finally { await context.close(); }
+});
+
+test('another page asked for while the connection is gone opens once it is back, and what waited on the board is saved (#5231)',async({browser})=>{
+ const {context,page,board,cards,saved}=await opened(browser);
+ try {
+  const inside=await drawn(page,board,cards[0]);
+  await context.setOffline(true);
+  await completed(inside,cards[0]);
+  await completed(inside,cards[2]);
+  await page.getByRole('navigation').locator('a[href^="/c/rs-learning/"]:visible').first().click();
+  await context.setOffline(false);
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect.poll(saved,{timeout:20000}).toEqual({done:['Post','Reel'],files:[]});
+ } finally { await context.close(); }
+});

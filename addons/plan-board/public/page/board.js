@@ -240,6 +240,21 @@ Object.assign(held, { ownOnItsWay: 0 });
 Object.assign(held, { lost: 0 });
 // A write of this page was not saved, and the board has not been read since (#4194).
 Object.assign(held, { unsaved: false });
+/**
+ * Nothing is sent while the browser has no connection (#5231): a write asked then would fail, and the board read after it
+ * would take the change off the page, a new Plan card's words with it. A write whose turn comes meanwhile keeps its place
+ * until the server answers again, and the ones after it wait behind it. It was never sent, so it is never saved twice; one
+ * whose connection drops once it is sent is lost, as below.
+ */
+const away = () => navigator.onLine === false;
+async function connected() {
+  for (let tries = 0; away() || tries; tries++) {
+    if (away()) await new Promise(back => addEventListener('online', back, { once: true }));
+    // The browser says so as the network comes, often a moment before the server can be reached.
+    if (await api('GET', 'me', undefined, false, {}, readLimit).then(() => true, error => Boolean(error.status))) return;
+    await new Promise(tried => setTimeout(tried, later(tries)));
+  }
+}
 /** The lists whose move is still waiting, and how many of their moves wait. */
 export const moving = new Map();
 /**
@@ -256,9 +271,13 @@ export const moving = new Map();
 export const write = (method, path, body, { gone, headers, changes, answered, usable } = {}) => {
   held.waiting++;
   held.writesMade++;
-  const drawnAll = holdRedrawn();
+  // One that waits for the connection draws nothing yet, so nothing is said to be on its way until its turn.
+  let drawnAll = away() ? null : holdRedrawn();
   const one = waits({ method, path, body, headers });
+  if (away()) notice(t('savedOnceConnected'));
   const run = held.writes.then(async () => {
+    if (away()) { drawnAll?.(); drawnAll = null; await connected(); }
+    drawnAll ??= holdRedrawn();
     if (!itsTurn(one)) return null;
     try {
       const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true, headers);
@@ -273,7 +292,7 @@ export const write = (method, path, body, { gone, headers, changes, answered, us
     finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
   });
   held.writes = run.then(() => {}, () => {});
-  const letGo = () => { setTimeout(drawnAll, 0); };
+  const letGo = () => { setTimeout(() => drawnAll(), 0); };
   run.then(letGo, letGo);
   return run;
 };
