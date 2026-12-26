@@ -6,7 +6,7 @@ import Canvas from '@/app/c/[slug]/work/whiteboards/canvas/canvas';
 import { opened, play, type Act, type Answer, type Thing } from '@/lib/whiteboards/doc.mjs';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/acme/work/whiteboards/b' }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/acme/work/whiteboards/b', useSearchParams: () => new URLSearchParams() }));
 
 // #5050: an open whiteboard on its canvas, with a server of the test's own that keeps the acts it is sent. What the
 // database refuses is supabase/tests/whiteboards.sql's, two people for real are tests/whiteboards.spec.ts's.

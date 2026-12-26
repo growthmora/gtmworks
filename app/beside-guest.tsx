@@ -5,6 +5,7 @@ import { sizesToldLate } from '@/lib/client-errors';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { boardGoes } from '@/lib/plan-board-open';
 import { sideHost } from '@/lib/side-frame';
+import { tellBeside, thingBox } from './beside-board';
 import { linkBox } from './beside-carry';
 import { pressTabKey } from './chat-tabs-store';
 import { useShellPlace } from './shell-place';
@@ -22,7 +23,7 @@ export function BesideGuest({own}:{own:string|null}) {
   const writes=countWrites();
   // The browser forgets what had the focus in a frame as a press goes to the window around it.
   let last:Element|null=null;
-  host.ready(window,{box:linkBox,told:sidebarTold,
+  host.ready(window,{box:linkBox,things:thingBox,beside:tellBeside,told:sidebarTold,
    // A frame inside goes first: a Plan board hands over what waits to be saved (its leaving.js), and Chromium never lets go of a window taken out with a frame still in it.
    leave(then) { for(const inner of document.querySelectorAll('iframe')) inner.remove(); return writes.saved(then); },
    go(address,asked) { if(asked) askComposerFocus(...asked); if(!boardGoes(address,true)) goes.current.push(address); },

@@ -1,3 +1,4 @@
+import type { Carried as BoardCarried } from './carried-boards.mjs';
 import { useEffect, useState } from 'react';
 import { reportWait } from './waits';
 import { newFiling, type Filing } from './turn-filing';
@@ -21,11 +22,12 @@ import { keepSentImages } from './sent-images';
 // read of the session holds it, it is drawn as not sent, with "Send again"; kept too, so a reload offers its words again.
 // A send the Engine took as a Turn on its socket (#1511) names the Engine's row of its message too (`row`): the session's
 // copy of it carries that row and no Run's stamp.
+// `carries` (#5173): the board beside the chat and the Tasks and nodes put into the message, drawn under it and sent again with it.
 // `pressed` (#4565): the page whose button the person pressed, kept with the words so "Send again" sends them as a press still.
-export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,row?:number,queued?:true,ended?:true,handed?:true,kept?:true,lost?:true,pressed?:string};
+export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,row?:number,queued?:true,ended?:true,handed?:true,kept?:true,lost?:true,pressed?:string,carries?:readonly BoardCarried[]};
 // What a send carried besides its words, as this tab chose it (#1940): its files, links and linked Conversations, kept in
 // this tab's memory only, so "Send again" sends them with the words while the tab that chose them holds them.
-export type Carried={files:File[],links:string[],chats:string[],pressed?:string};
+export type Carried={files:File[],links:string[],chats:string[],pressed?:string,carries?:readonly BoardCarried[]};
 // `again` (#1500): the server had taken this send already, and answered the Turn it started then.
 export type Accepted={run?:string,queued?:boolean,row?:number,again?:boolean};
 // The answer to a send says whether the Run it names had already ended (true): its end can reach the page first.
@@ -52,7 +54,7 @@ function remembered(conversation:string|undefined):Sending[] {
 // person's, never the Agent working, once their Run is over; a send answered after its Run's end is ended as it is answered.
 // `settle` (#1500) ends the queued sends a reload kept once no Turn is open: the Engine holds none of them any more.
 // `end` told `lost` (#1940) marks them lost as well: their answer was lost and their Turn never began.
-export function useSending(place?:{company:string;conversation:string},shared?:Filing):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null,lost?:boolean,key?:string)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[],row?:number)=>void,settle:()=>void} {
+export function useSending(place?:{company:string;conversation:string},shared?:Filing):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null,lost?:boolean,key?:string)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[],row?:number,carries?:readonly BoardCarried[])=>void,settle:()=>void} {
  const conversation=place?.conversation;
  // What this tab sent is read here, before the first drawn transcript: the page draws the placeholder until the
  // Engine's read lands, so what this browser kept of its own sends changes no streamed HTML.
@@ -79,7 +81,7 @@ export function useSending(place?:{company:string;conversation:string},shared?:F
    if(carried&&(carried.files.length||carried.links.length||carried.chats.length)) carriedBy.set(carriedKey(conversation,key),carried);
    keepSentImages(key,carried?.files??files);
    // One entry per send key, and every send keeps its own history: the same words said twice are two messages.
-   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true,...(carried?.pressed?{pressed:carried.pressed}:{})}]);
+   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true,...(carried?.pressed?{pressed:carried.pressed}:{}),...(carried?.carries?.length?{carries:carried.carries}:{})}]);
    return (failure,answer)=>{
     if(failure) { change(current=>current.filter(sending=>sending.key!==key)); return false; }
     accepted.add(key);
@@ -129,9 +131,9 @@ export function useSending(place?:{company:string;conversation:string},shared?:F
   // comes with the send's answer, so it is kept under it from the start, and an image's names draw with its words (#1101).
   // So does the Engine's row of it (#1511): the session's copy is that row whenever the Conversation's first read is drawn,
   // before or after the message is, so the two are drawn once (#3301).
-  const handed=(key:string,body:string,run?:string,files:readonly string[]=[],row?:number)=>{
+  const handed=(key:string,body:string,run?:string,files:readonly string[]=[],row?:number,carries?:readonly BoardCarried[])=>{
    const id=++sent;
-   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:[...files],at:new Date().toISOString(),posting:false,handed:true as const,...(run?{run}:{}),...(row!==undefined?{row}:{})}]);
+   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:[...files],at:new Date().toISOString(),posting:false,handed:true as const,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(carries?.length?{carries}:{})}]);
   };
   const settle=()=>{
    change(current=>current.some(sending=>sending.kept&&!sending.ended)?current.map(sending=>sending.kept&&!sending.ended?{...sending,queued:undefined,ended:true as const}:sending):current);
@@ -154,7 +156,7 @@ export function useSending(place?:{company:string;conversation:string},shared?:F
 // so it is drawn there at once while its Run works. Kept in the page's memory for a short time only, never stored.
 // `draft`: the words typed after an Enter pressed before the chat's code had loaded (#1417), which open that
 // Conversation's box as the next message's start.
-type Handed={key:string,body:string,run?:string,row?:number,files?:string[],draft?:string};
+type Handed={key:string,body:string,run?:string,row?:number,files?:string[],draft?:string,carries?:readonly BoardCarried[]};
 const handed=new Map<string,Handed>();
 export function handSent(conversation:string,sent:Handed) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
 // Whether a first message waits to be handed to this Conversation: its Run is this page's own send (#1066).

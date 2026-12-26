@@ -4,6 +4,8 @@
 //
 //   DELAY <seconds>                 wait that long before answering (a slow model, to hold a Run open)
 //   CALL <tool> <json arguments>    call that tool first; several CALL lines are called in order, one per turn
+//                                   $BESIDE in them is the id of the board the message says is open beside its chat (#5173),
+//                                   read from its own lines as a model reads it, and $PUT that of the first thing put into it
 //   TOGETHER                        send every CALL line in one message instead, as a model that calls tools side by side
 //   REPLY <text>                    answer with this text once every CALL is done (default: "fake reply")
 //   LATER <line>                    follow that line (a CALL or a REPLY) when a later message holds no line of these, as in a
@@ -45,7 +47,8 @@ const plan=(messages,tools)=>{
  const delay=Number(lines.find(line=>line.startsWith('DELAY '))?.slice(6))||0;
  const calls=lines.filter(line=>line.startsWith('CALL ')).map(line=>{
   const [, name, ...rest]=line.split(' ');
-  return {name,arguments:rest.join(' ')||'{}'};
+  const given=text(messages[at]?.content), id=(/** @type {RegExp} */ of)=>of.exec(given)?.[1]??'not named';
+  return {name,arguments:(rest.join(' ')||'{}').replaceAll('$BESIDE',()=>id(/^\[\d+\] Open beside this chat: (?:whiteboard|Kanban board|Plan board) (\S+)/m)).replaceAll('$PUT',()=>id(/^\[\d+\] Put into this message: (?:Task|node) (\S+)/m))};
  });
  const reply=lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply';
  const limit=Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0;

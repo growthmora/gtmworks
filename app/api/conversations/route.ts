@@ -20,6 +20,7 @@ import { branchConversation, conversationBranches } from '@/lib/conversation-bra
 import { rerunConversation } from '@/lib/conversation-rerun';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
+import { carriedAsked, carriedJsonChars } from '@/lib/carried-check.mjs';
 import { linkable } from '@/lib/conversation-links.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
 import { drawnWords, pressedPage, pressRefusal } from '@/lib/page-press.mjs';
@@ -31,9 +32,9 @@ const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404
 const refuse=(error:string,status:number)=>reply({error},status);
 // A message sent as JSON: its words escaped at worst (lib/message-length.mjs, so escaping never refuses words within the
 // limit, #1585) with 4,000 characters for its other fields, its links, each up to 2,000 characters with its quotes and
-// comma (#1494), and the Conversations it links, each an id with its quotes and comma (#1505). The words themselves are
+// comma (#1494), and the Conversations it links, each an id with its quotes and comma (#1505), and what it carries by ids (#5173). The words themselves are
 // measured once parsed.
-const jsonBodyChars=messageJsonChars+4000+maxLinks*(2000+400)+maxLinkedChats*40;
+const jsonBodyChars=messageJsonChars+4000+maxLinks*(2000+400)+maxLinkedChats*40+carriedJsonChars;
 // Words past the limit of one message, steer, typed answer or edit have their own answer, never a failed send's.
 const tooLong=()=>refuse('conversationTooLong',400);
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -56,7 +57,7 @@ const steered=(done:object)=>'error' in done?refuse(String(done.error),Number((d
 // attachedLink), at most maxLinks.
 async function send(db:Database,person:string,body:Record<string,unknown>,chosen:File[],companyName:string) {
  if(body.role!==undefined) {
-  if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length||body.links!==undefined||body.chats!==undefined) return refuse('conversationFailed',400);
+  if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length||body.links!==undefined||body.chats!==undefined||body.carry!==undefined) return refuse('conversationFailed',400);
   const asked=readyRoleAsk(body.role,companyName);
   body={...body,message:asked};
  }
@@ -86,9 +87,13 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  // The person's own Conversations the message links (#1505), by their ids: lib/conversation-links.mjs checks each is theirs.
  const chats=body.chats===undefined?[]:Array.isArray(body.chats)&&body.chats.length<=maxLinkedChats&&body.chats.every(linkable)?body.chats as string[]:null;
  if(!chats) return refuse('conversationFailed',400);
+ // The board open beside the chat and the Tasks and nodes put into the message (#5173), by ids alone: their names and words are
+ // read as this person's by lib/carried-check.mjs, never taken from the page.
+ const carry=carriedAsked(body.carry); const put=!!carry?.some(one=>one.thing);
+ if(!carry||rerun&&carry.length) return refuse('conversationFailed',400);
  // A press on a button of a page the Agent made (#4565) is words alone, no longer than a button may send, and names its page.
  if(body.pressed!==undefined) {
-  if(typeof body.pressed!=='string'||rerun||chosen.length||links.length||chats.length) return refuse('conversationFailed',400);
+  if(typeof body.pressed!=='string'||rerun||chosen.length||links.length||chats.length||carry.length) return refuse('conversationFailed',400);
   const why=pressRefusal(body.message);
   if(why) return refuse(why,400);
   Object.assign(body,{message:drawnWords(body.message)});
@@ -104,7 +109,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  // A send this process already took under its key is answered by its Turn, never classified as a new command: the live
  // catalogue may know a name now that it did not when the send went (#1918). One whose Turn did not start is classified
  // below, as a new send.
- const taken=!rerun&&(chosen.length||links.length||chats.length)?takenSend(conversation,messageKey):null;
+ const taken=!rerun&&(chosen.length||links.length||chats.length||put)?takenSend(conversation,messageKey):null;
  if(taken) {
   const done=await taken;
   if(done.state==='started') {
@@ -115,11 +120,11 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  }
  // A command with an attachment is not sent (#1509, A39): a command never goes with a file, a link or a linked
  // Conversation. The box says why before it sends; this is its check.
- const commandRefusal=!rerun&&(chosen.length||links.length||chats.length)?await attachedCommandRefusal(db,{company,conversation,person,...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.message}):null;
+ const commandRefusal=!rerun&&(chosen.length||links.length||chats.length||put)?await attachedCommandRefusal(db,{company,conversation,person,...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.message}):null;
  if(commandRefusal) return refuse(commandRefusal.error,commandRefusal.status);
  // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
- if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!body.message.trim()) return refuse('conversationFailed',400);
- const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,rerun,messageId,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(again?{again:true}:{}),...(pressed?{pressed}:{})});
+ if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!put&&!body.message.trim()) return refuse('conversationFailed',400);
+ const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,...(carry.length?{carry}:{}),rerun,messageId,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(again?{again:true}:{}),...(pressed?{pressed}:{})});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.
  if(engine.state==='nothing') return reply({state:'nothing'});
@@ -156,8 +161,9 @@ async function steer(db:Database,body:Record<string,unknown>,person:string,chose
  if(assistantMarkWords(text)) return refuse(assistantMarkRefusal,400);
  const problem=turnFilesProblem(chosen,text);
  if(problem) return refuse(turnFileRefusal(problem),400);
+ const carry=carriedAsked(body.carry); if(!carry) return refuse('conversationFailed',400);
  const files=await turnFilesOf(chosen);
- return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,...(files.length?{files}:{}),person,...(isUuid(body.sendKey)?{key:body.sendKey}:{})}));
+ return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,...(files.length?{files}:{}),...(carry.length?{carry}:{}),person,...(isUuid(body.sendKey)?{key:body.sendKey}:{})}));
 }
 
 // An answer to the question the Agent's Turn waits on (#138, #1484): it names the Turn and the question the Engine gave
@@ -296,7 +302,7 @@ async function respond(request:NextRequest) {
    const typed=(name:string)=>field(name)?.replace(/\r\n/g,'\n');
    const links=fields.getAll('links');
    const chats=fields.getAll('chats');
-   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message:typed('message'),run:field('run'),text:typed('text'),agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{})};
+   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message:typed('message'),run:field('run'),text:typed('text'),agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),carry:field('carry'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{})};
    // Every file is passed to the check, an empty one included: it is refused with the line, never silently dropped.
    chosen=fields.getAll('files').filter((file):file is File=>file instanceof File);
    if(chosen.length&&body.intent!==undefined&&body.intent!=='steer') return refuse('conversationFailed',400);

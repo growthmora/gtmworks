@@ -24,7 +24,7 @@ import { opensHere } from '@/lib/opens-here';
 import { isolate, ownDirection } from '@/lib/bidi';
 import { DescriptionEdit, EffortEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEdit, WaitsFor, letGo, nextMoment, savedNow, type Chosen } from './card-window-edit';
 import { StatusActions } from './card-window-actions';
-import { taskHanded } from './board-menu';
+import { taskCarried, taskHanded, toMessage } from './board-menu';
 import { useHandOver } from '@/lib/hand-over-ask';
 import { EndRun, TaskNotifications, TaskWarnings } from './card-window-recovery';
 import { ArchivedCallout, CardMore, type MoreItem } from './board-archive';
@@ -403,7 +403,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const more:MoreItem[]=card?[copy('id',c('cwCopyId'),card.id),copy('title',c('cwCopyTitle'),card.title),...card.workspacePath?[copy('folder',c('cwCopyFolder'),card.workspacePath)]:[],
   ...editable?[{key:'estimate',icon:'chart' as const,label:t('estimateAsk'),run:()=>void estimate.ask()}]:[],
   ...plainFirst?[{key:'markdown',icon:'code' as const,label:c('cwFormatted'),checked:formats,run:()=>markdownChoice.write(company,!formats)}]:[],
-  ...handOver?[{key:'hand',icon:'hand' as const,label:t('handOver'),run:()=>handOver(taskHanded(company,card,cardOn))}]:[]]:[];
+  ...handOver?[{key:'hand',icon:'hand' as const,label:t('handOver'),run:()=>handOver(taskHanded(company,card,cardOn))}]:[],...toMessage(t,()=>[taskCarried(company,card,cardOn)])]:[];
  const comment=()=>{ setTab('comments'); requestAnimationFrame(()=>document.getElementById('ta-note')?.focus()); };
  return <PlainWords.Provider value={!formats}><dialog ref={box} className={`cw${full?' is-full':''}${leaving?' is-closing':''}`} aria-labelledby="cw-title" data-card={id} onClose={closed}
   // A non-modal window has no cancel on Escape: it closes on its own Escape, unless a menu or field inside took it first.

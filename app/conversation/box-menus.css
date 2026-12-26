@@ -51,3 +51,11 @@
 .gw .rchip-set--ref:focus-within .rchip__card { display: flex; }
 @media (hover: hover) { .gw .rchip-set--ref:hover .rchip__card { display: flex; } }
 .gw .msg-refs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-block-end: 4px; }
+/* What the next message carries (#5173): the board beside the chat, and each Task and node put into it. */
+.gw .rchip__k { flex: none; color: var(--gw-text-3); }
+.gw .rchip-set--off { flex-wrap: wrap; border-radius: var(--gw-r-md); }
+.gw .rchip-set--off .rchip { max-width: 320px; }
+.gw .rchip__who { min-width: 0; max-width: 240px; padding-inline: 4px 8px; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
+.gw .rchip__do { flex: none; padding-inline: 4px 8px; font-size: var(--gw-fs-sm); }
+.gw .msg-carried button.file-chip { cursor: pointer; }
+.gw .msg-carried button.file-chip:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }

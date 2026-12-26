@@ -8,6 +8,8 @@ import { choicesFor, isBuild } from './asked-build.mjs';
 import { buildPressUnread, logBuildPress } from './asked-build-log.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import { outsideAssistantMark } from './outside-assistant-mark.mjs';
+import { withCarried, type CarriedRef } from './carried-boards.mjs';
+import { carriedFor } from './carried-check.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Refused={error:string,status:number};
@@ -70,7 +72,8 @@ export async function armConversationRetry(db:Database,arm:{company:string,conve
 // `files` (#5168): images and files go with the words, copied into the Agent's work folder as a send's are and named in the
 // words themselves (prepareAttachments `steer`): the Engine's own `attachments` of a steer take no file of a named Agent's
 // (docs/engine-probes/conversation-socket.md 24.1 to 24.3). Nothing of a steer that was not taken stays behind.
-export async function steerConversationTurn(db:Database,steer:Steer&{text:string,files?:{name:string,type:string,body:Uint8Array}[],via?:string,key?:string}):Promise<{steered:string}|Refused> {
+// `carry` (#5173): the board beside the chat and what was put into the words, asked and written as a send's are.
+export async function steerConversationTurn(db:Database,steer:Steer&{text:string,files?:{name:string,type:string,body:Uint8Array}[],carry?:readonly CarriedRef[],via?:string,key?:string}):Promise<{steered:string}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
@@ -82,16 +85,19 @@ export async function steerConversationTurn(db:Database,steer:Steer&{text:string
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
  if(!await joinsWithoutRight(db,target.engine,steer)) return {error:'agentsOlder',status:409};
  const {engine}=target; const {files=[]}=steer;
- const into=(text:string)=>engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${text}`:text,words:steer.text,person:steer.person,...(files.length?{files:files.map(file=>file.name)}:{}),...(steer.key?{key:steer.key}:{})});
+ const carried=steeredBefore(steer.conversation,steer.key)||!steer.person?{state:'ok' as const,carries:[]}:await carriedFor(db,{company:steer.company,person:steer.person,agent:found.agent_id,conversation:steer.conversation,refs:steer.carry??[]});
+ if(carried.state!=='ok') return {error:carried.error,status:carried.status};
+ const {carries}=carried;
+ const into=(text:string)=>engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${text}`:text,words:steer.text,person:steer.person,...(carries.length?{carries}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(steer.key?{key:steer.key}:{})});
  const answered=(steered:Awaited<ReturnType<typeof into>>):{steered:string}|Refused=>steered.state==='steered'?{steered:steered.steer}
   :steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
- if(!files.length) return answered(await into(steer.text));
+ if(!files.length) return answered(await into(withCarried(steer.text,carries)));
  // An image is on the session between its staging and its letting go, so no send of the Conversation goes meanwhile; and one
  // asked again under its key is answered once the first was, with nothing staged a second time.
  return oneSendAtATime(steer.conversation,async()=>{
-  if(steeredBefore(steer.conversation,steer.key)) return answered(await into(steer.text));
+  if(steeredBefore(steer.conversation,steer.key)) return answered(await into(withCarried(steer.text,carries)));
   const staging=referenceEngine(engine,steer.conversation);
-  const ready=await prepareAttachments(staging,{text:steer.text,files,links:[],refs:[],steer:true});
+  const ready=await prepareAttachments(staging,{text:withCarried(steer.text,carries),files,links:[],refs:[],steer:true});
   if(ready.state!=='ready') return ready.state==='refused'?{error:'attachFileNotTaken',status:422}:{error:'conversationHermesFailed',status:502};
   const steered=await into(ready.text);
   if(steered.state!=='steered') await letCopiesGo(staging.uncopy,ready.copies);

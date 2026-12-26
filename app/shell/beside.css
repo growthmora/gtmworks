@@ -14,6 +14,8 @@
 .gw .sides[data-over] > .side--guest { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
 .gw .side-frame { flex: 1 1 0; width: 100%; min-height: 0; border: 0; background: var(--gw-bg-pane); }
 .gw .side-frame[hidden] { display: none; }
+/* A Task or a node on its way to the message box in it (#5173): the drag is this window's to follow. */
+[data-thing-drag] .gw .side-frame, [data-thing-drag].gw .side-frame { pointer-events: none; }
 .gw .side-head {
   flex: none; display: flex; align-items: center; gap: 2px; height: var(--gw-tabs-h); min-width: 0; padding: 0 8px 0 12px;
   background: var(--gw-bg-sidebar); border-bottom: 1px solid var(--gw-line-1); font-family: var(--gw-font); font-size: var(--gw-fs-sm); color: var(--gw-text-3);

@@ -12,10 +12,11 @@ import { useI18n } from '@/lib/i18n-client';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 import { boardGoes } from '@/lib/plan-board-open';
 import { inSideFrame, sideFrameName } from '@/lib/side-frame';
+import { lendGuestBox, tellBeside, thingBox } from './beside-board';
 import { carriedPage, linkBox, openBesideAsks, pageNames, type Carried, type PageName } from './beside-carry';
 import { BesideGuest } from './beside-guest';
 import { narrowNow } from './frame';
-import { besideAtFirst, besideInUse, besideKept, besideNow, closeSide, guestBox, guestFrame, guestIs, guestLanded, guestMoved, guestReady, keyInGuest, lendBeside, lookForUse, namedPage, onBeside, openAlone, openBeside, openPage, pressFromGuest, swapSides, tellHost, putInUse, type BesideNow, type OpenedBeside } from './beside-store';
+import { besideAtFirst, besideInUse, besideKept, besideNow, closeSide, guestBox, guestFrame, guestIs, guestLanded, guestMoved, guestReady, guestThings, keyInGuest, lendBeside, lookForUse, namedPage, onBeside, openAlone, openBeside, openPage, pressFromGuest, swapSides, tellGuestBeside, tellHost, putInUse, type BesideNow, type OpenedBeside } from './beside-store';
 import { chatTabs, pressTabKey } from './chat-tabs-store';
 import { openSearchBox } from './command-search';
 import { useOwnTab } from './own-tab';
@@ -112,7 +113,7 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
  // What the page beside asks of this window (lib/side-frame.ts).
  useLayoutEffect(()=>{
   if(asGuest||window.top!==window.self) return;
-  window.gtmworksBeside={ready:(from,page)=>{ guestReady(from,page); passAppKeys(from,['KeyJ','KeyK']); },moved:guestMoved,is:guestIs,press:pressFromGuest,search:openSearchBox,refresh:()=>refresh?.(),
+  window.gtmworksBeside={ready:(from,page)=>{ guestReady(from,page); passAppKeys(from,['KeyJ','KeyK']); },moved:guestMoved,is:guestIs,press:pressFromGuest,search:openSearchBox,things:thingBox,refresh:()=>refresh?.(),
    used:from=>{ if(from===frame.current?.contentWindow) putInUse('guest'); },tabKey:pressTabKey,look:lookForUse,
    newChat:()=>{ const key=besideNow().guest?.key; return key?{becomes:(conversation,agent)=>chatTabs(person,company).became(key,{key:`conversations/${conversation}`,agent})}:null; }};
   window.addEventListener('blur',lookForUse);
@@ -132,6 +133,10 @@ export function Sides({place,view,children}:{place:BesidePlace,view:'both'|Who,c
   window.addEventListener('keydown',held,true); return ()=>window.removeEventListener('keydown',held,true);
  },[asGuest]);
  const frame=useRef<HTMLIFrameElement>(null);
+ // Each of the two knows the other while both are on screen (app/beside-board.ts).
+ const guestTab=both?guest.key:null, hostTab=both?own:null;
+ useEffect(()=>{ if(asGuest) return; tellBeside(guestTab); tellGuestBeside(hostTab); },[asGuest,guestTab,hostTab]);
+ useEffect(()=>{ if(asGuest) return; lendGuestBox({box:guestThings,frame:()=>frame.current}); return ()=>lendGuestBox(null); },[asGuest]);
  // The open page's sizes change with the side that opens, and once more as it closes.
  const open=!!guest; useLayoutEffect(()=>{ if(!open) return; const off=sizesToldLate(); return ()=>{ setTimeout(off,1000); }; },[open]);
 

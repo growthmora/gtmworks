@@ -22,6 +22,8 @@ import { mentionSource } from '@/app/conversation/mentions';
 import { ArriveAtMessage } from '@/app/conversation/arrive';
 import { PageTalkPlace, type PageTalk } from '@/app/agent-made-page';
 import { referenceText } from '@/lib/reference-text.mjs';
+import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
+import { carryOf } from '@/app/conversation/carried';
 import { MessageBox, type MessageBoxHandle, type Sent } from '@/app/conversation-composer';
 import { citesOf } from '@/lib/cites.mjs';
 import { answered, marksOf } from '@/lib/team-chat-marks.mjs';
@@ -404,7 +406,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  };
  // `pressed` (#4565): the page whose button the Member pressed, whose words these are.
  // `boxed`: the message as the box holds it, with the one it answers (#5083), which the server is told by its number alone.
- const send=async(boxed:string,sendKey:string,files:File[]=[],pressed?:string):Promise<string|null>=>{
+ const send=async(boxed:string,sendKey:string,files:File[]=[],pressed?:string,carries:readonly BoardCarried[]=[]):Promise<string|null>=>{
   const {words:message,to,mentions}=pressed?{words:boxed,to:null,mentions:[]}:marksOf(boxed);
   // Whom it mentions (#5084), by their ids: the server reads their names itself and refuses one who may not read this chat.
   const people=[...new Set(mentions.flatMap(({ref})=>ref?[ref]:[]))];
@@ -413,7 +415,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // An image is drawn from this browser's own copy from now on (#4534).
   keepSentImages(sendKey,files);
   const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name),own:sentImageName(sendKey,n)}));
-  const mine=ownMessage(message,{...(pressed?{pressed}:{}),...(to?{answers:to}:{}),...(mentions.length?{mentions:mentions.map(({name,ref})=>({name,...(ref===place?.person?{own:true as const}:{})}))}:{}),...(named.length?{files:named}:{})}); const {id}=mine;
+  const mine=ownMessage(message,{...(pressed?{pressed}:{}),...(carries.length?{carries:[...carries]}:{}),...(to?{answers:to}:{}),...(mentions.length?{mentions:mentions.map(({name,ref})=>({name,...(ref===place?.person?{own:true as const}:{})}))}:{}),...(named.length?{files:named}:{})}); const {id}=mine;
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.
   const replaced=sent.filter(one=>one.end&&sentAs(one.message)===sentAs(mine));
@@ -425,8 +427,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // The Run before stays named until the new one is: a send the server refuses leaves it followed, and its end still read.
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
   const form=new FormData();
-  if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey,...(to?{answers:String(to.id)}:{}),...(people.length?{mentions:people.join(',')}:{})})) form.set(name,value); for(const file of files) form.append('files',file); }
-  const post=()=>fetch('/api/team-chat',files.length?{method:'POST',body:form}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey,...(pressed?{pressed}:{}),...(to?{answers:to.id}:{}),...(people.length?{mentions:people}:{})})}).catch(()=>null);
+  if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey,...(to?{answers:String(to.id)}:{}),...(people.length?{mentions:people.join(',')}:{}),...carryOf(carries)})) form.set(name,value); for(const file of files) form.append('files',file); }
+  const post=()=>fetch('/api/team-chat',files.length?{method:'POST',body:form}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey,...(pressed?{pressed}:{}),...(to?{answers:to.id}:{}),...(people.length?{mentions:people}:{}),...carryOf(carries)})}).catch(()=>null);
   // No answer at all, or one that could not say: the message may have gone. The same key asked again starts no second Run.
   // A browser off its network sent nothing (#4240).
   const offline=navigator.onLine===false;
@@ -442,7 +444,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(!sentRef.current.some(one=>!one.end)) setOpen(wasOpen);
    setFailedTurn(now=>now??wasFailed);
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
-   const key=typeof body?.error==='string'&&(/^(teamChat[A-Za-z]+|pagePress[A-Za-z]+|signedOut)$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:response||offline?'teamChatFailed':'teamChatMaybeSent';
+   const key=typeof body?.error==='string'&&(/^(teamChat[A-Za-z]+|pagePress[A-Za-z]+|carried[A-Za-z]+|signedOut)$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:response||offline?'teamChatFailed':'teamChatMaybeSent';
    return key;
   }
   return null;
@@ -453,13 +455,13 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // A message that begins with "/" is run first, when it names a command or a Skill. A refused one keeps its words with who can
  // run it, one that did not run keeps them with why; a command's words are one quiet line only its Member sees; and a message
  // it wrote is the Member's own in the chat, drawn in the words every Member reads it by, until the session holds it.
- const typed=async(message:string,sendKey:string):Promise<Sent>=>{
+ const typed=async(message:string,sendKey:string,carries:readonly BoardCarried[]=[]):Promise<Sent>=>{
   const known=[...record.messages,...sent.map(one=>one.message)].map(each=>each.id); const after=record.messages.at(-1)?.id??null;
   const offline=navigator.onLine===false;
   const {failure,answer}=await runSlash<TeamCommandRun>(commandsRoute,{company,agent:agent.id,text:marksOf(message).words.trim(),sendKey});
   if(!answer) return failure??(offline?'teamChatCommandUnreached':'commandUnknown');
   switch(answer.state) {
-  case 'words': return await send(message,sendKey);
+  case 'words': return await send(message,sendKey,[],undefined,carries);
   case 'refused': return {blocked:t(refusalKey(answer.who),answer.name),name:answer.name};
   case 'output': addCommandNote(agent.id,{name:answer.name,output:answer.output,after}); return null;
   case 'whoami': addCommandNote(agent.id,{name:answer.name,output:'',after,said:{kind:'whoami',role:answer.role}}); return null;
@@ -512,7 +514,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}
      {writer
-      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} teamAgent={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} members={members} send={(message,sendKey,files)=>!files.length&&alone(message)?typed(message,sendKey):send(message,sendKey,files)}/>
+      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} teamAgent={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} members={members} carry={{company,agent:agent.id}}
+       send={(message,sendKey,files,_after,_links,_chats,_said,carries)=>!files.length&&!carries?.some(one=>one.thing)&&alone(message)?typed(message,sendKey,carries):send(message,sendKey,files,undefined,carries)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
     </div>
    </div>

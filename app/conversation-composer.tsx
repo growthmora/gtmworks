@@ -1,4 +1,5 @@
 'use client';
+import type { Carried as BoardCarried } from '@/lib/carried-boards.mjs';
 import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { later } from '@/lib/later';
@@ -40,6 +41,7 @@ import { useBoxFloat } from '@/app/floating-box';
 import { signInHref } from '@/app/session-lost';
 import { ChatDropLayer, LinkChatPicker, LinkedChatPreview, LinkedChatTile, useChatLinks, type LinkedChat } from '@/app/conversation/linked-chat';
 import { useChatLinkStore } from '@/app/conversation/linked-chat-row';
+import { CarriedChips, CarriedDropLayer, keysOf, useCarried, type CarryChat } from '@/app/conversation/carried';
 import { QuickHelp } from '@/app/conversation/quick-help';
 import { CiteEditor, CiteTile, useCites } from '@/app/conversation/cite-tile';
 import { AnswerTile, useAnswer } from '@/app/conversation/answers';
@@ -302,7 +304,7 @@ export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
 // the place has no Turn of its own to stop that way (a Card's sheet, the Team chat), and while the Turn waits on its
 // person's answer, which Esc must never throw away.
 const openBoxes=new Map<string,(words:string)=>void>();
-export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,teamAgent,members,escStops=false,ref}:{/** A Team chat's box: who may be mentioned in it (#5084). */ members?:MentionSource,/** A Team chat's box: the Agent's name over its message when it is the one answered (#5083). */ teamAgent?:string,placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],saidByChat?:boolean)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string,files:File[])=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,carry,teamAgent,members,escStops=false,ref}:{/** A Team chat's box: who may be mentioned in it (#5084). */ members?:MentionSource,/** A Team chat's box: the Agent's name over its message when it is the one answered (#5083). */ teamAgent?:string,placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],saidByChat?:boolean,carries?:readonly BoardCarried[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string,files:File[],carries:readonly BoardCarried[])=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,/** The chat whose messages carry the board beside it, and Tasks and nodes of it (#5173). */ carry?:CarryChat,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -371,6 +373,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // #1505: the Conversations linked in the message, in a private Conversation's box (`linkChats` names the one it is in).
  const linkAdded=useRef(()=>{});
  const linking=useChatLinks({on:attachAny&&!!linkChats,conversation:linkChats??null,box,busy,added:useCallback(()=>linkAdded.current(),[])});
+ // #5173: the board open beside the chat, and the Tasks and nodes put into the message.
+ const carrying=useCarried({chat:carry,box,busy,added:useCallback(()=>linkAdded.current(),[])}); const {things}=carrying;
  // The reference's one picker (#file-input): opened from the menu, it appends to what is already chosen.
  const picker=useRef<HTMLInputElement>(null);
  // A refused command stays refused while the message still starts with it; a command (or a Skill) with an attachment is
@@ -379,12 +383,14 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The refused token is kept as it was typed: an alias or another letter case stays refused too.
  const stillBlocked=!!blocked&&leading.toLowerCase()===blocked.name.toLowerCase();
  const clashes=(list:SlashList|null,name:string)=>!!slash&&isListed(list,name);
- const clash=(files.length>0||links.length>0||linking.chats.length>0||cites.length>0||!!replyTo||people.length>0)&&clashes(slashList,leading);
+ const clash=(files.length>0||links.length>0||linking.chats.length>0||cites.length>0||things.length>0||!!replyTo||people.length>0)&&clashes(slashList,leading);
+ // A command carries no board, so the box then says nothing of one.
+ const carriesNow=()=>clashes(slashList,leading)||editing?[]:carrying.now();
  // Words past the limit as they would be sent (#1585, lib/message-length.mjs): the line under the box names the limit,
  // Send is off and the words stay, as for files. A box that takes any file says to attach them as one.
  const tooLong=messageTooLong(withAll(text));
  const tooLongLine=attachAny?'conversationTooLongFile':'conversationTooLong';
- const canSend=(!!text.trim()||files.length>0||links.length>0||chips.length>0||references.length>0||linking.chats.length>0||cites.length>0)&&!stillBlocked&&!clash&&!tooLong;
+ const canSend=(!!text.trim()||files.length>0||links.length>0||chips.length>0||references.length>0||linking.chats.length>0||things.length>0||cites.length>0)&&!stillBlocked&&!clash&&!tooLong;
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
  // An Enter pressed before then (#1417, lib/early-enter) is the person's too: the words typed until it are sent now, once,
  // and those typed after it stay in the box as the next message's start. The box is marked as taken first, so from
@@ -409,10 +415,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // (sent again as it was, or brought back by an undo, a redo, a word typed and taken back, a file added and taken off)
  // goes with that key, so Try again replays the Run the Engine may have started rather than a second one. Any other
  // message is a new one, with a key of its own.
- const refused=useRef<{text:string,files:readonly File[],links?:readonly string[],chats?:readonly string[],key:string}|null>(null);
- const keyFor=(said:string,carried:readonly File[],linked:readonly string[]=links,chatIds:readonly string[]=linking.chats.map(chat=>chat.id))=>{
+ const refused=useRef<{text:string,files:readonly File[],links?:readonly string[],chats?:readonly string[],carries?:string,key:string}|null>(null);
+ const keyFor=(said:string,carried:readonly File[],linked:readonly string[]=links,chatIds:readonly string[]=linking.chats.map(chat=>chat.id),put=carriesNow())=>{
   const was=refused.current;
-  return was&&was.text===said&&was.files.length===carried.length&&was.files.every((file,at)=>file===carried[at])&&(was.links??[]).join('\n')===linked.join('\n')&&(was.chats??[]).join('\n')===chatIds.join('\n')?was.key:newId();
+  return was&&was.text===said&&was.files.length===carried.length&&was.files.every((file,at)=>file===carried[at])&&(was.links??[]).join('\n')===linked.join('\n')&&(was.chats??[]).join('\n')===chatIds.join('\n')&&(was.carries??'')===keysOf(put)?was.key:newId();
  };
  // The refused message's key while the box holds that message: the kept draft keeps it, so the message sent again from
  // it after a reload or in another tab replays its Run too (Codex on #1575); any other message keeps none.
@@ -426,7 +432,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // Steer (#1499; design-reference-conversation: .composer__steer): while a Turn runs and the box holds words, they can go
  // into that Turn, read by the Agent after its current Step, with the images and files beside them (#5168). A link, a reference or
  // a Skill goes as a message.
- const steerable=!!steer&&!!text.trim()&&!tooLong&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!cites.length&&!replyTo&&!stillBlocked&&!readingFiles;
+ const steerable=!!steer&&!!text.trim()&&!tooLong&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!cites.length&&!things.length&&!replyTo&&!stillBlocked&&!readingFiles;
  // "?" alone in the box opens the quick help (#1509, A40), in a private Conversation, whose commands it lists as "/" does
  // (read again each time it opens) and whose "@" it explains (a Team chat's box, #4476, and a new chat's, #4828, have "/" and no "@" list). Closed, it stays closed while the "?" stays; any other words let it open again.
  const helping=!!slash&&!!referenceSource&&(text==='?'||text==='؟')&&!helpShut&&!busy&&!editing;
@@ -442,7 +448,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setText(current=>current||typed); setKeeping(true); setKeepingFiles(true); return; }
   // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
-  typedFirst.current=typed; putSaid(kept.text&&typed?`${kept.text}\n${typed}`:kept.text||typed); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; if(kept.after&&!kept.key) setAside(kept.after); setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
+  typedFirst.current=typed; putSaid(kept.text&&typed?`${kept.text}\n${typed}`:kept.text||typed); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); if(carry) carrying.set(kept.carries??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),carries:keysOf(kept.carries??[]),key:kept.key}:null; heldAfter.current=kept.after??''; if(kept.after&&!kept.key) setAside(kept.after); setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
   const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
@@ -455,7 +461,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
     // With an attachment missing, what is sent is not what was sent before: it goes with a new key.
     setFiles(current=>[...back,...current]); setLost(missing);
     // Only a draft kept with its key comes back as the refused message; one never sent has none, and gets its own as it goes.
-    if(kept.key&&refused.current?.key===kept.key) refused.current=missing.length?null:{text:kept.text,files:back,links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key};
+    if(kept.key&&refused.current?.key===kept.key) refused.current=missing.length?null:{text:kept.text,files:back,links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),carries:keysOf(kept.carries??[]),key:kept.key};
    }
    setKeepingFiles(true);
   });
@@ -473,7 +479,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // A send's end (`busy`) keeps it again: a message sent before the transcript was drawn stays in the box while it goes,
  // and the transcript drawn meanwhile ends `sending` with the box unchanged, so its refusal, which sets the refused
  // message's key and nothing the box shows, is kept with that key all the same (#3028).
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued) keepDraft(keepPerson,keepPlace,sending?'':withAll(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withAll(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,cites,replyTo,people,sending,busy,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with or as the send ends
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued) keepDraft(keepPerson,keepPlace,sending?'':withAll(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withAll(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats,undefined,sending?[]:refusedKey(withAll(text),files)?carriesNow():things); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,things,carrying.board,cites,replyTo,people,sending,busy,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with or as the send ends
  // The files of a message on its way stay on the shelf until it is answered: a page closed meanwhile still has them.
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace&&!editingQueued&&!busy) void keepDraftFiles(keepPerson,keepPlace,files); },[keepingFiles,keepPerson,keepPlace,files,busy,editingQueued]);
  // The message on its way (#4176): a page closed or reloaded before its answer cuts the request off, and the message, its
@@ -499,19 +505,19 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  linkAdded.current=()=>{ touched(); if(field.current?.closest('[inert]')) askComposerFocus(location.pathname+location.search); else field.current?.focus(); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undoDraft() {
-  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; setAside(''); refused.current=null; setText(typedFirst.current); typedFirst.current=''; setFiles([]); setLinks([]); citing.clear(); answering.clear(); linking.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; setAside(''); refused.current=null; setText(typedFirst.current); typedFirst.current=''; setFiles([]); setLinks([]); citing.clear(); answering.clear(); linking.clear(); carrying.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
  const shown=useRef(true);
  useEffect(()=>{ shown.current=true; return ()=>{ shown.current=false; }; },[]);
- function keepRefused(said:string,carried:readonly File[],rest:string,sentWith:string,linked:readonly string[],chats:readonly LinkedChat[]) {
+ function keepRefused(said:string,carried:readonly File[],rest:string,sentWith:string,linked:readonly string[],chats:readonly LinkedChat[],carries:readonly BoardCarried[]) {
   // The browser's drafts now someone else's (another person signed in meanwhile) are theirs: nothing is written over them.
   if(shown.current||!keepPerson||!keepPlace||!draftOwnedBy(keepPerson)) return;
   const now=readDraft(keepPerson,keepPlace);
-  if(now&&(now.text!==rest||now.files.length||now.links?.length||now.chats?.length)) return;
+  if(now&&(now.text!==rest||now.files.length||now.links?.length||now.chats?.length||now.carries?.length)) return;
   // The message keeps its key; words typed after an early Enter wait aside for after it, as in the open box.
-  keepDraft(keepPerson,keepPlace,said,carried.map(file=>file.name),sentWith,rest||undefined,[...linked],[...chats]);
+  keepDraft(keepPerson,keepPlace,said,carried.map(file=>file.name),sentWith,rest||undefined,[...linked],[...chats],undefined,carries);
   void keepDraftFiles(keepPerson,keepPlace,carried);
  }
  const taken=useRef(false);
@@ -1035,16 +1041,18 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(spoken!==undefined) said=spoken; const chip=fromBox?chips[0]:undefined;
   // The Conversations linked in the box go with a message from the box (#1505), and stay in it should the send not go.
   const chats=fromBox?linking.chats:[];
+  // The board the box shows as seen now, and what was put into the message (#5173): another beside it later is not this message's.
+  const carries=carriesNow(); const put=carries.some(one=>one.thing);
   // The picked references go after it and before the words, as the Engine's own references (#1501).
   if(fromBox) said=withAll(said);
   // The message it answers is not words of its own (#5083): alone it is no message.
-  if(!(answering.words(said).trim()||carried.length||linked.length||chats.length)||busy||flying.current||reading.current) return;
+  if(!(answering.words(said).trim()||carried.length||linked.length||chats.length||put)||busy||flying.current||reading.current) return;
   if(fromBox&&(stillBlocked||clash)) return;
   // Words past the limit are not sent; an early message's come back to the box, whose line then says why.
   if(messageTooLong(said)) { if(!fromBox&&said!==text) setText(said+after); return; }
   // Files or links with a "/" sent before the list has come: it is read first, so a command never goes with an attachment.
   // The send is held meanwhile (a second Enter sends nothing, and the box takes no words), and let go if it is refused.
-  if(fromBox&&(carried.length||linked.length||chats.length||cites.length||replyTo||people.length)&&slash&&!slashList&&leading.startsWith('/')) {
+  if(fromBox&&(carried.length||linked.length||chats.length||put||cites.length||replyTo||people.length)&&slash&&!slashList&&leading.startsWith('/')) {
    flying.current=true; setBusy(true);
    const fresh=await slash.read().catch(()=>null);
    flying.current=false; setBusy(false);
@@ -1062,29 +1070,31 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   flying.current=true; sends.current+=1; walk.current=notWalking;
   setBusy(true); setError(''); setList(null); slashRead.current=false; mentioning.closed(); touched();
   flights.fly(sendButton.current);
-  const key=keyFor(said,carried,linked,chats.map(chat=>chat.id)); setOpened(null); setLinkField(false);
+  const key=keyFor(said,carried,linked,chats.map(chat=>chat.id),carries); setOpened(null); setLinkField(false);
   // The words waiting aside go with the message as `rest`, and wait nowhere else meanwhile: a refusal sets them aside again.
   const rest=[heldAfter.current,after].filter(Boolean).join('\n'); heldAfter.current='';
   // Not sent as it was: they wait on, behind what is in the box now. A refused message says its own line, and theirs only
   // if it was up.
   const waitOn=(named=true)=>{ heldAfter.current=rest; setAside(now=>named||now?rest:''); };
-  if(drawn) { setText(rest); setFiles([]); setLinks([]); citing.clear(); answering.clear(); if(chats.length) linking.clear(); } else setText(citesOf(answering.words(said)).words);
+  if(drawn) { setText(rest); setFiles([]); setLinks([]); citing.clear(); answering.clear(); if(chats.length) linking.clear(); if(put) carrying.clear(); } else setText(citesOf(answering.words(said)).words);
   // `rest` goes with the message: a place that moves to another page when it is sent (a new chat) hands it on there.
   if(chip) setChips([]);
   if(fromBox&&references.length) setReferences([]);
   setBlocked(null);
-  going.current={text:said,files:carried.map(file=>file.name),key,...(rest?{after:rest}:{}),links:[...linked],chats:chats.map(({id,title})=>({id,title}))};
-  const answered=await send(said,key,carried,rest,[...linked],chats).finally(()=>{ flying.current=false; });
+  going.current={text:said,files:carried.map(file=>file.name),key,...(rest?{after:rest}:{}),links:[...linked],chats:chats.map(({id,title})=>({id,title})),carries:[...carries]};
+  const answered=await send(said,key,carried,rest,[...linked],chats,false,carries).finally(()=>{ flying.current=false; });
   setBusy(false);
   const failure=failureOf(answered);
+  // What a board is to the chat may be why, or have changed since: the chip is read again.
+  carrying.again();
   // A command the Role does not allow comes back as it was typed, with the line that says who can run it (#1490).
   if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:said.trim().split(/\s/)[0]||answered.name,line:answered.blocked}); waitOn(); putSaid(said); setFiles(carried); return; }
   if(!failure&&place?.person&&slash) { const name=said.trim().split(/\s/)[0]; if(slashList?.commands.some(entry=>entry.name===name)) countCommandUse(place.person,name); }
   if(answered&&typeof answered==='object'&&'fill' in answered) { waitOn(); setFiles([]); undo.reset(); refused.current=null; caret.current=citesOf(answered.fill).words.length; putSaid(answered.fill); return; }
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
-  if(failure) { setError(failure); refused.current={text:said,files:carried,links:linked,chats:chats.map(chat=>chat.id),key}; waitOn(false); putSaid(said); setFiles(carried); setLinks(linked); if(chats.length) linking.set(chats); keepRefused(said,carried,rest,key,linked,chats); }
-  else { heldAfter.current=''; setAside(''); setText(rest); setFiles([]); setLinks([]); citing.clear(); answering.clear(); if(chats.length) linking.clear(); undo.reset(); refused.current=null; }
+  if(failure) { setError(failure); refused.current={text:said,files:carried,links:linked,chats:chats.map(chat=>chat.id),carries:keysOf(carries),key}; waitOn(false); putSaid(said); setFiles(carried); setLinks(linked); if(chats.length) linking.set(chats); if(put) carrying.set(carries); keepRefused(said,carried,rest,key,linked,chats,carries); }
+  else { heldAfter.current=''; setAside(''); setText(rest); setFiles([]); setLinks([]); citing.clear(); answering.clear(); if(chats.length) linking.clear(); if(put) carrying.clear(); undo.reset(); refused.current=null; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
@@ -1119,7 +1129,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const said=text.trim(); const carried=files;
   const problem=filesProblem(carried,said); if(problem) { setError(refusalLine(problem)); return; }
   flying.current=true; setBusy(true); setError(''); setList(null); touched();
-  const failure=await steer.run(said,carried).finally(()=>{ flying.current=false; });
+  const failure=await steer.run(said,carried,carriesNow()).finally(()=>{ flying.current=false; });
   setBusy(false);
   if(failure) { setError(failure); return; }
   // The words typed after an early Enter whose message was refused come back, as a send's would (#1837).
@@ -1133,14 +1143,14 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The floating box watches this element: live voice replaces it, and the box drawn again after is a new one.
  const boxRef=useCallback((node:HTMLDivElement|null)=>{ box.current=node; attachBox?.(node); },[attachBox]);
  if(live.panel) return live.panel;
- const carries=files.length+links.length+linking.chats.length; const onlyMentions=people.length>0&&!carries&&!cites.length&&!replyTo; const onlyCites=cites.length>0&&!carries&&!replyTo&&!people.length; const onlyAnswer=!!replyTo&&!carries&&!cites.length&&!people.length;
+ const carries=files.length+links.length+linking.chats.length+things.length; const onlyMentions=people.length>0&&!carries&&!cites.length&&!replyTo; const onlyCites=cites.length>0&&!carries&&!replyTo&&!people.length; const onlyAnswer=!!replyTo&&!carries&&!cites.length&&!people.length;
  // The line under the box: words past the limit say so while they are there; otherwise the last refusal.
  const line=tooLong?tooLongLine:error;
  return <>{openFile&&<FilePreview key={opened} file={openFile} agent={agent} close={closePreview} remove={()=>remove(files.indexOf(openFile))} putBack={words=>putBack(openFile,words)}/>}
   {openLink&&<LinkPreview key={opened} link={openLink} agent={agent} close={closePreview} remove={()=>removeLink(openLink)}/>}
   {openChat&&<LinkedChatPreview key={opened} chat={openChat} agent={agent} close={closePreview} remove={()=>{ setOpened(null); linking.remove(openChat.id); touched(); field.current?.focus(); }}/>}
   {openCite&&<CiteEditor key={opened} cite={openCite} agent={agent} change={comment=>changeCite(openCite.id,comment)} close={()=>{ setOpened(null); field.current?.focus(); }} send={()=>{ setOpened(null); field.current?.focus(); sendPressed(); }} remove={()=>removeCite(openCite.id)}/>}
- <div ref={boxRef} className={`composer${dictation.recording?' is-rec':''}${dragging||linking.layer?' is-drag':''}${floated?.className??''}`}>{floated?.head}
+ <div ref={boxRef} className={`composer${dictation.recording?' is-rec':''}${dragging||linking.layer||carrying.layer?' is-drag':''}${floated?.className??''}`}>{floated?.head}
   {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
      comes back, so a screen reader hears it restored as the box opens. */}
   {editing&&<div className="composer__lines" role="status"><p className="composer__ctx"><ShellIcon name="pencil"/><span>{editing.line}</span>
@@ -1157,11 +1167,12 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   {(stillBlocked||clash)&&<div className="composer__lines" role="status">{stillBlocked&&blocked?<p className="composer__ctx composer__ctx--block"><ShellIcon name="lock"/><span>{blocked.line}</span>
     <button type="button" className="link-btn" onClick={()=>{ const rest=chips.length?text:text.replace(/^\s*\S+\s*/,''); setChips([]); setBlocked(null); put(rest,0); }}>{t('commandRemove',blocked.name)}</button></p>
    :<p className="composer__ctx composer__ctx--block"><ShellIcon name="alert"/><span>{t(onlyMentions?'teamChatCommandWithMention':onlyAnswer?'teamChatCommandWithReply':onlyCites?'commandWithCite':'commandWithAttachment')}</span>
-    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); setLinks([]); citing.clear(); answering.clear(); mentioning.clear(); linking.clear(); touched(); field.current?.focus(); }}>{t(onlyMentions?'teamChatMentionsRemove':onlyAnswer?'teamChatReplyRemove':onlyCites?'commandRemoveCites':cites.length?'commandRemoveAttached':files.length+links.length+linking.chats.length>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
+    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); setLinks([]); citing.clear(); answering.clear(); mentioning.clear(); linking.clear(); carrying.clear(); touched(); field.current?.focus(); }}>{t(onlyMentions?'teamChatMentionsRemove':onlyAnswer?'teamChatReplyRemove':onlyCites?'commandRemoveCites':cites.length?'commandRemoveAttached':carries>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
   {chips.length>0&&<div className="boxchips">{chips.map(chip=><span key={chip} className="rchip-set"><span className="rchip" aria-label={t('slashSkillChip',chip)}><ShellIcon name="spark"/><span className="rchip__n" dir="ltr">{chip}</span></span>
    <button type="button" className="rchip__x" aria-label={t('slashRemoveSkill',chip)} onClick={()=>{ setChips([]); if(blocked) setBlocked(null); field.current?.focus(); }}><ShellIcon name="x"/></button></span>)}</div>}
   {references.length>0&&<div className="boxchips boxchips--refs">{references.map(reference=><ReferenceChip key={`${reference.kind}:${reference.value}`} reference={reference}
    remove={()=>{ dropReference(reference); field.current?.focus(); }}/>)}</div>}
+  {carry&&!editing&&<CarriedChips carrying={carrying} agent={agent||teamAgent||''} board={!clashes(slashList,leading)} after={()=>{ touched(); field.current?.focus(); }}/>}
   {/* Read replies aloud is on (#1482): the quiet line at the top of the box, with Turn off. */}
   <ReadRepliesLine off={()=>field.current?.focus()}/>
   {attachAny?(files.length>0||links.length>0||linking.chats.length>0||cites.length>0||!!replyTo)&&<div ref={tiles} className="att-row" role="list" aria-label={t('attachedList')} onKeyDown={event=>{ if(event.key==='Escape'&&opened) { event.preventDefault(); event.stopPropagation(); closePreview(); } }}>
@@ -1177,6 +1188,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    pick={name=>{ const next=`${name} `; put(next,next.length); updateList(next,next.length); }}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { closeList(); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
+    board={carry&&!editing&&carrying.putBack?{name:carrying.board?.name??'',put:()=>{ carrying.putBack?.(); field.current?.focus(); }}:undefined}
     link={attachAny&&linksOffered&&!busy?{open:linkField,agent,add:addLink,set:setLinkField}:undefined} agent={voice?.agent}/>}
    {shortcuts&&!dictation.recording&&<div className="composer__shortcuts">
     {attach&&<button type="button" onClick={()=>picker.current?.click()}><ShellIcon name="clip"/>{t('composerAttach')}</button>}
@@ -1205,6 +1217,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
   {dragging&&<DropLayer/>}
   {!dragging&&linking.layer&&<ChatDropLayer chat={linking.layer} agent={agent}/>}
+  {!dragging&&carrying.layer&&<CarriedDropLayer thing={carrying.layer}/>}
+  {carry&&<p className="sr-only" role="status" data-said="carried">{carrying.said}</p>}
   {linkChats&&<p className="sr-only" role="status" data-said="chat">{linking.said}</p>}
   {flights.drawn}
  </div></>;
@@ -1273,7 +1287,7 @@ function AttachedImage({file,remove}:{file:File,remove:()=>void}) {
 // suggestion list closes it (#154).
 // In a box that takes any file (#1494), Attach a file says the limits under it, and Add a link follows it: it turns the
 // menu into the link field (`linkField`), which Esc or Cancel closes, the focus back on "+".
-function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,insert,link,agent}:{open:boolean,setOpen:(open:boolean)=>void,agents:CallableAgent[],commands:Command[],attach:boolean,anyFile?:boolean,pickFile:()=>void,insert:(text:string)=>void,agent?:string,link?:{open:boolean,agent:string,add:(link:string)=>void,set:(open:boolean)=>void}}) {
+function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,insert,link,agent,board}:{/** The board beside the chat whose chip was taken off (#5173). */ board?:{name:string,put:()=>void},open:boolean,setOpen:(open:boolean)=>void,agents:CallableAgent[],commands:Command[],attach:boolean,anyFile?:boolean,pickFile:()=>void,insert:(text:string)=>void,agent?:string,link?:{open:boolean,agent:string,add:(link:string)=>void,set:(open:boolean)=>void}}) {
  const {t}=useI18n();
  const place=useComposerPlace();
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
@@ -1323,6 +1337,8 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
     <ShellIcon name="clip"/><span className="menu__t">{anyFile?<><span>{t('plusAttach')}</span><span className="menu__d">{t('attachLimits',maxFiles)}</span></>:t('plusAttach')}</span></button>}
    {attach&&anyFile&&link&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); link.set(true); }}>
     <ShellIcon name="link"/><span className="menu__t">{t('attachLink')}</span></button>}
+   {board&&<button type="button" className="menu__item" role="menuitem" onClick={()=>{ setOpen(false); board.put(); }}>
+    <ShellIcon name="eye"/><span className="menu__t" title={board.name||undefined}>{board.name?t('carriedPutBack',board.name):t('carriedPutBackUnnamed')}</span></button>}
    {linkTarget&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); setPicking(true); }}>
     <ShellIcon name="chat"/><span className="menu__t">{t('chatLinkPickItem')}</span></button>}
    {/* design-reference: plusMenuHTML's open-apps item, opened for the Agent this box writes to (#2704). */}

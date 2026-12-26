@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent as Press, type RefObject, type TouchEvent as Touched } from 'react';
 import { Background, BackgroundVariant, MiniMap, ReactFlow, useReactFlow, type DimensionChange } from '@xyflow/react';
+import { useSearchParams } from 'next/navigation';
 import { inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
 import { sizesToldLate } from '@/lib/client-errors';
@@ -11,6 +12,7 @@ import { Marquee } from './marquee';
 import { lasts, type Painter } from './painter';
 import { allOf, centred, edges, least, leaveSight, middleOf, most, sightLeft, sizeOf } from './sight';
 import type { FlowNode, View } from './store';
+import { useDragToBox } from './use-drag-to-box';
 import { useBoardMap, useMap } from './use-map';
 
 // The canvas (#5050): React Flow pans, zooms and says where a node is being dragged. What a drag means is decided here: a
@@ -87,6 +89,19 @@ export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefOb
 
  useEffect(() => { if (box.current && !moving.current) reveal(box.current, map, flow); }, [map, flow, box, chosen, laid, ready]);
 
+ // A node asked for by the address (#5173), as a sent message's chip opens it: chosen, in the middle. The address lets go of it, so the
+ // same one asked for again is found again. One in a folded branch is where the node that hides it is.
+ const asked = useSearchParams()?.get('node');
+ useEffect(() => {
+  const home = box.current; if (!asked || !ready || !home) return;
+  const view = map.get(); let id: string | null = asked; while (id && !view.nodes.has(id)) id = view.state.things.get(id)?.parent ?? null;
+  const left = new URL(location.href); left.searchParams.delete('node'); history.replaceState(null, '', left);
+  const node = id && view.nodes.get(id); if (!node) return;
+  map.choose(node.id); const zoom = Math.max(readable, flow.getZoom()); void flow.setViewport(centred({ x: node.x + node.w / 2, y: node.y + node.h / 2, zoom }, view, home)); map.focus();
+ }, [asked, ready, map, flow, box]);
+
+ const toBox = useDragToBox({ map, paint, box, moving, start });
+
  // A board made wider or narrower keeps its zoom and what is in the middle of it (#5146); when a node was opened beside it (#5207), that node stays in sight.
  useEffect(() => {
   const home = box.current; if (!ready || !home) return;
@@ -108,12 +123,16 @@ export function Flow({ paint, box, overview, own }: { paint: Painter, box: RefOb
    if (map.get().editing !== node.id) map.focus();
   }} onNodeDoubleClick={(_, node) => map.edit(node.id)} onPaneClick={event => { if (putDown(event)) return; map.choose(null); map.focus(); }}
   onPointerMove={event => { pointer.current = { x: event.clientX, y: event.clientY }; }} onPointerLeave={() => { pointer.current = null; }} data-tool={tool?.is}
-  onNodeDragStart={(_, node) => { moving.current = true; map.dragStart(node.id); start.current = map.get().flow.find(one => one.id === node.id)?.position ?? node.position; paint.hold(map.get().dragging); }}
+  autoPanOnNodeDrag={!toBox.over} onNodeDragStart={(_, node) => { moving.current = true; map.dragStart(node.id); toBox.begin(); start.current = map.get().flow.find(one => one.id === node.id)?.position ?? node.position; paint.hold(map.get().dragging); }}
   onNodeDrag={(event, node) => {
    if (!start.current) return; paint.drag({ x: node.position.x - start.current.x, y: node.position.y - start.current.y });
-   const point = pointOf(event); map.dragOver(point ? under(map.get(), flow.screenToFlowPosition({ x: point.clientX, y: point.clientY }), node.id) : null);
+   const point = pointOf(event); const over = toBox.move(point);
+   map.dragOver(point && !over ? under(map.get(), flow.screenToFlowPosition({ x: point.clientX, y: point.clientY }), node.id) : null);
   }}
-  onNodeDragStop={(_, node) => { start.current = null; moving.current = false; map.dragEnd(node.id, paint.drop(node.id)); map.focus(); }}
+  onNodeDragStop={(event, node) => {
+   start.current = null; moving.current = false; const end = toBox.end(pointOf(event)); const by = paint.drop(node.id); if (end !== 'board') map.dragOver(null);
+   map.dragEnd(node.id, end === 'board' ? by : null); if (end !== 'message') map.focus();
+  }}
   nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} nodeDragThreshold={4} zoomOnDoubleClick={false} panOnScroll disableKeyboardA11y
   deleteKeyCode={null} selectionKeyCode={null} multiSelectionKeyCode={null} panActivationKeyCode={null} zoomActivationKeyCode={null} attributionPosition="bottom-left">
   <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} />

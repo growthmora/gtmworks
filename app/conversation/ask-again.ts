@@ -1,3 +1,4 @@
+import { carryOf } from '@/app/conversation/carried';
 import { useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -69,8 +70,8 @@ export function useAskAgain({slug,company,conversation,writer,said,retried,remem
   const held=carried.files.length+carried.links.length+carried.chats.length>0;
   // A press sent again is a press still (#4565): its words are the Agent's button's.
   const pressed=kept.pressed?{pressed:kept.pressed}:{};
-  const settled=sending(key,kept.body,(held?kept.files:[]).map(name=>({name})),{...carried,...pressed});
-  const fields={company,conversation,message:kept.body,sendKey:key,...pressed,...(carried.links.length?{links:carried.links}:{}),...(carried.chats.length?{chats:carried.chats}:{})};
+  const settled=sending(key,kept.body,(held?kept.files:[]).map(name=>({name})),{...carried,...pressed,...(kept.carries?.length?{carries:kept.carries}:{})});
+  const fields={company,conversation,message:kept.body,sendKey:key,...pressed,...(carried.links.length?{links:carried.links}:{}),...(carried.chats.length?{chats:carried.chats}:{}),...carryOf(kept.carries)};
   const {failure,answer}=carried.files.length?await postMessageWithFilesAnswer(fields,carried.files):await postMessageAnswer(fields);
   const over=settled(failure,answer)===true;
   setResending(false);
@@ -82,7 +83,7 @@ export function useAskAgain({slug,company,conversation,writer,said,retried,remem
   const kept=sent.find(each=>each.id===id&&each.lost);
   if(!writer||!kept) return undefined;
   const carried=carriedOf(conversation,kept.key);
-  if(!kept.body.trim()&&!carried.files.length&&!carried.links.length&&!carried.chats.length) return undefined;
+  if(!kept.body.trim()&&!carried.files.length&&!carried.links.length&&!carried.chats.length&&!kept.carries?.some(one=>one.thing)) return undefined;
   return ()=>void resend(kept,carried);
  };
  return {asking,askAgain,resending,sendAgainOf};

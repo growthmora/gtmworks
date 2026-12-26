@@ -15,6 +15,7 @@ import { frame } from './actions/frame';
 import { grow } from './actions/grow';
 import { hand } from './actions/hand';
 import { image } from './actions/image';
+import { message } from './actions/message';
 import { move } from './actions/move';
 import { note } from './actions/note';
 import { open } from './actions/open';
@@ -76,6 +77,7 @@ export const nodeActions: Action[][] = [[
  branchTasks,
  // Who takes it on.
  hand,
+ message,
 ], [
  // The end of it.
  remove,

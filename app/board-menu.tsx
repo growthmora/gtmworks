@@ -11,6 +11,8 @@ import { useDeleteText } from '@/app/board-delete';
 import { toast } from '@/app/toast';
 import { cardAddress } from '@/lib/card-address';
 import { useHandOver } from '@/lib/hand-over-ask';
+import { boxBeside } from '@/app/beside-board';
+import type { Carried } from '@/lib/carried-boards.mjs';
 import { boardChoice, type BoardCard, type BoardColumn } from '@/app/board-read';
 import './archive-confirm.css';
 import './board-bulk.css';
@@ -34,6 +36,12 @@ type Menu={company:string,writer:boolean,cards:BoardCard[],selected:ReadonlySet<
 /** A Task as it is handed to an Agent (#5150): its title and description, and its address on the board it is on. */
 export function taskHanded(company:string,card:{id:string,title:string,description?:string|null},board=boardChoice(company)) {
  return {kind:'task' as const,name:card.title,words:[card.title,card.description?.trim()].filter(Boolean).join('\n\n'),href:(slug:string)=>cardAddress(slug,card.id,board==='default'?undefined:board)};
+}
+/** A Task as a message carries it (#5173); the message box knows the board's own name. */
+export const taskCarried=(company:string,{id,title}:{id:string,title:string},board=boardChoice(company)):Carried=>({board:{kind:'kanban',id:board,name:''},thing:{id,words:title}});
+/** "Add to the message", while a chat's box beside the board takes Tasks. */
+export function toMessage(t:(key:string)=>string,things:()=>Carried[]) {
+ return boxBeside()?[{key:'message',icon:'chat' as const,label:t('carriedAdd'),run:()=>boxBeside()?.box.add(things())}]:[];
 }
 /** The mark of a move by hand. */
 const moveIcon=(to:string,act:'block'|'complete'|'unblock'|'move')=>act==='block'?'stop' as const:act==='complete'?'check' as const:act==='unblock'?'play' as const:to==='ready'?'todoNow' as const:to==='scheduled'?'clock' as const:to==='review'?'needsReview' as const:'todo' as const;
@@ -70,6 +78,7 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
    {key:'archive',icon:'archive',label:b('bulkArchive'),off:stuck,run:bar.archive},
    {key:'priority',icon:'sort',label:t('taskMenuPriority'),apart:true,off:stuck,run:toBar('.bbar__num')},
    {key:'agent',icon:'user',label:t('taskMenuAgent'),off:stuck,run:toBar('.bbar__select')},
+   ...toMessage(t,()=>cards.filter(one=>selected.has(one.id)).map(one=>taskCarried(company,one))),
    ...bar.remove?[{key:'delete',icon:'trash' as const,label:d('deleteAction'),apart:true,danger:true,off:stuck,run:bar.remove}]:[],
   ];
  } else if(card) {
@@ -86,6 +95,7 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
    {key:'archive',icon:'archive',label:c('cwArchive'),off:wait,apart:true,run:()=>one.archive(card.id)},
    {key:'copy',icon:'copy',label:c('cwCopyId'),run:()=>void writeClipboard(card.id).then(done=>toast(c(done?'cwCopied':'cwNotCopied'),done?undefined:{icon:'x'}))},
    ...handOver?[{key:'hand',icon:'hand' as const,label:t('handOver'),run:()=>handOver(taskHanded(company,card))}]:[],
+   ...toMessage(t,()=>[taskCarried(company,card)]),
    ...one.remove?[{key:'delete',icon:'trash' as const,label:d('deleteTask'),apart:true,danger:true,off:wait,run:()=>one.remove?.(card.id)}]:[],
   ];
  }
