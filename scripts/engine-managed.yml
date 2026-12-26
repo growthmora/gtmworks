@@ -119,9 +119,10 @@ delegation:
 # The limit on that wait is 600 seconds (#5310). Hermes hands the model the summary before and asks it to keep all of it, with no cap
 # on the length, so each is longer than the last: one main Agent's took 352, 555 and 796 seconds, at 49 tokens a second, and the
 # next two were cut at the 900 allowed then, two Turns held 15 minutes each before Hermes's fixed text stood in and the length began
-# again. No setting of Hermes's keeps the length down: dropping old tool results (`proactive_prune_tokens`) makes compactions
-# rarer, at the price of the prompt cache, and the summary grows as before. At 600 the one that has outgrown the wait is given up a
-# compaction sooner, and those that took up to 569 (#5221) are still written (docs/engine-probes/prepared-summary.md).
+# again. Dropping old tool results (`proactive_prune_tokens`) does not keep the length down: at best compactions are rarer, at
+# the price of the prompt cache. So a summary that has outgrown the wait is given up sooner: one of the longest prompt Hermes sends
+# (about 230,000 characters) needs more than 600 seconds, and is lost unless its start in the background covers the rest
+# (docs/engine-probes/prepared-summary.md).
 compression:
   codex_responses_native: false
   prepare_ahead: true

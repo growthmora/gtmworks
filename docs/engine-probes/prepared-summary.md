@@ -40,7 +40,7 @@ The probe does not say how long a real model takes: its fake one is timed. The m
 
 # Does a summary that grows at each compaction hold a Turn? (#5310)
 
-**It grows whatever the settings, and at 600 seconds no Turn waits longer than that for it.** Measured on 2026-12-26 on the same image. Run
+**It grows with either setting the ticket names, and at 600 seconds no compaction holds a Turn longer than that.** Measured on 2026-12-26 on the same image. Run
 it again with `sh docs/engine-probes/prepared-summary/growing.sh` (about three minutes); it exits non-zero when an answer changed.
 
 One Conversation on each of two Engines, with the measured Agent's window (272,000 tokens) and trigger (231,200), until six Turns had
@@ -63,9 +63,12 @@ multiplied with them, so a wait reads up to a minute or so long.
   context, a compaction sooner at 600 than at 900. The limit bounds the wait, not the length.
 - The cut that comes before the fixed text waited 301 seconds here because the request had outgrown the model's window by then (above). One that
   has not waits the whole limit: the live Agent's did, and so did the prune's below.
+- What 600 costs: a summary like the live Agent's third (796 seconds), or the 828-second one here, is cut unless its start in the
+  background covers the rest, as it did for the one of 626. #5221 chose 900 for those, before it was known that the next one is longer still.
 - A limit is one compaction's. After a cut Hermes tries again a minute later at the earliest, so one very long Turn can meet two.
 - **300 seconds**, the least Hermes takes, cut four of five summaries in a first form of this probe.
 - **`proactive_prune_tokens: 100000`** with the 900 seconds (`growing.sh prune`): written after 300, 592 and 809 seconds, then cut at 907 and
   at 901. The same growth, and two Turns held as before. It made compactions rarer only where nearly all of a Conversation is
-  tool results over 8,000 characters (78 Turns for six tries, against 24), as it never touches the Turn at work, the last 20 messages or a
-  shorter result; and each prune writes sent history again, which breaks the prompt cache. It stays off.
+  tool results over 8,000 characters (78 Turns for six tries, against 24), in a first form of this
+  probe that is not kept. It shortens no result of the Turn at work, of the last 20 messages or under 8,000 characters (a repeated
+  result aside), and each prune writes sent history again, which breaks the prompt cache. It stays off.

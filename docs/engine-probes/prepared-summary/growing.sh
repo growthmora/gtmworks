@@ -13,6 +13,9 @@ REPO=$(cd "$HERE/../../.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 FASTER=60
+# The limit #5310 names, which the file must hold a Turn to, and the one before it.
+NAMED=600
+BEFORE=900
 FILE="$REPO/scripts/engine-managed.yml"
 LIMIT=$(sed -n 's/^  context_total_ceiling_seconds: \([0-9]*\)$/\1/p' "$FILE")
 if [ -z "$LIMIT" ] || ! grep -q '^  backend: ssh$' "$FILE" || grep -q '^auxiliary:' "$FILE"; then
@@ -39,14 +42,14 @@ $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" \
     || { cat "$WORK/$1.log"; return 1; }
 }
 if [ "${1:-}" = prune ]; then
-  run_engine prune 900 100000
-  node "$HERE/growing-compare.mjs" 900 "$WORK/prune.json"
+  run_engine prune $BEFORE 100000
+  node "$HERE/growing-compare.mjs" $BEFORE "$WORK/prune.json"
   exit
 fi
 run_engine limit "$LIMIT" 0 & limit=$!
-run_engine before 900 0 & before=$!
+run_engine before $BEFORE 0 & before=$!
 bad=0
 wait "$limit" || bad=1
 wait "$before" || bad=1
 [ "$bad" = 0 ] || exit 1
-node "$HERE/growing-compare.mjs" "$LIMIT" "$WORK/limit.json" "$WORK/before.json"
+node "$HERE/growing-compare.mjs" $NAMED "$WORK/limit.json" "$WORK/before.json"

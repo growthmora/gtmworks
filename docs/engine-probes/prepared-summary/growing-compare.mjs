@@ -22,7 +22,7 @@ answer(`G1 no Turn waited longer than the limit of ${limit} s`,longest(run)<=lim
 if(beforeFile) {
  const before=read(beforeFile);
  say(before);
- answer(`G2 with the 900 s of before, a Turn waited longer than ${limit} s`,longest(before)>limit+SLACK,true);
+ answer(`G2 with the limit of before, a Turn waited longer than ${limit} s`,longest(before)>limit+SLACK,true);
  answer('G3 a summary that fits the limit is still written',run.waits.some(wait=>wait.tries.some(one=>one.status==='committed'&&!one.failure)),true);
 }
 if(bad) { console.error(`PROBE FAILED: ${bad} answer(s) are not as recorded`); process.exit(1); }
