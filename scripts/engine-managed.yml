@@ -123,9 +123,9 @@ delegation:
 # the price of the prompt cache. So a summary that has outgrown the wait is given up sooner: one of the longest prompt Hermes sends
 # (about 230,000 characters) needs more than 600 seconds, and is lost unless its start in the background covers the rest
 # (docs/engine-probes/prepared-summary.md).
-# The limit bounds the wait and does not stop the growth. Hermes's own fix for the growth is open upstream (NousResearch/hermes-agent,
-# issue 169875, pull request 171783): when the pinned Engine contains it, measure the limit again with
-# docs/engine-probes/prepared-summary/growing.sh.
+# The limit bounds the wait and does not stop the growth. Hermes's own fix for the growth is NousResearch/hermes-agent issue 169875,
+# pull request 171783, open on 2026-12-26: when the pinned Engine contains it, measure the limit again with
+# docs/engine-probes/prepared-summary/growing.sh (docs/agents/checks.md says what to change in it first).
 compression:
   codex_responses_native: false
   prepare_ahead: true
