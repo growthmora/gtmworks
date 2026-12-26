@@ -149,6 +149,8 @@ Run it again: `node lab/measure/fourth.mjs`.
 | [#5234](https://github.com/growthmora/gtmworks/pull/5234) (#5231) | What is added or moved on a Plan board while the connection is gone stays on it, and is saved once it is back. Before, a new card's words went without a sound. | found with the connection cut at each act |
 | [#5247](https://github.com/growthmora/gtmworks/pull/5247) (#5236) | A chat you open is ready to type in, and so is the box after you send. Before, the message typed after the first one of a new chat was lost, and an "n" in it opened another chat. | one press fewer for each chat opened. **My tables did not count it**: the walk put its words straight in the box. The fifth table counts it |
 | [#5252](https://github.com/growthmora/gtmworks/pull/5252) (#5251) | When an Agent asks several things at once, an answer typed in the message box reaches it. Before, the answer waited in the queue behind the Agent, which waited for the answer, for up to an hour. Choices made on the card stay there while you look at another chat. | found on the fifth walk |
+| [#5249](https://github.com/growthmora/gtmworks/pull/5249) (#5248) | The three Agents you used last always stay in sight in the side panel. Before, Agents not opened yet pushed them behind "N more", one press further away each time. |
+| [#5257](https://github.com/growthmora/gtmworks/pull/5257) (#5254) | After Allow once, an answer picked, Regenerate or Stop, the cursor is in the message box. Before, the next words were lost. |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -177,7 +179,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5249 (the three Agents you wrote with last stay in sight in the side panel, however many others are not opened yet) and #5257 (after Allow once, an answer picked, Regenerate or Stop, the cursor is in the message box: the next words were lost there too).
+**On its way:** #5270 (in a chat, what is typed or pasted after a press on a reply, a copy, Back or a page load goes in the message box. Before, it was lost, and an "n" among the letters opened a new chat with the main Agent: "and shorter", written for one Agent, ended as "d shorter" for another).
 
 ## 5. What could not be judged here
 
