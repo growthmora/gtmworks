@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
+// Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
+import type {} from '@vitest/browser-playwright';
 import type { ComponentProps, ReactNode, RefObject, UIEvent } from 'react';
 import { AgentBubble } from '@/app/agent-reply';
 import { useReaderPlace } from '@/app/conversation/scroll-place';
@@ -79,6 +81,23 @@ for (const [name, Of] of chats) {
   await writes(0, { open: true }); const later = topOf(20);
   await writes(8); await writes(0, { open: false }); await userEvent.keyboard('{Escape}'); await writes(1);
   expect(topOf(20)).toBe(later); expect(fromEnd()).toBeGreaterThan(240);
+ });
+
+ // #5347: the page was put at its end between a finger's lift and the click the browser makes of it, which landed on another message.
+ test(`${name}: the text stands still from a press until its click, and the reader is at the end right after it`, async () => {
+  const { view, fromEnd, topOf, writes } = await chat(Of);
+  const line = view.querySelectorAll('li')[17], at = topOf(18); const does = (type: string) => line.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1 }));
+  does('pointerdown'); await writes(3); expect(topOf(18)).toBe(at);
+  does('pointerup'); await writes(1); expect(topOf(18), 'lifted, and not clicked yet').toBe(at);
+  does('click'); await expect.poll(fromEnd).toBe(0);
+  // One that ends with no click, a long press, lets go too.
+  does('pointerdown'); await writes(3); expect(fromEnd()).toBe(120); does('pointerup'); await expect.poll(fromEnd).toBe(0);
+  // A finger's own tap, with nothing pressed after it.
+  const box = view.querySelectorAll('li')[25].getBoundingClientRect();
+  await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 20, y: box.y + 20 }] });
+  await writes(3); expect(fromEnd()).toBe(120);
+  await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await expect.poll(fromEnd).toBe(0);
+  await writes(1); expect(fromEnd()).toBe(0);
  });
 
  test(`${name}: an answer nobody touches is followed; a reader who scrolled up is left where they are until a message of their own`, async () => {

@@ -1,0 +1,5 @@
+{
+ "issue": 5347,
+ "date": "2026-12-27",
+ "en": { "title": "A tap in a chat lands where you touched", "body": "On a phone, a tap on a message, a reaction or a button in a chat does what you touched, even when the chat moves just as you lift your finger." }
+}
