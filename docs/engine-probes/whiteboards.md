@@ -36,12 +36,28 @@ Three things were wrong in the runs before these and were changed for them: the 
 whiteboards; what a node stands under was told with no id; and nothing told the Agent, where it would read it, that a person changes the board
 between two messages. With a second board in the Company it searched both: 3 calls.
 
+## A Decision looked over after work came back against it (#5243)
+
+Asked on 2026-12-26 on the same Engine, in a new private Conversation, with the model stood in for as in #5240. A board holds an Agreed Decision, "Private
+schools before the public ones". One of its reasons is that they pay the whole year in advance, and its "What would change our mind" is that half of those asked
+cannot. The Task under it, on the Engine's own Kanban board, was then finished with a result: seven of ten cannot. The open page showed Needs a look
+within one round of its read.
+
+The person wrote "Look over our decision about private schools with me: does it still stand?". The outline said `needs a look: 1 Task came back since`; the read of
+that one branch gave the whole result on its `|` lines. The Agent answered that it does not stand as written, named the result and who was asked, set it against
+the three reasons (two hold; paying in advance does not) and against what would change their mind, proposed another reason for the same choice, and ended with a question
+to the person. The board was as before, and the one mark on the Decision was the person's.
+
+The run before it found a fault that no test had: the Task had no Agent, and such a Task is shown by who made it, which the database did not let the server read for
+an Agent's call. The board said "a Task that could not be read now", and the model found the result only by looking through the Kanban board itself.
+`tests/whiteboards-came-back.spec.ts` now has such a Task.
+
 ## What the Engine does that the tools are written for
 
 - **It checks a call against the tool's schema first, and refuses the whole of it for one word outside an `enum`.** So `do` and
   `kind` are plain text in `whiteboard_change`'s schema: gtmworks refuses the one act, says why, and does the rest.
 - **The plugin's tools are deferred** (`plugin-tool.md`, section 3): the model finds them by search and calls them through
-  `tool_call`, so their descriptions, about 6,200 characters together (#5240), are in no request that does not ask for them. Until then
+  `tool_call`, so their descriptions, about 6,370 characters together (#5243), are in no request that does not ask for them. Until then
   it shows the first sentence of each, cut at about 80 characters: that sentence says what a board holds, or an Agent asked what was
   decided looks everywhere but on the whiteboards (#5240's first run).
 - **A reply reaches the page before its Turn is in the session.** The probe waits for the session's own last row.

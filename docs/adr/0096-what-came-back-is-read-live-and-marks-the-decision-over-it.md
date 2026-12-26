@@ -23,7 +23,8 @@ Decision it marks, and when.
    finished in the second a person kept its Decision asks for one look too many, and never one too few. Work whose end nobody can say is
    listed and marks nothing.
 6. **A reader who may not open the Task is told that it is finished and when**, for the Decision needs a look for them too, and no word
-   of it, its title and its status included. The same holds for an Agent answering them.
+   of it, its title and its status included. The same holds for an Agent answering them. A Task with no Agent is shown by who made it (`kanban_cards`),
+   which the server may now read for an Agent's call, those columns alone; until then an Agent was told that every such Task could not be read.
 7. **When the work cannot be read, no mark comes or goes.** The page holds on to whether a piece of work was finished and when, not to its
    words, and says that what came back could not be read.
 8. **An Agent looks a Decision over only when a person asks.** An outline says how much came back in one phrase; the results come with the read

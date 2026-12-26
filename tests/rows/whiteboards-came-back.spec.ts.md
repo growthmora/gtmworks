@@ -1,5 +1,5 @@
 file: `whiteboards-came-back.spec.ts`
-promise: What came back when a Task was done, in the browser with the Engine's board (#5243): on its node and its Decision within one round, kept, brought back and taken away, in English and Arabic at three widths; a reader who may not open the Task given neither its words nor its title, on the page and through an Agent; nothing of it on the whiteboard's rows; and what a hundred finished Tasks add to the one answer.
+promise: What came back when a Task was done, in the browser with the Engine's board (#5243): on its node and its Decision within one round, kept, brought back and taken away, in English and Arabic at three widths; a reader who may not open the Task given neither its words nor its title, on the page and through an Agent, and one who may read it, a Task with no Agent too; nothing of it on the whiteboard's rows; and what a hundred finished Tasks add to the one answer.
 runtime: 2 min
 also guarded by: whiteboard-came-back.test.mjs (which Decision and when), components/whiteboard-came-back.test.tsx (each kind of answer in the panel), whiteboard-works.test.mjs (what the server says)
 decision: new (#5243)
