@@ -1,0 +1,45 @@
+[
+ {
+  "n": 46,
+  "who": "maya",
+  "name": "Put away everything that is done",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.7,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "Work · 536 ms",
+   "Kanban · 983 ms",
+   "Next columns · 52 ms",
+   "Archive everything in Done · 90 ms",
+   "Done is empty · 8 ms"
+  ]
+ },
+ {
+  "n": 47,
+  "who": "maya",
+  "name": "Find a Task that was put away, and read it",
+  "presses": 2,
+  "typed": 11,
+  "again": 0,
+  "pages": 1,
+  "waited": 1,
+  "longest": {
+   "at": "An answer",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Search · 187 ms",
+   "types “set budgets”",
+   "An answer · 393 ms",
+   "Open it · 379 ms"
+  ]
+ }
+]
