@@ -405,10 +405,13 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const held=!!run.retry;
  // A message sent while the placeholder stood (#1896) is drawn as sent from here, before the composer sends through this.
  useLayoutEffect(()=>{ store.drawEarly(sending); },[]); // eslint-disable-line react-hooks/exhaustive-deps
+ const placeholder=!engine.page&&engine.mode==='reading';
+ const {box,older,scrolled,newest,followEnd}=useReaderPlace({engine,run,messages:shown.messages,placeholder});
+ useBroughtToNewest(newest);
  // The value the frame, its title and its composer draw from; one object while nothing it holds changed, so feeding it
  // never re-renders them for nothing (#2215).
  const {follow}=run;
- const live=useMemo<Parameters<LiveStore['set']>[0]>(()=>({record:shown,asked:(turn?:string)=>follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}),[shown,follow,sending,steer,busy,held]);
+ const live=useMemo<Parameters<LiveStore['set']>[0]>(()=>({record:shown,asked:(turn?:string)=>follow(false,false,turn??null),sending,newest,engine:true,steer,turn:{busy,held}}),[shown,follow,sending,newest,steer,busy,held]);
  // The first is a frame late, as the page may still stream in (live-store.ts). Each one after it goes with the drawing it
  // is about: a frame behind, a question's card was drawn while the box still queued the words that answer it, and the
  // Turn waited for them for ever (#4455).
@@ -427,9 +430,6 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // of the same words, also once the first is let go.
  if(sent.held.some(each=>!spent.has(each.by))) setSpent(new Map([...spent,...sent.held.map(each=>[each.by,each.id] as const)]));
  useEffect(()=>{ release(sent.held.map(each=>each.id)); },[sent.held.map(each=>each.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
- const placeholder=!engine.page&&engine.mode==='reading';
- const {box,older,scrolled,newest,followEnd}=useReaderPlace({engine,run,messages:shown.messages,placeholder});
- useBroughtToNewest(newest);
  // The new chat's welcome is for a Conversation known to be empty (#5220): a page was read, nothing is before it and no Turn is
  // followed. The newest page of a long Turn is all calls and draws no message: until one before it does, the placeholder
  // stands above the live Turn, as it does before the first read lands.

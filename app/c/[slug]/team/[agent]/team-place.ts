@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { nearTop, placeIn, tooShort, type Held } from '@/app/conversation/scroll-place';
+import { nearTop, placeIn, tooShort, useStandsStill, type Held } from '@/app/conversation/scroll-place';
 
 // How far from the chat's end a reader may be and still be at it.
 const near=40;
@@ -22,6 +22,7 @@ export function useTeamPlace({oldest,rows,sent,gone,earlier}:{oldest:number|unde
  const seen=useRef({height:0,client:0});
  const see=(view:HTMLElement)=>{ seen.current={height:view.scrollHeight,client:view.clientHeight}; };
  const asks=useRef(earlier); useLayoutEffect(()=>{ asks.current=earlier; });
+ const stands=useStandsStill(box,(view,far)=>{ if(far) atEnd.current=false; else if(atEnd.current) view.scrollTop=view.scrollHeight; see(view); });
  const look=useCallback(()=>{
   const view=box.current; if(!view?.clientHeight) return;
   if(tooShort(view)) asks.current?.(true);
@@ -29,15 +30,19 @@ export function useTeamPlace({oldest,rows,sent,gone,earlier}:{oldest:number|unde
  },[]);
  useLayoutEffect(()=>{
   const view=box.current; if(!view) return;
-  if(sent>was.current) atEnd.current=true;
+  const own=sent>was.current; if(own) atEnd.current=true;
   was.current=sent;
   const place=held.current;
   if(place&&place.oldest!==oldest) {
    held.current=null; atEnd.current=false;
    if(place.turn?.isConnected) view.scrollTop+=place.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-place.gap;
-  } else if(atEnd.current) view.scrollTop=view.scrollHeight;
+  } else if(atEnd.current) {
+   // What is written while the text stands still is not followed yet: no scroll is judged by its size.
+   if(!own&&stands(view)) return;
+   view.scrollTop=view.scrollHeight;
+  }
   see(view);
- },[oldest,rows,sent]);
+ },[oldest,rows,sent,stands]);
  // Looked at again once a page is drawn or a read is over: a short page may leave the reader near the top still.
  const free=earlier!==null;
  useLayoutEffect(()=>{ if(free) look(); },[free,oldest,look]);
@@ -45,10 +50,10 @@ export function useTeamPlace({oldest,rows,sent,gone,earlier}:{oldest:number|unde
  // long message is written or a note comes in over the box: a reader at the chat's end stays there.
  useEffect(()=>{
   const view=box.current; if(!view?.firstElementChild) return;
-  const watch=new ResizeObserver(()=>{ if(atEnd.current) view.scrollTop=view.scrollHeight; see(view); look(); });
+  const watch=new ResizeObserver(()=>{ if(!atEnd.current) see(view); else if(!stands(view)) { view.scrollTop=view.scrollHeight; see(view); } look(); });
   watch.observe(view.firstElementChild); watch.observe(view);
   return ()=>watch.disconnect();
- },[gone,look]);
+ },[gone,look,stands]);
  const scrolled=useCallback(()=>{
   const view=box.current; if(!view) return;
   atEnd.current=view.scrollTop+Math.max(view.clientHeight,seen.current.client)>=seen.current.height-near;

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type UIEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject, type UIEvent } from 'react';
 import { isAside, unanswered, type ConversationMessage } from '@/lib/conversations';
-import { keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
+import { awayFrom, keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
 import type { useEnginePage } from '@/app/conversation/engine-page';
 import type { useEngineRun } from '@/app/conversation/engine-run';
 
@@ -26,6 +26,32 @@ export const tooShort=({scrollHeight,clientHeight}:Sizes)=>scrollHeight<=clientH
 /** Whether a reader is within `ahead` pixels of the top of a transcript that scrolls, where the page before is read for them. */
 export const nearTop=(view:HTMLElement,ahead=80)=>view.scrollTop<ahead&&!tooShort(view);
 
+/** Whether a transcript's text is in the reader's hand: a press held on it, words chosen in it, or a menu opened from it. */
+function inHand(view:HTMLElement) {
+ const words=getSelection();
+ return view.matches(':active')||!!words&&!words.isCollapsed&&view.contains(words.anchorNode)||!!view.querySelector('[aria-haspopup][aria-expanded="true"]');
+}
+/** The text stands still while it is in the reader's hand (#5328), whatever is written at the end meanwhile. Asked before the page
+ * takes a reader to the end, it answers whether to leave them where they are. Once they let go, `letGo` puts them where they
+ * belong: at the end again, or, when that is by then as far as "Scroll to bottom" shows at (`far`), where they are, as one who
+ * scrolled away. */
+export function useStandsStill(box:RefObject<HTMLElement|null>,letGo:(view:HTMLElement,far:boolean)=>void) {
+ const held=useRef(false); const go=useRef(letGo); useLayoutEffect(()=>{ go.current=letGo; });
+ const stands=useCallback((view:HTMLElement)=>{
+  if(inHand(view)) { held.current=true; return true; }
+  if(!held.current) return false;
+  held.current=false; go.current(view,view.scrollHeight-view.scrollTop-view.clientHeight>awayFrom);
+  return true;
+ },[]);
+ useEffect(()=>{
+  let frame=0; const lets=['pointerup','click','keyup','selectionchange'];
+  const soon=()=>{ if(held.current&&!frame) frame=requestAnimationFrame(()=>{ frame=0; if(box.current) stands(box.current); }); };
+  for(const each of lets) document.addEventListener(each,soon);
+  return ()=>{ for(const each of lets) document.removeEventListener(each,soon); cancelAnimationFrame(frame); };
+ },[box,stands]);
+ return stands;
+}
+
 /** The reader's place in the transcript: at its end while nothing they did left it, and where they are while an older page is
  * read above. `messages` are the ones drawn; `placeholder`: the transcript is not drawn yet. Answers the transcript's element
  * (`box`), its scroll (`scrolled`), the read of the messages before the oldest (`older`), and whether to stay at the end
@@ -45,6 +71,7 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
  const holdSizes=useCallback((sizes:Sizes)=>{ measured.current=sizes; clearTimeout(measuredTimer.current); measuredTimer.current=setTimeout(()=>{ measured.current=null; },0); },[]);
  useEffect(()=>()=>clearTimeout(measuredTimer.current),[]);
  const noted=useCallback((view:HTMLElement)=>{ const now={scrollTop:view.scrollTop,...sizesOf(view)}; known.current=now; return now; },[sizesOf]);
+ const stands=useStandsStill(box,(view,far)=>{ if(far) stick.current=false; else if(stick.current) toEnd(view,asked,{scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}); });
  // A card the Run waits on, and its settling, keep a reader at the bottom with it (#878).
  const askingKey=run.asking?`${run.asking.card.id}:${run.asking.settled?'settled':'open'}`:null;
  // The newest page opens on its last message; a page read above the oldest keeps the reader where they are. Until that
@@ -60,9 +87,9 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
    if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
   }
   const sizes={scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}; holdSizes(sizes);
-  if(!held&&stick.current) toEnd(view,asked,sizes);
+  if(!held&&stick.current&&!stands(view)) toEnd(view,asked,sizes);
   noted(view);
- },[messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey,holdSizes,noted]);
+ },[messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey,holdSizes,noted,stands]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
  // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn
@@ -88,12 +115,12 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
   const watch=new ResizeObserver(()=>{
    const sizes=sizesOf(view);
    fill.current(sizes);
-   if(!preserve.current&&stick.current) toEnd(view,asked,sizes);
+   if(!preserve.current&&stick.current&&!stands(view)) toEnd(view,asked,sizes);
    known.current={scrollTop:view.scrollTop,...sizes};
   });
   watch.observe(view); if(view.firstElementChild) watch.observe(view.firstElementChild);
   return ()=>watch.disconnect();
- },[placeholder,sizesOf]);
+ },[placeholder,sizesOf,stands]);
  // The messages before the oldest read, kept where the reader is once they are drawn above (#875): from a scroll to the
  // top, and from the rail when the oldest prompt read so far is pressed (#1480).
  const readOlder=async()=>{
@@ -114,7 +141,7 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(nearTop(view)) void readOlder();
  };
- // To the newest message now, wherever they are (#5081).
+ // To the newest message now, wherever they are (#5081): a notification's press, and a message of their own.
  const newest=useCallback(()=>{ stick.current=true; preserve.current=null; if(box.current) toEnd(box.current,asked,{scrollHeight:box.current.scrollHeight,clientHeight:box.current.clientHeight}); },[]);
  return {box,older:readOlder,scrolled,newest,followEnd:(atEnd:boolean)=>{ stick.current=atEnd; }};
 }

@@ -10,7 +10,7 @@ import { signIn } from './sign-in';
 // pictures and diagrams of a reply come in after it landed. The fake Engine answers the words with them ("Reply to: …"),
 // so each message of thirty lines has a reply about as long.
 // A person who scrolled up more than 80 px keeps their place as a reply lands, with Scroll to bottom shown; pressing it
-// follows the next reply again.
+// follows the next reply again. Their own message takes them to the end first (#5328).
 const company = '10000000-0000-0000-0000-000000000001';
 const omar = '20000000-0000-0000-0000-000000000001';
 const profile = `co-${company.replaceAll('-', '')}`;
@@ -88,11 +88,20 @@ test('scrolled up after a reply, the next reply leaves the person where they are
   await answered(page, part);
   await followed(page, part);
  }
- // Up the thread by more than the 80 px within which the page counts the person as at the end.
- await transcript(page).evaluate((view) => { view.scrollTop = Math.max(0, view.scrollTop - 400); view.dispatchEvent(new Event('scroll')); });
+ // A message of their own takes the person to it from higher up (#5328), and its reply is not there yet.
+ const up = () => transcript(page).evaluate((view) => { view.scrollTop = Math.max(0, view.scrollTop - 400); view.dispatchEvent(new Event('scroll')); });
+ await up();
+ await expect(page.getByRole('button', { name: /^Scroll to bottom/ })).toBeVisible();
+ await send(page, `DELAY 5\n${long(4)}`);
+ await expect(page.locator('.msg[data-author=person]').last()).toContainText('Week 30 of part 4');
+ await expect.poll(() => fromEnd(page), { timeout: 5000, message: 'the message sent from higher up is in sight' }).toBeLessThanOrEqual(80);
+ const { held, release } = fake.settings.chat;
+ await expect.poll(() => held.size, { timeout: 15000 }).toBeGreaterThan(0);
+ // Up the thread by more than the 80 px within which the page counts the person as at the end, before the reply lands.
+ await up();
  const away = await top(page);
  await expect(page.getByRole('button', { name: /^Scroll to bottom/ })).toBeVisible();
- await send(page, long(4));
+ for (const live of [...held.keys()]) release(live);
  await answered(page, 4);
  expect(await top(page), 'the reply lands with the thread where they left it').toBeGreaterThanOrEqual(away - 1);
  expect(await top(page), 'the reply lands with the thread where they left it').toBeLessThanOrEqual(away + 1);
