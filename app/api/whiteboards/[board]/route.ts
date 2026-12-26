@@ -2,11 +2,13 @@ import type { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { applyChange, changeWhole, copyBoard, readBoard, sinceOf } from '@/lib/whiteboards/server.mjs';
+import { proposedIn } from '@/lib/whiteboards/doc.mjs';
 import { copyBoardImages } from '@/lib/whiteboards/images.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { caller, refused, reply } from '@/lib/whiteboards/caller';
 
-// One whiteboard (#5050, ADR 0091): what is on it, or came after the change a page holds (GET), a change of it (PATCH), what a
+// One whiteboard (#5050, ADR 0091): what is on it, or came after the change a page holds (GET; `proposed`: only which of its nodes wait
+// for a person's yes, for its card in a chat, #5242), a change of it (PATCH), what a
 // person does with the whole board (POST: share, private, archive, restore, copy) and its end (DELETE).
 const file = 'app/api/whiteboards/[board]/route.ts';
 type At = { params: Promise<{ board: string }> };
@@ -16,8 +18,10 @@ export async function GET(request: NextRequest, { params }: At) {
   const { board } = await params; if (!isUuid(board)) return notFound();
   const asked = await caller(request, request.nextUrl.searchParams.get('company'), (db, company, person) => routePermission(db, file, 'GET', company, person));
   if ('refused' in asked) return asked.refused;
-  const read = await readBoard(asked.db, board, sinceOf(request.nextUrl.searchParams.get('since')));
-  return 'error' in read ? refused(read.error) : reply({ ...read.answer, person: asked.person });
+  const waiting = request.nextUrl.searchParams.has('proposed');
+  const read = await readBoard(asked.db, board, waiting ? 0 : sinceOf(request.nextUrl.searchParams.get('since')));
+  if ('error' in read) return refused(read.error);
+  return reply(waiting ? { board: read.answer.board, proposed: proposedIn(read.answer) } : { ...read.answer, person: asked.person });
  } catch (error) { return refused(error); }
 }
 export async function PATCH(request: NextRequest, { params }: At) {

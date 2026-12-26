@@ -504,7 +504,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} aria-disabled={older||undefined}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button> <span role="status">{moreFailed&&t('teamChatEarlierFailed')}</span></p>}
-      <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card,asks:live.asking.some(one=>!one.settled)}} names team={writer?{answer,keep}:undefined} details={!!details}/></ChatSay></PageTalkPlace>
+      <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card,asks:live.asking.some(one=>!one.settled)}} names team={writer?{answer,keep,older:()=>more?cursor.current:null}:undefined} details={!!details}/></ChatSay></PageTalkPlace>
      </div>
     </div><ArriveAtMessage/></CitePlace>
     <div className="composer-area">

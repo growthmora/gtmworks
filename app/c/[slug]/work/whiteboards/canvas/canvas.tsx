@@ -72,7 +72,7 @@ function Works() { useWorks(useBoardMap()); return null; }
 /** The reader's own day, which goes on while the board is open: what needs a look is found from it and from what the page holds. */
 function Day() { const map = useBoardMap(); const today = useToday(useZone()); useLayoutEffect(() => map.day(today), [map, today]); return null; }
 
-export default function Canvas({ company, slug, person, first, back, gone: left }: { company: string, slug: string, person: string, first: Answer, back: string | null, gone?: () => void }) {
+export default function Canvas({ company, slug, person, first, back, node, gone: left }: { company: string, slug: string, person: string, first: Answer, back: string | null, node?: string, gone?: () => void }) {
  const router = useRouter(); const box = useRef<HTMLElement>(null); const home = useRef<HTMLDivElement>(null);
  // The small map would lie over the map on a narrow screen: there it waits to be asked for.
  const [overview, setOverview] = useState(() => back !== null && window.matchMedia('(min-width: 1180px)').matches);
@@ -103,7 +103,7 @@ export default function Canvas({ company, slug, person, first, back, gone: left 
   <div className="wb-beside" onKeyDown={keys}>
   <section ref={box} className="wb" aria-label={say('whiteboard')} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={drop}>
    <Tree home={home} />
-   <Flow paint={paint} box={box} overview={overview} own={own} />
+   <Flow paint={paint} box={box} overview={overview} own={own} node={node} />
    <Title back={back} />
    <Bar className="wb-bar--board" actions={boardActions} label={say('boardTools')} />
    <Bar className="wb-bar--place" actions={placeActions} label={say('placeTools')} />

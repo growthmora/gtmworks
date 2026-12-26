@@ -95,7 +95,9 @@ export type TurnProps={
  latest:boolean,stepsOpened:boolean,regenerateFrom?:ConversationMessage,later:boolean,
  reaction:MessageReaction|undefined,artifactKey?:string,knowledge:string,relay:SubagentViews,drawnCards:ReadonlySet<number>,
  // Opens the window a reply is handed to an Agent from (#5150); absent where it cannot be.
- canBranch:boolean,handed?:(message:ConversationMessage)=>void,branchMadeAt?:string,
+ canBranch:boolean,handed?:(message:ConversationMessage)=>void,
+ // Opens the window it is put on a whiteboard from (#5242); absent where it cannot be.
+ putOn?:(message:ConversationMessage)=>void,branchMadeAt?:string,
  fromConversation?:string,fromTitle?:string,fromAt?:string,
  tap:(event:MouseEvent<HTMLElement>,key:string)=>void,
  onReact:(reaction:MessageReaction,mine:Reaction|null)=>void,
@@ -121,7 +123,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
  const artifactKey='live' in props?undefined:props.artifactKey;
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
  if('live' in props) return liveReply(props.live,c,cb);
- const {message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,knowledge,relay,drawnCards,canBranch,handed,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,onAnswer,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}=props;
+ const {message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,knowledge,relay,drawnCards,canBranch,handed,putOn,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,onAnswer,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}=props;
  const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId);
  const faceOf=(size:number,agent?:string,name=agentName)=><span aria-hidden="true"><AgentFace agent={agent||face} name={name} size={size}/></span>;
  const reactable=writer&&message.reaction?.row!==undefined;
@@ -220,12 +222,12 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    {reactionsOf(message.author_name,message.face||face,reactable?()=>onReact(message.reaction!,null):undefined)}
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
        parts, Read aloud after them in a person's own Conversation (#1482), React where its reply can take one (#1492), and
-       ⋯ with Branch (#1491) and Hand to an Agent (#5150). */}
+       ⋯ with Branch (#1491), Hand to an Agent (#5150) and Put on a whiteboard (#5242). */}
    {(!!message.body.trim()||!!message.parts?.length||reactable||!!answer||!!regenerate)&&<ReplyActions message={message} readable={writer&&readable} c={c} say={setSaid}
     latest={latest} open={open} label={c('messageActsReply',message.author_name,clock)}
     regenerate={regenerate} answer={answer}
     react={reactable?{mine:reaction?.mine??null,label:c('messageReactTo',message.author_name,clock),choose:mine=>onReact(message.reaction!,mine)}:undefined}
-    more={{label:c('conversationMoreForReply',message.author_name,clock),items:[...canBranch&&branchable(message)?[{key:'branch',icon:'branch' as const,label:c('conversationBranch'),run:()=>askBranch(message)}]:[],...handed?[{key:'hand',icon:'hand' as const,label:t('handOver'),run:()=>handed(message)}]:[]]}}/>}
+    more={{label:c('conversationMoreForReply',message.author_name,clock),items:[...canBranch&&branchable(message)?[{key:'branch',icon:'branch' as const,label:c('conversationBranch'),run:()=>askBranch(message)}]:[],...handed?[{key:'hand',icon:'hand' as const,label:t('handOver'),run:()=>handed(message)}]:[],...putOn?[{key:'board',icon:'board' as const,label:c('boardPut'),run:()=>putOn(message)}]:[]]}}/>}
    {/* The reply another of its person's Conversations was branched from (#1491; design: .bnote): one quiet line. */}
    {branchMadeAt&&<p className="bnote"><ShellIcon name="branch"/><span>{c('conversationBranchMade')}</span><Link className="link-btn" href={`/c/${slug}/conversations/${branchMadeAt}`}>{c('conversationOpenBranch')}</Link></p>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,

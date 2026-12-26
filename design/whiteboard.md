@@ -68,6 +68,10 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   In the panel it stands before the details: the word, who and when, what a person may answer, the owner and the day, and every time
   somebody answered. The one answer expected of the person is the primary button. "Needs a look" stands first in the bar over the map while there is one,
   its number alone where the bar has no words.
+- **A reply put on a board** (#5242) starts in the reply's ⋯ menu, "Put on a whiteboard", which opens a small window: which board, the
+  likeliest one ready, and one optional line. Its one primary button is ready as it opens, so for most it is one press. The board's
+  card under the Agent's answer says after whose board it is how many nodes wait for a yes, whole and never cut, and its Open goes
+  to the first of them.
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.

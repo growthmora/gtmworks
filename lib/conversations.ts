@@ -42,9 +42,10 @@ export type RunStepSignIn={app:string,agent:{id:string,name:string}};
 // The Apps a box asked to connect (#4561), the Engine's id of its card, and whether each was connected by the time the Turn went on.
 type RunStepApp={app:string,card:string,connected:boolean};
 // `skills` and `plugins`: the Skills (#4563) and the plugins (#4564) a box offered, as its card closed.
-// `whiteboard` (#5051): the board a call made or changed, by its id alone.
+// `whiteboard` (#5051): the board a call made or changed, by its id alone; `whiteboardThings` (#5242): what it made and changed on it,
+// by their short ids.
 // `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
-export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,whiteboard?:string,signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[],plugins?:PluginOffered[]};
+export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,whiteboard?:string,whiteboardThings?:string[],signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[],plugins?:PluginOffered[]};
 export type RunSteps={list:RunStep[],seconds:number|null};
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):
 // its name, the id its own route serves it by, and whether it is a raster image the page draws as a thumbnail.

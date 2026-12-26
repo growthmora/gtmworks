@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
-import { stepsBetween } from '../lib/engine/sessions.mjs';
+import { boardDrawn, stepsBetween } from '../lib/engine/sessions.mjs';
 import { agentRoutineTool } from '../lib/agent-acts.mjs';
 
 // #346 on the fake Engine server, which serves a session's messages as the pinned release's management listener does
@@ -407,4 +407,14 @@ test('a turn\'s steps carry what they open to only when asked: the arguments, th
  assert.deepEqual(JSON.parse(/** @type {string} */(list[2].detail?.args)),{text:'Hello Mona'});
  assert.deepEqual(JSON.parse(/** @type {string} */(list[2].detail?.answer)),{id:'m-1'});
  assert.equal(list[4].detail?.answer,null);
+});
+
+// #5242: what a step of gtmworks's whiteboard tools wrote, by ids alone: the card under the reply counts, by its reader's own right, what
+// of it waits for a yes. No title goes with them, and nothing that only looks like an id.
+test('a step that drew on a whiteboard names it and what it made and changed there, by ids alone',()=>{
+ const board='b0000000-0000-4000-8000-000000000001';
+ const answer=JSON.stringify({success:true,whiteboard:board,made:[{id:'1a2b3c4d',title:'Open at 900'},{id:'<b>'}],changed:[{id:'5e6f7a8b',title:'Offer 10% off',what:'title'}]});
+ assert.deepEqual(boardDrawn('whiteboard_change',answer),{whiteboard:board,whiteboardThings:['1a2b3c4d','5e6f7a8b']});
+ assert.deepEqual(boardDrawn('whiteboard_make',JSON.stringify({whiteboard:board})),{whiteboard:board});
+ assert.equal(boardDrawn('whiteboard_read',answer),null); assert.equal(boardDrawn('whiteboard_change','{"success":false}'),null);
 });

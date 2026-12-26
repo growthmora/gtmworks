@@ -21,7 +21,7 @@ export type EngineSend=ConversationStart|{state:'nothing'};
 // same send key, and the page hides the Turn's own copy of the words by the id the Engine stamps on its row.
 /** The files a form carried, each with its bytes, as the Engine is given them. @param chosen the route checked them */
 export const turnFilesOf=(chosen:readonly File[])=>Promise.all(chosen.map(async file=>({name:file.name,type:file.type,body:new Uint8Array(await file.arrayBuffer())})));
-export async function sendToEngine(db:Database,service:{rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:unknown}>},{company,person,conversation,agent,message,sendKey,images=[],links=[],chats=[],carry=[],rerun=false,messageId,project,idle=false,again=false,via,mark,pressed}:{company:string,person:string,conversation:string,agent?:string,message:string,sendKey:string,images?:File[],links?:string[],chats?:string[],carry?:readonly CarriedRef[],rerun?:boolean,messageId?:number,project?:string,idle?:boolean,again?:boolean,via?:string,mark?:string,pressed?:string}):Promise<EngineSend> {
+export async function sendToEngine(db:Database,service:{rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:unknown}>},{company,person,conversation,agent,message,sendKey,images=[],links=[],chats=[],carry=[],rerun=false,messageId,project,idle=false,again=false,pinned=false,via,mark,pressed}:{company:string,person:string,conversation:string,agent?:string,message:string,sendKey:string,images?:File[],links?:string[],chats?:string[],carry?:readonly CarriedRef[],rerun?:boolean,messageId?:number,pinned?:boolean,project?:string,idle?:boolean,again?:boolean,via?:string,mark?:string,pressed?:string}):Promise<EngineSend> {
  // The last message the Conversation draws must be the person's, with these words: another message, a reply or a fresh
  // read that moved on means this press no longer answers the unanswered message. The newest page may be tool calls and
  // results alone (a Turn that failed after more than a page of them), so read older pages until one message is drawn.
@@ -83,5 +83,5 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  const linked=await linkedChatLines(db,{company,person,conversation,chats});
  if(linked.state!=='ok') return {state:'refused',error:'conversationLinkRefused',status:403};
  const keep=mark??provenance;
- return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,...(carry.length?{carry}:{}),refs:[...refs,...linked.lines],...(paths.length?{paths}:{}),project,kept:rerun,...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(via?{via}:{}),...(keep?{mark:keep}:{}),...(pressed?{pressed}:{})});
+ return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,...(carry.length?{carry}:{}),refs:[...refs,...linked.lines],...(paths.length?{paths}:{}),project,kept:rerun,...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(pinned?{pinned:true}:{}),...(via?{via}:{}),...(keep?{mark:keep}:{}),...(pressed?{pressed}:{})});
 }
