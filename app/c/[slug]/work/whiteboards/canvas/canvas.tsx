@@ -6,6 +6,7 @@ import './loose.css';
 import './node-panel.css';
 import './agreement.css';
 import './came-back.css';
+import './walk.css';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -33,6 +34,7 @@ import { Title } from './title';
 import { Tree } from './tree';
 import { useLive } from './use-live';
 import { useWorks } from './use-works';
+import { Walk } from './walk';
 import { MapContext, PainterContext, PlaceContext, useBoardMap } from './use-map';
 import { Zoom } from './zoom';
 
@@ -116,6 +118,6 @@ export default function Canvas({ company, slug, person, first, back, node, gone:
   </section>
   <NodePanel />
   </div>
-  <Works /><Day /><NowLooks /><Making />
+  <Works /><Day /><NowLooks /><Making /><Walk />
  </ReactFlowProvider></PainterContext></MapContext></PlaceContext>;
 }

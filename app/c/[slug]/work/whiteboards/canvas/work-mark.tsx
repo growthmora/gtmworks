@@ -6,7 +6,7 @@ import type { Work } from './store-loose';
 import { useMap } from './use-map';
 
 /** How it is going: one the Engine gave up on failed, and is not only blocked (#5243). */
-const statusOf = (work: Extract<Work, { state: 'found' }>) => work.failed ? say('workFailed') : work.status;
+export const statusOf = (work: Extract<Work, { state: 'found' }>) => work.failed ? say('workFailed') : work.status;
 /** What a joined piece of work says in words (#5053): its kind, how it is going, and who has it. */
 export function workSaid(join: string, work: Work | undefined): string {
  const kind = say(joinRead(join)?.kind === 'card' ? 'planCard' : 'task'); if (!work) return say('workReading', kind);

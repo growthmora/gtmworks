@@ -23,7 +23,7 @@ import { workSaid } from './work-mark';
 // A node opened beside the map (#5207): where it is, its level and what of it is still missing (#5239), whether it is agreed to (#5241), what came back to it (#5243), its details in Markdown, its link, the work it is joined to, what is under it
 // and the Agent that added it. It follows the node chosen on the map and reads what the page holds already: opening one asks
 // the server for nothing. Its place and its look are ./node-panel.css's.
-const titleOf = (thing: Thing, root: string) => String(thing.data.title ?? '') || say(thing.id === root ? 'centralTopic' : 'untitledNode');
+export const titleOf = (thing: Thing, root: string) => String(thing.data.title ?? '') || say(thing.id === root ? 'centralTopic' : 'untitledNode');
 
 /** Where a person's unsaved words for a node are kept in their browser. */
 const placeOf = (board: string, node: string, field: 'details' | 'link') => `whiteboard:${board}:${node}:${field}`;

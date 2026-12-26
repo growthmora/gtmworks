@@ -32,6 +32,7 @@ import { share } from './actions/share';
 import { text } from './actions/text';
 import { tidy } from './actions/tidy';
 import { undo } from './actions/undo';
+import { walk } from './actions/walk';
 import { work } from './actions/work';
 import type { Action } from './action';
 
@@ -90,6 +91,9 @@ export const nodeActions: Action[][] = [[
 export const boardActions: Action[][] = [[
  // What waits for somebody.
  look,
+], [
+ // How it is read by who did not build it.
+ walk,
 ], [
  // What a person did.
  undo,
