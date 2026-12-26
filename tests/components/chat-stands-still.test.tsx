@@ -86,14 +86,20 @@ for (const [name, Of] of chats) {
  // #5347: the page was put at its end between a finger's lift and the click the browser makes of it, which landed on another message.
  test(`${name}: the text stands still from a press until its click, and the reader is at the end right after it`, async () => {
   const { view, fromEnd, topOf, writes } = await chat(Of);
-  const line = view.querySelectorAll('li')[17], at = topOf(18); const does = (type: string) => line.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1 }));
+  const line = view.querySelectorAll('li')[17], at = topOf(18); const does = (type: string, how: PointerEventInit = {}, on: Element = line) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, ...how }));
   does('pointerdown'); await writes(3); expect(topOf(18)).toBe(at);
   does('pointerup'); await writes(1); expect(topOf(18), 'lifted, and not clicked yet').toBe(at);
   does('click'); await expect.poll(fromEnd).toBe(0);
-  // One that ends with no click, a long press, lets go too.
-  does('pointerdown'); await writes(3); expect(fromEnd()).toBe(120); does('pointerup'); await expect.poll(fromEnd).toBe(0);
+  // One that ends with no click, a long press or one the browser cancelled, lets go too; a second finger's end is not its.
+  for (const end of ['pointerup', 'pointercancel', 'contextmenu']) {
+   does('pointerdown'); await writes(3); does('pointercancel', { isPrimary: false, pointerId: 2 }); await writes(0); expect(fromEnd(), end).toBe(120);
+   does(end); await expect.poll(fromEnd, { message: end }).toBe(0);
+  }
+  // The right button and the scrollbar, whose press may have no end the page hears, hold nothing.
+  does('pointerdown', { button: 2 }); await writes(1); expect(fromEnd()).toBe(0);
+  does('pointerdown', {}, view); await writes(1); expect(fromEnd()).toBe(0);
   // A finger's own tap, with nothing pressed after it.
-  const box = view.querySelectorAll('li')[25].getBoundingClientRect();
+  const box = view.querySelectorAll('li')[33].getBoundingClientRect();
   await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 20, y: box.y + 20 }] });
   await writes(3); expect(fromEnd()).toBe(120);
   await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await expect.poll(fromEnd).toBe(0);

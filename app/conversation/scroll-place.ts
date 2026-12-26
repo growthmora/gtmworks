@@ -51,13 +51,16 @@ export function useStandsStill(box:RefObject<HTMLElement|null>,letGo:(view:HTMLE
   const soon=()=>{ if(held.current&&!frame) frame=requestAnimationFrame(()=>{ frame=0; if(box.current) stands(box.current); }); };
   const ends=()=>{ clearTimeout(late); pressed.current=false; };
   const over=()=>{ ends(); soon(); };
-  const down=(event:PointerEvent)=>{ if(!event.isPrimary) return; ends(); pressed.current=!!box.current?.contains(event.target as Node); };
+  // A press on the text, not on the transcript's own scrollbar, and with the button that makes a click.
+  const down=(event:PointerEvent)=>{ if(!event.isPrimary) return; ends(); pressed.current=event.button===0&&event.target!==box.current&&!!box.current?.contains(event.target as Node); };
+  // One the browser took for a scroll is let go as late as one with no click: by then the scroll has said where the reader is.
   const up=(event:PointerEvent)=>{ if(!event.isPrimary) return; if(!pressed.current) { soon(); return; } clearTimeout(late); late=setTimeout(over,clickWithin); };
-  // Heard first, as a part of the page may keep a press or a click to itself. A press the browser took for a scroll ends with
-  // nothing moved under it: the scroll says where the reader is.
+  // Heard first, as a part of the page may keep a press or a click to itself.
   const heard=new AbortController(); const first={capture:true,signal:heard.signal};
-  document.addEventListener('pointerdown',down,first); document.addEventListener('pointerup',up,first);
-  document.addEventListener('pointercancel',ends,first); document.addEventListener('click',over,first);
+  document.addEventListener('pointerdown',down,first);
+  for(const each of ['pointerup','pointercancel'] as const) document.addEventListener(each,up,first);
+  // The browser's own menu may keep the press's end to itself.
+  for(const each of ['click','contextmenu']) document.addEventListener(each,over,first);
   for(const each of ['keyup','selectionchange']) document.addEventListener(each,soon,first);
   return ()=>{ heard.abort(); ends(); cancelAnimationFrame(frame); };
  },[box,stands]);
