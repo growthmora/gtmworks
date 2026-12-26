@@ -129,6 +129,8 @@ test('an answer says whether the Engine did the act: not for one already gone, a
  try {
   assert.equal((await createWebhook(connection, { name: 'lead', events: [], prompt: 'x' })).kept, true);
   assert.equal((await createWebhook(connection, { name: 'lead', events: [], prompt: 'x' })).kept, undefined, 'a name in use');
+  fake.settings.webhookSecretUnsaid = true;
+  assert.deepEqual(await createWebhook(connection, { name: 'unsaid', events: [], prompt: 'x' }), { state: 'failed', item: null, secret: null, kept: true }, 'made, with no secret in the answer');
   assert.equal((await toggleWebhook(connection, 'lead', false)).kept, true);
   assert.equal((await toggleWebhook(connection, 'missing', false)).kept, false);
   // The Engine deletes it, and the read of the listener after it fails: the person is told it failed, and deletes it again.

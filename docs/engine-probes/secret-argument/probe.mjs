@@ -21,17 +21,15 @@ async function chat(ways,tag) {
  const read=await must('read the session',manage(`/api/sessions/${encodeURIComponent(opened.session)}/messages?profile=${MAIN}&order=latest&limit=100`));
  return (read.messages??read).toSorted((a,b)=>a.id-b.id).filter(one=>one.role==='tool').map(one=>{ try { return JSON.parse(one.content).ended??one.content; } catch { return one.content; } });
 }
-/** Whether the value arrived, and where the Engine has it: its files, by the last part of their names, and its printed log. */
+/** Whether the value arrived, the Engine's files that hold it whole, those that hold only a piece of it (any 8 characters in a
+ * row, as a log may cut what it prints), and what the container printed: nothing, a piece or the whole. */
 const where=way=>{
  const value=inEngine('cat',`/tmp/probe-values/${way}`); if(value.length<40) fail('the value',way);
- // A log may cut what it prints, so either end of the value counts as the value.
- const ends=[value.slice(0,12),value.slice(-12)];
- const files=inEngine('grep','-rlaF','-e',ends[0],'-e',ends[1],'/opt/data').split('\n').filter(Boolean).map(path=>path.split('/').pop());
- const printed=execFileSync('sh',['-c',`docker logs ${engine.container} 2>&1`],{encoding:'utf8',maxBuffer:1e8});
- // SHOW=1 prints the lines, the value taken out.
- const line=process.env.SHOW&&files.length?inEngine('grep','-rahF','-e',ends[0],'-e',ends[1],'/opt/data').replaceAll(value,'<VALUE>').slice(0,1500):'';
- if(line) console.log(line);
- return [inEngine('cat','/tmp/probe-arrived').includes(value),[...new Set(files)].sort(),ends.some(end=>printed.includes(end))];
+ const pieces=Array.from({length:value.length-7},(_,at)=>value.slice(at,at+8)), any=pieces.flatMap(piece=>['-e',piece]);
+ const files=(...patterns)=>[...new Set(inEngine('grep','-rlaF',...patterns,'/opt/data').split('\n').filter(Boolean).map(path=>path.split('/').pop()))].sort();
+ const whole=files('-e',value), printed=execFileSync('sh',['-c',`docker logs ${engine.container} 2>&1`],{encoding:'utf8',maxBuffer:1e8});
+ if(process.env.SHOW) console.log(inEngine('grep','-rahF',...any,'/opt/data').replaceAll(value,'<VALUE>').slice(0,1500));
+ return [inEngine('cat','/tmp/probe-arrived').includes(value),whole,files(...any).filter(name=>!whole.includes(name)),printed.includes(value)?'whole':pieces.some(piece=>printed.includes(piece))?'a piece':'nothing'];
 };
 
 await main(async()=>{
@@ -44,12 +42,12 @@ await main(async()=>{
  // Three failures in a row and Hermes pauses the App, so those come last.
  const ways=['put','log','refuse','reject','garble'];
  answer('S1 how each call ended, in a chat',await chat(ways,'info'),['ok','ok','error','error','error']);
- const logs={put:[],log:['agent.log'],refuse:[],reject:['agent.log','errors.log'],garble:['agent.log','errors.log']};
- for(const [at,way] of ways.entries()) answer(`S${at+2} ${way}: it arrived, the Engine's files that hold it, its printed log`,where(`info-${way}`),[true,logs[way],false]);
+ const whole={put:[],log:['agent.log'],refuse:[],reject:['agent.log','errors.log'],garble:[]}, pieces={garble:['agent.log','errors.log']};
+ for(const [at,way] of ways.entries()) answer(`S${at+2} ${way}: it arrived, the files that hold it whole, those that hold a piece, what was printed`,where(`info-${way}`),[true,whole[way],pieces[way]??[],'nothing']);
  for(const profile of ['default',MAIN]) await must('ask for DEBUG',manage(`/api/config?profile=${profile}`,{method:'PUT',body:{config:{logging:{level:'DEBUG'}}}}));
  forgetTurns(); await restartEngine(); serve();
  await until('the App in a chat',async()=>(await chat(['put'],'debug'))[0]==='ok');
- answer('S7 put, with the Engine\'s log level at DEBUG',where('debug-put'),[true,['agent.log'],false]);
+ answer('S7 put, with the Engine\'s log level at DEBUG',where('debug-put'),[true,['agent.log'],[],'nothing']);
  forgetTurns();
  if(bad) fail(`${bad} answer(s)`,'something else than recorded');
  console.log('every answer is as recorded');

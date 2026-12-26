@@ -9,7 +9,7 @@ import { logWebhookChange } from '@/lib/webhook-log.mjs';
 
 // Incoming webhooks that wake one Agent (#3707 closing slice; design-reference-layout/app/agent-tools.js "Webhooks that
 // wake it"): any Member who sees the Agent reads its webhooks; only an Administrator adds, toggles or removes
-// one, and the Engine's own routes do the work (lib/engine/webhooks.mjs). Nothing is stored in gtmworks. Each webhook's
+// one, and the Engine's own routes do the work (lib/engine/webhooks.mjs). No webhook is stored in gtmworks. Each webhook's
 // address is the app's own public door (#4203, lib/agent-events.mjs), never the Engine's. Each act the Engine did is a line of the
 // Activity log with the Administrator, the Agent and the webhook's name, never its secret (#5335, lib/webhook-log.mjs).
 const file = 'app/api/agent-webhooks/route.ts';

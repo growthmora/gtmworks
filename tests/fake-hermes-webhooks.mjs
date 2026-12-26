@@ -60,7 +60,7 @@ export function answerWebhooks(settings,{url,method,body,loaded,send}) {
   else {
    const route={name,profile,description:body?.description??'',events:body?.events??[],prompt:body?.prompt??'',deliver:body?.deliver??'log',enabled:true,signature:'generic',secret:randomBytes(24).toString('base64url')};
    settings.webhooks.set(name,route);
-   send(200,{...shown(route),secret:route.secret});
+   send(200,{...shown(route),...(settings.webhookSecretUnsaid?{}:{secret:route.secret})});
   }
   return true;
  }

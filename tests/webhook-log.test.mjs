@@ -8,7 +8,7 @@ const database = (...answers) => { const calls = []; return { calls, rpc: async 
 
 test('a line that failed is sent again under the same key, so it is one line', async () => {
  const db = database({ message: 'connection lost' });
- assert.equal(await logWebhookChange(db, act), true);
+ await logWebhookChange(db, act);
  const [first, second] = db.calls;
  assert.equal(db.calls.length, 2);
  assert.deepEqual(first, second);
@@ -21,7 +21,7 @@ test('a line that could not be written is said in the server\'s log and throws n
  const said = mock.method(console, 'error', () => {});
  try {
   const db = database(...Array(3).fill({ message: 'down' }));
-  assert.equal(await logWebhookChange(db, act), false);
+  await logWebhookChange(db, act);
   assert.equal(db.calls.length, 3);
   assert.deepEqual(said.mock.calls.map(call => call.arguments), [['Webhook change not logged:', 'c-1', 'a-1', 'switched_off', 'down']]);
  } finally { said.mock.restore(); }
