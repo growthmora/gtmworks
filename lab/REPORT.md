@@ -240,6 +240,25 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The eleventh ten: on an Arabic keyboard
+
+Somebody who writes Arabic keeps the keyboard on Arabic. The names of Agents, teammates, boards and commands around them are mostly in Latin letters. A name typed as the keyboard stands (`@ؤخ` for `@co`) found nothing anywhere, so each one cost the word cleared, the keyboard changed, the word typed again and the keyboard changed back. A person's hands do this many times a day, and nothing on the screen says why the list is empty.
+
+| | Task | Presses | Typed again | What goes wrong |
+|---|---|---|---|---|
+| 101 | Call an Agent by its name in an Arabic message | 5 | 4 letters | nothing found; then "Arabic Copywriter" stands above "Copywriter", and Enter calls the wrong one |
+| 102 | Call a teammate by their name in an Arabic message | 4 | 5 letters | nothing found |
+| 103 | Start a command from the "/" list | 4 | 4 letters | nothing found |
+| 104 | Go to a chat by its English name from the search box | 5 | 6 letters | nothing found |
+| 105 | Go to a chat by its Arabic name, the keyboard on English | 5 | 3 letters | nothing found |
+| 106 | Find a Task on the Kanban board by an English word | 4 | 10 letters | nothing found |
+| 107 | Give a Plan card to a teammate by their name | 5 | 4 letters | nothing found |
+| 108 | Go to another Plan board by its name | 4 | 6 letters | nothing found |
+| 109 | Choose an Agent for a new Task by its first letters | 5 | 3 letters | the menu stays where it was |
+| 110 | See the Plan board's keys | 4 | 0 | `؟` does nothing, though it is the Arabic keyboard's `?` |
+
+Three clean runs, the same in each; the waiting is 0.1 s or less in all but 109 (0.6 s). Walked with them and found sound: every other key of the board and the app on an Arabic keyboard, an Arabic answer with a list and a table copied into an email (it carries its direction), and Arabic words found however they are written.
+
 ### The tenth ten: working while others work
 
 The jobs before were done with the Agents and the other people quiet. In a working day they are not: an answer is being written while the last one is read, and a teammate has the same board open. Answers were written at 25 words a second, as a model writes. Three runs, each from a clean start.
@@ -304,6 +323,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5313](https://github.com/growthmora/gtmworks/pull/5313) (#5311) | A brief pasted from a document keeps its addresses, headings, lists and tables, in a chat, a Task, a Plan card, a comment and a whiteboard. Before, the addresses went without a word. | tasks 78 to 80: what is left to put right by hand, 2 addresses, 2 headings and 5 list marks to nothing |
 | [#5320](https://github.com/growthmora/gtmworks/pull/5320) (#5319) | A Kanban or Plan board with a year of work on it answers almost as an empty one: a Task opens, moves and closes without the wait, and a carried card follows the hand. | tasks 81 to 84 and 87: 0.4 to 1.2 s less each |
 | [#5327](https://github.com/growthmora/gtmworks/pull/5327) (#5323) | A comment on a Task shows as it is sent, the cursor stays in its box, and what is typed next is kept and goes after it. Before, the first letters typed after Enter were lost. | Shown in 0.1 s, on a connection of 250 ms too (0.56 s before) |
+| [#5332](https://github.com/growthmora/gtmworks/pull/5332) (#5328) | A chat holds still under the hand while an Agent writes: a line drawn over is the line taken, a message's menu stays where it opened. A private message sent from higher up is in sight. | 3 presses to 1 for a line, 4 to 2 for a menu, 3 to 2 for the message |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -335,7 +355,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5332, a chat holds still under the hand while an Agent writes, and a private message sent from higher up is in sight; #5333, a Task let go in the space under a short column lands in it.
+**On its way:** #5333, a Task let go in the space under a short column lands in it; then the eleventh ten: a name typed with the other keyboard on is found.
 
 ## 5. What could not be judged here
 

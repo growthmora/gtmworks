@@ -1,0 +1,195 @@
+[
+ {
+  "n": 101,
+  "name": "Call an Agent by its name in an Arabic message",
+  "presses": 5,
+  "typed": 32,
+  "again": 4,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Take it",
+   "seconds": 0
+  },
+  "carried": [
+   "the keyboard is on the other language: “copy” finds nothing",
+   "another name stands first"
+  ],
+  "steps": [
+   "Take it · 30 ms"
+  ]
+ },
+ {
+  "n": 102,
+  "name": "Call a teammate by their name in an Arabic message",
+  "presses": 4,
+  "typed": 33,
+  "again": 5,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Take it",
+   "seconds": 0
+  },
+  "carried": [
+   "the keyboard is on the other language: “jonah” finds nothing"
+  ],
+  "steps": [
+   "Take it · 15 ms"
+  ]
+ },
+ {
+  "n": 103,
+  "name": "Start a command from the “/” list",
+  "presses": 4,
+  "typed": 4,
+  "again": 4,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Take it",
+   "seconds": 0
+  },
+  "carried": [
+   "the keyboard is on the other language: “goal” finds nothing"
+  ],
+  "steps": [
+   "Take it · 14 ms"
+  ]
+ },
+ {
+  "n": 104,
+  "name": "Go to a chat by its English name from the search box",
+  "presses": 5,
+  "typed": 6,
+  "again": 6,
+  "pages": 1,
+  "waited": 0.1,
+  "longest": {
+   "at": "Search",
+   "seconds": 0.1
+  },
+  "carried": [
+   "the keyboard is on the other language: “autumn” finds nothing"
+  ],
+  "steps": [
+   "Search · 111 ms"
+  ]
+ },
+ {
+  "n": 105,
+  "name": "Go to a chat by its Arabic name, the keyboard on English",
+  "presses": 5,
+  "typed": 3,
+  "again": 3,
+  "pages": 1,
+  "waited": 0.1,
+  "longest": {
+   "at": "Search",
+   "seconds": 0.1
+  },
+  "carried": [
+   "the keyboard is on the other language: “خطة” finds nothing"
+  ],
+  "steps": [
+   "Search · 123 ms"
+  ]
+ },
+ {
+  "n": 106,
+  "name": "Find a Task on the Kanban board by an English word",
+  "presses": 4,
+  "typed": 10,
+  "again": 10,
+  "pages": 0,
+  "waited": 0.1,
+  "longest": {
+   "at": "Search",
+   "seconds": 0.1
+  },
+  "carried": [
+   "the keyboard is on the other language: “newsletter” finds nothing"
+  ],
+  "steps": [
+   "Search · 74 ms"
+  ]
+ },
+ {
+  "n": 107,
+  "name": "Give a Plan card to a teammate by their name",
+  "presses": 5,
+  "typed": 4,
+  "again": 4,
+  "pages": 2,
+  "waited": 0.1,
+  "longest": {
+   "at": "M",
+   "seconds": 0
+  },
+  "carried": [
+   "the keyboard is on the other language: “theo” finds nothing"
+  ],
+  "steps": [
+   "M · 46 ms"
+  ]
+ },
+ {
+  "n": 108,
+  "name": "Go to another Plan board by its name",
+  "presses": 4,
+  "typed": 6,
+  "again": 6,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "B",
+   "seconds": 0
+  },
+  "carried": [
+   "the keyboard is on the other language: “autumn” finds nothing"
+  ],
+  "steps": [
+   "B · 22 ms"
+  ]
+ },
+ {
+  "n": 109,
+  "name": "Choose an Agent for a new Task by its first letters",
+  "presses": 5,
+  "typed": 3,
+  "again": 3,
+  "pages": 0,
+  "waited": 0.6,
+  "longest": {
+   "at": "Agent",
+   "seconds": 0.4
+  },
+  "carried": [
+   "the keyboard is on the other language: “seo” finds nothing"
+  ],
+  "steps": [
+   "New task · 140 ms",
+   "Agent · 438 ms",
+   "Take it · 18 ms"
+  ]
+ },
+ {
+  "n": 110,
+  "name": "See the Plan board’s keys",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Again on the other keyboard",
+   "seconds": 0
+  },
+  "carried": [
+   "“؟” does nothing on an Arabic keyboard"
+  ],
+  "steps": [
+   "Again on the other keyboard · 25 ms"
+  ]
+ }
+]
