@@ -42,14 +42,17 @@ test('a pinned Conversation sits in Pinned above the days; an unread one has the
 });
 
 test('the open Conversation is never unread, its own menu cannot mark it unread, and opening it reads it', async () => {
+ // The page marks it by its own route, not by the action a press uses (#5250).
+ const sent = vi.spyOn(window, 'fetch').mockImplementation(async () => Response.json({ done: ['cv-new'] }));
  const screen = await draw('cv-new');
  await expect.element(screen.getByText('1 unread', { exact: true })).toBeInTheDocument();
  expect(screen.getByRole('link', { name: /Ad copy/ }).element().className).not.toContain('is-unread');
- await vi.waitFor(() => expect(mark).toHaveBeenCalledWith(company, 'read', ['cv-new'], true, { 'cv-new': at(1) }));
+ await vi.waitFor(() => expect(sent.mock.calls.filter(([to]) => to === '/api/conversation-read').map(([, init]) => JSON.parse(String(init?.body)))[0]).toEqual({ company, person: 'p-1', chats: ['cv-new'], shown: { 'cv-new': at(1) } }));
  await screen.getByRole('button', { name: 'More: Ad copy for the March sale' }).click();
  const here = screen.getByRole('menuitem', { name: /Mark as unread/ });
  await expect.element(here).toHaveAttribute('aria-disabled', 'true');
  expect(here.element().textContent).toContain('You are in this conversation');
+ sent.mockRestore();
 });
 
 test('Pin, Mark as unread and Mark all as read change the list at once, each with Undo', async () => {

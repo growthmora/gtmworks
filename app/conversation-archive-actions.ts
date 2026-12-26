@@ -3,7 +3,7 @@ import { withActionLog, logActionFailure } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { archiveIntents, type ArchiveAnswer, type ArchiveIntent } from '@/lib/archive-stops';
-import { markRead, readAtMost } from '@/lib/conversation-read';
+import { markRead, marksAtMost } from '@/lib/conversation-read';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // What archiving would stop in these Conversations (#674), or archiving or restoring them: each the signed-in person's
@@ -91,7 +91,7 @@ export const deleteConversation=withActionLog('deleteConversation',async functio
 // app/api/conversation-read (#5250).
 export const markConversations=withActionLog('markConversations',async function markConversations(company:string,mark:'pin'|'read',chats:string[],on:boolean,shown:Record<string,string>={}):Promise<{state:'done',done:string[]}|{state:'refused'}> {
  const db=await supabase();
- const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,readAtMost);
+ const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,marksAtMost);
  if(mark!=='pin'&&mark!=='read'||typeof on!=='boolean'||!ids.length||!await actionAllowed(db,'markConversations',company)) return {state:'refused'};
  if(mark==='read') {
   const marked=await markRead(db,company,ids,on,shown);

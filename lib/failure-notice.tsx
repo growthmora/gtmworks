@@ -8,10 +8,13 @@ import { reportClientError } from '@/lib/client-errors';
 // `other`: another account has signed in on this browser, so proxy.ts refused it. `updated`: this page is of an older
 // build, whose actions the running one does not know. The last two stand until the page is loaded again, so they stay on
 // the page, with Reload, and a lesser failure never takes their place. The page never reloads by itself (ADR 0088).
-type Cause='unsent'|'answered'|'other'|'updated';
-const words={unsent:'somethingWentWrongCheckYourConnectionAndTryAgain',answered:'failureAnswered',other:'sessionOther',updated:'failureUpdated'} as const;
-const weight:Record<Cause,number>={unsent:0,answered:0,other:1,updated:2};
-const needsReload=(cause:Cause)=>weight[cause]>0;
+const causes={
+ unsent:{words:'somethingWentWrongCheckYourConnectionAndTryAgain',weight:0,reload:false},
+ answered:{words:'failureAnswered',weight:0,reload:false},
+ other:{words:'sessionOther',weight:1,reload:true},
+ updated:{words:'failureUpdated',weight:2,reload:true},
+} as const;
+type Cause=keyof typeof causes;
 // How Next marks its answer to an action the running build does not know (its action-handler.js).
 const unknownAction='x-nextjs-action-not-found';
 // How long after a press a request is still that press's own (ms).
@@ -37,8 +40,11 @@ export function FailureNotice() { const {t}=useI18n();
  // Closed on a page of an older build, the notice comes back only for a person's own press, never for what the page asks by itself.
  const closed=useRef(false), pressedAt=useRef(-Infinity);
  useEffect(()=>{
-  const show=(cause:Cause)=>setFailed(now=>now&&weight[now]>weight[cause]?now:cause);
-  const press=(event:Event)=>{ if(!(event.target instanceof Element&&event.target.closest('.failure-notice'))) pressedAt.current=performance.now(); };
+  const show=(cause:Cause)=>setFailed(now=>now&&causes[now].weight>causes[cause].weight?now:cause);
+  // Closing the notice is no press of the page's, and neither is typing: only Enter in a text box sends something.
+  const press=(event:Event)=>{ const at=event.target instanceof Element?event.target:null;
+   if(at?.closest('.failure-notice')||event instanceof KeyboardEvent&&event.key!=='Enter'&&at?.closest('input,textarea,[contenteditable]')) return;
+   pressedAt.current=performance.now(); };
   // A request refused while the page goes is refused after beforeunload, before or after pagehide (Chromium does both), so
   // the notice decides in the page's next task: a page that is going never runs it, and one that went has said pagehide.
   // A page the back-forward cache shows again is back.
@@ -68,7 +74,7 @@ export function FailureNotice() { const {t}=useI18n();
   return ()=>{ window.fetch=original; window.removeEventListener('unhandledrejection',rejected); window.removeEventListener('pagehide',leave); window.removeEventListener('pageshow',back); for(const each of presses) window.removeEventListener(each,press,true); };
  },[]);
  // Read out as it comes and gone by itself, unless only a reload ends it: it covers the page's top, and what failed is usually said beside its button too.
- useEffect(()=>{ if(!failed||needsReload(failed)) return; const gone=setTimeout(()=>setFailed(null),8000); return ()=>clearTimeout(gone); },[failed]);
+ useEffect(()=>{ if(!failed||causes[failed].reload) return; const gone=setTimeout(()=>setFailed(null),8000); return ()=>clearTimeout(gone); },[failed]);
  const close=()=>{ if(failed==='updated') { closed.current=true; pressedAt.current=-Infinity; } setFailed(null); };
- return failed ? <div role="alert" className="rejection-notice failure-notice"><span>{t(words[failed])}</span>{' '}{needsReload(failed)&&<button type="button" onClick={()=>location.reload()}>{t('sessionReload')}</button>}<button type="button" onClick={close}>{t('close')}</button></div> : null;
+ return failed ? <div role="alert" className="rejection-notice failure-notice"><span>{t(causes[failed].words)}</span>{' '}{causes[failed].reload&&<button type="button" onClick={()=>location.reload()}>{t('sessionReload')}</button>}<button type="button" onClick={close}>{t('close')}</button></div> : null;
 }

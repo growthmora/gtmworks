@@ -3,7 +3,7 @@ import { isUuid } from './uuid.mjs';
 
 type Database = Awaited<ReturnType<typeof supabase>>;
 /** The most Conversations one mark takes. */
-export const readAtMost = 500;
+export const marksAtMost = 500;
 
 // A person's read mark on their own Conversations (#1479), written the one way for the action a person presses
 // (app/conversation-archive-actions.ts) and for the mark the page makes by itself (app/api/conversation-read). The caller

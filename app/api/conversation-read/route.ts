@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
-import { markRead, readAtMost } from '@/lib/conversation-read';
+import { markRead, marksAtMost } from '@/lib/conversation-read';
 import { isUuid } from '@/lib/uuid.mjs';
 
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
   const permission = await routePermission(db, file, 'POST', company, user.id);
   if (permission === 'failed') return reply({ error: 'conversationReadUnavailable' }, 503);
   if (permission === 'refused') return reply({ error: 'conversationReadRefused' }, 404);
-  if (!Array.isArray(chats) || !chats.length || chats.length > readAtMost || !chats.every(isUuid)) return reply({ error: 'conversationReadInvalid' }, 400);
+  if (!Array.isArray(chats) || !chats.length || chats.length > marksAtMost || !chats.every(isUuid)) return reply({ error: 'conversationReadInvalid' }, 400);
   const marked = await markRead(db, company, chats, true, shown);
   if ('error' in marked) { logActionFailure('conversation-read', marked.error); return reply({ error: 'conversationReadUnavailable' }, 503); }
   return reply(marked);

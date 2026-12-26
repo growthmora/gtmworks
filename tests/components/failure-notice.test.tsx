@@ -90,12 +90,15 @@ test('an action of an older build says gtmworks was updated, with Reload, and st
 
 test('closed, it comes back for a person\'s own press and never for what the page asks by itself', async () => {
  answered(olderBuild);
- const page = <><button type="button" onClick={() => void action()}>Save</button><FailureNotice/></>;
+ const page = <><button type="button" onClick={() => void action()}>Save</button><textarea aria-label="Message"/><FailureNotice/></>;
  const screen = await render(page);
  await action();
  await userEvent.click(screen.getByRole('button', { name: 'Close' }));
  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
- // Right after Close, whose press is the notice's own.
+ // Right after Close, whose press is the notice's own, and while the person types.
+ await action();
+ screen.getByLabelText('Message').element().focus();
+ await userEvent.keyboard('half a thought');
  await action();
  await screen.rerender(page);
  expect(screen.container.querySelector('[role="alert"]')).toBeNull();
