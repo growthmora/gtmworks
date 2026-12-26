@@ -136,13 +136,13 @@ In the same Company of sixteen Agents, on `main` at `8e1218749`, three runs from
 | 43 | Ask about one passage of a reply | 4 | 1 | 1.3 | 0 | nothing |
 | 44 | Have an Agent follow a Skill, by its name | 4 | 1 | 0.9 | 0 | nothing |
 | 45 | Get another answer, and keep the first | 4 | 1 | 1.8 | 0 | the first answer, copied before it is replaced |
-| 46 | Put away everything that is done | 4 | 2 | 1.4 | 0 | nothing |
-| 47 | Find a Task that was put away, and read it | 6 → **2** | 2 → **1** | 2.1 → **1.0** | 0 | nothing with #5282; before, which board it was on, and that it may be archived |
+| 46 | Put away everything that is done | 4 | 2 | 1.4 → **1.3** | 0 | nothing |
+| 47 | Find a Task that was put away, and read it | 6 → **2** | 2 → **1** | 2.1 → **1.0** | 0 | nothing since #5282; before, which board it was on, and that it may be archived |
 | 48 | Put right what an Agent remembers | 5 | 1 | 1.2 | 0 | nothing |
-| 49 | Give a Task to another Agent | 5 | 2 | 1.5 | 0 | nothing |
+| 49 | Give a Task to another Agent | 5 | 2 | 1.5 → **1.4** | 0 | nothing |
 | 50 | Give a chat a stronger model | 6 | 1 | 1.1 | 0 | nothing |
 
-Task 47 was the costliest and the only one with no short way: the search box found a Task only while it was on its board. #5282 repairs that, measured on its own build. In task 45 "Regenerate" replaces the answer it had; keeping both would be something new, so it is a note for a later round of ideas. In task 50 the scroll down to the chat's options is one of the six presses.
+Task 47 was the costliest and the only one with no short way: the search box found a Task only while it was on its board. #5282 repaired that. In task 45 "Regenerate" replaces the answer it had; keeping both would be something new, so it is a note for a later round of ideas. In task 50 the scroll down to the chat's options is one of the six presses.
 
 Run it again: `node lab/measure/fifth.mjs`.
 
@@ -153,17 +153,19 @@ In the same Company, on `main` at `885fa4406`, three runs from a clean start.
 | | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
 |---|---|---|---|---|---|---|
 | 51 | Find what was agreed in the Team chat, and read it there | 2 | 1 | 0.9 | 0 | nothing |
-| 52 | Make a Task wait for another | 5 | 2 | 2 | 0 | nothing |
+| 52 | Make a Task wait for another | 5 | 2 | 2.0 → **1.8** | 0 | nothing |
 | 53 | Write five cards for the week | 8 | 2 | 1.4 | 0 | nothing |
 | 54 | Put a finished file on its card | 5 | 2 | 1.3 | 0 | nothing |
 | 55 | Put a file an Agent made on a card | 8 | 3 | 2.8 | 0 | the file: saved on the computer, found there again |
-| 56 | Draw a plan on a whiteboard | 10 | 3 | 1.7 | 0 | nothing |
+| 56 | Draw a plan on a whiteboard | 10 | 3 | 1.7 → **1.4** | 0 | nothing |
 | 57 | Make a second Administrator | 6 | 1 | 1.3 | 0 | nothing |
 | 58 | Take one Agent away from a teammate | 4 | 1 | 1 | 0 | nothing |
 | 59 | See what one teammate did this week | 6 | 1 | 1.2 | 0 | nothing |
 | 60 | Put several old chats away | 5 | 1 | 1.1 | 0 | nothing |
 
 Task 55 is the costliest, and the only one where a person carries something: a file an Agent made in a chat goes on a card by way of the computer's own folder. The other nine have no step to take away without something new.
+
+Tasks 46, 49, 52 and 56 are shorter with #5288, measured on its own build, three runs: Kanban and Whiteboards no longer load the whole app from a Plan board. The wait for Kanban itself fell by 0.2 to 0.4 s, and the whole tasks by 0.1 to 0.3 s, because a Task pressed on it straight after opens about 0.1 s later. Tasks 53 to 55, which do not take that way, came out 0.1 s apart either way, and 55 once 0.5 s slower: that is how much these walks vary by themselves.
 
 Run it again: `node lab/measure/sixth.mjs`.
 
@@ -196,6 +198,7 @@ Run it again: `node lab/measure/sixth.mjs`.
 | [#5270](https://github.com/growthmora/gtmworks/pull/5270) (#5263) | In a chat, what is typed or pasted after a press on a reply, a copy, Back or a page load goes in the message box. Before, it was lost, and an "n" among the letters opened a new chat with the main Agent: "and shorter", written for one Agent, ended as "d shorter" for another. |
 | [#5275](https://github.com/growthmora/gtmworks/pull/5275) (#5271) | Ctrl+Enter, or ⌘+Enter, saves in seventeen boxes of several lines where it did nothing: an Agent's instructions and memory, a Routine, a Task's completion summary, the reason a result is sent back, your note and more. A chat's options, where its model is changed, open in sight. | Task 48: 6 presses to 5 |
 | [#5281](https://github.com/growthmora/gtmworks/pull/5281) (#5278) | A Task pressed just after another was closed opens, on the Kanban board and in Inbox. Before, a press made while the first window slid away was undone. | closing one and opening the next at once: 4 of 8 lost to none of 20 |
+| [#5282](https://github.com/growthmora/gtmworks/pull/5282) (#5276) | The search box finds a Task by its title after it was archived, on every board, and says that it is archived. | Task 47: 6 presses to 2, 2 page changes to 1, 2.1 s to 1.0 |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -227,7 +230,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5282 (#5276): the search box finds a Task by its title after it was archived, on every board, and says that it is archived (task 47).
+**On its way:** #5288 (#5284): Kanban, Whiteboards and every other link out of a Plan board open without loading the whole app again. Lead's chat stays open through it, with the question half written in it. An Agent's Run opens from its card also while two pages are open; before, that press did nothing (tasks 46, 49, 52, 56).
 
 ## 5. What could not be judged here
 

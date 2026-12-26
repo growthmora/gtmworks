@@ -1,0 +1,125 @@
+[
+ {
+  "n": 52,
+  "who": "maya",
+  "name": "Make a Task wait for another",
+  "presses": 5,
+  "typed": 7,
+  "again": 0,
+  "pages": 2,
+  "waited": 2,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Work · 584 ms",
+   "Kanban · 767 ms",
+   "The Task · 330 ms",
+   "Waits for · 121 ms",
+   "Pick it · 196 ms"
+  ]
+ },
+ {
+  "n": 53,
+  "who": "maya",
+  "name": "Write five cards for the week",
+  "presses": 8,
+  "typed": 109,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.5,
+  "longest": {
+   "at": "The board",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 456 ms",
+   "The board · 575 ms",
+   "Add a card · 229 ms",
+   "Monday: a brew tip · 49 ms",
+   "Tuesday: the farmer · 42 ms",
+   "Wednesday: offer of the week · 49 ms",
+   "Thursday: behind the bar · 39 ms",
+   "Friday: weekend quiz · 40 ms"
+  ]
+ },
+ {
+  "n": 54,
+  "who": "maya",
+  "name": "Put a finished file on its card",
+  "presses": 5,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.3,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Work · 505 ms",
+   "The card · 441 ms",
+   "Attachment · 161 ms",
+   "picks it on the computer",
+   "Choose a file · 151 ms"
+  ]
+ },
+ {
+  "n": 55,
+  "who": "maya",
+  "name": "Put a file an Agent made on a card",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 3,
+  "waited": 3.3,
+  "longest": {
+   "at": "View it",
+   "seconds": 1.1
+  },
+  "carried": [
+   "the file: saved on the computer, found there again"
+  ],
+  "steps": [
+   "The chat · 547 ms",
+   "View it · 1083 ms",
+   "Download · 310 ms",
+   "Work · 781 ms",
+   "The card · 313 ms",
+   "Attachment · 163 ms",
+   "picks it on the computer",
+   "Choose a file · 139 ms"
+  ]
+ },
+ {
+  "n": 56,
+  "who": "maya",
+  "name": "Draw a plan on a whiteboard",
+  "presses": 10,
+  "typed": 28,
+  "again": 0,
+  "pages": 3,
+  "waited": 1.5,
+  "longest": {
+   "at": "New whiteboard",
+   "seconds": 0.7
+  },
+  "carried": [],
+  "steps": [
+   "Work · 203 ms",
+   "Whiteboards · 368 ms",
+   "New whiteboard · 721 ms",
+   "Autumn launch · 39 ms",
+   "A child · 51 ms",
+   "Email · 42 ms",
+   "One beside it · 27 ms",
+   "Reels · 21 ms",
+   "One beside it · 44 ms",
+   "Cafés · 26 ms"
+  ]
+ }
+]

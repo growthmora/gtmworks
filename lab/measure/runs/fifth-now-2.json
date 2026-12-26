@@ -1,0 +1,67 @@
+[
+ {
+  "n": 46,
+  "who": "maya",
+  "name": "Put away everything that is done",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.3,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 505 ms",
+   "Kanban · 591 ms",
+   "Next columns · 64 ms",
+   "Archive everything in Done · 92 ms",
+   "Done is empty · 8 ms"
+  ]
+ },
+ {
+  "n": 47,
+  "who": "maya",
+  "name": "Find a Task that was put away, and read it",
+  "presses": 2,
+  "typed": 11,
+  "again": 0,
+  "pages": 1,
+  "waited": 1,
+  "longest": {
+   "at": "An answer",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Search · 206 ms",
+   "types “set budgets”",
+   "An answer · 442 ms",
+   "Open it · 382 ms"
+  ]
+ },
+ {
+  "n": 49,
+  "who": "maya",
+  "name": "Give a Task to another Agent",
+  "presses": 5,
+  "typed": 5,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.4,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Work · 466 ms",
+   "Kanban · 392 ms",
+   "The Task · 406 ms",
+   "Assignee · 106 ms",
+   "Pick it · 46 ms"
+  ]
+ }
+]
