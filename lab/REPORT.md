@@ -145,6 +145,10 @@ Run it again: `node lab/measure/fourth.mjs`.
 | [#5216](https://github.com/growthmora/gtmworks/pull/5216) (#5214) | Going through the Inbox: a Task that waits opens over the same page. After an answer, a pass or a move, Escape closes it and the next one has the keyboard, so Enter opens it. Before, each Task loaded the whole page again, and each act left the keyboard on nothing, on the board too. | Task 36: 2.2 s of waiting to 1.0; Enter and Escape alone take a person through the list |
 | [#5219](https://github.com/growthmora/gtmworks/pull/5219) (#5218) | Copy board, Create board from template, a label's, an attachment's and a chat's name open with the old name chosen, so the new one is typed over it. Before, a copy came out as "Winter CampaignAutumn Campaign". | Task 40: 6 presses to 4 |
 | [#5225](https://github.com/growthmora/gtmworks/pull/5225) (#5222) | A Routine half written is still there after a look at another page or a reload, and so are an Agent's memory note, a Skill, your note, your bio and the company's description. Before, all six were lost and nothing was said. | Task 37: 49 letters typed again to none |
+| [#5233](https://github.com/growthmora/gtmworks/pull/5233) (#5230) | An Agent's settings and Numbers are drawn as their code arrives, not 0.3 s after it. | the first time each is opened |
+| [#5234](https://github.com/growthmora/gtmworks/pull/5234) (#5231) | What is added or moved on a Plan board while the connection is gone stays on it, and is saved once it is back. Before, a new card's words went without a sound. | found with the connection cut at each act |
+| [#5247](https://github.com/growthmora/gtmworks/pull/5247) (#5236) | A chat you open is ready to type in, and so is the box after you send. Before, the message typed after the first one of a new chat was lost, and an "n" in it opened another chat. | one press fewer for each chat opened. **My tables did not count it**: the walk put its words straight in the box. The fifth table counts it |
+| [#5252](https://github.com/growthmora/gtmworks/pull/5252) (#5251) | When an Agent asks several things at once, an answer typed in the message box reaches it. Before, the answer waited in the queue behind the Agent, which waited for the answer, for up to an hour. Choices made on the card stay there while you look at another chat. | found on the fifth walk |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -171,9 +175,9 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - All 46 kinds of link on 23 pages open in the same page, the Inbox's Tasks since #5216.
 - What is typed and then left, on every form that takes a sentence: a Task, a message, a card and Company knowledge keep it, an Agent's settings ask first, and the six of #5225 keep it now. Left as it is: a Business line's two short fields. Escape in Company knowledge and in a Task's description is Cancel, on purpose, and drops the words.
 
-- With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself: #5234, on its way.
+- With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5233 (an Agent's settings and Numbers are drawn as they arrive) and #5234 (what is added to a Plan board without a connection stays on it and is saved once it is back).
+**On its way:** #5249 (the three Agents you wrote with last stay in sight in the side panel, however many others are not opened yet) and #5257 (after Allow once, an answer picked, Regenerate or Stop, the cursor is in the message box: the next words were lost there too).
 
 ## 5. What could not be judged here
 
