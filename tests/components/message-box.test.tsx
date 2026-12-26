@@ -1208,6 +1208,133 @@ test('Send pressed while a dictation is being written sends nothing when the dic
  await expect.element(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
 });
 
+// #5357: a recording made while the Engine restarts is not lost. It is kept in the page until it is text: Try again sends
+// the same one, and one the Engine never received goes again by itself for up to three minutes.
+type Answer = { text: string } | { state: string, again?: boolean, status: number };
+const away: Answer = { state: 'unreachable', again: true, status: 503 };
+// Answers each POST with the next of `answers`, the last one from then on; `held` answers when the test says.
+const answering = (...answers: (Answer | 'held')[]) => {
+ const sent: string[] = []; const waiting: ((answer: Answer) => void)[] = [];
+ const reply = (answer: Answer) => 'text' in answer ? Response.json(answer) : Response.json({ state: answer.state, again: answer.again }, { status: answer.status });
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+  if (init?.method !== 'POST') return Response.json({ language: 'en' });
+  const answer = answers[Math.min(sent.length, answers.length - 1)];
+  sent.push(JSON.parse(String(init.body)).dataUrl);
+  return answer === 'held' ? new Promise<Response>(resolve => { waiting.push(one => resolve(reply(one))); }) : reply(answer);
+ }));
+ return { sent, answer: (one: Answer) => act(async () => { waiting.shift()!(one); }) };
+};
+const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const notText = 'The recording did not become text.';
+const isAway = 'The agent engine isn’t answering right now. Your recording is kept, and becomes text once it is back.';
+const noAnswer = 'The agent engine didn’t answer. Your recording is kept.';
+
+for (const [answer, line] of [[{ state: 'failed', status: 502 }, notText], [{ state: 'unreachable', again: false, status: 503 }, noAnswer]] as [Answer, string][])
+ test(`Try again after "${line}" sends the same recording, and its words join what was typed meanwhile (#5357)`, async () => {
+  vi.useFakeTimers(); const { getUserMedia } = mic(); const engine = answering(answer, { text: 'three shops' });
+  const screen = await voiced({ send: async () => null }); const message = screen.getByRole('textbox', { name: 'Message' });
+  await hold(boxOf(screen));
+  await expect.element(screen.getByRole('alert')).toMatchTextContent(line);
+  await later(200_000);
+  expect(engine.sent, 'it may have been heard, so it is not sent again by itself').toHaveLength(1);
+  await userEvent.type(message, 'Plan:');
+  // By the keyboard: the button goes as it is pressed, and the field has the focus.
+  const again = screen.getByRole('button', { name: 'Try again' }).element() as HTMLButtonElement;
+  const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }); again.dispatchEvent(down);
+  expect(down.defaultPrevented, 'a press leaves the focus in the field').toBe(true);
+  again.focus(); await userEvent.keyboard('{Enter}');
+  await expect.element(message).toHaveValue('Plan: three shops');
+  await later(10);
+  expect(document.activeElement).toBe(field(screen));
+  expect(engine.sent).toHaveLength(2);
+  expect(engine.sent[1]).toBe(engine.sent[0]);
+  expect(getUserMedia, 'no second microphone session').toHaveBeenCalledTimes(1);
+  expect(screen.container.querySelector('.composer-error')).toBeNull();
+ });
+
+test('a recording the Engine never received becomes text by itself once it is back, and a Send pressed meanwhile waits for it (#5357)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ vi.useFakeTimers(); mic(); const engine = answering(away, away, { text: 'three shops' });
+ const screen = await voiced({ send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Plan:');
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('status')).toMatchTextContent(isAway);
+ expect(screen.getByRole('button', { name: 'Try again' }).query()).toBeNull();
+ await screen.getByRole('button', { name: 'Send' }).click(); await flush();
+ await later(2000); await expect.poll(() => engine.sent.length).toBe(2);
+ await later(0); expect(send).not.toHaveBeenCalled();
+ await expect.poll(async () => { await later(1000); return send.mock.calls.length; }).toBe(1);
+ expect(send.mock.calls[0][0]).toBe('Plan: three shops');
+ expect(new Set(engine.sent).size).toBe(1);
+ expect(engine.sent).toHaveLength(3);
+});
+
+test('the tries stop after three minutes and leave Try again, and nothing is sent (#5357)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ vi.useFakeTimers(); mic(); const engine = answering(away);
+ const screen = await voiced({ send });
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('status')).toMatchTextContent(isAway);
+ await screen.getByRole('button', { name: 'Send' }).query()?.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flush();
+ const from = Date.now();
+ await expect.poll(async () => { await later(1000); return screen.getByRole('button', { name: 'Try again' }).query() !== null; }, { timeout: 15_000, interval: 1 }).toBe(true);
+ expect(Date.now() - from).toBeLessThanOrEqual(185_000);
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(noAnswer);
+ const tries = engine.sent.length; expect(tries).toBeGreaterThan(5); expect(tries).toBeLessThan(12);
+ await later(300_000);
+ expect(engine.sent).toHaveLength(tries);
+ expect(send).not.toHaveBeenCalled();
+});
+
+test('Discard lets a kept recording go, and nothing is sent again (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering(away, { text: 'never used' });
+ const screen = await voiced({ send: async () => null });
+ await hold(boxOf(screen));
+ await screen.getByRole('button', { name: 'Discard recording' }).click();
+ await later(200_000);
+ expect(engine.sent).toHaveLength(1);
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write');
+});
+
+test('a new recording drops the kept one, and its late answer never enters the box (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering({ state: 'failed', status: 502 }, 'held', { text: 'said again' });
+ const screen = await voiced({ send: async () => null }); const message = screen.getByRole('textbox', { name: 'Message' });
+ await hold(boxOf(screen));
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.poll(() => engine.sent.length).toBe(2);
+ await hold(boxOf(screen));
+ await expect.element(message).toHaveValue('said again');
+ await engine.answer({ text: 'too late' }); await later(200_000);
+ await expect.element(message).toHaveValue('said again');
+ expect(engine.sent).toHaveLength(3);
+});
+
+test('changing the Agent drops the kept recording, and its late answer never enters the box (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering(away, 'held');
+ const drawn = (agent: string) => <><MessageBox placeholder="Write" voice={{ company: 'co-1', agent }} send={async () => null} /></>;
+ const screen = await render(drawn('ag-1')); const message = screen.getByRole('textbox', { name: 'Message' });
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('status')).toMatchTextContent(isAway);
+ await later(2000); await expect.poll(() => engine.sent.length).toBe(2);
+ await screen.rerender(drawn('ag-2')); await screen.rerender(drawn('ag-1'));
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await engine.answer({ text: 'too late' }); await later(200_000);
+ await expect.element(message).toHaveValue('');
+ await expect.element(message).toHaveAttribute('placeholder', 'Write');
+ expect(engine.sent).toHaveLength(2);
+});
+
+test('with no speech-to-text provider there is no Try again and nothing to discard (#5357)', async () => {
+ vi.useFakeTimers(); mic(); dictate({ state: 'unavailable' });
+ const screen = await voiced({ send: async () => null });
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(/^Voice dictation is unavailable/);
+ expect(screen.getByRole('button', { name: 'Try again' }).query()).toBeNull();
+ expect(screen.getByRole('button', { name: 'Discard recording' }).query()).toBeNull();
+});
+
 // #3587: finishing a dictation can send it at once. Send (or Enter) while recording stops the recording, waits for the
 // words and sends them with the files in the box; the microphone's own stop keeps today's behaviour, the words into the box.
 test('Send while recording stops it, asks the Engine once, and sends the attached file with the words', async () => {

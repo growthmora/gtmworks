@@ -1,0 +1,8 @@
+{
+ "issue": 5357,
+ "date": "2026-12-27",
+ "en": {
+  "title": "A recording is not lost while the Engine restarts",
+  "body": "When you dictate while the Agents' Engine is restarting, your recording is kept and becomes text by itself once the Engine is back. If a recording does not become text, Try again sends the same one, so you never say it twice."
+ }
+}

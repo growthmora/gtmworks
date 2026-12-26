@@ -210,3 +210,61 @@ test('a dictation writes one dictation_done line with its size, its state and th
   fake.settings.transcriptionDelayMs = 0; fake.settings.transcriptionStatus = 200; fake.settings.transcriptionDetail = detail;
  }
 });
+
+// #5357: a recording made while the Engine restarts. Its listeners refuse the connection, as a stopped container's do: the
+// route says so apart from a recording that could not be read, the box keeps the recording, and it becomes text by itself
+// once the Engine is back.
+test('a recording made while the Engine is away is kept, and becomes text once it is back (#5357)', async ({ page }) => {
+ await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ const from = (await readFile(serverLogOf(), 'utf8').catch(() => '')).length;
+ const box = page.getByRole('textbox', { name: 'Message' });
+ await box.fill('Plan:');
+ const line = page.locator('.composer-error');
+ const heard = fake.settings.transcriptions.length;
+ let sent = '';
+ await fake.stop();
+ try {
+  const refused = page.waitForResponse(response => response.url().endsWith('/api/dictation') && response.request().method() === 'POST');
+  await page.keyboard.press('Control+Shift+Space');
+  await expect(page.locator('.composer__rec')).toContainText('0:01');
+  await page.keyboard.press('Control+Shift+Space');
+  const answer = await refused;
+  sent = answer.request().postDataJSON().dataUrl;
+  expect(answer.status()).toBe(503);
+  expect(await answer.json()).toEqual({ state: 'unreachable', again: true });
+  await expect(line).toHaveText(/isn’t answering right now. Your recording is kept/);
+  await expect(line.getByRole('button', { name: 'Discard recording' })).toBeVisible();
+  await expect.poll(async () => (await readFile(serverLogOf(), 'utf8')).slice(from)).toMatch(/"dictation_done".*"state":"unreachable"/);
+  expect((await readFile(serverLogOf(), 'utf8')).slice(from), 'never the audio').not.toContain(sent.slice(sent.indexOf(',') + 1).slice(0, 200));
+ } finally { await fake.start(); }
+ const again = page.waitForRequest(request => request.url().endsWith('/api/dictation') && request.method() === 'POST');
+ expect((await again).postDataJSON().dataUrl).toBe(sent);
+ await expect(box).toHaveValue('Plan: Draft the launch note', { timeout: 40_000 });
+ await expect(line).toHaveCount(0);
+ expect(fake.settings.transcriptions.length).toBeGreaterThan(heard);
+});
+
+// #5357: Try again pressed by touch, with the keyboard open: the field keeps the focus (ADR 0074).
+test.describe('on a phone, a recording that did not become text', () => {
+ test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+ test('Try again is pressed by touch, keeps the field focused, and the same recording becomes text (#5357)', async ({ page }) => {
+  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await box.fill('Plan:'); await box.focus();
+  const detail = fake.settings.transcriptionDetail;
+  fake.settings.transcriptionStatus = 500; fake.settings.transcriptionDetail = 'Internal Server Error';
+  try {
+   await page.keyboard.press('Control+Shift+Space');
+   await expect(page.locator('.composer__rec')).toContainText('0:01');
+   await page.keyboard.press('Control+Shift+Space');
+   await expect(page.locator('.composer-error')).toContainText('The recording did not become text.');
+  } finally { fake.settings.transcriptionStatus = 200; fake.settings.transcriptionDetail = detail; }
+  const again = page.getByRole('button', { name: 'Try again' });
+  expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.evaluate(() => { const seen = window as unknown as { left: number }; seen.left = 0; document.querySelector('.composer__input')!.addEventListener('blur', () => { seen.left += 1; }); });
+  await again.tap();
+  await expect(box).toHaveValue('Plan: Draft the launch note');
+  await expect(box).toBeFocused();
+  expect(await page.evaluate(() => (window as unknown as { left: number }).left), 'the field never lost the focus').toBe(0);
+ });
+});

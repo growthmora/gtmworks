@@ -114,6 +114,11 @@
 @media (max-width: 767px) { .gw .composer__ctx .link-btn { min-height: 44px; } .gw .composer__ctx--lost > .link-btn { margin-top: -12px; } }
 @media (prefers-reduced-motion: reduce) { .gw .composer__ctx--done { animation: none; } }
 .gw .composer-error__link { color: inherit; text-decoration: underline; }
+/* A dictation's recording that is not text yet (#5357): waiting for the Engine is no error, and its two acts are pressed at
+   44px on a phone. */
+.gw .composer-error.is-waiting { color: var(--gw-text-2); }
+.gw .composer-error__act { margin-inline-end: 8px; color: var(--gw-text-1); }
+@media (max-width: 767px) { .gw .composer-error__kept { display: flex; gap: 12px; margin-block: -4px -10px; } .gw .composer-error__act { min-height: 44px; } }
 /* What a message carries in a box whose Turns run on the Engine's socket (#1494; design-reference-conversation:
    1-box-draft-attachments, "attachments in the box", "a preview, opened in place over the box", "the + menu's Add a
    link field", "the layer over the box"): one tile each, a file outlined and a link filled; the preview in the strip

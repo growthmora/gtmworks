@@ -868,7 +868,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // startMic calls closePlus and closePop).
  // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
  const dictation=useComposerDictation({target:voice,insert:spoken=>{ if(busy) insertLater.current=[...insertLater.current,spoken]; else insertAtCaret(spoken,false,document.activeElement===field.current); },closed:spokenAfterLeaving,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
- const hint=dictation.writing?t('chatDictationWriting'):placeholder; useFitBox(field,text,hint);
+ const hint=dictation.writing&&!dictation.waiting?t('chatDictationWriting'):placeholder; useFitBox(field,text,hint);
  // Send with the words still to come (#3558, #3587): pressed while recording it finishes the recording, and pressed while
  // the words are being written it waits for them (app/composer-mic.tsx); either way the box goes once they are in it,
  // words and files together. A dictation that fails leaves the box unsent with its line. Send keeps the look of a send in
@@ -1245,7 +1245,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    {line==='signedOut'&&<> <a className="link-btn" href={signInHref()}>{t('signInAgain')}</a></>}
    {notSent.has(line)&&canSend&&<> <button type="button" className="link-btn" disabled={busy} onClick={()=>void submit()}>{t('conversationSendAgain')}</button></>}</p>}
   {leftOut&&<p role="alert" className="composer-error">{leftOut.text}{leftOut.link&&linksOffered&&<> <button type="button" className="composer-error__link" onClick={event=>{ event.stopPropagation(); setPlusOpen(false); setLinkField(true); }}>{t('attachLinkInstead')}</button></>}</p>}
-  {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
+  {dictation.error&&<p key={dictation.error} role={dictation.waiting?'status':'alert'} className={`composer-error${dictation.waiting?' is-waiting':''}`}>{t(dictation.error)}{dictation.help}</p>}
   {dragging&&<DropLayer/>}
   {!dragging&&linking.layer&&<ChatDropLayer chat={linking.layer} agent={agent}/>}
   {!dragging&&carrying.layer&&<CarriedDropLayer thing={carrying.layer}/>}

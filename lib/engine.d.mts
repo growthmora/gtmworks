@@ -54,7 +54,7 @@ export type RemovedAgent={state:'removed'|'missing'|'refused'|'unreachable'};
 export type ProfileApps={state:'found',apps:{key:string,state:import('./app-catalogue.mjs').AppState}[]}|{state:'refused'|'unreachable'|'failed',apps:null};
 // One recording as text (#160): the transcript, or why there is none. `unavailable` is the engine saying it has no
 // speech-to-text provider to use; an empty transcript is silence, not an error.
-export type Transcription={state:'transcribed',text:string}|{state:'unavailable'|'refused'|'unreachable'|'failed'};
+export type Transcription={state:'transcribed',text:string}|{state:'unavailable'|'refused'|'failed'}|{state:'unreachable',cause?:string};
 // The language an Agent's profile listens in (`stt.language`; null when the profile detects it itself), and the longest recording
 // it takes in seconds (`voice.max_recording_seconds`, the Engine's 120 when unset or unread; #1481).
 export type DictationSettings={state:'found',language:string|null,limit:number}|{state:'refused'|'unreachable'|'failed',language:null,limit:number};
