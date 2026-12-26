@@ -84,7 +84,7 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
   // Undo applies the one value they all held before (`restorable`), to the Agents this apply wrote alone; an Undo itself
   // offers none.
   const wrote=outcomes.filter(row=>row.outcome==='written'&&typeof row.agent==='string').map(row=>String(row.agent));
-  toast(applied,restore!==undefined&&restore!==sent&&wrote.length?{action:{label:t('settingsUndo'),run:()=>{ void apply(restore,{undoes:{agents:wrote,holds:sent}}); }}}:{});
+  toast(applied,restore!==undefined&&restore!==sent&&wrote.length?{action:{label:t('settingsUndo'),undoes:true,run:()=>{ void apply(restore,{undoes:{agents:wrote,holds:sent}}); }}}:{});
   return true;
  };
  // A choice saves at once; the value every read Agent already holds changes nothing.

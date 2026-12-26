@@ -78,7 +78,7 @@ export default function SkillsList({company,model,manage,words}:{company:string,
   let used=false;
   const said=s(openKept?(next?'turnedOnOpenKept':'turnedOffOpenKept'):next?'turnedOn':'turnedOff',title,agentName(holder));
   // The Skill reviews need goes on for good (#5018): its Undo would be refused.
-  toast(said,again&&!skill.needed?{action:{label:s('undo'),run:()=>{ if(used) return; used=true; void flip(holder,skill,!next,false); }}}:{});
+  toast(said,again&&!skill.needed?{action:{label:s('undo'),undoes:true,run:()=>{ if(used) return; used=true; void flip(holder,skill,!next,false); }}}:{});
  }
 
  // The control a Skill has for one Agent: its switch; or, where it has none, Off when it is off and, on the row of an Agent

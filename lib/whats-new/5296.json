@@ -1,0 +1,8 @@
+{
+ "issue": 5296,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Ctrl+Z takes back what you just did",
+  "body": "Put a chat, a Task or a card away by mistake, and Ctrl+Z, or ⌘Z on a Mac, brings it back, as the Undo button does. It works for everything that offers Undo, and on a Plan board too."
+ }
+}

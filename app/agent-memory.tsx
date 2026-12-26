@@ -156,7 +156,7 @@ export function AgentMemory({company,person='',agent,notes:read,canReset,canEdit
   setHidden(keys=>[...keys,keyOf(note.id)]); setForgetError(false); focusAfter.current={forget:next?keyOf(next.id):'search'};
   const stop=afterDrawn(toastTime.action,()=>{ forgetting.current=null; void removeLatest.current(target,note); });
   forgetting.current={note,target,stop};
-  toast(t('memoryForgot',agent.name),{time:toastTime.action,action:{label:t('memoryUndo'),run:()=>undo()}});
+  toast(t('memoryForgot',agent.name),{time:toastTime.action,action:{label:t('memoryUndo'),undoes:true,run:()=>undo()}});
  };
  const undo=()=>{
   const waiting=forgetting.current; if(!waiting) return;
