@@ -144,7 +144,7 @@ test('what is added and changed while the connection is gone stays on the board,
   await expect(list.getByRole('textbox',{name:'Card title'})).toHaveValue('Half a tit');
   // Each is a card of the board now: it opens.
   await names.nth(3).click();
-  await expect(inside.locator('.card-window').getByText('Call the roaster about the lids').first()).toBeVisible();
+  await expect(inside.getByRole('dialog',{name:'Call the roaster about the lids'})).toBeVisible();
  } finally { await context.close(); }
 });
 
