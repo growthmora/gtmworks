@@ -144,7 +144,7 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await context.grantPermissions(['notifications'],{origin:new URL(page.url()).origin});
   await context.addInitScript(pushService);
   const request=page.request;
-  // A board with three lists, each wider than half the phone, and a card due today.
+  // A board with three lists, each wider than half the phone, and a card due on the month's first day.
   const name=`Phone en`;
   const board=(await call(request,'POST','boards',{name})).body.id as string;
   const listIds:string[]=[];
@@ -154,8 +154,9 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   const one=await card(ideas,'One');
   await card(ideas,'Two');
   await card(doing,'Three');
-  const today=dayIn(0);
-  const reel=await card(doing,'Reel',{due:`${today}T10:00:00.000Z`});
+  // The first, not today: in a month's last week the last day is already on the screen, and nothing scrolls (#5348).
+  const firstDay=`${dayIn(0).slice(0,7)}-01`;
+  const reel=await card(doing,'Reel',{due:`${firstDay}T10:00:00.000Z`});
   const steps=(await call(request,'POST',`cards/${one}/checklists`,{name:'Steps'})).body.made.id as string;
   for(const item of ['Draft','Edit','Post']) expect((await call(request,'POST',`checklists/${steps}/items`,{name:item})).status).toBe(201);
   const spare=(await call(request,'POST',`cards/${one}/checklists`,{name:'Later'})).body.made.id as string;
@@ -311,19 +312,17 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   // The Calendar: Reel, held still, is carried to another day, and is due that day.
   await showView(inner,t,'calendar');
   const calendar=inner.locator('.calendar-view');
-  await expect(calendar.locator(`[data-day="${today}"] .cal-card`)).toHaveText(['Reel']);
+  await expect(calendar.locator(`[data-day="${firstDay}"] .cal-card`)).toHaveText(['Reel']);
   await fitsThePhone(inner);
   // The month's last day is below the phone's screen: carried down to it, the view scrolls until it is under the finger.
-  const days=calendar.locator('[data-day]'), count=await days.count();
-  const last=days.nth((await days.nth(count-1).getAttribute('data-day'))===today?count-2:count-1);
+  const last=calendar.locator('[data-day]').last();
   const lastDay=(await last.getAttribute('data-day'))!;
-  // From the month's top, which today's week is not always on (#5200).
+  // From the month's top, where the Calendar does not always open (#5200).
   for(const box of [inner.locator('#canvas'),calendar.locator('.calendar-scroll')]) await box.evaluate(element=>{ element.scrollTop=0; });
-  await calendar.locator(`[data-day="${today}"] .cal-card`).scrollIntoViewIfNeeded();
   const height=page.viewportSize()!.height;
   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=edgeClear&&box.y+box.height<=height-edgeClear?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
   expect(await below()).toBeNull();
-  await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),below,'down');
+  await hand.carry(calendar.locator(`[data-day="${firstDay}"] .cal-card .cal-open`),below,'down');
   await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
   await expect.poll(async ()=>(await query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`))).toBe(lastDay);
   await page.screenshot({path:test.info().outputPath(`calendar-en.png`)});
