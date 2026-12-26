@@ -22,6 +22,13 @@ export const colourWords = name => { const colour = colourOf(name); const hue = 
   return colour.shade === 'subtle' ? t('shadeSubtle', hue) : colour.shade === 'bold' ? t('shadeBold', hue) : hue; };
 // Where a list or a Plan card stands, as the Add-on's store puts it (store/positions.mjs): the first at 2^47, one at the end 16384 on.
 const origin = 2 ** 47, step = 16384;
+/**
+ * The nearest `selector` at or above what an event or the focus names, or null. Asked of the element itself, never with
+ * `instanceof`: one the page around this one was handed first is of that page's window, and no Element of this one's (#5266).
+ */
+export const within = (target, selector) => target?.closest?.(selector) ?? null;
+/** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
+export const typing = target => Boolean(within(target, 'input, textarea, select, [contenteditable]'));
 const status = document.getElementById('status');
 let shown = 0;
 /** What just happened, for a screen reader: the screen itself shows it. Said empty, it leaves a notice on show to its time. */

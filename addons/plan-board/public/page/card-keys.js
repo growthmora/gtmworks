@@ -1,4 +1,4 @@
-import { canChange, canvas, shortcutsOn } from './shared.js';
+import { canChange, canvas, shortcutsOn, typing, within } from './shared.js';
 import { cardOf, cardWindow, closeCard, drawCard, hovered, myself, openCard, toggleMember } from './card.js';
 import { stepViewer } from './attachments.js';
 import { toggleLabelNames } from './lists.js';
@@ -71,7 +71,7 @@ export function start() {
   // front with focus to the next or previous card of its list, and to the card at the same place in the list beside it.
   document.addEventListener('keydown', event => {
     if (held.opened || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !shortcutsOn()) return;
-    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], button')) return;
+    if (typing(event.target) || within(event.target, 'button')) return;
     const front = event.target.closest?.('[data-card]');
     // `;` shows the labels' names on every card front, or bars alone (#1378). The key's place is read too, so an Arabic
     // keyboard, which writes another letter there, works the same.

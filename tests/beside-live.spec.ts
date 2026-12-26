@@ -49,6 +49,8 @@ test('a key acts in the side in use alone: Space, Delete, Ctrl+Z, / and the micr
   await page.keyboard.press('Control+Shift+Space'); await expect(chats.locator('.composer.is-rec')).toBeVisible(); await page.keyboard.press('Escape'); await expect(chats.locator('.composer.is-rec')).toHaveCount(0); await expect.poll(names).toEqual(was); await expect(maps.locator('.wb-bar')).not.toHaveCount(0);
   // With the board in the frame, a key pressed with the focus on nothing (an empty part of the strip) is the side's in use.
   if (open === 'chat') { await one.click(); const strip = (await page.locator('.chat-tabs').boundingBox())!; await page.mouse.click(strip.x + strip.width - 160, strip.y + 14); await page.keyboard.press('Delete'); await expect(one).toHaveCount(0); await page.keyboard.press('ControlOrMeta+z'); await expect(one).toBeVisible(); await expect(box).toHaveValue(''); }
+  // With the chat in the frame, words typed that way are its message's, and the board hears none (#5263).
+  else { await box.click(); const strip = (await page.locator('.chat-tabs').boundingBox())!; await page.mouse.click(strip.x + strip.width - 160, strip.y + 14); await page.keyboard.type('also'); await expect(box).toHaveValue('also'); await box.fill(''); await expect.poll(names).toEqual(was); }
   // The window's own keys work from either side: the search box, and Lead's dock.
   await one.click(); await page.keyboard.press('ControlOrMeta+k'); await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0);
  });
