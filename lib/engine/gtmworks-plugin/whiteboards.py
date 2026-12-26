@@ -128,13 +128,14 @@ def _key(args: dict, kwargs: dict, *parts) -> str:
     return "auto:" + hashlib.sha256(asked.encode()).hexdigest()[:48]
 
 
-def _acts(args: dict, kwargs: dict, on: str):
-    """The acts as gtmworks takes them: an image's file sent to the board first, and named by its id."""
+def _acts(args: dict, kwargs: dict, on: str, key: str):
+    """The acts as gtmworks takes them: an image's file sent to the board first, and named by its id. ``key``: the change's own, by
+    which gtmworks keeps both on one board when it was asked by a title."""
     acts = []
     for at, act in enumerate(args.get("acts") or []):
         if isinstance(act, dict) and act.get("do") == "add" and act.get("kind") == "image":
             found = plan._work_file(act.get("file"), LARGEST)
-            status, read = _call("put", {"board": on}, kwargs, found[1]) if found else (400, {"error": "imageInvalid"})
+            status, read = _call("put", {"board": on, "key": key}, kwargs, found[1]) if found else (400, {"error": "imageInvalid"})
             if status is None or status >= 500 or status in (403, 404) or (read or {}).get("error") == "whiteboardTwo":
                 return None, _told(status, read)
             act = {**act, **(read if status == 201 else {})}
@@ -194,7 +195,7 @@ def make_board(args: dict, **kwargs) -> str:
 def change_board(args: dict, **kwargs) -> str:
     """Many acts on one board, each done or refused by itself."""
     on, key = str(args.get("board") or ""), _key(args, kwargs, args.get("board"), args.get("acts"))
-    acts, refused = _acts(args, kwargs, on)
+    acts, refused = _acts(args, kwargs, on, key)
     return refused or _told(*_call("change", {"board": on, "acts": acts, "key": key}, kwargs), card=True)
 
 

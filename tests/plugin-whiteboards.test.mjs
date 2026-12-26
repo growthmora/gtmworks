@@ -19,7 +19,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 /** Boards as the database keeps them, asked as public.whiteboard_for_agent is. */
 function database() {
- const boards = new Map(); const spent = new Map(); const files = new Map(); let made = 0; /** What a person does in the moment before a change is made. */ const before = [];
+ const boards = new Map(); const spent = new Map(); const files = new Map(); let made = 0; /** What a person does in the moment before a change is made. */ const before = []; /** And before the board is archived, and once an image is kept. */ const closing = []; const kept = [];
  const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
  const find = (id, person) => { const board = boards.get(id); if (!board || !board.shared && board.by !== person) refuse('P0002', 'whiteboardNotFound'); return board; };
  const answer = ({ id, by, shared, seq, state, gone = new Map() }, since = 0) => ({ board: { ...state.board, id, company, shared, mine: by !== null, seq, maker: 'x', edits: true, restores: false }, items: [...[...state.things.values()].filter(thing => thing.seq > since), ...since ? [...gone].filter(([, at]) => at > since).map(([one, at]) => ({ id: one, seq: at, removed: true })) : []] });
@@ -33,14 +33,14 @@ function database() {
    if (spent.has(key)) return spent.get(key); const id = `b0000000-0000-4000-8000-${String(made += 1).padStart(12, '0')}`; const root = `c0000000-0000-4000-8000-${String(made).padStart(12, '0')}`; spent.set(key, id);
    boards.set(id, { id, by: person, shared: person === null, seq: 1, state: opened({ board: { id, company, title: null, grows: null, root, seq: 1, archived: false }, items: [{ id: root, seq: 1, kind: 'topic', parent: null, rank: 0, x: null, y: null, data: {} }] }) }); return id;
   },
-  whiteboard_changes: ({ person }, { b, since }) => answer(find(b, person), since), whiteboard_archive: ({ person }, { b }) => { find(b, person).state.board.archived = true; return null; },
+  whiteboard_changes: ({ person }, { b, since }) => answer(find(b, person), since), whiteboard_archive: ({ person }, { b }) => { const board = find(b, person); closing.splice(0).forEach(one => one(board)); board.state.board.archived = true; board.seq += 1; return null; },
   whiteboard_apply({ person }, { b, acts, key, read }) { const board = find(b, person); if (spent.has(key)) return { ...answer(board), repeated: true }; before.splice(0).forEach(one => one(board)); if (read !== board.seq) refuse('55000', 'whiteboardMoved'); spent.set(key, b); applied(board, acts); return answer(board); },
  };
  return {
-  boards, files, before, applied,
+  boards, files, before, closing, kept, applied,
   rpc: async (name, { who, call, args }) => { assert.equal(name, 'whiteboard_for_agent'); try { if (!Object.hasOwn(calls, call)) refuse('22023', 'whiteboardInvalid'); return { data: calls[call]({ ...who, person: who.person ?? (who.asked && who.uid === 'mona-wrote' ? mona : null) }, args), error: null }; } catch (error) { return { data: null, error }; } },
   from: () => ({ select: () => ({ eq: async () => ({ data: [{ company_id: company }], error: null }) }) }),
-  storage: { from: () => ({ upload: async (path, bytes) => { files.set(path, bytes); return { error: null }; }, download: async path => ({ data: files.has(path) ? new Blob([files.get(path)], { type: 'image/png' }) : null, error: null }) }) },
+  storage: { from: () => ({ upload: async (path, bytes) => { files.set(path, bytes); kept.splice(0).forEach(one => one()); return { error: null }; }, download: async path => ({ data: files.has(path) ? new Blob([files.get(path)], { type: 'image/png' }) : null, error: null }) }) },
  };
 }
 const python = String.raw`
@@ -270,6 +270,22 @@ test('a board goes by its title or its address: one title on two boards names bo
  const one = await fresh('named-1', 'خطة الإفتتاح'); const opens = await uses('named-1', 'whiteboard_read', { board: 'خطة الافتتاح' }); assert.equal(opens.board.id, one.board.id); assert.equal((await uses('named-1', 'whiteboard_read', { board: opens.board.address })).board.id, one.board.id); assert.equal((await uses('named-1', 'whiteboard_change', { board: 'خطة الافتتاح', acts: [{ do: 'add', to: 'root', title: 'By name' }] })).whiteboard, one.board.id);
  const two = await fresh('named-2', 'خطة الافتتاح'); const was = [one.board.seq, two.board.seq]; for (const tool of ['whiteboard_read', 'whiteboard_change']) { const both = await uses('named-1', tool, { board: 'خطة الافتتاح', acts: [{ do: 'add', to: 'root', title: 'Whose' }, { do: 'add', kind: 'image', file: `/work/${profile}/shop.png` }] }); assert.equal(both.success, false); assert.match(both.error, /More than one board/); assert.deepEqual(both.boards.map(board => board.id).sort(), [one.board.id, two.board.id].sort()); } assert.deepEqual([one.board.seq, two.board.seq], was);
  await send({ session: 'named-3', turn: 'named-3', platform: 'cli', author: from(omar) }); const [closed, never] = [await uses('named-3', 'whiteboard_read', { board: 'خطة الافتتاح' }), await uses('named-3', 'whiteboard_read', { board: 'No such board' })]; assert.deepEqual(closed, never); assert.equal(closed.reason, 'whiteboardNotFound');
+});
+
+test('a change asked by a title stays on the board it began on, sent again or with an image, whatever goes by that title meanwhile', async () => {
+ const one = await fresh('moves-1', 'Spring'); const two = await fresh('moves-2', 'Autumn'); const names = (first, second) => { one.board.state.board.title = first; two.board.state.board.title = second; };
+ const by = (acts, key) => uses('moves-1', 'whiteboard_change', { board: 'Spring', acts, key }); const acts = [{ do: 'add', to: 'root', title: 'Once' }]; const was = two.board.seq;
+ const first = await by(acts, 'moves-key-1'); names('Winter', 'Spring'); const again = await by(acts, 'moves-key-1'); assert.deepEqual([again.whiteboard, again.repeated, again.made], [one.board.id, true, first.made]); assert.equal(two.board.seq, was);
+ // The image is kept for the board it is then put on.
+ names('Spring', 'Autumn'); db.kept.push(() => names('Winter', 'Spring')); const came = await by([{ do: 'add', kind: 'image', file: `/work/${profile}/shop.png` }], 'moves-key-2'); assert.equal(came.whiteboard, one.board.id); assert.equal(two.board.seq, was);
+ // The same words asked with another key are the board that goes by them now.
+ assert.equal((await by(acts, 'moves-key-3')).whiteboard, two.board.id);
+});
+
+test('what a person changed just before the board was archived is not passed over', async () => {
+ const { board, node, id, change, read } = await fresh('closes-1', 'Closes'); await read({ all: true }); db.closing.push(() => db.applied(board, [patch(node('List fifty').id, { note: 'By Sunday' })]));
+ const { version } = await change([{ do: 'edit', id: id('Prices'), color: 'pink' }, { do: 'archive' }]); assert.match((await read({ since: version })).outline, /By Sunday/);
+ const quiet = await fresh('closes-2', 'Closes quietly'); await quiet.read({ all: true }); const { version: shut } = await quiet.change([{ do: 'archive' }]); assert.equal(shut, quiet.board.seq); assert.doesNotMatch((await quiet.read()).outline, /Others changed/);
 });
 
 /** Each tool as an Agent is given it: its name, words and what it takes. */

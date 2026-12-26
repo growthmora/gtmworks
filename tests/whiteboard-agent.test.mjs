@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { given, seenIn } from '../lib/whiteboards/seen.mjs';
 import { asked, mapped, shortIds } from '../lib/whiteboards/agent-acts.mjs';
 import { askedOf, firstOf, hasLevels, newOf, outlineOf } from '../lib/whiteboards/agent-read.mjs';
 import { whoOf } from '../lib/whiteboards/agent.mjs';
@@ -165,6 +166,9 @@ test('words the Agent was not given whole, or that changed since, are not writte
  // Words changed for others are held to the whole line they stand in: a person's 130 is no 30, and a "not" before them turns what it says.
  for (const [mine, line] of [['30', '130 a month'], ['30 a month', 'not 30 a month']]) { const { refused, acts } = asks(now({ note: note.replace('30 a month', line) }), read, { old: mine, new: '40' }); assert.deepEqual([refused[0]?.reason, acts], ['changedSince', []], line); }
  assert.deepEqual(asks(now({ note: theirs }), read, { old: '30', new: '40' }).refused, [], 'and a line of theirs elsewhere stops nothing');
+ // A part taken away goes with its heading, so that is held to as well; words written under it leave the heading as it is.
+ const source = note.replace('## Why', '## [Why](https://example.com/source)'); assert.deepEqual(asks(now({ note: source }), read, { part: 'Why', text: '' }).refused, [{ ask: 1, reason: 'changedSince', id, now: { note: source } }]); assert.deepEqual(asks(state, read, { part: 'Why', text: '' }).refused, []);
+ assert.equal(asks(now({ note: source }), read, { part: 'Why', text: 'It is ours.' }).state.things.get(id).data.note, source.replace('It is cheap.', 'It is ours.'));
  // Details a person emptied are told as empty.
  assert.deepEqual(asks(now({ note: '' }), read, { note: 'x' }).refused[0].now, { note: '' });
  // Not read at all: refused with the words. A paragraph more and a part that is not there need no reading.
@@ -177,4 +181,17 @@ test('words the Agent was not given whole, or that changed since, are not writte
  const board = { ...state, board: { ...state.board, title: 'Launch' } }; assert.deepEqual(asked(board, [{ do: 'rename', title: 'x' }], { newId: ids(), seen: none }).refused, [{ ask: 1, reason: 'notGiven', now: { title: 'Launch' } }]); assert.deepEqual(asked(board, [{ do: 'rename', title: 'x' }], { newId: ids(), seen: { things: new Map(), name: 'Launch' } }).refused, []);
  // The first letters of long details are not the whole of them, and short ones told in full are.
  const long = drawn('- A\n- B', { A: { note: 'words '.repeat(60).trim() }, B: { note: 'Short.' } }); const { given } = outlineOf(long); assert.deepEqual(['A', 'B'].map(title => given.get(titled(long, title).id).note), [undefined, 'Short.']);
+});
+
+test('a title counts as given whole only when all of it was shown, its lines told in one', () => {
+ const lines = Array.from({ length: 30 }, (_, at) => `l${at % 10}`).join('\n'); const loose = Array.from({ length: 1500 }, (_, at) => `l${at % 10}`).join('\n'); assert.ok([...lines].length < 200 && [...loose].length < 5000);
+ const state = drawn(Array.from({ length: 700 }, (_, at) => `- ${at} ${'words '.repeat(20)}\n  > ${'why '.repeat(30)}`).join('\n')); const one = [...state.things.values()].find(thing => thing.data.title?.startsWith('5 ')); state.things.set(one.id, { ...one, data: { ...one.data, title: lines } });
+ const all = outlineOf(state); const shown = all.outline.split('\n').find(line => line.includes(`[${one.id.slice(0, 8)}`)); assert.match(shown, /l0 \/ l1.*…/, 'cut on the board'); assert.equal(all.given.get(one.id)?.title, undefined);
+ const placed = does(drawn('- One'), [{ do: 'add', kind: 'note', title: 'a' }]).state; const note = [...placed.things.values()].find(thing => thing.kind === 'note'); placed.things.set(note.id, { ...note, data: { ...note.data, title: loose } });
+ const read = askedOf(placed, { ids: [note.id] }); assert.match(read.outline, /…" \[/); assert.equal(read.given.get(note.id)?.title, undefined);
+});
+
+test('what a chat was given is forgotten a day after it was last used, also by the chat itself', testing => {
+ testing.mock.timers.enable({ apis: ['Date'], now: 1_000_000 }); given('s', 'B', { things: [['n', { title: 'One' }]], upTo: 4 }); assert.equal(seenIn('s', 'b').upTo, 4);
+ testing.mock.timers.setTime(1_000_000 + 25 * 60 * 60 * 1000); assert.deepEqual(seenIn('s', 'b'), { things: new Map() }); given('s', 'b', { things: [['m', { title: 'Two' }]] }); assert.deepEqual([...seenIn('s', 'b').things.keys()], ['m']);
 });

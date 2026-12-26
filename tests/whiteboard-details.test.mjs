@@ -37,7 +37,7 @@ test('a part is found under its Arabic and its English name, and another heading
 });
 
 test('empty text takes a part away, a part begins no other, and what cannot be told apart is refused', () => {
- assert.deepEqual(writePart(long, { ...strategy, part: 'What we will do', text: '' }), { note: `${long.slice(0, long.indexOf('## What we will do'))}${long.slice(long.indexOf('## الدليل'))}`, what: 'What we will do' });
+ assert.deepEqual(writePart(long, { ...strategy, part: 'What we will do', text: '' }), { note: `${long.slice(0, long.indexOf('## What we will do'))}${long.slice(long.indexOf('## الدليل'))}`, what: 'What we will do', away: true });
  assert.deepEqual(writePart('a\n\n## Why\nb', { ...strategy, part: 'Evidence', text: '' }), { why: 'partGone' }); assert.deepEqual(writePart('## Why\na\n## ليه\nb', { ...strategy, part: 'why', text: 'x' }), { why: 'partTwice' }); assert.deepEqual(writePart('a', { ...strategy, part: '##', text: 'x' }), { why: 'noPart' });
  for (const text of ['x\n## More\ny', 'x\n### Evidence\ny']) assert.deepEqual(writePart('## Why\na', { ...strategy, part: 'why', text }), { why: 'partHeading' }); assert.deepEqual(writePart('## Why\na', { ...strategy, part: 'why', text: '## Why\n\nb\n### Small\nc' }), { note: '## Why\nb\n### Small\nc', what: 'Why' }, 'its own heading said again is one');
  assert.deepEqual(changeWords('30 a month, not 30 a week', { old: '30 a', with: '40 a' }), { why: 'oldTwice' }); assert.deepEqual(changeWords('aaa', { old: 'aa', with: 'b' }), { why: 'oldTwice' }); assert.deepEqual(changeWords('a', { old: 'b', with: 'c' }), { why: 'oldMissing' }); assert.deepEqual(changeWords('a', { old: ' ', with: 'c' }), { why: 'noWords' });
