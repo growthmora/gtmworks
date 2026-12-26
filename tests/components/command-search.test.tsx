@@ -327,6 +327,10 @@ test('an archived Task is found by its title once two letters are typed, says so
  await expect.poll(archives).toBe(2);
  archive(Response.json({ error: 'boardUnreachable' }, { status: 503 }));
  await expect.element(screen.getByText('Some boards, Tasks, cards or people could not be read just now.')).toBeVisible();
+ // The rest is found all the same.
+ await userEvent.fill(screen.getByRole('combobox'), 'weekly plan');
+ await expect.poll(() => names(screen)).toEqual(['Weekly planLead · Earlier']);
+ await expect.element(screen.getByText('Some boards, Tasks, cards or people could not be read just now.')).toBeVisible();
 });
 
 // #5174: with messages that hold the word, a name found by it is what Enter opens, before and after they are read.
