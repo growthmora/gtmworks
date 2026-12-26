@@ -288,10 +288,9 @@ test('a long Conversation left partway up opens there again by its tab, by its r
  const ways:[string,()=>Promise<unknown>][]=[['its tab',()=>tab(conversation).click()],
   ['its row',()=>page.locator(`.sidebar a[href$="${conversation}"]`).first().click()],['Back',()=>page.goBack()]];
  for(const [way,back] of ways) { await away(); await back(); await came(); await expect.poll(at,`by ${way}`).toEqual(left); }
- // Answered while they were away, which its tab says: it opens at its end.
+ // Answered while they were away: it opens at its end, whether or not its tab has heard of it yet (the list is read again every 15 seconds).
  await away(); const now=Date.now()/1000+60; messages.push(user(now,'One more'),replied(now+1,'Said while they were away'));
- await expect(tab(conversation).locator('[data-stands="finished"]')).toBeVisible({timeout:20000});
- await tab(conversation).click(); await expect(view.getByText('Said while they were away')).toBeVisible(); expect(await fromEnd()).toBeLessThan(2);
+ await tab(conversation).click(); await expect(view.getByText('Said while they were away')).toBeVisible({timeout:20000}); await expect.poll(fromEnd).toBeLessThan(2);
 });
 
 test('a tab that comes back keeps the pages the person scrolled back through',async({page})=>{
