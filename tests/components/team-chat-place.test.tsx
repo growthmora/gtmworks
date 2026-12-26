@@ -23,8 +23,10 @@ const from = (first: number, count: number) => Array.from({ length: count }, (_,
 // The chat holds messages 1 to 129: its newest 30, then a page of `size` before each offset, each answer through `older` when given.
 type Older = { messages: ConversationMessage[], more: boolean, nextOffset: number };
 const pageAt = (offset: number, size = 30): Older => { const end = 130 - offset, first = Math.max(1, end - size); return { messages: from(first, end - first), more: first > 1, nextOffset: 130 - first }; };
+// Each test's chat is another Agent's: one opened again while the page lives opens where it was left (#5339, chat-left-place.test.tsx).
+let chats = 0;
 async function open({ drawn = 30, change = message => message, older = async offset => Response.json(pageAt(offset)) }: { drawn?: number, change?: (message: ConversationMessage) => ConversationMessage, older?: (offset: number, nth: number) => Promise<Response> } = {}) {
- let newest = from(130 - drawn, drawn).map(change), writing = true; const asked: number[] = [];
+ const agent = `ag-${++chats}`; let newest = from(130 - drawn, drawn).map(change), writing = true; const asked: number[] = [];
  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
   if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: () => {} }));
   if (url.startsWith('/api/team-chat') && options?.method === 'POST') return Response.json({ run: 'r-1' });
@@ -33,8 +35,8 @@ async function open({ drawn = 30, change = message => message, older = async off
   return Response.json({});
  }));
  const screen = await render(<div className="gw" style={{ height: 600, display: 'flex' }}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing more nextOffset={drawn}
-   record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: newest, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
+  <TeamChat slug="rs-learning" company="co-1" agent={{ id: agent, name: 'Mona' }} personName="Laila" writer writing more nextOffset={drawn}
+   record={{ conversation: { id: agent, agent_id: agent, agent_name: 'Mona', face: agent }, messages: newest, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
  const view = screen.container.querySelector<HTMLElement>('.transcript')!;
  Object.assign(view.style, { height: '400px', overflowY: 'auto', flex: 'none' });
  const topOf = (id: number) => { const row = [...view.querySelectorAll<HTMLElement>('.turns > li')].find(each => each.textContent?.includes(`Message ${id}`) && !each.textContent.includes(`Message ${id}0`)); return row ? row.getBoundingClientRect().top - view.getBoundingClientRect().top : null; };
