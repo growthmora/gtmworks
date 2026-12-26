@@ -19,12 +19,8 @@ function drawnText(bubble:HTMLElement) {
  return {text,nodes};
 }
 
-// What the browser copies for a range, with its own breaks between lines and cells, less a block's own head, which is out of
-// the selection only while it is read here (./cites.css): copying by hand takes it as ever.
-function wordsOf(bubble:HTMLElement,selection:Selection,range:Range,whole:Range) {
- bubble.dataset.citing='';
- try { return selectedWords(selection,range,whole); } finally { delete bubble.dataset.citing; }
-}
+// What the browser copies for a range, with its own breaks between lines and cells, less a block's own head, which no
+// selection takes (./reply.css).
 function selectedWords(selection:Selection,range:Range,whole:Range) {
  if(range===whole) return selection.toString();
  const {anchorNode,anchorOffset,focusNode,focusOffset}=selection;
@@ -52,7 +48,7 @@ export function selectedIn(chat:HTMLElement,selection:Selection|null):{cite:Sele
   if(!from) range.setStart(bubble,0);
   if(!to) range.setEnd(bubble,bubble.childNodes.length);
  }
- const quote=citedWords(wordsOf(bubble,selection,range,whole));
+ const quote=citedWords(selectedWords(selection,range,whole));
  const reply=Number(bubble.closest<HTMLElement>('[data-reply]')?.dataset.reply);
  if(!quote||!Number.isSafeInteger(reply)||reply<0) return null;
  let at=0;

@@ -206,6 +206,8 @@ test('Copy takes the reply as written, and "Copy full response" every part of it
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText());
+ // What a document takes of it (#5307).
+ const html=()=>page.evaluate(async()=>(await (await navigator.clipboard.read())[0].getType('text/html')).text());
  const replies=page.locator('.msg[data-author=agent]');
  await expect(replies).toHaveCount(3);
  const first=replies.first().getByRole('toolbar');
@@ -215,6 +217,13 @@ test('Copy takes the reply as written, and "Copy full response" every part of it
  await first.getByRole('button',{name:'Copy the last part'}).click();
  await expect(first.getByRole('button',{name:'Copied'})).toBeVisible();
  await expect.poll(clipboard).toBe(plan);
+ const drawn=/<h2[^>]*>The plan<\/h2>.*<li[^>]*><strong[^>]*>Monday:<\/strong> the teaser<\/li>.*<a href="https:\/\/example\.com\/post">The post<\/a>/;
+ expect(await html()).toMatch(drawn);
+ // Selected and copied by hand, the same words go out the same, with nothing of the page's look.
+ await replies.first().getByRole('heading',{name:'The plan'}).evaluate(heading=>getSelection()!.selectAllChildren(heading.closest('.bubble')!));
+ await page.keyboard.press('ControlOrMeta+c');
+ await expect.poll(clipboard).toMatch(/^The plan\s+Monday: the teaser\s+The post$/);
+ expect(await html()).toMatch(drawn); expect(await html()).not.toMatch(/style=|class=/);
  await expect(replies.nth(1).getByRole('button',{name:'Copy full response'})).toHaveCount(0);
  await replies.nth(1).getByRole('button',{name:'Copy'}).click();
  await expect.poll(clipboard).toBe('15,000 a month.');

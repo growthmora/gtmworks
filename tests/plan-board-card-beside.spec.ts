@@ -74,6 +74,25 @@ test('one press opens another card where the open one stands, and a draft stays 
  } finally { await context.close(); }
 });
 
+test('words selected in an open card are copied as what they are, and the card with nothing selected as its link',async({browser})=>{
+ const {context,page}=await signedIn(browser);
+ try {
+  await context.grantPermissions(['clipboard-read','clipboard-write']);
+  const {board,ids}=await campaign(page.request,'Copied');
+  await call(page.request,'PATCH',`cards/${ids['Tasting box']}`,{description:'## What goes in\n\n- **Three** roasts\n- [the card](https://example.com/card)'});
+  await page.goto(`${frame}/b/${board}`);
+  await front(page,'Tasting box').focus();
+  await page.keyboard.press('ControlOrMeta+c');
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain(`/c/${ids['Tasting box']}`);
+  await front(page,'Tasting box').click();
+  await window(page,'Tasting box').getByRole('heading',{name:'What goes in'}).evaluate(heading=>getSelection()!.selectAllChildren(heading.parentElement!));
+  await page.keyboard.press('ControlOrMeta+c');
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toMatch(/^What goes in\s+Three roasts\s+the card$/);
+  expect(await page.evaluate(async()=>(await (await navigator.clipboard.read())[0].getType('text/html')).text()))
+   .toMatch(/^<h4 dir="ltr">What goes in<\/h4><ul dir="ltr"><li><p dir="ltr"><strong>Three<\/strong> roasts<\/p><\/li><li><p dir="ltr"><a href="https:\/\/example\.com\/card">the card<\/a><\/p><\/li><\/ul>$/);
+ } finally { await context.close(); }
+});
+
 test('a control of the board closes the card and does what it says, and the bare board or the card\'s own front closes it',async({browser})=>{
  const {context,page}=await signedIn(browser);
  try {
