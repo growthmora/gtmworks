@@ -146,6 +146,27 @@ Task 47 was the costliest and the only one with no short way: the search box fou
 
 Run it again: `node lab/measure/fifth.mjs`.
 
+### The sixth ten, a week's jobs of somebody who runs a team
+
+In the same Company, on `main` at `885fa4406`, three runs from a clean start.
+
+| | Task | Presses | Page changes | Waiting, s | Typed again | What it costs |
+|---|---|---|---|---|---|---|
+| 51 | Find what was agreed in the Team chat, and read it there | 2 | 1 | 0.9 | 0 | nothing |
+| 52 | Make a Task wait for another | 5 | 2 | 2 | 0 | nothing |
+| 53 | Write five cards for the week | 8 | 2 | 1.4 | 0 | nothing |
+| 54 | Put a finished file on its card | 5 | 2 | 1.3 | 0 | nothing |
+| 55 | Put a file an Agent made on a card | 8 | 3 | 2.8 | 0 | the file: saved on the computer, found there again |
+| 56 | Draw a plan on a whiteboard | 10 | 3 | 1.7 | 0 | nothing |
+| 57 | Make a second Administrator | 6 | 1 | 1.3 | 0 | nothing |
+| 58 | Take one Agent away from a teammate | 4 | 1 | 1 | 0 | nothing |
+| 59 | See what one teammate did this week | 6 | 1 | 1.2 | 0 | nothing |
+| 60 | Put several old chats away | 5 | 1 | 1.1 | 0 | nothing |
+
+Task 55 is the costliest, and the only one where a person carries something: a file an Agent made in a chat goes on a card by way of the computer's own folder. The other nine have no step to take away without something new.
+
+Run it again: `node lab/measure/sixth.mjs`.
+
 ## 3. What merged
 
 | Pull request | What a person gains | Measured |

@@ -1,0 +1,234 @@
+[
+ {
+  "n": 51,
+  "who": "maya",
+  "name": "Find what was agreed in the Team chat, and read it there",
+  "presses": 2,
+  "typed": 14,
+  "again": 0,
+  "pages": 1,
+  "waited": 1,
+  "longest": {
+   "at": "An answer",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Search · 225 ms",
+   "types “same direction”",
+   "An answer · 445 ms",
+   "Open it · 314 ms"
+  ]
+ },
+ {
+  "n": 52,
+  "who": "maya",
+  "name": "Make a Task wait for another",
+  "presses": 5,
+  "typed": 7,
+  "again": 0,
+  "pages": 2,
+  "waited": 2,
+  "longest": {
+   "at": "Kanban",
+   "seconds": 1
+  },
+  "carried": [],
+  "steps": [
+   "Work · 467 ms",
+   "Kanban · 966 ms",
+   "The Task · 279 ms",
+   "Waits for · 108 ms",
+   "Pick it · 194 ms"
+  ]
+ },
+ {
+  "n": 53,
+  "who": "maya",
+  "name": "Write five cards for the week",
+  "presses": 8,
+  "typed": 109,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.4,
+  "longest": {
+   "at": "The board",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Work · 457 ms",
+   "The board · 549 ms",
+   "Add a card · 171 ms",
+   "Monday: a brew tip · 50 ms",
+   "Tuesday: the farmer · 47 ms",
+   "Wednesday: offer of the week · 61 ms",
+   "Thursday: behind the bar · 42 ms",
+   "Friday: weekend quiz · 39 ms"
+  ]
+ },
+ {
+  "n": 54,
+  "who": "maya",
+  "name": "Put a finished file on its card",
+  "presses": 5,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.5,
+  "longest": {
+   "at": "Work",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Work · 575 ms",
+   "The card · 416 ms",
+   "Attachment · 321 ms",
+   "picks it on the computer",
+   "Choose a file · 150 ms"
+  ]
+ },
+ {
+  "n": 55,
+  "who": "maya",
+  "name": "Put a file an Agent made on a card",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 3,
+  "waited": 2.8,
+  "longest": {
+   "at": "View it",
+   "seconds": 0.9
+  },
+  "carried": [
+   "the file: saved on the computer, found there again"
+  ],
+  "steps": [
+   "The chat · 444 ms",
+   "View it · 860 ms",
+   "Download · 204 ms",
+   "Work · 749 ms",
+   "The card · 260 ms",
+   "Attachment · 195 ms",
+   "picks it on the computer",
+   "Choose a file · 135 ms"
+  ]
+ },
+ {
+  "n": 56,
+  "who": "maya",
+  "name": "Draw a plan on a whiteboard",
+  "presses": 10,
+  "typed": 28,
+  "again": 0,
+  "pages": 3,
+  "waited": 1.8,
+  "longest": {
+   "at": "New whiteboard",
+   "seconds": 0.9
+  },
+  "carried": [],
+  "steps": [
+   "Work · 224 ms",
+   "Whiteboards · 419 ms",
+   "New whiteboard · 885 ms",
+   "Autumn launch · 34 ms",
+   "A child · 42 ms",
+   "Email · 48 ms",
+   "One beside it · 31 ms",
+   "Reels · 23 ms",
+   "One beside it · 43 ms",
+   "Cafés · 19 ms"
+  ]
+ },
+ {
+  "n": 57,
+  "who": "maya",
+  "name": "Make a second Administrator",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.4,
+  "longest": {
+   "at": "Settings",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 508 ms",
+   "Members · 408 ms",
+   "Jonah · 308 ms",
+   "Administrator · 75 ms",
+   "Save · 95 ms",
+   "It says so · 9 ms"
+  ]
+ },
+ {
+  "n": 58,
+  "who": "maya",
+  "name": "Take one Agent away from a teammate",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.1,
+  "longest": {
+   "at": "Settings",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Settings · 318 ms",
+   "Members · 293 ms",
+   "Layla · 198 ms",
+   "Ads Analyst · 251 ms"
+  ]
+ },
+ {
+  "n": 59,
+  "who": "maya",
+  "name": "See what one teammate did this week",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.2,
+  "longest": {
+   "at": "Activity log",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "More · 134 ms",
+   "Activity log · 510 ms",
+   "Who · 210 ms",
+   "Last 7 days · 317 ms",
+   "Its lines · 47 ms"
+  ]
+ },
+ {
+  "n": 60,
+  "who": "maya",
+  "name": "Put several old chats away",
+  "presses": 5,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.1,
+  "longest": {
+   "at": "Archive",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "All conversations · 280 ms",
+   "Select several · 229 ms",
+   "One · 81 ms",
+   "One · 60 ms",
+   "Archive · 403 ms"
+  ]
+ }
+]
