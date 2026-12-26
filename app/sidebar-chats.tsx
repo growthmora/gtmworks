@@ -19,7 +19,7 @@ import { MoreMenu } from './more-menu';
 import { useShellDetails } from './details-panel';
 import { HeadChevron, useSidebarView } from './sidebar-view';
 import { agentPageHref } from '@/lib/agent-page.mjs';
-import { agentsByName, firstAgents, standingOf, toggleAgentNames } from '@/lib/sidebar.mjs';
+import { agentsByName, firstAgents, lastUsedAgents, standingOf, toggleAgentNames } from '@/lib/sidebar.mjs';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 
 export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
@@ -28,7 +28,8 @@ export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean
 // Member who may talk to the Agent reads; a pen on the face, shown under the pointer or the focus, opens a new private
 // Conversation with it, and a Viewer, who writes nowhere, has none. The Owner's "New agent" is the head's + (#1012, #4436).
 // The head's chevron turns the names into one line of faces and back; a phone starts with the faces (#4436). Of more than
-// eight Agents six show, with every one that waits, works or has something new, then a press for the rest.
+// eight Agents six show, with every one that waits, works or has something new and the three used last (#5248), then a
+// press for the rest.
 // A face is marked while its Team chat's last message is newer than the moment the reader last opened it, as the sidebar's
 // poll reads it (lib/team-chat.ts teamChatMarks, #1028); `team` is the Shell's own read until the poll answers. The chat
 // open now is never marked. Nothing is kept here as seen: the open is the server's, recorded only once the shown page
@@ -49,8 +50,10 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
  const here=place.chat||place.section==='team'?place.agent:undefined;
  const quiet=(agent:SidebarAgent)=>{ const state=states(agent.id)??'idle'; return state==='idle'||state==='asleep'; };
  // A Conversation that waits on the reader, a question it ended on included (#4434), says so of its Agent too.
- const asking=new Set((polledChats??drawnChats)?.flatMap(chat=>chat.agent&&standingOf(chat,person)==='waiting'?[chat.agent]:[]));
- const busy=firstAgents(shown,agent=>agent.is_default||agent.id===here||fresh(agent)||asking.has(agent.id)||!quiet(agent)).map(agent=>agent.id).join(' ');
+ const chats=polledChats??drawnChats??[];
+ const asking=new Set(chats.flatMap(chat=>chat.agent&&standingOf(chat,person)==='waiting'?[chat.agent]:[]));
+ const used=lastUsedAgents(agents.map(agent=>agent.id),chats.filter(chat=>chat.ownerName===undefined));
+ const busy=firstAgents(shown,agent=>agent.is_default||agent.id===here||fresh(agent)||asking.has(agent.id)||used.has(agent.id)||!quiet(agent)).map(agent=>agent.id).join(' ');
  // Which ones show changes with their states: while the pointer or the keyboard is on the list it holds still, so a press
  // never lands on another Agent than the one it was aimed at.
  const [pointed,setPointed]=useState(false); const [keyed,setKeyed]=useState(false); const held=pointed||keyed; const [first,setFirst]=useState(busy);

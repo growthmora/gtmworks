@@ -30,6 +30,7 @@ export const defaultSidebarView: SidebarView;
 export function agentsByName(view: SidebarView, phone: boolean): boolean;
 export function toggleAgentNames(view: SidebarView, phone: boolean): SidebarView;
 export function firstAgents<T>(agents: readonly T[], busy: (agent: T) => boolean): T[];
+export function lastUsedAgents(agents: readonly string[], chats: readonly { at: string, agent?: string }[]): Set<string>;
 export function sidebarView(value: unknown, options?: { admin?: boolean }): SidebarView;
 export function addSavedView(view: SidebarView, name: string, id: string, seen?: SidebarView['conversations']): SidebarView;
 export function renameSavedView(view: SidebarView, id: string, name: string): SidebarView;
