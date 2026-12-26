@@ -2,9 +2,10 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from '.
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { commentsPage } from '../addons/plan-board/store/comments.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
+// The fixed number of comments a card's history gives at once (#1718), written here so a change of it fails this spec.
+const commentsPage=50;
 
 // #1376 (spec #1365 stories 50 to 52): a Plan card's comments, its history and watching. A Member comments on a card in
 // Markdown, mentions the board's members, reacts with emoji, edits and deletes their own comment, links to it and
