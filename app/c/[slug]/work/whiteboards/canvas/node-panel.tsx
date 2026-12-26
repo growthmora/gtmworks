@@ -14,12 +14,13 @@ import { levelOf, levels, missingOf, underPart, type Level } from '@/lib/whitebo
 import { counted, describes as words, say } from '../words';
 import { AddedBy } from './actions/about';
 import { AgreementOf } from './agreement';
+import { CameOf, CameUnder } from './came-back';
 import { LevelIcon } from './level-mark';
 import { Icon } from './line-icon';
 import { useBoard, useBoardMap, useMap } from './use-map';
 import { workSaid } from './work-mark';
 
-// A node opened beside the map (#5207): where it is, its level and what of it is still missing (#5239), whether it is agreed to (#5241), its details in Markdown, its link, the work it is joined to, what is under it
+// A node opened beside the map (#5207): where it is, its level and what of it is still missing (#5239), whether it is agreed to (#5241), what came back to it (#5243), its details in Markdown, its link, the work it is joined to, what is under it
 // and the Agent that added it. It follows the node chosen on the map and reads what the page holds already: opening one asks
 // the server for nothing. Its place and its look are ./node-panel.css's.
 const titleOf = (thing: Thing, root: string) => String(thing.data.title ?? '') || say(thing.id === root ? 'centralTopic' : 'untitledNode');
@@ -123,6 +124,7 @@ function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
  const change = (from: Element) => { const body = from.closest('.wb-side'); if (details.text === null) details.start(); requestAnimationFrame(() => body?.querySelector<HTMLElement>('textarea')?.focus()); };
  return <>
   <AgreementOf thing={thing} edits={edits} writing={edits && details.text !== null} change={change} />
+  {level === 'decision' && <CameUnder thing={thing} />}
   <section aria-labelledby="wb-side-details"><h3 id="wb-side-details">{say('details')}</h3>
    {edits && details.text !== null ? <div className="wb-side__write">
     <textarea ref={field} onFocus={details.at} dir="auto" rows={10} value={details.text} aria-labelledby="wb-side-details" aria-describedby={over ? 'wb-side-long' : 'wb-side-hint'} aria-invalid={over > 0 || undefined} onChange={event => details.change(event.target.value)} onKeyDown={keys(saveNote, leave(details))} />
@@ -155,7 +157,8 @@ function WorkOf({ thing, edits }: { thing: Thing, edits: boolean }) {
  return <section><h3>{say('work')}</h3>
   {join ? <div className="wb-side__work"><p>{work?.state === 'found' && <b dir={directionOf(work.title, 'ltr')}>{work.title}</b>}<span>{workSaid(join, work)}</span></p>
    {work?.state === 'found' && <a className="btn btn--secondary" href={work.href} target="_blank" rel="noreferrer">{say('openWork', kind)}</a>}
-   {work?.state === 'unread' && <button type="button" className="btn btn--secondary" onClick={() => map.askWorks()}>{say('tryAgain')}</button>}</div>
+   {work?.state === 'unread' && <button type="button" className="btn btn--secondary" onClick={() => map.askWorks()}>{say('tryAgain')}</button>}
+   {work?.state === 'found' && work.done && <CameOf join={join} work={work} />}</div>
   : <div className="wb-side__make">{may.task && <button type="button" className="btn btn--secondary" onClick={() => make('task')}>{say('makeTask')}</button>}{may.card && <button type="button" className="btn btn--secondary" onClick={() => make('card')}>{say('makeCard')}</button>}</div>}
  </section>;
 }

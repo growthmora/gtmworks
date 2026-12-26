@@ -1,7 +1,6 @@
 import { takeAway } from './take-away';
 import { useEffect, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { agreementOf } from '@/lib/whiteboards/agreement.mjs';
 import { inward, outward, place, step } from '@/lib/whiteboards/acts.mjs';
 import { firstLook, inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
@@ -9,6 +8,7 @@ import { counted, say, type Say } from '../words';
 import { nodeSaid } from './level-mark';
 import { copyEvent, pasteEvent } from './clipboard';
 import { commandOf, type Command } from './keys';
+import { cameSaid, standingOf } from './standing';
 import { stepTo } from './steps';
 import type { BoardMap, View } from './store';
 import { reading } from './store-loose';
@@ -50,12 +50,14 @@ function saidOf({ thing, ends }: Placed, nodes: View['nodes']): string {
 }
 
 function Item({ id, nodes, kids, picked, level, at = 1, of = 1 }: { id: string, nodes: View['nodes'], kids: View['kids'], picked: View['picked'], level: number, at?: number, of?: number }) {
- const node = nodes.get(id); const join = node?.thing.data.join as string | undefined; const work = useMap(view => join ? view.works.get(join) : undefined); const state = useMap(view => node && agreementOf(node.thing, view.today)?.state); if (!node) return null;
+ const node = nodes.get(id); const join = node?.thing.data.join as string | undefined; const work = useMap(view => join ? view.works.get(join) : undefined); const state = useMap(view => node && stateSaid(view, node)); if (!node) return null;
  const list = node.hides ? [] : kids.get(id) ?? [];
- return <div role="treeitem" id={`wb-item-${id}`} aria-level={level} aria-posinset={at} aria-setsize={of} aria-selected={picked.has(id)} aria-expanded={node.kids && node.parent ? !node.hides : undefined} aria-label={said(node, state && say(`state_${state}`), join && workSaid(join, work))}>
+ return <div role="treeitem" id={`wb-item-${id}`} aria-level={level} aria-posinset={at} aria-setsize={of} aria-selected={picked.has(id)} aria-expanded={node.kids && node.parent ? !node.hides : undefined} aria-label={said(node, state, join && workSaid(join, work))}>
   {list.length > 0 && <div role="group">{list.map((kid, index) => <Item key={kid.id} id={kid.id} nodes={nodes} kids={kids} picked={picked} level={level + 1} at={index + 1} of={list.length} />)}</div>}
  </div>;
 }
+/** Where a node stands, and why it needs a look when work came back to it. */
+function stateSaid(view: View, node: Placed) { const now = standingOf(view, node.thing); return now ? [say(`state_${now.state}`), ...now.back.length ? [cameSaid(now.back)] : []].join(': ') : undefined; }
 /** A node in words: its level and its title, whether it is agreed to, the work it is joined to, its note, its link, and how many nodes it hides. */
 const said = (node: Placed, state?: string, work?: string) => [nodeSaid(node.thing, !node.parent), state, work, node.thing.data.note && say('hasNote', node.thing.data.note.slice(0, 300)), node.thing.data.link && say('hasLink', node.thing.data.link), node.hides && counted('hidesOne', 'hidesMany', node.hides)].filter(Boolean).join('. ');
 

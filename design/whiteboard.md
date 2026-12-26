@@ -68,6 +68,12 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   In the panel it stands before the details: the word, who and when, what a person may answer, the owner and the day, and every time
   somebody answered. The one answer expected of the person is the primary button. "Needs a look" stands first in the bar over the map while there is one,
   its number alone where the bar has no words.
+- **What came back** (#5243, ADR 0096) is on the Work and on the Decision, and the card shows none of its words: there the Decision's own
+  "Needs a look" is enough. A Decision's panel says why it needs one ("2 Tasks came back") with its state, then lists the finished work under it before the
+  details, the latest first: its title in semibold, a press that opens its node; "New" when it came back since the Decision was last agreed to, who did it and when in the
+  shell's second text; and three lines of it at most. What is still going is under that with its status, five of each before "Show all".
+  A Work's panel draws the first 600 letters as a Task's description is drawn, folded at twelve lines, and "Open the Task" where there is more. When the
+  work cannot be read the board says so in the bar's place for messages, under an Agent's, with "Try again".
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.

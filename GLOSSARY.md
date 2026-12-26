@@ -245,8 +245,12 @@ What a Node is for: Goal, Strategy, Decision or Work, or none. It is set by hand
 _Avoid_: Type, Kind (a Placed thing's), Stage, Status
 
 **Agreement / اتفاق**:
-Whether a Goal, a Strategy or a Decision on a Whiteboard is Proposed (مقترح), Agreed (متفق عليه), Needs a look (محتاج مراجعة) or Stopped (موقوف). Work, and a Node with no Level, has none. Only a person agrees, keeps or stops, and each time is kept with their name, the time and the words as they were. Agreed means those words: once they change it is Proposed again, and once they are back it is Agreed again. It has an owner, a person of the Company, which gives no right (a page says who it is Looked after by, for Owner was the Administrator Role's name), and a day to look at it again; from that day it Needs a look. What was Stopped stays where it is, with why, until somebody agrees to it (ADR 0095).
+Whether a Goal, a Strategy or a Decision on a Whiteboard is Proposed (مقترح), Agreed (متفق عليه), Needs a look (محتاج مراجعة) or Stopped (موقوف). Work, and a Node with no Level, has none. Only a person agrees, keeps or stops, and each time is kept with their name, the time and the words as they were. Agreed means those words: once they change it is Proposed again, and once they are back it is Agreed again. It has an owner, a person of the Company, which gives no right (a page says who it is Looked after by, for Owner was the Administrator Role's name), and a day to look at it again; from that day it Needs a look, and a Decision does from the moment work Came back to it. What was Stopped stays where it is, with why, until somebody agrees to it (ADR 0095).
 _Avoid_: Approval (a Permission request's), status, vote, sign-off, review date
+
+**What came back / رجع إيه**:
+What finished work brought to a Whiteboard: a done Task's result, or its latest summary where it has none, and a complete Plan card. It is shown on the Node joined to the work and in the nearest Decision over it, which then Needs a look until a person keeps it, changes it or stops it. It is read live, by the reader's own right, and nothing of it is kept with the Whiteboard (ADR 0096). A Task that failed, is blocked or was archived did not come back.
+_Avoid_: Result (a number about marketing), outcome, feedback, report
 
 **Loose thing / عنصر حر**:
 Whatever is placed on a Whiteboard outside its mind map: a sticky note, a shape, plain text, a frame, an image. It stays where it was put, and Tidy up never moves it. A frame is a titled area; what stands in it moves with it and stays when it is deleted. An arrow joins any two things, nodes included, and goes when either does.
