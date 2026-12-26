@@ -1,0 +1,149 @@
+[
+ {
+  "n": 91,
+  "name": "Write under an answer read again higher up, in a private chat",
+  "presses": 2,
+  "typed": 31,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.5,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "types \u201cAbout AspenA 2, make it shorter\u201d",
+   "Send \u00b7 460 ms"
+  ]
+ },
+ {
+  "n": 92,
+  "name": "Write under an answer read again higher up, in a Team chat",
+  "presses": 2,
+  "typed": 31,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "types \u201cAbout BirchA 2, make it shorter\u201d",
+   "Send \u00b7 393 ms"
+  ]
+ },
+ {
+  "n": 93,
+  "name": "Take one line out of an answer still being written, in a private chat",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": []
+ },
+ {
+  "n": 94,
+  "name": "Take one line out of an answer still being written, in a Team chat",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": []
+ },
+ {
+  "n": 95,
+  "name": "Use an earlier message\u2019s menu while an answer is written, in a private chat",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Its menu",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "Its menu \u00b7 216 ms"
+  ]
+ },
+ {
+  "n": 96,
+  "name": "Use an earlier message\u2019s menu while an answer is written, in a Team chat",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Its menu",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "Its menu \u00b7 177 ms"
+  ]
+ },
+ {
+  "n": 97,
+  "name": "Write the next message while an answer is written",
+  "presses": 1,
+  "typed": 40,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": []
+ },
+ {
+  "n": 98,
+  "name": "Put a Task in an empty column, let go in the space under it",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.6,
+  "longest": {
+   "at": "",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": []
+ },
+ {
+  "n": 99,
+  "name": "See on the board what a teammate just moved",
+  "presses": 0,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "It shows",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "It shows \u00b7 155 ms"
+  ]
+ }
+]

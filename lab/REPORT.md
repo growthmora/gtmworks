@@ -246,18 +246,20 @@ The jobs before were done with the Agents and the other people quiet. In a worki
 
 | | Task | Presses | Page changes | Waiting, s | What goes wrong |
 |---|---|---|---|---|---|
-| 91 | Write under an answer read again higher up, in a private chat | 3 | 0 | 0.6 | the message sent, and its answer, are out of sight |
+| 91 | Write under an answer read again higher up, in a private chat | 3 → **2** | 0 | 0.6 → 0.5 | the message sent, and its answer, are out of sight → **nothing** |
 | 92 | The same, in a Team chat | 2 | 0 | 0.4 | nothing |
-| 93 | Take one line out of an answer still being written, in a private chat | 3 | 0 | 0 | 133 to 268 letters taken in place of a line of about 45 |
-| 94 | The same, in a Team chat | 3 | 0 | 0 | nothing taken at all |
-| 95 | Use an earlier message's menu while an answer is written, in a private chat | 4 | 0 | 0.2 | the menu had moved from under the hand (two runs of three) |
-| 96 | The same, in a Team chat | 4 | 0 | 0.2 | the menu had moved from under the hand |
+| 93 | Take one line out of an answer still being written, in a private chat | 3 → **1** | 0 | 0 | 133 to 268 letters taken in place of a line of about 45 → **the line** |
+| 94 | The same, in a Team chat | 3 → **1** | 0 | 0 | nothing taken at all → **the line** |
+| 95 | Use an earlier message's menu while an answer is written, in a private chat | 4 → **2** | 0 | 0.2 → 0.3 | the menu had moved from under the hand (two runs of three) → **nothing** |
+| 96 | The same, in a Team chat | 4 → **2** | 0 | 0.2 | the menu had moved from under the hand → **nothing** |
 | 97 | Write the next message while an answer is written | 1 | 0 | 0 | nothing |
-| 98 | Put a Task in an empty column, let go in the space under it | 2 | 0 | 0.8 | it goes back where it was, and nothing says so |
+| 98 | Put a Task in an empty column, let go in the space under it | 2 → **1** | 0 | 0.8 → 0.6 | it goes back where it was, and nothing says so → **nothing** |
 | 99 | See on the board what a teammate just moved | 0 | 0 | 0.3 | nothing |
 | 100 | Change a card's description while a teammate does | 2 | 0 | 0.4 | nothing: they are told, and the other's text is shown |
 
-**What was wrong in the baseline.** Three causes. A chat follows its end while an answer is written, so the text slides under the hand of whoever is choosing words or reading a menu (93 to 96); the paragraph being written also lets go of the words chosen in it at each new word. A private chat leaves somebody who had scrolled up where they were when they send a message themselves (91), which a Team chat does not. And the Kanban board takes a Task only on a column's own box, which is short when the column is (98). All three are being repaired.
+**What was wrong in the baseline.** Three causes. A chat follows its end while an answer is written, so the text slides under the hand of whoever is choosing words or reading a menu (93 to 96); the paragraph being written also lets go of the words chosen in it at each new word. A private chat leaves somebody who had scrolled up where they were when they send a message themselves (91), which a Team chat does not. And the Kanban board takes a Task only on a column's own box, which is short when the column is (98). **Now** is #5332 (91 to 96) and #5333 (98), measured on their own builds before they were sent.
+
+Left as it is: when an answer ends, the line "is working" under the chat goes and the text moves down by its 24 px, so a hand drawing in that very moment still loses its line. Keeping the room free all the time would change how the screen looks.
 
 Also tried and found sound: the sidebar's rows and a rename while chats work and finish; a carried Task, the New Task form and the assignee menu while a teammate changes the board; a reader who scrolled up while an answer is written; the words in the message box.
 
@@ -333,7 +335,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5328, a chat's text holds still under the hand while an Agent writes, and a private message sent from higher up is in sight; #5329, a Task let go in the space under a short column lands in it.
+**On its way:** #5332, a chat holds still under the hand while an Agent writes, and a private message sent from higher up is in sight; #5333, a Task let go in the space under a short column lands in it.
 
 ## 5. What could not be judged here
 
