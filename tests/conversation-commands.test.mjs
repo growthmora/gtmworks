@@ -6,6 +6,7 @@ import { conversationCommands, keptRun, runConversationCommand, runSideCommand }
 import { companyProfile, profileConfig, workFolder } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { saidCommand } from '../lib/said-command.mjs';
+import { carriedOf } from '../lib/carried-boards.mjs';
 import { forgetTurns, heldSession } from '../lib/engine/turns.mjs';
 
 // A /bg whose Conversation row is not written (#1502): its task already runs on the Engine, so the same send asked again
@@ -63,7 +64,7 @@ test('the Turn a command starts is sent with the read of the switched-on Provide
 
 // #4828: a command or a Skill as an Agent's new chat's first message. The Engine is the wire fake; the database answers a
 // first send as start_engine_conversation does (`made`), and the rows it keeps are `rows`.
-async function newChat(run) {
+async function newChat(run,boards=()=>[]) {
  const [company,person,agent]=[randomUUID(),randomUUID(),randomUUID()]; const profile=companyProfile(company);
  const fake=await engineServing(company);
  const state=fake.settings.chat;
@@ -76,6 +77,7 @@ async function newChat(run) {
     const chain={select:()=>chain,eq:(column,value)=>{ if(column==='id') id=value; return chain; },is:()=>chain,in:()=>chain,order:()=>chain,maybeSingle:async()=>({data:row(),error:null}),then:done=>done({data:row()?[row()]:[],error:null})}; return chain; },
    rpc:async(name,args)=>{
     if(name==='start_engine_conversation') { const made=!rows.has(args.conversation); if(made) rows.set(args.conversation,`gtmworks-${randomUUID()}`); return {data:{state:'engine',agent,session:rows.get(args.conversation),note:null,owner:false,made},error:null}; }
+    if(name==='whiteboard_list') return {data:boards(),error:null};
     return name==='company_app_agents'?{data:[{agent,name:'Lead',profile,main:true,own:true}],error:null}
      :name==='company_engine_target'?{data:[{profile,profiles:[]}],error:null}:{data:null,error:null}; }};
   const service={rpc:async(name,args)=>{
@@ -177,4 +179,19 @@ test('a new chat\'s open list gets a Skill the Engine\'s first answer lacked, wi
   const left=new AbortController(); const waiting=conversationCommands(db,place,{since:told.version,signal:left.signal}); left.abort();
   assert.deepEqual(await waiting,{state:'same'});
  });
+});
+
+// #5173: what a Skill or a command writes is a message, so the board open beside the chat goes with it as with any other.
+test('the message /plan writes names the board beside the chat, one that may not be named runs nothing, and a command that writes none names none', async () => {
+ const map={kind:'whiteboard',id:randomUUID()}; let there=true;
+ await newChat(async({state,send,rows})=>{
+  const conversation=randomUUID(); const plain=randomUUID();
+  assert.equal((await send(plain,'/plan a launch week')).state,'started'); assert.equal((await send(conversation,'/plan a launch week',{carry:[{board:map}]})).state,'started');
+  const [without,withBoard]=state.submitted.map(one=>one.text);
+  assert.deepEqual(carriedOf(withBoard),{words:without,carries:[{board:{...map,name:'Autumn map'}}]}); assert.deepEqual(carriedOf(without).carries,[]);
+  there=false; const ran=state.ran.length; const other=randomUUID();
+  assert.deepEqual(await send(other,'/plan a launch week',{carry:[{board:map}]}),{state:'failed',error:'carriedGone',status:409});
+  assert.deepEqual([state.ran.length,rows.has(other)],[ran,false],'nothing ran, and no Conversation is left');
+  state.outputs.set('bundles','No Skill bundles yet.'); assert.equal((await send(conversation,'/bundles',{carry:[{board:map}]})).state,'output');
+ },()=>there?[{id:map.id,title:'Autumn map',archived:false}]:[]);
 });

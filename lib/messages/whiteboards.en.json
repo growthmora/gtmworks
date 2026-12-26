@@ -194,6 +194,7 @@
  "nothingToSave": "There is nothing in it to save.",
  "work": "Task or Plan card",
  "hand": "Hand to an Agent",
+ "addToMessage": "Add to the message",
  "makeTask": "Make a Task",
  "makeCard": "Make a Plan card",
  "makesNothing": "Nothing is made until you confirm it in the form.",

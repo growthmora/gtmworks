@@ -288,3 +288,13 @@ test('while the Agent works a message with a cite goes at once, as one with a fi
  expect(words()).toEqual([]);
  expect(answer).not.toHaveBeenCalled();
 });
+
+// #5173: a waiting message names the board its box showed. One that may no longer be named goes from it, and the person is told; one
+// that could not be checked just now stays, so a read that fails for a moment takes no board out of a message.
+test.for([['carriedUnread', 409, true], ['carriedAgentOff', 409, false]] as const)('a queued message refused with %s: its board stays (%s, %s)', async ([error, status, stays]) => {
+ vi.stubGlobal('fetch', vi.fn(async (_at: RequestInfo | URL, sent?: RequestInit) => sent?.method === 'POST' ? Response.json({ error }, { status }) : new Response(null, { status: 404 })));
+ changeQueue('p1', 'c1', queue => queueActs.add(queue, 'Add two ideas here', undefined, undefined, undefined, [{ board: { kind: 'whiteboard', id: 'b1', name: 'Autumn map' } }]));
+ await chat({ busy: false });
+ await untilDrawn(() => readQueue('p1', 'c1').paused, 'the queue paused');
+ const [entry] = readQueue('p1', 'c1').entries; expect(entry.text).toBe('Add two ideas here'); expect(entry.carries?.length ?? 0).toBe(stays ? 1 : 0);
+});

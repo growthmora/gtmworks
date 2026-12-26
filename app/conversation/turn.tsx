@@ -17,6 +17,7 @@ import { headQuote } from '@/lib/page-press.mjs';
 import { leadingReferences } from '@/lib/reference-text.mjs';
 import { citesOf, readableCites } from '@/lib/cites.mjs';
 import { CiteCards } from '@/app/conversation/cites';
+import { SentCarried } from '@/app/conversation/sent-carried';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
@@ -164,6 +165,8 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    {editing&&rerun?<EditBox c={c} message={message} time={clock} agent={agentName} later={later} busy={rerunBusy} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
    :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}>{quoted?<><blockquote className="bubble__quote" dir="auto">{quoted.quote}</blockquote><Words text={quoted.words}/></>:message.mentions?.length?<MentionedWords text={words} mentions={message.mentions}/>:<Words text={words}/>}</Bubble>}
   </>; })()}
+  {/* The board it was written beside, and the Tasks and nodes put into it (#5173). */}
+  <SentCarried carries={message.carries} slug={slug}/>
   <SentFiles message={message} slug={slug} href={fileHref}/>
   {/* An Outside assistant's mark under the message it sent (#2135): the marker line the reader took off the Turn's text. */}
   {message.via&&<span className="msg-via" data-via={message.via}>{t('conversationViaAssistant',message.via)}</span>}

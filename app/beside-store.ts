@@ -117,7 +117,7 @@ export const guestFrame=(id:number,frame:HTMLIFrameElement|null)=>{ if(store.get
 const isGuest=(from:Window)=>from===guestWindow;
 export function guestReady(from:Window,page:SideGuest) {
  if(!isGuest(from)) return;
- guestPage=page; const given=asked; asked=null;
+ guestPage=page; page.beside(hostTab); const given=asked; asked=null;
  if(given) page.go(addressOf(store.get().guest!.page),given);
 }
 export function guestIs(from:Window,key:string|null,agent:string|null) {
@@ -138,6 +138,10 @@ export function guestMoved(from:Window,address:string,how:'push'|'replace') {
 }
 /** What the page beside says of its message box, and what the side panel's poll tells it. */
 export const guestBox=()=>guestPage?.box()??null;
+export const guestThings=()=>guestPage?.things()??null;
+/** Tells the page beside which page the window itself shows, while both are on screen (#5173). */
+export const tellGuestBeside=(tab:string|null)=>{ hostTab=tab; guestPage?.beside(tab); };
+let hostTab:string|null=null;
 export const tellGuest:SideGuest['told']=answer=>guestPage?.told(answer);
 
 // ---- the sides ----

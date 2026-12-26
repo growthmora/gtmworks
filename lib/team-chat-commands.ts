@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentEngine, type ProfileEngine } from './engine/handle.mjs';
-import { argumentsFor, commandsFor, helpWords, typedCommand, writesMessage, type Catalogue, type RefusedFor } from './engine-commands.mjs';
+import { argumentsFor, commandsFor, helpWords, typedCommand, type Catalogue, type RefusedFor } from './engine-commands.mjs';
 import { keptRun, roleOf } from './conversation-commands.mjs';
 import { roleAtLeast } from './member-roles.mjs';
-import { commandInvocationText } from './skill-invocation.mjs';
+import { commandInvocationText, writesMessage } from './skill-invocation.mjs';
+import type { CarriedRef } from './carried-boards.mjs';
+import { carriedFor } from './carried-check.mjs';
 import { sendTeamChat } from './team-chat';
 
 // "/" in an Agent's Team chat (#4476, ADR 0090): the commands and Skills a Member may run there, and one of them run. The gate
@@ -72,7 +74,7 @@ export async function teamChatArguments(db:Database,at:At&{text:string}):Promise
 
 /** A message a Member sends in a Team chat that begins with "/", run as a command or a Skill when it names one they may run
  * there. The same send asked again answers what the first did (`keptRun`). `sent` is told of the Run a message became, once. */
-export function runTeamChatCommand(db:Database,run:At&{text:string,sendKey:string},sent:(run:string,engine:ProfileEngine)=>void):Promise<TeamCommandRun> {
+export function runTeamChatCommand(db:Database,run:At&{text:string,sendKey:string,carry?:readonly CarriedRef[]},sent:(run:string,engine:ProfileEngine)=>void):Promise<TeamCommandRun> {
  return keptRun<TeamCommandRun>(`team:${run.person}:${run.agent}:${run.sendKey}`,()=>runOnce(db,run,sent));
 }
 
@@ -93,7 +95,7 @@ const sendFailures:Record<string,{error:string,status:number}>={
  failed:{error:'teamChatFailed',status:502},
 };
 
-async function runOnce(db:Database,{company,agent,person,text,sendKey}:At&{text:string,sendKey:string},sent:(run:string,engine:ProfileEngine)=>void):Promise<TeamCommandRun> {
+async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:At&{text:string,sendKey:string,carry?:readonly CarriedRef[]},sent:(run:string,engine:ProfileEngine)=>void):Promise<TeamCommandRun> {
  if(!/^\/\w/.test(text.trim())) return {state:'words'};
  const read=await catalogueFor(db,{company,agent,person});
  if(read.state==='none') return {state:'refused',name:text.trim().split(/\s/)[0],who:'writer'};
@@ -107,6 +109,9 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey}:At&{text:
  // The Engine runs a plugin's command before a Skill of the same name, so a lost answer then may be the plugin's work.
  const shadowed=read.catalogue.plugins.some(each=>each.name.toLowerCase()===name.toLowerCase());
  const builds=typed.kind==='skill'?!shadowed:typed.kind==='command'&&writesMessage(name);
+ // The board open beside the chat (#5173) goes with the message it writes, and is asked before it runs.
+ const refs=builds?carry:[]; const carried=await carriedFor(db,{company,person,agent,refs});
+ if(carried.state!=='ok') return {state:'failed',error:carried.error,status:carried.status};
  const ran=await read.engine.teamChat.command({agent,company,name,arg,builds});
  if(ran.state==='output') return {state:'output',name,output:ran.output};
  if(ran.state==='unfit') return {state:'refused',name,who:'team'};
@@ -116,7 +121,8 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey}:At&{text:
  // would be a second message to the Engine.
  const notice=ran.notice.trim();
  const deliver=async():Promise<TeamCommandRun>=>{
-  const went=await sendTeamChat(db,{company,agent,person,message:ran.message,sendKey});
+  const went=await sendTeamChat(db,{company,agent,person,message:ran.message,sendKey,...(refs.length?{carry:refs}:{})});
+  if(went.state==='refused') return {state:'failed',error:went.error,status:went.status};
   if(went.state!=='started') return {state:'failed',...(sendFailures[went.state]??sendFailures.failed),kept:true,again:deliver};
   sent(went.run,went.engine);
   return {state:'started',name,run:went.run,words:commandInvocationText(ran.message)??ran.message,...(notice?{notice}:{})};

@@ -9,6 +9,7 @@ import { fileTagName } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
 import { pastedContent } from './attachments.mjs';
+import type { BoardCarried } from './carried-boards.mjs';
 import { messageParts, textOf, type Reader } from './conversation-messages/parts';
 import { importedSources } from './foreign-log.mjs';
 import { openingFor } from './lead-opening.mjs';
@@ -158,8 +159,8 @@ export const fileKey=/^([ifcv])(\d{1,15})-(\d{1,2})$/;
 type NamedChange=ChangedFile&{work?:true};
 /** The files a message carries: a person's images, files and links, or those an Agent's reply names (filesNamed).
  * @param {SessionMessage} message @param {number} id @param {Reader} reader */
-function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string,pressed?:string} {
- const {paths,beside,images:shown,refs,copies=[],via,pressed}=messageParts(message,reader.profile,reader.images,reader.held);
+function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string,pressed?:string,carries?:BoardCarried[]} {
+ const {paths,beside,images:shown,refs,copies=[],via,pressed,carries}=messageParts(message,reader.profile,reader.images,reader.held);
  const files:NamedFile[]=shown.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
  // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
@@ -169,7 +170,7 @@ function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:Named
   :{id:shown.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(ref.copy?{copy:ref.copy}:{}),...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
  copies.forEach((name,n)=>files.push({id:refs.length+n,name}));
  const named=filesNamed(id,{paths,beside},reader);
- return {files:[...files,...named.files],missed:named.missed,...(via?{via}:{}),...(pressed?{pressed}:{})};
+ return {files:[...files,...named.files],missed:named.missed,...(via?{via}:{}),...(pressed?{pressed}:{}),...(carries?{carries}:{})};
 }
 // The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs), read from its rows `from` to `to`: the sub-agents
 // it handed work to, each as the session says it is now (working only on the session's newest page, whose read reaches
@@ -263,9 +264,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
     shown.push({id:at?carriedId(idOf(message)+at/64):idOf(message),author:'engine',author_name:'',body:notice.title,created_at:atOf(message),kind:'notice',notice,turn:turnKey(turn)}); });
    if(notices.length) continue;
    if(compactedMessage(message)) { compacted(message,turn); continue; }
-   const {files,via,pressed}=namedFiles(message,idOf(message),reader);
+   const {files,via,pressed,carries}=namedFiles(message,idOf(message),reader);
    // A Skill or a command run from "/" is drawn as the person typed it, never the whole message it wrote (#1490, #5068).
-   if(body.trim()||files.length) { const run=runOf(message); const waits=queuedRow(message); const named=run||waits?{}:namedOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:commandInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(silent()?{silent:true as const}:{}),...named,...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{}),...(newest&&waits&&stillQueued(all,index)?{queued:true as const}:{})}); }
+   if(body.trim()||files.length||carries) { const run=runOf(message); const waits=queuedRow(message); const named=run||waits?{}:namedOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:commandInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(carries?{carries}:{}),...(run?{run}:{}),...(silent()?{silent:true as const}:{}),...named,...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{}),...(newest&&waits&&stillQueued(all,index)?{queued:true as const}:{})}); }
    continue;
   }
   const compaction=agentRowSummary(message);
