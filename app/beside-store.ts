@@ -148,8 +148,6 @@ export const tellGuest:SideGuest['told']=answer=>guestPage?.told(answer);
 export const putInUse=(who:Who)=>{ const {guest,used}=store.get(); if(guest&&used!==who) set({used:who}); };
 /** Whether the keys pressed in this window are its page's: not while the page beside is the one in use. */
 export const besideInUse=()=>{ const {guest,used}=store.get(); return !!guest&&used==='guest'; };
-/** Whether this page is one of two. */
-export const sideOpen=()=>!!sideHost()||!!store.get().guest;
 /** This window's page is used: said by a page inside it whose frame keeps the pointer and the keyboard (plan-frame.tsx). */
 export const sideUsed=()=>{ const host=sideHost(); if(host) host.used(window); else putInUse('window'); };
 /** The keyboard went into a frame, which tells this window nothing: the side that frame is in is the one in use. */

@@ -419,20 +419,18 @@ async function boardWork(page:Page,narrow:boolean) {
   await ready();
   const control=names[index]?inner.locator(names[index]!):inner.locator('.board-head').locator(controls).nth(index);
   if(!await control.isVisible().catch(()=>false)) continue;
-  // A link of the head (the Work tabs, in the head at both sizes since #3798) opens its page in the top window, and a tap
-  // returns before that page has come. It is waited for: a page that listens for its own end, as this one does while something
-  // is unsaved (#4301), has Chromium drop a second navigation asked for meanwhile with no answer, and it hung for ever (#4284).
-  // It is the page that is waited for, not the link's own address: the Plan tab's, /work, is sent on to a board (#4547).
+  // A link of the head (the Work tabs, in the head at both sizes since #3798) opens its page in the app around the board (#5284), and
+  // a tap returns before that page has come. It is waited for, by its address: a page that listens for its own end, as this one does
+  // while something is unsaved (#4301), has Chromium drop a second navigation asked for meanwhile with no answer, and it hung for
+  // ever (#4284). The Plan tab, /work, asks which board was viewed last and stays on this one (#4547), so its answer is waited for.
   // It is known by its tag, never by `instanceof`: the page around the frame watches the board, and a link it reached before the
   // board's own scripts is of that page's window, no HTMLAnchorElement of the frame's, so its page was not waited for (#5261).
-  const opens=await control.evaluate(node=>node.matches('a[target="_top"]')?(node as HTMLAnchorElement).href:null);
-  const came=opens?page.waitForEvent('domcontentloaded',{timeout:30000}).then(()=>true,()=>false):null;
+  const opens=await control.evaluate(node=>node.matches('a[target="_top"]')?(node as HTMLAnchorElement).pathname:null);
+  const came=opens?(opens===`/c/${slug}/work`?page.waitForResponse(answer=>answer.url().endsWith('/api/me/last-board'),{timeout:30000}):page.waitForURL(url=>url.pathname===opens,{timeout:30000})).then(()=>true,()=>false):null;
   if(!await (narrow?control.tap({timeout:3000}):control.click({timeout:3000})).then(()=>true,()=>false)) continue;
   pressed++;
   if(came) {
    expect(await came,`the page ${opens} leads to`).toBe(true);
-   // Until it is wired it still writes its own address into the history, which would cut off the navigation asked for next.
-   await expect(page.locator('html')).toHaveAttribute('data-wired','true');
   }
  }
  await ready();
