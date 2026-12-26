@@ -1,0 +1,8 @@
+{
+ "issue": 5236,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Open a chat and type",
+  "body": "On a computer, a chat you open is ready to write in, and so is the box after you send. Before, what you typed next could be lost, and an \"n\" in it opened another chat."
+ }
+}
