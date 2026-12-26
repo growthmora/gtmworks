@@ -123,6 +123,8 @@ test('a card or comment opened again goes to it wherever the page inside is, and
  expect(inside()).toBe(`${shown}?filter=complete:yes#comment-${comment}`);
  // Another Company's board is the router's to open.
  expect(openOnBoard('/c/birch/plan')).toBe(false);
+ // So is an Agent's Run on a card, gtmworks's own page under the board's address (#5284).
+ expect(openOnBoard(`/c/acme/plan/runs/${comment.slice(-36)}`)).toBe(false);
 });
 
 // #5171: gone back to from another page, the router draws the board it opened last at the address the page inside had gone on to.

@@ -191,7 +191,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  useEffect(()=>{
   const open=(event:Event)=>{
    const address=(event as CustomEvent<string>).detail, at=inside.current?.contentWindow;
-   if(!at||!(address===frame||address.startsWith(`${frame}/`))) return;
+   // An Agent's Run on a card stands under the board's address and is gtmworks's own page (plan/runs), which the router opens (#5284).
+   if(!at||!(address===frame||address.startsWith(`${frame}/`))||address.startsWith(`${frame}/runs/`)) return;
    try {
     const to=new URL(`${addon}${insideOf(address.slice(frame.length))||'/'}`,window.location.origin);
     const shown=at.location.pathname.replace(/\/$/,'')===to.pathname.replace(/\/$/,'')&&!at.document.querySelector('main.closed');
