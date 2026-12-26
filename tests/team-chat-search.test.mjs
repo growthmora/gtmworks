@@ -113,7 +113,7 @@ test('a tool\'s output, a call, the Engine\'s own notes, a file\'s name, a cited
   said(withMarks('yes, go on',{to:{id:1,own:true,name:'',quote:'The heron plan'},told:[{message:1,reaction:'good',names:['Omar'],quote:'The heron plan'}]})),
   said('@file:/work/a/x.pdf','a','Mona',{content:'@file:/work/a/heron.pdf\n\nMessage from Mona: read it'}),
  ]);
- assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],failed:false});
+ assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],away:[],failed:false});
 }));
 
 test('the words at the end of the longest message are found, and no words the page takes out of a reply are shown',withFake(async fake=>{
@@ -152,10 +152,10 @@ test('one Agent whose Engine does not answer, or a plugin from before this, leav
  assert.deepEqual([earlier.items.map(item=>item.id),earlier.team,earlier.failed,earlier.older],[['own'],[],false,true]);
  fake.settings.chatSearchGone=false; fake.settings.earlierPlugin=null; forgetOlderPlugins();
  const none=await ask(fake,'heron',{conversations,engine:false});
- assert.deepEqual(none,{items:[],team:[],failed:true});
+ assert.deepEqual(none,{items:[],team:[],away:[],failed:true});
  // An Agent whose Team chat nobody has opened yet has nothing to find, and nothing failed.
  fake.settings.botChats.clear();
- assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],failed:false});
+ assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],away:[],failed:false});
 }));
 
 test('a few Agents are asked at a time, and those that do not answer hold back neither the others nor the person\'s own',async()=>{

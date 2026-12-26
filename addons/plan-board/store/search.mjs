@@ -71,9 +71,11 @@ export const searchStore=({inCompany})=>({
    * is closed and when it was last updated. With how many cards and boards there are in all (`cardsFound`,
    * `boardsFound`), whatever is given of them; the search as read, so the page says what it did not understand;
    * and `most`, the most cards it ever gives, so the page stops offering more there (#1878).
-   * @param {Asker} by @param {unknown} typed @param {{limit?:number,filters?:Record<string,unknown>}} [options]
+   * `names`: a word is looked for in a card's name alone, and the archived cards are found after the others (#5304), for the
+   * app's search box, which shows a few cards by their names.
+   * @param {Asker} by @param {unknown} typed @param {{limit?:number,filters?:Record<string,unknown>,names?:boolean}} [options]
    */
-  search:(by,typed,{limit,filters={}}={})=>inCompany(by,async db=>{
+  search:(by,typed,{limit,filters={},names=false}={})=>inCompany(by,async db=>{
    if(!by.person||by.role===visitor) throw notFound();
    const search=searchOf(typed);
    const page=pageFiltersOf(filters);
@@ -85,7 +87,7 @@ export const searchStore=({inCompany})=>({
    /** One term as a condition on a card `c` of its list `l` and board `b`. @param {Term} term */
    const cardSql=term=>{
     switch(term.op) {
-     case 'text': { const at=value(anywhere(term.value)); return `(${['name',...page.descriptions?['description']:[],'checklist','comment'].map(part=>inPart[part](at)).join(' or ')})`; }
+     case 'text': { const at=value(anywhere(term.value)); return `(${(names?['name']:['name',...page.descriptions?['description']:[],'checklist','comment']).map(part=>inPart[part](at)).join(' or ')})`; }
      // `me` is the searcher, who reads the card's board; another member only while they read it (#1698).
      case 'member': return term.value.toLowerCase()==='me'?'exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2)'
       :`exists(select 1 from plan_board.card_members m join plan_board.people n on n.person_id=m.person_id and n.company_id=$1 where m.card_id=c.id and ${memberReads('c')} and ${foldedSql('n.name')} like ${value(anywhere(term.value))})`;
@@ -106,7 +108,7 @@ export const searchStore=({inCompany})=>({
    const archived=search.terms.some(term=>term.op==='is'&&['open','archived'].includes(term.value)&&(term.value==='archived')!==term.not);
    const conditions=[...search.terms.map(term=>`${term.not?'not ':''}coalesce(${cardSql(term)},false)`),
     ...page.updated?[`${touched}>=now()-${stretch(page.updated)}`]:[],...page.board?[`b.id=${value(page.board)}`]:[],...page.starred?[starred]:[],
-    ...page.closed||archived?[]:['c.archived_at is null and l.archived_at is null'],...page.closed?[]:['b.closed_at is null']];
+    ...page.closed||archived||names?[]:['c.archived_at is null and l.archived_at is null'],...page.closed?[]:['b.closed_at is null']];
    const order={created:'c.created_at desc',edited:`${touched} desc`,due:'c.due_at nulls last'}[page.sort??search.sort];
    const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,(c.archived_at is not null or l.archived_at is not null) as archived,
     json_build_object('id',b.id,'name',b.name,'closed',b.closed_at is not null) as board,json_build_object('id',l.id,'name',l.name) as list,
@@ -114,7 +116,7 @@ export const searchStore=({inCompany})=>({
      join plan_board.labels g on g.id=x.label_id where x.card_id=c.id),'[]') as labels,count(*) over()::int as found
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.mirror_of is null and ${askerReads('c.board_id')} and ${conditions.join(' and ')}
-    order by ${order},c.id limit ${value(Math.min(limit??mostCards,mostCards))}`,values);
+    order by ${names?'(c.archived_at is not null or l.archived_at is not null),':''}${order},c.id limit ${value(Math.min(limit??mostCards,mostCards))}`,values);
    // Boards, by their name, when every term finds boards and one of them is a word or `board:`, and the page neither
    // sorts nor filters by update or board (the reading: sorting and filtering show card results alone).
    const named=search.terms.filter(term=>term.op==='text'||term.op==='board');
