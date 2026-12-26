@@ -24,7 +24,7 @@ export function QuestionPartsCard({id,parts,state,answer,fresh}:{/** The questio
  const [sending,setSending]=useState(false); const [error,setError]=useState('');
  const [sent,setSent]=useState<(string|string[]|null)[]|null>(null);
  const stage=(at:number,change:Parameters<typeof stagePart>[2])=>stagePart(question,at,change);
- const given=partsGiven(question,parts);
+ const given=partsGiven(stages,parts);
  const answered=given.filter(each=>each&&!('skip' in each)).length;
  // What shows once the parts were sent: the record's answers, else this page's own while they are confirmed.
  const settled=state.kind==='answered'?state.answers:sent;

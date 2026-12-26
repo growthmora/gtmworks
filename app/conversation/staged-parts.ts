@@ -26,5 +26,6 @@ function givenOf(part:LivePart,stage:Stage=emptyStage):PartGiven|null {
  if(stage.picks.length) return {choice:part.multiple?stage.picks:stage.picks[0]};
  return stage.words.trim()?{text:stage.words}:null;
 }
-export const partsGiven=(question:string,parts:readonly LivePart[])=>parts.map((part,at)=>givenOf(part,kept.get(question)?.[at]));
-export const useStages=(question:string)=>useSyncExternalStore(listen,()=>kept.get(question)??none,()=>none);
+export const partsGiven=(stages:readonly Stage[],parts:readonly LivePart[])=>parts.map((part,at)=>givenOf(part,stages[at]));
+export const stagesOf=(question:string)=>kept.get(question)??none;
+export const useStages=(question:string)=>useSyncExternalStore(listen,()=>stagesOf(question),()=>none);

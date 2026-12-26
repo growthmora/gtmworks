@@ -6,7 +6,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
-import { partsGiven } from '@/app/conversation/staged-parts';
+import { partsGiven, stagesOf } from '@/app/conversation/staged-parts';
 import { QuestionPartsCard } from '@/app/question-parts-card';
 import { ReplyCard } from '@/app/reply-card';
 import { ShellIcon } from '@/components/shell-icon';
@@ -431,13 +431,14 @@ test('what is chosen on a question of several parts is there again after a look 
  const card = (state: ComponentProps<typeof QuestionPartsCard>['state']) => <QuestionPartsCard id="req-5251" parts={parts} state={state} answer={async () => null} fresh={false}/>;
  const screen = await render(card({ kind: 'open' }));
  await screen.getByRole('button', { name: 'A tasting box' }).click();
- expect(partsGiven('req-5251', parts), 'the part still open is the message box\'s to answer').toEqual([{ choice: 1 }, null]);
+ await expect.element(screen.getByRole('status')).toHaveTextContent('1 of 2 answered');
+ expect(partsGiven(stagesOf('req-5251'), parts), 'the part still open is the message box\'s to answer').toEqual([{ choice: 1 }, null]);
  await screen.rerender(<p>Another chat</p>);
  await screen.rerender(card({ kind: 'open' }));
  await expect.element(screen.getByRole('button', { name: 'A tasting box' })).toHaveAttribute('aria-pressed', 'true');
  await expect.element(screen.getByRole('status')).toHaveTextContent('1 of 2 answered');
  await screen.rerender(card({ kind: 'closed' }));
- await expect.poll(() => partsGiven('req-5251', parts)).toEqual([null, null]);
+ await expect.poll(() => partsGiven(stagesOf('req-5251'), parts)).toEqual([null, null]);
 });
 
 test('each part of a question has a Skip a finger can hit', async () => {

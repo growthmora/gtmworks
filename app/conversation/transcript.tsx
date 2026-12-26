@@ -31,7 +31,7 @@ import { toast } from '@/app/toast';
 import { AgentsOlder } from '@/app/agents-older';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 import { AskingCard } from '@/app/conversation/asking-card';
-import { clearStages, partsGiven, useStages } from '@/app/conversation/staged-parts';
+import { clearStages, partsGiven, stagesOf, useStages } from '@/app/conversation/staged-parts';
 import { useView } from '@/app/conversation/chat-view';
 import { useChatRead } from '@/app/details-after';
 import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
@@ -356,7 +356,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  }:undefined,[writer,typedRetry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const viewShown=!!run.view; const viewBackground=run.view?.background; const retryWaiting=!!run.retry; const waitingParts=waiting?.kind==='question'?waiting.parts?.length??0:0;
  // Whether words from the box answer the question that waits: one of several parts takes them for each part its card leaves open (#5251).
- useStages(waiting?.id??''); const takesWords=waiting?.kind==='question'&&(!waiting.parts||partsGiven(waiting.id,waiting.parts).includes(null));
+ const staged=useStages(waiting?.id??''); const takesWords=waiting?.kind==='question'&&(!waiting.parts||partsGiven(staged,waiting.parts).includes(null));
  const steersDrawn=useMemo(()=>withStoredFiles(run.steers,readPage?.messages??[]),[run.steers,readPage]);
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;
@@ -378,7 +378,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    // The card shows the answer the Run took, which is another tab's when that one was first.
    ...(waiting?.kind==='question'&&takesWords?{answer:async(text:string)=>{
     try {
-     const said=waiting.parts?{parts:partsGiven(waiting.id,waiting.parts).map(each=>each??{text})}:{text};
+     const said=waiting.parts?{parts:partsGiven(stagesOf(waiting.id),waiting.parts).map(each=>each??{text})}:{text};
      const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation:conversation.id,run:followed,intent:'answer',question:waiting.id,...said})});
      const body=await response.json() as {answer?:string|string[]|(string|string[]|null)[],error?:string};
      if(!response.ok) return body.error||'conversationFailed';
