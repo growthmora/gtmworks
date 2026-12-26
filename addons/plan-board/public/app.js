@@ -1,4 +1,4 @@
-import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts } from './page/shared.js';
+import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts, typing } from './page/shared.js';
 
 // The Plan board's page script (#1366): its keyboard shortcut, on every page of the Add-on.
 //
@@ -73,7 +73,7 @@ document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   // Escape closes the list from its own switch too; the input guard below is for the keys that write (#2362).
   if (event.key === 'Escape' && !shortcuts.hidden) { event.preventDefault(); toggle(false); return; }
-  if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (typing(event.target)) return;
   // ? opens the list with shortcuts off too, where the person turns them back on.
   if (event.key === '?') { event.preventDefault(); toggle(shortcuts.hidden); }
 });

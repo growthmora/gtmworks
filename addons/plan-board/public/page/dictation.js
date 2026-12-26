@@ -201,7 +201,7 @@ export function micFor(area, box, redrawBox) {
 document.addEventListener('keydown', event => {
   if (isShortcut(event)) {
     const area = recording?.area ?? document.activeElement;
-    if (!(area instanceof HTMLTextAreaElement || (area instanceof HTMLInputElement && ['text', 'search', ''].includes(area.type)))) return;
+    if (!area?.matches?.('textarea, input') || !['textarea', 'text', 'search'].includes(area.type)) return;
     if (!boardPage?.contains(area) && !recording) return;
     event.preventDefault();
     if (recording) stopDictation(true); else startDictation(area);

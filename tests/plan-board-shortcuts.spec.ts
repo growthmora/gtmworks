@@ -861,3 +861,71 @@ test('a card moved by `.` beside a card whose add is then refused is saved among
   await expect.poll(()=>doingList.locator('.card-title-text').allTextContents()).toEqual(['A','C']);
  } finally { await context.close(); }
 });
+
+// An element that an observer of the page around the frame is handed before any script of the frame's has touched it is an
+// element of that page's window, not of the frame's: `instanceof` in the frame says it is none (#5261, #5266).
+test('? typed in a field the page around the frame reached first is written there, and opens no list of shortcuts (#5266)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  // The boards' search field is drawn from two boards up.
+  for(const name of ['Reached first','Reached second']) expect((await call(page.request,'POST','boards',{name})).status).toBe(201);
+  // The Add-on's scripts are held until the outer page has been handed the field.
+  let release=()=>{};
+  const held=new Promise<void>(done=>{ release=done; });
+  await page.route(/\/plan\/addon\/assets\/.*\.js(\?|$)/,async route=>{ await held; await route.continue(); });
+  await page.goto(frame,{waitUntil:'commit'});
+  await page.waitForFunction(()=>{
+   const at=document.querySelector<HTMLIFrameElement>('iframe[name="gw-plan"]')?.contentDocument;
+   return Boolean(at?.querySelector('#board-search')&&at.querySelector('#shortcuts'));
+  });
+  // The field's bar is drawn anew from its own markup, so its elements are new ones that only the observer is handed.
+  await page.evaluate(()=>new Promise<void>(done=>{
+   const bar=document.querySelector<HTMLIFrameElement>('iframe[name="gw-plan"]')!.contentDocument!.querySelector('.hm-bar')!;
+   new MutationObserver(records=>{
+    // Kept, so the browser does not make them again for the frame's scripts.
+    Object.assign(window,{reached:records.flatMap(record=>[...record.addedNodes])});
+    done();
+   }).observe(bar,{childList:true});
+   bar.innerHTML=String(bar.innerHTML);
+  }));
+  release();
+  const inner=inside(page);
+  const field=inner.locator('#board-search'), list=inner.getByRole('dialog',{name:en.shortcutsTitle});
+  await expect(inner.locator('html')).toHaveAttribute('data-wired','true');
+  // The Add-on's keys are heard: ? outside a field opens the list, and Escape closes it.
+  await inner.locator('body').press('?');
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  expect(await field.evaluate(node=>node instanceof HTMLElement),'the outer page reached the field first').toBe(false);
+  await field.focus();
+  await page.keyboard.type('?');
+  await expect(field).toHaveValue('?');
+  await expect(list).toBeHidden();
+ } finally { await context.close(); }
+});
+
+test('a right-click on a card\'s name the page around the frame reached first opens the card\'s quick editor (#5266)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Reached by the pointer'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'One'})).body.id as string;
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page), name=inner.locator(`[data-card="${card}"] .card-title-text`);
+  await expect(inner.locator('html')).toHaveAttribute('data-wired','true');
+  await expect(name).toHaveText('One');
+  // The name is drawn anew from its own markup, so it is a new element that only the outer page's observer is handed.
+  await page.evaluate(id=>new Promise<void>(done=>{
+   const old=document.querySelector<HTMLIFrameElement>('iframe[name="gw-plan"]')!.contentDocument!.querySelector(`[data-card="${id}"] .card-title-text`)!;
+   new MutationObserver(records=>{
+    Object.assign(window,{reached:records.flatMap(record=>[...record.addedNodes])});
+    done();
+   }).observe(old.parentElement!,{childList:true});
+   old.outerHTML=String(old.outerHTML);
+  }),card);
+  expect(await name.evaluate(node=>node instanceof Element),'the outer page reached the name first').toBe(false);
+  await name.click({button:'right'});
+  await expect(inner.locator('textarea.quick-name')).toHaveValue('One');
+ } finally { await context.close(); }
+});
