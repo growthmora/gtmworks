@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { readLaneClock } from './lane.mjs';
 import { signIn } from './sign-in';
 import { readFileSync } from 'node:fs';
 import {openedMember} from './opened-row';
@@ -52,10 +53,12 @@ const storedOf=async(conversation:string)=>String((await (await list(`select her
 // The approval the Turn waits on, allowed as the person would allow it once.
 const allow=(stored:string)=>{ for(const pending of [...liveOf(stored).pending.values()]) pending.settle({choice:'once'},'resolved'); };
 // A new Conversation of `person`, whose first Turn this is: it holds no session yet, and its first send names one that
-// the Engine does not hold, so the Engine makes it.
+// the Engine does not hold, so the Engine makes it. It is made now on the lane server's clock, which a spec before this one
+// may have moved on (tests/server-time.ts): the server dates every Turn on it, so a row made on the database's own clock
+// would be listed below older Conversations, past the few the sidebar shows (#5269).
 const fresh=async(person:string=omar,{id=agent as string,name='Ads'}:{id?:string,name?:string}={})=>{
- const conversation=randomUUID();
- await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${id}','${name}',null)`);
+ const conversation=randomUUID(); const now=`now()+interval '${await readLaneClock()} milliseconds'`;
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at) values ('${conversation}','${company}','${person}','${id}','${name}',null,${now},${now})`);
  return conversation;
 };
 const open=async(page:Page,conversation:string)=>{
