@@ -8,6 +8,7 @@ import { personConversations } from '@/lib/conversation-list';
 import { conversationPage, type ConversationAsked, type ConversationCursor, type ConversationPage, type ConversationTab } from '@/lib/all-conversations';
 import { conversationChoices, cursorTokens } from '@/lib/conversation-filter.mjs';
 import { ownMessageHits } from '@/lib/conversation-search.mjs';
+import { drawnNumber } from '@/lib/conversation-messages';
 import { teamChatHits, type TeamChatHit } from '@/lib/team-chat-search';
 import { companyEngine, seenAgents } from '@/lib/engine/handle.mjs';
 import type { searchSessions } from '@/lib/engine/sessions.mjs';
@@ -49,15 +50,15 @@ export const searchBoxConversations=withActionLog('searchBoxConversations',async
 // profile is asked for those sessions alone, however many others' hold the words (`searchSessions`, lib/engine/sessions.mjs).
 // The Team chat of each Agent the reader is shown is asked for in the same calls (#5082): which Agents those are is read as the
 // reader, now, so one they no longer see is not asked at all (lib/team-chat-search.ts).
-// gtmworks keeps none of it (ADR 0033): the words go to the Engine as typed, and only a Conversation's id and the
-// Engine's snippet come back to the box, which draws the title and the Agent from its own read. A profile whose Engine
+// gtmworks keeps none of it (ADR 0033): the words go to the Engine as typed, and only a Conversation's id, the number of the
+// message, which its chat opens at, and the Engine's snippet come back to the box, which draws the title and the Agent from its own read. A profile whose Engine
 // does not answer leaves `failed` true and the other profiles' hits as they are. A query of fewer than two characters
 // searches nothing. Any Member searches their own; the rows are read as them. A failed read of the rows finds nothing of
 // theirs, and says so.
 // How many profiles are asked at a time: the Engine's one process answers 20 Agents a third sooner three at a time than all at once.
 // One that does not answer holds the next back for `heldFor` ms alone, and is still waited for.
 const searchedAtOnce=3, heldFor=400;
-type BoxMessageSearch={items:{id:string,snippet:string}[],team:TeamChatHit[],failed:boolean,older?:boolean};
+type BoxMessageSearch={items:{id:string,snippet:string,message?:number}[],team:TeamChatHit[],failed:boolean,older?:boolean};
 export const searchBoxMessages=withActionLog('searchBoxMessages',async function searchBoxMessages(company:string,q:string):Promise<BoxMessageSearch|null> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user||!await actionAllowed(db,'searchBoxMessages',company,undefined,user.id)) return null;
@@ -76,7 +77,7 @@ export const searchBoxMessages=withActionLog('searchBoxMessages',async function 
   let timer:ReturnType<typeof setTimeout>|undefined; await Promise.race([search,new Promise(done=>{ timer=setTimeout(done,heldFor); })]); clearTimeout(timer);
  });
  const reads=new Map(await Promise.all(asked.map(async([profile,search])=>[profile,await search] as const)));
- const mine=ownMessageHits([...reads.values()],conversations??[]);
+ const mine=ownMessageHits([...reads.values()],conversations??[],drawnNumber);
  const team=await teamChatHits(db,{company,shown:shown??[],reads});
  return {items:mine.items,team:team.items,failed:mine.failed||team.failed||!conversations||!shown,...(team.older?{older:true}:{})};
 });

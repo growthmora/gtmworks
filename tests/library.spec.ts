@@ -113,12 +113,18 @@ test('on a phone, Thursday\'s Facebook post is found from the sidebar, read, cop
 });
 
 test('the Conversation\'s file opens its Conversation, and the Library is listed in More sections beside Skills',async({page})=>{
+ // Asked and answered since, more than the chat's first page holds (#5299).
+ const [,chat]=[...fake.settings.sessions].find(([,one])=>one.messages?.some((said:{content?:string})=>said.content?.includes('launch-plan.md')))!; const now=Math.floor(Date.now()/1000);
+ chat.messages.push(...Array.from({length:80},(_,at)=>({role:at%2?'assistant':'user',content:at%2?`Answer ${at}. ${'More of it. '.repeat(30)}`:`Question ${at}`,...at%2?{finish_reason:'stop'}:{},timestamp:now+at})));
  await signIn(page,'omar@example.com','/c/rs-learning/library');
  await expect(rows(page)).toHaveCount(2,{timeout:30000});
  await rows(page).first().locator('.lib-open').click();
  await expect(page.getByRole('dialog')).toContainText('# The plan');
  await page.getByRole('dialog').getByRole('link',{name:'Go to the conversation'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ const made=page.locator('li[data-reply]').filter({hasText:'Here is the plan.'});
+ await expect(made).toBeInViewport();
+ await expect(made.getByText('launch-plan.md')).toBeInViewport();
  await openMore(page);
  const more=page.getByRole('menu',{name:'More sections'}).locator('a');
  const hrefs=await more.evaluateAll(links=>links.map(link=>link.getAttribute('href')?.split('/').pop()));

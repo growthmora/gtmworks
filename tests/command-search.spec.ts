@@ -107,6 +107,35 @@ test('a word inside a message is found under "In messages" and opens the Convers
  }
 });
 
+// #5299: the words found are read where they stand, however far back in the chat, and not looked for from its end.
+test('a word said long ago in a Conversation opens it at the message, and another result goes to its own',async({page})=>{
+ test.setTimeout(90000);
+ const long='c1476000-0000-0000-0000-000000005299', started=Math.floor(Date.now()/1000)-300*60;
+ fake.settings.sessions.set(`session-${long}`,{profile,messages:Array.from({length:160},(_,at)=>({role:at%2?'assistant':'user',finish_reason:at%2?'stop':undefined,timestamp:started+at*60,message_uid:`long-${at}`,
+  content:at===2?'Which pelican suits the poster?':at===3?`${'A long answer first. '.repeat(120)}\n\nThe **heron** suits it better.`:at%2?`Answer ${at}`:`Question ${at}`}))});
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${long}','${company}','${contributor}','${lead}','Lead','session-${long}') on conflict do nothing`);
+ await asPerson(page,'reviewer@example.com',contributor);
+ await pressSearchKey(page);
+ const field=page.getByRole('combobox',{name:'Search'});
+ await field.fill('heron');
+ await expect(page.getByRole('group',{name:'In messages'}).getByRole('option')).toHaveCount(1);
+ await page.keyboard.press('Enter');
+ const said=page.locator('li[data-reply]').filter({has:page.locator('.bubble--agent',{hasText:'suits it better'})});
+ await expect(said).toHaveAttribute('data-cited','',{timeout:30000});
+ await expect(said.locator('strong')).toBeInViewport();
+ expect(await page.evaluate(()=>[...(CSS.highlights.get('gw-cited')??[])].map(range=>(range as Range).toString()).join(' '))).toBe('heron');
+ // The address is the chat's own again, and what is typed next goes in its message box.
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${long}$`));
+ await page.keyboard.type('Use that one');
+ await expect(page.getByRole('textbox',{name:'Message',exact:true})).toHaveValue('Use that one');
+ await pressSearchKey(page);
+ await field.fill('pelican');
+ await expect(page.getByRole('group',{name:'In messages'}).getByRole('option')).toHaveCount(1);
+ await page.keyboard.press('Enter');
+ await expect(page.locator('li[data-prompt]').filter({hasText:'Which pelican suits'})).toHaveAttribute('data-cited','');
+ await expect(page.locator('li[data-prompt] .bubble--user').filter({hasText:'Which pelican suits'})).toBeInViewport();
+});
+
 // #2943: the Engine finds a word inside a tool's output too, its snippet the tool's raw JSON. The box lists no such match:
 // the search ends with nothing found, and no raw output is drawn.
 test('a word found only inside a tool\'s output shows no raw JSON under "In messages"',async({page})=>{

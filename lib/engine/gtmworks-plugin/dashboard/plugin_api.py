@@ -942,8 +942,9 @@ class SessionSearch(BaseModel):
 
 # The words of the sessions named, and of no other (session_search.py): the Engine's own search answers the 100 best hits of
 # every session of the profile, so on an Agent many people talk to a person's own were not among them. A POST only for the
-# length of the list. With `chat`, the words said in the profile's Bot Chat too (#5082), each with its message as
-# `session-messages` shows it, in the one answer: `said`, empty for a profile that has no such chat.
+# length of the list. A hit names the message it is in (`message`), as `session-messages` shows it, where the chat's page draws one.
+# With `chat`, the words said in the profile's Bot Chat too (#5082), each with its message, in the one answer: `said`, empty
+# for a profile that has no such chat.
 @router.post("/session-search")
 def sessions_searched(asked: SessionSearch):
     if not session_reads.PROFILE.match(asked.profile) or not (asked.sessions or asked.chat) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
@@ -951,19 +952,23 @@ def sessions_searched(asked: SessionSearch):
 
     from persistence.conversation.sessions import INTERNAL_LISTING_SOURCES
 
+    def with_messages(hits):
+        """Each hit's row as `session-messages` shows it."""
+        rows = [one["row"] for one in hits if "row" in one]
+        if not rows:
+            return hits
+        from hermes_cli.web_routers import sessions as engine_sessions
+        shown = session_reads.shown(engine_sessions._project_for_display, rows,
+                                    home=engine_sessions._history_profile_home(asked.profile), inline_images=False)
+        told = ({name: each[name] for name in session_search.SAID_FIELDS if each.get(name) is not None} for each in shown)
+        return [{**{name: value for name, value in one.items() if name != "row"}, **({"message": next(told)} if "row" in one else {})} for one in hits]
+
     def said_in_chat(db):
         chat = teamchat.chat_in(db, INTERNAL_LISTING_SOURCES, archived=True)
-        said = session_search.said(db, asked.q, chat) if chat else []
-        if not said:
-            return []
-        from hermes_cli.web_routers import sessions as engine_sessions
-        shown = session_reads.shown(engine_sessions._project_for_display, [one["row"] for one in said],
-                                    home=engine_sessions._history_profile_home(asked.profile), inline_images=False)
-        told = [{name: each[name] for name in session_search.SAID_FIELDS if each.get(name) is not None} for each in shown]
-        return [{"snippet": one["snippet"], "message": each} for one, each in zip(said, told, strict=True)]
+        return with_messages(session_search.said(db, asked.q, chat)) if chat else []
 
     def found(db):
-        answer = {"hits": session_search.find(db, asked.q, asked.sessions, limit=asked.limit) if asked.sessions else []}
+        answer = {"hits": with_messages(session_search.find(db, asked.q, asked.sessions, limit=asked.limit)) if asked.sessions else []}
         if asked.chat:
             # A Team chat that cannot be searched is told so (null), and takes nothing from the person's own hits.
             try:

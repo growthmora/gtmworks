@@ -14,6 +14,10 @@ A Team chat is everyone's who sees its Agent, so its words are asked for by them
 message it is in, as a page of the chat reads it. gtmworks draws the message by that row (lib/team-chat-search.ts): whose words they are,
 under the number the chat's page gives it.
 
+A hit in a person's own Conversation is told with its message too, for the first of them (`MESSAGES_OF`): the chat then opens at
+the words, not at its end. Words an Agent wrote beside a call are drawn inside its reply's steps, under no number of their own, so
+such a hit names none.
+
 This module needs no web framework: `find` and `said` are given the Engine's store, so they are tested alone."""
 from __future__ import annotations
 
@@ -25,6 +29,8 @@ import re
 MOST_ASKED = 20000
 MOST_FOUND = 100
 HITS_OF_ONE = 3
+# How many sessions' hits are told with the message they are in: more than the search box shows of one Agent.
+MESSAGES_OF = 12
 # The Engine sorts every hit again for each page, so a page is large and the walk ends after `MOST_WALKED` hits.
 PAGE = 1000
 MOST_WALKED = 20000
@@ -107,7 +113,8 @@ def prefixes(text: str) -> str:
 
 
 def find(db, text: str, sessions: list, *, limit: int, page: int = PAGE, walked: int = MOST_WALKED) -> list:
-    """The best hits in the sessions named, best first, each with the name it was asked by, of `limit` sessions at most."""
+    """The best hits in the sessions named, best first, each with the name it was asked by, of `limit` sessions at most; those of the
+    first sessions with the row they are in (`row`), as the chat's page reads it, unless it stands beside a call."""
     # Each part a compression left of a session, by the name the session was asked by; one asked for by its own name keeps it.
     named = {}
     for one in sessions:
@@ -125,7 +132,7 @@ def find(db, text: str, sessions: list, *, limit: int, page: int = PAGE, walked:
                 if told.get(held, 0) >= HITS_OF_ONE or held not in told and len(told) >= limit:
                     continue
                 told[held] = told.get(held, 0) + 1
-                hits.append({"session": held, "snippet": row.get("snippet") or "", "role": row.get("role")})
+                hits.append({"session": held, "snippet": row.get("snippet") or "", "role": row.get("role"), "id": row.get("id")})
             offset += len(read)
             if len(read) < page or len(told) >= limit:
                 break
@@ -135,6 +142,14 @@ def find(db, text: str, sessions: list, *, limit: int, page: int = PAGE, walked:
         hits = walk(query)
         if hits:
             break
+    first, left = set(list(dict.fromkeys(hit["session"] for hit in hits))[:MESSAGES_OF]), SAID_WORDS
+    for hit in hits:
+        row = db.message(db.landing(hit["session"]), hit["id"]) if hit["id"] is not None and hit["session"] in first else None
+        del hit["id"]
+        if row is None or row.get("tool_calls") or len(str(row.get("content"))) > left:
+            continue
+        left -= len(str(row.get("content")))
+        hit["row"] = row
     return hits
 
 

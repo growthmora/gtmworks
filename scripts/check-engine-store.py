@@ -62,6 +62,12 @@ def said_in_team(db):
     assert words("القهوه") == words("قهوة") == ["جاهزة أصور القهوة الجديدة"], words("القهوه")
     assert words("launch") == []
     assert {hit["session"] for hit in search.find(db, "heron", ["team"], limit=5)} == {"team"}
+    # Each with the message it is in (#5299), but for the words beside a call.
+    placed = {hit["row"]["content"] for hit in search.find(db, "heron", ["team"], limit=5)}
+    assert placed == {"The second heron", "Message from Mona: the first heron", "[CONTEXT COMPACTION] a heron, in short"}, placed
+    assert ["row" in hit for hit in search.find(db, "looking", ["team"], limit=5)] == [False]
+    assert [hit["row"]["content"] for hit in search.find(db, "second", ["team"], limit=5)] == ["The second heron"]
+    assert [hit["row"]["content"] for hit in search.find(db, "القهوه", ["team"], limit=5)] == ["جاهزة أصور القهوة الجديدة"]
     assert search.find(db, "heron", ["chat"], limit=5) == []
 
 

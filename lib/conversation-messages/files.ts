@@ -59,12 +59,12 @@ export async function readConversationFile(db:Database,{company,person,conversat
 }
 
 // One file of a Conversation as its Files tab lists it (#1331): its key under its message (the thread's own, so it opens
-// by the same route), its name, whose message carried it, whether it is a picture, its size where the Engine lists one,
+// by the same route), the number of the message it is drawn on, its name, whose message carried it, whether it is a picture, its size where the Engine lists one,
 // and the time of its message. `notNow` is a file that cannot be read now (the work sandbox stopped, as the thread says),
 // `gone` one its Agent's folder no longer holds.
 // shortcut: a person's image has no size: the session's page holds only the line naming it, and its bytes are read only
 // when it is opened. Upgrade if the Engine ever lists an image's size beside the line.
-export type ConversationFile={key:string,name:string,author:'person'|'agent',image:boolean,size:number|null,at:string,state:'found'|'notNow'|'gone'};
+export type ConversationFile={key:string,message:number,name:string,author:'person'|'agent',image:boolean,size:number|null,at:string,state:'found'|'notNow'|'gone'};
 
 // Every file attached to a message of one Conversation (#1331), newest first: the thread's own files, the person's images
 // and the files the Agent's replies named (pageMessages over the rows of the whole session that decide them, #4482), read
@@ -135,11 +135,11 @@ export async function sessionFiles({engine,list,sandbox:asked}:AgentFiles,{compa
  const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
   // A voice note is part of what the reply says (#4567), never a file of the Conversation.
   if(!file.key||refused.has(file.key)||file.said!==undefined) return [];
-  if(message.author==='person') return [{key:file.key,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
+  if(message.author==='person') return [{key:file.key,message:message.id,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
   const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
   const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;
   const gone=list?.state==='missing'||list?.state==='found'&&!entry;
-  return [{key:file.key,name:file.name,author:'agent',image:!!file.image,size:entry?.size??null,at:message.created_at,state:gone?'gone':entry&&(running||!at?.place.startsWith('work:'))?'found':'notNow'}];
+  return [{key:file.key,message:message.id,name:file.name,author:'agent',image:!!file.image,size:entry?.size??null,at:message.created_at,state:gone?'gone':entry&&(running||!at?.place.startsWith('work:'))?'found':'notNow'}];
  }));
  // Newest first; a message's own files keep their order.
  return {state:'found',files:files.map((file,index)=>({file,index})).sort((a,b)=>Date.parse(b.file.at)-Date.parse(a.file.at)||a.index-b.index).map(({file})=>file)};

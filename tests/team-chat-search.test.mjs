@@ -32,6 +32,7 @@ registerHooks({resolve(specifier,context,next) {
 const {searchBoxMessages}=await import('../app/all-conversations-actions.ts');
 const {saidAround}=await import('../lib/team-chat-search.ts');
 const {drawn}=await import('../lib/team-chat.ts');
+const {pageMessages}=await import('../lib/conversation-messages.ts');
 const {teamFiles}=await import('../lib/team-chat-files.ts');
 
 const company='10000000-0000-4000-8000-000000000001';
@@ -184,3 +185,24 @@ test('the words round a match are one line, cut between words, where most of the
  assert.equal(saidAround('the herons and sheron',['heron']),'the herons and sheron');
  assert.equal(saidAround('sheron',['heron']),null);
 });
+
+// #5299: a private Conversation's result opens it at the message, so it names the one its own page draws.
+test('a hit in the person\'s own Conversation names the message its page draws, and none where it draws none',withFake(async fake=>{
+ const call={id:'c1',type:'function',function:{name:'terminal',arguments:'{}'}};
+ const own=(id,messages)=>{ fake.settings.sessions.set(id,{profile:lead.profile,started_at:started,messages}); return conversation(id,lead); };
+ const asks={role:'user',content:'Which heron fits?',timestamp:started,message_uid:'own-1'}; const answers=reply('The **heron** on the left.');
+ const beside=reply('Looking at the crane now.',{tool_calls:[call],finish_reason:'tool_calls'});
+ const conversations=[own('asked',[asks,answers]),own('beside',[{...asks,content:'Look around',message_uid:'own-2'},beside,{role:'tool',tool_call_id:'c1',tool_name:'terminal',content:'ok',timestamp:started},reply('Done.')]),
+  own('told',[{role:'user',content:'Name a bird',timestamp:started,message_uid:'own-3'},reply('A pelican.')])];
+ const drawnIn=messages=>pageMessages(messages,[],[],'Lead',{profile:lead.profile},true).map(message=>[message.author,message.id]);
+ const [[,question]]=drawnIn([asks,answers]);
+ assert.deepEqual((await ask(fake,'heron',{conversations})).items,[{id:'asked',snippet:'Which heron fits?',message:question}]);
+ assert.equal(question,drawnIn([asks])[0][1]);
+ // An Agent's words, under the reply's own number; those beside a call are drawn inside its steps.
+ const pelican=(await ask(fake,'pelican',{conversations})).items; const said=fake.settings.sessions.get('told').messages;
+ assert.deepEqual(pelican,[{id:'told',snippet:'A pelican.',message:drawnIn(said)[1][1]}]);
+ assert.deepEqual((await ask(fake,'crane',{conversations})).items,[{id:'beside',snippet:'Looking at the crane now.'}]);
+ // A plugin from before it names none.
+ fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /session-search']}; forgetOlderPlugins();
+ assert.deepEqual((await ask(fake,'pelican',{conversations})).items,[{id:'told',snippet:'A pelican.'}]);
+}));

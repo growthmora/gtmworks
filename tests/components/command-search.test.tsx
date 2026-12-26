@@ -139,6 +139,27 @@ test('a message of a Team chat says its Agent, who said it and the words, and op
  expect(JSON.stringify({ ...localStorage })).not.toMatch(/heron|71/);
 });
 
+// #5299: a hit in the person's own Conversation opens it at its message; what was said stays out of the browser.
+test('a message of a private Conversation opens the chat at it, and the Conversation is kept under Recent by its own name', async () => {
+ push.mockClear(); takeComposerFocus('/c/rs/conversations/cv-2');
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-own-hit" role="viewer" writer={false} agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron', message: 88 }, { id: 'cv-1', snippet: 'a heron beside a call' }], team: [], failed: false })}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'heron');
+ await expect.element(screen.getByRole('option', { name: /my own heron/ })).toHaveAttribute('aria-selected', 'true');
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2?message=88');
+ expect(soughtWords(88)).toBe('heron');
+ // What was said is read where it stands: the cursor is not asked into the message box.
+ expect(takeComposerFocus('/c/rs/conversations/cv-2')).toBeNull();
+ expect(JSON.stringify({ ...localStorage })).not.toMatch(/heron|88/);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('option', { name: /^Weekly plan/ })).toBeVisible();
+ // One with no message of its own opens the chat as it did.
+ await userEvent.type(screen.getByRole('combobox'), 'heron');
+ await screen.getByRole('option', { name: /beside a call/ }).click();
+ expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-1');
+});
+
 test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => { const screen = await drawn('owner', true);
  const before = screen.getByRole('button', { name: 'Before' });
  await before.click();

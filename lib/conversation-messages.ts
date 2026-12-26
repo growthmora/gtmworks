@@ -515,5 +515,6 @@ export { messageParts, textOf, type Reader } from './conversation-messages/parts
 // A Conversation's files, a reply read aloud and one Step opened each read the session as the thread draws it, in a file
 // of their own (#1753): lib/conversation-messages/.
 export { conversationFiles, filesOf, readConversationFile, sessionFiles, type ConversationFile } from './conversation-messages/files';
+export { drawnNumber } from './conversation-messages/number';
 export { speakConversationReply } from './conversation-messages/speak';
 export { conversationStep } from './conversation-messages/step';
