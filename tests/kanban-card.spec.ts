@@ -347,8 +347,9 @@ test('an open Card follows the Engine live: a comment added there shows in its w
  const sheet=windowOf(page);
  await expect(sheet.getByRole('tabpanel')).toHaveText('No comments yet');
  await expect.poll(()=>opened.includes('/api/board/events')).toBe(true);
+ // The page asked for again, not an address the page itself wrote, which 'framenavigated' says as well.
  let reloaded=false;
- page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) reloaded=true; });
+ page.on('request',request=>{ if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloaded=true; });
  // The Agent working it comments on the Engine, and a person answers; each shows in the open window within seconds.
  kanban.comment(card,adsProfile,'Draft is ready for a look.');
  await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveText(['Draft is ready for a look.'],{timeout:3000});

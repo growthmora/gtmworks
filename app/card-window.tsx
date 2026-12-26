@@ -267,7 +267,8 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const cardOn=boardSlugOf(cardBoard)??chosenBoard;
  const read=useCard(company,id,cardOn); const card=read.card;
  const box=useRef<HTMLDialogElement>(null); const stopLeaving=useRef(()=>{});
- const [leaving,setLeaving]=useState(false);
+ // The Task whose window is leaving: another one, opened meanwhile, is not (#5278).
+ const [left,setLeft]=useState<string|null>(null); const leaving=left===id;
  // The window is a side peek over the board's end; "Open full" widens it over the whole page, and back (#3705).
  const [full,setFull]=useState(false);
  // A write from the window (#838): the board takes the answer's read, and the Card is read again; Stop's refusal is said
@@ -291,9 +292,12 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
   const release=box.current?holdFocus(box.current,()=>document.getElementById('cw-title')):undefined;
   return ()=>{ cancelAnimationFrame(frame); release?.(); stopLeaving.current(); };
  },[]);
- useEffect(()=>{ document.getElementById('cw-title')?.focus({preventScroll:true}); },[id]);
- const close=()=>{ const dialog=box.current; if(!dialog?.open||leaving) return; stopLeaving.current=leave(leaveMs,()=>setLeaving(true),()=>dialog.close()); };
- const closed=()=>{ stopLeaving.current(); setLeaving(false); onClose(); };
+ useEffect(()=>{ document.getElementById('cw-title')?.focus({preventScroll:true}); return ()=>{ stopLeaving.current(); setLeft(null); }; },[id]);
+ // The page beside the window answers while it leaves: a Task pressed there is on the address before it is drawn, and the
+ // window stays for it. Else the page hears of the closing as it happens, never from the dialog's event a moment later.
+ const close=()=>{ const dialog=box.current; if(!dialog?.open||leaving) return;
+  stopLeaving.current=leave(leaveMs,()=>setLeft(id),()=>{ const asked=new URLSearchParams(location.search).get('card');
+   setLeft(null); if(asked&&asked!==id) return; dialog.close(); onClose(); }); };
  // What the window draws before its own read: the board's Card; after it, the Engine's.
  const title=card?.title??seen?.title??'';
  const column=card?card.column:seen?.column??null;
@@ -405,7 +409,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
   ...plainFirst?[{key:'markdown',icon:'code' as const,label:c('cwFormatted'),checked:formats,run:()=>markdownChoice.write(company,!formats)}]:[],
   ...handOver?[{key:'hand',icon:'hand' as const,label:t('handOver'),run:()=>handOver(taskHanded(company,card,cardOn))}]:[],...toMessage(t,()=>[taskCarried(company,card,cardOn)])]:[];
  const comment=()=>{ setTab('comments'); requestAnimationFrame(()=>document.getElementById('ta-note')?.focus()); };
- return <PlainWords.Provider value={!formats}><dialog ref={box} className={`cw${full?' is-full':''}${leaving?' is-closing':''}`} aria-labelledby="cw-title" data-card={id} onClose={closed}
+ return <PlainWords.Provider value={!formats}><dialog ref={box} className={`cw${full?' is-full':''}${leaving?' is-closing':''}`} aria-labelledby="cw-title" data-card={id}
   // A non-modal window has no cancel on Escape: it closes on its own Escape, unless a menu or field inside took it first.
   onKeyDown={event=>{ if(event.key==='Escape'&&!event.defaultPrevented&&!event.nativeEvent.isComposing) { event.preventDefault(); close(); } }}>
   <div className="cw__inner">
