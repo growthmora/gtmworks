@@ -7,8 +7,8 @@ import { ShellBell } from '@/app/shell-bell';
 import { writesAre } from '@/app/session-lost';
 import { passAppKeys } from '@/lib/frame-keys';
 import { keyboardIsFree } from '@/lib/side-frame';
-import { openPage, sideOpen, sideUsed } from '@/app/beside-store';
-import { planOpenEvent, planReplaceEvent, setPlanBoardShown } from '@/lib/plan-board-open';
+import { openPage, sideUsed } from '@/app/beside-store';
+import { goToWork, planOpenEvent, planReplaceEvent, setPlanBoardShown } from '@/lib/plan-board-open';
 import { useI18n } from '@/lib/i18n-client';
 import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
@@ -147,13 +147,16 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   at.addEventListener('planboard:address',follow);
   // The strip's keys, pressed in the page inside, before it takes them (#5171).
   if(!alone) at.addEventListener('keydown',pressTabKey,true);
-  // With two pages open (#5172): this side is the one in use, and a link out of the board opens in the side it belongs in.
+  // With two pages open (#5172) this side is the one in use. A link out of the board, the Kanban tab first among them, is one of
+  // gtmworks's own: it opens in the side it belongs in, and the app around the board stays as it is instead of loading again.
+  // What the board has not saved is handed over as it goes (its leaving.js).
   if(!alone) {
    at.addEventListener('pointerdown',sideUsed,true); at.addEventListener('focusin',sideUsed,true);
    at.addEventListener('click',event=>{
     const link=(event.target as Element).closest?.<HTMLAnchorElement>('a[target="_top"]');
-    if(!link||!sideOpen()||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey) return;
-    event.preventDefault(); event.stopPropagation(); openPage(link.href);
+    if(!link||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey) return;
+    event.preventDefault(); event.stopPropagation();
+    const company=frame.replace(/\/plan$/,''); if(link.href===`${window.location.origin}${company}/work`) void goToWork(company.slice('/c/'.length),openPage); else openPage(link.href);
    },true);
   }
   const focused=document.activeElement;
