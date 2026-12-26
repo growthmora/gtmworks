@@ -64,6 +64,13 @@ test('a Turn that began before the page keeps every Step, and one whose start wa
  assert.deepEqual(told(draw(turn.slice(3))),[['Done.',['web_search'],null]]);
 });
 
+test('a Turn the Engine began for a goal or a loop has its own Steps and time, one a Resume began too (#5069)',()=>{
+ const own=(content,at,more={})=>({role:'user',content,display_kind:'internal_notification',timestamp:start+at,...more});
+ const thread=draw([person('go',0),...step('g1','skills_list',1),reply('One.',3),own('[Continuing toward your standing goal]\nGoal: go',10),...step('g2','web_search',11),reply('Two.',14),
+  own('[Continuing toward your standing goal]\nGoal: go',20,{display_kind:'hidden'}),...step('g3','terminal',21),reply('Three.',26),own('[/loop wakeup #1, every 5m]\nRecurring task: go',30),reply('Four.',31)]);
+ assert.deepEqual(told(thread.filter(message=>message.body&&message.author==='agent')),[['One.',['skills_list'],3],['Two.',['web_search'],4],['Three.',['terminal'],6],['Four.',null,null]]);
+});
+
 test('the question tool\'s call is no Step, its card stays, and the call after it is',()=>{
  const thread=draw([person('pick',0),...step('q1','clarify',1,{responses:[{question:'Which plan?',status:'answered',user_response:'Team'}],outcome:'submitted'},{question:'Which plan?',choices:['Starter','Team']}),...step('f1','web_search',5),reply('Team it is.',9)]);
  assert.deepEqual(thread.map(message=>[message.kind??null,message.steps?.list.map(each=>each.tool)??null]),[[null,null],['asked',null],[null,['web_search']]]);

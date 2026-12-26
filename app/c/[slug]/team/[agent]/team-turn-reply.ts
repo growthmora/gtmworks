@@ -1,3 +1,5 @@
+import { isStandingTurn, type ConversationMessage } from '@/lib/conversations';
+
 // A Team chat Turn's reply is drawn once (#2731). The page reads the session on its own while a Turn is open (team-chat.tsx),
 // so it can hold the Turn's stored reply before the live read's end arrives. While the Turn is drawn live, a reply the
 // session holds beyond those the page held when the Turn began (`held`) is that Turn's own: it waits, and the live words
@@ -12,9 +14,11 @@
 // message names its Turn, and the Engine's stream names no row to a watch, so `began`, when the live Turn began as its view
 // says it, tells the two apart: a Turn answers the message stored nearest its start. The server's clock and the Engine's may
 // so differ by less than half a Turn.
+// A goal's or a loop's Turn (#5069) answers the Engine's own row, which begins it as a person's message begins theirs.
 // shortcut: a Turn whose start the watch did not hear (it attached mid-Turn) is taken to answer the newest message, so such a
 // reply can still be drawn beside its live words; upgrade if the Engine comes to name the stored message on its stream.
-type Message={id:number,author:string,kind?:unknown,created_at?:string};
+type Message=Pick<ConversationMessage,'id'|'author'|'kind'>&{created_at?:string};
+const asks=(message:Message)=>message.author==='person'||isStandingTurn(message);
 
 /** The Agent's own replies in a read of the session: not a card or a notice, and a Routine's result and an exchange with
  * another Agent are no reply to a Member's turn. */
@@ -22,11 +26,11 @@ export const repliesIn=(messages:readonly Message[])=>messages.filter(message=>m
 
 /** Where the message the live Turn answers is, -1 when the page holds none. */
 function askedIndex(messages:readonly Message[],began:number|undefined):number {
- const newest=messages.findLastIndex(message=>message.author==='person');
+ const newest=messages.findLastIndex(asks);
  if(began===undefined) return newest;
  let found=newest; let nearest=Infinity;
  messages.forEach((message,index)=>{
-  if(message.author!=='person') return;
+  if(!asks(message)) return;
   const away=Math.abs(Date.parse(message.created_at??'')-began);
   if(away<=nearest) { found=index; nearest=away; }
  });

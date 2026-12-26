@@ -846,7 +846,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const settings={version:'1.1.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,author?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string|((run:any)=>Promise<string>)}[]} */(()=>[]),plays:/** @type {((text:string)=>string|null)|null} What the fake model plays (CALL, HOLD, REPLY lines) for a message that says none of it itself, one the page wrote (#5242). */(null),livePace:10,liveHold:false,writingHold:false,
-  release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
+  release(/** @type {string} */ id) { const run=/** @type {any[]} */([...settings.runs,...settings.engineTurns]).find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
   // `writingHold` keeps a Run working after its reply's first word until `releaseWriting(run)`, so a page can come back
   // while the reply is surely still being written (#1284).
   releaseWriting(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.writingReleased=true; run.resumeWriting?.(); } },reply:/** @type {(input:string,answers:(string|null)[],choices:(string|null)[],told:{success:boolean,error?:string,name?:string,profile?:string}[])=>string} */(input=>`Reply to: ${input}`),
@@ -1235,7 +1235,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
   // Each call a caller sent that route (#2082), the method and params as sent, in order.
   teamCalls:/** @type {{profile:string,method:string,params:any}[]} */([]),
-  teamCallDelay:0,noTeamCommands:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),
+  // The reads and the acts of the chat's goal and loop (#5069), which each watch makes beside the calls a person asks for.
+  teamControls:/** @type {{profile:string,method:string,params:any}[]} */([]),
+  // The Turns the Engine began by itself on a Bot Chat (#5069), and how long it waits between two of a goal's (ms). A plugin of an
+  // earlier release does not read or act on them (`noTeamControl`).
+  engineTurns:/** @type {any[]} */([]),engineTurn:/** @type {any} */(null),goalPause:60,noTeamControl:false,
+  teamCallDelay:0,noTeamCommands:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),teamAnswerGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
@@ -1702,9 +1707,18 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const sessionTurns=new Map();
  const play=run=>{
   const before=sessionTurns.get(run.sessionId)??Promise.resolve();
-  const turn=before.then(()=>playTurn(run)).catch(()=>{});
+  // One skipped was no Turn, so no goal counts it.
+  let skipped=false; const turn=before.then(()=>{ skipped=!!run.skip?.(); return skipped?undefined:playTurn(run); }).catch(()=>{});
+  if(run.botChat) void turn.then(()=>{ if(!skipped) settings.chat?.teamShelf.ended(run.sessionId); });
   sessionTurns.set(run.sessionId,turn);
   return turn;
+ };
+ // A Turn the Engine begins by itself on a Bot Chat (#5069, tests/fake-hermes-socket/team-shelf.mjs): no Run carries it, and its
+ // message is the Engine's own. `skip`: dropped when its turn comes, if what it was for no longer stands.
+ settings.engineTurn=(sessionId,{input,hidden=false,skip})=>{
+  const run={id:`engine_${randomUUID().replaceAll('-','')}`,sessionId,profile:settings.sessions.get(sessionId)?.profile,input,botChat:true,asked:[],approvals:[],reads:0,skip,ownRow:hidden?'hidden':'notice'};
+  settings.engineTurns.push(run);
+  return play(run).then(()=>run);
  };
  // A stopped Run's turn is closed as the pinned release closes it (#1330, docs/engine-probes/stopped-turn.md): the
  // question it waited on is its clarify call with no answer (pushed when it was asked), then one assistant row of the Engine's marked
@@ -1816,7 +1830,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // A Bot Chat's message takes the Engine's row id from the socket's own count, as every row of its store has one (#3225: a
   // Team chat Stop reads it to bind the stop's mark).
   const rowId=run.botChat&&settings.chat?++settings.chat.rows:undefined;
-  found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):read??inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{}),...(rowId!==undefined?{id:rowId,row_id:rowId}:{})});
+  found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):read??inputText(run.input),timestamp:at(),display_kind:run.ownRow==='hidden'?'hidden':'internal_notification',display_metadata:run.ownRow==='notice'?{gateway_input_owner:run.id,presentation:'user'}:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{}),...(rowId!==undefined?{id:rowId,row_id:rowId}:{})});
   // A Bot Chat turn is watched from its start (#2079): a viewer attached to the chat is sent each frame of it, one that
   // attaches while it is held joins it (tests/fake-hermes-socket/watch.mjs).
   const watched=run.botChat?settings.chat.watch.turn(run):null;
@@ -4900,7 +4914,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // `session.interrupt`; and the answers (#2083), `clarify` and `approve` with the prompt's id and its Turn's generation, run as
    // the session's `clarify.respond` and `approval.respond`; each on the profile's own Bot Chat, whatever session a caller
    // names. Every other is refused.
-   settings.teamCalls.push({profile,method:call.method,params:call.params});
+   (call.method==='control'?settings.teamControls:settings.teamCalls).push({profile,method:call.method,params:call.params});
    const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond',connection:'connection.respond'}[/** @type {'interrupt'} */(call.method)];
    // A command or a Skill (#4476), by its name and its words alone: the Engine's `command.dispatch` on the same chat. An
    // Engine whose plugin is of an earlier release has no such method (`noTeamCommands`).
@@ -4910,6 +4924,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(wrong) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:wrong}})); return; }
     (settings.teamCallGate??Promise.resolve()).then(()=>setTimeout(()=>chat.call(ws,'command.dispatch',{session_id:bot.id,name,arg},
      result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
+    return;
+   }
+   // The goal and the loop of the chat (#5069), read or acted on by one of six acts, as the plugin takes them.
+   if(call.method==='control'&&!settings.noTeamControl&&!settings.noTeamCommands) {
+    const params=call.params??{}; const {action,created_at:seen,...more}=params;
+    const wrong=Object.keys(more).length?'params':Object.hasOwn(params,'action')&&!['goal.pause','goal.resume','goal.clear','loop.pause','loop.resume','loop.stop'].includes(action)?'action':null;
+    if(wrong) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:wrong}})); return; }
+    if(seen!==undefined&&settings.chat.team.control(bot.id)[action.split('.')[0]]?.created_at!==seen) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'replaced'}})); return; }
+    (settings.teamCallGate??Promise.resolve()).then(()=>setTimeout(()=>chat.call(ws,action?'session.control':'session.control.read',{session_id:bot.id,...(action?{action}:{})},
+     // `teamAnswerGate`: an answer made and still on its way, which a change told since overtakes.
+     result=>{ const said=JSON.stringify({id:call.id,result:{control:result.control}}); if(settings.teamAnswerGate) void settings.teamAnswerGate.then(()=>ws.send(said)); else ws.send(said); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
     return;
    }
    if(!Object.hasOwn({interrupt:1,clarify:1,approve:1,connection:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
@@ -4924,10 +4949,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const answer=call.method==='interrupt'?{}:{prompt_id:String(call.params?.prompt_id??''),...(call.method==='clarify'?{answer:String(call.params?.answer??'')}:{choice:String(call.params?.choice??'')})};
    // A test makes the Engine slow to answer, as a loaded one is (the watch is held until it does): by a time, or until a test
    // lets the call through (`teamCallGate`, a promise taken as the call comes).
+   // No Turn of a goal or a loop begins behind a Stop (#5069): the loop is paused before it and what still stands after it.
+   const stops=call.method==='interrupt'; const after=()=>{ if(stops) chat.state.teamShelf.hold(bot.id,['loop','goal']); };
    const gate=settings.teamCallGate??Promise.resolve();
-   gate.then(()=>setTimeout(()=>chat.call(ws,named,{session_id:bot.id,execution_generation:generation,...answer},
-    result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },
-    (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
+   gate.then(()=>setTimeout(()=>{ if(stops) chat.state.teamShelf.hold(bot.id,['loop']); return chat.call(ws,named,{session_id:bot.id,execution_generation:generation,...answer,...(stops?{hold_queue:false}:{})},
+    result=>{ after(); ws.send(JSON.stringify({id:call.id,result})); return true; },
+    (code,message)=>{ after(); ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }); },settings.teamCallDelay??0));
    });
  };
  management.on('upgrade',(request,socket,head)=>{

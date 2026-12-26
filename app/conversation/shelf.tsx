@@ -1,12 +1,11 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
-import { AgentFace } from '@/components/agent-face';
-import { counted, locale } from '@/lib/i18n.mjs';
-import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { useShelfKept } from '@/app/conversation/shelf-store';
+import { GoalRow, Head, ShelfFrame } from '@/app/conversation/shelf-parts';
 import type { ShelfView } from '@/lib/engine/turns.mjs';
 
 // The shelf above the box (#1508; spec #1460 A133, A134, A138, B11, B12; design-reference-conversation:
@@ -25,10 +24,10 @@ import type { ShelfView } from '@/lib/engine/turns.mjs';
 //  - The to-do list: the to-do the Agent is on now, "N of M done" and a thin bar; opened, every to-do with its mark. A
 //    finished list shows while this page saw it being worked on; one read already finished is the sidebar's "Tasks
 //    completed" instead.
+// Its frame and its goal's row are ./shelf-parts.tsx, which a Team chat's shelf draws too.
 // Where each part of the Conversation lives: docs/conversation-code.md.
 type Shelf=ShelfView;
 type Process=Shelf['processes'][number];
-type Goal=NonNullable<Shelf['goal']>;
 type Todo=NonNullable<Shelf['todos']>[number];
 type Act={act:'stop',process:string}|{act:'pause'|'resume'|'clear'};
 // Between reads after a failure: the next read waits this long; while a process runs, the shelf is read this often.
@@ -36,10 +35,6 @@ const againAfter=5000; const runningAfter=3000;
 // A shelf shown while no Turn runs is read again at this pace (#3028 review): a goal paused or cleared from another tab
 // reaches the Engine, and no Turn's live read tells this tab, so it would show the old goal until the next Turn.
 const idleAfter=15000;
-
-// A phone's width, as the frame reads it (app/frame.tsx).
-const narrowQuery='(max-width: 767px)';
-const onNarrow=(notify:()=>void)=>{ const media=window.matchMedia(narrowQuery); media.addEventListener('change',notify); return ()=>media.removeEventListener('change',notify); };
 
 // The Turn's live read (app/conversation/engine-run.ts) says when the shelf changed (`{shelf}`, #3028): the shelf of that
 // Conversation is read again then. Its first read's number, `seen`, goes back on the live read so a change heard between
@@ -147,22 +142,6 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  if(todosActive&&!sawActive) setSawActive(true);
  const showTodos=!!todos&&(todosActive||sawActive);
  const goal=shelf?.goal??null;
- // On a phone the shelf starts folded into one row that says what is in it (#3706, CRITIQUE Fix 6), so the transcript keeps
- // the screen; a tap opens it for this page. A computer shows it open.
- const narrow=useSyncExternalStore(onNarrow,()=>window.matchMedia(narrowQuery).matches,()=>false);
- const [unfolded,setUnfolded]=useState(false);
- // Unfolded by a tap, the focus moves to the shelf that took the fold's place, so it is not left on a button now gone.
- const section=useRef<HTMLElement>(null);
- useEffect(()=>{ if(unfolded) section.current?.focus(); },[unfolded]);
- if(!goal&&!showTodos&&!processes.length) return null;
- if(kept.hidden) return <div className="strip"><button type="button" className="shelf-pill" data-shelf-show onClick={()=>kept.hide(false)}>
-  <ShellIcon name="eye"/>{c('shelfShow',agent)}</button></div>;
- if(narrow&&!unfolded) {
-  const running=processes.filter(each=>each.state==='running').length;
-  const said=[c('shelfPanel',agent),goal&&c('shelfGoal'),showTodos&&todos&&c(...counted('shelfFoldSteps',todos.length)),running&&c(...counted('shelfFoldRunning',running))].filter(Boolean).join(' · ');
-  return <div className="strip"><button type="button" className="shelf-fold" aria-expanded="false" onClick={()=>setUnfolded(true)}>
-   <AgentFace agent={agentId} name={agent} size={16}/><span className="shelf-fold__t">{said}</span><ShellIcon name="chevronDown"/></button></div>;
- }
  const resumes=busy?0:processes.filter(each=>each.resumes).length;
  const toggle=(id:string)=>setOpen(open===id?null:id);
  const stop=async(process:Process)=>{
@@ -183,52 +162,13 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  const rows:ReactNode[]=[];
  if(resumes) rows.push(<li key="resumes" className="srow"><div className="srow__open"><ShellIcon name="hourglass" className="srow__ic"/>
   <span className="srow__txt"><span className="srow__t" role="status">{c(...counted('shelfResumes',resumes))}</span></span></div></li>);
- if(goal) rows.push(<GoalRow key="goal" goal={goal} agent={agent} open={open==='goal'} toggle={()=>toggle('goal')} writer={writer} acting={goalActing} failed={goalFailed} confirm={confirm} setConfirm={setConfirm} act={actGoal}/>);
+ if(goal) rows.push(<GoalRow key="goal" goal={goal} agent={agent} open={open==='goal'} toggle={()=>toggle('goal')} writer={writer} acting={goalActing} failed={goalFailed&&c('shelfGoalFailed',agent)} confirm={confirm} setConfirm={setConfirm} act={actGoal}/>);
  if(showTodos&&todos) rows.push(<TodosRow key="todos" todos={todos} open={open==='todos'} toggle={()=>toggle('todos')}/>);
  for(const process of processes) rows.push(<ProcessRow key={process.id} process={process} agent={agent} now={now} open={open===process.id} toggle={()=>toggle(process.id)} writer={writer}
   stopping={stopping[process.id]} stop={()=>void stop(process)} dismiss={()=>kept.dismiss(process.id)}/>);
- return <div className="strip"><section ref={section} tabIndex={-1} className="shelf" aria-label={c('shelfPanel',agent)} data-shelf>
-  <div className="shelf__head"><h2 className="shelf__t"><AgentFace agent={agentId} name={agent} size={16}/>{c('shelfPanel',agent)}</h2>
-   <button type="button" className="link-btn" aria-label={c('shelfHideLabel',agent)} onClick={()=>kept.hide(true)}><ShellIcon name="eyeOff"/>{c('shelfHide')}</button></div>
-  <ul className="shelf__rows">{rows}</ul>
- </section></div>;
-}
-
-// One row's head: what it is, then its state; a button that opens its detail in place.
-function Head({icon,title,line,open,toggle,label,end}:{icon:ReactNode,title:string,line:ReactNode,open:boolean,toggle:()=>void,label:string,end?:ReactNode}) {
- return <div className="srow"><button type="button" className="srow__open" aria-expanded={open} aria-label={label} onClick={toggle}>
-  {icon}<span className="srow__txt"><span className="srow__t" dir="auto">{title}</span>{line}</span>
-  <ShellIcon name="chevronDown" className="srow__ic"/></button>{end}</div>;
-}
-
-function GoalRow({goal,agent,open,toggle,writer,acting,failed,confirm,setConfirm,act}:{goal:Goal,agent:string,open:boolean,toggle:()=>void,writer:boolean,acting:boolean,failed:boolean,confirm:boolean,setConfirm:(on:boolean)=>void,act:(act:'pause'|'resume'|'clear')=>void}) {
- const {c}=useConversationText();  const state={active:'shelfGoalActive',waiting:'shelfGoalWaiting',paused:'shelfGoalPaused',blocked:'shelfGoalBlocked',done:'shelfGoalDone'}[goal.state];
- const tag=<span className={`tag${goal.state==='blocked'||goal.state==='waiting'?' tag--wait':goal.state==='active'?' tag--ink':''}`} data-goal-state={goal.state}>
-  {goal.state==='active'&&<span className="sdot sdot--run" aria-hidden="true"/>}{c(state)}</span>;
- const waiting=goal.waiting?goal.waiting.reason?c('shelfGoalWaitingFor',goal.waiting.reason):goal.waiting.kind==='until'&&goal.waiting.until
-  ?c('shelfGoalWaitingUntil',new Date(goal.waiting.until).toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'})):c(goal.waiting.kind==='session'?'shelfGoalWaitingSession':'shelfGoalWaitingProcess'):null;
- const why=goal.why?c(goal.state==='blocked'?'shelfGoalBlockedBecause':goal.state==='done'?'shelfGoalDoneBecause':'shelfGoalPausedBecause',goal.why):null;
- const label={outcome:'shelfGoalOutcome',verification:'shelfGoalVerification',constraints:'shelfGoalConstraints',boundaries:'shelfGoalBoundaries',stopWhen:'shelfGoalStopWhen'};
- return <li data-shelf-goal>
-  <Head icon={<ShellIcon name="spark" className="srow__ic"/>} title={goal.title} open={open} toggle={toggle} label={c(open?'shelfClose':'shelfOpen',c('shelfGoal'))}
-   line={<span className="srow__m">{goal.most>0&&<span>{c('shelfGoalTurns',goal.turns,goal.most)}</span>}{tag}</span>}/>
-  {open&&<div className="sbody">
-   <p className="sbody__t" dir="auto">{goal.title}</p>
-   {waiting&&<p className="sline sline--wait"><ShellIcon name="hourglass"/><span dir="auto">{waiting}</span></p>}
-   {why&&<p className={`sline${goal.state==='blocked'?' sline--wait':''}`}><ShellIcon name={goal.state==='done'?'check':'alert'}/><span dir="auto">{why}</span></p>}
-   {(goal.criteria.length>0||goal.subgoals.length>0)&&<><p className="sbody__h">{c('shelfGoalDoneWhen')}</p>
-    <ul className="schecks">{goal.criteria.map(each=><li key={each.kind}><ShellIcon name="check"/><span dir="auto"><span className="schecks__k">{c(label[each.kind])}: </span>{each.text}</span></li>)}
-     {goal.subgoals.map((each,at)=><li key={`sub-${at}`}><ShellIcon name="check"/><span dir="auto"><span className="schecks__k">{c('shelfGoalSubgoal')}: </span>{each}</span></li>)}</ul></>}
-   {failed&&<p className="sline sline--fail" role="alert">{c('shelfGoalFailed',agent)}</p>}
-   {writer&&(confirm?<div className="sconfirm" role="group"><p>{c('shelfGoalClearAsk',agent)}</p><div className="sacts">
-     <button type="button" className="sbtn sbtn--danger" disabled={acting} onClick={()=>act('clear')}><ShellIcon name="trash"/>{c('shelfGoalClearYes')}</button>
-     <button type="button" className="sbtn" disabled={acting} onClick={()=>setConfirm(false)}>{c('shelfGoalClearNo')}</button></div></div>
-    :<div className="sacts">
-     {(goal.state==='active'||goal.state==='waiting')&&<button type="button" className="sbtn" disabled={acting} onClick={()=>act('pause')}><ShellIcon name="pause"/>{c('shelfGoalPause')}</button>}
-     {(goal.state==='paused'||goal.state==='blocked')&&<button type="button" className="sbtn" disabled={acting} onClick={()=>act('resume')}><ShellIcon name="play"/>{c(goal.state==='blocked'?'shelfGoalTryAgain':'shelfGoalResume')}</button>}
-     <button type="button" className="sbtn" disabled={acting} onClick={()=>setConfirm(true)}><ShellIcon name="x"/>{c('shelfGoalClear')}</button></div>)}
-  </div>}
- </li>;
+ const running=processes.filter(each=>each.state==='running').length;
+ return <ShelfFrame agent={agent} agentId={agentId} kept={kept} rows={rows}
+  holds={[goal&&c('shelfGoal'),showTodos&&todos&&c(...counted('shelfFoldSteps',todos.length)),running&&c(...counted('shelfFoldRunning',running))]}/>;
 }
 
 function TodosRow({todos,open,toggle}:{todos:Todo[],open:boolean,toggle:()=>void}) {

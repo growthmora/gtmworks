@@ -5,6 +5,9 @@ date: 2026-12-25
 
 # "/" in a Team chat runs on the Agent's Bot Chat, and leaves out what does not fit a chat the team shares
 
+Amended by [ADR 0097](0097-a-goal-and-a-loop-fit-a-team-chat-because-its-shelf-shows-and-ends-them.md) (#5069): in item 2, `/goal` and `/loop` are no longer left out. A shelf
+above the Team chat's box shows both to every Member and ends them, so both fit.
+
 Ticket #4476. "/" in a private Conversation lists the Agent's Skills and the commands a person's Role allows (#1490); in a Team chat it
 listed nothing. It changes two earlier choices:
 

@@ -4,7 +4,7 @@ gateway sends while a turn runs. This is a probe helper, not part of the product
 Engine's container, where that socket lives.
 
 Arguments: <profile> <session id> <seconds to listen> [stop after seconds]
-With a fourth argument the viewer sends `session.interrupt` that long after the turn's first frame, with the turn's own
+With a fourth argument the viewer sends `session.interrupt` that long after the turn's `message.start`, with the turn's own
 execution generation, and prints the answer.
 Prints ``ATTACHED {json}``, then ``FRAME <seconds> {json}`` for each frame, ``STOP {json}`` for the interrupt's answer,
 and ``DONE`` at the end.
@@ -63,7 +63,7 @@ async def main():
                 print('DISCONNECTED', flush=True)
                 return 1
             if frame is not None:
-                if first is None:
+                if first is None and (frame.get('params') or {}).get('type') == 'message.start':
                     first = time.monotonic()
                 print('FRAME %.1f %s' % (time.monotonic() - started, json.dumps(short(frame))), flush=True)
             if stop_after is not None and not stopped and first is not None and time.monotonic() - first >= stop_after:

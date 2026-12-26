@@ -46,6 +46,7 @@ export function commandsOf(ctx) {
   }
   if(!state.commands.includes(name)||botChatRefuses.includes(name)) return fail(4001,'unsupported_command'),true;
   if(running&&!runsWhileWorking.includes(name)) return ok({type:'exec',output:`⏳ Agent is running — \`/${name}\` can't run mid-turn. Wait for the current response or \`/stop\` first.`}),true;
+  if(Object.hasOwn(ctx.teamShelf.commands,name)) return ok(ctx.teamShelf.commands[name](params.session_id,arg)),true;
   if(name==='plan') return ok({type:'send',message:planMessage(arg)}),true;
   if(name==='learn') return ok({type:'send',message:learnMessage(arg)}),true;
   return ok({type:'exec',output:state.outputs.get(name)??''}),true;

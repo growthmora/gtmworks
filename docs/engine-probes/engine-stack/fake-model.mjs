@@ -16,7 +16,8 @@
 //   REFUSE <model>                  answer a request for that model 429 insufficient_quota, as a provider whose account
 //                                   ran out (the Engine's fallback chain then moves the turn, #1485)
 //
-// A request that offers no tools (the Engine's title or compaction call) gets a one-line summary.
+// A request that offers no tools (the Engine's title or compaction call) gets a one-line summary, and a goal's judge (#5069)
+// that there is more to do, so a goal goes on until it is paused, cleared or out of Turns.
 //
 // Every request is kept, and GET /requests on port 8080 gives the newest 50 (the model asked for, tool names offered, last message, every
 // user message's text, and the system prompt's `## ` headings and its Bot Mode roster lines), so a probe can show which
@@ -51,6 +52,7 @@ const text=content=>typeof content==='string'?content:Array.isArray(content)?con
 const plan=(messages,tools)=>{
  // A request that offers no tools is the Engine's own side call (a title, a compaction summary): it gets a short text and
  // never a tool call, even when the transcript it summarises holds CALL lines.
+ if(!tools?.length&&text(messages.find(message=>message.role==='system')?.content).startsWith('You are a strict judge evaluating ')) return {delay:0,call:null,reply:'{"verdict":"continue","reason":"There is more to do."}'};
  if(!tools?.length) return {delay:auxDelay,call:null,reply:'Earlier turns, summarised.'};
  const at=messages.findLastIndex(message=>message.role==='user');
  const said=text(messages[at]?.content).split('\n').map(line=>line.trim());

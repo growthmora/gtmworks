@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { argumentsFor, commandRoles, commandsFor, typedCommand } from '../lib/engine-commands.mjs';
+import { argumentsFor, commandRoles, commandsFor, mayRun, typedCommand } from '../lib/engine-commands.mjs';
 import { writesMessage } from '../lib/skill-invocation.mjs';
 
 // The commands gate of ADR 0046 item 5 (#1490), held to the pinned Engine's own catalogue as the probe recorded it
@@ -214,7 +214,7 @@ const open=Object.entries(commandRoles).filter(([,entry])=>!['nobody','locked'].
 test('every command open to a Role says whether it fits a Team chat, and one nobody classified is not listed there', () => {
  const missing=open.filter(name=>commandRoles[name].team===undefined);
  assert.deepEqual(missing,[],`say in lib/engine-commands.mjs whether each fits a Team chat: ${missing.join(', ')}`);
- for(const name of open) assert.ok(['fits','shared','running','onward','run','refused','empty'].includes(commandRoles[name].team),`${name}: ${commandRoles[name].team}`);
+ for(const name of open) assert.ok(['fits','shared','running','run','refused','empty'].includes(commandRoles[name].team),`${name}: ${commandRoles[name].team}`);
  // One a later release opens to a Role with nothing said of a Team chat: a private Conversation has it, a Team chat does not.
  const later={...catalogue,commands:[...catalogue.commands,{name:'/newthing',category:'Session',description:''}]};
  assert.ok(!names(commandsFor('owner',later,inTeam).commands).includes('/newthing'));
@@ -223,7 +223,7 @@ test('every command open to a Role says whether it fits a Team chat, and one nob
 test('what rewrites the shared chat, steers or queues is neither listed nor run in a Team chat, whoever asks', () => {
  for(const role of ['contributor','manager','owner']) {
   const listed=names(commandsFor(role,catalogue,inTeam).commands);
-  for(const name of ['/undo','/retry','/title','/steer','/queue','/goal','/loop','/moa','/bg','/btw','/stop']) {
+  for(const name of ['/undo','/retry','/title','/steer','/queue','/moa','/bg','/btw','/stop']) {
    assert.ok(!listed.includes(name),`${role} lists ${name}`);
    const typed=typedCommand(role,`${name} x`,catalogue,inTeam);
    assert.equal(typed.kind,'refused',`${role} ${name}`);
@@ -245,6 +245,26 @@ test('a Team chat lists each Role what a private Conversation does, less what do
  for(const name of ['/plan','/learn','/help','/whoami','/refine']) assert.ok(list('contributor').includes(name),name);
  assert.ok(!list('contributor').includes('/cron')); assert.ok(list('manager').includes('/cron'));
  assert.ok(!list('manager').includes('/version')); assert.ok(list('owner').includes('/version'));
+});
+
+// #5069 (ADR 0097): the shelf above the box shows a goal and a loop to every Member and ends them, so both fit, each for the Role
+// it has in a private Conversation. The pinned Engine lists /goal and /loop; /subgoal and /heartbeat are older names of theirs there
+// (`/goal add`, `/loop`), held to their Roles on an Engine that lists them.
+test('a goal, a subgoal and a loop are listed and run in a Team chat for exactly the Roles they have', () => {
+ const both={...catalogue,commands:[...catalogue.commands,...['/subgoal','/heartbeat'].map(name=>({name,category:'Session',description:''}))]};
+ const four=['/goal','/subgoal','/loop','/heartbeat']; const list=(role,place=inTeam)=>names(commandsFor(role,both,place).commands).filter(name=>four.includes(name));
+ assert.deepEqual(names(commandsFor('owner',catalogue,inTeam).commands).filter(name=>four.includes(name)),['/goal','/loop']);
+ for(const role of roles) {
+  assert.deepEqual(list(role),list(role,{}),role);
+  for(const name of ['/goal','/subgoal','/loop']) assert.equal(mayRun(role,name),list(role).includes(name),`${role} ${name}`);
+ }
+ assert.deepEqual(['/goal','/subgoal','/loop'].map(name=>roles.filter(role=>list(role).includes(name))[0]),['contributor','contributor','manager']);
+ assert.deepEqual(typedCommand('contributor','/goal ship it',catalogue,inTeam),{kind:'command',name:'/goal',arg:'ship it'});
+ assert.deepEqual(typedCommand('manager','/loop 10m hi',catalogue,inTeam),{kind:'command',name:'/loop',arg:'10m hi'});
+ assert.equal(typedCommand('viewer','/goal ship it',catalogue,inTeam).kind,'refused');
+ assert.deepEqual(typedCommand('contributor','/subgoal and a title',both,inTeam),{kind:'command',name:'/subgoal',arg:'and a title'});
+ assert.deepEqual(typedCommand('contributor','/heartbeat 10m hi',both,inTeam),{kind:'refused',name:'/heartbeat',who:'manager'});
+ assert.equal(mayRun('owner','/no-such'),false);
 });
 
 test('a Role is read before the fit, so a command above the person says who can run it, and a Skill runs for whoever writes', () => {

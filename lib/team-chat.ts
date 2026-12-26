@@ -2,7 +2,7 @@ import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from './supabase-config';
 import type { supabase } from './supabase';
-import { isAside, type ConversationMessage, type MessageFile } from './conversations';
+import { beginsTurn, isAside, type ConversationMessage, type MessageFile } from './conversations';
 import { pastedContent, referenceValue } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
 import { readReplyFile, servedFile } from './reply-files.mjs';
@@ -28,6 +28,7 @@ import { carriedOf, withCarried, type CarriedRef } from './carried-boards.mjs';
 import { carriedFor } from './carried-check.mjs';
 import { spokenReply } from './silent-reply.mjs';
 import { leftWork, silentRow } from './silent-turn';
+import { standingTurn } from './standing-turn.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
@@ -225,6 +226,10 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   const exchanged=agentLines(message,context,{agents,agentName,files:handed});
   if(exchanged) return exchanged;
   if(message?.role==='user') {
+   // The message the Engine writes to begin a goal's next Turn or a loop's run (#5069) is one short line, and never its words. Read
+   // before what is hidden: a Turn a Resume began is one too.
+   const standing=standingTurn(message);
+   if(standing) return [{id:idOf(message),author:'engine' as const,author_name:'',body:'',created_at:atOf(message),...(standing.kind==='loop'?{kind:'loopTurn' as const,loopRun:standing.run}:{kind:'goalTurn' as const})}];
    // What the Engine hides is its own bookkeeping (a compaction summary alone, a request it restated), never a turn: the
    // Conversation's reader hides it the same way. The wake gtmworks started is its own words, never a turn of a person's. The row a background delegation's
    // result comes back in is the Engine's instructions and the sub-agents' raw results, never a turn either (#3332, #1488);
@@ -345,8 +350,8 @@ export function unansweredMessageId(stored:SessionMessage[],messages:readonly Om
  const at=messages.findIndex(message=>message.id===id);
  if(at<0||messages[at].silent) return null;
  for(const later of messages.slice(at+1)) {
-  // A person's message, or a Routine's result or failure, begins another Turn: what follows answers that one, not this.
-  if(later.author==='person'||later.kind==='routine'||later.kind==='routineFailed') break;
+  // What follows a message that begins another Turn answers that one, not this.
+  if(beginsTurn(later)) break;
   // A settled question's or Permission request's card is the Turn going on, no reply to it (#2834).
   // Another Agent's message or reply to this one (#1031) is no answer of this Agent's either (#3548).
   // Nor are the Steps a stopped Turn made before it wrote anything (#4530).

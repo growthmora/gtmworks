@@ -98,8 +98,10 @@ export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null,
 // `mentions` (#5084): the Members it mentions by "@name" in its words, in the order it names them; `own`: the reader.
 // `queued` (#5168): a message the Engine queued behind the Turn that runs, drawn after it until its own Turn begins (lib/queued-rows.mjs).
 // `pressed` (#4565): the page whose button the person pressed; the words are the button's (lib/page-press.mjs).
+// `goalTurn`, `loopTurn` (#5069): in a Team chat, a Turn the Engine began by itself for a goal, or for the run `loopRun` of a loop
+// (lib/standing-turn.mjs).
 // `carries` (#5173): the board that was open beside the chat, and the Tasks and nodes put into it (lib/carried-boards.mjs).
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,silent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,standsFor?:string[],subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,queued?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered,mentions?:{name:string,own?:true}[],carries?:BoardCarried[]};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit'|'goalTurn'|'loopTurn',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,silent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,standsFor?:string[],subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,queued?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered,mentions?:{name:string,own?:true}[],carries?:BoardCarried[],loopRun?:number};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};
@@ -107,6 +109,11 @@ export type Thought={text:string,ms?:number};
 // Agent's reply: the reply's wait, the no-reply check and Try again look past it. So are the words the Agent wrote with it,
 // or with a call that asked its person's permission (#1637), which it carries above its card, or alone.
 export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';
+// The line of a Turn the Engine began for a goal or a loop (#5069): what follows it answers that Turn.
+export const isStandingTurn=(message:{kind?:ConversationMessage['kind']})=>message.kind==='goalTurn'||message.kind==='loopTurn';
+/** Whether a Team chat's stored message begins another Turn than the one before it: a person's, a Routine's result or failure, or a
+ * goal's or a loop's own. */
+export const beginsTurn=(message:Pick<ConversationMessage,'author'|'kind'>)=>message.author==='person'||message.kind==='routine'||message.kind==='routineFailed'||isStandingTurn(message);
 // A provider's limit drawn under the person's message (#1493, #3028) is neither too: Try again and the no-reply check look
 // past it, and past a question, to the person's message and the Turn that did not answer it.
 export const isAside=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked'||message.kind==='limit';
