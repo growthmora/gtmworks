@@ -203,11 +203,11 @@ An answer is rarely finished here: it goes into an email, a document or a sheet,
 | 75 | Put a file an Agent wrote into a document (its Copy) | 5 | 1 | 1.2 → 1.3 | the same 17 marks → **nothing** |
 | 76 | Put a Task's description into an email (selected) | 4 | 0 | 0.5 | black blocks, 31% of the words cannot be read, the heading and the lists gone → **nothing** |
 | 77 | Put a Plan card's description into an email (selected) | 3 | 0 | 0.2 → 0.3 | a black block, and the heading gone → **nothing** |
-| 78 | Bring a brief from a document into a chat | 3 | 1 | 0.4 | 2 addresses lost and nothing said, so the Agent never sees them; 2 headings, 5 list marks |
-| 79 | Bring a brief from a document into a Plan card | 3 | 0 | 0 | the same |
-| 80 | Bring a brief from a document into a new Task | 3 | 0 | 0.2 | the same |
+| 78 | Bring a brief from a document into a chat | 3 | 1 | 0.4 | 2 addresses lost and nothing said, so the Agent never sees them; 5 list marks → **nothing**; a heading is a line of its own, as a message is plain words |
+| 79 | Bring a brief from a document into a Plan card | 3 | 0 | 0 | 2 addresses, 2 headings, 5 list marks → **nothing** |
+| 80 | Bring a brief from a document into a new Task | 3 | 0 | 0.2 | 2 addresses, 2 headings, 5 list marks → **nothing** |
 
-Tasks 71 to 77 are #5309, on its way. The three pastes [before](looks/copied-out/before.png) and [now](looks/copied-out/after.png). The cause was shared: a copy carried the dark page's colours and icons, or the Markdown marks alone.
+Tasks 71 to 77 are #5309, merged. Tasks 78 to 80 are #5313, on its way: a brief pasted in [a Task](looks/brought-in/task.png), and an outline on [a whiteboard's node](looks/brought-in/whiteboard.png), which was a flat row of nodes before. The three pastes [before](looks/copied-out/before.png) and [now](looks/copied-out/after.png). The cause was shared: a copy carried the dark page's colours and icons, or the Markdown marks alone.
 
 A fault of my own walk, put right: the first table said the same of task 77 as of 76, because the walk had pasted what it copied in 76. It now fails when nothing new was copied, and both tasks were measured again on `main`.
 
@@ -248,6 +248,7 @@ Run it again: `node lab/measure/eighth.mjs`.
 | [#5298](https://github.com/growthmora/gtmworks/pull/5298) (#5296) | Ctrl+Z, or ⌘Z, takes back what a notice offers to undo: a chat, a Task or a card put away by mistake, a setting, a move. On a Plan board it undoes as Z does. | task 70: back at once, where Ctrl+Z did nothing and the notice's button was there for six seconds |
 | [#5301](https://github.com/growthmora/gtmworks/pull/5301) (#5299) | A message found by the search box, and a file in the Library, open the private chat at that message, lit for a moment. Before, the chat opened at its end and the message was looked for by eye. | Task 61: 17 presses to 2; task 62: 18 to 4 |
 | [#5306](https://github.com/growthmora/gtmworks/pull/5306) (#5304) | The search box finds a chat marked Done, by its name and by what was said in it, and an archived Plan card by its name, each after the rest and marked Archived. A Plan card is found by its name also when other cards mention the words. Before, the box said "Nothing matches". | Task 63: 5 presses to 2; task 64: 6 to 3 |
+| [#5309](https://github.com/growthmora/gtmworks/pull/5309) (#5307) | An answer copied out, with Copy or by hand, pastes into an email or a document ready to send: headings, lists, tables, links and bold, no marks to clean and no black blocks. The same for a Task, a Plan card and a file an Agent wrote. | Tasks 71 to 77: from 17 marks, or up to 92% of the words unreadable, to nothing left by hand |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter.
 
@@ -279,10 +280,11 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 
-**On its way:** #5309 (#5307): what is copied out of gtmworks, with Copy or by hand, pastes readable, with its headings, lists, tables and links (tasks 71 to 77). Next: a brief brought in keeps its addresses, headings and lists (tasks 78 to 80).
+**On its way:** #5313 (#5311): a brief pasted from a document keeps its addresses, headings, lists and tables, in a chat, a Task, a Plan card, a comment and a whiteboard (tasks 78 to 80).
 
 ## 5. What could not be judged here
 
+- A real paste between gtmworks and Gmail, Google Docs, Word or Excel (#5309, #5313): it was tried with a plain page of rich text and with HTML written as those programs write it.
 - How long an Agent really thinks, and what its answers are worth: the local Engine is the test one, with no model.
 - What a real install's network adds to each wait.
 - How the waiting compares with the first days' figures: the machine's own speed changes from day to day.

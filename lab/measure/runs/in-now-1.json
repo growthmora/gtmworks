@@ -13,8 +13,8 @@
   },
   "carried": [],
   "steps": [
-   "The chat · 446 ms",
-   "Copy · 193 ms",
+   "The chat · 444 ms",
+   "Copy · 129 ms",
    "pastes"
   ]
  },
@@ -25,16 +25,16 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 0.8,
+  "waited": 0.7,
   "longest": {
    "at": "Selects the words",
    "seconds": 0.4
   },
   "carried": [],
   "steps": [
-   "The chat · 322 ms",
-   "Selects the words · 424 ms",
-   "Copies them · 11 ms",
+   "The chat · 300 ms",
+   "Selects the words · 397 ms",
+   "Copies them · 5 ms",
    "pastes"
   ]
  },
@@ -45,16 +45,16 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 0.9,
+  "waited": 0.6,
   "longest": {
    "at": "Selects the words",
-   "seconds": 0.6
+   "seconds": 0.3
   },
   "carried": [],
   "steps": [
-   "The chat · 299 ms",
-   "Selects the words · 556 ms",
-   "Copies them · 8 ms",
+   "The chat · 285 ms",
+   "Selects the words · 349 ms",
+   "Copies them · 5 ms",
    "pastes"
   ]
  },
@@ -65,15 +65,15 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 0.5,
+  "waited": 0.4,
   "longest": {
    "at": "The chat",
    "seconds": 0.3
   },
   "carried": [],
   "steps": [
-   "The chat · 332 ms",
-   "Copy on the table · 132 ms",
+   "The chat · 328 ms",
+   "Copy on the table · 110 ms",
    "pastes"
   ]
  },
@@ -84,17 +84,17 @@
   "typed": 0,
   "again": 0,
   "pages": 1,
-  "waited": 1.3,
+  "waited": 1.5,
   "longest": {
    "at": "Library",
    "seconds": 0.7
   },
   "carried": [],
   "steps": [
-   "More · 103 ms",
-   "Library · 719 ms",
-   "The file · 312 ms",
-   "Copy · 186 ms",
+   "More · 101 ms",
+   "Library · 723 ms",
+   "The file · 346 ms",
+   "Copy · 303 ms",
    "pastes"
   ]
  },
@@ -112,9 +112,9 @@
   },
   "carried": [],
   "steps": [
-   "The Task · 213 ms",
-   "Selects the words · 313 ms",
-   "Copies them · 18 ms",
+   "The Task · 197 ms",
+   "Selects the words · 292 ms",
+   "Copies them · 16 ms",
    "pastes"
   ]
  },
@@ -132,8 +132,8 @@
   },
   "carried": [],
   "steps": [
-   "Selects the words · 277 ms",
-   "Copies them · 7 ms",
+   "Selects the words · 263 ms",
+   "Copies them · 6 ms",
    "pastes"
   ]
  },
@@ -150,11 +150,11 @@
    "seconds": 0.4
   },
   "carried": [
-   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
+   "to put back by hand: 2 headings"
   ],
   "steps": [
-   "The chat · 414 ms",
-   "Pastes · 60 ms"
+   "The chat · 375 ms",
+   "Pastes · 77 ms"
   ]
  },
  {
@@ -169,11 +169,9 @@
    "at": "Pastes",
    "seconds": 0
   },
-  "carried": [
-   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
-  ],
+  "carried": [],
   "steps": [
-   "Pastes · 9 ms"
+   "Pastes · 14 ms"
   ]
  },
  {
@@ -183,17 +181,15 @@
   "typed": 0,
   "again": 0,
   "pages": 0,
-  "waited": 0.2,
+  "waited": 0.3,
   "longest": {
    "at": "New task",
-   "seconds": 0.2
+   "seconds": 0.3
   },
-  "carried": [
-   "to put back by hand: 2 addresses lost with nothing said, 2 headings, 5 list marks"
-  ],
+  "carried": [],
   "steps": [
-   "New task · 221 ms",
-   "Pastes · 17 ms"
+   "New task · 254 ms",
+   "Pastes · 44 ms"
   ]
  }
 ]
