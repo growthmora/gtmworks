@@ -107,6 +107,20 @@ def answered(found: dict | None, person: str, agent_profile: str, current: dict 
             and current["turn_id"] != found["turn_id"] and current["marked"] > max(found["marked"], found["asked"]))
 
 
+def heard(session_id: str, person: str, what: str) -> str:
+    """Whether the Administrator said yes to `what`, asking for it when it was not asked yet: ``yes``; ``waiting``, asked in this
+    very turn; or ``asked``, just now. `what` is an Agent's profile, or whatever else waits for a yes in a later turn: a webhook's
+    deletion, or what is written into a Vercel project (webhook_tool.py, vercel_env.py)."""
+    found, current = asked(session_id), turn(session_id)
+    if answered(found, person, what, current):
+        return "yes"
+    # Asked again in the turn it was asked in: what was asked stays under its own turn. Anything else is a first call.
+    if same(found, person, what) and current and current["turn_id"] == found["turn_id"]:
+        return "waiting"
+    ask(session_id, person, what, current)
+    return "asked"
+
+
 def done(session_id: str) -> None:
     db = _db()
     try:

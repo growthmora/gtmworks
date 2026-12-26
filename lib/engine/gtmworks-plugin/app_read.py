@@ -10,8 +10,8 @@ which alone knows whose they are and which Role may ask (app/api/numbers). It ma
 days are the Company's while its main profile has none set (#4341). What a module keeps, it keeps in the main
 profile's plugin data, so no Company reads another's; gtmworks's database holds none of it (ADR 0039).
 
-The Engine's allowlist (scripts/engine-managed.yml ``mcp_allowlist``) names servers, not tools, so the tools that may be
-called are READS below, checked before every call. What an App answers beside the figures is never read or followed.
+The Engine's allowlist (scripts/engine-managed.yml ``mcp_allowlist``) names servers, not tools, so the tools a read may
+call are READS below, checked before every call. The one App this plugin writes to is not read here: vercel_env.py (#5331). What an App answers beside the figures is never read or followed.
 
 It leans on private names of the Engine, which docs/engine-probes/app-read/run.sh runs again at each bump of the pin: the
 listener's ``_check_auth`` and ``gateway.run._profile_runtime_scope``.
@@ -32,7 +32,7 @@ from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-# Every tool gtmworks may call with no model, by App. A tool that writes or spends is never added here.
+# Every tool a read may call, by App. A tool that writes or spends is never added here.
 READS = {
     "meta-ads": ("ads_get_ad_accounts", "ads_get_ad_entities"),
     "odoo": ("aggregate_records", "get_fields", "search_records", "list_models"),
@@ -79,6 +79,11 @@ def read_tool(call, server: str, tool: str, arguments: dict, shape: type = dict)
     except Exception as error:
         logger.warning("gtmworks: %s/%s could not be called: %s", server, tool, type(error).__name__)
         raise Unread("call") from error
+    return body_of(said, shape)
+
+
+def body_of(said, shape: type | tuple[type, ...] = dict):
+    """What an App answered a ``call_mcp`` with, whole and of this shape; Unread otherwise, with the App's own error in ``said``."""
     if isinstance(said, dict) and said.get("ok") is False and isinstance(said.get("error"), str):
         raise Unread("answer", said["error"])
     if isinstance(said, dict) and said.get("truncated"):

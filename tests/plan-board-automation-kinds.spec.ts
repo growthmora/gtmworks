@@ -135,8 +135,7 @@ test('through the gate, each new trigger fires once on its event, each new actio
   await step('POST',`cards/${marker}/comments`,{body:'The last one'});
   const bound=Number((await laneRowsAsync(`select max(id) as id from plan_board.activity where board_id='${board}' and card_id='${marker}'`))[0].id);
   // The kinds each rule hears, from the Add-on's own module, read as an ES module (as plan-board-erase.spec.ts reads its
-  // store): a static import would compile it and refused.mjs as the test's own, which another spec's import of the store
-  // in the same worker then cannot link.
+  // store).
   const {heardKinds}=await import(pathToFileURL(resolve('addons/plan-board/rules.mjs')).href) as typeof import('../addons/plan-board/rules.mjs');
   const behind=async()=>{
    const rules=await laneRowsAsync<{id:string,trigger:unknown}>(`select id,trigger from plan_board.rules where board_id='${board}'`);

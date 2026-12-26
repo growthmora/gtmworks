@@ -23,7 +23,7 @@ type Agent=typeof nour;
 type Entry={kind:string,card:string|null,person:{id:string,name?:string},rule:{id:string}|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-// The gate's headers, read as the Add-on's own module: a static import fails tests/spec-addon-imports.test.mjs.
+// The gate's headers, read as the Add-on's own module.
 let agentRole:typeof import('../addons/plan-board/contract.mjs').agentRole;
 let gateHeaders:typeof import('../addons/plan-board/contract.mjs').gateHeaders;
 test.beforeAll(async({},testInfo)=>{

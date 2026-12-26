@@ -30,11 +30,9 @@ const allEvents=['mentions','comments','dueDates','removedFromCard','attachments
 
 test.describe.configure({mode:'serial'});
 let catcher:Awaited<ReturnType<typeof smtpCatcher>>;
-// The Add-on's reader of a message, an ES module of the Add-on's own, read as one (a static import fails
-// tests/spec-addon-imports.test.mjs).
+// The Add-on's reader of a message, an ES module of the Add-on's own, read as one.
 let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
-// The largest file a card takes, read as the Add-on's own module with readMessage (a static import fails
-// tests/spec-addon-imports.test.mjs).
+// The largest file a card takes, read as the Add-on's own module with readMessage.
 let largestFile:typeof import('../addons/plan-board/contract.mjs').largestFile;
 // The Add-on's store, read as the Add-on reads it, for the case that proves `stillDue` against the real schema (as
 // plan-board-erase.spec.ts reads the store): the running Add-on's own schema and row policies are the real ones.
@@ -249,7 +247,7 @@ test('a notification left to be sent when its person turned its event off is not
   await query(`update plan_board.notifications set mail_pending=true where id=${note}`);
   // The read mailOut makes just before it sends, against the real schema: still to be sent and unread, but not of an event
   // they are emailed, so not due — even when the pass before it had already chosen this notification (#2003). Its send is
-  // the running pass's below: mail-out reads the page's words, which this spec loads as Playwright compiles it.
+  // the running pass's below.
   const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`);
   try { expect(await store.stillDue(company,people.manager,[note])).toEqual([]); } finally { await store.end(); }
   const mails=()=>mailsTo('manager@example.com');

@@ -232,5 +232,12 @@
   "logWebhook.started": "a run started",
   "logWebhook.routine_took": "handed to its routine",
   "logWebhook.filtered": "filtered out",
-  "logWebhook.refused": "refused"
+  "logWebhook.refused": "refused",
+  "logActWebhookSecretSent": "put into Vercel for {0} the secret of the webhook",
+  "logActWebhookAddressSent": "put into Vercel for {0} the address of the webhook",
+  "logWebhook.production": "production",
+  "logWebhook.preview": "preview",
+  "logWebhook.development": "development",
+  "logActWebhookSecretUnsure": "sent to Vercel for {0}, with no answer, the secret of the webhook",
+  "logActWebhookAddressUnsure": "sent to Vercel for {0}, with no answer, the address of the webhook"
 }
