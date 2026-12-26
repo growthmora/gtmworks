@@ -46,7 +46,7 @@ test.after(()=>{ for(const reader of readers) reader.leave(); forgetWatches(); }
 
 test('a loop in the shelf\'s words: how often, its runs of the most it may do, when the next is due, its state and why it ended',()=>{
  const due=1_900_000_000; const shown=more=>teamShelf({goal:null,loop:{...loop({next_due_at:due}),...more}}).loop;
- assert.deepEqual(shown({}),{title:'Check the inbox',state:'active',every:300,runs:2,most:100,next:due*1000,until:null,why:null});
+ assert.deepEqual(shown({}),{title:'Check the inbox',state:'active',every:300,runs:2,most:100,next:due*1000,until:null,why:null,setAt:1});
  assert.deepEqual([shown({times:5}).most,shown({mode:'self_paced',interval_seconds:0}).every,shown({until:' the page is up '}).until],[5,null,'the page is up']);
  assert.equal(shown({awaiting_response:true}).next,null,'a run it is on now is not due');
  assert.deepEqual([shown({deferred_by_goal:true}).state,shown({deferred_by_goal:true}).next],['waiting',null],'one behind an active goal waits for it');
@@ -116,6 +116,32 @@ test('a Stop that finds no Turn left still holds the goal and the loop, so nothi
  assert.deepEqual([told.at(-1).goal.state,told.at(-1).loop.state],['paused','paused']);
  const rows=stored().length; await until(()=>begun()===1,'the Turn that was due'); await quiet();
  assert.equal(stored().length,rows,'the Engine drops it: nothing was written and nobody was answered'); assert.equal(team().goOn(chat),false);
+});
+
+test('a Stop with no Turn left asks the Engine what stands, never what the page last heard, and is not told as done when it does not answer',async()=>{
+ onChat(); await attached(); await until(()=>fake.settings.teamControls.length===1,'the first read');
+ // A goal set where the watch heard nothing of it.
+ const publish=fake.settings.chat.watch.publish; fake.settings.chat.watch.publish=()=>{};
+ try { team().set(chat,{goal:goal()}); } finally { fake.settings.chat.watch.publish=publish; }
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'none'}); assert.equal(team().control(chat).goal.status,'paused');
+ team().set(chat,{goal:goal()}); fake.settings.teamCallGate=new Promise(()=>{});
+ const stopping=stopTeamChatTurn(agent); await until(()=>fake.settings.teamControls.length===4,'the Stop to ask');
+ for(const socket of fake.settings.chat.sockets) socket.terminate?.(); fake.settings.teamCallGate=null;
+ assert.deepEqual(await stopping,{state:'unreachable'});
+ fake.settings.noTeamControl=true; await attached();
+});
+
+test('an act for a goal another took the place of is refused and leaves the new one, and an answer older than a change told since is told to nobody',async()=>{
+ const told=onChat(); await attached(); team().set(chat,{goal:goal({status:'paused',created_at:7})});
+ assert.deepEqual(await controlTeamChat(connection,{...at,act:'goal.clear',setAt:3}),{state:'replaced'}); assert.equal(team().control(chat).goal.created_at,7);
+ await until(()=>told.at(-1)?.goal,'the goal to be told'); assert.equal(told.at(-1).goal.setAt,7);
+ // The act is done, and the goal ends before its answer comes.
+ let answerIt=()=>{}; fake.settings.teamAnswerGate=new Promise(resolve=>{ answerIt=resolve; });
+ const asking=act('goal.pause'); await until(()=>fake.settings.teamControls.length===3,'the act to be asked'); await quiet();
+ team().set(chat,{goal:goal({status:'done',created_at:7})}); await until(()=>told.at(-1).goal.state==='done','the end to be told');
+ const lines=told.length; answerIt(); fake.settings.teamAnswerGate=null;
+ assert.equal((await asking).shelf.goal.state,'done'); assert.equal(told.length,lines);
+ assert.equal((await controlTeamChat(connection,{...at,act:'goal.clear',setAt:7})).shelf,null);
 });
 
 test('an Agent moved to another profile shows nothing of the goal of the chat it left, though its new chat is not there to read',async()=>{

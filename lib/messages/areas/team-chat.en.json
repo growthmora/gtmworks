@@ -66,6 +66,7 @@
   "teamChatGoalTurn": "Went on with the goal",
   "teamChatLoopTurn": "Loop, run {0}",
   "teamChatShelfFailed": "The Agent did not answer, so nothing changed. Try again.",
+  "teamChatShelfReplaced": "Someone changed this first, so nothing was done. Look at what is here now.",
   "teamShelfLoop": "Loop",
   "teamShelfEvery": "Every {0}",
   "teamShelfOwnPace": "At its own pace",

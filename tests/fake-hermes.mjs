@@ -1240,7 +1240,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // The Turns the Engine began by itself on a Bot Chat (#5069), and how long it waits between two of a goal's (ms). A plugin of an
   // earlier release does not read or act on them (`noTeamControl`).
   engineTurns:/** @type {any[]} */([]),engineTurn:/** @type {any} */(null),goalPause:60,noTeamControl:false,
-  teamCallDelay:0,noTeamCommands:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),
+  teamCallDelay:0,noTeamCommands:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),teamAnswerGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
@@ -1707,8 +1707,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const sessionTurns=new Map();
  const play=run=>{
   const before=sessionTurns.get(run.sessionId)??Promise.resolve();
-  const turn=before.then(()=>run.skip?.()?undefined:playTurn(run)).catch(()=>{});
-  if(run.botChat) void turn.then(()=>settings.chat?.teamShelf.ended(run.sessionId));
+  // One skipped was no Turn, so no goal counts it.
+  let skipped=false; const turn=before.then(()=>{ skipped=!!run.skip?.(); return skipped?undefined:playTurn(run); }).catch(()=>{});
+  if(run.botChat) void turn.then(()=>{ if(!skipped) settings.chat?.teamShelf.ended(run.sessionId); });
   sessionTurns.set(run.sessionId,turn);
   return turn;
  };
@@ -4927,11 +4928,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    // The goal and the loop of the chat (#5069), read or acted on by one of six acts, as the plugin takes them.
    if(call.method==='control'&&!settings.noTeamControl&&!settings.noTeamCommands) {
-    const params=call.params??{}; const {action,...more}=params;
+    const params=call.params??{}; const {action,created_at:seen,...more}=params;
     const wrong=Object.keys(more).length?'params':Object.hasOwn(params,'action')&&!['goal.pause','goal.resume','goal.clear','loop.pause','loop.resume','loop.stop'].includes(action)?'action':null;
     if(wrong) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:wrong}})); return; }
+    if(seen!==undefined&&settings.chat.team.control(bot.id)[action.split('.')[0]]?.created_at!==seen) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'replaced'}})); return; }
     (settings.teamCallGate??Promise.resolve()).then(()=>setTimeout(()=>chat.call(ws,action?'session.control':'session.control.read',{session_id:bot.id,...(action?{action}:{})},
-     result=>{ ws.send(JSON.stringify({id:call.id,result:{control:result.control}})); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
+     // `teamAnswerGate`: an answer made and still on its way, which a change told since overtakes.
+     result=>{ const said=JSON.stringify({id:call.id,result:{control:result.control}}); if(settings.teamAnswerGate) void settings.teamAnswerGate.then(()=>ws.send(said)); else ws.send(said); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
     return;
    }
    if(!Object.hasOwn({interrupt:1,clarify:1,approve:1,connection:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }

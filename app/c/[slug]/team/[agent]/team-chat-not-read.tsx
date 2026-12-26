@@ -9,6 +9,7 @@ import type { DetailsAgent } from '@/app/agent-details';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { useDetailsPanel } from '@/app/details-panel';
 import TeamChat from './team-chat';
+import type { ShelfResumes } from './team-shelf';
 
 type Loaded={agent:{id:string,name:string},messages:ConversationMessage[],writer:boolean,writing:boolean,more:boolean,nextOffset:number};
 type Answer=Loaded&{failedMessage?:number|null};
@@ -16,7 +17,7 @@ type Answer=Loaded&{failedMessage?:number|null};
 // A Team chat whose first read failed (#4157): as a private Conversation's failed first read, it says the chat could not
 // be read, with Try again, and reads again on its own (useReadAgain) until a read lands or an answer says it never will.
 // Once one lands the chat takes the line's place with no reload.
-export default function TeamChatNotRead({slug,company,agent,personName,details=null,detailsAgent=null}:{slug:string,company:string,agent:string,personName:string,details?:Promise<AgentDetailsView>|AgentDetailsView|null,detailsAgent?:DetailsAgent|null}) {
+export default function TeamChatNotRead({slug,company,agent,personName,resumes,details=null,detailsAgent=null}:{slug:string,company:string,agent:string,personName:string,resumes?:ShelfResumes,details?:Promise<AgentDetailsView>|AgentDetailsView|null,detailsAgent?:DetailsAgent|null}) {
  const {t}=useI18n();
  const [chat,setChat]=useState<Loaded|null>(null); const [reads]=useState(readOrder);
  // No chat is drawn yet, so there are no details beside it; the chat that takes this line's place says its own.
@@ -42,7 +43,7 @@ export default function TeamChatNotRead({slug,company,agent,personName,details=n
  useReadAgain(refresh,!chat);
  if(chat) {
   const record:ConversationRecord={conversation:{id:chat.agent.id,agent_id:chat.agent.id,agent_name:chat.agent.name,face:chat.agent.id},messages:chat.messages,usage:null,pending:false,failed:false,working:null,canStop:false};
-  return <TeamChat slug={slug} company={company} agent={detailsAgent??chat.agent} personName={personName} record={record} writer={chat.writer} writing={chat.writing} more={chat.more} nextOffset={chat.nextOffset} details={details}/>;
+  return <TeamChat slug={slug} company={company} agent={detailsAgent??chat.agent} personName={personName} record={record} writer={chat.writer} writing={chat.writing} more={chat.more} nextOffset={chat.nextOffset} resumes={resumes} details={details}/>;
  }
  return <div className="chat"><div className="transcript"><div className="transcript__col"><p className="note" role="alert" data-outcome="unread">{t('teamChatUnread')} <button type="button" className="link-btn" onClick={()=>void refresh()}>{t('tryAgain')}</button></p></div></div></div>;
 }

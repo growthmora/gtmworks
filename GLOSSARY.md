@@ -340,7 +340,7 @@ Work an Agent does again on a schedule: what to do, in a few words or a sentence
 _Avoid_: Recurring task, مهمة متكررة, cron job
 
 **Loop / تكرار**:
-A task an Agent does again and again inside one chat, set there with `/loop`: every so often or at the Agent's own pace, until it is stopped, its condition is met or its runs are used up. The Engine keeps it on the chat's session and begins each run by itself, and gtmworks keeps nothing of it. In a Team chat it has a row on the shelf above the box, which every reader sees, beside the row of the goal set with `/goal` (ADR 0097). It is not a Routine, which is its Agent's, on a schedule, and outside any chat.
+A task an Agent does again and again inside one chat, set there with `/loop`: every so often or at the Agent's own pace, until it is stopped, its condition is met or its runs are used up. Each run begins by itself. In a Team chat it is everyone's: every reader sees it, and whoever may write there pauses or stops it (ADR 0097). It is not a Routine, which is its Agent's, on a schedule, and outside any chat.
 _Avoid_: Heartbeat, recurring task
 
 **Skill / مهارة**:

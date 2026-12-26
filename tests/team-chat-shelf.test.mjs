@@ -56,8 +56,9 @@ test('the route takes an Agent and one of six acts, reads the Role again, and na
  const said=async answer=>[answer.status,(await answer.json()).error];
  const ok=await asks({company,agent,act:'loop.stop'});
  assert.deepEqual([ok.status,await ok.json()],[200,{shelf:standing}]); assert.deepEqual(world.asked,[{agent,company,act:'loop.stop'}]);
+ assert.equal((await asks({company,agent,act:'goal.clear',setAt:1798303769.8276308})).status,200); assert.deepEqual(world.asked[1],{agent,company,act:'goal.clear',setAt:1798303769.8276308});
  world.asked.length=0;
- for(const bad of ['{',[],{company,agent},{company,agent,act:'goal.edit'},{company,agent,act:'interrupt'},{company,agent,act:'loop.stop',session:'s'},{company,agent,act:'loop.stop',method:'x'},{company,agent:'x',act:'loop.stop'}]) assert.equal((await asks(bad)).status,400,JSON.stringify(bad));
+ for(const bad of ['{',[],{company,agent},{company,agent,act:'goal.edit'},{company,agent,act:'interrupt'},{company,agent,act:'loop.stop',session:'s'},{company,agent,act:'loop.stop',method:'x'},{company,agent,act:'loop.stop',setAt:'1'},{company,agent:'x',act:'loop.stop'}]) assert.equal((await asks(bad)).status,400,JSON.stringify(bad));
  assert.equal((await asks({company,agent,act:'loop.stop'},{'sec-fetch-site':'cross-site'})).status,403);
  // A Viewer is refused by the route's own Role, and by the act's when that lets them through.
  assert.deepEqual(await said(await asks({company,agent,act:'goal.pause'},{},'refused')),[403,'teamChatNotAllowed']);
@@ -65,7 +66,7 @@ test('the route takes an Agent and one of six acts, reads the Role again, and na
  world.user=null; assert.equal((await asks({company,agent,act:'goal.pause'})).status,401);
  assert.deepEqual(world.asked,[],'the Engine was asked nothing');
  world.user=undefined; world.role='contributor';
- for(const [state,status,error] of [['older',409,'agentsOlder'],['declined',409,'teamChatUnsettled'],['unreachable',503,'teamChatShelfFailed'],['failed',502,'teamChatShelfFailed']]) { world.answer={state}; assert.deepEqual(await said(await asks({company,agent,act:'goal.pause'})),[status,error]); }
+ for(const [state,status,error] of [['older',409,'agentsOlder'],['declined',409,'teamChatUnsettled'],['unreachable',503,'teamChatShelfFailed'],['replaced',409,'teamChatShelfReplaced'],['failed',502,'teamChatShelfFailed']]) { world.answer={state}; assert.deepEqual(await said(await asks({company,agent,act:'goal.pause'})),[status,error]); }
  for(const [engine,status,error] of [['missing',404,'teamChatNotFound'],['unreachable',503,'teamChatShelfFailed']]) { world.engine=engine; assert.deepEqual(await said(await asks({company,agent,act:'goal.pause'})),[status,error]); }
 });
 

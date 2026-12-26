@@ -122,7 +122,7 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:
  // an earlier release runs the command and has no shelf.
  if(keepsWorking.has(name)) {
   const shelf=await read.engine.teamChat.control({agent,company});
-  if(shelf.state!=='done') return {state:'failed',...failures[shelf.state]};
+  if(shelf.state!=='done') return {state:'failed',...failures[shelf.state==='replaced'?'failed':shelf.state]};
  }
  const ran=await read.engine.teamChat.command({agent,company,name,arg,builds});
  if(ran.state==='output') return {state:'output',name,output:ran.output};

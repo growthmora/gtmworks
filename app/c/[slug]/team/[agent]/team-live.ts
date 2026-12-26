@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useRouter } from 'next/navigation';
 import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import { onThisClock } from '@/app/conversation/engine-run';
@@ -40,7 +40,7 @@ function settledOver(now:Asking,settled:LiveSettled):Asking {
  return settled.by&&!now.settled.by?{...now,settled:{...now.settled,by:settled.by}}:now;
 }
 
-export function useTeamLive({company,agent,began,ended}:{company:string,agent:string,began?:()=>void,ended:()=>Promise<unknown>}):EngineLive&{asking:readonly Asking[],settle:(settled:LiveSettled)=>void,shelf:TeamShelf|null,setShelf:(shelf:TeamShelf|null)=>void} {
+export function useTeamLive({company,agent,began,ended}:{company:string,agent:string,began?:()=>void,ended:()=>Promise<unknown>}):EngineLive&{asking:readonly Asking[],settle:(settled:LiveSettled)=>void,shelf:TeamShelf|null,setShelf:Dispatch<SetStateAction<TeamShelf|null>>} {
  const [view,setView]=useState<LiveRun|null>(null);
  const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
  const [reply,setReply]=useState('');

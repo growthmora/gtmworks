@@ -115,8 +115,11 @@ async def went_on(client: Any, session: str, sent: Any, token: Any, *, attached:
 async def control(client: Any, session: str, params: dict) -> dict:
     """The chat's goal and loop as the Engine holds them (`session.control.read`), or one of ACTIONS on them (`session.control`)
     and what they are after it (#5069, ADR 0097). Who may do which is gtmworks's to check before it asks. A caller that names a
-    session, a method or an action not in ACTIONS is refused, before the Engine is asked."""
-    if set(params) - {"action"}:
+    session, a method or an action not in ACTIONS is refused, before the Engine is asked. `created_at` says which goal or loop the
+    action is for, as the read gave it: one that another took the place of is `replaced`, and nothing is done to the other."""
+    seen = params.get("created_at")
+    if set(params) - {"action", "created_at"} or ("created_at" in params and
+                                                  ("action" not in params or isinstance(seen, bool) or not isinstance(seen, (int, float)))):
         raise Refused("params")
     if "action" not in params:
         answer = await client.rpc("session.control.read", session_id=session)
@@ -124,6 +127,11 @@ async def control(client: Any, session: str, params: dict) -> dict:
     action = params["action"]
     if not isinstance(action, str) or action not in ACTIONS:
         raise Refused("action")
+    if seen is not None:
+        now = await client.rpc("session.control.read", session_id=session)
+        stands = (now.get("control") or {}).get(action.split(".")[0]) if isinstance(now, dict) else None
+        if not isinstance(stands, dict) or stands.get("created_at") != seen:
+            raise Refused("replaced")
     answer = await client.rpc("session.control", session_id=session, action=action)
     answer = answer if isinstance(answer, dict) else {}
     await went_on(client, session, answer.get("dispatch"), answer.get("goal_resume"))

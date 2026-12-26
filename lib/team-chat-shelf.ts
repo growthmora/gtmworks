@@ -24,16 +24,17 @@ const failures={
  older:{error:'agentsOlder',status:409},
  declined:{error:'teamChatUnsettled',status:409},
  unreachable:{error:'teamChatShelfFailed',status:503},
+ replaced:{error:'teamChatShelfReplaced',status:409},
  failed:{error:'teamChatShelfFailed',status:502},
 } as const;
 
-/** `act` done on the Agent's Team chat, with the shelf after it; or why it was not, in the catalogue's words. */
-export async function actOnTeamShelf(db:SupabaseClient,{company,agent,person,act}:{company:string,agent:string,person:string,act:TeamShelfAct}):Promise<{state:'done',shelf:TeamShelf|null}|{state:'refused',error:string,status:number}> {
+/** `act` done on the Agent's Team chat, on the goal or the loop set at `setAt` when the page says which, with the shelf after it; or why it was not, in the catalogue's words. */
+export async function actOnTeamShelf(db:SupabaseClient,{company,agent,person,act,setAt}:{company:string,agent:string,person:string,act:TeamShelfAct,setAt?:number|null}):Promise<{state:'done',shelf:TeamShelf|null}|{state:'refused',error:string,status:number}> {
  const role=await roleOf(db,company,person);
  if(!role||!mayAct(role,act)) return {state:'refused',error:'teamChatNotAllowed',status:403};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'refused',error:'teamChatNotFound',status:404};
  if(target.state!=='found') return {state:'refused',...failures.unreachable};
- const done=await target.engine.teamChat.control({agent,company,act});
+ const done=await target.engine.teamChat.control({agent,company,act,...(typeof setAt==='number'?{setAt}:{})});
  return done.state==='done'?done:{state:'refused',...failures[done.state]};
 }

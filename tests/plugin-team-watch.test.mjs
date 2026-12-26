@@ -54,6 +54,7 @@ class Client:
             if params['name'] == 'long':
                 return {'type': 'exec', 'output': 'x' * tw.FRAME_LIMIT}
             if params['name'] == 'goal':
+                self.held['goal'] = {'status': 'active'}
                 return {'type': 'send', 'message': 'go on with it', 'display': '/goal resume', 'goal_resume': 'token-2', 'notice': 'Goal resumed: the launch copy'}
             if params['name'] == 'launch-report':
                 return {'type': 'skill', 'name': 'launch-report', 'message': 'التقرير', 'arg': params['arg'], 'timeout': _timeout}
@@ -135,10 +136,10 @@ async def run(socket, profile, client, chats=None, beat=0.05, wait=0.3):
             pass
     return {'log': log, 'asked': asked, 'refused': refused, 'ended': done}
 
-async def held(calls, goal=None, loop=None, fails=(), generation=4):
+async def held(calls, goal=None, loop=None, fails=(), generation=4, at=None):
     # What a chat with this goal and loop is asked, and answers, for these calls (#5069).
     client = Client({'running': True, 'execution_generation': generation, 'last_sequence': 0, 'prompts': []}, since={'events': [], 'snapshot_required': False})
-    client.held, client.fails = {'goal': goal and {'status': goal}, 'loop': loop and {'status': loop}}, fails
+    client.held, client.fails = {'goal': goal and {'status': goal, **({'created_at': at} if at else {})}, 'loop': loop and {'status': loop}}, fails
     socket = Socket(calls)
     await run(socket, 'alpha', client)
     asked = [one for one in client.asked if one[0] not in ('session.resume', 'session.events.since')]
@@ -153,8 +154,12 @@ async def main():
     out['stop_unread'] = await held(stop, goal='active', fails=('session.control.read',))
     out['control'] = await held([{'id': 'read', 'method': 'control', 'params': {}}, *[{'id': action, 'method': 'control', 'params': {'action': action}} for action in
         ('goal.pause', 'goal.resume', 'goal.clear', 'loop.pause', 'loop.resume', 'loop.stop')]], goal='active', loop='active')
+    client_goal = {'id': 'mine', 'method': 'control', 'params': {'action': 'goal.clear', 'created_at': 1798303769.8276308}}
+    for name, at in (('control_seen', 1798303769.8276308), ('control_replaced', 1798303799.5)):
+        out[name] = await held([client_goal], goal='active', at=at)
+    out['control_gone'] = await held([client_goal])
     out['control_refused'] = await held([{'id': f'x{at}', 'method': 'control', 'params': params} for at, params in enumerate(
-        [{'action': 'goal.edit'}, {'action': 'heartbeat.stop'}, {'action': None}, {'action': ['goal.pause']}, {'action': 'goal.pause', 'session_id': 'local-other'},
+        [{'action': 'goal.edit'}, {'action': 'heartbeat.stop'}, {'action': 'goal.pause', 'created_at': '1'}, {'action': 'goal.pause', 'created_at': True}, {'created_at': 1.0}, {'action': None}, {'action': ['goal.pause']}, {'action': 'goal.pause', 'session_id': 'local-other'},
          {'session_id': 'local-other'}, {'method': 'session.control'}, {'action': 'goal.pause', 'args': {}}])], goal='active')
     out['resume_typed'] = await held([{'id': 'r', 'method': 'command', 'params': {'name': 'goal', 'arg': 'resume'}}], goal='paused')
     out['resume_typed_unsent'] = await held([{'id': 'r', 'method': 'command', 'params': {'name': 'goal', 'arg': 'resume'}}], goal='paused', fails=('session.resume',))
@@ -362,9 +367,16 @@ test('the goal and the loop are read, and acted on with six actions alone, on th
  assert.deepEqual({...sent,input_id:''},{...chat,text:'go on with it',input_id:'',display_kind:'hidden',goal_resume:'token-1'});
 });
 
+test('an action for a goal or a loop that another took the place of, or that is gone, is refused and does nothing (#5069)',()=>{
+ assert.deepEqual(acts(out.control_seen),['goal.clear']); assert.equal(out.control_seen.held.goal,null);
+ for(const [name,goal] of [['control_replaced',{status:'active',created_at:1798303799.5}],['control_gone',null]]) {
+  assert.deepEqual(acts(out[name]),[],name); assert.deepEqual(out[name].answers.mine,{code:4004,message:'replaced'}); assert.deepEqual(out[name].held.goal,goal);
+ }
+});
+
 test('an action not named, a session or a method is refused before the Engine is asked (#5069)',()=>{
  assert.deepEqual(out.control_refused.asked,[]);
- assert.deepEqual(Object.values(out.control_refused.answers).map(({code,message})=>`${code} ${message}`),['action','action','action','action','params','params','params','params'].map(why=>`4004 ${why}`));
+ assert.deepEqual(Object.values(out.control_refused.answers).map(({code,message})=>`${code} ${message}`),['action','action','params','params','params','action','action','params','params','params','params'].map(why=>`4004 ${why}`));
 });
 
 test('a goal resumed by its command goes on the same way, and its message is never handed out as a person\'s (#5069)',()=>{
@@ -379,7 +391,8 @@ test('a goal whose next message could not be sent is not left running with nothi
  assert.equal(out.resume_unsent.answers.r.code,5000);
  assert.deepEqual(out.resume_unsent.held.goal,{status:'paused'});
  // Resumed by its command, on a connection that then could not attach to the chat.
- assert.deepEqual(out.resume_typed_unsent.held.goal,{status:'paused'});
+ assert.deepEqual(acts(out.resume_typed_unsent),['command.dispatch','goal.pause']);
+ assert.deepEqual(out.resume_typed_unsent.held.goal,{status:'paused'}); assert.deepEqual(out.resume_typed.held.goal,{status:'active'});
  assert.equal(out.resume_typed_unsent.answers.r.code,5000);
 });
 

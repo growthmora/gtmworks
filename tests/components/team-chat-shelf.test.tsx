@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
+import TeamChatNotRead from '@/app/c/[slug]/team/[agent]/team-chat-not-read';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { TeamShelf } from '@/lib/engine/turns.mjs';
 import '@/app/tokens.css';
@@ -20,8 +21,8 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.cl
 // it shows, who sees which button, and what a refused act says. The server's side is tests/team-chat-shelf.test.mjs, the whole way
 // tests/team-chat-shelf.spec.ts.
 type Goal = NonNullable<TeamShelf['goal']>; type Loop = NonNullable<TeamShelf['loop']>;
-const goal = (more: Partial<Goal> = {}): Goal => ({ title: 'Draft the launch plan', state: 'active', turns: 3, most: 20, criteria: [], subgoals: [], waiting: null, why: null, ...more });
-const loop = (more: Partial<Loop> = {}): Loop => ({ title: 'Check the inbox', state: 'active', every: 300, runs: 3, most: 100, next: Date.now() + 300_000, until: null, why: null, ...more });
+const goal = (more: Partial<Goal> = {}): Goal => ({ title: 'Draft the launch plan', state: 'active', turns: 3, most: 20, criteria: [], subgoals: [], waiting: null, why: null, setAt: 1, ...more });
+const loop = (more: Partial<Loop> = {}): Loop => ({ title: 'Check the inbox', state: 'active', every: 300, runs: 3, most: 100, next: Date.now() + 300_000, until: null, why: null, setAt: 2, ...more });
 
 function server(act: (body: Record<string, unknown>) => Response = () => Response.json({ shelf: null })) {
  const acts: Record<string, unknown>[] = []; let say: ((line: object) => void) | null = null; const waiting: object[] = [];
@@ -69,7 +70,27 @@ test('whoever writes pauses, clears and stops, asked once before what ends one, 
  await open(screen, 'loop'); expect(buttons(row(screen, 'loop'))).toEqual(['Pause', 'Stop']);
  await press(screen, 'loop', 'Stop'); expect(acts.map(each => each.act)).toEqual(['goal.pause']);
  await press(screen, 'loop', 'Stop loop'); await expect.poll(() => row(screen, 'loop')).toBeNull();
- expect(acts).toEqual([{ company: 'co-1', agent: 'ag-1', act: 'goal.pause' }, { company: 'co-1', agent: 'ag-1', act: 'loop.stop' }]);
+ expect(acts).toEqual([{ company: 'co-1', agent: 'ag-1', act: 'goal.pause', setAt: 1 }, { company: 'co-1', agent: 'ag-1', act: 'loop.stop', setAt: 2 }]);
+});
+
+test('an answer that comes after a newer word of the live read leaves the newer one drawn', async () => {
+ let answer: (response: Response) => void = () => {}; const { tell } = server(() => new Promise<Response>(resolve => { answer = resolve; }) as unknown as Response);
+ const screen = await shown(); tell({ goal: null, loop: loop({ state: 'paused' }) });
+ await open(screen, 'loop'); await press(screen, 'loop', 'Resume');
+ // The run it began ended the loop before the Resume's own answer landed.
+ tell({ goal: null, loop: loop({ state: 'done', next: null }) }); await expect.poll(() => row(screen, 'loop')!.querySelector('[data-loop-state]')!.getAttribute('data-loop-state')).toBe('done');
+ answer(Response.json({ shelf: { goal: null, loop: loop() } }));
+ await expect.poll(() => buttons(row(screen, 'loop'))).toEqual(['Clear']); await expect.poll(() => row(screen, 'loop')!.querySelector<HTMLButtonElement>('.sacts button')!.disabled).toBe(false);
+ expect(row(screen, 'loop')!.querySelector('[data-loop-state]')!.getAttribute('data-loop-state')).toBe('done');
+});
+
+test('what a Member confirms is for the goal they saw: another set in its place takes the question away, and one refused says so', async () => {
+ const { acts, tell } = server(() => Response.json({ error: 'teamChatShelfReplaced' }, { status: 409 })); const screen = await shown(); tell({ goal: goal(), loop: null });
+ await open(screen, 'goal'); await press(screen, 'goal', 'Clear'); expect(buttons(row(screen, 'goal'))).toContain('Clear goal');
+ tell({ goal: goal({ title: 'Write the report', setAt: 9 }), loop: null });
+ await expect.poll(() => buttons(row(screen, 'goal'))).toEqual(['Pause', 'Clear']); expect(acts).toEqual([]);
+ await press(screen, 'goal', 'Pause'); await expect.poll(() => row(screen, 'goal')!.querySelector('[role=alert]')?.textContent ?? '').toMatch(/changed this first/);
+ expect(acts).toEqual([{ company: 'co-1', agent: 'ag-1', act: 'goal.pause', setAt: 9 }]);
 });
 
 test('a Role that may not start a loop has no Resume on one, with the reason, and a Viewer reads both rows with no button', async () => {
@@ -121,4 +142,15 @@ test('a Turn the Engine began for a goal or a loop is one short line under nobod
  await expect.element(screen.getByText('Week one is done.')).toBeVisible();
  expect([...screen.container.querySelectorAll('.note')].map(each => [each.getAttribute('data-kind'), each.textContent])).toEqual([['goalTurn', 'Went on with the goal'], ['loopTurn', 'Loop, run 3']]);
  expect(screen.container.querySelector('.msg[data-author=person]')).toBeNull();
+});
+
+test('a chat whose first read failed has its Resume once it is read again', async () => {
+ const { tell } = server(); const drawn = vi.mocked(fetch).getMockImplementation()!;
+ vi.mocked(fetch).mockImplementation(async (url, init) => String(url).startsWith('/api/team-chat?')
+  ? Response.json({ agent: { id: 'ag-1', name: 'Mona' }, writer: true, messages: [], writing: false, more: false, nextOffset: 0 }) : drawn(url, init));
+ const screen = await render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
+  <TeamChatNotRead slug="rs-learning" company="co-1" agent="ag-1" personName="Laila" resumes={{ goal: true, loop: true }}/></ComposerPlaceProvider></div>);
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ tell({ goal: goal({ state: 'paused' }), loop: null });
+ await open(screen, 'goal'); expect(buttons(row(screen, 'goal'))).toEqual(['Resume', 'Clear']);
 });

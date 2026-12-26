@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { AgentsOlder, agentsOlder } from '@/app/agents-older';
 import { ShellIcon } from '@/components/shell-icon';
 import { useShelfKept } from '@/app/conversation/shelf-store';
@@ -22,24 +22,26 @@ const between=(seconds:number)=>[[Math.floor(seconds/3600),'hour'],[Math.floor(s
 // A loop that runs less often than twice a day says the day of its next run too.
 const dayAhead=12*3600;
 
-export function TeamShelfPanel({company,agent,agentName,person,shelf,setShelf,writer,resumes}:{company:string,agent:string,agentName:string,person:string|null,shelf:TeamShelf|null,setShelf:(shelf:TeamShelf|null)=>void,writer:boolean,resumes:ShelfResumes}) {
+export function TeamShelfPanel({company,agent,agentName,person,shelf,setShelf,writer,resumes}:{company:string,agent:string,agentName:string,person:string|null,shelf:TeamShelf|null,setShelf:Dispatch<SetStateAction<TeamShelf|null>>,writer:boolean,resumes:ShelfResumes}) {
  const {t}=useI18n(); const {c}=useConversationText();
  const kept=useShelfKept(person,`team-chat:${agent}`);
  const [open,setOpen]=useState<'goal'|'loop'|null>(null);
- const [asking,setAsking]=useState<'goal'|'loop'|null>(null);
+ // What a Member is asked to confirm is for the one they saw: another set in its place takes the question away.
+ const [asking,setAsking]=useState<{row:'goal'|'loop',setAt:number|null}|null>(null);
  const [acting,setActing]=useState(false);
  const [failed,setFailed]=useState<{row:'goal'|'loop',error:string}|null>(null);
  const act=async(what:TeamShelfAct)=>{
-  const row=what.startsWith('goal')?'goal':'loop';
+  const row=what.startsWith('goal')?'goal':'loop'; const seen=shelf;
   setActing(true); setFailed(null);
-  const response=await fetch('/api/team-chat-shelf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,act:what})}).catch(()=>null);
+  const response=await fetch('/api/team-chat-shelf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,act:what,setAt:seen?.[row]?.setAt??null})}).catch(()=>null);
   const body=await response?.json().catch(()=>null) as {shelf?:TeamShelf|null,error?:string}|null;
   setActing(false); setAsking(null);
-  if(response?.ok&&body&&body.shelf!==undefined) setShelf(body.shelf);
+  // One the live read told meanwhile is the newer of the two.
+  if(response?.ok&&body&&body.shelf!==undefined) { const after=body.shelf; setShelf(now=>now===seen?after:now); }
   else setFailed({row,error:body?.error===agentsOlder||typeof body?.error==='string'&&/^(teamChat[A-Za-z]+|signedOut)$/.test(body.error)?body.error:'teamChatShelfFailed'});
  };
  const said=(row:'goal'|'loop'):ReactNode=>failed?.row!==row?null:failed.error===agentsOlder?<AgentsOlder company={company} onUpdated={()=>setFailed(null)}/>:t(failed.error);
- const row=(name:'goal'|'loop')=>({open:open===name,toggle:()=>setOpen(open===name?null:name),writer,resumes:resumes[name],acting,failed:said(name),confirm:asking===name,setConfirm:(on:boolean)=>setAsking(on?name:null)});
+ const row=(name:'goal'|'loop')=>({open:open===name,toggle:()=>setOpen(open===name?null:name),writer,resumes:resumes[name],acting,failed:said(name),confirm:asking?.row===name&&asking.setAt===(shelf?.[name]?.setAt??null),setConfirm:(on:boolean)=>setAsking(on?{row:name,setAt:shelf?.[name]?.setAt??null}:null)});
  const rows:ReactNode[]=[];
  if(shelf?.goal) rows.push(<GoalRow key="goal" {...row('goal')} goal={shelf.goal} agent={agentName} act={what=>void act(`goal.${what}`)}/>);
  if(shelf?.loop) rows.push(<LoopRow key="loop" {...row('loop')} loop={shelf.loop} agent={agentName} act={what=>void act(`loop.${what}`)}/>);

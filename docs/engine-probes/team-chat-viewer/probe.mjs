@@ -11,6 +11,7 @@ import {readFileSync} from 'node:fs';
 import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,waitRun,sleep,imageLine,docker,restartEngine} from '../engine-stack/engine.mjs';
 import {commandRoles} from '../../../lib/engine-commands.mjs';
 import {directiveOf} from '../../../lib/engine/turns/commands.mjs';
+import {standingTurn} from '../../../lib/standing-turn.mjs';
 import {commandInvocationText} from '../../../lib/skill-invocation.mjs';
 
 const ALPHA='alpha';
@@ -333,7 +334,10 @@ await main(async()=>{
   const typedPaused=(await read()).goal; const typedResume=await typed('goal','resume');
   await until('the goal resumed by its command begins a Turn',async()=>started().length>turns,{timeout:30000}); const typedRow=await wrote(from); const typedGoal=(await read()).goal;
   say(`question 7: a typed /goal pause reads ${typedPaused?.status}; a typed /goal resume answered ${JSON.stringify(typedResume)}, reads ${typedGoal?.status}, and a Turn began; its message is stored as ${JSON.stringify(shape(typedRow))}`);
-  const paused=(await act('goal.pause')).goal; await idle(); const cleared=(await act('goal.clear')).goal;
+  // An act for a goal set at another moment: one that took the place of the one a person saw.
+  const other=await mona.call('control',{action:'goal.clear',created_at:typedGoal.created_at-1}); const kept=(await read()).goal;
+  say(`question 7: goal.clear for a goal set at another moment answered ${JSON.stringify(other.error??other.result)}, and the goal reads ${kept?.status}`);
+  const paused=(await mona.call('control',{action:'goal.pause',created_at:typedGoal.created_at})).result?.control?.goal; await idle(); const cleared=(await act('goal.clear')).goal;
   say(`question 7: goal.pause reads ${paused?.status}; goal.clear reads ${JSON.stringify(cleared)}`);
   // A goal with a completion contract: what its messages open with.
   from=(await messages(ALPHA,chat)).length; turns=started().length;
@@ -373,14 +377,16 @@ await main(async()=>{
   const refused=[]; for(const params of [{action:'goal.edit'},{action:'heartbeat.stop'},{action:'goal.pause',session_id:'local-someone-elses'},{method:'session.control'},{action:null}]) refused.push((await mona.call('control',params)).error?.message??'taken');
   const updates=omar.frames.filter(one=>one.type==='session.control.update').slice(updatesBefore);
   say(`question 7: an action not named, a session, a method and no action's name are answered ${JSON.stringify(refused)}`);
-  say(`question 7: the second viewer was sent ${updates.length} session.control.update frames, the first with ${JSON.stringify(Object.keys(updates[0]?.payload?.control??{}))}`);
+  // Each state a change leaves, as the second viewer was sent it.
+  const told=['goal active','goal paused','goal null','loop active','loop paused','loop null'].filter(state=>updates.some(({payload})=>{ const [kind,is]=state.split(' '); const one=payload?.control?.[kind]; return one!==undefined&&(one?.status??'null')===is; }));
+  say(`question 7: the second viewer was sent ${updates.length} session.control.update frames, the first with ${JSON.stringify(Object.keys(updates[0]?.payload?.control??{}))}, and told ${JSON.stringify(told)}`);
   const left=await read(); mona.close(); omar.close();
   record('7-goal-loop',nothing.goal===null&&nothing.loop===null&&goal?.status==='active'&&stopped.result?.execution_state==='running'&&goalHeld&&resumed?.status==='active'&&answered.status==='completed'&&wentOn?.status==='active'&&texts.includes('it is Tuesday')
-   &&typedPaused?.status==='paused'&&typedResume.state==='output'&&typedGoal?.status==='active'&&String(typedRow?.content).startsWith('[Continuing toward your standing goal')&&typedRow?.display_kind==='hidden'
-   &&paused?.status==='paused'&&cleared===null&&[own,resumedRow,contractRow].every(one=>String(one?.content).startsWith('[Continuing toward your standing goal'))
+   &&typedPaused?.status==='paused'&&typedResume.state==='output'&&typedGoal?.status==='active'&&standingTurn(typedRow)?.kind==='goal'&&typedRow?.display_kind==='hidden'
+   &&other.error?.message==='replaced'&&kept?.status==='active'&&typeof loop?.created_at==='number'&&paused?.status==='paused'&&cleared===null&&[own,resumedRow,contractRow].every(one=>standingTurn(one)?.kind==='goal')
    &&loop?.ticks_fired===1&&loop?.times===5&&/^\[\/loop wakeup #1, every 30s\]\n/.test(String(loopRow?.content))&&loopPaused?.status==='paused'&&loopResumed?.status==='active'&&bare.stop()?.answer?.execution_state!=='idle'&&!bare.stop()?.answer?.error&&loopAfterBare?.status==='active'&&loopHeld&&loopStopped===null
-   &&untilLoop?.until==='the page is live'&&/^\[\/loop wakeup #1/.test(String(untilRow?.content))&&waits?.deferred_by_goal===true&&stoppedToo===null
-   &&JSON.stringify(refused)===JSON.stringify(['action','action','params','params','action'])&&updates.length>=6&&left.goal===null&&left.loop===null,
+   &&untilLoop?.until==='the page is live'&&standingTurn(untilRow)?.run===1&&standingTurn(loopRow)?.run===1&&waits?.deferred_by_goal===true&&stoppedToo===null
+   &&JSON.stringify(refused)===JSON.stringify(['action','action','params','params','action'])&&told.length===6&&left.goal===null&&left.loop===null,
    'a goal and a loop set on a Bot Chat begin their next Turn with nobody writing; the route\'s control call reads both and runs each of the six actions, and refuses any other, a session or a method; every change reaches a second viewer as session.control.update; a Stop through the route pauses the goal (the Engine, told hold_queue false) and the loop (the route), and no Turn begins until Resume; a Member\'s message meanwhile is answered and the goal goes on after it');
  }
 

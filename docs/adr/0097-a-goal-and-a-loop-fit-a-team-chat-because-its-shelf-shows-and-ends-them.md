@@ -25,10 +25,12 @@ it". Now something does. The rest of ADR 0090 stands.
    one going again needs the Role that may start it (`lib/engine-commands.mjs`), because it starts work. A Viewer sees the shelf and has no
    button. gtmworks's server reads the Role at each act.
 3. **One more named call of gtmworks's plugin route, `control`**, which reads the two or does one of six acts: pause, resume or clear the goal; pause,
-   resume or stop the loop. A caller names an act and nothing else, as with every call of the route.
+   resume or stop the loop. A caller names an act and when the goal or the loop it is for was set, and nothing else, as with every call of the
+   route. An act for one that another Member replaced meanwhile is refused, and nothing is done to the new one.
 4. **Stop is Stop.** The plugin pauses a loop before it interrupts, and what still stands after it, so no Turn begins behind a person's
    Stop until someone resumes. It is done inside the Engine, in the one call, because a page that asked for the pause afterwards could be gone.
    A Stop that comes as a Turn ends holds them too, whichever Turn runs by then: the person asked the chat to stop, and the shelf sets them going again.
+   With no Turn left to stop, what stands is read from the Engine then, never from what the page last heard, and a Stop the Engine did not answer is said to have failed.
    If the Engine does not take the pause, the shelf still shows the goal or the loop as active.
 5. **A Turn the Engine began by itself is one short line** ("Went on with the goal", "Loop, run 3"), known by the first line of the Engine's own
    message. None of its instructions leave gtmworks's server, and none is drawn as a person's.
