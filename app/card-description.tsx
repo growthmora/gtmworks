@@ -42,16 +42,16 @@ function linesApart(block:Block):ReactNode {
 }
 
 // A Member who may write ticks a to-do in place (#837; design-reference-card: deReadHTML's is-w, the tick box a button):
-// `onTick` is given the item's place among the to-do items, its words and the state asked for.
-export function CardDescription({body,c,onTick}:{body:string,c:(key:string)=>string,onTick?:(index:number,text:string,done:boolean)=>void}) {
+// `onTick` is given the item's place among the to-do items, its words and the state asked for. `whole`: it is never folded (#5244).
+export function CardDescription({body,c,onTick,whole}:{body:string,whole?:boolean,c:(key:string)=>string,onTick?:(index:number,text:string,done:boolean)=>void}) {
  const id=useId(); const plain=useContext(PlainWords);
  const blocks=parseDescription(body); const runs=todoRuns(blocks);
  const todoIndex=new Map(blocks.flatMap((block,at)=>block.t==='todo'?[at]:[]).map((at,index)=>[at,index]));
  const box=useRef<HTMLDivElement>(null); const [fold,setFold]=useState<'none'|'folded'|'open'>('none');
- useLayoutEffect(()=>{ const element=box.current; if(!element||fold==='open') return;
+ useLayoutEffect(()=>{ const element=box.current; if(!element||whole||fold==='open') return;
   const line=parseFloat(getComputedStyle(element).lineHeight)||25; const cap=Math.round(line*12);
   element.style.setProperty('--de-cap',`${cap}px`);
-  setFold(element.scrollHeight>cap+line*2?'folded':'none'); },[body,fold]);
+  setFold(element.scrollHeight>cap+line*2?'folded':'none'); },[body,fold,whole]);
  if(!blocks.length) return null;
  // To-dos a person can tick stay boxes: they are the Task's controls, not its formatting.
  if(plain&&!(onTick&&runs.size)) return <p className="de de--plain" dir={lineDirection(body)||'auto'}>{body}</p>;

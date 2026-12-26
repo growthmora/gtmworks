@@ -74,6 +74,12 @@ words; what is the map's own is here, named `wb-`, and written into `design/whit
   shell's second text; and three lines of it at most. What is still going is under that with its status, five of each before "Show all".
   A Work's panel draws the first 600 letters as a Task's description is drawn, folded at twelve lines, and "Open the Task" where there is more. When the
   work cannot be read the board says so in the bar's place for messages, under an Agent's, with "Try again".
+- **Walked through** (#5244), the board covers the whole window, a page at a time between a head with its name and a foot with Back, the
+  dots with "2 of 4", and Next. A page is 1200 px wide at most: the level and the state in words, the title, the summary at 16 px, "Open the details",
+  then its parts beside each other, one under another on a phone. A state is the same word as on the card, beside every name. Nothing on a page is
+  folded or cut: it scrolls, and the next page begins at its top. What is not written is said in a sentence, in the shell's second text. A page slides 48 px from the side it
+  comes from, and not with reduced motion. The walk is read the way most of its Goals' and Strategies' titles are written: on a board in Arabic it is laid out from
+  right to left, Next is at the left and the left arrow goes on. The interface round it stays left to right (ADR 0070).
 - **An Agent at the board** (#5051) is its face and its name at the top, and after it the one button that takes its turn back.
 - **Under 1180 px** the bars are the icons alone and the overview map waits behind its button; on a phone every button is
   44 px and the node's tools lie along the bottom.

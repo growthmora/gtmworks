@@ -252,6 +252,10 @@ _Avoid_: Approval (a Permission request's), status, vote, sign-off, review date
 What finished work brought to a Whiteboard: a done Task's result, or its latest summary where it has none, and a complete Plan card. It is shown on the Node joined to the work and in the nearest Decision over it, which then Needs a look until a person keeps it, changes it or stops it. It is read live, by the reader's own right, and nothing of it is kept with the Whiteboard (ADR 0096). A Task that failed, is blocked or was archived did not come back.
 _Avoid_: Result (a number about marketing), outcome, feedback, report
 
+**Walk through / جولة**:
+A Whiteboard read from the top down, a page at a time, by a person who did not build it: a page for each Goal, then one for each Strategy with why, what was decided, and who is on what; what was stopped, and what stands under no Strategy, on a page each at the end. It is the board as it is now, by the reader's own right, and nothing of it is prepared or kept.
+_Avoid_: presentation, slides, slideshow, tour, report
+
 **Loose thing / عنصر حر**:
 Whatever is placed on a Whiteboard outside its mind map: a sticky note, a shape, plain text, a frame, an image. It stays where it was put, and Tidy up never moves it. A frame is a titled area; what stands in it moves with it and stays when it is deleted. An arrow joins any two things, nodes included, and goes when either does.
 _Avoid_: object, element, widget, card
