@@ -123,6 +123,21 @@ test('a chat opened by a press, and one just sent in, has the cursor in its box:
  await expect(row('Stockists')).toBeFocused();
 });
 
+test('a press that takes its own button away leaves the cursor in the message box: a permission, an answer, a reply tried again, a Turn stopped (#5254)',async({page})=>{
+ const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`;
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
+ fake.settings.chat.tools.set('publish',{approval:()=>({command:'publish the post',description:'Publish to the page',pattern_key:`publish:${randomUUID()}`}),run:()=>({published:true})});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
+ const box=page.getByRole('textbox',{name:'Message',exact:true}), reply=page.locator('.msg[data-author=agent]').last();
+ // What is typed after the press, "n" among it, is the next message's; the next `send` writes over it.
+ const goesOn=async()=>{ await expect(box).toBeFocused(); await page.keyboard.type('new line'); await expect(box).toHaveValue('new line'); };
+ await send(page,'CALL publish {}\nREPLY Published.'); await page.getByRole('button',{name:'Allow once'}).click(); await goesOn(); await expect(reply).toContainText('Published.');
+ await send(page,'CALL clarify {"question":"Which plan?","choices":["Starter","Team"]}\nREPLY Noted.'); await page.getByRole('group',{name:'Which plan?'}).getByRole('button',{name:/Team/}).click(); await goesOn(); await expect(reply).toContainText('Noted.');
+ await box.fill(''); await reply.hover(); await reply.getByRole('button',{name:'Regenerate'}).click(); await page.getByRole('group',{name:'Which plan?'}).getByRole('button',{name:/Starter/}).click(); await goesOn(); await expect(reply).toContainText('Noted.');
+ await send(page,'A long one\nDELAY 60'); await page.getByRole('button',{name:'Stop Lead'}).click(); await goesOn();
+});
+
 test('a Conversation whose last message is the person\'s, with no Turn open, says no reply, and Try again runs it again, holding the words once',async({page})=>{
  test.setTimeout(180000);
  await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Plan the week',timestamp:3}]);

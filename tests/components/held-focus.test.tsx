@@ -30,6 +30,17 @@ test('a control that leaves gives the keyboard to the box\'s own place', async (
  await expect.poll(on).toBe('home');
 });
 
+test('what the person has begun to write in the box\'s own place keeps the keyboard when the control is on again', async () => {
+ const at = draw(); at('home').outerHTML = '<textarea id="home"></textarea>'; at('send').focus();
+ at('send').disabled = true;
+ await expect.poll(on).toBe('home');
+ await userEvent.keyboard('next');
+ at('send').disabled = false; await looked();
+ expect(on()).toBe('home');
+ at('home').remove(); await looked();
+ expect(document.activeElement).toBe(document.body);
+});
+
 test('who moved on is not brought back, and a press or a Tab out of the box is let go', async () => {
  const at = draw(); at('send').focus();
  at('send').disabled = true;
