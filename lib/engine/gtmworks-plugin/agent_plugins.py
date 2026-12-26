@@ -721,7 +721,8 @@ def _switch(name: str, on: bool) -> dict:
     try:
         commands._activate_key(key, enable=on)
     except AdmissionRefused as error:
-        _try(name, None)
+        if on:
+            _try(name, None)
         # What Hermes's resolver prints is for its own log; a plugin that stands in the way of this one is named.
         raise Refused(FAILED, NO_PACKAGES if str(error).startswith("venv:") else line(error)) from error
     if not on:

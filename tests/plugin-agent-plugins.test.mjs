@@ -129,11 +129,13 @@ ap.settle = lambda: os.waitpid(other[0], 0)
 ap._try('race', -1); ap._watch(); ring()
 until = ap.trials().get('race', 0)
 out['race'] = {'on': config.read_text(), 'a new trial': until > time.time() + 60, 'its clock': [one[0] == until and one[1].now for key, one in ap._trying.items() if key[1] == 'race']}
-# Switched off and not written: still on trial, so its clock tries again.
-def broken(key, enable): raise OSError('disk')
-sys.modules['hermes_cli.plugins_cmd']._activate_key = broken
-try: ap.switch('race', False)
-except OSError: out['race']['still on trial'] = 'race' in ap.trials()
+# Switched off and not written, or refused by Hermes: still on trial, so its clock tries again.
+out['race']['still on trial'] = []
+for error in (OSError('disk'), sys.modules['hermes_cli.plugins_admission'].AdmissionRefused('no')):
+    def broken(key, enable): raise error
+    sys.modules['hermes_cli.plugins_cmd']._activate_key = broken
+    try: ap.switch('race', False)
+    except (OSError, ap.Refused): out['race']['still on trial'].append('race' in ap.trials())
 ap.folder_of, ap.key_of, ap._allowed = parts
 ap._switch, ap.settle, ap.threading = real
 # A key the host was not started with is what a fresh one is for; the host waits for the calls it is answering.
@@ -266,7 +268,7 @@ test('a plugin nobody proved in time is switched off by the Engine itself, and o
 });
 
 test('a plugin switched on again as its trial ends stays on, with a new trial and a clock for it (#5258)',()=>{
- assert.deepEqual(out.race,{on:'race','a new trial':true,'its clock':['waits'],'still on trial':true});
+ assert.deepEqual(out.race,{on:'race','a new trial':true,'its clock':['waits'],'still on trial':[true,true]});
 });
 
 test('the plugins\' process is started anew for a key it was not started with, once the calls it is answering ended',()=>{
