@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { CardDescription } from '@/app/card-description';
 import { useKeptText } from '@/app/kept-text';
 import { toast } from '@/app/toast';
@@ -10,13 +10,15 @@ import { linkOf } from '@/lib/whiteboards/clean.mjs';
 import type { Thing } from '@/lib/whiteboards/doc.mjs';
 import { joinRead } from '@/lib/whiteboards/joins.mjs';
 import { longestNote, noteOver } from '@/lib/whiteboards/kinds/topic.mjs';
+import { levelOf, levels, missingOf, underPart, type Level } from '@/lib/whiteboards/levels.mjs';
 import { counted, say, type Say } from '../words';
 import { AddedBy } from './actions/about';
+import { LevelIcon } from './level-mark';
 import { Icon } from './line-icon';
 import { useBoard, useBoardMap, useMap } from './use-map';
 import { workSaid } from './work-mark';
 
-// A node opened beside the map (#5207): where it is, its details in Markdown, its link, the work it is joined to, what is under it
+// A node opened beside the map (#5207): where it is, its level and what of it is still missing (#5239), its details in Markdown, its link, the work it is joined to, what is under it
 // and the Agent that added it. It follows the node chosen on the map and reads what the page holds already: opening one asks
 // the server for nothing. Its place and its look are ./node-panel.css's.
 const titleOf = (thing: Thing, root: string) => String(thing.data.title ?? '') || say(thing.id === root ? 'centralTopic' : 'untitledNode');
@@ -53,6 +55,7 @@ function Panel({ thing }: { thing: Thing }) {
   </div>
   <div key={thing.id} className="wb-side__body">
    <h2 id="wb-side-title" className="wb-side__title" dir={directionOf(title, 'ltr')} data-empty={!thing.data.title || undefined}>{title}</h2>
+   <LevelOf thing={thing} edits={edits} />
    <Written thing={thing} edits={edits} />
    {thing.parent && <WorkOf thing={thing} edits={edits} />}
    {kids.length > 0 && <section><h3>{counted('underOne', 'underMany', kids.length)}</h3><ul className="wb-side__kids">{kids.map(kid => <li key={kid.id}><Go thing={kid} root={root} /></li>)}</ul></section>}
@@ -62,6 +65,18 @@ function Panel({ thing }: { thing: Thing }) {
 }
 /** A way to another node, opened here in place of this one. */
 function Go({ thing, root }: { thing: Thing, root: string }) { const map = useBoardMap(); const title = titleOf(thing, root); return <button type="button" className="wb-side__go" title={title} dir={directionOf(title, 'ltr')} onClick={() => map.open(thing.id)}><span>{title}</span></button>; }
+
+/** What the node is for (#5239). Several chosen on the map with it take a level together, and it is said how many they are. */
+function LevelOf({ thing, edits }: { thing: Thing, edits: boolean }) {
+ const map = useBoardMap(); const own = levelOf(thing.data.level); const picked = useMap(view => view.picked); const things = useMap(view => view.state.things);
+ if (!edits) return own && <p className="wb-side__level"><LevelIcon level={own} />{say(`level_${own}`)}</p>;
+ const all = picked.has(thing.id) ? [...picked].filter(id => things.get(id)?.kind === 'topic') : [thing.id]; const set = (level: Level | null) => map.level(level, all);
+ return <section aria-labelledby="wb-side-level"><h3 id="wb-side-level">{say('level')}</h3>
+  <div className="wb-side__levels" role="group" aria-labelledby="wb-side-level">{levels.map(level => <button key={level} type="button" className="btn btn--secondary" aria-pressed={own === level} title={say(`levelFor_${level}`)} onClick={() => set(level)}><LevelIcon level={level} />{say(`level_${level}`)}</button>)}
+   <button type="button" className="btn btn--secondary" aria-pressed={!own} onClick={() => set(null)}>{say('levelNone')}</button></div>
+  {all.length > 1 && <p className="wb-hint">{say('levelMany', all.length)}</p>}
+ </section>;
+}
 
 /** What a person is writing over a word of the node: kept in their browser until they are done, so a reload, a lost connection or
  * another node chosen by accident takes nothing. `behind`: somebody else changed it since they began. `busy`: they are at it now,
@@ -89,7 +104,11 @@ function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
  const [wrong, setWrong] = useState(false); const noting = edits && (details.busy || link.busy);
  // An Agent leaves the node alone while a person writes in it, and not while they only read it.
  useEffect(() => { if (!noting) return; map.noting(thing.id); return () => map.noting(null); }, [map, noting, thing.id]);
- const over = details.text === null ? 0 : noteOver(details.text);
+ const over = details.text === null ? 0 : noteOver(details.text); const field = useRef<HTMLTextAreaElement>(null); const caret = useRef<number | null>(null);
+ // The parts of its level that are not there (#5239), as the words stand now. One pressed is a heading to write under, and nothing is saved before Done.
+ const level = levelOf(thing.data.level); const title = String(thing.data.title ?? ''); const missing = missingOf(level, (edits ? details.text : null) ?? note, title);
+ const writePart = (part: string) => { if (!level) return; const { text, at } = underPart(details.text ?? note, level, part, title); caret.current = at; details.change(text); details.at(); };
+ useLayoutEffect(() => { const at = caret.current; if (at === null || !field.current) return; caret.current = null; field.current.focus(); field.current.setSelectionRange(at, at); });
  const leave = (of: typeof details) => (at: Element) => { of.end(); setWrong(false); focusIn(at, '[data-pen]'); };
  const saveNote = (at: Element) => { if (over || details.text === null) return; const text = details.text.trim() ? details.text : ''; if (text === note || map.act(write(thing.id, { note: text || null }))) leave(details)(at); };
  const saveLink = (at: Element) => { if (link.text === null) return; const to = link.text.trim() ? linkOf(link.text) : ''; if (to === null) { setWrong(true); return; } if (to === goes || map.act(write(thing.id, { link: to || null }))) leave(link)(at); };
@@ -104,7 +123,7 @@ function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
  return <>
   <section aria-labelledby="wb-side-details"><h3 id="wb-side-details">{say('details')}</h3>
    {edits && details.text !== null ? <div className="wb-side__write">
-    <textarea onFocus={details.at} dir="auto" rows={10} value={details.text} aria-labelledby="wb-side-details" aria-describedby={over ? 'wb-side-long' : 'wb-side-hint'} aria-invalid={over > 0 || undefined} onChange={event => details.change(event.target.value)} onKeyDown={keys(saveNote, leave(details))} />
+    <textarea ref={field} onFocus={details.at} dir="auto" rows={10} value={details.text} aria-labelledby="wb-side-details" aria-describedby={over ? 'wb-side-long' : 'wb-side-hint'} aria-invalid={over > 0 || undefined} onChange={event => details.change(event.target.value)} onKeyDown={keys(saveNote, leave(details))} />
     {over > 0 ? <p id="wb-side-long" className="wb-wrong" role="alert">{say('detailsLong', over.toLocaleString('en'), longestNote.toLocaleString('en'))}</p> : <p id="wb-side-hint" className="wb-hint">{say('detailsHint')}</p>}
     {details.behind && <>{changed(note)}{note && <div className="wb-side__now"><CardDescription body={note} c={words} /></div>}</>}
     {acts(saveNote, leave(details))}
@@ -113,6 +132,8 @@ function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
     {edits && pen(say(note ? 'editDetails' : 'addDetails'), details.start)}
    </>}
   </section>
+  {missing.length > 0 && <section aria-labelledby="wb-side-missing"><h3 id="wb-side-missing">{say('stillMissing')}</h3>
+   <ul className="wb-side__missing">{missing.map(({ part, heading }) => <li key={part}>{edits ? <button type="button" className="btn btn--secondary" aria-label={say('writePart', heading)} onClick={() => writePart(part)}><bdi>{heading}</bdi></button> : <bdi>{heading}</bdi>}</li>)}</ul></section>}
   {(goes || edits) && <section aria-labelledby="wb-side-link"><h3 id="wb-side-link">{say('link')}</h3>
    {edits && link.text !== null ? <div className="wb-side__write">
     <input onFocus={link.at} dir="ltr" inputMode="url" autoComplete="off" spellCheck={false} value={link.text} placeholder={say('linkPlaceholder')} aria-labelledby="wb-side-link" aria-invalid={wrong || undefined} aria-describedby={wrong ? 'wb-side-wrong' : undefined} onChange={event => { link.change(event.target.value); setWrong(false); }} onKeyDown={keys(saveLink, leave(link), true)} />

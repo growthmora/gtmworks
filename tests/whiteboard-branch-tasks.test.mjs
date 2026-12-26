@@ -120,7 +120,7 @@ test('several chosen nodes: those under one heading follow each other, and those
 test('the act is there for a node with others under it and for several, and a Task is told the headings over it', () => {
   const state = board('launch\n  words\n    a\nsolo'); const { kids } = arrange(state, new Map()); const may = (/** @type {string[]} */ ...ids) => makesTasks({ state, kids }, new Set(ids));
   assert.deepEqual([may('launch'), may(root), may('a', 'solo'), may('a'), may()], [true, true, true, false, false]);
-  assert.deepEqual(headingsOf({ state, kids }, 'a'), ['Plan', 'launch', 'words']); assert.deepEqual(headingsOf({ state, kids }, root), []);
+  assert.deepEqual(headingsOf({ state, kids }, 'a').map(over => over.data.title), ['Plan', 'launch', 'words']); assert.deepEqual(headingsOf({ state, kids }, root), []);
 });
 
 test('a branch larger than one press ticks its first fifty in order, and what they wait for among them', () => {

@@ -48,6 +48,7 @@ REASONS = {
     "noteLong": "A node's note holds 10,000 characters. Shorten it, or give a part of it a node of its own.",
     "linkInvalid": "The link is no web address.",
     "colorInvalid": "The colors are red, orange, yellow, green, teal, blue, purple and pink, or none.",
+    "levelInvalid": "The levels are goal, strategy, decision and work, or none, and only a node has one.",
     "shapeInvalid": "The shapes are rectangle, rounded, circle and diamond.",
     "kindInvalid": "The kinds are node, note, shape, text, frame, image and arrow.",
     "imageInvalid": "Give an image's file: PNG, JPEG, GIF or WebP in the work folder, 10 MB at most.",
@@ -186,34 +187,42 @@ NUMBER = {"type": "number"}
 RULE = ("A point gets its own node when it is a choice, a step or a part a person may move, discuss or turn into work by itself, or has such "
         "points under it. A reason, explanation, example, number or source goes in the details of its node; a node with only one node under it "
         "is a sign that the lower one is details. Details asked for go there too: what it is, why, how, how to tell it worked. Titles stay short.")
+# The levels a node may have and what the details of each hold (#5239), said once: an Agent that has one of the tools has them all.
+# The headings are lib/whiteboards/levels.mjs's, and a test holds the two together.
+LEVELS = ("A node may have a level: its line begins with [Goal], [Strategy], [Decision] or [Work], any under any other. Goal, Strategy and "
+          "Decision are read for good and hold everything worked out about them, each figure with its source and date: a first paragraph that says it in "
+          "one or two sentences, then a heading for each part. Work is what one person or Agent can hand in, so somebody can say it is done; only Work becomes "
+          "Tasks. The headings, in the board's language: Goal: Why (ليه), The numbers (الأرقام), What we will not do (مش هنعمل إيه). Strategy: Why, What we will do "
+          "(هنعمل إيه), Evidence (الدليل), Alternatives (البدايل), Measure (المقياس). Decision: Why, Evidence, Alternatives, What would change our mind (إمتى نغيّر رأينا). "
+          "Work: What is asked (المطلوب), Done when (يخلص لما).")
 SCHEMAS = {
     "whiteboard_list": ("The whiteboards (mind maps) you may use: those of the person you are answering, and the shared ones.", {}, []),
-    "whiteboard_read": ("Read a whiteboard: its mind map as a nested outline, then what is placed anywhere on it, each with its [id]. "
+    "whiteboard_read": ("Read a whiteboard: its mind map as a nested outline, then what is placed anywhere on it, each with its [id]; a node with a level is told by its summary. "
                         "With id, only that branch, frame or thing, each node's details whole as the lines that begin with > under it; an image comes as a file.",
                         {"board": TEXT, "id": TEXT}, ["board"]),
     "whiteboard_make": ("Draw a new whiteboard for the person: they see it beside the chat, private until they share it. title is the central "
                         "topic; outline is the branches as an indented list (- Branch, two spaces deeper for what is under it), "
                         "a few words a line. Lines that begin with > right under a branch are its details, in Markdown (headings, lists, - [ ] to-dos, "
-                        "tables), and make no node. gtmworks arranges it. " + RULE,
+                        "tables), and make no node. gtmworks arranges it. " + RULE + " " + LEVELS,
                         {"title": TEXT, "outline": TEXT, "key": TEXT}, ["title", "outline"]),
     "whiteboard_change": (
         "Change a whiteboard, many acts in one call, in order; each is done or refused by itself with why. id, to, from, in, before "
         "and after take an [id] you read, the ref an earlier act of this call gave, or root. Acts, by do:\n"
-        "add: a node under to, with title, note (its details, in Markdown with line breaks), link, color, outline (branches under it), before or after a sibling, ref. Or, by kind, a thing placed "
+        "add: a node under to, with title, note (its details, in Markdown with line breaks), link, color, level, outline (branches under it), before or after a sibling, ref. Or, by kind, a thing placed "
         "anywhere: note, shape (rectangle, rounded, circle, diamond), text, frame, image (file in /work), with title, color, "
         "x, y, w, h, or in a frame; with no place it gets a free one. Or an arrow, from and to, with title.\n"
         "outline: an indented list as branches under to, > lines right under a branch its details.\n"
-        "edit: title, note, link, color (none takes it off), w, h, shape of id. A note replaces the whole of the old one: read it first by id, and "
+        "edit: title, note, link, color, level (goal, strategy, decision, work; none takes either off), w, h, shape of id. A note replaces the whole of the old one: read it first by id, and "
         "keep every line you do not change.\n"
         "move: a node under to, before or after a sibling; a placed thing to x, y or in a frame.\n"
         "fold: id, folded false opens it.\n"
         "delete: id, with its branch.\n"
         "rename: the board, title. tidy: arranges the map. archive: the board.\n"
         "Colors: red, orange, yellow, green, teal, blue, purple, pink. You cannot share a board, make it private or delete it for good: the person does, "
-        "on the board's page.\n" + RULE,
+        "on the board's page. Levels, and what a node of each holds: as whiteboard_make says.\n" + RULE,
         {"board": TEXT, "acts": {"type": "array", "items": {"type": "object", "properties": {
             # No list of what an act may be: the Engine refuses a whole call over one word outside a list, and gtmworks one act.
-            **{name: TEXT for name in ("do", "kind", "id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "shape", "outline", "file")},
+            **{name: TEXT for name in ("do", "kind", "id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "level", "shape", "outline", "file")},
             **{name: NUMBER for name in ("x", "y", "w", "h")}, "folded": {"type": "boolean"}}, "required": ["do"]}},
          "key": {"type": "string", "description": "The same key changes the board once."}}, ["board", "acts"]),
 }

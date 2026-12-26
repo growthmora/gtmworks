@@ -5,6 +5,7 @@ import { inward, outward, place, step } from '@/lib/whiteboards/acts.mjs';
 import { firstLook, inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
 import { counted, say, type Say } from '../words';
+import { nodeSaid } from './level-mark';
 import { copyEvent, pasteEvent } from './clipboard';
 import { commandOf, type Command } from './keys';
 import { stepTo } from './steps';
@@ -54,8 +55,8 @@ function Item({ id, nodes, kids, picked, level, at = 1, of = 1 }: { id: string, 
   {list.length > 0 && <div role="group">{list.map((kid, index) => <Item key={kid.id} id={kid.id} nodes={nodes} kids={kids} picked={picked} level={level + 1} at={index + 1} of={list.length} />)}</div>}
  </div>;
 }
-/** A node in words: its title, the work it is joined to, its note, its link, and how many nodes it hides. */
-const said = (node: Placed, work?: string) => [node.thing.data.title || say(node.parent ? 'untitledNode' : 'centralTopic'), work, node.thing.data.note && say('hasNote', node.thing.data.note.slice(0, 300)), node.thing.data.link && say('hasLink', node.thing.data.link), node.hides && counted('hidesOne', 'hidesMany', node.hides)].filter(Boolean).join('. ');
+/** A node in words: its level and its title, the work it is joined to, its note, its link, and how many nodes it hides. */
+const said = (node: Placed, work?: string) => [nodeSaid(node.thing, !node.parent), work, node.thing.data.note && say('hasNote', node.thing.data.note.slice(0, 300)), node.thing.data.link && say('hasLink', node.thing.data.link), node.hides && counted('hidesOne', 'hidesMany', node.hides)].filter(Boolean).join('. ');
 
 const across = { moveLeft: 'left', moveRight: 'right' } as const;
 const nudges = { nudgeLeft: { x: -20, y: 0 }, nudgeRight: { x: 20, y: 0 }, nudgeUp: { x: 0, y: -20 }, nudgeDown: { x: 0, y: 20 }, sizeLeft: { x: -20, y: 0 }, sizeRight: { x: 20, y: 0 }, sizeUp: { x: 0, y: -20 }, sizeDown: { x: 0, y: 20 }, moveLeft: { x: -20, y: 0 }, moveRight: { x: 20, y: 0 }, moveUp: { x: 0, y: -20 }, moveDown: { x: 0, y: 20 } } as const;

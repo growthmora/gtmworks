@@ -3,6 +3,7 @@ import type { Act } from '@/lib/whiteboards/doc.mjs';
 import { inTree, isLoose } from '@/lib/whiteboards/kinds.mjs';
 import type { Join } from '@/lib/whiteboards/joins.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
+import type { Level } from '@/lib/whiteboards/levels.mjs';
 import type { Work as Read } from '@/lib/whiteboards/works.mjs';
 import { aligned, copied, insideOf, join, notes, put, putCopy, raised, shifted, spaced, type Clip, type Edge } from '@/lib/whiteboards/loose.mjs';
 import type { Then, View } from './store';
@@ -96,6 +97,8 @@ export function looseMap({ view, set, act, mayEdit, finish, newId, writing, pull
   raise(way: 'front' | 'back') { const { state, picked } = view(); act(raised(state, chosen(), way), { pick: picked }); },
   /** One colour, or the one it had, for everything chosen. */
   color(color: string | null) { const { state, picked } = view(); act(chosen().filter(id => (state.things.get(id)?.data.color ?? null) !== color).flatMap(id => write(id, { color })), { pick: picked }); },
+  /** One level, or none, for every node of these (#5239); what is chosen stays chosen. */
+  level(level: Level | null, of: Iterable<string> = chosen()) { const { state, picked } = view(); act([...of].filter(id => { const thing = state.things.get(id); return thing && inTree(thing) && (thing.data.level ?? null) !== level; }).flatMap(id => write(id, { level })), { pick: picked }); },
   all() { const { nodes, state } = view(); finish(); set({ picked: new Set([...nodes.keys()].filter(id => id !== state.board.root)), chosen: null }); },
   copy: (): Clip | null => { const { state, nodes, picked } = view(); return copied(state, nodes, picked); },
   /** A copy put on this board: beside the thing it is a copy of, or round a point. `pins`: its nodes stand at the point too,

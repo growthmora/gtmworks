@@ -208,7 +208,8 @@ test('lines that begin with > under a branch are its details, with their lines, 
 
 test('words, links and colours are kept as they may be, and a kind is named once', () => {
   const clean = /** @type {NonNullable<ReturnType<typeof kindOf>>} */ (kindOf('topic')).clean;
-  assert.deepEqual(clean({ title: '  a\n b ', note: '\nx\n y \n', link: 'example.com/a', color: 'teal', hue: 'mauve', side: 'up', folded: 1, past: 'task:default:t_1', other: 'x' }), { title: 'a b', note: 'x\n y', link: 'https://example.com/a', color: 'teal', hue: null, side: null, folded: null, join: null, past: 'task:default:t_1' });
+  assert.deepEqual(clean({ title: '  a\n b ', note: '\nx\n y \n', link: 'example.com/a', color: 'teal', hue: 'mauve', side: 'up', folded: 1, level: 'Decision', past: 'task:default:t_1', other: 'x' }), { title: 'a b', note: 'x\n y', link: 'https://example.com/a', color: 'teal', hue: null, side: null, folded: null, level: 'decision', join: null, past: 'task:default:t_1' });
+  assert.equal(clean({ level: 'dream' }).level, null);
   for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'mailto:a@example.com', 'just words', '', null, 4]) assert.equal(linkOf(bad), null, String(bad));
   assert.equal(linkOf('example.com:8080/x'), 'https://example.com:8080/x'); assert.equal(linkOf('http://example.com'), 'http://example.com/');
   assert.equal([...String(clean({ title: 'ض'.repeat(900) }).title)].length, 500);
