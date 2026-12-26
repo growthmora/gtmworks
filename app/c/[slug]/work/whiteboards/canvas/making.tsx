@@ -1,16 +1,16 @@
-import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { useReads } from '@/app/settled';
 import { toast } from '@/app/toast';
 import { boardQuery, useBoardChoice, type BoardLine } from '@/app/board-read';
+import { later } from '@/lib/later';
 import { joinCard, joinTask } from '@/lib/whiteboards/joins.mjs';
 import { taskWords } from '@/lib/whiteboards/task-words.mjs';
 import { backTo, say } from '../words';
 import { useBoard, useBoardMap, useMap } from './use-map';
 
-const NewTask = dynamic(() => import('@/app/c/[slug]/[[...section]]/new-card'), { ssr: false });
-const BranchTasks = dynamic(() => import('./tasks-window').then(file => file.BranchTasks), { ssr: false });
-const NewPlanCard = dynamic(() => import('./plan-card').then(file => file.NewPlanCard), { ssr: false });
+const NewTask = later(() => import('@/app/c/[slug]/[[...section]]/new-card'), file => file.default);
+const BranchTasks = later(() => import('./tasks-window'), file => file.BranchTasks);
+const NewPlanCard = later(() => import('./plan-card'), file => file.NewPlanCard);
 
 /** The window that makes a Task or a Plan card of a node (#5053): the form each is made with, filled with the node's words and a
  * link back to the board. Nothing is made before its own button is pressed, and the node then keeps what it was joined to. */
