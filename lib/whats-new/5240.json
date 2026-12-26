@@ -1,0 +1,5 @@
+{
+ "issue": 5240,
+ "date": "2026-12-26",
+ "en": { "title": "Agents find what they need on a whiteboard, and never write over words they have not seen", "body": "Ask about a decision on a large whiteboard and your Agent goes straight to it, by the board's name; asked for a change it writes only the part that changed, and what you edited meanwhile stays, with the Agent told what is new." }
+}

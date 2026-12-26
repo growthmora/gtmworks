@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { asked, mapped, shortIds } from '../lib/whiteboards/agent-acts.mjs';
-import { outlineOf } from '../lib/whiteboards/agent-read.mjs';
+import { askedOf, firstOf, hasLevels, newOf, outlineOf } from '../lib/whiteboards/agent-read.mjs';
 import { whoOf } from '../lib/whiteboards/agent.mjs';
 import { branches } from '../lib/whiteboards/doc.mjs';
 import { teamChatOf, wordsJoin } from '../lib/whiteboards/here.mjs';
@@ -9,7 +9,7 @@ import { insideOf } from '../lib/whiteboards/loose.mjs';
 
 // #5051 (ADR 0092): what an Agent asks of a board, and how it reads one. Whose right it has is supabase/tests/whiteboard_agents.sql's.
 const root = '00000000-0000-4000-8000-000000000001';
-const board = () => ({ board: { id: 'b', company: 'c', title: null, shared: false, grows: null, root, seq: 1, archived: false, mine: true, maker: 'A', edits: true, restores: false }, things: new Map([[root, { id: root, seq: 1, kind: 'topic', parent: null, rank: 0, x: null, y: null, data: { title: 'Coffee shop' } }]]) });
+const board = () => ({ board: { id: 'b', company: 'c', title: null, shared: false, grows: null, root, seq: 1, archived: false, mine: true, maker: 'A', edits: true, restores: false }, things: new Map([[root, { id: root, seq: 1, kind: 'topic', parent: null, rank: 0, x: null, y: null, data: { title: 'Coffee shop' } }]]), gone: new Map() });
 const ids = () => { let at = 0; return () => `${String(at += 1).padStart(8, '0')}-0000-4000-8000-000000000000`; };
 const does = (state, asks, more = {}) => asked(state, asks, { newId: ids(), ...more });
 const plan = '- Menu\n  - Coffee\n    - Beans\n    - Milk\n  - Bakery\n- Marketing\n  - **Instagram**\n  - Opening day';
@@ -19,7 +19,7 @@ test('an outline becomes a map of three levels and more, and is read back as one
  const came = does(board(), [{ do: 'outline', outline: plan }]); assert.deepEqual(came.refused, []); assert.deepEqual(came.made.map(one => one.title), ['Menu', 'Marketing']);
  const { outline } = outlineOf(came.state);
  assert.deepEqual(outline.split('\n').map(line => line.replace(/ \[[0-9a-f]{8}\].*/, '')), ['- Coffee shop', '  - Menu', '    - Coffee', '      - Beans', '      - Milk', '    - Bakery', '  - Marketing', '    - Instagram', '    - Opening day']);
- assert.match(outlineOf(came.state, { node: titled(came.state, 'Coffee').id }).outline, /^- Coffee \[\w{8}\]\n {2}- Beans/);
+ assert.match(askedOf(came.state, { ids: [titled(came.state, 'Coffee').id] }).outline, /^Under Coffee shop › Menu \[\w{8}\]:\n- Coffee \[\w{8}\]\n {2}- Beans/);
 });
 
 test('a board of 300 nodes is read in one short call', () => {
@@ -33,12 +33,13 @@ test('a board of 300 nodes is read in one short call', () => {
 test('details come in the list under their node, are read whole with their lines one node at a time, and short on the whole board', () => {
  const list = '- Menu\n  > # Why\n  > - [ ] ask Nour\n  > - [x] الأسعار\n  - Coffee\n- Marketing'; const came = does(board(), [{ do: 'outline', outline: list }]);
  assert.equal(came.state.things.size, 4, 'as many nodes as without the details'); const menu = titled(came.state, 'Menu'); const note = '# Why\n- [ ] ask Nour\n- [x] الأسعار'; assert.equal(menu.data.note, note);
- const lines = outlineOf(came.state, { node: menu.id }).outline.split('\n'); assert.match(lines[0], /^- Menu \[\w{8}\]/); assert.match(lines.at(-1), /^ {2}- Coffee/); assert.deepEqual(lines.slice(1, -1), ['  > # Why', '  > - [ ] ask Nour', '  > - [x] الأسعار']);
+ const lines = askedOf(came.state, { ids: [menu.id] }).outline.split('\n').slice(1); assert.match(lines[0], /^- Menu \[\w{8}\]/); assert.match(lines.at(-1), /^ {2}- Coffee/); assert.deepEqual(lines.slice(1, -1), ['  > # Why', '  > - [ ] ask Nour', '  > - [x] الأسعار']);
  // The whole board stays one line for a node, its details cut.
  const whole = outlineOf(came.state).outline; assert.equal(whole.split('\n').length, 4); assert.match(whole, /- Menu \[\w{8}\] \(blue; note: # Why \/ - \[ \] ask Nour \/ - \[x\] الأسعار\)|\(note: # Why \/ /);
  // What does not go in one answer is said to be there, never told in part.
  const big = does(came.state, [{ do: 'edit', id: menu.id, note: 'سطر طويل\n'.repeat(1100) }], { newId: () => 'ffffffff-0000-4000-8000-000000000001' }).state; for (let at = 0; at < 8; at += 1) big.things.set(`${at}`.repeat(8), { ...big.things.get(menu.id), id: `${at}`.repeat(8), parent: menu.id });
- const told = outlineOf(big, { node: menu.id }); assert.equal(told.cut, true); assert.match(told.outline, /has a note/);
+ const told = askedOf(big, { ids: [menu.id] }); assert.equal(told.cut, true); assert.match(told.outline, /has a note/); assert.match(told.outline, /No room for all of \d of them, told by title alone: read them by id\.$/);
+ for (const { id } of [...big.things.values()].filter(thing => thing.parent === menu.id)) assert.ok(told.outline.includes(`[${id.slice(0, 8)}]`)); assert.equal(told.outline.split('> سطر طويل').length - 1, 1100 * [...told.given.values()].filter(words => words.note).length, 'and it is known which were told whole');
  // More than a note holds is refused, never cut in silence.
  assert.deepEqual(does(came.state, [{ do: 'edit', id: menu.id, note: 'x'.repeat(10_001) }, { do: 'outline', outline: `- One\n  > ${'x'.repeat(10_001)}` }, { do: 'edit', id: menu.id, note: 'ض'.repeat(10_000) }]).refused.map(one => [one.ask, one.reason]), [[1, 'noteLong'], [2, 'noteLong']]);
 });
@@ -92,4 +93,81 @@ test('the person is the writer of the message answered: words that claim to be a
  wordsJoin(teamChatOf('ag-one'), a); assert.deepEqual(whoOf({ how: 'writer', writer: a, sessions, began: now }, 'ag-one'), { person: a }, 'their own answer changes nothing');
  wordsJoin(teamChatOf('ag-one'), b); assert.deepEqual(whoOf({ how: 'writer', writer: a, sessions, began: now }, 'ag-one'), { sessions, asked: false, mixed: true }, 'another person\'s does'); assert.deepEqual(whoOf({ how: 'writer', writer: b, sessions, began: now + 60 }, 'ag-one'), { person: b }, 'and the next Turn is its own writer\'s');
  wordsJoin('s', b); assert.equal(whoOf({ how: 'person', sessions, began: now }, 'ag-one').asked, false);
+});
+
+/** A board drawn from a list, with whatever else is set on its nodes by their titles. */
+const drawn = (list, set = {}) => { const { state, refused } = does(board(), [{ do: 'outline', outline: list }]); assert.deepEqual(refused, []); for (const [title, data] of Object.entries(set)) { const thing = titled(state, title); state.things.set(thing.id, { ...thing, data: { ...thing.data, ...data } }); } return state; };
+/** The nodes an outline tells and the ones it counts. */
+const summed = outline => { const told = outline.split('\n').filter(line => /^\s*- /.test(line)).length; const counted = [...outline.matchAll(/^\s*\+ (?:(\d+) Work(?:, \d+ complete)?)?(?:; )?(?:(\d+) others?)?$/gm)].reduce((sum, [, work = 0, others = 0]) => sum + Number(work) + Number(others), 0); return { told, counted, all: told + counted }; };
+const inMap = state => [...state.things.values()].filter(thing => thing.kind === 'topic').length;
+
+test('the first read tells every Goal, Strategy and Decision, and counts every other node under the one it is under, hidden branches and orphans too', () => {
+ const state = drawn('- [Goal] Grow\n  > A thousand by June.\n  - [Strategy] Schools\n    > Schools pay for a year.\n    - Ideas\n      - [Decision] One price\n        > ## Why\n        > Simple\n        - [Work] Price page\n        - [Work] The offer\n          - Draft\n    - [Work] List fifty\n- [Decision] Under no Strategy\n- [Work] Under nothing\n- Loose thought\n  - One\n  - Two', { 'One price': { folded: true }, 'The offer': { join: 'task:default:t_1' } });
+ const lost = titled(state, 'Two'); state.things.set(lost.id, { ...lost, parent: 'gone' });
+ const said = firstOf(state, { works: { 'task:default:t_1': { state: 'found', title: 'x', status: 'Done', done: true, who: [] } } }); assert.equal(hasLevels(state), true);
+ assert.deepEqual(said.outline.split('\n').slice(1).map(line => line.replace(/ \[\w{8}\]/, '')), ['- Coffee shop', '  + 1 Work; 3 others', '  - Grow (Goal; summary: A thousand by June.)', '    - Schools (Strategy; summary: Schools pay for a year.)', '      + 1 Work; 1 other', '      - One price (Decision; has a note)', '        + 2 Work, 1 complete; 1 other', '  - Under no Strategy (Decision)']);
+ assert.match(said.outline.split('\n')[0], /Read on with id, find or level.*all gives every node/); assert.deepEqual(summed(said.outline), { told: 5, counted: 9, all: inMap(state) });
+ // What is placed anywhere and the arrows are counted; and more than fits is counted too.
+ const more = does(state, [{ do: 'add', kind: 'note', title: 'a', ref: 'a' }, { do: 'add', kind: 'note', title: 'b', ref: 'b' }, { do: 'add', kind: 'frame' }, { do: 'add', kind: 'arrow', from: 'a', to: 'b' }], { newId: (() => { let at = 0; return () => `e${String(at += 1).padStart(7, '0')}-0000-4000-8000-000000000000`; })() }).state; assert.match(firstOf(more).outline, /\nPlaced anywhere: 2 notes, 1 frame; 1 arrow$/);
+ const huge = drawn(Array.from({ length: 495 }, (_, at) => `- [Decision] ${at} ${'words '.repeat(30)}`).join('\n')); for (let at = 0; at < 1400; at += 1) { const id = `d${String(at).padStart(7, '0')}-0000-4000-8000-000000000000`; huge.things.set(id, { ...titled(huge, titled(huge, 'x')?.data.title ?? [...huge.things.values()].at(-1).data.title), id, data: { title: `${at} ${'words '.repeat(30)}`, level: 'decision' } }); }
+ const { outline, cut } = firstOf(huge); assert.equal(cut, true); const left = Number(/No room for (\d+) more of them/.exec(outline)[1]); assert.equal(summed(outline).told + left, inMap(huge)); assert.ok(outline.length < 60_500);
+});
+
+test('the first read of a board of 113 nodes with levels is at most a third of the whole, in Arabic and in English', testing => {
+ const words = { en: ['Sell to private schools before the public ones', 'Private schools decide in a week and pay for the whole year, so we start with them.', 'They pay for the whole year, and the numbers of last term say so. '], ar: ['نبيع للمدارس الخاصة قبل المدارس الحكومية', 'المدارس الخاصة بتقرر في أسبوع وبتدفع عن السنة كلها، فهنبدأ بيها.', 'بيدفعوا عن السنة كلها، وأرقام الترم اللي فات بتقول كده. '] };
+ for (const [language, [title, summary, why]] of Object.entries(words)) {
+  let at = 0; const node = (depth, level) => { const lead = '  '.repeat(depth); return [`${lead}- ${level}${title} ${at += 1}`, `${lead}  > ${summary}`, `${lead}  >`, `${lead}  > ## ${language === 'ar' ? 'ليه' : 'Why'}`, `${lead}  > ${why.repeat(4)}`]; };
+  const lines = node(0, '[Goal] '); let decisions = 0; for (let strategy = 0; strategy < 6; strategy += 1) { lines.push(...node(1, '[Strategy] ')); for (let one = 0; one < (strategy ? 4 : 5); one += 1) { decisions += 1; lines.push(...node(2, '[Decision] '), ...node(3, '[Work] '), ...node(3, '[Work] ')); if (decisions <= 15) lines.push(...node(3, '')); if (decisions <= 15) lines.push(...node(3, '[Work] ')); } }
+  const state = drawn(lines.join('\n')); assert.deepEqual([inMap(state), decisions], [113, 25]); const first = firstOf(state).outline; const all = outlineOf(state).outline; testing.diagnostic(`${language}: ${first.length} of ${all.length} characters, ${(first.length / all.length).toFixed(3)}`);
+  assert.equal(summed(first).all, 113); assert.ok(first.length * 3 <= all.length, `${language}: ${first.length} of ${all.length}`);
+ }
+});
+
+test('words are found in titles, details and links whatever the form of their letters, each node whole and under its titles, and nothing found says so', () => {
+ const state = drawn('- [Strategy] المدارس\n  - [Decision] الإعلانات في رمضان\n    > اتفقنا على أُسبوع واحد.\n    > - [ ] اسأل نور\n    - [Work] صور\n- Prices\n  > We ask for 49 a month.\n  - [Page](https://example.com/Offer)');
+ const found = (find, more = {}) => askedOf(state, { find, ...more }).outline; const ads = /^Under Coffee shop › المدارس \[\w{8}\]:\n- الإعلانات في رمضان \[\w{8}\] \(Decision; 1 node under it\)\n {2}> اتفقنا على أُسبوع واحد\.\n {2}> - \[ \] اسأل نور$/;
+ for (const words of ['الإعلانات', 'الاعلانات', 'الأعلانات', 'الآعلانات', 'اعلانات', 'أسبوع', 'اسبوع', 'إسبوع', 'اِسْأَل نور', 'رمضان واحد']) assert.match(found(words), ads, words);
+ for (const words of ['PRICES', 'prices', 'A Month', 'month 49']) assert.match(found(words), /^Under Coffee shop:\n- Prices \[\w{8}\] \(1 node under it\)\n {2}> We ask/, words); assert.match(found('offer'), /- Page \[\w{8}\] \(link https:\/\/example\.com\/Offer\)$/);
+ assert.equal(found('salaries'), 'Nothing found.'); assert.equal(askedOf(state, { find: 'صور', level: 'decision' }).outline, 'Nothing found.');
+ // Two of these together: words of a level, and words or a level in one branch.
+ assert.match(askedOf(state, { find: 'رمضان', level: 'decision' }).outline, ads); assert.match(askedOf(state, { level: 'work' }).outline, /^Under Coffee shop › المدارس \[\w{8}\] › الإعلانات في رمضان \[\w{8}\]:\n- صور \[\w{8}\] \(Work\)$/);
+ assert.equal(askedOf(state, { ids: [titled(state, 'Prices').id], level: 'decision' }).outline, 'Nothing found.'); assert.match(askedOf(state, { ids: [titled(state, 'المدارس').id], find: 'نور' }).outline, ads);
+ const sticky = does(state, [{ do: 'add', kind: 'note', title: 'Ask the bank' }]).state; assert.match(askedOf(sticky, { find: 'bank' }).outline, /^Placed anywhere:\n- note "Ask the bank" \[\w{8}\]/);
+ // What does not fit is named, those with the words in their title are told whole first.
+ const many = drawn(Array.from({ length: 30 }, (_, at) => `- Node ${at}\n  > ${at === 29 ? 'x' : 'price'} ${'long words '.repeat(200)}`).join('\n'), { 'Node 29': { title: 'The price' } }); const told = askedOf(many, { find: 'price' }); assert.equal(told.cut, true);
+ assert.match(told.outline, /^Under Coffee shop:\n- The price \[\w{8}\]\n {2}> x long/); assert.equal(told.outline.split('\n').filter(line => line.startsWith('- ')).length, 30); assert.match(told.outline, /No room for all of \d+ of them/); assert.ok(told.outline.length < 21_000, `${told.outline.length}`);
+});
+
+test('several ids give their branches, and one that is gone is said by itself', () => {
+ const state = drawn(plan); const id = title => titled(state, title).id; const { outline } = askedOf(state, { ids: [id('Coffee'), id('Bakery'), id('Opening day')], gone: ['deadbeef'] });
+ assert.deepEqual(outline.split('\n').map(line => line.replace(/ \[[0-9a-f]{8}\]( \(.*\))?$/, '')), ['Under Coffee shop › Menu [00000001]:', '- Coffee', '  - Beans', '  - Milk', '- Bakery', 'Under Coffee shop › Marketing [00000006]:', '- Opening day', 'Not on the board, or more than one begins so:']);
+ assert.equal(askedOf(state, { ids: [id('Menu'), id('Beans')] }).outline.split('- Beans').length, 2, 'one inside another is told once');
+});
+
+test('what is new since a version is what was made, changed or deleted after it, and nothing else', () => {
+ const state = drawn(plan); for (const thing of state.things.values()) thing.seq = 3; Object.assign(titled(state, 'Milk'), { seq: 5, data: { title: 'Milk', note: 'Oat\n- [x] asked' } }); titled(state, 'Bakery').seq = 6; state.gone.set('abcdef12-0000-4000-8000-000000000000', 6);
+ assert.deepEqual(newOf(state, { since: 4 }).outline.replaceAll(/ \[0000\d{4}\]/g, '').split('\n'), ['New or changed since version 4:', 'Under Coffee shop › Menu › Coffee:', '- Milk', '  > Oat', '  > - [x] asked', 'Under Coffee shop › Menu:', '- Bakery', 'Deleted: [abcdef12]']);
+ // Where what was there then is known, a new one, a renamed one and one with other details are told apart, and what is deleted by its title.
+ const titles = new Map([...state.things.values()].flatMap(({ id, data }) => data.title === 'Bakery' ? [] : [[id, data.title === 'Milk' ? 'Cream' : data.title]])).set('abcdef12-0000-4000-8000-000000000000', 'Tea'); const known = newOf(state, { since: 4, titles }).outline; assert.match(known, /- Milk \[\w+\] \(it was "Cream"\)/); assert.match(known, /- Bakery \[\w+\] \(new\)/); assert.match(known, /Deleted: Tea \[abcdef12\]/); titled(state, 'Coffee').seq = 6; assert.match(newOf(state, { since: 5, titles }).outline, /- Coffee \[\w+\] \(changed\)/);
+ state.gone.clear(); assert.equal(newOf(state, { since: 6 }).outline, 'Nothing on it is new or changed since version 6.');
+});
+
+test('words the Agent was not given whole, or that changed since, are not written over; everything else goes through', () => {
+ const note = 'Why we do it.\n\n## Why\nIt is cheap.\n\n## Measure\n30 a month'; const state = drawn('- [Strategy] Schools\n- Marketing', { Schools: { note } }); const id = titled(state, 'Schools').id; const now = data => { const after = { ...state, things: new Map(state.things) }; after.things.set(id, { ...state.things.get(id), data: { ...state.things.get(id).data, ...data } }); return after; };
+ const read = { things: new Map([[id, { title: 'Schools', note, link: '' }]]) }; const asks = (on, seen, ...acts) => asked(on, acts.map(act => ({ do: 'edit', id, ...act })), { newId: ids(), seen }); const theirs = note.replace('cheap', 'fast');
+ const part = { part: 'ليه', text: 'It is ours.' };
+ assert.deepEqual(asks(now({ note: theirs }), read, part).refused, [{ ask: 1, reason: 'changedSince', id, now: { note: theirs } }]); assert.deepEqual(asks(now({ note: theirs }), read, { note: 'x' }).refused[0].reason, 'changedSince');
+ // Another part of the same details, a move, a fold and a colour of the person's stop nothing.
+ const other = asks(now({ note: theirs }), read, { part: 'Measure', text: '40 a month' }); assert.deepEqual(other.refused, []); assert.equal(other.state.things.get(id).data.note, theirs.replace('30', '40')); assert.equal(other.seen.get(id).note, note.replace('30', '40'), 'and what it had not seen it still has not');
+ const moved = now({ folded: true, color: 'pink' }); moved.things.set(id, { ...moved.things.get(id), parent: titled(state, 'Marketing').id, rank: 9 }); assert.deepEqual(asks(moved, read, part, { note: 'All of it' }).refused, []);
+ // Not read at all: refused with the words. Quoted words, a paragraph more and a part that is not there need no reading.
+ const none = { things: new Map() }; assert.deepEqual(asks(state, none, { note: 'x' }, part, { title: 'y' }).refused.map(one => [one.reason, Object.keys(one.now)]), [['notGiven', ['note']], ['notGiven', ['note']], ['notGiven', ['title']]]);
+ const free = asks(state, none, { old: '30 a month', new: '40 a month' }, { more: 'Asked Nour.' }, { part: 'Evidence', text: 'Her own words' }, { part: 'Evidence', text: 'Her words' }, { color: 'pink', level: 'decision' }, { title: 'Schools' }); assert.deepEqual(free.refused, [], 'its own part is its to write again'); assert.match(free.state.things.get(id).data.note, /## Evidence\nHer words/);
+ // A title and a link are words too, and a node of its own making is known.
+ assert.equal(asks(now({ title: 'Universities' }), read, { title: 'Clubs' }).refused[0].now.title, 'Universities'); assert.equal(asks(now({ link: 'https://a.example/' }), read, { link: 'b.example' }).refused[0].now.link, 'https://a.example/');
+ assert.deepEqual(asked(state, [{ do: 'add', to: 'root', title: 'New', note: 'One ', ref: 'n' }, { do: 'edit', id: 'n', title: 'Newer', note: 'Two' }], { newId: () => 'ffffffff-0000-4000-8000-000000000001', seen: none }).refused, []);
+ // The board's own name goes by the same rule.
+ const board = { ...state, board: { ...state.board, title: 'Launch' } }; assert.deepEqual(asked(board, [{ do: 'rename', title: 'x' }], { newId: ids(), seen: none }).refused, [{ ask: 1, reason: 'notGiven', now: { title: 'Launch' } }]); assert.deepEqual(asked(board, [{ do: 'rename', title: 'x' }], { newId: ids(), seen: { things: new Map(), name: 'Launch' } }).refused, []);
+ // The first letters of long details are not the whole of them, and short ones told in full are.
+ const long = drawn('- A\n- B', { A: { note: 'words '.repeat(60).trim() }, B: { note: 'Short.' } }); const { given } = outlineOf(long); assert.deepEqual(['A', 'B'].map(title => given.get(titled(long, title).id).note), [undefined, 'Short.']);
 });
