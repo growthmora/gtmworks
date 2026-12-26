@@ -1,10 +1,10 @@
-# No switched-off table (unreached by current code) (39)
+# No switched-off table (unreached by current code) (45)
 
 Generated from `supabase/schema.sql`, `supabase/register.json` and `tests/database-offenders.json` by `node scripts/database-functions.mjs write`; never edit it by hand. Back to [the index](../database-functions.md).
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (39):**
+**Functions (45):**
 
 - `agent_may_move`
 - `agent_profile_refusal`
@@ -44,4 +44,10 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `reply_hands_files`
 - `search_fold`
 - `set_install_owner`
+- `whiteboard_last_mark`
+- `whiteboard_mark`
+- `whiteboard_marked`
+- `whiteboard_own`
+- `whiteboard_to_mark`
+- `whiteboard_unmark`
 - `words_of`
