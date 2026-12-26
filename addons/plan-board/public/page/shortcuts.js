@@ -1,4 +1,4 @@
-import { api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, visitor } from './shared.js';
+import { api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, visitor, within } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -39,7 +39,7 @@ export const starts = { when: 'board', after: ['card-keys'] };
 // Once a change of the person's own that Z undoes comes back, a notice offers to undo it, as recorded.
 
 /** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
-const typing = target => target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]'));
+const typing = target => Boolean(within(target, 'input, textarea, select, [contenteditable]'));
 
 /**
  * A write whose change comes back on the socket as anyone's would, put on the board from there: after every write of
@@ -243,8 +243,8 @@ export function start() {
     // `]` closes the board menu from inside it too.
     if (key === ']' && !event.shiftKey && !held.opened) { event.preventDefault(); if (held.menuOpen) closeBoardMenu(); else showPanel('menu'); return; }
     // On the board's name, where the focus is once the switcher is closed, they work too; Enter and Space press it (#4547).
-    const onName = event.target instanceof HTMLElement && event.target.closest('#switcher-button') && event.key !== 'Enter' && event.key !== ' ';
-    if (held.opened || !onName && event.target instanceof HTMLElement && event.target.closest('button, .popover, #board-menu, .switcher')) return;
+    const onName = within(event.target, '#switcher-button') && event.key !== 'Enter' && event.key !== ' ';
+    if (held.opened || !onName && within(event.target, 'button, .popover, #board-menu, .switcher')) return;
     const front = event.target.closest?.('[data-card]');
     const here = cardOf(front?.dataset.card ?? hovered);
     if (here && cardShortcut(event, here.card, here.list)) { event.preventDefault(); return; }

@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, boardPage, el, t } from './shared.js';
+import { api, boardPage, el, t, within } from './shared.js';
 import { icon } from './plan-icons.js';
 import { boardId } from './board.js';
 import { held as page } from './state.js';
@@ -201,7 +201,7 @@ export function micFor(area, box, redrawBox) {
 document.addEventListener('keydown', event => {
   if (isShortcut(event)) {
     const area = recording?.area ?? document.activeElement;
-    if (!(area instanceof HTMLTextAreaElement || (area instanceof HTMLInputElement && ['text', 'search', ''].includes(area.type)))) return;
+    if (!within(area, 'textarea, input') || !['textarea', 'text', 'search'].includes(area.type)) return;
     if (!boardPage?.contains(area) && !recording) return;
     event.preventDefault();
     if (recording) stopDictation(true); else startDictation(area);

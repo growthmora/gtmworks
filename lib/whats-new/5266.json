@@ -1,0 +1,8 @@
+{
+ "issue": 5266,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Typing on the Plan board stays in the box",
+  "body": "A key typed in a search box on the Plan board is always written there. Before, on a slow computer, “?” could open the list of shortcuts instead."
+ }
+}

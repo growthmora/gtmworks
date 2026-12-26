@@ -189,3 +189,11 @@ test('a visitor is passed the page\'s own files by the rule they are served by, 
   '/.css','/a.b.css','/app.css/x','/app.json','/page/start.mjs','/stickers/a/b.svg',`/api/boards/${sample}/members`,`/api/boards/${sample}/export.csv`,'/api/me','/api/photos'])
   assert.ok(!visitorPath.test(path),path);
 });
+
+test('no script of the page asks which window made an element: one the page around the frame was handed first is no Element of the frame\'s (#5266)',()=>{
+ const folder=join(root,'public');
+ const scripts=readdirSync(folder,{recursive:true}).map(String).filter(file=>/\.m?js$/.test(file));
+ assert.ok(scripts.length>20,`${scripts.length} scripts`);
+ const asking=scripts.filter(file=>/\binstanceof\s+(?:\w+\.)*(?:(?:HTML|SVG)\w*|Element|Node|Text|Document|DocumentFragment|ShadowRoot|EventTarget)\b/.test(readFileSync(join(folder,file),'utf8')));
+ assert.deepEqual(asking,[],'ask the element itself: within(target, selector) of page/shared.js');
+});
