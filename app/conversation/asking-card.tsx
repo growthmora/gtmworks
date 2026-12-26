@@ -51,7 +51,7 @@ export function AskingCard({company,conversation,agent,asking,writer,chips,settl
  if(asking.card.kind==='question'&&asking.card.parts) {
   const {settled}=asking;
   const state=!settled?{kind:'open' as const}:'answers' in settled?{kind:'answered' as const,answers:settled.answers}:'answer' in settled?{kind:'answered' as const,answers:[settled.answer]}:{kind:'closed' as const};
-  return <QuestionPartsCard key={id} parts={asking.card.parts} state={state} fresh answer={writer?async parts=>{
+  return <QuestionPartsCard key={id} id={id} parts={asking.card.parts} state={state} fresh answer={writer?async parts=>{
    const {ok,body}=await post({intent:'answer',question:id,parts});
    if(!ok) return typeof body.error==='string'?body.error:'conversationFailed';
    if(Array.isArray(body.answer)) settle({kind:'question',id,answers:body.answer as (string|string[]|null)[]});

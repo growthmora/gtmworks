@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { openPage } from '@/app/beside-store';
 import { inDockFrame } from '@/lib/early-frame';
 import { typingAMessage, watchMessageBox } from '@/lib/message-letters';
-import { askComposerFocus, startsNewChat } from '@/lib/composer-focus';
+import { askComposerFocus, atRest, chatOnItsWay, keepLetter, startsNewChat } from '@/lib/composer-focus';
 import { askNewTask, startsNewTask } from '@/lib/new-task-key';
 
 // The shell draws this only for a person who can write; it listens for "N" (lib/composer-focus) and opens the new chat
@@ -13,6 +13,8 @@ import { askNewTask, startsNewTask } from '@/lib/new-task-key';
 export default function NewChatKey({href}:{href:string}) {
  const router=useRouter();
  useEffect(watchMessageBox,[]);
+ // Before any key of the page's: they all let a letter pass that was taken already.
+ useEffect(()=>{ const early=(event:KeyboardEvent)=>{ if(chatOnItsWay()&&atRest(event)) keepLetter(event); }; document.addEventListener('keydown',early,true); return ()=>document.removeEventListener('keydown',early,true); },[]);
  useEffect(()=>{
   const press=(event:KeyboardEvent)=>{
    if(inDockFrame()||!startsNewChat(event)) return;

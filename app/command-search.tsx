@@ -14,7 +14,7 @@ import { useShellPlace } from './shell-place';
 import { shownName, useAgentRenames } from './agent-renames';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
-import { askComposerFocus } from '@/lib/composer-focus';
+import { askChatFocus, askComposerFocus } from '@/lib/composer-focus';
 import { goToWork, openOnBoard } from '@/lib/plan-board-open';
 import { boxEntries, findInBox, firstChoice, fromMatch, keepRecent, matchSpan, perGroup, recentEntries, typedByName, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
 import { usePairs } from './beside-pairs';
@@ -221,7 +221,8 @@ export function CommandSearch(who:Who) {
   returnTo.current=null; hide();
   // An App opens Connect apps on its own page, over the page that is open (#3075).
   if(entry.app) { openApps?.(null,entry.app); return; }
-  if(entry.id==='action:new-chat') askComposerFocus(entry.href);
+  // What was said is read where it stands; any other chat is opened to write in it.
+  if(entry.id==='action:new-chat') askComposerFocus(entry.href); else if(!entry.said) askChatFocus(entry.href);
   // Work opens the board the person viewed last, asked now as the rail's own does (#4547).
   if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>openPage(address,router.push)); return; }
   // A board or a card, while the Plan board is on screen, is opened by the board itself (#5009).

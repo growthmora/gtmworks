@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost, agentsByName, firstAgents, toggleAgentNames } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost, agentsByName, firstAgents, lastUsedAgents, toggleAgentNames } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -585,6 +585,13 @@ test('up to eight Agents all show; of more, six do, and every busy one whatever 
  assert.deepEqual(firstAgents(some(9), () => false), some(6));
  assert.deepEqual(firstAgents(some(18), at => at === 12 || at === 17), [0, 1, 2, 3, 12, 17], 'in their own order');
  assert.deepEqual(firstAgents(some(18), at => at >= 10), some(18).slice(10));
+});
+
+test('the Agents a person works with are the three of their newest chats, each once, and only ones the list holds (#5248)', () => {
+ const chat = (agent, day) => ({ agent, at: `2026-12-0${day}T09:00:00Z` });
+ const chats = [chat('copy', 2), chat('ads', 7), chat('gone', 8), chat('ads', 6), chat('seo', 5), chat('lead', 4), { at: '2026-12-09T09:00:00Z' }];
+ assert.deepEqual([...lastUsedAgents(['lead', 'ads', 'copy', 'seo'], chats)], ['ads', 'seo', 'lead']);
+ assert.deepEqual([...lastUsedAgents(['lead'], [])], []);
 });
 
 test('More and Conversations, which both open Customize, are never hidden together: More comes back (#3426)', () => {

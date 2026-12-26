@@ -13,7 +13,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 test('a tab left open for one person writes nothing once another signs in on the browser, and says so',async({context,page,clientErrors})=>{
  test.setTimeout(120000);
- clientErrors.expect({source:'server-action',message:'A server action was answered with status 409'});
+ clientErrors.expect({source:'server-action',message:'A server action was refused with status 409: another account is signed in'});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
  const row=page.getByRole('row').filter({hasText:'مشاهد'});
  await openedRow(row);

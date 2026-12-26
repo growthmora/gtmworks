@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { afterClosing, closeTabs, isNewChat, isTab, moveTab, newChatOf, openTab, reopenTab, tabAgent, tabBoard, tabConversation, type ChatTab } from '@/lib/chat-tabs.mjs';
-import { askComposerFocus } from '@/lib/composer-focus';
+import { askChatFocus, askComposerFocus } from '@/lib/composer-focus';
 import { inDockFrame } from '@/lib/early-frame';
 import { noChange } from '@/lib/hydrated';
 import { pageBeingOpened, setPageBeingOpened, usePageBeingOpened } from '@/lib/page-opening';
@@ -134,7 +134,7 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   if(key===current) return;
   // What is being written in a box is left as a press on the tab leaves it: a name typed there is saved.
   for(const page of [document,document.activeElement instanceof HTMLIFrameElement?document.activeElement.contentDocument:null]) { const box=page?.activeElement; if(box&&box!==page?.body&&!strip.current?.contains(box)) (box as HTMLElement).blur?.(); }
-  if(isNewChat(key)) askComposerFocus(hrefOf(key));
+  if(isNewChat(key)) askComposerFocus(hrefOf(key)); else askChatFocus(hrefOf(key));
   if(goHere(key)) return;
   if(away||pathOf(key)!==path) { setPressed(key); setPageBeingOpened(pathOf(key)); gone.current=pathOf(key); }
   startGoing(()=>router.push(hrefOf(key)));

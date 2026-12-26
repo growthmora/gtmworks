@@ -32,6 +32,7 @@ import { toast } from '@/app/toast';
 import { AgentsOlder } from '@/app/agents-older';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 import { AskingCard } from '@/app/conversation/asking-card';
+import { clearStages, partsGiven, stagesOf, useStages } from '@/app/conversation/staged-parts';
 import { useView } from '@/app/conversation/chat-view';
 import { useChatRead } from '@/app/details-after';
 import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
@@ -356,6 +357,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
  }:undefined,[writer,typedRetry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const viewShown=!!run.view; const viewBackground=run.view?.background; const retryWaiting=!!run.retry; const waitingParts=waiting?.kind==='question'?waiting.parts?.length??0:0;
+ // Whether words from the box answer the question that waits: one of several parts takes them for each part its card leaves open (#5251).
+ const staged=useStages(waiting?.id??''); const takesWords=waiting?.kind==='question'&&(!waiting.parts||partsGiven(staged,waiting.parts).includes(null));
  const steersDrawn=useMemo(()=>withStoredFiles(run.steers,readPage?.messages??[]),[run.steers,readPage]);
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;
@@ -375,17 +378,20 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
     return failure;
    }}:{}),
    // The card shows the answer the Run took, which is another tab's when that one was first.
-   ...(waiting?.kind==='question'&&!waiting.parts?{answer:async(text:string)=>{
+   ...(waiting?.kind==='question'&&takesWords?{answer:async(text:string)=>{
     try {
-     const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation:conversation.id,run:followed,intent:'answer',question:waiting.id,text})});
-     const body=await response.json() as {answer?:string|string[],error?:string};
+     const said=waiting.parts?{parts:partsGiven(stagesOf(waiting.id),waiting.parts).map(each=>each??{text})}:{text};
+     const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation:conversation.id,run:followed,intent:'answer',question:waiting.id,...said})});
+     const body=await response.json() as {answer?:string|string[]|(string|string[]|null)[],error?:string};
      if(!response.ok) return body.error||'conversationFailed';
-     if(body.answer!==undefined) run.settle({kind:'question',id:waiting.id,answer:body.answer});
+     clearStages(waiting.id);
+     if(waiting.parts) { if(Array.isArray(body.answer)) run.settle({kind:'question',id:waiting.id,answers:body.answer}); }
+     else if(body.answer!==undefined) run.settle({kind:'question',id:waiting.id,answer:body.answer as string|string[]});
      return null;
     } catch { return 'conversationFailed'; }
    }}:{}),
   };
- },[writer,followed,run.working,viewShown,viewBackground,retryWaiting,waiting?.id,waitingParts,company,conversation.id,session]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[writer,followed,run.working,viewShown,viewBackground,retryWaiting,waiting?.id,waitingParts,takesWords,company,conversation.id,session]); // eslint-disable-line react-hooks/exhaustive-deps
  // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
  // here that the session does not hold yet.
  // A question the Agent asked (#1328) is not its reply.
