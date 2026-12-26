@@ -1,16 +1,15 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { planBoardKey } from './lane.mjs';
-import { resolve } from 'node:path';
 import { createECDH, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { messages as appMessages } from '../lib/i18n.mjs';
-import { pathToFileURL } from 'node:url';
 import { settled } from './settled';
 import { signIn } from './sign-in';
 import { keptPushService, pushService, watchingShown } from './plan-board-push';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { isolated } from '../addons/plan-board/public/page/note-words.js';
+import { pushKeys } from '../addons/plan-board/push.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -26,11 +25,6 @@ const people={
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', layla:'30000000-0000-0000-0000-000000000005',
 };
 const named:Record<string,string>=Object.fromEntries(Object.entries(people).map(([name,id])=>[id,name]));
-/**
- * The install's push keys (push.mjs), loaded as Node loads the Add-on and not through Playwright's transform, so a spec
- * in the same worker that loads the Add-on's store natively still finds every export of push.mjs (#1799).
- */
-const pushKeys=async(key:string)=>(await import(pathToFileURL(resolve('addons/plan-board/push.mjs')).href) as typeof import('../addons/plan-board/push.mjs')).pushKeys(key);
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 // A person who only calls the Add-on's API signs in at gtmworks's home: the Plan board's page is of no use to the test,
 // and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files (#2216).
@@ -234,13 +228,13 @@ test('through the gate, each notification reaches the people it is about and no 
   expect((await call(member.request,'PUT','push',{endpoint:'https://push.example.com/shared',keys})).body).toEqual({subscribed:true});
   const given=async ()=>(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from public.push_subscriptions`))[0] as {company_id:string,made:string};
   const {company_id:company,made}=await given();
-  const {mark}=await pushKeys(planBoardKey);
+  const {mark}=pushKeys(planBoardKey);
   const shared='https://push.example.com/shared';
   const asked=(person:string,when:string,given:unknown)=>call(viewer.request,'DELETE','push',{endpoint:shared,person,made:when,mark:given});
   // Without the push's mark, or with a mark of a push to someone else, elsewhere or to another registration, nothing
   // goes: the address alone is no proof.
   for(const wrong of [undefined,'',mark(company,people.multi,shared,made),mark(company,people.manager,'https://push.example.com/other',made),
-   mark(company,people.manager,shared,'1'),(await pushKeys('ab'.repeat(32))).mark(company,people.manager,shared,made)]) {
+   mark(company,people.manager,shared,'1'),pushKeys('ab'.repeat(32)).mark(company,people.manager,shared,made)]) {
    expect(await asked(people.manager,made,wrong)).toEqual({status:403,body:{error:'pushMarkInvalid'}});
   }
   expect(await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.manager,mark:mark(company,people.manager,shared,made)})).toEqual({status:403,body:{error:'pushMarkInvalid'}});
@@ -464,7 +458,7 @@ test(`a push reaches a browser's desktop as it was written only while its person
   await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
   const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
   const card='71000000-0000-4000-8000-000000000001';
-  const installKeys=await pushKeys(planBoardKey);
+  const installKeys=pushKeys(planBoardKey);
   // The push as the Add-on writes it for the Member's browser (push-out.mjs).
   const deliver=(endpoint=row.endpoint)=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
    data:JSON.stringify({title:'Launch plan',body:fill(en.noteMentioned,'Sara','Brief'),path:`c/${card}`,tag:`card-${card}`,id:1,lang:'en',
@@ -563,7 +557,7 @@ test(`the browser switch in Settings works on, off, blocked and unavailable, and
   const ecdh=createECDH('prime256v1'); ecdh.generateKeys();
   const keys={p256dh:ecdh.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')};
   const endpoint='https://push.invalid/send/existing';
-  const install=await pushKeys(planBoardKey);
+  const install=pushKeys(planBoardKey);
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   const page=await context.newPage();
   await signIn(page,'manager@example.com','/c/rs-learning/home');

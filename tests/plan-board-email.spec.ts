@@ -1,5 +1,7 @@
 import { test, expect, freshSeed, laneWaits, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import { largestFile } from '../addons/plan-board/contract.mjs';
+import { readMessage } from '../addons/plan-board/mail-in.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { isolated } from '../addons/plan-board/public/page/note-words.js';
 import { mailHostOf, portOf, receivingDomain, receivingSecret } from './lane.mjs';
@@ -30,19 +32,11 @@ const allEvents=['mentions','comments','dueDates','removedFromCard','attachments
 
 test.describe.configure({mode:'serial'});
 let catcher:Awaited<ReturnType<typeof smtpCatcher>>;
-// The Add-on's reader of a message, an ES module of the Add-on's own, read as one (a static import fails
-// tests/spec-addon-imports.test.mjs).
-let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
-// The largest file a card takes, read as the Add-on's own module with readMessage (a static import fails
-// tests/spec-addon-imports.test.mjs).
-let largestFile:typeof import('../addons/plan-board/contract.mjs').largestFile;
 // The Add-on's store, read as the Add-on reads it, for the case that proves `stillDue` against the real schema (as
 // plan-board-erase.spec.ts reads the store): the running Add-on's own schema and row policies are the real ones.
 let boardStore:typeof import('../addons/plan-board/db.mjs').boardStore;
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- ({readMessage}=await import(pathToFileURL(resolve('addons/plan-board/mail-in.mjs')).href) as typeof import('../addons/plan-board/mail-in.mjs'));
- ({largestFile}=await import(pathToFileURL(resolve('addons/plan-board/contract.mjs')).href) as typeof import('../addons/plan-board/contract.mjs'));
  ({boardStore}=await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs'));
  catcher=await smtpCatcher({host:mailHostOf(),port:2525});
 });
