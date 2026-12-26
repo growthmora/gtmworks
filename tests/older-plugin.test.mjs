@@ -58,6 +58,7 @@ const acts=[
  ['a session\'s mark taken off','DELETE /owner-sessions',on=>on().plugin.forgetOwnerSession({session:'s1'})],
  ['a person\'s marks taken off','DELETE /owner-sessions',on=>on().plugin.forgetOwner({person:'p1'})],
  ['a Plan card\'s Run granted','POST /plan-grants',on=>on(profile).plugin.grantPlanRun({session:'s1',grant:'g',board:'b',card:'c',mention:'m'})],
+ ['a new webhook\'s secret copied','POST /webhook-secrets',on=>on(profile).plugin.webhookSecret({copy:'0'.repeat(32),person:'p1'})],
  ['a Card\'s line changed','POST /card-lines',on=>on('board').board.changeLine({card,line:'sales',person:'Mona'})],
  ['a Card\'s title edited','POST /card-edits',on=>on('board').board.editText({card,person:'Mona',was:'Old',title:'New'})],
  ['a line\'s Skill removed','DELETE /line-skills',on=>on().skills.removeLineSkill({space:`cs-${'c'.repeat(32)}`,slug:'sales'})],

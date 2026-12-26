@@ -40,6 +40,10 @@ export const steps={
  'a webhook is made, turned off and deleted':{routes:['POST /webhooks'],
   does:async({on})=>[await on().webhooks.create({name:'lead',events:[],prompt:'Say hello.'}),await on().webhooks.toggle({name:'lead',enabled:false}),await on().webhooks.read(),await on().webhooks.remove('lead')],
   works:([made,off,read,gone])=>made.state==='saved'&&off.state==='saved'&&read.items?.[0]?.enabled===false&&gone.state==='saved'},
+ // Nothing was made in a chat, so the id names no copy: the plugin's own words for that say it was asked.
+ 'a webhook\'s secret that no chat offered is not given':{routes:['POST /webhook-secrets'],
+  does:async({on})=>[await on(main).plugin.webhookSecret({copy:hex()}),await on(main).plugin.webhookSecret({copy:hex(),person:randomUUID()})],
+  works:said=>said.every((/** @type {any} */ one)=>one.state==='gone')},
  'the hub Skills a profile holds are read':{routes:['GET /hub-skills'],does:({on})=>on().hub.installed({check:false}),works:said=>said.state==='found'},
  'a hub Skill not there is not updated':{routes:['POST /hub-updates'],does:({on})=>on().hub.update({name:'pdf'}),works:said=>said.state==='absent'},
  // No plugin is on the Agent, and one that is not there is not switched: both of the Engine's processes answer for it.

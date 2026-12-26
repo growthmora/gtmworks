@@ -1,7 +1,7 @@
 """gtmworks's plugin of every Engine profile (#884, spec #865; #1056, spec #1054; #1134, #1135, spec #1124): the main
 Agent's team tools, ``gtmworks_read_team`` (#1886), ``gtmworks_make_agent``, ``gtmworks_change_agent_setting``,
-``gtmworks_give_apps`` (#1135), ``gtmworks_add_routine`` (#1352) and ``gtmworks_remove_agent`` (#1136), on the main
-Agent's profile only, and the rules every Agent keeps in its system prompt: publish or spend only when a person asks, do
+``gtmworks_give_apps`` (#1135), ``gtmworks_add_routine`` (#1352), ``gtmworks_manage_webhook`` (#5330, webhook_tool.py) and
+``gtmworks_remove_agent`` (#1136), on the main Agent's profile only, and the rules every Agent keeps in its system prompt: publish or spend only when a person asks, do
 the work in the conversation with a Card only when a person asks or a Card needs more Cards (#1128), manage the team for
 an Administrator, and connect an App only by its box in the chat, which an Administrator presses (ADR 0083).
 
@@ -123,7 +123,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -213,6 +213,10 @@ TEAM_RULE = ("## Managing the team\n"
              "work on yourself with your own cron tool. Before you add it, know where the person wants each run's result: "
              "a result asked for in the chat goes to that Agent's team chat, so set to_team_chat to true; when the "
              "person did not say where, ask them first. Tell the person where the tool says the result goes. "
+             "Work that an outside system starts, a form sent, an order paid, needs a webhook on the Agent that does it: "
+             "make, change, test or delete it with the gtmworks_manage_webhook tool, for yourself or another Agent, "
+             "and never send the person to a settings page for it. Say which power you gave it and why, and give the "
+             "address; the secret is copied from the control under your reply and never written in the chat. "
              "Removing cannot be undone: its first call removes nothing and tells you what "
              "goes for good; ask the Administrator, and call it again only after they answer yes in a new message. You "
              "never remove yourself. In your team chat the right is the message's: these tools work only in the turn an "
@@ -1260,6 +1264,48 @@ def remove_agent(args: dict, **kwargs) -> str:
     return _answer(True, agent=found.display_name, profile=found.name, removed=True, **unlogged)
 
 
+# The webhook tool (#5330, ADR 0078, webhook_tool.py). An event's own Run, a Routine's and any turn no Administrator's message
+# started hold no mark, so this refuses there whatever the event says.
+NOT_OWNER_WEBHOOK = ("Only an Administrator of this Company can manage a webhook. An Administrator asks for this " + OWN_MESSAGE)
+WEBHOOK_ACTS = {"make": "made", "change": "changed", "switch_off": "switched_off", "switch_on": "switched_on", "test": "tested",
+                "delete": "deleted"}
+
+
+def manage_webhook(args: dict, **kwargs) -> str:
+    session = str(kwargs.get("session_id") or "")
+    mark = writers.mark(session)
+    if not marks.allows(mark, "make"):
+        return _no_right(session, NOT_OWNER_WEBHOOK)
+    action, name, events = args.get("action"), str(args.get("agent") or "").strip(), mark.get("events")
+    if action not in webhook_tool.ACTIONS:
+        return _refused(f"Say what to do with the webhook: {', '.join(webhook_tool.ACTIONS)}.")
+    try:
+        from hermes_cli import profiles
+        found = _agreed(profiles, name) if name else "main"
+        if found == "several":
+            return _refused(f"Several Agents are called {name}. Ask an Administrator to rename one, or tell me which one you mean by what it does.")
+        if not found:
+            return _refused(f"No Agent named {name} is on the team.")
+        profile, shown = (_profile(), _shown()) if found == "main" else (found.name, found.display_name)
+        if action == "list":
+            team = [(profile, shown)] if name else [(_profile(), _shown())] + [
+                (one.name, one.display_name) for one in _team(profiles)]
+            return _answer(True, webhooks=[row for one in team for row in webhook_tool.listed(*one, events)])
+        said, detail = webhook_tool.act(args, profile, shown, session, mark["person"], events)
+    except webhook_tool.Refused as refusal:
+        return _refused(str(refusal))
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        logger.warning("gtmworks: a webhook was not managed: %s", type(exc).__name__)
+        return _refused(f"The Engine could not do it ({type(exc).__name__}). Read the webhooks again before you try once more.")
+    unlogged = {}
+    if detail is not None:
+        try:
+            acts.add(webhook_tool.TOOL, session, mark["person"], profile, shown, said["webhook"]["name"], old=WEBHOOK_ACTS[action], new=detail)
+        except Exception:  # noqa: BLE001 - said below, never dropped silently
+            unlogged = _unlogged("It is done")
+    return _answer(True, agent=shown, profile=profile, **said, **unlogged)
+
+
 def _removal_turn(session_id="", turn_id="", platform="", **kwargs) -> None:
     """At the start of each turn of the main Agent, in a session marked for the team tools or in its Team chat: the turn's own
     id, the mark it began under, which the removal tool reads to tell a later turn from the one it asked in (removals.py), and
@@ -1359,7 +1405,8 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
     """Hermes's connections tool becomes the box in the chat that connects an App (#4561, app_box.opened), whoever's Turn it
     is: nothing is connected until an Administrator presses it, which gtmworks's server checks. It starts nothing on the
     Nous portal, whoever asks (#1361, connections.py). Hermes's scheduling tool is refused a script, a command or a folder
-    of the Engine's, whoever asks (#4204, routine_looks.refusal), and one made in a Team chat answers there (#4658,
+    of the Engine's, whoever asks (#4204, routine_looks.refusal), and a change of a webhook's own Routine (#5330,
+    webhook_tool.its_own), and one made in a Team chat answers there (#4658,
     results.sent_to). A Card for an Agent called by its name goes to that Agent, and one for a name nobody has
     is refused with the names there are (colleagues.py). A message to the Engine itself, which no Agent reads, is
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
@@ -1407,7 +1454,7 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
         return {"action": "block", "message": taken} if taken else None
     if tool_name == routine_looks.SCHEDULER:
         try:
-            refused = routine_looks.refusal(args)
+            refused = routine_looks.refusal(args) or webhook_tool.its_own(args)
         except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
             refused = routine_looks.NO_SCRIPT
         if refused:
@@ -1614,6 +1661,10 @@ def register(ctx) -> None:
     # image_fallback.py): the image backend `codex-gemini`, which a profile's `image_gen.provider` may name.
     image_fallback.register(ctx)
     # An outside system's event is told to its Run whole and in its own letters (#4203, webhooks.py).
+    try:
+        webhooks.refresh(_profile())
+    except Exception:  # noqa: BLE001 - its full webhooks keep the tools of the release before until one is changed
+        logger.warning("gtmworks: the tools of full webhooks were not refreshed", exc_info=True)
     ctx.register_hook("pre_gateway_dispatch", lambda event=None, **_kwargs: webhooks.whole(event))
     # What the Company's ad accounts spent, read from its Meta Ads app with no model for the Numbers page (#4198).
     ad_spend.register(ctx)
@@ -1649,6 +1700,8 @@ def register(ctx) -> None:
                           description=GIVE_SCHEMA["description"])
         ctx.register_tool(name=ROUTINE_TOOL, toolset="gtmworks", schema=ROUTINE_SCHEMA, handler=add_routine,
                           description=ROUTINE_SCHEMA["description"])
+        ctx.register_tool(name=webhook_tool.TOOL, toolset="gtmworks", schema=webhook_tool.SCHEMA, handler=manage_webhook,
+                          description=webhook_tool.SCHEMA["description"])
         ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
                           description=REMOVE_SCHEMA["description"])
         # Only a turn a person's own message started has an Administrator's right (ADR 0085, presses.py): what started each is

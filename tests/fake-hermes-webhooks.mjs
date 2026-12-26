@@ -19,6 +19,19 @@ export function giveWebhook(settings,profile,name,route={}) {
  return held;
 }
 
+/** The plugin's webhook tool making one for the Administrator a session is marked for (#5330, webhook_tool.py): the answer the
+ * Agent has, which names no secret, and its act. @param {any} settings @param {{profile:string,agent:string,session:string,person:string|null,events:string,name:string,power:string,prompt:string}} asked */
+export function makeWebhook(settings,{profile,agent,session,person,events,name,power,prompt}) {
+ if(!person) return {success:false,error:'Only an Administrator of this Company can manage an Agent\'s webhooks.'};
+ const route=giveWebhook(settings,profile,name,{prompt,power}), copy=randomBytes(16).toString('hex');
+ settings.webhookSecrets.set(copy,{profile,name,secret:route.secret,until:Date.now()+3600e3});
+ keptAct(settings,{session,person,profile,agent,name,old:'made',value:power});
+ return {success:true,made:true,agent,profile,webhook:{name,address:`${events}${name}`,enabled:true,power,prompt,events:[],filters:[],skills:[],routine:null,to_team_chat:false},
+  secret_copy:copy,result:'Each result is kept with its run, and no chat gets it.'};
+}
+const keptAct=(/** @type {any} */ settings,/** @type {Record<string,string>} */ {session,person,profile,agent,name,old,value})=>settings.settingActs.push({seq:settings.settingActs.length+1,id:randomBytes(16).toString('hex'),
+ tool:'gtmworks_manage_webhook',session,person,agent_profile:profile,agent_name:agent,setting:name,old,new:value,old_chars:null,new_chars:null,at:Date.now()/1000});
+
 /** A management call for webhooks, answered; false when it is none. @param {any} settings @param {{url:URL,method:string|undefined,body:any,loaded:(name:string)=>boolean,send:(status:number,body:any)=>void}} call */
 export function answerWebhooks(settings,{url,method,body,loaded,send}) {
  const profile=url.searchParams.get('profile')||'default';
@@ -26,6 +39,15 @@ export function answerWebhooks(settings,{url,method,body,loaded,send}) {
  if(url.pathname==='/api/plugins/gtmworks/webhooks'&&method==='POST') {
   if(!loaded(profile)||!settings.profiles.has(profile)) send(404,{detail:'Not found'});
   else send(200,{ok:true,webhooks:settleWebhooks(settings,profile)});
+  return true;
+ }
+ if(url.pathname==='/api/plugins/gtmworks/webhook-secrets'&&method==='POST') {
+  if(!loaded(profile)) { send(404,{detail:'Not found'}); return true; }
+  const held=settings.webhookSecrets.get(body?.copy_id), one=held&&held.until>Date.now()?held:null;
+  if(!body?.person) { send(200,{ok:true,waits:!!one}); return true; }
+  settings.webhookSecrets.delete(body.copy_id);
+  if(one) keptAct(settings,{session:`secret:${body.copy_id}`,person:body.person,profile:one.profile,agent:'',name:one.name,old:'secret_copied',value:''});
+  send(200,{ok:true,secret:one?.secret??null,webhook:one?.name??null,profile:one?.profile??null});
   return true;
  }
  if(url.pathname==='/api/webhooks/enable'&&method==='POST') { settings.webhooksOn=true; send(200,{ok:true,platform:'webhook',enabled:true,needs_restart:false}); return true; }
@@ -85,5 +107,6 @@ export const webhookListener=settings=>async(request,response)=>{
  if(route.events.length&&!route.events.includes(event)) return send(200,{status:'ignored',event});
  if(settings.events.some((/** @type {any} */ one)=>one.id===id&&one.route===name)) return send(200,{status:'duplicate',delivery_id:id});
  settings.events.push({profile,route:name,id,event,body:body.toString()});
- send(202,{status:'accepted',route:name,event,delivery_id:id,...(route.cron_job?{cron_job:route.cron_job}:{})});
+ // A route with `batch` keeps the event for its Routine's next run and says so in its own word (webhook.py, measured: webhook-power.md W8).
+ send(202,{status:route.batch?'queued':'accepted',route:name,event,delivery_id:id,...(route.cron_job&&!route.batch?{cron_job:route.cron_job}:{})});
 };

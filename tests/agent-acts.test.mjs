@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { actsDue, adoptAgentActs, agentRemovalTool, agentRoutineTool, agentSettingTool, giveAppsTool } from '../lib/agent-acts.mjs';
+import { actsDue, adoptAgentActs, agentRemovalTool, agentRoutineTool, agentSettingTool, agentWebhookTool, giveAppsTool } from '../lib/agent-acts.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 
@@ -39,7 +39,7 @@ function adopting({unknown=new Set()}={}) {
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
   }
-  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine'||name==='record_main_agent_routine_team_chat') {
+  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine'||name==='record_main_agent_routine_team_chat'||name==='record_main_agent_webhook') {
    if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
@@ -194,6 +194,21 @@ test('a Routine the main Agent sent to the team chat is written as Settings\' ro
   ['record_main_agent_routine_team_chat',{c:company,act:acts[1].id,actor:owner,agent,routine:'Reels ideas',acted_at:1764590002}]]);
  assert.equal(read.written,2);
  assert.equal(read.cursor,5);
+});
+
+test('an act on a webhook is written with its name and what was done, the main Agent\'s own too, and a malformed one is passed over (#5330)', async () => {
+ const act=(seq,setting,old,value,extra={})=>({seq,id:`${String(seq).padStart(2,'0')}${'f'.repeat(30)}`,tool:agentWebhookTool,session:'hooks',person:owner,
+  agent_profile:agentProfile,agent_name:'SEO',setting,old,new:value,old_chars:null,new_chars:null,at:1764590000+seq,...extra});
+ const acts=[act(1,'payments','made','full'),act(2,'leads','changed','prompt,filters',{agent_profile:main,agent_name:'Lead'}),act(3,'payments','secret_copied','',{agent_name:''}),
+  act(4,'Bad Name','made','full'),act(5,'payments','sold','full'),act(6,'payments','made','full',{agent_profile:`co-${'9'.repeat(32)}`})];
+ const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}};
+ const db=adopting();
+ const read=await adoptAgentActs(db,{company,from:{on,session:'hooks'}});
+ const row=(seq,values)=>({c:company,act:acts[seq-1].id,actor:owner,acted_at:1764590000+seq,...values});
+ assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_webhook').map(call=>call.args),[
+  row(1,{agent,webhook:'payments',did:'made',detail:'full'}),row(2,{agent:null,webhook:'leads',did:'changed',detail:'prompt,filters'}),
+  row(3,{agent,webhook:'payments',did:'secret_copied',detail:''})]);
+ assert.equal(read.written,3); assert.equal(read.cursor,6);
 });
 
 // #1568 (ADR 0062): a save an Agent made by itself (a Skill learned, improved or removed, a note saved to its memory) is

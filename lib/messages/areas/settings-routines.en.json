@@ -271,5 +271,6 @@
   "routineEarlierRunsEnd": "No older runs. These are all the runs that are kept.",
   "routineAsk": "Ask about it",
   "routineAskFrom": "From your Routine “{0}”:",
-  "routineAskFromAt": "From your Routine “{0}”, {1}:"
+  "routineAskFromAt": "From your Routine “{0}”, {1}:",
+  "routineOnEvent": "When its webhook gets an event"
 }

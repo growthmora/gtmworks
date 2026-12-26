@@ -135,6 +135,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The box that connects an App, while its Turn waits and in the reply it was left in (#4561); its press is `app/app-sign-in.ts` | `app-box.tsx` | `cards.css` |
 | The same box for a Skill of the hub (#4563): what it does, its source, the install check, for this Agent or for every Agent; its press is `/api/skill-hub`, and `/api/skill-box` says whether one a reply left is installed since | `skill-box.tsx` | `cards.css` |
 | And for a plugin of Hermes's catalogue (#4564): what it adds, who keeps it, the security check, its keys' fields, and that it was switched off when it did not run; its press is `/api/agent-plugins`, which also says what the Agent has since | `plugin-box.tsx` | `cards.css` |
+| And for the secret of a webhook the main Agent made (#5330): an Administrator copies it once; its press is `/api/webhook-secret`, which also says whether it still waits | `webhook-box.tsx` | `cards.css` |
 | The Apps a made Agent's card names (`app/agent-card-apps.tsx`): each App the make tool gave it with its state read now, and the Owner's Undo through the one remove the App's page makes (`app/agent-app-remove.ts`, #2517) | | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
 | The whiteboards an Agent drew (#5051): a card each under its reply and as it works, its name, and how many of the nodes the reply wrote wait for a yes (#5242), read by the reader's own right; the board itself beside the chat, live (`app/board-pane.tsx`), or on its own page where the chat is too narrow for both | `board-card.tsx` | `turn-cards.css` |
@@ -223,6 +224,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The box that connects an App, and any other connection card answered with Continue (#4561) | `conversation-turns-connection-card.test.mjs`, `app-box.spec.ts` |
 | The box that offers a Skill (#4563) | `conversation-turns-connection-card.test.mjs`, `plugin-skill-box.test.mjs`, `skill-box.spec.ts` |
 | The box that offers a plugin (#4564) | `agent-plugins.test.mjs`, `plugin-agent-plugins.test.mjs`, `agent-plugins.spec.ts`, `components/plugin-boxes.test.tsx` |
+| The box that gives a new webhook's secret once (#5330) | `plugin-webhook-tool.test.mjs`, `webhook-box.spec.ts`, `components/webhook-box.test.tsx` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
 | A provider's usage limit: the Engine's wait line, and a reset a day or more away armed by a press (#2520) | `conversation-turns-provider-wait.test.mjs` |
