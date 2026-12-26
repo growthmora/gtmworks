@@ -15,6 +15,10 @@ const kept = new Map([...['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', '
 // Around the words selected, these go with them: rows are nothing without their table, and bold words are bold.
 const around = new Set(['ul', 'ol', 'table', 'thead', 'tbody', 'tr', 'strong', 'b', 'em', 'i', 'del', 's', 'a', 'pre', 'code']);
 const tagOf = node => node.tagName.toLowerCase();
+// Read from the node itself: one the page around the Plan board's frame was handed first is no instance of this page's
+// classes (page/shared.js, within).
+const isText = node => node.nodeType === 3;
+const isHtml = node => node.nodeType === 1 && node.namespaceURI === 'http://www.w3.org/1999/xhtml';
 // A Task's description draws each paragraph, each quoted line and each item of a list as a row of its own: what it is in
 // `data-t`, how deep in `data-l` (app/card-description.tsx). A heading drawn by its role, as a description's is, counts
 // from the titles of the window it stands in: one up.
@@ -35,20 +39,22 @@ function wrapped(node, inner) {
 // Not drawn, not for selecting, or there for a screen reader alone.
 function unseen(node) {
   const look = getComputedStyle(node);
-  return look.display === 'none' || look.visibility === 'hidden' || look.userSelect === 'none' || (look.position === 'absolute' && node.offsetWidth <= 1);
+  return look.display === 'none' || look.visibility === 'hidden' || (look.userSelect ?? look.webkitUserSelect) === 'none' || (look.position === 'absolute' && node.offsetWidth <= 1);
 }
 function piece(node, range) {
   if (!range.intersectsNode(node)) return '';
-  if (node instanceof Text) {
+  if (isText(node)) {
     const words = asHtml(node.data.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : undefined));
     const at = node.parentElement;
     // Lines the page draws by the words' own line breaks, as a comment's, are lines elsewhere too.
     return at && !at.closest('pre') && /^(?:pre|break-spaces)/.test(getComputedStyle(at).whiteSpace) ? words.replace(/\n/g, '<br>') : words;
   }
-  if (node instanceof HTMLBRElement) return '<br>';
+  // A drawing is the page's own, as an icon is.
+  if (!isHtml(node)) return '';
+  if (tagOf(node) === 'br') return '<br>';
   // A picture with words for it is content; one without is the page's own.
-  if (node instanceof HTMLImageElement) return node.alt && !unseen(node) ? `<img src="${asHtml(node.src)}" alt="${asHtml(node.alt)}" width="${node.width}">` : '';
-  if (!(node instanceof HTMLElement) || unseen(node)) return '';
+  if (tagOf(node) === 'img') return node.alt && !unseen(node) ? `<img src="${asHtml(node.src)}" alt="${asHtml(node.alt)}" width="${node.width}">` : '';
+  if (unseen(node)) return '';
   return wrapped(node, inside(node, range));
 }
 // What an element holds; items drawn as rows are one list again, one in another where it is deeper.
@@ -56,7 +62,7 @@ function inside(node, range) {
   let html = ''; const open = [];
   const shut = () => { html += `</li></${open.pop().tag}>`; };
   for (const child of node.childNodes) {
-    const tag = child instanceof HTMLElement && items[child.dataset.t], words = tag ? range.intersectsNode(child) && inside(child, range) : piece(child, range);
+    const tag = isHtml(child) && items[child.dataset.t], words = tag ? range.intersectsNode(child) && inside(child, range) : piece(child, range);
     if (!words) continue;
     const deep = tag ? Number(child.dataset.l) : -1;
     while (open.length && (open.at(-1).deep > deep || (open.at(-1).deep === deep && open.at(-1).tag !== tag))) shut();
@@ -71,8 +77,8 @@ function inside(node, range) {
 /** What the words of a range are, as HTML. @param {Range} range */
 export function rangeHtml(range) {
   const root = range.commonAncestorContainer;
-  let html = root instanceof Element ? inside(root, range) : piece(root, range);
-  for (let at = root instanceof Element ? root : root.parentElement; at && around.has(tagOf(at)); at = at.parentElement) html = wrapped(at, html);
+  let html = isText(root) ? piece(root, range) : inside(root, range);
+  for (let at = isText(root) ? root.parentElement : root; at?.tagName && around.has(tagOf(at)); at = at.parentElement) html = wrapped(at, html);
   return html;
 }
 
