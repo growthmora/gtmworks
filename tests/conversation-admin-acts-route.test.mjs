@@ -48,6 +48,7 @@ const stubs=new Map(Object.entries({
   export const routePermission=async(_db,file,method,company,person)=>(await globalThis.__act.routeAllowed(file,method,company,person))?'allowed':'denied';
   export const actionAllowed=async()=>globalThis.__act.actionAllowed?.()??true;`,
  'lib/app-origin.mjs':`export const crossSiteWrite=()=>false;`,
+ 'lib/agent-events.mjs':`export const eventAddress=(agent,name)=>'https://app.example.test/api/agent-events/'+agent+'/'+name;`,
  'lib/diagnostics.mjs':`export const withActionLog=(_name,fn)=>fn; export const logActionFailure=()=>{}; export const messageSentLine=()=>'';`,
  'lib/provider-models.mjs':`
   export const serverAccessReader=async()=>null;
