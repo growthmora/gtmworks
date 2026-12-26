@@ -11,7 +11,7 @@ export type Drawn={id:number,author:string,body:string,created_at:string,kind?:s
 // The rail shows once the Conversation holds four prompts or more; a shorter one has none.
 export const railFrom=4;
 // "Scroll to bottom" shows once the reader is more than this far from the end.
-const awayFrom=240;
+export const awayFrom=240;
 // Within this of the end the reader is at the end: nothing is left under the kept prompt to read.
 const atEnd=24;
 
