@@ -56,7 +56,7 @@ class Var:
 author = Var(); viewer = Var()
 stub('gateway'); stub('gateway.session_ingress', admission_author=author, viewer_turn=viewer)
 stub('hermes_constants', get_hermes_home=lambda: home)
-parents = {'chat-2': 'chat-1', 'child': 'team'}
+parents = {'chat-2': 'chat-1', 'child': 'team', 'late': 'team', 'late-2': 'late', 'grandchild': 'late'}
 class Sessions:
     def get(self, session): return types.SimpleNamespace(parent_session_id=parents.get(session))
 stub('persistence_assembly', open_persistence_reader=lambda home: contextlib.nullcontext(types.SimpleNamespace(sessions=Sessions())))
@@ -166,6 +166,19 @@ test('in a Team chat the right is the writer\'s: another person\'s private board
  await send({ session: 'team', turn: 't3', platform: 'cli', author: from(mona) }); assert.equal((await read()).success, true, 'its own person\'s message opens it');
  await send({ session: 'child', turn: 't3-child', platform: 'subagent', parent: 'team' }); assert.equal((await uses('child', 'whiteboard_read', { board: board.id })).success, true, 'a sub-agent of that Turn acts for the same person');
  await send({ session: 'team', end: 't3' }); assert.equal((await read()).success, false, 'and the right ends with the Turn');
+});
+
+test('a sub-agent that began within a Turn is that person\'s while the Turn runs, and nobody\'s once it has ended (#5277)', async () => {
+ const [board] = db.boards.values(); const may = async session => (await uses(session, 'whiteboard_read', { board: board.id })).success;
+ await send({ session: 'team', turn: 't10', platform: 'cli', author: from(mona) });
+ await send({ session: 'late', turn: 't10-late', platform: 'subagent', parent: 'team' }); await send({ session: 'grandchild', turn: 't10-grand', platform: 'subagent', parent: 'late' });
+ assert.deepEqual([await may('late'), await may('grandchild')], [true, true], 'while the Turn runs');
+ await send({ session: 'team', end: 't10' }); assert.deepEqual([await may('late'), await may('late-2'), await may('grandchild')], [false, false, false], 'the Turn ended, and it goes on, also after its chat was compacted');
+ // The next message in the chat is that person's too, or another's: a sub-agent of the Turn before is neither's.
+ await send({ session: 'team', turn: 't11', platform: 'cli', author: from(mona) }); assert.deepEqual([await may('team'), await may('late'), await may('grandchild')], [true, false, false]);
+ // A Turn whose end was not told has ended when the chat's next one begins.
+ await send({ session: 'late', turn: 't11-late', platform: 'subagent', parent: 'team' }); assert.equal(await may('late'), true); await send({ session: 'team', turn: 't12', platform: 'cli', author: from(omar) }); assert.equal(await may('late'), false);
+ for (const [session, end] of [['late', 't11-late'], ['grandchild', 't10-grand'], ['team', 't12']]) await send({ session, end });
 });
 
 test('in a Run nobody\'s message started only shared boards are there, and one made is shared', async () => {
