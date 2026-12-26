@@ -26,6 +26,8 @@ test('a finished Task brings when, and its result, or its summary, as far as it 
  assert.deepEqual(at('t_hidden'), { state: 'closed', done: true, at: 103_999 }); assert.equal('came' in at('t_going') || 'at' in at('t_going') || 'came' in at('t_failed'), false); assert.equal(at('t_failed').failed, true); assert.doesNotMatch(JSON.stringify(works), /Salary|Secret|Half|Not this/);
  const again = await read({ words: 3, held: { 'task:default:t_result': at('t_result').came.print, 'task:default:t_summary': 'old' } }); assert.deepEqual(again['task:default:t_result'].came, { same: true, print: at('t_result').came.print }); assert.equal(again['task:default:t_summary'].came.words, 'A s');
  assert.equal('came' in (await read({}))['task:default:t_result'], false); assert.deepEqual(asked, [4, 4, 0]);
+ // The one letter more it is asked for may be a space: there is still a rest of it.
+ const spaced = reads({ t_a: { title: 'Print', status: 'done', assignee: 'ag-seen', completedAt: 100, result: 'abc\n' } }); const cut = await worksOf(db('contributor'), { company, person, joins: ['task:default:t_a'], words: 3 }, spaced.of); assert.deepEqual({ .../** @type {any} */(cut?.works['task:default:t_a']).came, print: null }, { words: 'abc', more: true, print: null });
 });
 
 test('an Engine that does not answer leaves each Task unread, and the Plan board that is off or silent says which', async () => {

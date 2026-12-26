@@ -60,23 +60,24 @@ export function CameUnread() {
  return <div className="wb-bar wb-unread" role="status" hidden={!unread}>{unread && <><span>{say('cameUnread')}</span><Again /></>}</div>;
 }
 
-/** What needs a look now, each by the mark it stands on: a person's answer makes a new one. */
+/** What needs a look now, and the work that came back to it. */
 function looksOf(view: View) {
  return inOrder(view.kids, view.state.board.root).flatMap(id => { const thing = view.state.things.get(id); const now = thing && standingOf(view, thing); if (!thing || now?.state !== 'look' || !now.mark) return [];
-  return [{ id, key: `${id} ${now.mark.id}`, title: String(thing.data.title ?? '') || say('untitledNode'), why: now.back.length ? cameSaid(now.back) : say('cameDay') }]; });
+  return [{ id, joins: now.back.map(one => one.join), title: String(thing.data.title ?? '') || say('untitledNode'), why: now.back.length ? cameSaid(now.back) : say('cameDay') }]; });
 }
 /** What begins to need a look while the page is open is said once (#5243): not what did when it was opened, nor what is only known now because its work could not be read before. */
 export function NowLooks() {
  const map = useBoardMap(); const [words, setWords] = useState('');
  useEffect(() => {
-  const heard = new Set<string>(); let last: { state: View['state'], works: View['works'], today: string } | null = null; let doubt: Set<string> | null = null;
+  let last: { state: View['state'], works: View['works'], today: string } | null = null; let before: { looks: Set<string>, works: View['works'] } | null = null;
   const look = () => {
    const view = map.get(); const { state, works, today } = view; if (last?.state === state && last.works === works && last.today === today) return; last = { state, works, today };
    // Nothing was read yet: what stands now is not known.
    if (!today || works === loose0.works && [...state.things.values()].some(thing => thing.data.join)) return;
-   const before = doubt; doubt = unreadUnder(state, works); const said: string[] = [];
-   for (const { id, key, title, why } of looksOf(view)) { if (heard.has(key)) continue; heard.add(key); if (before && !before.has(id)) said.push(say('cameNow', `\u2068${title}\u2069`, why)); }
-   if (said.length) setWords(said.join(' '));
+   const was = before; const looks = looksOf(view); before = { looks: new Set(looks.map(one => one.id)), works }; if (!was) return;
+   const begun = looks.filter(({ id, joins }) => !was.looks.has(id) && !(joins.length && joins.every(join => was.works.get(join)?.state === 'unread')));
+   // Said again when it begins again, so the words go when it stopped needing one.
+   if (begun.length) setWords(begun.map(({ title, why }) => say('cameNow', `\u2068${title}\u2069`, why)).join(' ')); else if ([...was.looks].some(id => !before?.looks.has(id))) setWords('');
   };
   look(); return map.subscribe(look);
  }, [map]);

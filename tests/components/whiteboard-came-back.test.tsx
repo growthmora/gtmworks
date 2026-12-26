@@ -56,7 +56,7 @@ test('a Task finished while the board is open comes back to its Decision, which 
 test('taken out of Done, a Task takes its words and its mark away; failed, archived and closed each say which', async () => {
  await open({ ...going(), 'task:default:t1': done('11:00:00', 'Three said yes.') }); expect(state()).toBe('Needs a look'); expect(said()).toBe(''); await show(1); expect(list().textContent).toContain('Three said yes.');
  await round(going()); await expect.poll(state).toBe('Agreed'); expect(list().textContent).not.toContain('Three said yes.');
- await round({ ...going(), 'task:default:t1': task({ status: 'Blocked', failed: true }), 'task:default:t2': { state: 'gone', archived: true } }); await expect.poll(() => list().textContent).toContain('Task: Failed, Mona'); expect(list().textContent).toContain('The Task was archived'); expect(state()).toBe('Agreed'); expect(node(2).textContent).toContain('Failed');
+ await round({ ...going(), 'task:default:t1': task({ status: 'Blocked', failed: true }), 'task:default:t2': { state: 'gone', archived: true } }); await expect.poll(() => list().textContent).toContain('Task: Failed, Mona'); expect(read(3)).toContain('The Task was archived'); expect(list().textContent, 'archived work is not going on').not.toContain('اتصل'); expect(state()).toBe('Agreed'); expect(node(2).textContent).toContain('Failed');
  await round({ ...going(), 'task:default:t1': { state: 'closed', done: true, at: at('11:00:00') } }); await expect.poll(state).toBe('Needs a look'); expect(list().querySelector('ul')?.textContent).toMatch(/^Call tenNewDec 20, 2026.*Something came back that you cannot read\.$/); expect(read(2)).toContain('Something came back from it');
 });
 
@@ -68,6 +68,12 @@ test('what the page holds is not sent again, and an Engine that cannot be reache
 
 test('work read only now, after the Engine could not be reached, marks its Decision and is not said to have just come back', async () => {
  await open(null); expect(state()).toBe('Agreed'); await round({ ...going(), 'task:default:t1': done('11:00:00', 'Yes.') }); await expect.poll(state).toBe('Needs a look'); expect(said()).toBe('');
+});
+
+test('a Decision is told each time it begins to need a look, also beside work that cannot be read', async () => {
+ const shut = { 'task:default:t2': { state: 'unread' } }; const back = { ...going(), ...shut, 'task:default:t1': done('11:00:00', 'Yes.') }; await open({ ...going(), ...shut }); expect(said()).toBe('');
+ await round(back); await expect.poll(said).toBe('Private schools first needs a look: 1 Task came back.');
+ await round({ ...going(), ...shut }); await expect.poll(state).toBe('Agreed'); expect(said()).toBe(''); await round(back); await expect.poll(said).toBe('Private schools first needs a look: 1 Task came back.');
 });
 
 test('a result is drawn as a Task\'s description is: no HTML, no picture, a very long line inside the panel, each script in its own direction; none says so and the rest is in the Task', async () => {

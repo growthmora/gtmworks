@@ -103,7 +103,7 @@ test('an outline says in one short phrase which Decisions have something back, a
  // What was looked for by words or a state is told without the results, and a state finds what work came back to.
  const looked = askedOf(made, { stands: 'look', works: works() }).outline; assert.match(looked, /- Private first/); assert.doesNotMatch(looked, /- By phone|pay late/);
  // Work that could not be read says so once, and nothing is told as come back.
- const lost = outlineOf(made, { works: Object.fromEntries(Object.keys(works()).map(join => [join, { state: 'unread' }])) }).outline; assert.equal(lost.split('Some of the work under the Decisions could not be read now').length, 2); assert.doesNotMatch(lost, /Tasks? came back|needs a look/);
+ const lost = outlineOf(made, { works: Object.fromEntries(Object.keys(works()).map(join => [join, { state: 'unread' }])) }).outline; assert.equal(lost.split('Some of the work under the Decisions could not be read now').length, 2); assert.match(newOf(made, { since: -1, works: Object.fromEntries(Object.keys(works()).map(join => [join, { state: 'unread' }])) }).outline, /could not be read now/); assert.doesNotMatch(lost, /Tasks? came back|needs a look/);
 });
 
 test('results that do not go in one answer are left out before any node\'s details, and are said to be', () => {

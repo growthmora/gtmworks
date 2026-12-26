@@ -47,5 +47,6 @@ test('a Decision lists all that came back anywhere under it, the latest first an
  const state = board([agreed()], [node(second, decision, { title: 'The same', join: 'task:default:t_a' }), node(id(7), inner, { title: 'Later', join: 'card:30000000-0000-4000-8000-000000000001' }), node(id(8), inner, { title: 'Old', join: 'task:default:t_old' })]);
  const works = { 'task:default:t_a': done(at('09:00:00')), 'task:default:t_b': done(at('12:00:00')), 'card:30000000-0000-4000-8000-000000000001': done(undefined), 'task:default:t_old': { state: 'unread' } };
  const { back, going: rest } = workUnder(state, branches(state), decision, /** @type {any} */(works)); assert.deepEqual(back.map(one => [one.node, one.kind]), [[deep, 'task'], [work, 'task'], [id(7), 'card']]); assert.deepEqual(rest.map(one => one.node), [id(8)]);
+ assert.deepEqual(workUnder(state, branches(state), decision, /** @type {any} */({ ...works, 'task:default:t_old': { state: 'gone', archived: true } })).going, [], 'what was archived is not going on');
  assert.deepEqual([...unreadUnder(state, /** @type {any} */(works))], [inner]); assert.equal(unreadUnder(state, {}).size, 0);
 });
