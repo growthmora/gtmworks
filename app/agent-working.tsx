@@ -2,6 +2,7 @@
 import { useI18n } from '@/lib/i18n-client';
 import { offeredPersonalities } from '@/lib/personalities.mjs';
 import { PartUnread, usePart } from './agent-details-parts';
+import { agentSettingsOf, type AgentSetting } from './agent-settings-read';
 import { savedToast, send, useSave } from './settings-saved';
 import { toast } from './toast';
 
@@ -11,14 +12,6 @@ import { toast } from './toast';
 // through the read of its listed settings (GET /api/agent-settings) and changed by an Administrator through the one write
 // path for an Engine setting (POST /api/agent-settings, lib/engine-settings.mjs), each saved as it changes and logged.
 // gtmworks keeps nothing of them. The values each choice offers are the bounds that list checks again on the server.
-type Setting={key:string,value:unknown,choices?:unknown};
-type Loaded={own:boolean,settings:Setting[],readAt:number};
-// Settings the Engine did not answer for are no answer, so the read is asked again (#5356).
-const loadedOf=(body:unknown):Loaded|null=>{
- const read=body as {agents?:{own?:unknown,settings?:unknown}[]|null,readAt?:unknown}|null;
- const agent=read?.agents?.[0]; if(!Array.isArray(agent?.settings)) return null;
- return {own:agent.own===true,settings:agent.settings as Setting[],readAt:typeof read?.readAt==='number'?read.readAt:Date.now()};
-};
 const keys={personality:'display.personality',zone:'timezone',compress:'compression.enabled',compressAt:'compression.threshold',
  cache:'prompt_caching.cache_ttl',output:'tool_output.max_bytes',loopStop:'tool_loop_guardrails.hard_stop_enabled'} as const;
 type Key=keyof typeof keys;
@@ -42,14 +35,14 @@ function PersonalityWords({value}:{value:string}) {
 
 export function AgentWorking({company,agent,name,owner}:{company:string,agent:string,name:string,owner:boolean}) {
  const {t}=useI18n();
- const [read,again,asking]=usePart(`/api/agent-settings?company=${company}&agent=${agent}`,loadedOf);
+ const [read,again,asking]=usePart(`/api/agent-settings?company=${company}&agent=${agent}`,agentSettingsOf);
  if(read.state==='loading') return <p className="panel-empty" aria-busy="true">{t('workingReading')}</p>;
  if(read.state==='failed') return <PartUnread words={t('workingUnread')} again={again} asking={asking}/>;
  const loaded=read.value;
  return <Working company={company} agent={agent} name={name} settings={loaded.settings} readAt={loaded.readAt} owner={owner} own={loaded.own}/>;
 }
 
-function Working({company,agent,name,settings,readAt,owner,own}:{company:string,agent:string,name:string,settings:Setting[],readAt:number,owner:boolean,own:boolean}) {
+function Working({company,agent,name,settings,readAt,owner,own}:{company:string,agent:string,name:string,settings:AgentSetting[],readAt:number,owner:boolean,own:boolean}) {
  const {t,locale}=useI18n();
  const setting=(key:Key)=>settings.find(each=>each.key===keys[key]);
  const of=<T,>(key:Key,type:'string'|'number'|'boolean')=>{ const value=setting(key)?.value; return typeof value===type?value as T:null; };

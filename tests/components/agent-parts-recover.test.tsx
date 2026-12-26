@@ -394,6 +394,27 @@ test('a value saved while the other half is asked again stands over an unread an
  await screen.unmount();
 });
 
+test('a save still under way stays drawn as saving when the read asked again comes back unread', async () => {
+ let reads = 0; let finish = (_: Response) => { void _; };
+ vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') return new Promise<Response>(resolve => { finish = resolve; });
+  reads += 1; return Promise.resolve(Response.json({ state: 'found', own: true, settings: reads === 1 ? works : null, provider: null, readAt: reads })); });
+ fakeClock();
+ const box = () => document.querySelector('#mw-on')!;
+ const screen = await render(<><ToastHost/>{memory('ag-saving')}</>);
+ await untilDrawn(() => !!box(), 'the switch');
+ (box() as HTMLButtonElement).click();
+ await untilDrawn(() => box().getAttribute('aria-busy') === 'true', 'the save under way');
+ await vi.advanceTimersByTimeAsync(3000);
+ await untilDrawn(() => reads === 2, 'the read asked again');
+ await settle();
+ expect([box().getAttribute('aria-busy'), box().getAttribute('aria-checked')]).toEqual(['true', 'false']);
+ finish(Response.json({ value: false, savedAt: 50 }));
+ await untilDrawn(() => !box().hasAttribute('aria-busy'), 'the save done');
+ expect(box().getAttribute('aria-checked')).toBe('false');
+ await screen.unmount();
+});
+
 test('an Agent on a shared profile is an answer, not asked again, and one Agent\'s kept values are never drawn as another\'s', async () => {
  const reads = held(); fakeClock();
  const screen = await render(learning('ag-shared'));

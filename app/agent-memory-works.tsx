@@ -15,11 +15,11 @@ import { toast } from './toast';
 // until the Engine has read it back, and uses a provider the Engine says is ready. One that needs its key set is set up
 // here with its other fields; its key is kept in Settings › Tools' keys and never shown.
 // The five keys carry when they were read, so keys kept over an unread answer never pass for newer than a save made since (#5356).
-type Loaded={own:boolean,works:{keys:MemoryWorks,readAt:number}|null,provider:MemoryProviders|null};
+type Loaded={own:boolean,works:{settings:MemoryWorks,readAt:number}|null,provider:MemoryProviders|null};
 const loadedOf=(body:unknown):Loaded|null=>{
  const read=body as Partial<Extract<AgentMemorySettings,{state:'found'}>&{readAt:number}>|null;
  if(read?.state!=='found'||typeof read.own!=='boolean') return null;
- return {own:read.own,works:read.settings?{keys:read.settings,readAt:typeof read.readAt==='number'?read.readAt:Date.now()}:null,provider:read.provider??null};
+ return {own:read.own,works:read.settings?{settings:read.settings,readAt:typeof read.readAt==='number'?read.readAt:Date.now()}:null,provider:read.provider??null};
 };
 const unreadOf=(loaded:Loaded)=>(['works','provider'] as const).filter(key=>!loaded[key]);
 // The prototype's sizes, the Engine's own default in the middle of each (2200 and 1375, docs/engine-probes/memory-learning.md M1).
@@ -39,7 +39,7 @@ export function AgentMemoryWorks({company,agent,name,owner,toolKeysHref}:{compan
  return <>
   <section className="dp-sec" aria-labelledby="mw-h">
    <h3 className="dp-label" id="mw-h"><span>{t('memoryWorks')}</span></h3>
-   {loaded.works?<Works company={company} agent={agent} name={name} works={loaded.works.keys} readAt={loaded.works.readAt} canChange={canChange}/>
+   {loaded.works?<Works company={company} agent={agent} name={name} works={loaded.works.settings} readAt={loaded.works.readAt} canChange={canChange}/>
     :<PartUnread words={t('memoryWorksUnread')} again={reread} asking={asking}/>}
    {!owner&&<p className="ag-note" id="mw-owner">{t('memoryWorksOwnerOnly')}</p>}
    {owner&&!loaded.own&&<p className="ag-note">{t('memoryWorksShared')}</p>}

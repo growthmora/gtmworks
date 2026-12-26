@@ -65,13 +65,13 @@ const notesOf=(body:unknown)=>{ const read=body as {notes?:unknown,main?:unknown
 // Settings draws the same part on an Agent's Memory tab (#898), with its introduction as optional help.
 export function AgentMemoryPart(props:Omit<AgentMemoryProps,'notes'|'main'|'reread'>&{introAsHelp?:boolean}) {
  const {t}=useI18n();
- const [read,reread]=usePart(`/api/agent-memory?company=${props.company}&agent=${props.agent.id}`,notesOf);
+ const [read,reread,asking]=usePart(`/api/agent-memory?company=${props.company}&agent=${props.agent.id}`,notesOf);
  if(read.state==='loading') {
   const line=(width:number)=><div className="sk sk-line" style={{width:`${width}%`}}/>;
   return <section className="dp-sec sk-hold" aria-busy="true"><span className="sr-only">{t('agentMemoryLoading')}</span>
    <div className="panel-card" aria-hidden="true">{[92,78,85].map((width,at)=><div key={at} className="panel-row"><div className="sk-msg" style={{width:'100%'}}>{line(width)}{line(width-30)}</div></div>)}</div></section>;
  }
- if(read.state==='failed') return <section className="dp-sec"><div className="panel-card"><p className="panel-empty">{t('agentMemoryUnread')}</p></div></section>;
+ if(read.state==='failed') return <section className="dp-sec"><PartUnread words={t('agentMemoryUnread')} again={reread} asking={asking}/></section>;
  return <AgentMemory {...props} notes={read.value.notes} main={read.value.main} reread={reread}/>;
 }
 
