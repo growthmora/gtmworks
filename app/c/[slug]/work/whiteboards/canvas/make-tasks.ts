@@ -14,7 +14,7 @@ type On = { map: BoardMap, company: string, kanban: string, stopped: () => boole
 const reasons: Record<string, Exclude<Why, { by: string }>['why']> = { cardAssigneeInvalid: 'agent', cardLineInvalid: 'line', cardParentInvalid: 'parent', whiteboardTaskBefore: 'parent', whiteboardNotFound: 'gone' };
 const wait = (ms: number) => new Promise(done => { setTimeout(done, ms); });
 /** Whether what the person did on the board has reached the server, which reads the nodes there. */
-const saved = (map: BoardMap, stopped: () => boolean) => new Promise<boolean>(done => {
+export const saved = (map: BoardMap, stopped: () => boolean = () => false) => new Promise<boolean>(done => {
  const look = () => { const { saving } = map.get(); if (saving === 'saving' && !stopped()) return; quiet(); clearInterval(clock); done(saving === 'saved'); };
  const clock = setInterval(look, 200); const quiet = map.subscribe(look); void map.flush(); look();
 });

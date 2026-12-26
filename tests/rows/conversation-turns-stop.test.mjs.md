@@ -4,9 +4,11 @@ promise: A Stop before any step leaves the Engine's boundary marked as the perso
 promise: (#3194)
 promise: A mark that lands after the read stopped waiting for it holds back the live read's word that no Turn is open until it lands, so the page's next read draws the Turn stopped.
 promise: (#3233)
+promise: A stop's mark cut on its way to the Engine is asked for again, three times in all, so the Turn is drawn stopped; one that never gets through is logged (#5280).
 runtime: 0.4 s
 also guarded by: conversation-socket.spec.ts (the same Turn on a person's page)
 decision: new (#1473)
 decision, split by concern (#1753)
 decision, extended (#3194)
 decision, extended (#3233)
+decision, extended (#5280)

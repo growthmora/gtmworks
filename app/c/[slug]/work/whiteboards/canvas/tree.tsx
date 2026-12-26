@@ -1,6 +1,7 @@
 import { takeAway } from './take-away';
 import { useEffect, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
+import { agreementOf } from '@/lib/whiteboards/agreement.mjs';
 import { inward, outward, place, step } from '@/lib/whiteboards/acts.mjs';
 import { firstLook, inTree } from '@/lib/whiteboards/kinds.mjs';
 import type { Placed } from '@/lib/whiteboards/layout.mjs';
@@ -49,14 +50,14 @@ function saidOf({ thing, ends }: Placed, nodes: View['nodes']): string {
 }
 
 function Item({ id, nodes, kids, picked, level, at = 1, of = 1 }: { id: string, nodes: View['nodes'], kids: View['kids'], picked: View['picked'], level: number, at?: number, of?: number }) {
- const node = nodes.get(id); const join = node?.thing.data.join as string | undefined; const work = useMap(view => join ? view.works.get(join) : undefined); if (!node) return null;
+ const node = nodes.get(id); const join = node?.thing.data.join as string | undefined; const work = useMap(view => join ? view.works.get(join) : undefined); const state = useMap(view => node && agreementOf(node.thing, view.today)?.state); if (!node) return null;
  const list = node.hides ? [] : kids.get(id) ?? [];
- return <div role="treeitem" id={`wb-item-${id}`} aria-level={level} aria-posinset={at} aria-setsize={of} aria-selected={picked.has(id)} aria-expanded={node.kids && node.parent ? !node.hides : undefined} aria-label={said(node, join && workSaid(join, work))}>
+ return <div role="treeitem" id={`wb-item-${id}`} aria-level={level} aria-posinset={at} aria-setsize={of} aria-selected={picked.has(id)} aria-expanded={node.kids && node.parent ? !node.hides : undefined} aria-label={said(node, state && say(`state_${state}`), join && workSaid(join, work))}>
   {list.length > 0 && <div role="group">{list.map((kid, index) => <Item key={kid.id} id={kid.id} nodes={nodes} kids={kids} picked={picked} level={level + 1} at={index + 1} of={list.length} />)}</div>}
  </div>;
 }
-/** A node in words: its level and its title, the work it is joined to, its note, its link, and how many nodes it hides. */
-const said = (node: Placed, work?: string) => [nodeSaid(node.thing, !node.parent), work, node.thing.data.note && say('hasNote', node.thing.data.note.slice(0, 300)), node.thing.data.link && say('hasLink', node.thing.data.link), node.hides && counted('hidesOne', 'hidesMany', node.hides)].filter(Boolean).join('. ');
+/** A node in words: its level and its title, whether it is agreed to, the work it is joined to, its note, its link, and how many nodes it hides. */
+const said = (node: Placed, state?: string, work?: string) => [nodeSaid(node.thing, !node.parent), state, work, node.thing.data.note && say('hasNote', node.thing.data.note.slice(0, 300)), node.thing.data.link && say('hasLink', node.thing.data.link), node.hides && counted('hidesOne', 'hidesMany', node.hides)].filter(Boolean).join('. ');
 
 const across = { moveLeft: 'left', moveRight: 'right' } as const;
 const nudges = { nudgeLeft: { x: -20, y: 0 }, nudgeRight: { x: 20, y: 0 }, nudgeUp: { x: 0, y: -20 }, nudgeDown: { x: 0, y: 20 }, sizeLeft: { x: -20, y: 0 }, sizeRight: { x: 20, y: 0 }, sizeUp: { x: 0, y: -20 }, sizeDown: { x: 0, y: 20 }, moveLeft: { x: -20, y: 0 }, moveRight: { x: 20, y: 0 }, moveUp: { x: 0, y: -20 }, moveDown: { x: 0, y: 20 } } as const;

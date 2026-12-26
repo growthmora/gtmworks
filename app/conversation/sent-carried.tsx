@@ -6,7 +6,7 @@ import { boardIcons, thingLooks } from '@/app/conversation/carried';
 import { toast } from '@/app/toast';
 import { useRouter } from 'next/navigation';
 import { ShellIcon } from '@/components/shell-icon';
-import { boardAddress, cardAddress } from '@/lib/card-address';
+import { boardAddress, cardAddress } from '@/lib/card-address.mjs';
 import { carriedKey, type BoardCarried } from '@/lib/carried-boards.mjs';
 import type { CarriedThere } from '@/lib/carried-check.mjs';
 import { readOrder } from '@/lib/read-order';

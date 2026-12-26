@@ -24,7 +24,7 @@ insert into isolation_matrix(name) values
  ('note_runs'),('numbers_layouts'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_awaited'),('team_chat_mentions'),('team_chat_opens'),('team_chat_reactions'),('team_chat_stops'),('team_chat_writers'),
  ('unshared_profiles'),
  ('waiting_items'),
- ('whiteboards'),('whiteboard_items'),('whiteboard_agent_changes'),
+ ('whiteboards'),('whiteboard_items'),('whiteboard_agent_changes'),('whiteboard_marks'),
  ('work_projects');
 -- Values a table's own checks need, as SQL (RS Learning is 10000000-...-0001). The member row names a person of no
 -- Company, as naming the caller would make them a member of RS Learning, and a Contributor, so the Owner-only guard
@@ -126,6 +126,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('whiteboard_items', $${"kind": "'topic'"}$$),
  -- A change an Agent made to one (#5051) names its key and its turn.
  ('whiteboard_agent_changes', $${"key": "'isolation'", "turn": "'isolation'"}$$),
+ -- What a person said of a node (#5241) names what it was and the node's level; only a stop has no day.
+ ('whiteboard_marks', $${"how": "'stopped'", "level": "'goal'"}$$),
  ('waiting_items', $${"card_id": "1"}$$)
 ) v(name, fixed) where m.name = v.name;
 select plan((select 1 + 4 * count(*)::int from isolation_matrix));

@@ -244,6 +244,10 @@ _Avoid_: Card, Task, item, bubble, topic (except the central topic, and `topic`,
 What a Node is for: Goal, Strategy, Decision or Work, or none. It is set by hand or by an Agent, any level may stand under any other, and nothing is refused for its place. A node with one is drawn as a card, with its level, its title and its summary, which is the first paragraph of its details. Each level has parts, such as Why and Evidence, that are headings in the details; one that is not there, or has nothing under it, is still missing, which is told and never required. Goal, Strategy and Decision are read for good; Work is what one person or Agent can hand in, and in a branch that holds Work the Work alone is ticked to become Tasks. The level Goal is a node a person reads on a Whiteboard; it is not the goal an Agent is given in a chat, which is the Engine's own and makes the Agent keep working until it is met.
 _Avoid_: Type, Kind (a Placed thing's), Stage, Status
 
+**Agreement / اتفاق**:
+Whether a Goal, a Strategy or a Decision on a Whiteboard is Proposed (مقترح), Agreed (متفق عليه), Needs a look (محتاج مراجعة) or Stopped (موقوف). Work, and a Node with no Level, has none. Only a person agrees, keeps or stops, and each time is kept with their name, the time and the words as they were. Agreed means those words: once they change it is Proposed again, and once they are back it is Agreed again. It has an owner, a person of the Company, which gives no right (a page says who it is Looked after by, for Owner was the Administrator Role's name), and a day to look at it again; from that day it Needs a look. What was Stopped stays where it is, with why, until somebody agrees to it (ADR 0095).
+_Avoid_: Approval (a Permission request's), status, vote, sign-off, review date
+
 **Loose thing / عنصر حر**:
 Whatever is placed on a Whiteboard outside its mind map: a sticky note, a shape, plain text, a frame, an image. It stays where it was put, and Tidy up never moves it. A frame is a titled area; what stands in it moves with it and stays when it is deleted. An arrow joins any two things, nodes included, and goes when either does.
 _Avoid_: object, element, widget, card

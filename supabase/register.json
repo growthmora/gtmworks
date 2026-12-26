@@ -586,6 +586,10 @@
    "group": "people",
    "why": "The changes Agents made to people's whiteboards: the key that makes each happen once and its turn, and for a board's last turn alone what each thing was before it, so a person takes the turn back in one press (#5051, ADR 0092). The Engine knows the tool call, never what was on the board."
   },
+  "whiteboard_marks": {
+   "group": "people",
+   "why": "Each time a person agreed to, kept or stopped a Goal, a Strategy or a Decision on a whiteboard: who, when, to which words, why it was stopped, who owns it and the day it is looked at again (#5241, ADR 0095). The Engine knows none of it."
+  },
   "whiteboard_image_drops": {
    "group": "people",
    "why": "Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092)."

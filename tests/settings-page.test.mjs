@@ -417,6 +417,8 @@ test('an Activity log line opens its App, Routine, Agent setting or Member for a
  assert.equal(activityLogHref('rs', 'manager', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/agents/a-1/settings');
  assert.equal(activityLogHref('rs', 'owner', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
  assert.equal(activityLogHref('rs', 'viewer', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
+ // A Task opens on its own board for every Role, as every Role reads the boards (#5283).
+ for (const role of ['owner', 'manager', 'contributor', 'viewer']) assert.equal(activityLogHref('rs', role, { kind: 'task', id: 't_1', board: 'launch' }), '/c/rs/work/kanban?card=t_1&board=launch');
  assert.equal(activityLogHref('rs', 'owner', null), undefined);
 });
 
