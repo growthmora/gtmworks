@@ -43,7 +43,6 @@
   transform: translateY(-1px) rotate(-45deg); }
 .filter-option .face { width: 24px; height: 24px; font-size: var(--pb-fs-12); }
 .filter-option .chip { flex: 1; order: -1; min-height: 32px; height: 32px; padding: 0 12px; border-radius: var(--pb-r-4); }
-.filter-option:has(.chip) input[type="checkbox"] { order: 1; }
 .filter-option > .filter-icon-tile { flex: none; }
 .filter-icon-tile { width: 24px; height: 24px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--pb-btn-bg); color: var(--pb-btn-fg); }
 .filter-icon-tile.overdue { background: var(--pb-due-over-bg); color: var(--pb-due-over-fg); }

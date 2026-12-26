@@ -108,6 +108,32 @@ test('a comment, a tick and a move are drawn before the Add-on answers, and kept
  } finally { await one.context.close(); }
 });
 
+test('a carried card is put somewhere only when its place changes, not at each step of the pointer (#5319)',async({browser})=>{
+ const one=await signedIn(browser);
+ try {
+  const {board,doing,card}=await boardWith(one.request,'Carried far');
+  const next=(await call(one.request,'POST',`lists/${doing}/cards`,{name:'Send the brief'})).body.id as string;
+  await one.page.goto(`${frame}/b/${board}`);
+  const page=inside(one.page), cards=page.locator(`.list[data-list="${doing}"] [data-cards]`);
+  await expect(cards.locator('.card')).toHaveCount(2);
+  // How often the list's cards are written while a card is carried over it.
+  await cards.evaluate(list=>{ list.dataset.put='0'; new MutationObserver(made=>{ list.dataset.put=String(Number(list.dataset.put)+made.length); }).observe(list,{childList:true}); });
+  const from=(await page.locator(`.card[data-card="${card}"] .card-name`).boundingBox())!, below=(await page.locator(`.card[data-card="${next}"]`).boundingBox())!;
+  await one.page.mouse.move(from.x+40,from.y+6);
+  await one.page.mouse.down();
+  // Moved about above the next card's middle: it stays where it stands, and nothing is written.
+  await one.page.mouse.move(from.x+60,from.y+8,{steps:12});
+  await expect(page.locator(`.card[data-card="${card}"]`).first()).toHaveClass(/is-drag-src/);
+  await expect(cards).toHaveAttribute('data-put','0');
+  // Past the next one it is put after it, once: taken out and put in.
+  await one.page.mouse.move(from.x+60,below.y+below.height+20,{steps:12});
+  await expect(cards.locator('.card').nth(1)).toHaveAttribute('data-card',card);
+  await expect(cards).toHaveAttribute('data-put',/^[12]$/);
+  await one.page.mouse.up();
+  await expect.poll(async()=>((await call(one.request,'GET',`boards/${board}`)).body.lists as {id:string,cards:{id:string}[]}[]).find(list=>list.id===doing)!.cards.map(one=>one.id)).toEqual([next,card]);
+ } finally { await one.context.close(); }
+});
+
 test('a comment, a tick and a move the Add-on refuses are said and put back as the board holds them (#3419, ADR 0064)',async({browser})=>{
  test.setTimeout(120000);
  const one=await signedIn(browser);

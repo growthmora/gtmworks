@@ -75,7 +75,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   // One time for every tile, so they share one read of the Agents' profiles.
   const readAt=pageReadAt();
   // Only an Administrator adds an Agent, by asking the main Agent for one (#1012).
-  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>:undefined;
+  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{t('settingsAskLead',main.name)}</span></Link>:undefined;
   // An Administrator imports an Agent exported from another Company (#3998); every other Role is offered no control.
   const listActions=owner?<><ImportAgent slug={slug} company={company.id}/>{ask}</>:undefined;
   // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
@@ -100,7 +100,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const made=madeOf(agent,user.id);
  const talkHref=agent.is_default?`/c/${slug}/team/${agent.id}`:`/c/${slug}/chat/${agent.id}`;
  // An Administrator also exports the Agent as a file for another Company (#3998).
- const actions=owner||canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>}{owner&&<ExportAgent company={company.id} agent={{id:agent.id,name:agent.name}}/>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
+ const actions=owner||canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{t('agentsPlaceTalk')}</span></Link>}{owner&&<ExportAgent company={company.id} agent={{id:agent.id,name:agent.name}}/>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
  const panel=await agentTab({t,tab,slug,company:company.id,companyName:company.name,agent,userId:user.id,personName:reader.person?.name||user.email||'',role,readAt,owner,canManage,canWrite,advanced:asked.view==='advanced'});
  // The head names the Agent with its face, after a way back to all Agents (design-reference-layout: agents.js head); its Main
  // mark and its state are the hero's, once (#4459).

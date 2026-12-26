@@ -22,7 +22,7 @@ export function ExportAgent({company,agent}:{company:string,agent:{id:string,nam
  const {t}=useI18n(); const [open,setOpen]=useState(false);
  return <>
   <button type="button" className="ag-head-btn agent-copy-open" aria-label={t('agentExportAsk',agent.name)} onClick={()=>setOpen(true)}>
-   <ShellIcon name="download"/><span>{t('agentExportOpen')}</span>
+   <ShellIcon name="download"/><span className="ag-head-btn__t">{t('agentExportOpen')}</span>
   </button>
   {open&&<ExportDialog company={company} agent={agent} done={()=>setOpen(false)}/>}
  </>;
@@ -78,7 +78,7 @@ export function ImportAgent({slug,company}:{slug:string,company:string}) {
  const {t}=useI18n(); const [open,setOpen]=useState(false);
  return <>
   <button type="button" className="ag-head-btn agent-copy-open" aria-label={t('agentImportOpen')} onClick={()=>setOpen(true)}>
-   <ShellIcon name="copy"/><span>{t('agentImportOpen')}</span>
+   <ShellIcon name="copy"/><span className="ag-head-btn__t">{t('agentImportOpen')}</span>
   </button>
   {open&&<ImportDialog slug={slug} company={company} done={()=>setOpen(false)}/>}
  </>;

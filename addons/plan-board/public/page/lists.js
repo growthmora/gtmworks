@@ -235,6 +235,9 @@ export function drawFront(card) {
       return image;
     })));
   }
+  // A full cover with a picture on the card has its name over a shade: said by the card, as a rule that looks for the
+  // picture (`:has(img)`) made the browser style every card's name again at each change of the board (#5319).
+  if (cover && card.cover.size === 'full' && front.querySelector('img')) front.classList.add('cover-photo');
   return front;
 }
 /**
