@@ -542,7 +542,7 @@ function RoutineEditor({t,company,person,agent,routine,idPrefix,onClose,onChange
   <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-name`}>{t('routineName')}</label>
    <input className="set-input" id={`${idPrefix}-name`} dir="auto" maxLength={200} value={name} onChange={event=>setName(event.target.value)}/></div>
   <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-text`}>{t('routineWhat')}</label>
-   <textarea className="set-input set-textarea" id={`${idPrefix}-text`} dir="auto" maxLength={4000} value={text} aria-invalid={empty} aria-describedby={empty?`${idPrefix}-err`:undefined}
+   <textarea className="set-input set-textarea" id={`${idPrefix}-text`} dir="auto" maxLength={4000} data-pasted="words" value={text} aria-invalid={empty} aria-describedby={empty?`${idPrefix}-err`:undefined}
     onChange={event=>{ setText(event.target.value); kept.write(event.target.value,opened.current.prompt); if(empty) setEmpty(false); }} onKeyDown={saveFormKey}/></div>
   {empty&&<span className="panel-form__err" id={`${idPrefix}-err`}>{t('routineWhatEmpty')}</span>}
   {choices.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineChoicesLoading')}</p>}

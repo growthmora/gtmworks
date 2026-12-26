@@ -103,10 +103,10 @@ function HandOverWindow({slug,company,agents,thing,close}:Place&{thing:Handed,cl
     <button type="button" className="circle-btn" aria-label={t('close')} title={t('close')} onClick={shut}><ShellIcon name="x"/></button></header>
    <div className="modal__body">
     <div><label className="set-label" htmlFor="ho-words">{t('handOverWords')}</label>
-     <textarea id="ho-words" className="set-input set-textarea" rows={4} dir="auto" value={words} maxLength={20000} readOnly={!!busy} aria-describedby="ho-quote" onChange={event=>setWords(event.target.value)}/>
+     <textarea id="ho-words" data-pasted="words" className="set-input set-textarea" rows={4} dir="auto" value={words} maxLength={20000} readOnly={!!busy} aria-describedby="ho-quote" onChange={event=>setWords(event.target.value)}/>
      <p className="hand-over__note" id="ho-quote">{t('handOverWordsNote')}</p></div>
     <div><label className="set-label" htmlFor="ho-own">{t('handOverOwn')}</label>
-     <textarea id="ho-own" className="set-input set-textarea" rows={2} dir="auto" value={own} maxLength={4000} readOnly={!!busy} placeholder={t('handOverOwnHint')} onChange={event=>setOwn(event.target.value)}/></div>
+     <textarea id="ho-own" data-pasted="words" className="set-input set-textarea" rows={2} dir="auto" value={own} maxLength={4000} readOnly={!!busy} placeholder={t('handOverOwnHint')} onChange={event=>setOwn(event.target.value)}/></div>
     {!here&&<div><label className="set-label" htmlFor="ho-agent">{t('handOverAgent')}</label>
      <select id="ho-agent" className="set-input" value={agent} disabled={!!busy} onChange={event=>{ setAgent(event.target.value); setFailed(''); }}>{agents.map(one=><option key={one.id} value={one.id} dir={directionOf(one.name,'ltr')}>{one.name}</option>)}</select></div>}
     <p className="hand-over__where">{here?t('handOverHere',name):t(thing.team?'handOverTeam':'handOverNew')}</p>

@@ -2,6 +2,7 @@ import type { ClipboardEvent } from 'react';
 import { clipRead, type Clip } from '@/lib/whiteboards/loose.mjs';
 import { firstLook, inTree } from '@/lib/whiteboards/kinds.mjs';
 import { joinAt } from '@/lib/whiteboards/joins.mjs';
+import { pastedWords } from '@/addons/plan-board/public/pasted-words.mjs';
 import { putClip, putImages } from './images';
 import type { BoardMap } from './store';
 
@@ -27,7 +28,7 @@ export function pasteEvent(map: BoardMap, event: ClipboardEvent) {
  // The address of a Task or a Plan card on a node joins the two (#5053).
  const work = on && inTree(on) && on.id !== state.board.root ? joinAt(text, { origin: location.origin, slug: location.pathname.split('/')[2] ?? '' }) : null;
  if (work && on) { done(); map.joinWork(on.id, work); return; }
- if (on && inTree(on)) { if (map.paste(text)) done(); return; }
+ if (on && inTree(on)) { if (map.paste(pastedWords(data, 'outline'))) done(); return; }
  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean); done();
  if (lines.length > 1) map.offerLines(lines.slice(0, 200)); else map.put('note', map.here(), { ...firstLook('note'), title: lines[0] });
 }

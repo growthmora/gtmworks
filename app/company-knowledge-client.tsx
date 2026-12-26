@@ -104,7 +104,7 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
   {editing?<>
    <div className="set-field"><span className="set-label-row"><label className="set-label" htmlFor="know-edit" id="know-edit-l">{t('knowEditPart',title)}</label>
     <InfoTip about={title} id="know-edit-hint">{t('knowEditHint')}</InfoTip></span>
-    <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-count know-edit-err" aria-invalid={!!error||undefined} readOnly={busy}
+    <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" data-pasted="markdown" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-count know-edit-err" aria-invalid={!!error||undefined} readOnly={busy}
      value={draft} onChange={event=>{ setDraft(event.target.value); setError(''); kept.write(event.target.value,opened); }} onKeyDown={enter}/>
     <div className="set-hint-row set-hint-row--end"><SetCount id="know-edit-count" count={knowledgeCharacters(draft)} limit={knowledgeLimit}/></div>
     {error&&<span className="set-err" id="know-edit-err" role="alert">{t(error)}</span>}

@@ -138,7 +138,7 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
   </div>
   {completing&&column!=='review'&&<div className="cw-complete">
    <label className="sr-only" htmlFor="cw-complete">{c('cwCompleteSummary')}</label>
-   <textarea className="set-input set-textarea" id="cw-complete" rows={3} dir="auto" value={summary} maxLength={20000} placeholder={c('cwCompleteHint')} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>{ if(!busy) complete(); })}/>
+   <textarea className="set-input set-textarea" id="cw-complete" data-pasted="markdown" rows={3} dir="auto" value={summary} maxLength={20000} placeholder={c('cwCompleteHint')} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>{ if(!busy) complete(); })}/>
    <div className="cw-edit-row">
     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setSummary(''); }}>{c('cwCancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={complete}>{c('cwCompleteSend')}</button>

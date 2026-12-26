@@ -65,7 +65,7 @@ export function QuestionPartsCard({id,parts,state,answer,fresh}:{/** The questio
       <span className="opt__key" aria-hidden="true">{keys[index]}</span><OwnWords className="opt__t" text={choice}/>{now.picks.includes(index)&&<ShellIcon name="check" className="opt__check"/>}
      </button>)}</div>}
     {/* The person's own words, beside the choices too, as the single question takes them: typed, they replace the picks. */}
-    {!now.skipped&&<div className="qpart__words"><textarea className="qpart__input" rows={2} dir="auto" maxLength={20000} aria-label={t('questionPartAnswer',part.text)} value={now.words} disabled={sending}
+    {!now.skipped&&<div className="qpart__words"><textarea className="qpart__input" data-pasted="words" rows={2} dir="auto" maxLength={20000} aria-label={t('questionPartAnswer',part.text)} value={now.words} disabled={sending}
       onChange={event=>{ const words=event.target.value; stage(at,was=>({...was,words,picks:words.trim()?[]:was.picks})); }} onKeyDown={event=>saveKey(event,()=>void confirm())}/></div>}
     <div className="qpart__skip"><button type="button" className="btn btn--secondary" disabled={sending} onClick={()=>stage(at,was=>was.skipped?emptyStage:{...emptyStage,skipped:true})}>{t(now.skipped?'questionUnskip':'questionSkip')}</button></div>
    </div>;

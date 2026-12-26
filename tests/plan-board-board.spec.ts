@@ -1731,6 +1731,27 @@ test('an answer pasted in a new Plan card, or on a list, is one card: its first 
    await expect.poll(async()=>(await read()).length).toBe(before+1);
    expect((await read()).at(-1)).toMatchObject(made);
   }
+  // A brief copied in a document keeps its headings, lists and links (#5311), in the box and in the card's description.
+  const brief='<h1>The <b>brief</b></h1><p>See <a href="https://example.com/notes">the notes</a></p><ul><li>One<ul><li>Two</li></ul></li></ul>', whole='See [the notes](https://example.com/notes)\n\n- One\n  - Two';
+  await inner.locator('body').evaluate((_,html)=>navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob(['The brief\nSee the notes\nOne\nTwo'],{type:'text/plain'})})]),brief);
+  await title.press('Control+v');
+  await expect(title).toHaveValue(`# The brief\n\n${whole}`);
+  await title.press('Enter');
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'The brief',description:whole});
+  await title.press('Escape');
+  await inner.locator('[data-card]').filter({hasText:'The brief'}).click();
+  await opened.getByRole('button',{name:en.edit,exact:true}).first().click();
+  const area=opened.getByRole('textbox',{name:en.description,exact:true});
+  await area.fill('');
+  await area.press('Control+v');
+  await expect(area).toHaveValue(`# The brief\n\n${whole}`);
+  // Cells that bring a picture of themselves are words, and Ctrl+B is bold on an Arabic keyboard too.
+  await area.evaluate(field=>{ (field as HTMLTextAreaElement).select(); const data=new DataTransfer(); data.setData('text/html','<table><tr><td>Post</td><td>Day</td></tr></table>'); data.setData('text/plain','Post\tDay'); data.items.add(new File(['x'],'image.png',{type:'image/png'}));
+   field.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true})); });
+  await expect(area).toHaveValue('| Post | Day |\n| --- | --- |');
+  await area.fill('Now');
+  await area.evaluate(field=>{ (field as HTMLTextAreaElement).select(); field.dispatchEvent(new KeyboardEvent('keydown',{key:'لا',code:'KeyB',ctrlKey:true,bubbles:true,cancelable:true})); });
+  await expect(area).toHaveValue('**Now**');
  } finally { await context.close(); }
 });
 

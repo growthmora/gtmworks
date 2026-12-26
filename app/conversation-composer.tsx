@@ -9,6 +9,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
 import { holdFocus } from '@/lib/held-focus';
 import { takeStrayKeys } from '@/lib/message-letters';
+import { pastedWords, pictureOfWords } from '@/addons/plan-board/public/pasted-words.mjs';
 import { askComposerFocus, keepLetter, onComposerFocus, ownKeyboard, takeComposerFocus, takeComposerPaste, takeLetters, writtenIn } from '@/lib/composer-focus';
 import { commandList, insertToken, mentionedAgent, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { holdsWords, searchFold, startsWords } from '@/lib/arabic-search.mjs';
@@ -646,7 +647,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // there meanwhile is not kept, as the field is not seen.
   if(dictation.recording) return;
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
-  undo.record({text,caret:selected.current,references,people:mentioning.kept},{typed:typing.test(input.inputType??'')});
+  undo.record({text,caret:selected.current,references,people:mentioning.kept},{typed:!puttingIn.current&&typing.test(input.inputType??'')});
   walk.current=notWalking;
   mentioning.edited(value,event.target.selectionEnd??at); setText(value); touched(); updateList(value,at);
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
@@ -949,18 +950,19 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const adding=useRef(addFiles); adding.current=addFiles;
  // Pasting into a box that takes any file: a picture from the clipboard is a "Pasted image", any other file is
  // attached as it is, and words longer than pasteAttachChars go in as one "Pasted content" file, so the box stays
- // readable. A shorter paste goes into the words as usual.
+ // readable. A shorter paste goes into the words as usual, with the marks of its lists and the addresses of its links (#5311).
+ const puttingIn=useRef(false);
  function pasted(event:ClipboardEvent<HTMLTextAreaElement>) {
   if(dictation.recording) { event.preventDefault(); return; }
-  if(!attachAny||busy) return;
-  const found=[...event.clipboardData.files];
+  if(busy) return;
+  const found=attachAny&&!pictureOfWords(event.clipboardData)?[...event.clipboardData.files]:[];
   // The browser names a picture taken from the clipboard "image.png", or nothing: it is the person's "Pasted image".
   const unnamed=(file:File)=>isThumbnail(file.type)&&(!file.name||/^image\.\w+$/i.test(file.name));
   if(found.length) { event.preventDefault(); const at=new Date(); addFiles(found.map(file=>unnamed(file)?pastedImage(file,at,t,locale):file)); return; }
-  const words=event.clipboardData.getData('text/plain');
-  if(words.length<=pasteAttachChars) return;
-  event.preventDefault();
-  addPasted(words);
+  const words=pastedWords(event.clipboardData,'words');
+  if(attachAny&&words.length>pasteAttachChars) { event.preventDefault(); addPasted(words); return; }
+  if(words===event.clipboardData.getData('text/plain')) return;
+  event.preventDefault(); puttingIn.current=true; document.execCommand('insertText',false,words); puttingIn.current=false;
  }
  function addPasted(words:string) {
   const tag=[...crypto.getRandomValues(new Uint8Array(2))].map(byte=>byte.toString(16).padStart(2,'0')).join('');

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from 'react';
 import { directionOf } from '@/lib/bidi';
+import { pastedWords } from '@/addons/plan-board/public/pasted-words.mjs';
 import { useBoardMap } from './use-map';
 
 const settles = 500;
@@ -30,7 +31,7 @@ export function Words({ id, title, empty, label, most, lines = false, className 
  const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
   const text = event.clipboardData.getData('text/plain'); if (lines || map.get().nodes.get(id)?.depth === -1 || !/\S\s*\n\s*\S/.test(text)) return;
   // A list pasted while a node is written in becomes its branch; one with a single top line in an empty node starts with it.
-  event.preventDefault(); save(); map.paste(text, id);
+  event.preventDefault(); save(); map.paste(pastedWords(event.clipboardData, 'outline'), id);
  };
  return <span className={`${className} wb-write nodrag nopan`} data-words={`${words || empty}\u200b`} data-lines={lines || undefined} dir={lines ? undefined : directionOf(words, 'ltr')} style={style}>
   <textarea ref={field} className="wb-write__field" rows={1} maxLength={most} dir={lines ? undefined : directionOf(words, 'ltr')} value={words} placeholder={empty} aria-label={label} enterKeyHint={lines ? undefined : 'done'} autoComplete="off"

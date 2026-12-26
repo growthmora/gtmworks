@@ -1,6 +1,7 @@
 import { held } from './state.js';
 import { uploadAll } from './attachments.js';
 import { drawCard } from './card.js';
+import { pictureOfWords } from '../pasted-words.mjs';
 
 // Files dragged onto the open card, or pasted while it is open, are attached to it (#1375), split from card.js (#3703).
 /** The open card's window `box` takes files dropped or pasted on it for `card`. */
@@ -22,7 +23,7 @@ export function takeFiles(box, card) {
   });
   box.addEventListener('paste', event => {
     const pasted = [...(event.clipboardData?.files ?? [])];
-    if (event.defaultPrevented || !pasted.length) return;
+    if (event.defaultPrevented || !pasted.length || pictureOfWords(event.clipboardData)) return;
     event.preventDefault();
     uploadAll(card, pasted);
   });

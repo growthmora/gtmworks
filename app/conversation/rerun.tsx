@@ -126,7 +126,7 @@ export function EditBox({c,message,time,agent,later,busy=false,close,say,rerun}:
  const id=`edit-${message.id}`;
  return <div className="editbox" role="group" aria-labelledby={`${id}-l`}>
   <label className="sr-only" id={`${id}-l`} htmlFor={id}>{c('messageEditLabel',time)}</label>
-  <textarea ref={field} id={id} className="editbox__in" rows={2} dir="auto" value={words} aria-describedby={later?`${id}-m`:undefined} onChange={event=>setWords(event.target.value)}
+  <textarea ref={field} id={id} className="editbox__in" data-pasted="words" rows={2} dir="auto" value={words} aria-describedby={later?`${id}-m`:undefined} onChange={event=>setWords(event.target.value)}
    onKeyDown={event=>{
     if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); if(!sending) done(); }
     else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void send(true); }

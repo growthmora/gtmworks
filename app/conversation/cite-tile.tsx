@@ -53,7 +53,7 @@ export function CiteEditor({cite,agent,change,close,send,remove}:{cite:Cite,agen
  };
  return <div className="strip"><section className="apv cite-edit" aria-label={t('citeEdit')} onKeyDown={keys}>
   <blockquote className="cite-edit__q" dir="auto" tabIndex={0}>{cite.quote}</blockquote>
-  <textarea ref={field} className="cite-edit__in" rows={1} dir="auto" aria-label={t('citeComment')} placeholder={agent?t('citeCommentFor',agent):t('citeComment')} value={cite.comment} onChange={event=>change(event.target.value)}/>
+  <textarea ref={field} className="cite-edit__in" data-pasted="words" rows={1} dir="auto" aria-label={t('citeComment')} placeholder={agent?t('citeCommentFor',agent):t('citeComment')} value={cite.comment} onChange={event=>change(event.target.value)}/>
   <div className="apv__foot"><button type="button" className="sbtn sbtn--quiet" onClick={remove}>{t('citeRemove')}</button><span className="apv__fill"/><button type="button" className="sbtn sbtn--quiet" onClick={cancel}>{t('cancel')}</button><button type="button" className="sbtn sbtn--primary" onClick={close}>{t('citeSave')}</button></div>
  </section></div>;
 }

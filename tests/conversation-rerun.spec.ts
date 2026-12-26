@@ -122,7 +122,11 @@ test('an earlier message edited runs the Conversation again from its new words: 
  await expect(editor).toHaveCount(0);
  await expect(second.getByRole('button',{name:'Edit',exact:true})).toBeFocused();
  await second.getByRole('button',{name:'Edit',exact:true}).click();
- await page.getByRole('textbox',{name:/^Edit your .+ message$/}).fill('REPLY Edited answer.');
+ // Words copied in a document bring their addresses (#5311).
+ await editor.fill('');
+ await editor.evaluate(field=>{ const data=new DataTransfer(); data.setData('text/html','<a href="https://example.com/brief">The brief</a>'); data.setData('text/plain','The brief'); field.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true})); });
+ await expect(editor).toHaveValue('The brief (https://example.com/brief)');
+ await editor.fill('REPLY Edited answer.');
  await page.getByRole('button',{name:'Rerun from this prompt'}).click();
  await expect(replies(page)).toHaveCount(2,{timeout:20000});
  await expect(replies(page).nth(1)).toContainText('Edited answer.',{timeout:20000});

@@ -52,7 +52,7 @@ const field = () => document.querySelector<HTMLTextAreaElement>('.wb-write__fiel
 const choose = async (title: string) => { await userEvent.click(nodeOf(title)); await expect.poll(chosen).toContain(title); };
 const press = (keys: string) => userEvent.keyboard(keys);
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
-const paste = (text: string) => { const data = new DataTransfer(); data.setData('text/plain', text); document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); };
+const paste = (text: string, html = '') => { const data = new DataTransfer(); data.setData('text/plain', text); if (html) data.setData('text/html', html); document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); };
 const saved = () => expect.poll(() => document.querySelector('.wb-state')?.textContent).toBe('Saved');
 
 test('a new board opens with its central topic ready to write in, and three levels are built from the keyboard alone', async () => {
@@ -138,6 +138,9 @@ test('an indented list and a Markdown list pasted on a node become its branch wi
  await open(); await choose('C');
  paste('One\n\tOne A\n\t\tDeep\n\tOne B\nTwo'); await expect.poll(() => items().slice(-6)).toEqual(['·C', '··One', '···One A', '····Deep', '···One B', '··Two']);
  await choose('B1'); paste('- First\n  - [ ] Inner\n* Second'); await expect.poll(() => items().filter(one => /First|Inner|Second/.test(one))).toEqual(['···First', '····Inner', '···Second']);
+ // An outline copied in a document, whose plain text has lost its levels (#5311); a sheet's cells stay a line for each row.
+ await choose('B1'); paste('Email\nTeaser\nLines\nPost\tDay\nReel\tMonday', '<h2>Email</h2><ul><li>Teaser<ul><li>Lines</li></ul></li></ul><table><tr><td>Post</td><td>Day</td></tr><tr><td>Reel</td><td>Monday</td></tr></table>');
+ await expect.poll(() => items().filter(one => /Email|Teaser|Lines|Post|Reel/.test(one))).toEqual(['···Email', '····Teaser', '·····Lines', '····Post Day', '····Reel Monday']);
 });
 
 test('the map grows right, left or both ways, and a board whose central topic is Arabic starts to the left', async () => {

@@ -12,6 +12,7 @@ import { EffortOptions, ModelOptions, modelPicked, useModelOptions } from '@/app
 import { EstimateSaid, useEstimate } from '@/app/card-estimate';
 import { toast } from '@/app/toast';
 import { titled } from '@/addons/plan-board/public/titled.mjs';
+import { pastedLines } from '@/addons/plan-board/public/pasted-words.mjs';
 import { menuPlace } from '@/lib/menu-place.mjs';
 import { BoardNotMember } from '@/app/board-not-member';
 import '@/app/new-card.css';
@@ -148,7 +149,7 @@ export default function NewCard({company,person='',start,column='',columnName=''
  // An answer pasted in the title is a Task whole (#5164): its first line there, the rest under what the description holds. One the
  // title has no room for stands in the description too, so no word is cut unsaid. One short line is the browser's own paste.
  const pasted=(event:ClipboardEvent<HTMLInputElement>)=>{
-  const field=event.currentTarget, words=event.clipboardData.getData('text/plain').trim(); const {name,description:rest}=titled(words,true);
+  const field=event.currentTarget, words=pastedLines(event.clipboardData).trim(); const {name,description:rest}=titled(words,true);
   const from=field.selectionStart??0, to=field.selectionEnd??0; const next=field.value.slice(0,from)+name+field.value.slice(to);
   if(!rest&&next.length<=field.maxLength) return;
   event.preventDefault();
@@ -198,7 +199,7 @@ export default function NewCard({company,person='',start,column='',columnName=''
       onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); void save(); } }}/>
      <span className="set-err" id="nc-t-err" hidden={!missing}>{t('ncTitleMissing')}</span></div>
     <div className="nc-field"><label className="nc-label" htmlFor="nc-d">{t('ncDescription')}</label>
-     <textarea className="set-input set-textarea nc-desc" id="nc-d" dir="auto" rows={3} value={description} maxLength={20000}
+     <textarea className="set-input set-textarea nc-desc" id="nc-d" data-pasted="markdown" dir="auto" rows={3} value={description} maxLength={20000}
       onChange={event=>setDescription(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void save(); } }}/></div>
     <div className="nc-grid">
      <div className="nc-field nc-agent"><span className="nc-label" id="nc-ag-l">{agentLabel}</span>

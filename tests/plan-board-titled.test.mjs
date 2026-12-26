@@ -16,6 +16,13 @@ test('words of several lines are a title, without the marks it was written with,
  ]) assert.deepEqual(titled(words),{name,description},words);
 });
 
+test('the name of words pasted holds no mark, and a link in it stays in the description (#5311)',()=>{
+ const linked='# [The \\[Q4\\] brief](https://example.com/a) for **Monday**\n\nRead it.';
+ assert.deepEqual(titled(linked,true),{name:'The [Q4] brief for Monday',description:linked});
+ assert.deepEqual(titled('The **new** `plan`\nRead it.',true),{name:'The new plan',description:'Read it.'});
+ assert.deepEqual(titled('The **new** plan\nRead it.'),{name:'The **new** plan',description:'Read it.'});
+});
+
 test('a paragraph pasted is titled by its first sentence and whole in the description; one typed is a title as it is (#5197)',()=>{
  const advice='Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads at EGP 31.5. Then wait five days before changing the budget again.';
  const lead='Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads at EGP 31.5';

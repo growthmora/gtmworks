@@ -14,6 +14,7 @@ import { focusSearch } from './search.js';
 import { copyWords } from '../copied-words.mjs';
 import { keyOf } from '../key-of.mjs';
 import { titled } from '../titled.mjs';
+import { pastedLines, pasteWords } from '../pasted-words.mjs';
 
 /** When this area starts: with the board's own parts, after the card keys, which take theirs first (../../areas.mjs pageAreas). */
 export const starts = { when: 'board', after: ['card-keys'] };
@@ -220,7 +221,7 @@ function pasted(event) {
     return;
   }
   // Text or a link copied elsewhere: a card named by its first line, the rest its description (#5164), at the end of the list.
-  const { name, description } = titled(text, true);
+  const { name, description } = titled(pastedLines(event.clipboardData), true);
   asAnyone('POST', `lists/${list.id}/cards`, { name: name.slice(0, 16384), at: 'end', ...description && { description } }, t('cardPasted'));
 }
 
@@ -234,6 +235,7 @@ export function start() {
   document.addEventListener('copy', copyWords);
   document.addEventListener('cut', copied);
   document.addEventListener('paste', pasted);
+  document.addEventListener('paste', pasteWords);
   // Right-click on a card of the selection goes to what is done with the cards selected, as E does (right-click.js).
   document.addEventListener('keydown', event => {
     // With Ctrl or Cmd it is no single key, so it works with the shortcuts turned off too, as copying a card does.

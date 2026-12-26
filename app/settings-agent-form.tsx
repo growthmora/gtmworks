@@ -118,7 +118,7 @@ export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{
  const allowed=Math.max(0,limit-sectionChars);
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-instr">{t('settingsHowFor',name)}</label>
-  <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" rows={6} dir="auto" value={text} maxLength={allowed}
+  <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" data-pasted="markdown" rows={6} dir="auto" value={text} maxLength={allowed}
    aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))} onKeyDown={event=>saveKey(event,pressSave)}/>
   <div className="set-hint-row set-hint-row--end"><SetCount id="set-instr-count" count={text.length+sectionChars} limit={limit}/></div>
   {now!==undefined&&<div id="set-instr-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}

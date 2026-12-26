@@ -84,7 +84,7 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
   {!shut&&<div className="composer note-composer" data-composer="note">
    <div className="composer__row">
     <label className="sr-only" htmlFor="ta-note">{c('cwWriteComment')}</label>
-    <textarea ref={field} className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={hint} value={text} disabled={busy} maxLength={commentLimit}
+    <textarea ref={field} className="composer__input" id="ta-note" data-pasted="markdown" rows={1} dir="auto" placeholder={hint} value={text} disabled={busy} maxLength={commentLimit}
      onChange={event=>kept.write(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
     {card.column==='running'&&<button type="button" className="ib ib--sm" aria-label={c('cwRestart')} title={c('cwRestart')} disabled={!text.trim()||busy} onClick={()=>void restart()}><ShellIcon name="regen"/></button>}
     <button type="button" className="composer__send" aria-label={c('cwPost')} title={c('cwPostTip')} disabled={!text.trim()||busy} onClick={()=>void send()}><ShellIcon name="send"/></button>
@@ -132,7 +132,7 @@ export function CardCallout({company,board=boardChoice(company),card,writer,role
     {card.question?<div className="cw-call__q" dir={ownDirection(card.question)}><CardDescription body={card.question} c={c}/></div>:null}</>)}
    {writer&&!shut&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
-     <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy} maxLength={commentLimit}
+     <textarea className="set-input set-textarea" id="cw-ans" data-pasted="markdown" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy} maxLength={commentLimit}
       aria-describedby="cw-ans-err" aria-invalid={empty||undefined} onChange={event=>{ kept.write(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
       onKeyDown={event=>sends(event,send)}/>
      <span className="set-err" id="cw-ans-err" hidden={!empty}>{c('cwAnswerEmpty')}</span></div>
