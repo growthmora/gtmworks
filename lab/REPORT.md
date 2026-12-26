@@ -232,6 +232,10 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 **On its way:** #5288 (#5284): Kanban, Whiteboards and every other link out of a Plan board open without loading the whole app again. Lead's chat stays open through it, with the question half written in it. An Agent's Run opens from its card also while two pages are open; before, that press did nothing (tasks 46, 49, 52, 56).
 
+#5294 (#5289): the first file, page or whiteboard opened beside a chat, and the form that makes a Plan card of a node, are drawn as their code arrives, not 300 ms later: a file 0.4 s to 0.15, a whiteboard 0.9 to 0.55, the form 0.37 to 0.1.
+
+#5288 waits for the repair of `main` (#5290, another session's): the whole suite runs on it, and two tests about a stopped Engine fail on `main` itself since #5286 or #5287.
+
 ## 5. What could not be judged here
 
 - How long an Agent really thinks, and what its answers are worth: the local Engine is the test one, with no model.
