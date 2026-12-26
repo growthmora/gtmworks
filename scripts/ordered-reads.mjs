@@ -42,6 +42,7 @@ export const apart = {
   'app/conversation/composer.tsx#referenceSource': 'hands the Message box its reads, which the box asks through its own orders (app/conversation-composer.tsx)',
   'app/conversation/turn.tsx#stepLoader': 'one finished Step\'s detail, which never changes, kept by the Step it is of',
   'app/c/[slug]/work/whiteboards/canvas/canvas.tsx: openBoard(': 'an open whiteboard\'s answers go to its store, which files each by the number its board gave the change and takes none older (lib/whiteboards/sync.mjs, ADR 0091)',
+  'app/c/[slug]/work/whiteboards/canvas/agree.ts#ask': 'what a person said of a node, whose answer goes to the board\'s store, which files it by the number its board gave the change and takes none older (ADR 0091)',
   'app/c/[slug]/work/whiteboards/canvas/use-live.ts: fetch(\'/api/whiteboards\'': 'an ordinary request that refreshes the sign-in before the socket opens again; nothing is drawn from it',
   'app/c/[slug]/work/whiteboards/canvas/actions/picture.tsx: savePicture(': 'a picture of the board as it is when pressed, which the person saves',
   'app/c/[slug]/work/whiteboards/canvas/agent-here.tsx: fetch(`${at}?company=': 'what an Agent did in one turn, read at the press that takes it back, one at a time, and played on the board as it is then',

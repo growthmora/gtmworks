@@ -25,7 +25,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 let asked: Record<string, unknown>[]; let elsewhere: (n: number, data: Record<string, unknown>) => void; let things: () => Map<string, Thing>;
 
 async function open({ edits = true } = {}) {
- const people = { [omar]: { name: 'Omar', here: true }, [mona]: { name: 'منى', here: false } }; const board = { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'Omar', edits, restores: false, people } as Answer['board'];
+ const people: Record<string, { name: string, here: boolean }> = { [omar]: { name: 'Omar', here: true }, [mona]: { name: 'منى', here: false } }; const board = { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'Omar', edits, restores: false, people } as Answer['board'];
  let state = opened({ board, items: items() }); const first = { board, items: items() }; let seq = 1; let next = 10; asked = []; things = () => state.things;
  const whole = () => ({ board: { ...board, seq }, items: [...state.things.values()].map(one => ({ ...one, seq })) }); const set = (n: string, marks: unknown[]) => { state.things.set(n, { ...state.things.get(n)!, marks: marks as Thing['marks'] }); seq += 1; };
  elsewhere = (n, data) => { state = play(state, [{ op: 'patch', id: id(n), set: { data } }]); seq += 1; };
@@ -92,6 +92,7 @@ test('the owner and the day are changed together, and one who left the Company o
  await open(); await show(4); const owned = () => document.querySelector('.wb-agree__owned dl')?.textContent; expect(owned()).toMatch(/^OwnerNo owner/); await button('Change owner or day').click();
  await userEvent.selectOptions(page.getByRole('combobox', { name: 'Owner' }), 'Nour'); await userEvent.fill(page.getByLabelText('Look again on'), day(0)); await page.getByRole('region', { name: 'Agreement' }).getByRole('button', { name: 'Done' }).click();
  await expect.poll(owned).toMatch(/^OwnerNour/); expect(asked).toEqual([expect.objectContaining({ do: 'own', mark: 3, owner: 'r', look: day(0) })]); expect(state(4)).toBe('Needs a look');
+ await expect.element(button('Change owner or day')).toHaveFocus();
 });
 
 test('who may only read sees the state, the owner, the day and Earlier, and nothing to press but what opens words', async () => {
