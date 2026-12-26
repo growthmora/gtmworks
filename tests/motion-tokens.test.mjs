@@ -10,6 +10,8 @@ import { join } from 'node:path';
 const cssUnder = dir => readdirSync(dir, { withFileTypes: true })
   .flatMap(entry => (entry.isDirectory() ? cssUnder(join(dir, entry.name)) : entry.name.endsWith('.css') ? [join(dir, entry.name)] : []));
 const stylesheets = cssUnder('app').sort();
+// The Plan board draws in a page of its own (its frame), with a list of its own of what to style again.
+const boardStylesheets = cssUnder(join('addons', 'plan-board', 'public')).sort();
 /** @param {string} file */
 const css = file => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -166,7 +168,9 @@ test('no stylesheet under app/ styles unnamed parts from aria-busy, so a poll do
 /**
  * Rules that go from `:has()`, or from the document's `data-opening` (components/face-life), to a part they do not name.
  * Chromium keeps one list of what to style again for every `:has()` rule, and one for an attribute: a single rule that
- * ends in "any child" makes each change that any of them looks at style the whole page again (#4510).
+ * ends in "any child" makes each change that any of them looks at style the whole page again (#4510). So does one that ends
+ * in a bare tag or attribute, or in the icon every button has: each `span`, each `[type]` or each icon of a full board is
+ * styled again at every step of a carried card (#5319). A class or an id names a part; a page has a frame or two.
  * @param {string} text the stylesheet, comments removed
  */
 const wholePage = text => [...text.matchAll(/(?<=^|[{};])([^{};]*(?::has\(|\[data-opening)[^{};]*)\{/g)]
@@ -176,7 +180,8 @@ const wholePage = text => [...text.matchAll(/(?<=^|[{};])([^{};]*(?::has\(|\[dat
     /** @param {string} part @returns {boolean} */
     const named = part => {
       const list = part.match(/^:(?:is|where)\((.*)\)/);
-      return list ? topLevel(list[1], /,/).every(inner => named(topLevel(inner, /[\s>+~]/).at(-1) ?? '')) : /^[.#[\w]/.test(part);
+      return list ? topLevel(list[1], /,/).every(inner => named(topLevel(inner, /[\s>+~]/).at(-1) ?? ''))
+        : !part.startsWith('.gw-icon') && (/^(?:[\w-]+)?[.#]/.test(part) || /^iframe\b/.test(part));
     };
     return parts.slice(0, -1).some(part => /:has\(|\[data-opening/.test(part)) && !named(last);
   });
@@ -189,10 +194,14 @@ test('the guard catches a rule from :has() or data-opening to a part it does not
   assert.deepEqual(wholePage('.gw .card > :is(.foot, .bar):has(+ .pick) { padding: 0; }'), []);
   assert.deepEqual(wholePage('.gw:has(.view > .window[open]) :is(.top, .head) { display: none; }'), []);
   assert.deepEqual(wholePage('html[data-opening] .gw .face .breath { animation-play-state: paused; }'), []);
+  assert.equal(wholePage('.option:has(.chip) input[type="checkbox"] { order: 1; }').length, 1);
+  assert.equal(wholePage('.gw .head:not(:has(.count)) .button > span { position: absolute; }').length, 1);
+  assert.equal(wholePage('.gw .name:has(+ :popover-open) .gw-icon { opacity: 1; }').length, 1);
+  assert.deepEqual(wholePage('body:has(#board) > main#board { max-width: none; }'), []);
 });
 
-test('no stylesheet under app/ styles unnamed parts from :has() or data-opening, so a press does not style the whole page', () => {
-  for (const file of stylesheets) assert.deepEqual(wholePage(css(file)), [], file);
+test('no stylesheet of the app or of the Plan board styles unnamed parts from :has() or data-opening, so a press does not style the whole page', () => {
+  for (const file of [...stylesheets, ...boardStylesheets]) assert.deepEqual(wholePage(css(file)), [], file);
 });
 
 test('no component of ours outside the Paperclip copies uses Tailwind transition-all', () => {

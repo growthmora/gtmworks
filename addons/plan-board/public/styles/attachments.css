@@ -19,9 +19,8 @@
 .card.cover-full { display: flex; flex-direction: column; justify-content: flex-end; min-height: 64px; padding: 0; background: var(--cover, var(--pb-pane)); color: #fff; }
 .card.cover-full .card-cover { position: absolute; inset: 0; margin: 0; }
 .card.cover-full .card-cover img { height: 100%; max-height: none; }
-.card.cover-full:has(img) { min-height: 160px; }
 .card.cover-full .card-name, .card.cover-full .badges { position: relative; padding: 8px var(--pb-space-md); font-weight: var(--pb-fw-semibold); }
-.card.cover-full:has(img) .card-name { background: linear-gradient(transparent, #0009); }
+.card.cover-full.cover-photo .card-name { background: linear-gradient(transparent, #0009); }
 .badge-attachments { display: inline-flex; align-items: center; gap: 2px; color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
 .stickers { position: absolute; inset: 0; pointer-events: none; }
 .sticker { position: absolute; width: 40px; height: 40px; object-fit: contain; pointer-events: auto; cursor: move; touch-action: none; filter: drop-shadow(0 1px 2px #0003); }

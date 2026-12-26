@@ -66,8 +66,10 @@
 .gw .board-view .col__name:has(> .col__about) { overflow: visible; }
 .gw .board-view .col__about { display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% + 4px); height: 24px; margin-inline-start: -4px; padding: 0 4px; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .gw .board-view .col__about > span { min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
-.gw .board-view .col__about .gw-icon { flex: none; width: 12px; height: 12px; color: var(--gw-text-3); opacity: 0; }
-.gw .board-view .col__about:focus-visible .gw-icon, .gw .board-view .col__name:has(+ :popover-open) .gw-icon { opacity: 1; }
+.gw .board-view .col__about .gw-icon { flex: none; width: 12px; height: 12px; color: var(--gw-text-3); opacity: var(--col-arrow, 0); }
+.gw .board-view .col__about:focus-visible .gw-icon { opacity: 1; }
+/* Told to the name, which the arrow reads: a rule from `:has()` to every icon styles all of a board's again at each change. */
+.gw .board-view .col__name:has(+ :popover-open) { --col-arrow: 1; }
 @media (hover: hover) { .gw .board-view .col__about:hover { background: var(--gw-bg-hover); } .gw .board-view .col__about:hover .gw-icon { opacity: 1; } }
 @media (hover: none) { .gw .board-view .col__about .gw-icon { opacity: 1; } }
 .gw .board-view .col__pop { position: fixed; inset: auto; width: 240px; margin: 0; color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.4; white-space: normal; }
@@ -127,6 +129,11 @@
   gap: 6px; padding: 8px 8px 8px 10px; border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-sm); background: var(--gw-bg-card);
   box-shadow: none; font-size: var(--gw-fs-sm); line-height: 1.4; cursor: pointer;
 }
+/* A tile out of sight is not laid out or painted until it is scrolled to: a year's finished Tasks cost nothing at each press
+   (#5319). It keeps the height it was last drawn with, before that most tiles' (62px and its edges), and never gives any of
+   it up to the column. The tile a carried one would land above stays drawn, as its line stands outside its edge. */
+.gw .board-view .col__body .kcard { flex-shrink: 0; }
+.gw .board-view .col__body .kcard:not(.is-drop-before) { content-visibility: auto; contain-intrinsic-block-size: auto 62px; }
 @media (hover: hover) { .gw .board-view .kcard:hover { border-color: var(--gw-border-2); box-shadow: none; transform: none; } .gw .board-view .kcard:hover .kt-pick-hit { opacity: 1; } }
 /* A Task that sat too long says so in its tag ("Stale"), and one waiting on the reader in its waiting tag: no outline. */
 .gw .kcard[data-stale] { outline: none; }

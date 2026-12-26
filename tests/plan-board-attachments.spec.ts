@@ -527,7 +527,10 @@ test(`a Member attaches by choosing, dragging and pasting, adds a link, views an
   const coverPopover=open.getByRole('dialog',{name:en.cover});
   await coverPopover.getByRole('radio',{name:en.coverFull}).click();
   await expect(front).toHaveClass(/cover-full/);
+  // A picture across the whole front: the card's name reads over a shade.
+  await expect(front.locator('.card-name')).toHaveCSS('background-image',/^linear-gradient/);
   await coverPopover.getByRole('radio',{name:en.colourTeal}).click();
+  await expect(front.locator('.card-name')).toHaveCSS('background-image','none');
   await expect(front).toHaveAttribute('data-cover-colour','teal');
   await expect(front.locator('.card-cover img')).toHaveCount(0);
   await coverPopover.getByRole('button',{name:en.removeCover}).click();

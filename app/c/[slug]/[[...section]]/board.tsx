@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { later } from '@/lib/later';
 import { noChange, useHydrated } from '@/lib/hydrated';
@@ -24,7 +24,7 @@ import { BoardTabs } from '@/app/board-tabs';
 import { collapsedColumns, lanesChoice, useBoards, useKept } from '@/app/board-kept';
 import { useEscapeClears } from '@/app/escape-clears';
 import { onNewTask } from '@/lib/new-task-key';
-import { BoardCardBody, useCardLabel } from '@/app/board-card';
+import { BoardCardBody,onTile, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
 import TaskMenu, { taskCarried } from '@/app/board-menu';
@@ -91,6 +91,8 @@ type Move={ids:string[],id:string,to:string};
 const taskLink=(id:string)=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`);
 const intoView=(element?:Element|null)=>element?.scrollIntoView({block:'nearest',inline:'center'});
 
+// How many Tasks of a column the first drawing of a board holds: more than the tallest screen shows.
+const firstTasks=30;
 // The columns a new Task lands in (the Engine: Triage from its form, ready else); any other column's "+" promises nothing.
 const madeIn=new Set(['triage','ready']);
 // The Engine's own columns explained; one it adds later says nothing until a word is written for it.
@@ -132,6 +134,9 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const lanes=useKept(lanesChoice,company)??defaults?.lanes??true; const setLanes=(on:boolean)=>lanesChoice.write(company,on);
  const filtered=filter.who!=='all'||filter.line!=='all'||!!query.trim();
  const drawn=(cards??[]).filter(card=>shown(card,filter)&&matchesSearch(card,query));
+ // A board that has just been read draws each column's first Tasks at once, more than a screen holds, and the rest right after
+ // (#5319): a year's finished Tasks do not keep the open ones waiting. Everything else counts and reaches them all from the start.
+ const whole=useDeferredValue(cards!==null,false); const atFirst=(list:BoardCard[])=>whole?list:list.slice(0,firstTasks);
  // The columns this browser keeps collapsed (#4908): their Tasks are out of sight, so no act on a selection reaches them.
  const collapsed=useKept(collapsedColumns,company); const inView=drawn.filter(card=>!collapsed.includes(card.column));
  // The person changed the search words or a filter (#4979): where no column in sight has a match, the first that has one comes
@@ -300,7 +305,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   return [...byAgent.values()].sort((a,b)=>!a.agent?1:!b.agent?-1:compareNames(a.agent.name,b.agent.name));
  };
  // A tile on the board (app/board-card.tsx) inside the board's own drag and keyboard moves (#837).
- const cardView=(card:BoardCard,isOverlay=false,inLane=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} role={isOverlay?undefined:'article'}
+ const cardView=(card:BoardCard,isOverlay=false,inLane=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} {...(isOverlay?{}:onTile)} role={isOverlay?undefined:'article'}
   className={`${made===card.id?'is-flash':''}${isOverlay&&carriedAll?' kcard--multi':''}`} data-card={isOverlay?undefined:card.id} data-mine={card.waits?.mine||undefined} data-stale={card.stale||undefined} aria-label={isOverlay?undefined:labelOf(card)}>
   {carriedAll?<span>{b(...counted('bulkGhost',selected.size,selected.size))}</span>:<BoardCardBody card={card} inLane={inLane} href={cardHref(card.id)} open={event=>openCard(event,card.id)} pick={writer&&!isOverlay?{chosen:selected.has(card.id),label:b('bulkPick',card.title),flip:flipFor(card.id)}:null}
    link={{draggable:false,'data-more-focus':'',tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>}
@@ -389,7 +394,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
        disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({column:column.key}); }}><ShellIcon name="plus"/></button>}
      </>}>
      {lanes&&column.key==='running'?laneViews(list).map(lane=><div key={lane.key} className="lane" data-lane={lane.key}><h3 className="lane__head">{lane.agent?<AgentFace agent={lane.agent.id} size={16}/>:<span className="cw-noone" style={{'--av':'16px'} as CSSProperties} aria-hidden="true"/>}<span className="lane__name od-truncate" dir="auto">{lane.agent?.name??t('boardNoAgent')}</span><span className="lane__n num">{lane.cards.length}</span></h3>{lane.cards.map(card=>cardView(card,false,true))}</div>)
-      :list.map(card=>cardView(card))}{cards&&!list.length&&<div className="col-empty"><b>{t(filtered?'boardNoMatch':'boardEmptyColumn')}</b></div>}
+      :atFirst(list).map(card=>cardView(card))}{cards&&!list.length&&<div className="col-empty"><b>{t(filtered?'boardNoMatch':'boardEmptyColumn')}</b></div>}
     </KanbanColumn>;
    })}
   </KanbanBoard>}
