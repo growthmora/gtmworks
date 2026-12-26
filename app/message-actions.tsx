@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { writeClipboard } from '@/lib/clipboard';
+import { replyHtml } from '@/lib/reply-html.mjs';
 
 // The row under a message (#1477; design-reference-conversation/6-acting-on-a-message.html, agentActs and userActs):
 // Copy, and "Copy full response" under a reply written in several parts. One row for a private Conversation and the
 // Team chat, where a Viewer copies too. Copy takes the words as the Agent or the person wrote them, the Markdown source
 // and not the drawn text, without the sender line or the time; "Copy full response" takes every part of the Turn's
-// reply in order, the Steps' labels left out. The button itself says it copied, for two seconds, or "Not copied" when
+// reply in order, the Steps' labels left out. A reply's words go with what they are drawn as (lib/reply-html), for an email or a
+// document to take (#5307). The button itself says it copied, for two seconds, or "Not copied" when
 // the browser refuses, and never claims success; `say` tells the Conversation's one polite line the same, for a screen
 // reader.
 // A reply whose last part is a file alone has no words to Copy: its row keeps "Copy full response".
@@ -24,7 +26,8 @@ export function MessageActions({text,parts,label,c,say,user=false,latest=false,o
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  const many=!user&&!!parts?.length;
  const copy=async(which:'one'|'all')=>{
-  const ok=await writeClipboard(which==='all'&&parts?parts.join('\n\n'):text);
+  const words=which==='all'&&parts?parts.join('\n\n'):text;
+  const ok=await writeClipboard(words,user?'':replyHtml(words));
   setCopied({which,ok});
   say(!ok?c('messageNotCopiedSay'):which==='all'?c('messageFullCopiedSay'):c('messageCopiedSay'));
   clearTimeout(timer.current); timer.current=setTimeout(()=>setCopied(null),copiedFor);

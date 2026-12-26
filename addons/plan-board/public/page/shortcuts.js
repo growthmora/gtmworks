@@ -11,6 +11,7 @@ import { undoable } from './undo-kinds.js';
 import { held } from './state.js';
 import { clearFilter, filterMine, openFilter, shown } from './filter.js';
 import { focusSearch } from './search.js';
+import { copyWords } from '../copied-words.mjs';
 import { keyOf } from '../key-of.mjs';
 import { titled } from '../titled.mjs';
 
@@ -230,6 +231,7 @@ export function start() {
   canvas.addEventListener('pointerover', event => { hoveredList = event.target.closest?.('[data-list]')?.dataset.list ?? null; });
   canvas.addEventListener('pointerleave', () => { hoveredList = null; });
   document.addEventListener('copy', copied);
+  document.addEventListener('copy', copyWords);
   document.addEventListener('cut', copied);
   document.addEventListener('paste', pasted);
   // Right-click on a card of the selection goes to what is done with the cards selected, as E does (right-click.js).

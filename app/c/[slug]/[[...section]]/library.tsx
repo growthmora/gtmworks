@@ -12,6 +12,7 @@ import { PreviewDialog } from '@/app/preview-dialog';
 import { cardAddress } from '@/lib/card-address.mjs';
 import { toast } from '@/app/toast';
 import { writeClipboard } from '@/lib/clipboard';
+import { fileHtml } from '@/lib/reply-html.mjs';
 import { csvTable, filePreviewKind } from '@/lib/file-preview.mjs';
 import { directionOf } from '@/lib/bidi';
 import { filterLibrary, libraryKey, libraryWhen, sources, type LibraryFile, type LibraryKind } from '@/lib/library-files.mjs';
@@ -171,7 +172,7 @@ function LibraryFileDialog({slug,file,onClosed}:{slug:string,file:LibraryFile,on
   sub={<p className="modal__sub lib-sub"><span className="lib-who"><AgentFace agent={file.agent.id} name={file.agent.name} size={16}/><bdi>{file.agent.name}</bdi></span>
    <When at={file.at}/><Origin file={file}/>{file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}{file.archived&&<span className="lib-archived">{t('libraryArchived')}</span>}</p>}
   foot={<footer className="modal__foot lib-foot">
-   {copyable!==null&&<button ref={first as RefObject<HTMLButtonElement>} type="button" className="btn" onClick={()=>void writeClipboard(copyable).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>}
+   {copyable!==null&&<button ref={first as RefObject<HTMLButtonElement>} type="button" className="btn" onClick={()=>void writeClipboard(copyable,fileHtml(file.name,copyable)).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>}
    {(copyable===null||cut)&&<a ref={copyable===null?first as RefObject<HTMLAnchorElement>:undefined} className="btn" href={href} download><ShellIcon name="download"/><span>{t('libraryDownload')}</span></a>}
    <Link className="btn btn--primary" href={originHref(slug,file)}>
     <ShellIcon name={task?'board':'chat'}/><span>{t(task?'libraryGoTask':'libraryGoConversation')}</span></Link>

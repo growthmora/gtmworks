@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { ShellIcon } from '@/components/shell-icon';
 import { directionOf } from '@/lib/bidi';
 import { writeClipboard } from '@/lib/clipboard';
+import { fileHtml, replyHtml } from '@/lib/reply-html.mjs';
 import type { MessageFile } from '@/lib/conversations';
 import { csvTable } from '@/lib/file-preview.mjs';
 import { spotQuote } from '@/lib/page-press.mjs';
@@ -146,7 +147,7 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
    <div className="made__acts">
     {drawnPage&&talk?.quote&&<button ref={markButton} type="button" className="circle-btn" aria-pressed={markOn} aria-label={c('pageMark')} title={c('pageMark')} onClick={()=>setMarking(markOn?null:{of:drawnPage.text,words:''})}><ShellIcon name="chat"/></button>}
     {drawnKind&&<button type="button" className="circle-btn" aria-pressed={source} aria-label={c('artifactSource')} title={c('artifactSource')} onClick={()=>setSource(!source)}><ShellIcon name="code"/></button>}
-    {shown&&<button type="button" className="circle-btn" aria-label={c(copied?'messageCopied':copied===false?'messageNotCopied':'messageCopy')} title={c('messageCopy')} onClick={()=>void writeClipboard(shown.text).then(setCopied)}><ShellIcon name={copied?'check':'copy'}/></button>}
+    {shown&&<button type="button" className="circle-btn" aria-label={c(copied?'messageCopied':copied===false?'messageNotCopied':'messageCopy')} title={c('messageCopy')} onClick={()=>void writeClipboard(shown.text,source?'':shown.kind==='markdown'?replyHtml(shown.text):fileHtml(shown.name,shown.text)).then(setCopied)}><ShellIcon name={copied?'check':'copy'}/></button>}
     {shown?.href?<a className="circle-btn" href={shown.href} download={shown.name} aria-label={c('artifactDownload')} title={c('artifactDownload')}><ShellIcon name="download"/></a>
      :downloadable&&<button type="button" className="circle-btn" aria-label={c('artifactDownload')} title={c('artifactDownload')} onClick={()=>save(shown.kind==='diagram'?drawing!:shown.text,shown.name,types[shown.kind])}><ShellIcon name="download"/></button>}
     <button ref={closeButton} type="button" className="circle-btn" aria-label={c('artifactClose')} title={c('artifactClose')} onClick={close}><ShellIcon name="x"/></button>

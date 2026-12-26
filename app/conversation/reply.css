@@ -29,7 +29,9 @@
 .gw .flink > .gw-icon { width: 14px; height: 14px; color: var(--gw-text-2); }
 @media (hover: hover) { .gw .flink:hover { background: var(--gw-bg-hover); } }
 .gw .mdblock { display: grid; min-width: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-sidebar); box-shadow: var(--gw-block-ring); overflow: clip; }
-.gw .mdblock__h { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 2px; padding-inline: 12px 4px; border-bottom: 0.5px solid var(--gw-border-3); }
+.gw .mdblock__h { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 2px; padding-inline: 12px 4px; border-bottom: 0.5px solid var(--gw-border-3);
+  /* The page's own, not the reply's words: a selection passes over it, copied (addons/plan-board/public/copied-words.mjs) or cited (./cite-words.ts). */
+  -webkit-user-select: none; user-select: none; }
 .gw .mdblock__n { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .mdblock__n > .gw-icon { width: 14px; height: 14px; }
 .gw .table-wrap { overflow-x: auto; overflow-y: hidden; }
