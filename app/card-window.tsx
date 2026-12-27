@@ -11,7 +11,8 @@ import { useReads } from './settled';
 import { columnText, type CardSymbol } from '@/lib/board-columns.mjs';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { CardDescription, PlainWords } from './card-description';
-import { CardCallout, CommentField, RunControl, causeKey, useGoing } from './card-talk';
+import { CardCallout, CommentField, RunControl, useGoing } from './card-talk';
+import { causeKey } from './run-cause';
 import { EstimateSaid, useEstimate } from './card-estimate';
 import { markdownChoice, useBoards, useKept } from './board-kept';
 import { toast } from './toast';
@@ -396,7 +397,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  }):empty('cwNoActivity');
  const runs=(list:CompanyCard['runs'])=>list.length?<ol className="cw-runs">{[...list].reverse().map(run=><li key={run.id} className="cw-run">{run.by?<Letter name={run.by.person} size={28}/>:run.agent?<AgentFace agent={run.agent.id} size={28}/>:<NoOne size={28}/>}<div className="od-field">
    <span className="cw-run__t"><span className="num">#{run.n}</span> · <bdi>{run.by?.person??run.agent?.name??c('cwAnAgent')}</bdi> · <span className={`cw-run__o${run.state==='failed'?' is-fail':run.state==='running'?' is-run':''}`}>{run.state==='running'&&<span className="dot dot--working" aria-hidden="true"/>}{c(runKey[run.state])}</span></span>
-   {run.cause&&<span className="cw-run__why">{c(causeKey[run.cause])}{run.cause==='unknown'&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>pick('log')}>{c('cwOpenLog')}</button>}</span>}
+   {run.cause&&<span className="cw-run__why">{t(causeKey[run.cause])}{run.cause==='unknown'&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>pick('log')}>{c('cwOpenLog')}</button>}</span>}
    <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> → {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} c={c}/></div>}
    {editable&&card&&run.state==='running'&&run.endedAt==null&&<EndRun key={`end:${run.id}`} company={company} board={cardOn} card={card.id} run={run.id} c={c} onDone={talked}/>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
@@ -430,7 +431,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
      {read.state==='missing'&&<p className="cw-said is-bad" role="alert">{c('cwMissing')}</p>}
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
-     {card&&card.symbol&&<CardCallout key={`${card.id}:${writer}`} company={company} board={cardOn} card={card} writer={writer} roleChanged={roleChanged&&offered.answer} person={writer?me:''} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked} onLog={()=>pick('log')}/>}
+     {card&&(card.symbol||card.held)&&<CardCallout key={`${card.id}:${writer}`} company={company} board={cardOn} card={card} writer={writer} roleChanged={roleChanged&&offered.answer} person={writer?me:''} c={c} sym={card.symbol&&!card.held?sym(card.symbol):null} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked} onLog={()=>pick('log')}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={kind=>sym({kind})} label={t(card.symbol?.kind==='reviewFailed'?'symReviewFailed':'symReview')} onDone={talked}/>}
     </div>
     {read.state!=='missing'&&side}

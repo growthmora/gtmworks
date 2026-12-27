@@ -227,10 +227,10 @@ test('a Run the provider\'s usage limit stopped reads so in its Runs and once in
  const sheet=windowOf(page);
  const panel=sheet.getByRole('tabpanel');
  await sheet.getByRole('tab',{name:/^Activity \d+$/}).click();
- await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Usage limit reached: it tries again after the reset']);
+ await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','The model provider didn’t take it: it is tried again by itself']);
  await expect(panel.locator('[data-event="rate_limited"] .lg-meta')).toContainText('Ads');
  await sheet.getByRole('tab',{name:'Runs 1'}).click();
- await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Stopped by the provider’s usage limit']);
+ await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Put back: the model provider didn’t take it']);
  await expect(sheet).not.toContainText('pid 54835');
 });
 

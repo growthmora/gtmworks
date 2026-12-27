@@ -15,6 +15,8 @@
 //                                   it (`error.resets_at`, epoch seconds); then answer as usual (#1493)
 //   REFUSE <model>                  answer a request for that model 429 insufficient_quota, as a provider whose account
 //                                   ran out (the Engine's fallback chain then moves the turn, #1485)
+//   ANSWER <status> <json>          answer every call with that HTTP status and that body, as a provider that refuses a
+//                                   key, an account or a model does (stopped-work/probe.mjs)
 //
 // A request that offers no tools (the Engine's title or compaction call) gets a one-line summary, and a goal's judge (#5069)
 // that there is more to do, so a goal goes on until it is paused, cleared or out of Turns.
@@ -150,6 +152,8 @@ const server=createServer((request,response)=>{
    response.writeHead(429,{'Content-Type':'application/json'});
    return response.end(JSON.stringify({error:{message:'You exceeded your current quota.',type:'insufficient_quota',code:'insufficient_quota'}}));
   }
+  const refused=/^ANSWER (\d{3}) (\{.*\})$/.exec((body.messages||[]).flatMap(message=>text(message.content).split('\n')).map(line=>line.trim()).findLast(line=>line.startsWith('ANSWER '))??'');
+  if(refused) { response.writeHead(Number(refused[1]),{'Content-Type':'application/json'}); return response.end(refused[2]); }
   const {delay,call,reply,resetsAt}=plan(body.messages||[],body.tools);
   const timing={newest:newest.join('\n'),at:Date.now(),done:null,tools:(body.tools||[]).length};
   timings.push(timing); if(timings.length>500) timings.splice(0,timings.length-500);

@@ -191,6 +191,8 @@
   "boardTileWorking": "Working for {0}",
   "boardTileQuiet": "Quiet",
   "boardTileQuietHint": "Nothing heard from its Agent for two minutes",
+  "boardTileHeld": "Waiting for the model provider",
+  "boardTileHeldHint": "The provider didn’t take its last try. It is tried again by itself every few minutes.",
   "boardBlockReach": "Out of its reach",
   "boardBlockError": "Hit an error",
   "boardBlockWork": "Waits for work",

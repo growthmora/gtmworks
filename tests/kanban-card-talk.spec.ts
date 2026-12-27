@@ -139,14 +139,14 @@ test('a Card stopped after two failures shows its symbol and a Continue that ask
  kanban.run(card,{profile:adsProfile,status:'crashed',outcome:'crashed',ended_at:now});
  await signIn(page,'omar@example.com',`${board}?card=${card}`);
  const sheet=windowOf(page);
- await expect(boardCard(page,card).getByRole('img',{name:'Stopped after 2 tries'})).toBeVisible();
- const callout=sheet.getByRole('region',{name:'Stopped after 2 tries'});
- await expect(callout.getByRole('img',{name:'Stopped after 2 tries'})).toBeVisible();
- await expect(callout.locator('.cw-call__q')).toHaveText('It failed twice in a row and stopped. Cause not known. The Worker log may say.');
+ await expect(boardCard(page,card).getByRole('img',{name:'Stopped after it failed'})).toBeVisible();
+ const callout=sheet.getByRole('region',{name:'Stopped after it failed'});
+ await expect(callout.getByRole('img',{name:'Stopped after it failed'})).toBeVisible();
+ await expect(callout.locator('.cw-call__q')).toHaveText('It failed and stopped. Cause not known. The Worker log may say.');
  const ticks=kanban.ticks;
  await callout.getByRole('button',{name:'Continue'}).click();
  await expect(sheet.locator('.cw-status [data-sym="working"]')).toBeVisible();
- await expect(sheet.getByRole('region',{name:'Stopped after 2 tries'})).toHaveCount(0);
+ await expect(sheet.getByRole('region',{name:'Stopped after it failed'})).toHaveCount(0);
  expect(kanban.ticks).toBe(ticks+1);
  expect(taskOf(card)?.consecutive_failures).toBe(0);
 });
@@ -164,8 +164,8 @@ test('a Card stopped by the provider\'s usage limit says so and when it resets; 
  };
  const limited=stoppedOn('Facebook post for the Excel course','pid 26214 exited with code 130 Worker\'s last output: \'HTTP 429: usage limit reached (weekly, resets in 1d 14h). See https://console.example/org_123\'');
  const crashed=stoppedOn('Google Ads numbers for November','pid 26215 exited with code 1');
- const words={call:'Stopped after 2 tries',limit:/^The provider’s usage limit stopped it after two tries\. The limit resets around .+\. Continue before then stops the same way\.$/,
-  other:'It failed twice in a row and stopped. Its worker stopped.'};
+ const words={call:'Stopped after it failed',limit:/^The provider’s usage limit stopped it\. The limit resets around .+\. Continue before then stops the same way\. Add an account or choose a fallback model in Providers$/,
+  other:'It failed and stopped. Its worker stopped.'};
  await signIn(page,'omar@example.com',board);
  for(const [card,said] of [[limited,words.limit],[crashed,words.other]] as const) {
   await page.goto(`${board}?card=${card}`);
