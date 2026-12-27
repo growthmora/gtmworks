@@ -247,6 +247,12 @@ test('a Try again whose Turn fails at once for want of credit says so again, by 
   await expect.poll(()=>turnsOf('Plan the offer'),{timeout:20000}).toBe(1);
   await expect(page.locator('[data-outcome=no-credit]')).toBeVisible({timeout:20000});
   await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
+  // Once somebody put the account right, the same line runs it again in the chat left open, the message drawn once (#5378).
+  fake.settings.chat.failWith=null;
+  await page.locator('[data-outcome=no-credit]').getByRole('button',{name:'Try again'}).click();
+  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Plan the offer/,{timeout:30000});
+  await expect(page.locator('.turn--user').filter({hasText:'Plan the offer'})).toHaveCount(1);
+  await expect(page.locator('[data-outcome=no-credit]')).toHaveCount(0);
  } finally { fake.settings.chat.failWith=null; }
 });
 
