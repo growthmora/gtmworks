@@ -989,6 +989,14 @@ test('an automatic line says more only where the reader may act (#3370, #4463)',
  assert.match(i18n('en').t('logAutoPasswordLinkMade'), /may have ended/);
 });
 
+test('a sign-in saved for the Company\'s Agents (#5402) names the site it is for', () => {
+ const row = details => describeEntry({ subject: 'agent', action: 'agent_sign_in_saved', agent_id: lead, details }, { agentName: () => 'Mona' });
+ assert.deepEqual(row({ site: 'https://shop.example' }).act, ['logActSignInSaved', { text: 'Mona' }]);
+ assert.equal(row({ site: 'https://shop.example' }).obj, 'https://shop.example');
+ assert.equal(row({}).obj, undefined);
+ assert.ok(actionsOfKind('agents').includes('agent_sign_in_saved'));
+});
+
 test('a build an Agent asked for (#5027) names the issue by its repository, number and title, and whether the person allowed it', () => {
  const row = (action, build) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { build } }, { agentName: () => 'Ads' });
  const issue = { repository: 'shop/site', number: 512, title: 'Add a size guide' };

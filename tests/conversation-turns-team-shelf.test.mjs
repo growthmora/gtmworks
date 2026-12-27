@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE, MOVED } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, followTeamChat, controlTeamChat, stopTeamChatTurn, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { watchTeamChat, followTeamChat, controlTeamChat, stopTeamChatTurn, stopTeamSubagent, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { teamShelf } from '../lib/engine/turns/team-shelf.mjs';
 
@@ -34,9 +34,9 @@ async function say(input) {
 test.beforeEach(async()=>{
  for(const reader of readers.splice(0)) reader.leave();
  forgetWatches(); watchGrace.ms=30; watchRetry.most=40;
- Object.assign(fake.settings,{reply:input=>/^REPLY (.*)$/m.exec(input)?.[1]??'fake reply',liveHold:false,livePace:1,writingHold:false,goalPause:20,noTeamControl:false,noTeamCommands:false,teamCallDelay:0,liveSteps:()=>[],questions:()=>[],approvals:()=>[]});
+ Object.assign(fake.settings,{reply:input=>/^REPLY (.*)$/m.exec(input)?.[1]??'fake reply',liveHold:false,livePace:1,writingHold:false,goalPause:20,noTeamControl:false,noTeamCommands:false,noTeamSubagents:false,teamCallDelay:0,liveSteps:()=>[],questions:()=>[],approvals:()=>[]});
  fake.settings.botChats.clear();
- for(const calls of [fake.settings.teamWatches,fake.settings.teamCalls,fake.settings.teamControls,fake.settings.engineTurns]) calls.length=0;
+ for(const calls of [fake.settings.teamWatches,fake.settings.teamCalls,fake.settings.teamControls,fake.settings.teamSubagentCalls,fake.settings.engineTurns]) calls.length=0;
  const made=await fetch(`${fake.address}/p/${PROFILE}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
  chat=(await made.json()).session.id;
  fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
@@ -160,4 +160,43 @@ test('a plugin of an earlier release, an Engine out of reach and an act the Engi
  assert.equal((await act('goal.pause')).state,'unreachable');
  fake.settings.chatRefused=false; forgetWatches();
  assert.equal((await act('goal.not-an-act')).state,'failed','an act the route does not name is refused there');
+});
+
+// The sub-agents working on the chat (#5412), on the same shelf: the watch reads the Engine's list as it attaches and hears
+// their events, so nobody's page asks the Engine.
+const handOut=tasks=>{ fake.settings.liveSteps=()=>[{tool:'delegate_task',args:{tasks}}]; return say('REPLY handed out'); };
+const rows=told=>told.at(-1)?.subagents??[];
+const release=id=>fake.settings.chat.release(id);
+const two=[{goal:'count the posts',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},{goal:'أعدّ قائمة',context:'DELAY 1\nREPLY listed'}];
+
+test('the sub-agents of a Bot Chat are told with their Steps and how each ended, a Member who opens mid-work sees them, and one is stopped alone',async()=>{
+ const first=onChat(); await attached();
+ await handOut(two);
+ await until(()=>rows(first).length===2,'both rows');
+ assert.deepEqual(rows(first).map(each=>[each.goal,each.state,each.count]),[['count the posts','working',0],['أعدّ قائمة','working',0]]);
+ await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='end'),'the Turn that sent them to end');
+ const [counting,listing]=rows(first).map(each=>each.id);
+ release(counting);
+ await until(()=>rows(first)[0].count===1,'the Step made after the Turn ended');
+ assert.deepEqual(rows(first)[0].lines.map(line=>line.tool),['skills_list']);
+ // A watch that attaches mid-work, as after a restart of gtmworks, reads the list.
+ for(const reader of readers.splice(0)) reader.leave(); forgetWatches();
+ const later=onChat(); await until(()=>rows(later).length===2,'the list read at the attach');
+ assert.deepEqual(rows(later).map(each=>[each.id,each.state]),[[counting,'working'],[listing,'working']]);
+ assert.equal(rows(later)[0].count,1);
+ const stopped=await stopTeamSubagent(connection,{...at,subagent:listing});
+ assert.equal(stopped.state,'stopped');
+ await until(()=>rows(later)[1].state==='stopped','the stopped one to end');
+ assert.equal(rows(later)[0].state,'working','the other goes on');
+ assert.equal((await stopTeamSubagent(connection,{...at,subagent:listing})).state,'ended','one that had ended is not told as stopped');
+ release(counting);
+ await until(()=>rows(later)[0].state==='done','the other to end');
+});
+
+test('a plugin of an earlier release draws the shelf as before, and its Stop is told apart',async()=>{
+ fake.settings.noTeamSubagents=true; const told=onChat(); await attached();
+ await handOut(two.slice(1));
+ await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='end'),'the Turn to end'); await quiet();
+ assert.deepEqual(told.filter(Boolean),[]);
+ assert.equal((await stopTeamSubagent(connection,{...at,subagent:'sa-0-ab'})).state,'older');
 });

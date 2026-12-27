@@ -203,4 +203,13 @@
 .gw .app-box__for button { border: 0; background: transparent; padding: 4px 10px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 18px; color: var(--gw-text-2); overflow-wrap: anywhere; }
 .gw .app-box__for button[aria-pressed="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
 .gw .app-box__for button[aria-disabled="true"] { opacity: .6; }
-@media (max-width: 640px) { .gw .app-box .card__actions .btn { flex: 1 1 0; min-height: 44px; } .gw .app-box__for button { min-height: 44px; } .gw .app-box__field .set-input { min-height: 44px; font-size: var(--gw-fs-lg); } }
+@media (max-width: 640px) { .gw .app-box .card__actions .btn { flex: 1 1 0; min-height: 44px; } .gw .app-box__for button { min-height: 44px; } .gw .app-box__field .set-input { min-height: 44px; font-size: var(--gw-fs-lg); } .gw .app-box .sign-in-box__show { width: 44px; } }
+/* The box for a sign-in or a one-time code (#5402, app/conversation/sign-in-box.tsx): an App's box, with a control in the password's field. */
+.gw .sign-in-box:focus { outline: none; }
+.gw .sign-in-box:focus-visible > .app-box { outline: 2px solid var(--ring); outline-offset: 2px; }
+.gw .turn > .sign-in-box { margin-top: 4px; }
+.gw .sign-in-box__secret { position: relative; display: block; }
+.gw .sign-in-box__secret .set-input { padding-inline-end: 44px; }
+.gw .sign-in-box__show { position: absolute; inset-block: 0; inset-inline-end: 0; width: 40px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--gw-text-3); border-radius: var(--gw-r-sm); }
+.gw .sign-in-box__show:is(:hover, [aria-pressed="true"]) { color: var(--gw-text-1); }
+.gw .sign-in-box__show .gw-icon { width: 16px; height: 16px; }

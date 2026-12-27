@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
-import { doingWorkRule, publishingRule, reviewRule } from '../lib/agent-toolsets.mjs';
+import { doingWorkRule, publishingRule, reviewRule, routineSigningInRule } from '../lib/agent-toolsets.mjs';
 
 // #1884: a Routine's run is given the Skills every session auto-loads, the Company knowledge and the Business lines. The
 // pinned Engine builds a Routine's run (platform `cron`) with skip_context_files when its job has no workdir, which leaves
@@ -183,8 +183,8 @@ for(const [who,profile] of [['another Agent',`ag-${'a'.repeat(32)}`],['the main 
  assert.equal(count(out.routine.text,lines),1,'the Business lines are in the Routine\'s prompt once');
  assert.ok(out.routine.text.includes(out.routine_rule),'the rules stay');
  // #4586: an App's box and an attached file are a chat's: neither can be in a Routine's run, nor can a person who gives a sign-in (#5404), so
- // their rules are left out of it, and stand in every other session.
- assert.equal(out.routine_rule,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}`);
+ // their rules are left out of it, and stand in every other session. Of the last it has what a run with nobody there can do (#5402).
+ assert.equal(out.routine_rule,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}\n\n## Signing in to a site\n${routineSigningInRule}`);
  assert.doesNotMatch(out.routine.text,/manage_connections|Signing in for a person|A file a person attached|gtmworks_read_zip/);
  for(const [platform,other] of Object.entries(out.others)) assert.ok(other.text.includes(out.rule),`every rule on platform "${platform}"`);
  // #4581: the team tools answer an Administrator's private conversation alone, so their rule takes no room from the

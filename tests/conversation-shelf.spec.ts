@@ -208,3 +208,67 @@ test('on a phone the shelf is one 44 px row that opens on tap; a computer shows 
  fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
  await replied(page,'planned');
 });
+
+// The sub-agents working for the Conversation (#5412): one row each on the same shelf, after the to-do list.
+const subRows=(page:Page)=>shelf(page).locator('[data-shelf-subagent]');
+const subRow=(page:Page,goal:string)=>subRows(page).filter({hasText:goal});
+const release=async(page:Page,goal:string)=>{ const id=await subRow(page,goal).getAttribute('data-subagent'); fake.settings.chat.release(id!); };
+const handOut=(tasks:{goal:string,context:string}[])=>`${call('delegate_task',{tasks})}\nREPLY handed over`;
+
+test('a Turn hands out tasks and ends: each sub-agent has a row above the box whose Steps go up, kept by a reload, stopped alone, and saying how it ended; the phone\'s folded line counts them',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=await fresh();
+ await open(page,conversation);
+ const arabic='أعدّ قائمة بمنشورات الأسبوع القادم مع موعد كل منشور';
+ await send(page,handOut([
+  {goal:'Count the posts of last month\nThen say which did best.',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},
+  {goal:arabic,context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY listed'},
+  {goal:'Read the old calendar',context:'DELAY 1\nFAIL\nREPLY could not'}]));
+ await replied(page,'handed over');
+ const count=subRow(page,'Count the posts'); const list_=subRow(page,arabic); const read=subRow(page,'Read the old calendar');
+ await expect(subRows(page)).toHaveCount(3);
+ for(const each of [count,list_,read]) await expect(each.locator('[data-sub-state]')).toContainText(/^Working · \d+:\d\d$/);
+ // The goal's first line only, in its own direction.
+ await expect(count.locator('.srow__t')).toHaveText('Count the posts of last month');
+ await expect(list_.locator('.srow__t')).toHaveCSS('direction','rtl');
+ // The Turn is over and they still work; each Step shows with no reload.
+ await expect(count.locator('[data-sub-count]')).toHaveCount(0);
+ await release(page,'Count the posts');
+ await expect(count.locator('[data-sub-count]')).toHaveText('1 step',{timeout:20000});
+ await expect(count.locator('[data-sub-step]')).toContainText(/skill/i);
+ await release(page,arabic);
+ await expect(list_.locator('[data-sub-count]')).toHaveText('1 step',{timeout:20000});
+ // A reload while they work shows the same rows.
+ await page.reload(); await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(subRows(page)).toHaveCount(3,{timeout:20000});
+ await expect(count.locator('[data-sub-count]')).toHaveText('1 step');
+ // Opened, a row shows its whole goal and its Steps as the card draws them.
+ await count.getByRole('button',{name:'Show more of Count the posts of last month'}).click();
+ await expect(count.locator('.sbody__t--goal')).toContainText('Then say which did best.');
+ await expect(count.locator('.relay li')).toHaveCount(1);
+ await page.setViewportSize({width:1440,height:900}); await page.screenshot({path:'test-results/screenshots/conversation-subagents-desktop.png'});
+ await page.setViewportSize({width:390,height:844});
+ await page.reload(); await expect(box(page)).toBeVisible({timeout:20000});
+ const fold=page.locator('.shelf-fold'); await expect(fold).toContainText('3 sub-agents working',{timeout:20000});
+ await page.screenshot({path:'test-results/screenshots/conversation-subagents-phone-folded.png'});
+ await fold.click();
+ await expect(subRows(page)).toHaveCount(3);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:'test-results/screenshots/conversation-subagents-phone.png'});
+ await page.setViewportSize({width:1440,height:900});
+ // One fails, one is stopped alone, one ends well: each row says how, with its time.
+ await release(page,'Read the old calendar');
+ await expect(read.locator('[data-sub-state]')).toContainText(/^Failed · \d+:\d\d$/,{timeout:20000});
+ await list_.getByRole('button',{name:`Stop ${arabic}`}).click();
+ await expect(list_.locator('[data-sub-state]')).toContainText(/^Stopped · \d+:\d\d$/,{timeout:20000});
+ await expect(count.locator('[data-sub-state]')).toContainText('Working');
+ await release(page,'Count the posts');
+ await expect(count.locator('[data-sub-state]')).toContainText(/^Done · \d+:\d\d$/,{timeout:20000});
+ await page.screenshot({path:'test-results/screenshots/conversation-subagents-ended.png'});
+ // Dismiss takes an ended one's row; one already ended at the first read has none.
+ await read.getByRole('button',{name:'Dismiss Read the old calendar'}).click();
+ await expect(subRows(page)).toHaveCount(2);
+ await page.reload(); await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]').first()).toBeVisible({timeout:20000});
+ await expect(subRows(page)).toHaveCount(0);
+});

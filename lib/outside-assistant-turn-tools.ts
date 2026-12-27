@@ -92,6 +92,9 @@ function pendingOf(asking:LiveAsking) {
   return {state:'question' as const,run:asking.run,question:{id:asking.id,parts:[{text,choices:[],multiple:false}]},
    next:'Ask the person to press the box in this Conversation in gtmworks, where an Administrator approves it. To go on without it, call answer_question with this question id and one part: skip.'};
  }
+ // A sign-in or a one-time code (#5402) is typed by a person in gtmworks, never given by an assistant, which may only go on without it.
+ if(asking.kind==='signIn') return {state:'question' as const,run:asking.run,question:{id:asking.id,parts:[{text:`${asking.want==='code'?'Give the one-time code':'Give the sign-in'} for ${asking.site}?`,choices:[],multiple:false}]},
+  next:`Ask the person to type it in the box in this Conversation in gtmworks${asking.want==='code'?'':', where an Administrator can save it'}. Never ask them for a password or a code yourself. To go on without it, call answer_question with this question id and one part: skip.`};
  // A build an Agent asks for (#5027) is allowed by an Administrator in gtmworks alone: the assistant is told of it, and may only refuse it.
  if(isBuild(asking)) return {state:'permission' as const,run:asking.run,
   permission:{id:asking.id,...(asking.build?{description:`The Agent asks to start or change the build of ${asking.build.repository}#${asking.build.number}.`,issue:{title:asking.build.title,link:buildLink(asking.build)}}:{description:'The Agent asks to start or change a build.'}),choices:asking.choices},

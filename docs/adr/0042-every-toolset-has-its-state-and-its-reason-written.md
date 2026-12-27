@@ -51,7 +51,8 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
      still lack its key.
    None of them runs code an Agent supplies in the Engine's container, so none is withheld.
 2. **The six that stay off stay off for the reason in the table**, and the list `agent.disabled_toolsets` keeps them
-   off even if a later edit of a platform list names one. `browser` and `tts` are the two that could act on or write to
+   off even if a later edit of a platform list names one. Since #5402 `browser` is not in that list, which would take the
+   plugin's `browser_vault` away with it: `approvals.tools` refuses each of its other tools by name instead (ADR 0098). `browser` and `tts` are the two that could act on or write to
    the Engine's own disk; the Desktop program's `project`, `desktop_ui`, `catalog` and `onboarding` are not a gtmworks
    surface.
 3. **A toolset that is not offered stays not offered for the reason in the table**: a subset or composite of tools
@@ -109,7 +110,7 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 | `kanban` | on | — | — |
 | `delegation` | on | — | — |
 | `connections` | on | Since #4561 it puts a box in the chat that an Administrator presses (ADR 0083). Before: starts an App's sign-in, which only an Administrator's Conversation may ask for; the link comes back to gtmworks and the person finishes it there, and Hermes writes only the App's entry and its sign-in in that profile (probe #1129, C11). Its own callback answers `expired` for such a flow, so gtmworks's plugin hands the answer to the flow waiting in the gateway (C6, C7). | — |
-| `browser` | off | `browser_exec` runs Python an Agent supplies inside the Engine's own container; an Agent's browser is the one on its Screen. | A browser that drives the Screen's own browser inside the work sandbox and runs none of the Agent's code in the Engine. |
+| `browser` | off | `browser_exec` runs Python an Agent supplies inside the Engine's own container; an Agent's browser is the one on its Screen. `browser_vault` alone is on (#5402, [ADR 0098](0098-a-company-has-one-vault-of-saved-sign-ins-and-a-box-in-the-chat-asks-for-one.md)): it runs none of the Agent's code, and fills a sign-in the Company saved with no password in its answer. gtmworks's plugin registers it in its own toolset, on the page of the Agent's Screen; the toolset stays in no list and its other tools are refused by name (`approvals.tools`). | A browser that drives the Screen's own browser inside the work sandbox and runs none of the Agent's code in the Engine. |
 | `tts` | off | An Agent speaks with gtmworks's `gtmworks_voice_note` (#4567): `text_to_speech` writes an audio file at the path an Agent names, on the Engine's disk, and takes a speed and a voice from the Agent. The plugin's tool calls the same Hermes function with the words alone, so the sound lands in the profile's own audio folder, in the saved voice (item 7). | Hermes's tool offered with no path to name. |
 | `project` | off | Hermes's Desktop program's named workspaces, which make folders on the Engine's disk; gtmworks has no Desktop session. | Hermes's Desktop program as a surface, or projects kept in the work sandbox. |
 | `desktop_ui` | off | An Agent reacts with gtmworks's `gtmworks_react` (#4567): the Desktop program's panes, reactions and appearance; gtmworks has no Desktop session. The plugin's tool calls Hermes's own `react_to_message` function for a person's message of the chat it is in (item 7). A page's buttons and a spot marked on it need no tool: gtmworks draws them itself (ADR 0086). | The same affordances for the Agent's Screen, inside the sandbox. |

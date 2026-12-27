@@ -18,8 +18,9 @@ What a caller can ask of it is named here, and nothing else passes:
   method in METHODS is run: `interrupt` (#2082), which stops the turn the caller names by its execution generation and
   pauses the chat's goal and loop with it, `control` (#5069, ADR 0097), which reads the chat's goal and loop, or runs one of
   the six actions in ACTIONS on them, and `clarify` and `approve` (#2083), which answer a question and a Permission request the turn waits on, by the prompt's id
-  and its execution generation, with the session's own reply methods (`clarify.respond`, `approval.respond`), and `command`
-  (#4476, ADR 0090), which runs one command or Skill by its name and its words (`command.dispatch`). Any other method is
+  and its execution generation, with the session's own reply methods (`clarify.respond`, `approval.respond`), `command`
+  (#4476, ADR 0090), which runs one command or Skill by its name and its words (`command.dispatch`), and `subagents` and
+  `stop_subagent` (#5412), which list the sub-agents working on the chat and stop one. Any other method is
   refused with `method_not_named`, whatever it is. A method's params are the ones its function reads, a session id the caller
   sends is never used, and the chat's session is always the route's own.
 
@@ -138,6 +139,32 @@ async def control(client: Any, session: str, params: dict) -> dict:
     return {"control": answer.get("control")}
 
 
+# A sub-agent's id as the Engine makes it (lib/turn-cards.mjs holds gtmworks's own to the same).
+SUBAGENT = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
+# What gtmworks is told of one working sub-agent: the rest of the Engine's row stays in the Engine.
+SUBAGENT_FIELDS = ("subagent_id", "goal", "started_at", "tool_count", "last_tool")
+
+
+async def subagents(client: Any, session: str, params: dict) -> dict:
+    """The sub-agents working on the chat (#5412): the Engine's `subagent.list`, which names them also to a viewer that
+    attached after they started, and after their Turn ended."""
+    if params:
+        raise Refused("params")
+    answer = await client.rpc("subagent.list", session_id=session)
+    rows = answer.get("subagents") if isinstance(answer, dict) else None
+    return {"subagents": [{key: row.get(key) for key in SUBAGENT_FIELDS} for row in rows or [] if isinstance(row, dict)]}
+
+
+async def stop_subagent(client: Any, session: str, params: dict) -> dict:
+    """Stop one working sub-agent of the chat (#5412): the Engine's `subagent.interrupt`, which stops that child alone and
+    answers `found: false` for one that had ended or is not this chat's. Who may is gtmworks's to check before it asks."""
+    subagent = params.get("subagent_id")
+    if set(params) - {"subagent_id"} or not isinstance(subagent, str) or not SUBAGENT.match(subagent):
+        raise Refused("subagent")
+    reply = await client.rpc("subagent.interrupt", session_id=session, subagent_id=subagent)
+    return {"found": isinstance(reply, dict) and reply.get("found") is True}
+
+
 # The Engine's own id of a prompt, and the choices a Team chat answers a Permission request with: the Engine's own
 # (gateway/session_controls.py) less `always`, a standing rule no shared chat sets (#2083), refused here too so no caller of
 # the route sets one.
@@ -195,6 +222,35 @@ async def connection(client: Any, session: str, params: dict) -> dict:
     return reply if isinstance(reply, dict) else {}
 
 
+# The Engine's own requests for a sign-in or a one-time code (#5402, gateway/session_vault_prompt.py), sent to whoever watches the
+# chat and answered by the request's own id. Its other requests (a sudo, an API key) are no caller's here.
+SIGN_IN = ("vault.save_login", "vault.code")
+REQUEST = re.compile(r"^srq-[0-9a-f]{12}$")
+# The longest thing a person gives: a name and a password as one JSON object.
+VALUE_LIMIT = 20000
+
+
+def sign_in_asked(request: Any) -> Optional[dict]:
+    """A request of the Engine as a prompt the caller draws a box for, None for any other."""
+    if not isinstance(request, dict) or request.get("method") not in SIGN_IN or not isinstance(request.get("params"), dict):
+        return None
+    asked = {key: value for key, value in request["params"].items() if key in ("site", "origin")}
+    return {"kind": "sign_in", "prompt_id": request.get("id"), "method": request["method"], "params": asked}
+
+
+async def sign_in(client: Any, _session: str, params: dict) -> dict:
+    """What a person typed in the box, or nothing for "Not now", handed to the Engine as its request's answer. The Engine takes one
+    only for a chat this connection is attached to, answers nothing to it, and tells every watcher that the box closed. The value
+    goes from this frame to that one alone: it is in no answer, no error and no log."""
+    request, value = params.get("request_id"), params.get("value")
+    if not isinstance(request, str) or not REQUEST.match(request):
+        raise Refused("prompt")
+    if not isinstance(value, str) or len(value) > VALUE_LIMIT:
+        raise Refused("answer")
+    await client.websocket.send(json.dumps({"jsonrpc": "2.0", "id": request, "result": {"value": value}}))
+    return {"sent": True}
+
+
 # A command's or a Skill's name, without its slash, and the longest words after it: the 20,000 characters one message carries
 # (lib/message-length.mjs).
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
@@ -228,7 +284,9 @@ async def command(connect: Callable[[], Any], session: str, params: dict) -> dic
 
 # The methods a caller may call, each the name the caller uses mapped to the function that runs it.
 METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "control": control, "clarify": clarify,
-                                                      "approve": approve, "connection": connection, "command": command}
+                                                      "approve": approve, "connection": connection, "sign_in": sign_in,
+                                                      "command": command, "subagents": subagents,
+                                                      "stop_subagent": stop_subagent}
 # The methods run beside the others, each given the way to a connection of its own in place of the watch's: a command may take long, and a Stop or an answer never waits
 # behind it. The Engine also keeps some of a command's work (`/cron add`) from a connection attached to a chat, and this one is not.
 APART = frozenset({"command"})
@@ -245,7 +303,7 @@ def state(snapshot: dict) -> dict:
     return {"running": snapshot.get("running") is True,
             "execution_generation": snapshot.get("execution_generation"),
             "last_sequence": snapshot.get("last_sequence"),
-            "prompts": prompts if isinstance(prompts, list) else []}
+            "prompts": [*(prompts if isinstance(prompts, list) else []), *filter(None, map(sign_in_asked, snapshot.get("open_requests") or []))]}
 
 
 async def attach(client: Any, session: str, send: Callable[[str], Awaitable[None]]) -> dict:
@@ -319,6 +377,8 @@ async def watch(socket: Any, profile: str, *, chat_of: Callable[[str], Awaitable
                 params = frame.get("params") if isinstance(frame, dict) else None
                 if isinstance(frame, dict) and frame.get("method") == "event" and isinstance(params, dict) and params.get("session_id") == session:
                     await send(json.dumps({"method": "event", "params": params}))
+                elif isinstance(params, dict) and params.get("session_id") == session and sign_in_asked(frame):
+                    await send(event("sign_in.request", sign_in_asked(frame)))
 
         async def calls() -> None:
             while True:

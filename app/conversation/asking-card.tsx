@@ -6,6 +6,7 @@ import type { ReplyCard as Card } from '@/lib/conversations';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AppBox } from '@/app/conversation/app-box';
 import { PluginBox } from '@/app/conversation/plugin-box';
+import { SignInBox } from '@/app/conversation/sign-in-box';
 import { SkillBox } from '@/app/conversation/skill-box';
 import { withOwnImages } from '@/app/conversation/answer-send';
 import type { DrawWith } from '@/app/conversation/answer-with';
@@ -48,6 +49,12 @@ export function AskingCard({company,conversation,agent,asking,writer,chips,settl
   return <>{asking.card.apps.map(app=><AppBox key={`${id}:${app}`} company={company} agent={agent} card={id} app={app} live waits={!settled} connected={connected.includes(app)} writer={writer} leave={settled?undefined:leave}/>)}
    {asking.card.skills.map(skill=><SkillBox key={`${id}:${skill.id}`} company={company} agent={agent} card={id} skill={skill} live waits={!settled} installed={connected.includes(skill.id)} writer={writer} leave={settled?undefined:leave}/>)}
    {asking.card.plugins.map(plugin=><PluginBox key={`${id}:${plugin.id}`} company={company} agent={agent} card={id} plugin={plugin} live waits={!settled} installed={connected.includes(plugin.id)} writer={writer} leave={settled?undefined:leave}/>)}</>;
+ }
+ // The box for a sign-in or a one-time code (#5402) posts to its own route, in both chats: what is typed there is no answer of the chat's.
+ if(asking.card.kind==='signIn') {
+  const {settled}=asking; const end=!settled||settled.kind!=='signIn'?null:'given' in settled?'given':'declined' in settled?'declined':'late' in settled?'late':'closed';
+  return <SignInBox key={id} company={company} at={sendTo?{agent:agent.id}:{conversation,run}} request={id} agent={agent.name} want={asking.card.want} site={asking.card.site} writer={writer} end={end}
+   settle={how=>settle(how==='given'?{kind:'signIn',id,given:true}:{kind:'signIn',id,declined:true})}/>;
  }
  const card=askingCard({...asking,card:asking.card});
  // A question of several parts on a Turn on the Engine's socket (#1484) is answered part by part and confirmed once.

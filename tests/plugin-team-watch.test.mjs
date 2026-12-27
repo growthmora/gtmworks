@@ -81,6 +81,12 @@ class Client:
             return answer
         if method == 'prompt.submit':
             return {'status': 'queued'}
+        if method == 'subagent.list':
+            # The Engine's own rows (docs/engine-probes/conversation-socket.md, 26.2).
+            return {'subagents': [{'subagent_id': 'sa-0-ab', 'child_session_id': 'c1', 'delegation_id': 'd1', 'goal': 'count the posts', 'model': 'm', 'started_at': 1700000000.5,
+                                   'status': 'running', 'tool_count': 1, 'last_tool': 'skills_list', 'accepting_steer': True}], 'delegations': []}
+        if method == 'subagent.interrupt':
+            return {'found': params['subagent_id'] == 'sa-0-ab', 'subagent_id': params['subagent_id']}
         if method == 'session.interrupt':
             # The Engine's own answer: a turn of the generation named is stopped, any other is stale.
             if params.get('execution_generation') != self.snapshot.get('execution_generation'):
@@ -220,6 +226,19 @@ async def main():
     out['calls'] = {'answers': [[one['id'], one['error']['code'], one['error']['message']] for one in answers], 'results': [one for one in answers if 'result' in one],
                     'asked': client.asked, 'named': sorted(tw.METHODS)}
 
+    # The sub-agents working on the chat, and one stopped (#5412), each on the route's own chat.
+    client = Client({'running': False})
+    socket = Socket([{'id': 'list', 'method': 'subagents', 'params': {}},
+                     {'id': 'one', 'method': 'stop_subagent', 'params': {'subagent_id': 'sa-0-ab'}},
+                     {'id': 'gone', 'method': 'stop_subagent', 'params': {'subagent_id': 'sa-9-zz'}},
+                     {'id': 'session', 'method': 'subagents', 'params': {'session_id': 'local-another-chat'}},
+                     {'id': 'other', 'method': 'stop_subagent', 'params': {'subagent_id': 'sa-0-ab', 'session_id': 'local-another-chat'}},
+                     {'id': 'bad', 'method': 'stop_subagent', 'params': {'subagent_id': 'a b'}},
+                     {'id': 'none', 'method': 'stop_subagent'}])
+    await run(socket, 'alpha', client)
+    out['subagents'] = {'answers': {one['id']: one.get('result') if 'result' in one else [one['error']['code'], one['error']['message']] for one in socket.sent if 'id' in one},
+                        'asked': [one for one in client.asked if one[0].startswith('subagent.')]}
+
     # The Stop (#2082): interrupt stops the turn named by its execution generation, on the route's own chat and never one the
     # caller names; a generation that is no turn's is the Engine's own refusal, told by its code; a bad one is refused before it.
     client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 2, 'prompts': []}, since={'events': [], 'snapshot_required': True})
@@ -292,7 +311,26 @@ async def main():
     result = await run(Socket(), 'alpha', client, wait=0.3)
     out['dropped'] = {'ended': result['ended'], 'log': result['log']}
 
+async def signing():
+    # The box for a sign-in (#5402): the Engine's own request frames, and what a person gave as the frame that answers one.
+    ask = lambda id, method='vault.save_login', session=CHAT, **params: {'jsonrpc': '2.0', 'id': id, 'method': method, 'params': {'session_id': session, **params}}
+    client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 9, 'open_requests': [ask('srq-00000000000a', origin='https://shop.test', site='shop.test'), ask('srq-00000000000b', 'sudo', reason='x')]},
+                    since={'events': []}, frames=[ask('srq-00000000000c', 'vault.code', site='shop.test', hint=''), ask('srq-00000000000d', 'secret'), ask('srq-00000000000e', session='another', site='x', origin='x'),
+                                                  frame('request.cancel', id='srq-00000000000c', method='vault.code', reason='resolved')])
+    wire = []
+    class Wire:
+        async def send(self, text):
+            wire.append(json.loads(text))
+    client.websocket = Wire()
+    given = lambda id, **params: {'id': id, 'method': 'sign_in', 'params': params}
+    socket = Socket([given('a', request_id='srq-00000000000a', value='typed words', session_id='another'), given('b', request_id='srq-00000000000a', value=''),
+                     given('c', request_id='p1', value='typed words'), given('d', request_id='srq-00000000000a'), given('e', request_id='srq-00000000000a', value='x' * 20001)])
+    await run(socket, 'alpha', client)
+    out['signing'] = {'prompts': socket.sent[0]['params']['payload']['prompts'], 'events': [[one['params']['type'], one['params']['payload']] for one in socket.sent[1:] if one.get('method') == 'event' and one['params']['type'] != 'watch.beat'],
+                      'answers': {one['id']: one.get('result') or one['error']['message'] for one in socket.sent if 'id' in one}, 'wire': wire}
+
 asyncio.run(main())
+asyncio.run(signing())
 print(json.dumps(out))
 `;
 const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8',timeout:60000});
@@ -325,11 +363,19 @@ test('a profile the Engine does not hold, one with no chat and a name that is no
 });
 
 test('any method a caller does not name is refused and nothing reaches the Engine beyond the attach',()=>{
- assert.deepEqual(out.calls.named,['approve','clarify','command','connection','control','interrupt'],'the Stop (#2082), the two answers (#2083), a box left for later (#4561), a command (#4476) and the goal and the loop (#5069), each by the route\'s own name, never the Engine\'s');
+ assert.deepEqual(out.calls.named,['approve','clarify','command','connection','control','interrupt','sign_in','stop_subagent','subagents'],'the Stop (#2082), the two answers (#2083), a box left for later (#4561), a sign-in (#5402), a command (#4476), the goal and the loop (#5069) and the sub-agents (#5412), each by the route\'s own name, never the Engine\'s');
  assert.equal(out.calls.answers.length,10);
  for(const [,code,message] of out.calls.answers) assert.deepEqual([code,message],[4004,'method_not_named']);
  assert.deepEqual(out.calls.results,[]);
  assert.deepEqual(out.calls.asked,[['session.resume',{session_id:'local-chat-of-alpha',omit_messages:true}]],'a session id the caller names is never used');
+});
+
+test('the working sub-agents are listed and one is stopped, on the route\'s own chat alone (#5412)',()=>{
+ assert.deepEqual(out.subagents.answers.list,{subagents:[{subagent_id:'sa-0-ab',goal:'count the posts',started_at:1700000000.5,tool_count:1,last_tool:'skills_list'}]},'the rest of the Engine\'s row stays in the Engine');
+ assert.deepEqual([out.subagents.answers.one,out.subagents.answers.gone],[{found:true},{found:false}]);
+ assert.deepEqual(out.subagents.answers.session,[4004,'params']);
+ for(const id of ['other','bad','none']) assert.deepEqual(out.subagents.answers[id],[4004,'subagent'],id);
+ assert.deepEqual(out.subagents.asked,[['subagent.list',{session_id:'local-chat-of-alpha'}],...['sa-0-ab','sa-9-zz'].map(subagent_id=>['subagent.interrupt',{session_id:'local-chat-of-alpha',subagent_id}])]);
 });
 
 test('the Stop stops the turn named by its execution generation on the route\'s own chat, and refuses a generation that is no number',()=>{
@@ -411,6 +457,15 @@ test('a question and a Permission request are answered by the prompt\'s id and g
  for(const id of ['h','j']) assert.deepEqual(out.answers.answers[id],[4004,'choice'],id);
  // The longest answer a card sends, as one JSON list with every character escaped, reaches the Engine.
  assert.equal(out.answers.asked.filter(([,params])=>params.prompt_id==='p2').length,1);
+});
+
+test('the box for a sign-in: the Engine\'s two requests of this chat are told, and what a person gives is their answer alone (#5402)',()=>{
+ const login={kind:'sign_in',prompt_id:'srq-00000000000a',method:'vault.save_login',params:{origin:'https://shop.test',site:'shop.test'}};
+ assert.deepEqual(out.signing.prompts,[login],'one that waited before the watch came is told with its state; a sudo is not');
+ assert.deepEqual(out.signing.events,[['sign_in.request',{kind:'sign_in',prompt_id:'srq-00000000000c',method:'vault.code',params:{site:'shop.test'}}],
+  ['request.cancel',{id:'srq-00000000000c',method:'vault.code',reason:'resolved'}]],'an API key and another chat\'s request are not told');
+ assert.deepEqual(out.signing.wire,['typed words',''].map(value=>({jsonrpc:'2.0',id:'srq-00000000000a',result:{value}})));
+ assert.deepEqual(out.signing.answers,{a:{sent:true},b:{sent:true},c:'prompt',d:'answer',e:'answer'},'and no answer says what was given');
 });
 
 test('a command runs on the route\'s own chat, on a connection of its own that holds up no Stop, and answers what the Engine answered',()=>{

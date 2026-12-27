@@ -4,15 +4,18 @@ import { AgentsOlder, agentsOlder } from '@/app/agents-older';
 import { ShellIcon } from '@/components/shell-icon';
 import { useShelfKept } from '@/app/conversation/shelf-store';
 import { GoalRow, Head, ShelfFrame } from '@/app/conversation/shelf-parts';
+import { SubagentRow, useNow, useShelfSubagents, useSubagentStops } from '@/app/conversation/shelf-subagents';
 import { useConversationText } from '@/app/conversation/text';
 import { useI18n } from '@/lib/i18n-client';
-import { locale } from '@/lib/i18n.mjs';
+import { counted, locale } from '@/lib/i18n.mjs';
 import type { TeamShelf, TeamShelfAct } from '@/lib/engine/turns.mjs';
 
 // The shelf above a Team chat's box (#5069, ADR 0097): the goal and the loop the Agent works on by itself, for every Member who
 // reads the chat, in the private Conversation's own shelf (app/conversation/shelf-parts.tsx). What it shows is on the chat's live
 // read (./team-live.ts), so each Member's follows every act without a reload. Any Member who may write pauses either, clears the
 // goal and stops the loop, whoever set them; `resumes` says which of them this Member may set going again. A Viewer has no button.
+// The sub-agents working on the chat are on it too (#5412), each row the private Conversation's own, and any Member who may
+// write stops one.
 type Loop=NonNullable<TeamShelf['loop']>;
 export type ShelfResumes={goal:boolean,loop:boolean};
 
@@ -30,6 +33,14 @@ export function TeamShelfPanel({company,agent,agentName,person,shelf,setShelf,wr
  const [asking,setAsking]=useState<{row:'goal'|'loop',setAt:number|null}|null>(null);
  const [acting,setActing]=useState(false);
  const [failed,setFailed]=useState<{row:'goal'|'loop',error:string}|null>(null);
+ const subagents=useShelfSubagents(shelf?.subagents,kept.dismissed);
+ const [subOpen,setSubOpen]=useState<string|null>(null);
+ const now=useNow(subagents.working>0);
+ const subStops=useSubagentStops(async subagent=>{
+  const response=await fetch('/api/team-chat-shelf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,act:'subagent.stop',subagent})}).catch(()=>null);
+  const body=await response?.json().catch(()=>null) as {stopped?:string}|null;
+  return !response?.ok?'failed':body?.stopped==='stopped'?'stopped':'none';
+ });
  const act=async(what:TeamShelfAct)=>{
   const row=what.startsWith('goal')?'goal':'loop'; const seen=shelf;
   setActing(true); setFailed(null);
@@ -45,7 +56,9 @@ export function TeamShelfPanel({company,agent,agentName,person,shelf,setShelf,wr
  const rows:ReactNode[]=[];
  if(shelf?.goal) rows.push(<GoalRow key="goal" {...row('goal')} goal={shelf.goal} agent={agentName} act={what=>void act(`goal.${what}`)}/>);
  if(shelf?.loop) rows.push(<LoopRow key="loop" {...row('loop')} loop={shelf.loop} agent={agentName} act={what=>void act(`loop.${what}`)}/>);
- return <ShelfFrame agent={agentName} agentId={agent} kept={kept} rows={rows} holds={[shelf?.goal&&c('shelfGoal'),shelf?.loop&&t('teamShelfLoop')]}/>;
+ for(const sub of subagents.shown) rows.push(<SubagentRow key={sub.id} sub={sub} now={now} open={subOpen===sub.id} toggle={()=>setSubOpen(subOpen===sub.id?null:sub.id)} writer={writer}
+  stopping={subStops.stops[sub.id]} stop={()=>void subStops.stop(sub.id)} dismiss={()=>kept.dismiss(sub.id)}/>);
+ return <ShelfFrame agent={agentName} agentId={agent} kept={kept} rows={rows} holds={[shelf?.goal&&c('shelfGoal'),shelf?.loop&&t('teamShelfLoop'),subagents.working&&c(...counted('shelfFoldSubagents',subagents.working))]}/>;
 }
 
 /** A loop: its words, how often it runs, its runs of the most it may do, when the next is due and its state; opened, the whole of it,

@@ -77,7 +77,7 @@ const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-st
 const {agentEngine,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
-const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule,signingInRule,offeringRule,pluginRule,attachedRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,disabledToolsets,refusedTools,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule,signingInRule,routineSigningInRule,offeringRule,pluginRule,attachedRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
@@ -154,7 +154,8 @@ const profileOf=async(person,agent)=>{ const [found]=await checked(person.from('
 // no person needed to approve each code call. No worker loop wrote its tools.
 const checkProfile=async(engine,profile)=>{
  const config=await (await manage(engine,`/api/config?profile=${encodeURIComponent(profile)}`)).json();
- for(const off of noAgentGets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
+ for(const off of disabledToolsets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
+ for(const tool of refusedTools) assert.equal(config.approvals?.tools?.[tool],'deny',`${profile} refuses ${tool}`);
  assert.equal(config.approvals?.unattended_mode,'approve',`${profile} runs code unattended`);
  assert.equal(config.bot_desktop?.auto_start,true,`${profile}'s Screen starts by itself`);
  for(const skill of sharedSkillNames) assert.ok(config.skills?.auto_load?.includes(skill),`${profile} loads ${skill}`);
@@ -387,8 +388,8 @@ try {
  const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,signingInRule,offeringRule,pluginRule,attachedRule];
  // An App's box, a person's sign-in and an attached file are a chat's: a Routine's run, where none can be used, holds the other rules alone, so
  // the room goes to the Company's Skills (#4586).
- const routineRules=[publishingRule,doingWorkRule,reviewRule];
- const heldRules=text=>rules.filter(rule=>text.includes(rule));
+ const routineRules=[publishingRule,doingWorkRule,reviewRule,routineSigningInRule];
+ const heldRules=text=>[...rules,routineSigningInRule].filter(rule=>text.includes(rule));
  const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&rules.every(rule=>one.text.includes(rule)); });
  const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])

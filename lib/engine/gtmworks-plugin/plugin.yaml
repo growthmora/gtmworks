@@ -38,3 +38,4 @@ provides_tools:
   - gtmworks_react
   - gtmworks_offer_skill
   - gtmworks_offer_plugin
+  - browser_vault

@@ -7,7 +7,7 @@ import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineRunFile, readRoutineChoices } from '../lib/agent-routines.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
-import { profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
+import { disabledToolsets, profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // An Agent's Routines (#31) are the cron jobs of its own Engine profile (ADR 0016, decision of 2026-11-16): the contract
@@ -298,7 +298,7 @@ test('a profile\'s own tool lists never win over the managed configuration, and 
   assert.equal(read.state,'found');
   const [listed,disabled]=[read.config.platform_toolsets.api_server,read.config.agent.disabled_toolsets];
   assert.deepEqual(listed,[...managedToolsets],'the config read holds the managed list');
-  assert.deepEqual(disabled,[...noAgentGets],'the config read holds the managed disabled list');
+  assert.deepEqual(disabled,[...disabledToolsets],'the config read holds the managed disabled list');
   const answer=await (await fetch(`${fake.address}/p/${adsProfile}/v1/toolsets`,{headers:{Authorization:'Bearer test-only-key'}})).json();
   for(const toolset of answer.data.filter(each=>listed.includes(each.name)||disabled.includes(each.name)))
    assert.equal(toolset.enabled,listed.includes(toolset.name)&&!disabled.includes(toolset.name),`${toolset.name} agrees with the config read`);
