@@ -502,6 +502,8 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5386](https://github.com/growthmora/gtmworks/pull/5386) (#5385) | A chat whose answer never came says "No reply" on its row and its tab, where both said "Finished". | Nobody finds out hours later that nothing was done (task 133). |
 | [#5388](https://github.com/growthmora/gtmworks/pull/5388) (#5387) | What an Agent answers in the second after one left its chat is told as new, where it was counted as read. | No answer goes unseen because one looked away as it landed. |
 | [#5391](https://github.com/growthmora/gtmworks/pull/5391) (#5389) | What is written after Stop goes at once, past the messages the Stop held back. | 5 presses to 2 (task 143). |
+| [#5392](https://github.com/growthmora/gtmworks/pull/5392) (#5390) | What is sent while an Agent writes a long reply stands under that reply, in sight, or its place says where it is. | Nobody wonders whether a message went, or sends it twice (tasks 147, 148). |
+| [#5394](https://github.com/growthmora/gtmworks/pull/5394) (#5393) | A file opens in one viewer everywhere, with its Download, and the next one is an arrow key away. | 16 presses to 6, 8 to 6 with three browser tabs less, and 5 to 3 (tasks 151 to 155, 158). |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -542,7 +544,9 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5392](https://github.com/growthmora/gtmworks/pull/5392) (#5390), what is sent while an Agent writes a long reply stands under that reply; [#5394](https://github.com/growthmora/gtmworks/pull/5394) (#5393), a file opens in one viewer everywhere, with its Download and the next one an arrow key away.
+**On its way:** [#5410](https://github.com/growthmora/gtmworks/pull/5410) (#5396), the small faces of idle Agents hold still while one types, points or scrolls, and no longer wake the page at rest; #5407, letters typed and words of an answer no longer restyle the side panel.
+
+**A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
 ## 5. What could not be judged here
 
