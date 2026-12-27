@@ -183,6 +183,8 @@ test('the sub-agents working on the chat are on every Member\'s shelf, one who o
  const tasks=[{goal:'Count the posts of last month',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},{goal:arabic,context:'DELAY 1\nREPLY listed'}];
  fake.settings.liveSteps=()=>[{tool:'delegate_task',args:{tasks}}];
  await signIn(page,'omar@example.com',at); await expect(box(page)).toBeVisible({timeout:20000});
+ // The stream numbers on across the Turns, as the Engine's does, so what starts now is not taken for a frame played back.
+ fake.settings.chat.watch.keep(session());
  await type(page,'Hand this out');
  const rows=(each:Page)=>each.locator('[data-shelf] [data-shelf-subagent]');
  const subRow=(each:Page,goal:string)=>rows(each).filter({hasText:goal});
@@ -194,11 +196,11 @@ test('the sub-agents working on the chat are on every Member\'s shelf, one who o
  // Members who open the chat now see the same rows.
  const [nour,viewer]=await Promise.all([browser.newPage(),browser.newPage()]);
  await Promise.all([signIn(nour,'manager@example.com',at),signIn(viewer,'viewer@example.com',at)]);
- for(const each of [nour,viewer]) { await expect(rows(each)).toHaveCount(2,{timeout:20000}); await expect(subRow(each,'Count the posts').locator('[data-sub-count]')).toHaveText('1 step'); await expect(subRow(each,arabic).locator('[data-sub-state]')).toContainText('Working'); }
+ for(const each of [nour,viewer]) { await expect(rows(each)).toHaveCount(2,{timeout:20000}); await expect(subRow(each,'Count the posts').locator('[data-sub-count]')).toHaveText('1 step'); await expect(subRow(each,arabic).locator('[data-sub-state]')).toHaveText(/^Working · \d+:\d\d$/); }
  await expect(viewer.getByRole('button',{name:/^Stop /})).toHaveCount(0);
  const id=await subRow(page,arabic).getAttribute('data-subagent');
  expect((await viewer.request.post('/api/team-chat-shelf',{data:{company,agent,act:'subagent.stop',subagent:id}})).status()).toBe(403);
- await nour.screenshot({path:'test-results/screenshots/team-chat-subagents-desktop.png'});
+ await nour.setViewportSize({width:1440,height:900}); await nour.screenshot({path:'test-results/screenshots/team-chat-subagents-desktop.png'});
  await nour.setViewportSize({width:390,height:844}); await nour.reload(); await expect(box(nour)).toBeVisible({timeout:20000});
  const fold=nour.locator('.shelf-fold'); await expect(fold).toContainText('2 sub-agents working',{timeout:20000}); await fold.click(); await expect(rows(nour)).toHaveCount(2);
  await nour.screenshot({path:'test-results/screenshots/team-chat-subagents-phone.png'});

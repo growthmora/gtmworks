@@ -93,7 +93,13 @@ for(const kind of ['private','team'] as const) {
   await expect(box(page).getByRole('button')).toHaveText(['Not now']);
   const headers={origin:new URL(page.url()).origin}; const data={...at,name:'owner@example.com',password:'refused-5402'};
   expect(at.request).toMatch(/^srq-/);
-  expect((await page.request.post('/api/sign-in-box',{headers,data})).status()).toBe(403);
+  // The Role is read at the press, so the same person is refused in each of the three.
+  try {
+   for(const role of ['viewer','contributor','manager']) {
+    await laneRunAsync(`update public.members set role='${role}' where company_id='${company}' and person_id='${manager}';`);
+    expect((await page.request.post('/api/sign-in-box',{headers,data})).status(),role).toBe(403);
+   }
+  } finally { await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}';`); }
   for(const wrong of [{...data,password:undefined,name:undefined},{...data,skip:true},{...data,request:'../x'},{...at,code:'428193'}]) expect((await page.request.post('/api/sign-in-box',{headers,data:wrong})).status()).toBe(400);
   expect(vault().items).toEqual([]);
   await box(page).getByRole('button',{name:'Not now'}).click();

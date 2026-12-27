@@ -246,7 +246,7 @@ test('a Turn hands out tasks and ends: each sub-agent has a row above the box wh
  await count.getByRole('button',{name:'Show more of Count the posts of last month'}).click();
  await expect(count.locator('.sbody__t--goal')).toContainText('Then say which did best.');
  await expect(count.locator('.relay li')).toHaveCount(1);
- await page.screenshot({path:'test-results/screenshots/conversation-subagents-desktop.png'});
+ await page.setViewportSize({width:1440,height:900}); await page.screenshot({path:'test-results/screenshots/conversation-subagents-desktop.png'});
  await page.setViewportSize({width:390,height:844});
  await page.reload(); await expect(box(page)).toBeVisible({timeout:20000});
  const fold=page.locator('.shelf-fold'); await expect(fold).toContainText('3 sub-agents working',{timeout:20000});
