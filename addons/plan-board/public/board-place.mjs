@@ -56,3 +56,17 @@ export function putBackBoard(board, drawn, { list, listId, card, cardId }) {
     box.scrollTop = first ? downIn(box, first) + stand.gap : stand.top;
   }
 }
+
+/**
+ * What a list was narrowed by, its search words and filters, kept in the browser tab's session storage as a board's place is (#5420).
+ * `list` names whose it is, the reader's, and which list; null is for one that shows everything. gtmworks's own lists ask it too (app/narrowed.ts).
+ * @param {string} list @param {unknown} by
+ */
+export function keepNarrowed(list, by) {
+  try { if (by == null) sessionStorage.removeItem(narrowedAt(list)); else sessionStorage.setItem(narrowedAt(list), JSON.stringify(by)); } catch { /* A browser that keeps nothing opens the list whole. */ }
+}
+/** @param {string} list @returns {unknown} */
+export function narrowedBy(list) {
+  try { return JSON.parse(sessionStorage.getItem(narrowedAt(list)) ?? 'null'); } catch { return null; }
+}
+const narrowedAt = (/** @type {string} */ list) => `gw-narrowed:${list}`;

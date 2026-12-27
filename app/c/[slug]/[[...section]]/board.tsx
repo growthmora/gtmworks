@@ -29,6 +29,7 @@ import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
 import TaskMenu, { taskCarried } from '@/app/board-menu';
 import { useDelete, useDeleteText } from '@/app/board-delete';
+import { useNarrowed } from '@/app/narrowed';
 import { BoardFilterMenu, BoardFilters, everything, matchesSearch, shown, type BoardFilter } from '@/app/board-filters';
 import { AttentionStrip, WaitsStrip } from '@/app/board-attention';
 import { lineChoices, lineSlugOfKey } from '@/lib/board-lines.mjs';
@@ -92,6 +93,11 @@ type Move={ids:string[],id:string,to:string};
 const taskLink=(id:string)=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`);
 const intoView=(element?:Element|null)=>element?.scrollIntoView({block:'nearest',inline:'center'});
 
+// What a board is narrowed by: the filters once the person chose one, and the search words.
+type Narrowed={filter:BoardFilter|null,query:string};
+const unnarrowed:Narrowed={filter:null,query:''};
+const narrowedBoard=({filter,query}:{filter?:Partial<BoardFilter>|null,query?:unknown}):Narrowed=>({
+ filter:typeof filter?.who==='string'&&typeof filter.line==='string'?{who:filter.who,line:filter.line}:null,query:typeof query==='string'?query:''});
 // How many Tasks of a column the first drawing of a board holds: more than the tallest screen shows.
 const firstTasks=30;
 // The columns a new Task lands in (the Engine: Triage from its form, ready else); any other column's "+" promises nothing.
@@ -117,7 +123,10 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // boards): its Business line, whether archived Tasks show, and whether Running is grouped by Agent, a choice this browser keeps.
  const defaults=useBoards(company)?.defaults;
  const start:BoardFilter=defaults?.line?{...everything,line:`line:${defaults.line}`}:everything;
- const [picking,setFilter]=useState<BoardFilter|null>(null); const chosen=picking??start;
+ // The search words and the filters are there again when the board is come back to (#5420, app/narrowed.ts), each board's its own.
+ // The words are the board's own while the live columns show, and the archived list's own while it shows: one box.
+ const [{filter:picking,query},narrow]=useNarrowed('kanban',{whole:unnarrowed,read:narrowedBoard,board:{company,slug:board}}); const chosen=picking??start;
+ const setQuery=(words:string)=>narrow({filter:picking,query:words}); const setFilter=(next:BoardFilter)=>narrow({filter:next,query});
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
  // It is drawn by the page's script only, never in the server's answer (#1251): the server's copy was a closed dialog that
  // could still be typed in before the page was ready, and what was typed there was lost when the script drew it again.
@@ -130,8 +139,6 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const workflow=read.board?.columns?{columns:read.board.columns,manual:read.board.manual??{},archived:'archived'}:null;
  const lineValues=lineChoices(lines,cards??[]);
  const filter:BoardFilter=lineValues.some(choice=>choice.key===chosen.line)?chosen:{...chosen,line:'all'};
- // The search words are the board's own while the live columns show, and the archived list's own while it shows: one box.
- const [query,setQuery]=useState('');
  const lanes=useKept(lanesChoice,company)??defaults?.lanes??true; const setLanes=(on:boolean)=>lanesChoice.write(company,on);
  const filtered=filter.who!=='all'||filter.line!=='all'||!!query.trim();
  const drawn=named((cards??[]).filter(card=>shown(card,filter)),query,matchesSearch);
@@ -171,7 +178,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const [archivedTotal,setArchivedTotal]=useState<number|null>(null); const [version,setVersion]=useState(0); const searchField=useRef<HTMLInputElement>(null);
  // A selection belongs to the board it was made on (#2162): another board starts with nothing selected and its own rows.
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the chosen board is an external store, so its change resets the page's own tools
- useEffect(()=>{ setSelected(new Set()); setAnchor(null); setShowArchived(null); setQuery(''); setSearching(false); setVersion(0); },[board]);
+ useEffect(()=>{ setSelected(new Set()); setAnchor(null); setShowArchived(null); setSearching(false); setVersion(0); },[board]);
  // The board's orchestration settings, opened only by an Administrator (#2163). The server refuses every other Role.
  const [orchestrating,setOrchestrating]=useState(false); const orchOpener=useRef<HTMLButtonElement>(null);
  const archiving=useArchive({company,cards:cards??[],onBoard:accept,onChange:()=>setVersion(now=>now+1)});
@@ -179,7 +186,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const toggleArchived=()=>{ setShowArchived(!archivedOn); setSearching(!!query.trim()); setSelected(new Set()); archiving.clearLeft(); bulk.clearLeft(); deleting.clearLeft(); };
  // Clear filters, as the Engine's own page does it: the search words, the Agent, the Business line and the archived list.
  const cleared=filter.who==='all'&&filter.line==='all'&&!query&&!showArchived;
- const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(new Set()); archiving.clearLeft(); deleting.clearLeft(); } };
+ const clearAll=()=>{ narrow({filter:everything,query:''}); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(new Set()); archiving.clearLeft(); deleting.clearLeft(); } };
  // Start ready tasks: one dispatcher tick on the Engine now (POST /api/board/dispatch), on the board chosen at the press
  // (#3103): the board is read when the button is pressed, never when the answer comes, and the answer reads that board
  // again only, so an answer after a switch neither moves the choice nor draws the old board. One press at a time on each board.

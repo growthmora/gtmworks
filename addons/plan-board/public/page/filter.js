@@ -10,6 +10,7 @@ import { holds, compareNames } from '../folded.mjs';
 import { meant, named } from '../meant.mjs';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../card-filter.mjs';
 import { calledApart } from './faces.js';
+import { keepNarrowed, narrowedBy } from '../board-place.mjs';
 
 /** When this area starts: its button goes first among the board's tools and its banner under the board's head, above the closed board's (../../areas.mjs pageAreas). */
 export const starts = { when: 'after-menu' };
@@ -18,10 +19,22 @@ export const starts = { when: 'after-menu' };
 // ../card-filter.mjs's, which says which cards it shows. While it is on, the button says how many options are chosen and
 // a banner over the board how many cards are shown of how many, with Clear filters. It is kept in the board's address
 // (`?filter=…`), so it holds when the board is read again, as a card opens and closes (card.js keeps the address's
-// query) and in every view of the board: a view draws a card when `shown` says so.
+// query) and in every view of the board: a view draws a card when `shown` says so. A board opened by its own address alone, as its
+// tab in gtmworks does, has the filter it was last left with in this browser tab (#5420, ../board-place.mjs).
 
-/** The filter on now, from the board's address. */
-Object.assign(held, { filter: filterOf(new URLSearchParams(location.search).get('filter')) });
+/** Whose filter it is, and of which board, for this browser tab's memory of it. */
+const keptAs = `${boardPage.dataset.person ?? ''}:plan:${boardPage.dataset.board}`;
+/** Writes the filter in the address, where gtmworks's frame follows it (plan-frame.tsx), so a reload or a shared link keeps it. */
+function putInAddress(value) {
+  const address = new URL(location.href);
+  if (value) address.searchParams.set('filter', value); else address.searchParams.delete('filter');
+  history.replaceState(history.state, '', address);
+  dispatchEvent(new Event('planboard:address'));
+}
+/** The filter on now, from the board's address, or else the one the board was left with. */
+const asked = new URLSearchParams(location.search).get('filter');
+Object.assign(held, { filter: filterOf(asked ?? narrowedBy(keptAs)) });
+if (asked) keepNarrowed(keptAs, filterValue(held.filter) || null); else if (filterValue(held.filter)) putInAddress(filterValue(held.filter));
 let panelOpen = false;
 /** Which of the panel's dropdowns is open, and what each one's search box holds (#1866). */
 let openSelect = null;
@@ -81,12 +94,9 @@ function apply(next, said = '') {
   // A list the filter collapsed was opened on this page: a changed filter draws it as it is again (#1866).
   forgetFilterOpened();
   held.filter = next;
-  const address = new URL(location.href);
   const value = filterValue(next);
-  if (value) address.searchParams.set('filter', value); else address.searchParams.delete('filter');
-  history.replaceState(history.state, '', address);
-  // gtmworks's frame follows the page's address (plan-frame.tsx), so a reload or a shared link keeps the filter.
-  dispatchEvent(new Event('planboard:address'));
+  putInAddress(value);
+  keepNarrowed(keptAs, value || null);
   if (held.board) draw(); else drawState();
   if (panelOpen) syncPanel();
   if (said) say(said);

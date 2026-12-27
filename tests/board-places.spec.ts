@@ -46,3 +46,22 @@ test('a Plan board and a Kanban board open again where they were left, by their 
   for (const [way, back] of ways) { await back(); await drawn(); await expect.poll(() => stands(page, where), `${path} by ${way}`).toEqual(left); }
  }
 });
+
+test('a Plan board and a Kanban board open again as they were narrowed, by their tabs, by Back and after a reload, and whole once cleared', async ({ page }) => {
+ test.setTimeout(120000); await page.setViewportSize({ width: 1280, height: 800 }); await signIn(page, 'omar@example.com', `${at}/numbers`);
+ const make = async (path: string, data: object) => { const answer = await page.request.post(`${at}/plan/addon/api/${path}`, { data, headers: { origin: new URL(page.url()).origin } }); expect(answer.ok(), path).toBe(true); return (await answer.json()).id as string; };
+ const board = await make('boards', { name: 'Narrowed plan', visibility: 'company' }), list = await make(`boards/${board}/lists`, { name: 'Ideas' });
+ for (const name of ['Brew guide', 'Price list']) await make(`lists/${list}/cards`, { name });
+ const plan = page.frameLocator('iframe[name="gw-plan"]');
+ const boards = [
+  { path: `plan/b/${board}`, cards: plan.locator('#canvas [data-card]:visible'), all: 2, some: 1, open: () => plan.locator('#filter-button').click(), box: plan.locator('#filter-keyword'), words: 'brew', clear: () => plan.locator('#filter-clear').click() },
+  { path: 'work/kanban?board=default', cards: page.locator('#board-cols .kcard'), all: 65, some: 20, open: () => page.getByRole('button', { name: 'Search tasks' }).click(), box: page.locator('#bf-q'), words: 'open', clear: () => page.locator('.bt-filters').getByRole('button', { name: 'Clear filters' }).click() },
+ ];
+ for (const { path, cards, all, some, open, box, words, clear } of boards) {
+  await page.goto(`${at}/${path}`); await expect(cards).toHaveCount(all, { timeout: 20000 }); await open(); await box.fill(words); await expect(cards).toHaveCount(some);
+  const away = async () => { await page.locator('.sidebar, .shell-rail').getByRole('link', { name: 'Numbers' }).first().click(); await expect(cards).toHaveCount(0); };
+  const ways: [string, () => Promise<unknown>][] = [['its tab', async () => { await away(); await page.locator(`.chat-tabs [data-tab="${path}"] > a`).click(); }], ['Back', async () => { await away(); await page.goBack(); }], ['a reload', () => page.reload()]];
+  for (const [way, back] of ways) { await back(); await expect(cards, `${path} by ${way}`).toHaveCount(some, { timeout: 20000 }); }
+  await clear(); await expect(cards).toHaveCount(all); await page.reload(); await expect(cards, `${path} once cleared`).toHaveCount(all, { timeout: 20000 });
+ }
+});
