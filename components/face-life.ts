@@ -121,12 +121,13 @@ const leanersOf=(face:Face)=>[eyesOf(face),face.querySelector<HTMLElement>('.f-s
 // Each lasts a minute, so none plays twice, and each start and each end is two frames of the page: so the timer looks a
 // second ahead, starts together what falls due in it, each waiting out its own part of the second in the still stretch
 // its minute has before every act, and puts to rest together what has played out (#5396). A blink's minute holds one blink
-// and, half a minute on, two; a look's a glance to each side.
+// and, half a minute on, two; a look's a glance to each side. Both eyes blink as one, on the part that glances (they stand
+// on its line, so each closes about its own middle): two parts fewer of every face to style and lay out.
 type Doing={parts:Animation[],starts:number,ends:number};
-type Rig={temperament:string|undefined,blink:Animation[],blinking?:Doing,look:Animation,glances:{from:number,ms:number}[],glancing?:Doing,nod?:Animation,eyeMs:number};
+type Rig={temperament:string|undefined,blink:Animation,blinking?:Doing,look:Animation,glances:{from:number,ms:number}[],glancing?:Doing,nod?:Animation,eyeMs:number};
 const rigMs=60000, beatMs=1000, blinkMs=150, againMs=260, onceAt=beatMs, twiceAt=rigMs/2+beatMs;
 const at=(ms:number)=>ms/rigMs;
-const blinkFrames:Keyframes=[{transform:'scaleY(1)'},...[onceAt,twiceAt,twiceAt+againMs].flatMap(from=>[{transform:'scaleY(1)',offset:at(from),easing:'ease-in'},{transform:'scaleY(.08)',offset:at(from+blinkMs*.45),easing:'ease-out'},{transform:'scaleY(1)',offset:at(from+blinkMs)}]),{transform:'scaleY(1)'}];
+const blinkFrames:Keyframes=[{scale:'1 1'},...[onceAt,twiceAt,twiceAt+againMs].flatMap(from=>[{scale:'1 1',offset:at(from),easing:'ease-in'},{scale:'1 .08',offset:at(from+blinkMs*.45),easing:'ease-out'},{scale:'1 1',offset:at(from+blinkMs)}]),{scale:'1 1'}];
 // The caring glance's nod, which plays with it.
 const nodMs=1100;
 const nodFrames:Keyframes=[{transform:'none'},...[['none',0],['translateY(4%) scale(1,.98)',.25],['none',.5],['translateY(3%) scale(1,.985)',.74],['none',1]].map(([transform,share])=>({transform:transform as string,offset:at(beatMs+nodMs*(share as number)),easing:'ease-in-out'})),{transform:'none'}];
@@ -163,7 +164,7 @@ function lookOf(face:Face,element:Element,numbers:TemperamentNumbers):Pick<Rig,'
  keyframes.push({transform:'none',offset:1});
  return {look:waiting(element,keyframes),glances};
 }
-const partsOf=(rig:Rig|undefined)=>rig?[...rig.blink,rig.look,...(rig.nod?[rig.nod]:[])]:[];
+const partsOf=(rig:Rig|undefined)=>rig?[rig.blink,rig.look,...(rig.nod?[rig.nod]:[])]:[];
 function dropRig(face:Face) { partsOf(face._rig).forEach(part=>part.cancel()); face._rig=undefined; }
 
 // The breath: the temperament's own loop, from the face's own place in it (components/agent-face: --d) and at its state's
@@ -228,19 +229,19 @@ function putHeldAway() {
 }
 function rigOf(face:Face):Rig|null {
  comeBack(face);
- const eyes=[...face.querySelectorAll('.f-eye')], element=face.querySelector('.f-look'), kept=face._rig;
- if(kept&&kept.temperament===face.dataset.temperament&&targetOf(kept.look)===element&&kept.blink.length===eyes.length&&kept.blink.every((animation,index)=>targetOf(animation)===eyes[index])) return kept;
+ const element=face.querySelector('.f-look'), kept=face._rig;
+ if(kept&&kept.temperament===face.dataset.temperament&&targetOf(kept.look)===element) return kept;
  dropRig(face);
  if(!element) return null;
  const numbers=numbersOf(face), act=numbers.glance.style==='nod'?face.querySelector('.f-act'):null;
- const rig:Rig={temperament:face.dataset.temperament,blink:eyes.map(eye=>waiting(eye,blinkFrames)),...lookOf(face,element,numbers),nod:act?waiting(act,nodFrames):undefined,eyeMs:numbers.glance.eyeMs};
+ const rig:Rig={temperament:face.dataset.temperament,blink:waiting(element,blinkFrames),...lookOf(face,element,numbers),nod:act?waiting(act,nodFrames):undefined,eyeMs:numbers.glance.eyeMs};
  face._rig=rig;
  return rig;
 }
 function blink(face:Face,wait=0,twice=false) {
- const rig=rigOf(face); if(rig) rig.blinking=play(rig.blink,twice?twiceAt:onceAt,twice?againMs+blinkMs:blinkMs,wait);
+ const rig=rigOf(face); if(rig) rig.blinking=play([rig.blink],twice?twiceAt:onceAt,twice?againMs+blinkMs:blinkMs,wait);
 }
-function stopBlink(face:Face) { const rig=face._rig; if(rig?.blinking) { rig.blinking=undefined; rig.blink.forEach(rest); } }
+function stopBlink(face:Face) { const rig=face._rig; if(rig?.blinking) { rig.blinking=undefined; rest(rig.blink); } }
 const blinkGap=(numbers:TemperamentNumbers)=>numbers.glance.style==='precise'?4000:numbers.glance.style==='dart'?rand(1600,3400):numbers.glance.style==='steady'?rand(4200,7000):rand(2600,5600);
 function glance(face:Face,wait=0) {
  const rig=(face.dataset.state||'idle')==='idle'?rigOf(face):null; if(!rig) return;

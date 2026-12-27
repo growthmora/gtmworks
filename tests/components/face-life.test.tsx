@@ -24,12 +24,12 @@ const faceIn = (selector: string) => document.querySelector<HTMLElement>(`${sele
 const lean = (face: Element) => { const eyes = getComputedStyle(face.querySelector('.f-eyes')!), light = getComputedStyle(face.querySelector('.f-specs')!); return [eyes.getPropertyValue('--lx'), light.getPropertyValue('--lx')]; };
 const point = (x: number, y: number, pointerType = 'mouse') => window.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType, bubbles: true }));
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-// Whether a face's eyes blink in the next `ms`, watched frame by frame: an eye closes. A face's blink waits on its eyes,
-// paused, between blinks (components/face-life: the rig).
+// Whether a face's eyes blink in the next `ms`, watched frame by frame: they close, both as one. A face's blink waits on
+// them, paused, between blinks (components/face-life: the rig).
 async function blinksWithin(face: Element, ms: number) {
  const until = performance.now() + ms;
  while (performance.now() < until) {
-  if ([...face.querySelectorAll('.f-eye')].some(eye => new DOMMatrixReadOnly(getComputedStyle(eye).transform === 'none' ? undefined : getComputedStyle(eye).transform).d < .9)) return true;
+  if (Number(getComputedStyle(face.querySelector('.f-look')!).scale.split(' ')[1] ?? 1) < .9) return true;
   await new Promise(resolve => requestAnimationFrame(resolve));
  }
  return false;
@@ -133,7 +133,7 @@ test('what the faces do by themselves starts and ends together, once a second, e
  const play = vi.spyOn(Animation.prototype, 'play').mockImplementation(function(this: Animation) {
   const part = (this.effect as KeyframeEffect).target as Element;
   // How far into the still second before its act each one starts: its act comes when that has passed.
-  if (part.matches('.f-eye--l, .f-look')) acts.push({ at: performance.now(), wait: 1000 - Number(this.currentTime) % 30000 });
+  if (part.matches('.f-look')) acts.push({ at: performance.now(), wait: 1000 - Number(this.currentTime) % 30000 });
   played.call(this);
  });
  await render(<Company>{Array.from({ length: 12 }, (_, index) => <AgentFace key={index} agent={'abc'[index % 3]} size={56}/>)}</Company>);
@@ -147,15 +147,15 @@ test('what the faces do by themselves starts and ends together, once a second, e
 
 test('a blink that waits for its moment does not begin once a pressed page opens', async () => {
  vi.spyOn(Math, 'random').mockReturnValue(0);
- let opened = false;
+ let opened: Animation | undefined;
  vi.spyOn(Animation.prototype, 'play').mockImplementation(function(this: Animation) {
   played.call(this);
-  if (opened || !((this.effect as KeyframeEffect).target as Element).matches('.f-eye')) return;
-  opened = true; queueMicrotask(() => setPageBeingOpened('/c/rs-learning/elsewhere'));
+  if (opened || !((this.effect as KeyframeEffect).target as Element).matches('.f-look')) return;
+  opened = ((this.effect as KeyframeEffect).target as Element).getAnimations().find(one => one.playState === 'running'); queueMicrotask(() => setPageBeingOpened('/c/rs-learning/elsewhere'));
  });
  await render(<Faces/>);
- await expect.poll(() => opened, { timeout: 5000 }).toBe(true);
- expect([...faceIn('#big').querySelectorAll('.f-eye')].flatMap(eye => eye.getAnimations()).map(one => [one.playState, one.currentTime])).toEqual([['paused', 0], ['paused', 0]]);
+ await expect.poll(() => opened, { timeout: 5000 }).toBeDefined();
+ expect([opened!.playState, opened!.currentTime]).toEqual(['paused', 0]);
 });
 
 test('while the hand is at work a small idle face far from the pointer stands still where it is, with nothing of it for a frame to draw, one near by looks, and a large one or one that works lives on; at rest all go on, looking to the pointer', async () => {
