@@ -29,7 +29,9 @@ import { libraryName, libraryUploadLimit } from '@/lib/library-rules.mjs';
 import { libraryOrder } from '@/lib/library-order.mjs';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
 import { toast } from '@/app/toast';
-import { AgentFilePreview, downloadPressed, tooLargeToDownload, type PreviewFile } from '@/app/agent-file-preview';
+import { AgentFilePreview, type PreviewFile } from '@/app/agent-file-preview';
+import { downloadPressed, tooLargeToDownload } from '@/app/file-preview';
+import { stepsIn } from '@/app/preview-dialog';
 import type { LibraryRow } from '@/lib/agent-files.mjs';
 
 // A Library root is a name, never a path: `work` is the Agent's work folder, `images` the images it generated and
@@ -253,7 +255,9 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // A file's row opens the read-only preview (#195), and however the dialog closes the keyboard comes back to that row.
  const openFile=(entry:LibraryRow)=>setPreview({name:entry.name,folder,...(root!=='work'?{root}:{}),size:entry.size,time:entry.time});
  const closePreview=()=>{ const row=preview?rows.current.get(preview.name):null; setPreview(null); row?.focus(); };
- const dialog=preview&&<AgentFilePreview company={company} slug={slug} agent={agent} agentName={name} file={preview} onClosed={closePreview}/>;
+ // The files of the folder that is open, one after another (#5393).
+ const beside=(items??[]).flatMap(({entry})=>entry.isFolder?[]:[entry]);
+ const dialog=preview&&<AgentFilePreview company={company} slug={slug} agent={agent} agentName={name} file={preview} steps={stepsIn(beside,beside.findIndex(entry=>entry.name===preview.name),openFile)} onClosed={closePreview}/>;
 
  const list=items&&items.length?<ul className="panel-card">{items.map(item=>{const entry=item.entry; return entry.isFolder?
   <li key={entry.name} className="panel-row lib-file"><button type="button" className="lib-file__main lib-folder" ref={node=>{ if(node) rows.current.set(entry.name,node); else rows.current.delete(entry.name); }} onClick={()=>open(item)}>

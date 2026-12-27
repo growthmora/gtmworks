@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { AgentLibrary } from '@/app/agent-library';
-import { FilePreview } from '@/app/agent-file-preview';
+import { FilePreview } from '@/app/file-preview';
 import { fakeClock, untilDrawn } from './fake-clock';
 import '@/app/shell.css';
 
