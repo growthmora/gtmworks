@@ -32,25 +32,30 @@ case " $* " in
       set -- --user-data-dir="$profile" --remote-debugging-port=0 --no-first-run \
         --no-default-browser-check --test-type --disk-cache-size=268435456 --force-renderer-accessibility "$@"
       # The browser writes down a new address each time it starts. One that ends first opened its page in the browser that
-      # runs, or did not start: its words and its status are the command's. Its words go to a file, as a pipe of the
+      # runs, or did not start: its output and its status are the command's. The output goes to a file, as a pipe of the
       # command's would be held open for as long as the browser runs.
       address() { cat "$profile/DevToolsActivePort" 2>/dev/null; }
       before=$(address)
-      words=$(mktemp) || exit 1
-      setsid /usr/local/lib/gtmworks/chrome "$@" >"$words" 2>&1 </dev/null &
+      output=$(mktemp) || exit 1
+      trap 'rm -f "$output"' EXIT
+      trap 'exit 143' TERM
+      setsid /usr/local/lib/gtmworks/chrome "$@" >"$output" 2>&1 </dev/null &
       browser=$!
       tries=300
-      while [ "$tries" -gt 0 ] && kill -0 "$browser" 2>/dev/null; do
+      while kill -0 "$browser" 2>/dev/null; do
         now=$(address)
-        if [ -n "$now" ] && [ "$now" != "$before" ]; then rm -f "$words"; exit 0; fi
+        if [ -n "$now" ] && [ "$now" != "$before" ]; then exit 0; fi
+        if [ "$tries" -eq 0 ]; then
+          cat "$output"
+          echo 'chromium: the browser has not answered in 30 seconds and is still starting' >&2
+          exit 1
+        fi
         sleep 0.1
         tries=$((tries - 1))
       done
-      status=0
-      if [ "$tries" -gt 0 ]; then wait "$browser"; status=$?
-      else echo 'chromium: the browser has not answered in 30 seconds and is still starting' >&2; fi
-      cat "$words"
-      rm -f "$words"
+      wait "$browser"
+      status=$?
+      cat "$output"
       exit "$status"
     fi
     ;;

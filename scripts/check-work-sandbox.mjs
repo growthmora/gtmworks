@@ -405,6 +405,7 @@ until [ -S $screen/rfb.sock ]; do sleep 0.1; done
 start() { $s "source /tmp/hermes-snap-$1.sh 2> /dev/null; builtin cd -- /work/$2 || exit 126; chromium 'data:text/html,<title>$2</title>' < /dev/null"; }
 start aaaa ag-check; start bbbb ag-other > /tmp/check/bbbb.log 2>&1
 start aaaa ag-check | grep -c existing
+browser=$(pgrep -o -x chrome); [ "$(ps -o sid= -p "$browser" | tr -d ' ')" = "$browser" ] && echo own session
 export DISPLAY=:20 XAUTHORITY=$screen/Xauthority
 until xwininfo -root -tree | grep -q 'ag-check'; do sleep 0.2; done
 xwininfo -root -tree | grep -c -m 1 'ag-other'
@@ -414,8 +415,8 @@ tries=100; while pgrep -x chrome > /dev/null && [ $tries -gt 0 ]; do sleep 0.1; 
 pgrep -c -x chrome; pkill chrome
 ` });
   const screen = inside('timeout 60 sh /tmp/check/screen.sh', { allowFailure: true });
-  if (screen.stdout.trim() !== `1\n0\n/home/${user}/.hermes/bot-desktop/browser-profile/Default\n0`) throw new Failed(`an Agent's browser does not open on its own Screen, outlive its command and end with the Screen: ${screen.stdout} ${screen.stderr}`.slice(0, 600));
-  say('Screen', "a browser an Agent starts opens on its own Screen alone, with the Screen's sign-ins, lets its command go and ends with the Screen");
+  if (screen.stdout.trim() !== `1\nown session\n0\n/home/${user}/.hermes/bot-desktop/browser-profile/Default\n0`) throw new Failed(`an Agent's browser does not open on its own Screen, run in a session of its own and end with the Screen: ${screen.stdout} ${screen.stderr}`.slice(0, 600));
+  say('Screen', "a browser an Agent starts opens on its own Screen alone, with the Screen's sign-ins, runs in a session of its own and ends with the Screen");
 
   // Criterion: the size on disk, printed for the README.
   const bytes = Number(docker(['image', 'inspect', '--format', '{{.Size}}', image]).stdout.trim());
