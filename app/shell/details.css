@@ -268,6 +268,12 @@
 /* How a Routine runs beyond its schedule (#3707): what differs from the Engine's defaults under its schedule, the form that
    changes it, a Routine made from a blueprint, and the commands that repeat work inside a chat. */
 .gw :is(.sov, .details, .ag-panel) .rt-facts { color: var(--gw-text-3); }
+/* What a Routine starts after (#5424): its sources under one another, each name whole however long. */
+.gw :is(.sov, .details, .ag-panel) .rt-starts__list { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.gw :is(.sov, .details, .ag-panel) .rt-starts__list li { display: flex; flex-wrap: wrap; column-gap: var(--s2); min-width: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-starts__list li > * { min-width: 0; overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-starts__n { color: var(--gw-text-2); }
+.gw :is(.sov, .details, .ag-panel) .rt-starts__bad { color: var(--gw-danger-text); }
 .gw :is(.sov, .details, .ag-panel) .rt-tune { font-size: var(--gw-fs-xs); }
 .gw :is(.sov, .details, .ag-panel) .rt-options__h { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw :is(.sov, .details, .ag-panel) .rt-new .rt-options__h { padding-bottom: 2px; }

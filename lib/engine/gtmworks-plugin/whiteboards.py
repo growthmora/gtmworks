@@ -5,7 +5,7 @@ Each tool calls gtmworks's route (app/api/agent-whiteboards, lib/whiteboards/age
 runs in, and whose message the Turn answers (askers.py). gtmworks does what that person may do, by the page's own rules; nothing
 of a board is kept here. Sharing a board and deleting one for good are a person's own to do.
 
-A Routine an Administrator allowed one board (a Standing permission, #5427, ADR 0099) is told of it as its Run begins, and gtmworks
+A Routine an Administrator allowed one board (a Standing permission, #5427, ADR 0100) is told of it as its Run begins, and gtmworks
 says at every call whether it still has it: nothing here remembers a yes.
 """
 from __future__ import annotations

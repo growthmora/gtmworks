@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentWhiteboardAnswer } from '../lib/whiteboards/agent.mjs';
 
-// #5427 (ADR 0099): a Routine an Administrator allowed one whiteboard, as gtmworks's plugin knows its Run (lib/engine/gtmworks-plugin/
+// #5427 (ADR 0100): a Routine an Administrator allowed one whiteboard, as gtmworks's plugin knows its Run (lib/engine/gtmworks-plugin/
 // askers.py, routine_prints.py, whiteboards.py) and gtmworks's own route answers it. The Engine's modules are stood in for by what the
 // pinned release keeps of a fire; the database by one that says what it was asked as. Whether a permission stands is
 // supabase/tests/whiteboard_permissions.sql's, and the run on the pinned Engine docs/engine-probes/whiteboards.md's.
@@ -35,6 +35,7 @@ stub('hermes_time', now=lambda: datetime.datetime.now(datetime.timezone.utc))
 stub('plugins'); stub('plugins.plugin_storage', plugin_db=lambda name: sqlite3.connect(base / 'plugin.db'))
 package = types.ModuleType('gtmworks'); package.__path__ = [sys.argv[1]]; sys.modules['gtmworks'] = package
 boards = importlib.import_module('gtmworks.whiteboards'); prints = importlib.import_module('gtmworks.routine_prints'); looks = importlib.import_module('gtmworks.look_store')
+afters = importlib.import_module('gtmworks.after_store'); started = importlib.import_module('gtmworks.routine_after').STARTED
 tools = {}; hooks = {}
 class Context:
     def register_tool(self, name, handler, **_): tools[name] = handler
@@ -46,6 +47,8 @@ for line in sys.stdin:
     elif 'gone' in ask: jobs.pop(ask['gone'])
     elif 'file' in ask: (home / 'scripts' / ask['file']).write_text(ask['words'])
     elif 'look' in ask: looks.keep(ask['look'], 'odoo', ask['at'], {})
+    elif 'after' in ask: afters.keep(ask['after'], ask['sources'])
+    elif 'started' in ask: answer = started
     elif 'print' in ask: answer = prints.of(jobs[ask['print']])
     elif 'listed' in ask: answer = prints.listed()
     elif 'sends' in ask: hooks['subagent_start'](parent_session_id=ask['session'], parent_turn_id=ask['in'], child_session_id=ask['sends'])
@@ -103,6 +106,11 @@ test('a script is held by its words, and the one gtmworks writes by what a perso
  const look = 'gtmworks-look-aaaaaa.py'; const at = { kind: 'crm.lead', filter: null, name: 'Leads' }; await send({ file: look, words: 'the script of one release' }); await send({ look: 'aaaaaa', at }); const kept = await now({ script: look });
  await send({ file: look, words: 'the script of the release after it' }); assert.equal(await now({ script: look }), kept, 'an update of gtmworks that writes its script anew changes nothing');
  await send({ look: 'aaaaaa', at: { ...at, kind: 'sale.order' } }); assert.notEqual(await now({ script: look }), kept, 'another choice does');
+ // The other script gtmworks writes: the Routines of other Agents it starts after (#5424), by which they are and not by what they are called.
+ const starts = 'gtmworks-after-aaaaaa.py'; const source = { profile: 'ag-b', job: 'bbbbbb', agent: 'Ads', name: 'Numbers' }; const other = { ...source, profile: 'ag-c' };
+ await send({ file: starts, words: 'the script of one release' }); await send({ after: 'aaaaaa', sources: [source, other] }); const waits = await now({ script: starts });
+ await send({ file: starts, words: 'the script of the release after it' }); await send({ after: 'aaaaaa', sources: [other, { ...source, name: 'Renamed' }] }); assert.equal(await now({ script: starts }), waits);
+ await send({ after: 'aaaaaa', sources: [source] }); assert.notEqual(await now({ script: starts }), waits, 'another Routine to start after does');
  await send({ job }); assert.deepEqual(await send({ listed: true }), [{ job: 'aaaaaa', print: await send({ print: 'aaaaaa' }) }]);
 });
 
@@ -129,6 +137,8 @@ test('nothing else asks as a Routine: a chat, a Team chat, a Task, a webhook\'s 
  assert.equal((await none('fired', { fires: 'aaaaaa', extra: 'This run was triggered by webhook event' })).routine, undefined, 'a webhook that starts the picked Routine itself, with its own words');
  assert.equal((await none('run-api', { platform: 'api_server' })).routine, undefined);
  await send({ job: { ...job, id: 'bbbbbb' } }); assert.equal((await none('other', { fires: 'bbbbbb' })).routine, 'bbbbbb', 'one that was not picked says which it is, and is answered as nobody');
+ // gtmworks's own start of a Routine once those it starts after have finished (#5424) adds one sentence of its own, and is the Routine's.
+ await send({ session: 'after', turn: 't-after', fires: 'aaaaaa', extra: await send({ started: true }) }); assert.equal((await reads('after')).success, true); assert.equal(last().routine, 'aaaaaa');
 });
 
 test('a Routine that changed is refused, before its Run and in the middle of it, and the Agent is told why', async () => {

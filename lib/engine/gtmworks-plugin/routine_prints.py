@@ -1,10 +1,10 @@
-"""A print of what a Routine runs (#5427, ADR 0099): what an Administrator allowed a Routine to do is allowed to that Routine
+"""A print of what a Routine runs (#5427, ADR 0100): what an Administrator allowed a Routine to do is allowed to that Routine
 as it was, so a change of what it is told, or by whom, ends it until they allow it again.
 
 In the print: its instructions, its Skills' names, its script, where its result goes, and the Routines it starts after. Not in
-it: its name, its schedule and its model, which change nothing of what it is asked. A script is held by its own words; the one
-gtmworks writes itself ("Only when something is new", routine_looks.py) by what a person chose there, for an update of gtmworks
-may write its file anew and must end nothing.
+it: its name, its schedule and its model, which change nothing of what it is asked. A script is held by its own words; the ones
+gtmworks writes itself ("Only when something is new", routine_looks.py; the Routines of other Agents it starts after,
+routine_after.py) by what a person chose there, for an update of gtmworks may write its file anew and must end nothing.
 
 Read by the gateway at each call (askers.py, whiteboards.py) and by the management listener for the page (dashboard/plugin_api.py),
 each inside the profile's scope. gtmworks keeps the print and nothing it was made of.
@@ -15,11 +15,11 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import look_store
+from . import after_store, look_store, routine_after
 
 
 def _script(job: dict, name) -> list | None:
-    """A script by what it does: gtmworks's own by its choice, any other by its name and its content."""
+    """A script by what it does: gtmworks's own two by the choice behind each, any other by its name and its content."""
     if not name:
         return None
     job_id = str(job.get("id") or "")
@@ -27,6 +27,10 @@ def _script(job: dict, name) -> list | None:
         row = look_store.get(job_id)
         if row is not None:
             return ["look", row["source"], row["look"]]
+    if name == after_store.script_name(job_id):
+        row = after_store.get(job_id)
+        if row is not None:
+            return ["after", *sorted([one["profile"], one["job"]] for one in row["sources"])]
     from hermes_constants import get_hermes_home
     path = Path(str(name)).expanduser()
     path = path if path.is_absolute() else Path(get_hermes_home()) / "scripts" / path
@@ -75,7 +79,8 @@ def now(job_id: str) -> dict:
 def running(session: str) -> dict | None:
     """The Routine whose Run this session is, by the Engine's own record of the fire: its id, and the print of what this Run was
     given, which the Engine froze as it began. None for a Run that was given words beside its own (a webhook's event, or a
-    person's or an Agent's with "run now"), for nobody allowed those, and where the Engine cannot say."""
+    person's or an Agent's with "run now"), for nobody allowed those, and where the Engine cannot say. The one sentence gtmworks
+    starts a Routine with when those it starts after have finished is its own, and says nothing of anybody's."""
     try:
         from gateway.session_cron import _local_cron_policy, current_execution
         execution = current_execution()
@@ -84,7 +89,7 @@ def running(session: str) -> dict | None:
         authority = execution[0]
         given = json.loads(_local_cron_policy(authority, authority.sessions[session].source).request_json)
         job = given["cron_job"]
-        if given.get("extra_prompt") or str(job["id"]) != str(execution[2]):
+        if given.get("extra_prompt") not in (None, "", routine_after.STARTED) or str(job["id"]) != str(execution[2]):
             return None
         return {"job": str(job["id"]), "print": of(job)}
     except Exception:  # noqa: BLE001 - a Run the Engine cannot name is nobody's

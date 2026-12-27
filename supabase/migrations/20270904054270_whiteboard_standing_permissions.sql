@@ -1,4 +1,4 @@
--- #5427 (ADR 0099): a Standing permission: an Administrator lets the Routines they pick of one Agent read, or read and write, one
+-- #5427 (ADR 0100): a Standing permission: an Administrator lets the Routines they pick of one Agent read, or read and write, one
 -- whiteboard they may read themselves. It is written by that person's own press alone; the Engine is told only whether a call may
 -- run, asked at every call. About people (ADR 0039 home 3): what a person allowed, and what was done under it. Of a Routine only its id
 -- and a print of what it runs are kept, so a Routine that changed is not the one that was allowed.
@@ -18,7 +18,7 @@ create table public.standing_permissions (
  foreign key (company_id, agent_id) references public.hermes_agents(company_id, id) on delete cascade,
  foreign key (board_id, company_id) references public.whiteboards(id, company_id) on delete cascade
 );
-comment on table public.standing_permissions is 'What an Administrator allowed one Agent''s picked Routines to do with nobody asked again: the kind and the thing (one whiteboard is the only kind), whether it may be changed, the Administrator''s own words on when to act, who gave it and when it was last used (#5427, ADR 0099).';
+comment on table public.standing_permissions is 'What an Administrator allowed one Agent''s picked Routines to do with nobody asked again: the kind and the thing (one whiteboard is the only kind), whether it may be changed, the Administrator''s own words on when to act, who gave it and when it was last used (#5427, ADR 0100).';
 create index standing_permissions_board on public.standing_permissions(board_id, company_id);
 create index standing_permissions_giver on public.standing_permissions(given_by);
 create index standing_permissions_company on public.standing_permissions(company_id, agent_id);
@@ -379,7 +379,7 @@ begin
    if person is null then raise exception 'whiteboardNobody' using errcode = '42501'; end if;
   end if;
  end if;
- -- A Routine's own Run (#5427, ADR 0099): what an Administrator allowed that Routine on the one board asked about, looked up in this
+ -- A Routine's own Run (#5427, ADR 0100): what an Administrator allowed that Routine on the one board asked about, looked up in this
  -- very call. The board first and then the permission, as deleting a board takes them, so neither waits for the other.
  if routine is not null and person is null and call not in ('whiteboard_list','whiteboard_make','whiteboard_permissions','whiteboard_run_ended') then
   if call in ('whiteboard_apply','whiteboard_archive') then perform 1 from public.whiteboards w where w.id = b for update; end if;

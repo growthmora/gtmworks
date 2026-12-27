@@ -98,11 +98,13 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
   const minutes=Number(grace);
   if(cron&&grace.trim()&&!(Number.isInteger(minutes)&&minutes>=0&&minutes<=1440)) { setWrong('grace'); document.getElementById(`${idPrefix}-grace`)?.focus(); return; }
   // A page is not watched beside a look for something new: the Engine looks at it first and would stop the look (#4204).
-  const page=look.on?'':watchUrl.trim();
+  // What it starts after hides both: what was typed before the row said so is neither checked nor sent (#5424).
+  const gated=!!routine.startsAfter;
+  const page=gated?held.watchUrl??'':look.on?'':watchUrl.trim();
   if(page&&!/^https?:\/\/\S+$/i.test(page)) { setWrong('watch'); document.getElementById(`${idPrefix}-watch`)?.focus(); return; }
   const options=changed(held,{repeat:once?held.repeat.times:limited?count:null,graceMinutes:cron&&grace.trim()?minutes:cron?null:held.graceMinutes,catchUp:catchUp===''?null:catchUp==='yes',
    effort:effort||null,toolsets:someTools?toolsets:null,alsoTo,failuresTo:failuresTo||null,watchUrl:page||null,after});
-  const newLook=lookChanged(routine.look??null,look);
+  const newLook=!gated&&lookChanged(routine.look??null,look);
   const lacks=newLook?lookWrong(routine.look??null,look):null;
   if(lacks) { setWrong(lacks); document.getElementById(`${idPrefix}-look-${lacks}`)?.focus(); return; }
   if(!Object.keys(options).length&&!newLook) { onClose(); return; }
@@ -168,8 +170,10 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
     <option value="">{t('routineFailuresSame')}</option><option value="local">{t('routineFailuresNowhere')}</option><option value="bot-chat">{t('routineFailuresTeamChat')}</option>
     {targetChoices.filter(target=>target.ready).map(target=><option key={target.id} value={target.id}>{target.name}</option>)}
     {failuresTo&&!['local','bot-chat'].includes(failuresTo)&&!targetChoices.some(target=>target.id===failuresTo)&&<option value={failuresTo}>{failuresTo}</option>}</select></div>
-  {(!once||!!routine.look)&&<LookFields t={t} company={company} agent={agent} idPrefix={idPrefix} held={routine.look??null} draft={look} wrong={wrong==='kind'||wrong==='value'?wrong:null} limited={!once&&limited} onChange={next=>{ setLook(next); setWrong(null); }}/>}
-  {!look.on&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
+  {/* The gate before a Run is one: what a Routine starts after takes the place of a look and of a page (#5424). */}
+  {routine.startsAfter&&<p className="set-hint">{t('routineStartsAfterHint')}</p>}
+  {!routine.startsAfter&&(!once||!!routine.look)&&<LookFields t={t} company={company} agent={agent} idPrefix={idPrefix} held={routine.look??null} draft={look} wrong={wrong==='kind'||wrong==='value'?wrong:null} limited={!once&&limited} onChange={next=>{ setLook(next); setWrong(null); }}/>}
+  {!look.on&&!routine.startsAfter&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
    <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder={t('routineWatchPlaceholder')} value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
    <span className="set-err" id={field('watch-d')} hidden={wrong!=='watch'}>{wrong==='watch'?t('routineWatchWrong'):null}</span></div>}
   <fieldset className="rt-field rt-group">

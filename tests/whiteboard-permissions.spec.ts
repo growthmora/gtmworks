@@ -6,7 +6,7 @@ import { webOriginOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// #5427 (ADR 0099): an Administrator lets a Routine of an Agent use a private whiteboard, on the Agent's page; its Run reads what came of a
+// #5427 (ADR 0100): an Administrator lets a Routine of an Agent use a private whiteboard, on the Agent's page; its Run reads what came of a
 // Decision's Task there and writes under it, on the open board, by gtmworks's own route and the real database; the giver is told in the bell;
 // a Routine that changed is refused until it is allowed again; and a permission taken back is over at the Run's next call. What the plugin
 // says of a Run is plugin-whiteboard-permissions.test.mjs's, every refusal of the database supabase/tests/whiteboard_permissions.sql's.

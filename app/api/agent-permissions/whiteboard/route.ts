@@ -7,7 +7,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import { isPrint, isRoutineId } from '@/lib/routine-print.mjs';
 import { allowRoutineAgain, giveBoardPermission, permissionRefusal, readBoardPermissions, takeBackPermission } from '@/lib/whiteboard-permissions.mjs';
 
-// An Agent's standing permissions for a whiteboard (#5427, ADR 0099): read by whoever sees the Agent; given, allowed again and taken back
+// An Agent's standing permissions for a whiteboard (#5427, ADR 0100): read by whoever sees the Agent; given, allowed again and taken back
 // by an Administrator, signed in here. The database checks each again, and that no Agent and no Outside assistant asks in their name.
 const file='app/api/agent-permissions/whiteboard/route.ts';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});

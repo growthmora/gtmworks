@@ -592,15 +592,15 @@
   },
   "standing_permissions": {
    "group": "people",
-   "why": "What an Administrator allowed an Agent in the Routines they picked: one whiteboard, to read or to change, their own words on when to act, who gave it and when it was last used (#5427, ADR 0099). Not what a Routine may do in general: the Engine keeps its Routines and its own approvals."
+   "why": "What an Administrator allowed an Agent in the Routines they picked: one whiteboard, to read or to change, their own words on when to act, who gave it and when it was last used (#5427, ADR 0100). Not what a Routine may do in general: the Engine keeps its Routines and its own approvals."
   },
   "standing_permission_routines": {
    "group": "people",
-   "why": "The Routines an Administrator picked for a standing permission, each by its id with a print of what it ran when they allowed it, never what it says (#5427, ADR 0099)."
+   "why": "The Routines an Administrator picked for a standing permission, each by its id with a print of what it ran when they allowed it, never what it says (#5427, ADR 0100)."
   },
   "standing_permission_runs": {
    "group": "people",
-   "why": "What each Run did on a whiteboard under a standing permission, by the nodes' ids, until its one line is in the Activity log; gone two days after (#5427, ADR 0099)."
+   "why": "What each Run did on a whiteboard under a standing permission, by the nodes' ids, until its one line is in the Activity log; gone two days after (#5427, ADR 0100)."
   },
   "whiteboard_image_drops": {
    "group": "people",

@@ -28,6 +28,8 @@ person's message started is nobody's and has the shared boards alone.
 4. **A Routine alone.** The plugin says which Routine a Run is from Hermes's own record of the fire. A chat, a Team chat, a Task, a webhook's
    Run and a Run of the API are never one; a picked Routine started by a webhook, or by any words from outside, is not one for that Run.
    A sub-agent is its Run's.
+   One that gtmworks starts once the Routines it starts after have finished ([ADR 0099](0099-a-routine-that-starts-after-others-waits-with-hermess-own-gate-and-run-now.md))
+   is the Routine's own: the one sentence it is started with is gtmworks's, and an Administrator chose those Routines.
 5. **It is held to what the Routine ran when it was allowed.** The plugin makes a print of its instructions, Skills, script, watched page, folder,
    where its result goes and the Routines it starts after (`routine_prints.py`). Both the print the Run began with and the one of now must be
    the allowed one. A script gtmworks itself writes counts by the choice behind it, so an update of gtmworks ends no permission. A Routine that

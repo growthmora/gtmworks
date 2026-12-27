@@ -5,7 +5,7 @@ import { AgentPermissionsPart, useBoardPermissions } from '@/app/whiteboard-perm
 import type { BoardChoices, BoardPermission } from '@/lib/whiteboard-permissions.mjs';
 import '@/app/shell.css';
 
-// #5427 (ADR 0099): the whiteboards an Agent's Routines may use, in its "Standing permissions": what each state of a Routine says and offers,
+// #5427 (ADR 0100): the whiteboards an Agent's Routines may use, in its "Standing permissions": what each state of a Routine says and offers,
 // to the giver, to another Administrator and to a reader; what stands in the form's place when there is nothing to pick; and a refusal in its
 // own words. Giving one, the phone and the bell are whiteboard-permissions.spec.ts's.
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));

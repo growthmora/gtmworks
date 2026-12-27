@@ -28,7 +28,8 @@ says, and which of them name a file, as the Tasks of a board that hold one (#481
 alone; and, for one profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
 webhooks made to work on the Engine's one listener (#4203, webhooks.py); and, for one
 profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
-the looks that woke nobody (#4204, look_store.py), and a print of what each of its Routines runs (#5427, routine_prints.py); and, for the
+the looks that woke nobody (#4204, look_store.py), the times a Routine that starts after others had run already (#5424), and a print of
+what each of its Routines runs (#5427, routine_prints.py); and, for the
 root profile's subscription accounts, each entry's email and whether the one provider-wide usage slot belongs to it
 (#4163, subscription_accounts.py), and, for any profile, what each of its AI accounts can do now (#4438,
 account_states.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
@@ -94,6 +95,8 @@ usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
 look_store = _beside("look_store")
 routine_prints = _beside("routine_prints")
+after_store = _beside("after_store")
+routine_after = _beside("routine_after")
 webhooks = _beside("webhooks")
 webhook_secrets = _beside("webhook_secrets")
 subscription_accounts = _beside("subscription_accounts")
@@ -783,6 +786,15 @@ def routine_prints_of(profile: str = Query(min_length=1, max_length=64)):
         return {"prints": routine_prints.listed()}
 
 
+# The profile's Routines that start after other Agents' Routines (#5424, ADR 0099), as their rows show them: how each source
+# stands today, by its own profile's ledger, and the waiting Routine's own last run.
+@router.get("/routine-after")
+def routine_after_of(profile: str = Query(min_length=1, max_length=64)):
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    with _config_profile_scope(profile):
+        return {"after": routine_after.After(routine_after.Engine(), profile).rows()}
+
+
 # How a Routine's run ended: by the Engine's own ledger, and by what the looks kept of it once the ledger forgot it.
 def _ended_as(run: str) -> str | None:
     from cron.executions import get_execution
@@ -791,8 +803,8 @@ def _ended_as(run: str) -> str | None:
 
 # One Routine's run history, as the Engine's own route answers it (GET /api/cron/jobs/<id>/runs), each run with how it
 # ended (`ended_as`) from the Engine's own ledger: the Engine's rows name a stopped run and leave a failed one, and one a
-# restart cut off, looking like any that finished. With `looks`, a Routine that runs only when something is new: without the
-# looks that woke nobody, as the Engine lists one row for every fire and such a Routine would show nothing else. With `before`,
+# restart cut off, looking like any that finished. With `looks`, a Routine whose gate may leave its Agent asleep (one that runs only when
+# something is new, or that starts after others): without the fires that woke nobody, as the Engine lists one row for every fire and such a Routine would show nothing else. With `before`,
 # the runs that started before it, however many came since (routine_history.py); `more` says whether any is older still.
 @router.get("/routine-runs/{job}")
 def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100), looks: bool = True,
@@ -823,7 +835,7 @@ def routine_week_of(profile: str = Query(min_length=1, max_length=64), since: in
     with _config_profile_scope(profile):
         claims = list_executions(limit=routine_week.LEDGER)
     def history(job: dict) -> list:
-        return routine_runs(job["id"], profile, routine_week.RUNS, job.get("script") == look_store.script_name(job["id"]), None)["runs"]
+        return routine_runs(job["id"], profile, routine_week.RUNS, job.get("script") in (look_store.script_name(job["id"]), after_store.script_name(job["id"])), None)["runs"]
     return routine_week.read(jobs, claims, history, since)
 
 

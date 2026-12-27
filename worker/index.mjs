@@ -138,5 +138,5 @@ await Promise.all([
  // The images of a whiteboard deleted for good leave the private bucket (#5052, ADR 0092, lib/whiteboards/image-drops.mjs).
  loop('Whiteboard images',()=>emptyDeletedBoards(db),15000),
  // What a Routine's Run did by a standing permission, when the Engine never said that the Run ended (its container stopped): its line
- // in the Activity log, a day after its last call (#5427, ADR 0099, standing_permission_lines).
+ // in the Activity log, a day after its last call (#5427, ADR 0100, standing_permission_lines).
  loop('Standing permission lines',async()=>{ const {error}=await db.rpc('standing_permission_lines'); if(error) throw error; },60000)]);

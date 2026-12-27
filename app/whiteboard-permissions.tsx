@@ -13,7 +13,7 @@ import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import { PartUnread, usePart } from './agent-details-parts';
 import { StandingPermissions } from './standing-permissions';
 
-// The whiteboards an Administrator lets an Agent's Routines use (#5427, ADR 0099), in its "Standing permissions" beside what it may do
+// The whiteboards an Administrator lets an Agent's Routines use (#5427, ADR 0100), in its "Standing permissions" beside what it may do
 // without asking (app/standing-permissions.tsx). Whoever sees the Agent reads the rows; an Administrator takes one back, and on the
 // Agent's page (`adds`) gives one: the form says, before it is confirmed, what the Agent may do with what it reads and who can read
 // its Routines' runs. A Routine that changed since is refused by the server and says so here until the giver allows it again.

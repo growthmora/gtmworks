@@ -24,6 +24,7 @@ import { saveFormKey } from '@/lib/save-key';
 import { focusBack, whileSaving } from './while-saving';
 import { useKeptText } from './kept-text';
 import { LookFact } from './routine-look';
+import { StartsFact } from './routine-starts';
 import { RoutineFacts, RoutineOptionsForm } from './routine-options';
 import { RoutineAsk } from './routine-ask';
 import { BlueprintPicker } from './routine-blueprints';
@@ -321,14 +322,16 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
  };
  // One that made its last run is over (the Engine's `completed`), and the Engine turns none of those on again.
  const done=routine.state==='completed';
- const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
+ const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t(routine.startsAfter?'routineNextLatest':'routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  // What the Routine looks at first (#4204): in sight on the closed row when the look failed or could not be read.
  const lookWrong=routine.look?.state==='unread'||routine.look?.state==='found'&&routine.look.outcome==='failed';
  const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>;
+ // What it starts after (#5424): its own time is then the latest one.
+ const starts=routine.startsAfter; const schedule=scheduleLabel(t,routine.schedule);
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <div className="panel-row__text">
-   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={openRow} controls={`${id}-body`}/>
+   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{starts?t('routineAtLatest',schedule):schedule}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={openRow} controls={`${id}-body`}/>
    {(next||running||canManage&&routine.on)&&<span className="rt-meta">{next&&<span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>}
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}</span>}
@@ -342,6 +345,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
     {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills')} <bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <RoutineFacts t={t} routine={routine} names={names}/>
    {!lookWrong&&look}
+   {starts&&(starts.state==='unread'&&starts.older?<span className="rt-uses rt-facts rt-starts"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<StartsFact t={t} starts={starts} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>)}
    <span className="rt-meta">
     <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
     <button type="button" className="link-btn rt-runs-btn" aria-expanded={!!lastRuns} aria-controls={lastRuns?`${id}-runs`:undefined} aria-label={lastRuns?undefined:t('routineEarlierRunsLabel',title)} onClick={()=>void showRuns()}>{lastRuns?t('routineEarlierRunsHide'):t('routineEarlierRuns')}</button>

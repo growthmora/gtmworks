@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(89);
--- #5427 (ADR 0099): a Standing permission: an Administrator lets the Routines they pick of one Agent use one whiteboard they may
+-- #5427 (ADR 0100): a Standing permission: an Administrator lets the Routines they pick of one Agent use one whiteboard they may
 -- read. Who may write one, where it holds, what ends it, and what is told of it. 1 Administrator, 2 Manager, 3 and 5
 -- Contributors (5 is made a second Administrator), 4 Viewer.
 insert into public.company_profiles(company_id,profile) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001') on conflict do nothing;

@@ -153,6 +153,9 @@ export const steps={
   does:async({on,kept,read})=>{ const {routines}=on(); const {id}=await kept.routine; const look={source:'odoo',kind:'crm.lead',filter:null};
    return [await routines.lookKinds({source:'odoo'}),await routines.lookFields({source:'odoo',kind:'crm.lead'}),await routines.look({id,look}),await routines.look({id,look:null}),{state:await read.readLooks(kept.connection(agent)).then((/** @type {any} */ said)=>said instanceof Map?'found':said==='older'?'older':'unread')}]; },
   works:([kinds,fields,turnedOn,off,looks])=>[kinds,fields,turnedOn].every(one=>one.state==='noApp')&&off.state==='done'&&looks.state==='found'},
+ 'what the Routines that wait start after is read':{routes:['GET /routine-after'],
+  does:async({kept,read})=>({state:await read.readStarts(kept.connection(agent)).then((/** @type {any} */ said)=>said instanceof Map?'found':said==='older'?'older':'unread')}),
+  works:said=>said.state==='found'},
  'what the Company spent on ads is asked':{routes:['POST /gtmworks/ad-spend','POST /gtmworks/ad-spend/charts','POST /gtmworks/ad-campaigns','POST /gtmworks/ad-campaigns/ads','POST /gtmworks/ad-accounts','POST /gtmworks/ad-accounts/pick'],
   does:({on})=>{ const {ads}=on(main); return Promise.all([ads.spend(days),ads.charts(days),ads.campaigns(days),ads.campaignAds({...days,campaign:'Ramadan'}),ads.accounts({profiles:[agent]}),ads.pick({profiles:[agent],accounts:['1'],was:[]})]); },
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
@@ -260,7 +263,7 @@ async function walk() {
  await ask(`/api/env?profile=${agent}`,'PUT',{key:'OPENROUTER_API_KEY',value:'walk-key'});
  // The first read of a profile's variables takes the Engine seconds, once.
  await fetch(`${management}/api/env?profile=${agent}`,{headers:{Authorization:`Bearer ${key}`}});
- const [{companyEngine},{inReadScope},{readPath},{restoreSessionMarks,readRowsNow},{markStop},{readLooks},{manage,refusal}]=await Promise.all(['handle','read-scope','read-paths','sessions','plugin','routine-looks','wire'].map(name=>app(`lib/engine/${name}.mjs`)));
+ const [{companyEngine},{inReadScope},{readPath},{restoreSessionMarks,readRowsNow},{markStop},{readLooks},{readStarts},{manage,refusal}]=await Promise.all(['handle','read-scope','read-paths','sessions','plugin','routine-looks','routine-after','wire'].map(name=>app(`lib/engine/${name}.mjs`)));
  const engine=await companyEngine(company);
  if(!engine) throw new Error('the app finds no Engine for the walk\'s Company');
  const on=(profile=agent)=>engine.on(profile);
@@ -279,7 +282,7 @@ async function walk() {
   routine:on().routines.create({name:'Leads',prompt:'Say them.',schedule:'0 9 * * *'}).then((/** @type {any} */ made)=>{ if(!made.routine) throw new Error(`the walk's Routine: ${made.state}`); return made.routine; }),
  };
  for(const one of [kept.session,kept.card,kept.routine]) one.catch(()=>{});
- /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,readRowsNow,restoreSessionMarks,markStop,readLooks,manage,refusal}};
+ /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,readRowsNow,restoreSessionMarks,markStop,readLooks,readStarts,manage,refusal}};
  /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps).filter(([,step])=>!step.parts), alone=Object.entries(steps).filter(([,step])=>step.parts);
  const next=async()=>{ for(let one;(one=left.shift());) said.push(...await taken(...one)); };
  /** @returns {Promise<[string,{ok:boolean,older:boolean,said:string}][]>} */
