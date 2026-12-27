@@ -266,7 +266,7 @@ SUMMARY_END = "--- END OF CONTEXT SUMMARY — respond to the message below, not 
 RESTATED = ("[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. "
             "Continue it; do not start over.]")
 BLANK = "' ' || CHAR(9, 10, 13)"
-LAST = f"""SELECT m.id, m.content, m.display_kind, EXISTS(
+LAST = f"""SELECT m.id, m.content, m.display_kind, m.display_metadata, EXISTS(
   SELECT 1 FROM messages AS later WHERE later.session_id = m.session_id AND later.id > m.id AND +later.active = 1
     AND later.role = 'user' AND COALESCE(later.display_kind, '') IN ('', 'steer', 'skill_invocation')
     AND COALESCE(later.display_metadata, '') NOT LIKE '%"compaction_inflight_task_restatement"%'
@@ -316,10 +316,21 @@ def _own(project, content) -> str:
     return "" if text.startswith(RESTATED) else text
 
 
+def _stopped(metadata) -> bool:
+    """Whether a closing row carries the mark of its person's stop (stops.py)."""
+    try:
+        read = json.loads(metadata) if isinstance(metadata, str) else metadata
+    except ValueError:
+        return False
+    return isinstance(read, dict) and read.get("interrupted") is True
+
+
 def last_words(db, sessions, project, silence) -> dict:
     """Of each session named, whether its Agent's newest message ends with a question its person has not answered (`asks`),
     and the opening of that message (`words`), read where the session's next Turn would be written. A session the store does
-    not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own. `project` is the Engine's
+    not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own. As the session's newest word it
+    says that the person's message got no answer (`unanswered`, #5385), unless the person stopped that Turn (stops.py marks its
+    boundary) or wrote again since. `project` is the Engine's
     display read, for a message it folded a compaction's summary into (#4624). `silence` is the Engine's own rule for a reply
     that says it has nothing to say, a reaction being the whole answer (#4679, ``gateway/response_filters.py``): such a message
     is looked past, and a marker that closes a real one is dropped, as the chat draws neither (lib/silent-reply.mjs)."""
@@ -329,17 +340,20 @@ def last_words(db, sessions, project, silence) -> dict:
         for session_id in asked:
             if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
                 continue
-            landed, before, text, answered = db.landing(session_id), 2 ** 63 - 1, "", False
-            for _ in range(MOST_SILENT):
+            landed, before, text, answered, unanswered = db.landing(session_id), 2 ** 63 - 1, "", False, False
+            for looked in range(MOST_SILENT):
                 row = conn.execute(LAST, (landed, before)).fetchone()
-                if row is None or row[2] == "failed_turn":
+                if row is None:
+                    break
+                if row[2] == "failed_turn":
+                    unanswered = looked == 0 and not row[4] and not _stopped(row[3])
                     break
                 own = _own(project, _stored(row[1]))
                 if not silence.is_intentional_silence_response(own):
-                    text, answered = silence.strip_trailing_silence_marker(own), row[3]
+                    text, answered = silence.strip_trailing_silence_marker(own), row[4]
                     break
                 before = row[0]
-            told[session_id] = {"asks": _asks(text) and not answered, "words": text.strip()[:EXCERPT]}
+            told[session_id] = {"asks": _asks(text) and not answered, "words": text.strip()[:EXCERPT], "unanswered": unanswered}
     return told
 
 

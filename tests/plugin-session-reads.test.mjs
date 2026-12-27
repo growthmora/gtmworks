@@ -111,6 +111,18 @@ session('folded', ask, ('assistant', f'[PRIOR CONTEXT — for reference only; no
 session('worked', ask, ('assistant', 'Shall I look?'), ('tool', '{}'), ('assistant', ''), ('tool', 'done?'), ('assistant', 'Looked. All is well.'))
 session('rewound', ask, ('assistant', 'All is well.'), ('assistant', 'Which one first?', None, 0))
 session('failed', ask, ('assistant', 'Your request was not processed. Try again?', 'failed_turn'))
+# #5385: which of them left the person's message with no answer.
+def closed(sid, meta, *rows):
+    session(sid, ask, ('assistant', 'Your request was not processed.', 'failed_turn'), *rows)
+    conn.execute("UPDATE messages SET display_metadata = ? WHERE session_id = ? AND display_kind = 'failed_turn'", (meta, sid))
+closed('refused', json.dumps({'error': '402', 'error_surface': {'code': 'billing'}}))
+closed('refused-noted', json.dumps({'error': '402'}), ('user', 'model changed', 'model_switch'))
+closed('stopped', json.dumps({'interrupted': True}))
+closed('asked-again', json.dumps({'error': '402'}), ('user', 'And now?'))
+closed('answered-later', json.dumps({'error': '402'}), ('user', 'And now?'), ('assistant', 'Two are ready.'))
+closed('spoke-since', json.dumps({'error': '402'}), ('user', 'a process ended', 'process_complete'), ('assistant', 'NO_REPLY'))
+closed('unreadable', '{')
+session('worked-failed', ask, ('assistant', 'I look first.'), ('tool', '{}'), ('assistant', 'This turn did not complete.', 'failed_turn'))
 session('parts', ask, ('assistant', '\x00json:' + json.dumps([{'type': 'text', 'text': 'Here is the picture. '}, {'type': 'image_url'}, {'type': 'text', 'text': 'Is it right?'}])))
 session('carried', ask, ('assistant', 'Working on it.'), end='compression')
 session('carried-on', ('user', '[CONTEXT COMPACTION] what was said'), ('assistant', 'Which one first?'), parent='carried')
@@ -182,6 +194,8 @@ test('the plugin says which sessions ended with a question nobody answered, and 
  assert.equal(run.status,0,run.stderr);
  const out=JSON.parse(run.stdout);
  const asks=Object.fromEntries(Object.entries(out.read).map(([name,read])=>[name,read.asks]));
+ // #5385: a Turn the Engine closed as failed left no answer, unless its person stopped it, wrote again, or the Agent spoke since.
+ assert.deepEqual(Object.keys(out.read).filter(name=>out.read[name].unanswered).sort(),['failed','refused','refused-noted','unreadable','worked-failed']);
  assert.deepEqual(asks,{
   english:true,arabic:true,bold:true,bracket:true,handed:true,said:false,answered:false,skill:false,
   // A note the Engine writes as the person's (a model changed, a nudge, a compaction's summary) is no answer.
@@ -192,7 +206,7 @@ test('the plugin says which sessions ended with a question nobody answered, and 
   restated:true,'restated-alone':true,folded:true,
   // The same words from a person, or from the Agent, are their own.
   quoted:false,quoting:true,
-  worked:false,rewound:false,failed:false,parts:true,
+  worked:false,rewound:false,failed:false,refused:false,'refused-noted':false,stopped:false,'asked-again':false,'answered-later':false,'spoke-since':false,unreadable:false,'worked-failed':false,parts:true,
   // Read where the next Turn is written: past a compression, never in a sub-agent's session.
   carried:true,helped:false,
   silent:false,long:true,wordy:true,

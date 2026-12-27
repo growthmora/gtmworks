@@ -24,7 +24,7 @@ export function useNow(every=30000):Date {
  return now;
 }
 
-const marks:Record<Exclude<Standing,''>,{icon:ShellIconName,word:string}>={waiting:{icon:'hand',word:'sbViewStatusWaiting'},finished:{icon:'passed',word:'sbViewStatusFinished'},working:{icon:'todoNow',word:'sbViewStatusWorking'}};
+const marks:Record<Exclude<Standing,''>,{icon:ShellIconName,word:string}>={waiting:{icon:'hand',word:'sbViewStatusWaiting'},unanswered:{icon:'alert',word:'sbViewStatusUnanswered'},finished:{icon:'passed',word:'sbViewStatusFinished'},working:{icon:'todoNow',word:'sbViewStatusWorking'}};
 const clock=(date:Date)=>date.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'});
 type Translate=(key:string,...values:unknown[])=>string;
 // "Tomorrow, 9:00 AM" on its own; "tomorrow, 9:00 AM" after "Snoozed until".

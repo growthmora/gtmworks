@@ -6,7 +6,7 @@ import { moveServerClockOn } from './server-time';
 import { openNavigation, signIn } from './sign-in';
 
 // #4434: the side panel opens on who waits. A Conversation whose Agent ended with a question stands in Waiting on you, above
-// Pinned, until it is answered, Done or snoozed; reading it leaves it there. Each other group has its place and its count,
+// Pinned, until it is answered, Done or snoozed; reading it leaves it there. So does one whose answer never came, until it is opened (#5385). Each other group has its place and its count,
 // the quiet ones start short or folded, and on a phone the closed menu's button says how many wait.
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001', mona='20000000-0000-0000-0000-000000000002';
@@ -274,4 +274,33 @@ test('an opened question is found however many are newer, and neither an archive
  await expect(row(page,'Newer 1').first()).toBeVisible();
  expect(fake.settings.sessionWordAsks.flatMap(ask=>ask.sessions)).not.toContain(`session-${ids['Her old question']}`);
  await expect(row(page,'Her old question')).toHaveCount(0);
+});
+
+test('an answer that failed while its person was on another page says No reply on its row and its tab, not Finished, until it is opened',async({page})=>{
+ await laneRunAsync(`delete from public.conversations where company_id='${company}'; update public.sidebar_views set view=jsonb_set(view,'{conversations,everyone}','false'),revision=revision+1 where person_id='${omar}'`);
+ await made({title:'Launch budget',says:'Forty for search.',minutes:5}); await made({title:'Opening hours',says:'Nine to five.',minutes:50});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${ids['Launch budget']}`);
+ const box=page.getByLabel('Message',{exact:true});
+ await box.fill('DELAY 30\nERROR billing The account has no credit left.');
+ await box.press('Enter');
+ await expect.poll(()=>rowsIn(page,'working'),{timeout:20000}).toEqual(['Launch budget']);
+ // Leaving it marks it read; the answer fails after that.
+ const left=page.waitForResponse(answer=>new URL(answer.url()).pathname==='/api/conversation-read'&&!!answer.request().postData()?.includes(ids['Launch budget']));
+ await row(page,'Opening hours').getByRole('link').click();
+ await expect(page).toHaveURL(new RegExp(`/conversations/${ids['Opening hours']}$`));
+ await left;
+ await leave(page);
+ const live=([...fake.settings.chat.live.values()] as {live:string,stored:string}[]).find(one=>one.stored===`session-${ids['Launch budget']}`)!;
+ fake.settings.chat.release(live.live);
+ await expect.poll(()=>rowsIn(page,'waiting'),{timeout:30000}).toEqual(['Launch budget']);
+ await expect(row(page,'Launch budget').locator('.thread-end')).toHaveText('No reply');
+ const tab=page.locator('.chat-tab').filter({hasText:'Launch budget'});
+ await expect(tab.locator('.thread-end')).toHaveAttribute('title','No reply');
+ await shot(page,'no-reply');
+ // Opened, it is seen: why it failed and Try again stand in the chat itself.
+ await row(page,'Launch budget').getByRole('link').click();
+ await expect(page.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
+ await leave(page);
+ await expect.poll(()=>rowsIn(page,'recent'),{timeout:20000}).toEqual(['Launch budget','Opening hours']);
+ await expect(tab.locator('.thread-end')).toHaveCount(0);
 });

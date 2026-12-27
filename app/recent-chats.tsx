@@ -4,7 +4,7 @@ import { noChange, useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
-import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
+import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, waitsOnReader, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { dismissToast, toast } from './toast';
 import { refreshOnceReached } from './refresh-reached';
@@ -168,7 +168,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // Labels that could not be read hide no Conversation and name no group (#4231): the list is arranged without them until they are.
  const arrangedBy=labelsState!=='failed'?view:{...view,conversations:{...conversations,labels:[],group:conversations.group==='label'?defaultGroup:conversations.group,then:conversations.then==='label'?'none' as const:conversations.then}};
  // One in a project also stands in Waiting on you while it waits (#4434).
- const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id)||arrangedBy.conversations.group==='status'&&standingOf(chat,person)==='waiting');
+ const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id)||arrangedBy.conversations.group==='status'&&waitsOnReader(chat,person));
  const arranged=arrangeConversations(inList,arrangedBy,{now,agents,people,person,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null,labels:allLabels});
  const {groups,onList}=usePlaces([...arranged.groups,...(arranged.snoozed.length?[{key:'snoozed',items:arranged.snoozed}]:[])],
   JSON.stringify([company,{...arrangedBy.conversations,folded:null},allLabels.map(one=>one.id),[...grouped]]),{moves,menuOpen,current});
@@ -380,7 +380,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   <ChatRowLink chat={chat} drawn={link=>{ if(link) links.current.set(chat.id,link); }} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two} doors={doors} describedBy={describedBy}>
    {!two&&<RowOwner chat={chat} place={place} person={person} size={18}/>}
    <span className="thread-item__txt"><span className="od-truncate" dir="auto">{chat.title}</span>
-    {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agentName} place={place} person={person}/>{labelMarks}<span className="sr-only">, {chat.unread&&standingOf(chat,person)!=='finished'&&<>{t('teamChatNew')}, </>}</span>{standing}</span>}</span>
+    {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agentName} place={place} person={person}/>{labelMarks}<span className="sr-only">, {chat.unread&&!['finished','unanswered'].includes(standingOf(chat,person))&&<>{t('teamChatNew')}, </>}</span>{standing}</span>}</span>
    {!two&&<>{labelMarks}{standing}{chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">, {t('teamChatNew')}</span></span>}</>}
   </ChatRowLink>
   <div className="thread-acts" {...doors}>

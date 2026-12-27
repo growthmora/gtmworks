@@ -67,6 +67,12 @@ store's mark, which the session list gives, is the same after it. A message that
 (`NO_REPLY`, #4679) is looked past to the words before it, and a marker closing a real message is dropped, by the Engine's own
 rule (`gateway/response_filters.py`), which the dashboard's process imports: measured on 2026-12-25.
 
+**Which left the person's message with no answer (#5385).** The same row tells it: the newest message of the Agent's is the
+boundary the Engine closes a failed Turn with (`display_kind: failed_turn`, `conversation-socket.md` 15.3), nobody wrote after
+it, and it carries no mark of its person's stop (`stopped-turn.md`). Measured on 2026-12-27 on the v1.1.0 image. Not told: a
+Turn the Engine ends with no boundary, for a context too long for the model (`agent/conversation_loop.py`
+`_close_durable_failed_turn` leaves those out); its last row is the person's own message, as while a Turn is still at work.
+
 **One message, however long ago it was written (#4414).** A file a message names is opened from the message, which gtmworks
 names by a number (the start of its uid's SHA-1) or, for a reaction, by its row. The plugin answers the messages a page
 shows that have it, each with how many are newer (`GET /api/plugins/gtmworks/session-message?profile=&session=&message=&below=`,
@@ -148,15 +154,26 @@ Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). 
 10 silent: it ended with a question nobody answered: false
 10 reacted: it ended with a question nobody answered: false
 10 closed: it ended with a question nobody answered: true
+10 refused: it ended with a question nobody answered: false
+10 cut: it ended with a question nobody answered: false
+10 stopped: it ended with a question nobody answered: false
+10 again: it ended with a question nobody answered: false
+10 later: it ended with a question nobody answered: false
 10 long: it ended with a question nobody answered: true
 10 carried: it ended with a question nobody answered: true
 10 helped: it ended with a question nobody answered: false
 10 reacted: its last words, past the Agent's sign that it has nothing to say: Which one?
 10 closed: its last words, past the Agent's sign that it has nothing to say: Shall I send it?
+10 refused: its last Turn left the person's message with no answer: true
+10 cut: its last Turn left the person's message with no answer: true
+10 stopped: its last Turn left the person's message with no answer: false
+10 again: its last Turn left the person's message with no answer: false
+10 later: its last Turn left the person's message with no answer: false
+10 english: its last Turn left the person's message with no answer: false
 11 a session the store does not hold is told of: false
 12 the store is as it was before the read, by the mark the session list gives it: true
 13 how SQLite reads the last words: SEARCH m USING INDEX idx_messages_session_id (session_id=? AND id<?); CORRELATED SCALAR SUBQUERY 1; SEARCH later USING INDEX idx_messages_session_id (session_id=? AND id>?)
-time the read of 20 sessions over HTTP, one of 1,501 messages, 50 times: median 15.6 ms, slowest 27.7 ms
+time the read of 27 sessions over HTTP, one of 1,501 messages, 50 times: median 15.8 ms, slowest 25.3 ms
 14 find-long: 10000 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
 14 find-carried: 3003 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
 14 nested: 98 messages; each of 8, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true

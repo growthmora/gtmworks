@@ -5,6 +5,7 @@ promise: The other groups stand in their order with their counts, Snoozed last; 
 promise: The rows keep their places while the pointer is on the list and settle when it leaves (#4434).
 promise: What a Conversation ended with is asked only for the reader's own current ones, and not while nothing was written; a failed read loses no row (#4434).
 promise: An opened question is found however many are newer, and neither an archived one nor another person's old one is listed (#4434).
+promise: A chat whose answer failed while its person was elsewhere says No reply on its row and its tab, under Waiting on you, until it is opened (#5385).
 promise: Under Everyone another person's says whom it waits on in the quiet colour (#4434).
 promise: A phone's closed menu button says how many wait, else a dot for what finished (#4434).
 runtime: 1.5 min
@@ -23,4 +24,5 @@ decision: new (#4434)
 | `sidebar-waiting.spec.ts` "one in a project also stands in Waiting on you while it waits" | stays | New (#4434): One whose session works in a project's folder is under the project and in Waiting on you. |
 | `sidebar-waiting.spec.ts` "under Everyone another person's waiting Conversation stands in Recent and says whom it waits on, in the quiet colour" | stays | New (#4434): Another person's question under Everyone: Recent, `Waiting on Mona`, the quiet colour, and not in the reader's count. |
 | `sidebar-waiting.spec.ts` "on a phone the closed menu's button says how many wait, a dot when something only finished, and nothing after" | stays | New (#4434): 390 x 844: the count and its name, the 56 px row with its standing in sight, then the dot for one finished, then neither. |
+| `sidebar-waiting.spec.ts` "an answer that failed while its person was on another page says No reply on its row and its tab, not Finished, until it is opened" | stays | New (#5385): a Turn ended on a refused model call while another chat is open: the row under Waiting on you, the tab's mark, then Recent with no mark once opened. |
 | `sidebar-waiting.spec.ts` "an opened question is found however many are newer, and neither an archived one nor another person's old one is listed" | stays | New (#4434): 21 newer ones, a question of 20 days read long ago, one archived and one of another person's, none asked of before. |

@@ -26,7 +26,7 @@
 .gw .thread-end { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; font-size: var(--gw-fs-xs); font-variant-numeric: tabular-nums; color: var(--gw-text-3); }
 .gw .sb-item .thread-end .gw-icon { flex: none; width: 14px; height: 14px; color: inherit; }
 .gw .thread-end .thread-item__time { color: inherit; }
-.gw .thread-end--waiting { color: var(--gw-wait-text); }
+.gw :is(.thread-end--waiting, .thread-end--unanswered) { color: var(--gw-wait-text); }
 .gw .thread-end--finished { color: var(--gw-accent); }
 .gw .thread-end--working { color: var(--gw-text-2); }
 .gw .sb-item .thread-end .thread-end__pin { color: var(--gw-text-3); }

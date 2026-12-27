@@ -301,6 +301,20 @@ test('Group by status puts Waiting on you above Pinned, then Finished, Working, 
  assert.deepEqual(['mona-asks', 'mona-works', 'asked'].map(id => waitsOnOwner(chats.find(chat => chat.id === id), 'me')), [true, false, false]);
 });
 
+// #5385: an answer that never came is not finished work.
+test('an unread chat whose last Turn left no answer stands under Waiting on you as unanswered, above Pinned, and is counted there until it is read', () => {
+ const chats = [
+  { id: 'failed', at: '2026-12-27T08:00:00Z', unread: true, unanswered: true }, { id: 'failed-pinned', at: '2026-12-27T07:00:00Z', unread: true, unanswered: true, pinned: true },
+  { id: 'failed-read', at: '2026-12-27T06:00:00Z', unanswered: true }, { id: 'again', at: '2026-12-27T05:00:00Z', unread: true, unanswered: true, status: 'running' },
+  { id: 'later', at: '2026-12-27T04:00:00Z', unread: true, unanswered: true, snoozedUntil: '2026-12-28T04:00:00Z' }, { id: 'done', at: '2026-12-27T03:00:00Z', unread: true },
+  { id: 'hers', at: '2026-12-27T02:00:00Z', owner: 'mona', unread: true, unanswered: true },
+ ];
+ assert.deepEqual(chats.map(chat => standingOf(chat, 'me')), ['unanswered', 'unanswered', '', 'working', '', 'finished', '']);
+ const arranged = arrangeConversations(chats, viewWith({ group: 'status', everyone: true }), { now: new Date('2026-12-27T09:00:00Z'), person: 'me' });
+ assert.deepEqual(shape(arranged), [['waiting', ['failed', 'failed-pinned']], ['finished', ['done']], ['working', ['again']], ['recent', ['failed-read', 'hers']]]);
+ assert.deepEqual(standingCounts(chats, 'me'), { waiting: 2, finished: 1 });
+});
+
 test('the list opens by status on two lines, with Older and Snoozed folded, and a fold is kept by its grouping (#4434)', () => {
  const { group, rows, sort, then } = defaultSidebarView.conversations;
  assert.deepEqual([group, rows, sort, then], ['status', 'two', 'activity', 'none']);

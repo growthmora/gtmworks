@@ -3436,7 +3436,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':spokenReply(words({content:live??rows[at].content}));
      const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&row.display_metadata?.compaction_inflight_task_restatement!==true
       &&(!words(row).startsWith('[CONTEXT COMPACTION')||(said=>!!said&&!said.startsWith(restated))(words(row).split(summaryEnd)[1]?.trim())));
-     told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
+     // A failed Turn's boundary as the session's newest word, with no stop's mark, left the person's message with no answer (#5385).
+     const unanswered=at>=0&&rows[at].display_kind==='failed_turn'&&rows[at].display_metadata?.interrupted!==true&&!answered&&!rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
+     told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400),unanswered};
     }
     return send(response,200,{sessions:told});
    }
