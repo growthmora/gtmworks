@@ -132,6 +132,6 @@ test('an Agent joins the Task it made with the key it read, and a press on the s
  await form.getByRole('button', { name: 'Open the task' }).click({ timeout: 15000 }); await expect(form).toHaveCount(0); await expect.poll(() => joinOf(flyers)).toBe(`task:default:${flyer.id}`); expect(keyed(theirs)).toHaveLength(1); expect(await laneRowsAsync(`select 1 from public.kanban_cards where task_id='${flyer.id}'`)).toEqual([]);
 
  // Unjoined by a person, the node asks for another Task; and nothing of the Task's is on the board's rows but its id.
- await side(page, flyers).getByRole('button', { name: 'Unjoin' }).click(); await expect.poll(() => joinOf(flyers)).toBeNull(); const next = await keyOf(flyers); expect(next).toMatch(/^[0-9a-f-]{36}$/); expect(next).not.toBe(theirs);
+ await page.getByRole('toolbar', { name: 'Node tools' }).getByRole('button', { name: 'Task or Plan card' }).click(); await page.getByRole('button', { name: 'Unjoin' }).click(); await expect.poll(() => joinOf(flyers)).toBeNull(); const next = await keyOf(flyers); expect(next).toMatch(/^[0-9a-f-]{36}$/); expect(next).not.toBe(theirs);
  expect((await laneRowsAsync<{ row: string }>(`select t::text as row from public.whiteboard_items t where board_id='${id}'`)).map(one => one.row).join('\n')).not.toMatch(/Seven of ten|unning/);
 });

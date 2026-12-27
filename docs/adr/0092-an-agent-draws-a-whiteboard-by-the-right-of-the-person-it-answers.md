@@ -51,7 +51,8 @@ tickets open it: an Agent draws on it (#5051), other things are put on it (#5052
     the node's, so a second press, or a press after a lost answer, finds what the first made. An Agent makes one with the same key
     (#5425): a node with no Task gives it when it is read by its id, the Agent hands it to the Engine's own `kanban_create`, and
     then joins the node to the Task. A person's press and an Agent's so make one Task, whichever comes first, and a node a
-    person unjoined has another key. An Agent joins a Task that is there and that the person being answered may open, to a node that is joined to nothing; it takes none off.
+    person unjoined has another key. Taking an Agent's turn back is no unjoining: the node is as it was, its key too, so asked for
+    again it finds the Task that stayed. An Agent joins a Task that is there and that the person being answered may open, to a node that is joined to nothing; it takes none off.
     In a Run that is nobody's (item 3) it is enough that the Task is there: the node keeps its id alone, and each reader is told of it by their own right.
 11. **An Agent reads its place first, then what it needs** (#5240). The first read of a board with a Goal, a Strategy or a Decision
     gives each of those with its id and its summary and counts the rest where it stands, so what is told and what is counted
