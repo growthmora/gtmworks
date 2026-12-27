@@ -93,6 +93,11 @@ const duplicateIdsOnPage = () => {
 const withinMs = <T>(wait: Promise<T>, ms: number, otherwise: T) =>
   Promise.race([wait, new Promise<T>(done => AbortSignal.timeout(ms).addEventListener('abort', () => done(otherwise)))]);
 const openContexts = new Set<BrowserContext>();
+// A context a test opened and left open ends with it (#5377). `browser` lives as long as the worker, and Playwright gives a
+// failed test the snapshot of the oldest page still open, so a page left behind was shown as a later test's failure, and
+// went on polling the lane. Playwright reads a failed test's page after its fixtures end, so that one's wait here until the
+// next test starts.
+const leftByFailed = new Set<BrowserContext>();
 let runningTest: TestInfo | undefined;
 let runningDuplicates: Map<string, DuplicateId> | undefined;
 const alreadyFailed = () => !!runningTest?.status && runningTest.status !== 'passed';
@@ -135,7 +140,7 @@ const serverFaultsAreSaid = (api: APIRequestContext) => {
 const watchContextApi = (context: BrowserContext) => serverFaultsAreSaid(context.request);
 const duplicateNamed = ({ id, count, url }: DuplicateId) => `id "${id}" on ${count} elements at ${url}`;
 
-export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void; clientErrors: { expect: (...errors: ExpectedClientError[]) => void }; actBeforeWired: boolean; wiredActs: void; measureInMotion: boolean; restingMeasures: void }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
+export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void; leftContexts: void; clientErrors: { expect: (...errors: ExpectedClientError[]) => void }; actBeforeWired: boolean; wiredActs: void; measureInMotion: boolean; restingMeasures: void }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
   launchOptions: [async ({ launchOptions }, use) => use({ ...launchOptions, proxy: nowhere }), { scope: 'worker' }],
   outsideBetweenTests: [async ({}, use) => {
     await use(betweenTests);
@@ -188,6 +193,17 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     serverFaultsAreSaid(request);
     await use(request);
   }, { scope: 'test' }],
+  // Set up before the fixtures below, so it ends after them: a test one of them fails keeps its pages for Playwright to read.
+  // What was open before the test (a `beforeAll`'s) stays open.
+  leftContexts: [async ({}, use, testInfo) => {
+    await Promise.all([...leftByFailed].map(context => context.close()));
+    leftByFailed.clear();
+    const before = new Set(openContexts);
+    await use();
+    const left = [...openContexts].filter(context => !before.has(context));
+    if (testInfo.status === 'passed') await Promise.all(left.map(context => context.close()));
+    else for (const context of left) leftByFailed.add(context);
+  }, { auto: true }],
   outsideRequests: [async ({}, use, testInfo) => {
     const hosts: string[] = running = [];
     await use(hosts);

@@ -344,3 +344,64 @@ test('a test that failed on its own names only its own error', async ({ page }) 
     expect(run.status).not.toBe(0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// A context a test opens and leaves open ends with it (#5377): `browser` lives as long as the worker, and Playwright gives a
+// failed test the snapshot of the oldest page still open, so one left behind showed another test's page as the failure's.
+// One a `beforeAll` opened stays, and a failed test's own stays until Playwright has read it. A real Playwright run of the
+// fixture, as the proofs above.
+test('a context a test leaves open is closed with it, and a failure shows its own page', async () => {
+  test.setTimeout(120000);
+  mkdirSync(resolve('test-results'), { recursive: true });
+  const dir = mkdtempSync(join(resolve('test-results'), 'left-contexts-'));
+  try {
+    writeFileSync(join(dir, 'playwright.config.ts'), `import { defineConfig } from '@playwright/test';
+export default defineConfig({ testDir: '.', testMatch: 'left.spec.ts', workers: 1, retries: 0, outputDir: 'out', reporter: [['json', { outputFile: 'report.json' }]] });
+`);
+    writeFileSync(join(dir, 'left.spec.ts'), `import { test, expect, type Browser, type BrowserContext } from ${JSON.stringify(resolve('tests/offline-browser'))};
+
+const opened = async (browser: Browser, words: string) => {
+ const context = await browser.newContext();
+ await (await context.newPage()).setContent(\`<p>\${words}</p>\`);
+ return context;
+};
+
+test('leaves a context open', async ({ browser }) => { await opened(browser, 'the page left open'); });
+
+test('fails with a page of its own', async ({ browser }) => {
+ test.fail();
+ await opened(browser, 'the page of the failure');
+ throw new Error('its own failure');
+});
+
+test('finds none of the failed test', async ({ browser }) => { expect(browser.contexts()).toHaveLength(0); });
+
+test.describe('a hook', () => {
+ let kept: BrowserContext;
+ test.beforeAll(async ({ browser }) => { kept = await opened(browser, 'the page of the hook'); });
+ test.afterAll(() => kept.close());
+ test('leaves one beside the hook', async ({ browser }) => { await opened(browser, 'the page beside it'); });
+ test('finds the one the hook opened', async ({ browser }) => {
+  expect(browser.contexts()).toEqual([kept]);
+  await expect(kept.pages()[0].locator('p')).toHaveText('the page of the hook');
+ });
+});
+`);
+    const run = await suiteOf(dir);
+    const output = run.stdout + run.stderr;
+    expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
+    type Result = { workerIndex: number; errors: { message: string }[]; attachments: { name: string; path?: string }[] };
+    type Suite = { specs?: { title: string; ok: boolean; tests: { results: Result[] }[] }[]; suites?: Suite[] };
+    const specsOf = (suites: Suite[] = []): NonNullable<Suite['specs']> => suites.flatMap(suite => [...suite.specs ?? [], ...specsOf(suite.suites)]);
+    const specs = specsOf(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).suites);
+    const results = specs.flatMap(spec => spec.tests.flatMap(each => each.results));
+    const failure = specs.find(spec => spec.title === 'fails with a page of its own')!.tests[0].results[0];
+    const shown = readFileSync(failure.attachments.find(attachment => attachment.name === 'error-context')!.path!, 'utf8');
+    // The snapshot's own line: the file quotes the test's source too, which holds the same words.
+    expect(shown).toMatch(/- paragraph.*: the page of the failure/);
+    expect(specs.map(spec => [spec.title, spec.ok]), JSON.stringify(results.map(result => result.errors))).toEqual([
+      ['leaves a context open', true], ['fails with a page of its own', true], ['finds none of the failed test', true],
+      ['leaves one beside the hook', true], ['finds the one the hook opened', true],
+    ]);
+    expect(new Set(results.map(result => result.workerIndex)).size, 'one worker ran them all, so its browser was the same').toBe(1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
