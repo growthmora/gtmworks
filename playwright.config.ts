@@ -20,6 +20,9 @@ const hostedElsewhere = process.env.GTMWORKS_HOSTED_ELSEWHERE === 'true';
 export default defineConfig({
   testDir: './tests',
   testMatch: '*.spec.ts',
+  // The Plan board Add-on's modules load as written, never compiled to CommonJS (#3538, #5340): Playwright keeps a compiled
+  // copy for the whole run, and a later spec's native import of the Add-on's store was handed it, with none of its names.
+  build: { external: ['**/addons/plan-board/**'] },
   // By its own address: tests/playwright-projects.test.mjs loads this config from a folder of its own.
   globalTeardown: join(__dirname, 'tests/offline-teardown.ts'),
   // A test whose failure fails the queue's groups of 2 pull requests is skipped in the queue's run only, until its fix merges

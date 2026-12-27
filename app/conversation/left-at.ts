@@ -1,0 +1,66 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useAgentState, useSidebarChats, useSidebarTabs, useSidebarTeam } from '@/app/sidebar-live';
+import { standingOf, type Standing } from '@/lib/sidebar.mjs';
+import { messageParam } from '@/lib/team-chat-sought';
+
+// Where a reader left each chat they were not at the end of (#5339), so that a look at another chat costs them nothing: it opens
+// there again, as a tab of Hermes Desktop stays as it was left. `message`: the first message that stood in view, and `gap`: how far
+// its top was from the view's; `newest`, `count` and `stands`: the chat's last message, how many were drawn and how the chat stood
+// for them, then. The open page's memory alone: a reload begins with none, and opens at the last message (#3891).
+type Left={message:number,gap:number,newest:number|undefined,count:number,stands:Standing};
+const left=new Map<string,Left>();
+// How far a turn's top is from the view's: where it stands, not where it is drawn while it still rises into its place (lib/arrivals).
+const gapOf=(view:HTMLElement,turn:Element)=>turn.getBoundingClientRect().top-new DOMMatrix(getComputedStyle(turn).transform).m42-view.getBoundingClientRect().top;
+const turnOf=(message:number)=>`.turns > li:is([data-prompt="${message}"],[data-reply="${message}"])`;
+
+type Place=Pick<Left,'message'|'gap'>;
+function placeOf(view:HTMLElement):Place|null {
+ const top=view.getBoundingClientRect().top; const turns=[...view.querySelectorAll<HTMLElement>('.turns > li:is([data-prompt],[data-reply])')];
+ // The first turn not all above the view, by halves: this is asked at every scroll, in a chat of any length.
+ let from=0, to=turns.length; while(from<to) { const half=from+to>>1; if(turns[half].getBoundingClientRect().bottom>top) to=half; else from=half+1; }
+ // A message this page has not seen stored yet has no number to find it by.
+ const turn=turns.slice(from).find(each=>Number(each.dataset.prompt??each.dataset.reply)>0);
+ return turn?{message:Number(turn.dataset.prompt??turn.dataset.reply),gap:gapOf(view,turn)}:null;
+}
+
+/** How this chat stands for its person, as the side panel's poll last read it: it waits on them, or was answered since they read it. */
+export function useStands({conversation,agent}:{conversation?:string,agent?:string|null}):Standing {
+ const chats=useSidebarChats(), tabs=useSidebarTabs(), team=useSidebarTeam(), state=useAgentState(!conversation&&agent||'');
+ if(!conversation) return state==='waiting'?'waiting':agent&&team?.[agent]?'finished':'';
+ const chat=chats?.find(one=>one.id===conversation)??tabs?.[conversation];
+ return chat?standingOf(chat):'';
+}
+
+/** Takes the reader back to where they left the chat `chat`. `count`: how many messages are drawn, `newest` the last of them; `stands`:
+ * how the chat stands for them. `land`, asked once messages are drawn, puts them there and says so; `waits`: the message is older than
+ * those drawn, so the page before is to be read; `went`: they scrolled, away from the chat's end in `view`, or back to it (null);
+ * `drop`: they are being taken somewhere else. */
+export function useLeftAt(chat:string|undefined,{count,newest,stands}:{count:number,newest:number|undefined,stands:Standing}) {
+ const sought=!!useSearchParams()?.get(messageParam);
+ const [first]=useState(()=>{
+  const at=chat&&!sought?left.get(chat):undefined;
+  // The side panel says something in it is new to them since: it is at the chat's end.
+  return at&&(at.stands===stands||stands!=='waiting'&&stands!=='finished')?at:null;
+ });
+ // `place`: where they are, noted as they scroll: a page that goes can be hidden, with no size, before it is told.
+ const wait=useRef(first), place=useRef<Place|null>(null);
+ const land=useCallback((view:HTMLElement)=>{
+  const at=wait.current; if(!at||newest===undefined) return false;
+  const turn=newest===at.newest?view.querySelector(turnOf(at.message)):null;
+  // Somebody wrote since, or the message is there no more: the chat opens at its end.
+  if(turn||newest!==at.newest||count>=at.count) wait.current=null;
+  if(!turn) return false;
+  view.scrollTop+=gapOf(view,turn)-at.gap; place.current=at;
+  return true;
+ },[count,newest]);
+ const now=useRef({newest,count,stands}); useLayoutEffect(()=>{ now.current={newest,count,stands}; });
+ useLayoutEffect(()=>()=>{
+  // Gone again before the message was drawn: they left it where they had left it.
+  if(!chat||wait.current) return;
+  if(place.current) left.set(chat,{message:place.current.message,gap:place.current.gap,...now.current}); else left.delete(chat);
+ },[chat]);
+ const waits=useCallback(()=>wait.current!==null,[]), drop=useCallback(()=>{ wait.current=null; },[]);
+ const went=useCallback((view:HTMLElement|null)=>{ if(view) wait.current=null; place.current=view&&placeOf(view); },[]);
+ return {land,waits,went,drop};
+}
