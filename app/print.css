@@ -1,0 +1,118 @@
+/* The app on paper (#5419): Ctrl+P, or "Save as PDF". All of it is inside @media print, so the screen is as it was. It is
+   not a light theme for the screen, which ADR 0070 rules out: it only says what ink on paper looks like.
+   It wins with !important, whatever order the other stylesheets load in and however a screen rule names its part.
+   The paper's colours are the system's own for a light page (Canvas, CanvasText), so no colour is written here. */
+@media print {
+  @page { margin: 12mm; }
+
+  /* ---------- paper's colours, by the tokens alone: dark on white, readable with "Background graphics" off ---------- */
+  html:root, html .app-layout, html .gw {
+    color-scheme: light;
+    --ink-2: color-mix(in srgb, CanvasText 82%, Canvas);
+    --ink-3: color-mix(in srgb, CanvasText 68%, Canvas);
+    --rule: color-mix(in srgb, CanvasText 30%, Canvas);
+    --rule-soft: color-mix(in srgb, CanvasText 16%, Canvas);
+    /* The sections drawn with the copied components (components/paperclip/theme.css). */
+    --background: Canvas; --card: Canvas; --popover: Canvas; --sidebar: Canvas; --muted: Canvas; --accent: Canvas; --secondary: Canvas;
+    --foreground: CanvasText; --card-foreground: CanvasText; --popover-foreground: CanvasText; --accent-foreground: CanvasText;
+    --secondary-foreground: CanvasText; --sidebar-foreground: CanvasText; --primary: CanvasText; --primary-foreground: Canvas;
+    --destructive: CanvasText; --muted-foreground: var(--ink-3); --border: var(--rule); --input: var(--rule);
+    /* gtmworks's own (app/tokens.css). A chart keeps its colour. */
+    --gw-bg-chrome: Canvas; --gw-bg-sidebar: Canvas; --gw-bg-pane: Canvas; --gw-bg-hover: Canvas; --gw-bg-active: Canvas;
+    --gw-bg-tertiary: Canvas; --gw-bg-subtle: Canvas; --gw-bg-elevated-hover: Canvas; --gw-bg-active-solid: Canvas;
+    --gw-bg-selected: Canvas; --gw-bg-pop: Canvas; --gw-bg-sunken: Canvas; --gw-bg-list: Canvas; --gw-bg-card: Canvas;
+    --gw-bg-raise: Canvas; --gw-bg-soft: Canvas; --gw-bg-input: Canvas; --gw-bubble-agent: Canvas; --gw-bubble-user: Canvas;
+    --gw-text-1: CanvasText; --gw-text-2: var(--ink-2); --gw-text-3: var(--ink-3); --gw-text-4: var(--ink-3);
+    --gw-text-control: var(--ink-2); --gw-text-muted: var(--ink-3); --gw-on-bubble-user: CanvasText;
+    --gw-wait-text: CanvasText; --gw-danger-text: CanvasText; --gw-accent: CanvasText;
+    --gw-primary: CanvasText; --gw-on-primary: Canvas;
+    --gw-border-1: var(--rule); --gw-border-2: var(--rule); --gw-border-3: var(--rule-soft); --gw-line-1: var(--rule-soft); --gw-line-2: var(--rule);
+    --gw-shadow-pill: none; --gw-shadow-composer: none; --gw-shadow-popover: none; --gw-shadow-modal: none; --gw-shadow-card: none;
+    --gw-bubble-ring: none; --gw-ring-hairline: none;
+    --gw-block-ring: var(--rule) 0 0 0 1px inset; --gw-ring-control: var(--rule) 0 0 0 1px inset; --gw-ring-strong: var(--rule) 0 0 0 1px inset;
+  }
+  html body, html body .gw.app-layout { background: Canvas !important; color: CanvasText !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+
+  /* ---------- the app round the page is left out ---------- */
+  .app-layout > :not(.shell, .made--over), .chat-tabs, .m-top, .panel-edge, .made--board, .details, .composer-area:not(:has(.pv[open])), .toast-host, .failure-notice,
+  .navigation-progress, [role="tooltip"], [role="menu"], [data-radix-popper-content-wrapper], .more-menu,
+  /* What only acts: buttons, a message's tools, the boxes to write in, filters and a page's side menu. */
+  .btn, .button, .circle-btn, .ib, .ibtn, .mact, .msg-acts, .composer:not(:has(.pv[open])), .link-btn:not(.chart__more), .set-btn, .ltool, .cv-tools, .wbl-btn,
+  .chat__top .chat__back, .chat__end, .head-pen, .earlier-messages,
+  .mdblock__h .copy, .cw-full, .cw-ans, .frame-head[data-agents="one"], .cw-call__acts, .cw-actions, .cw-comp, .cwp:has(.is-empty),
+  .work-tabs, .topbar__actions, .frame-head > .contents > .gw-icon, .lk-pen, .lgp-tools, .lib-tools, .sov-side, .sl-bar, .info__btn,
+  .chart-table:not([open]), .agents-link, .cw-status > svg, .comment-sign-in {
+    display: none !important;
+  }
+  /* A row of tabs says by its chosen one what is under it. */
+  [role="tab"][aria-selected="false"] { display: none !important; }
+
+  /* ---------- an open Task, or a file open large or beside the chat, is printed alone ---------- */
+  /* What stands before the Task's window on its page, or beside a file beside the chat, is left out, and the page's head. */
+  .side:has(.cw[open], .made:not(.made--board)) > .frame-head, .board-view > :not(.cw):has(~ .cw[open]), .convo:has(> .made:not(.made--board)) > .chat { display: none !important; }
+  /* A file open large is over everything, in the browser's top layer: the page under it takes no room and draws nothing. */
+  body:has(.pv[open], .made--over[open]) .app-layout { position: relative !important; height: 0 !important; min-height: 0 !important; overflow: hidden !important; visibility: hidden; }
+  .pv[open], .made--over[open] { visibility: visible; position: absolute !important; inset: 0 0 auto 0 !important; }
+  dialog::backdrop { display: none !important; }
+  .made, .pv { outline: 0 !important; border: 0 !important; }
+
+  /* ---------- what was one screen high and scrolled inside runs on over as many pages as it takes ---------- */
+  html, body, .app-layout, .shell, .sides, .side, .app-content, .app-content > main, .app-content > main > div:not(.work-root),
+  .convo, .chat, .transcript-pane, .transcript, .transcript__col, .turns,
+  .work-root:has(.cw[open]), .board-view:has(> .cw[open]), .cw, .cw__inner, .cw-top, .cw-body, .cw-main, .cw-feed, .cw-side,
+  .sov__body, .sov-main, .pv, .pv__inner, .pv__body, .made, .made__body, .table-wrap, .camps__scroll, .chart-table__box {
+    display: block !important; position: static !important; inset: auto !important;
+    width: auto !important; min-width: 0 !important; max-width: none !important;
+    height: auto !important; min-height: 0 !important; max-height: none !important;
+    margin-block: 0 !important; margin-inline: 0 !important;
+    overflow: visible !important; contain: none !important; container-type: normal !important;
+    content-visibility: visible !important; transform: none !important; box-shadow: none !important;
+  }
+  /* A phone's rules hold on a page as narrow as paper: the page's title stays, though no bar over it names the page. */
+  .frame-head, .frame-head .heading {
+    position: static !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important;
+    overflow: visible !important; clip: auto !important; border: 0 !important;
+  }
+  .frame-head { padding: 0 0 8px !important; }
+  /* Over a page of the Plan board nothing stands above its frame, which starts on the first sheet. */
+  .frame-head:has(+ .app-content .plan-board-frame) { display: none !important; }
+  /* What is drawn only as it comes on screen is drawn before it goes on paper. */
+  .ab-older .ab-note, .kcard { content-visibility: visible !important; }
+  /* A board printed whole would be dozens of pages of cards: it prints as much as one sheet holds, as the screen does. */
+  .work-root:not(:has(.cw[open])) { height: 90vh !important; overflow: hidden !important; }
+  /* A grid broken between two pages draws one row over the next: the figures' tiles flow instead. */
+  .gw .numbers-page .kpis { display: flex !important; flex-wrap: wrap; }
+  .gw .numbers-page .kpis > * { flex: 1 1 40%; }
+  .gw .numbers-page .kpis > .tile--row { flex-basis: 100%; display: block !important; }
+  .gw .numbers-page :is(.dash-row, .charts) { display: block !important; }
+  .gw .numbers-page .dash-row > :where(:not(:first-child)), .gw .numbers-page .charts > :where(:not(:first-child)) { margin-block-start: 16px; }
+  /* A head that stays at its place's top or edge on screen stays with its own words on paper. */
+  .lg-day__h, .cw-side, .camps__table th, .camps__line > div { position: static !important; }
+
+  /* ---------- a conversation: whose message is whose, and when, without a background to say so ---------- */
+  /* A reply is a block, so the line that names its writer is not left at a page's end without it. */
+  .gw .turns > .turn--agent { display: block !important; }
+  .gw .turn--agent > :where(:not(:first-child)) { margin-block-start: 4px; }
+  /* A reply takes the sheet's width, and a table or code in it is cut by no frame of its own. */
+  .gw .turn--agent .bubble { max-width: 100% !important; }
+  .gw .mdblock { display: block !important; overflow: visible !important; border: 1px solid var(--rule); }
+  .gw .sender__time, .gw .bubble__time { opacity: 1 !important; }
+  .gw .bubble--user { border: 1px solid var(--rule) !important; }
+  .gw .chat__top { height: auto !important; padding: 0 0 8px !important; }
+  .gw .chat__top .head-pill { padding: 0 !important; border: 0 !important; background: none !important; min-height: 0 !important; }
+
+  /* ---------- bars, ticked boxes, faces and pictures are their colour: all a page asks the printer to fill in ---------- */
+  .chart__bars i, .channels i, input[type="checkbox"], input[type="radio"], [role="checkbox"], .face, .face *, img, video, canvas { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  /* ---------- where a page may break ---------- */
+  p, li, pre, blockquote { orphans: 3; widows: 3; }
+  h1, h2, h3, h4, .sender, .panel__h, .lg-day__h { break-after: avoid; }
+  img, figure, video, tr, .kpi, .chart, .cwp, .agent-work, .lg-list > li, .feed > li, .panel-row, .dp-conv { break-inside: avoid; }
+  img, video, svg, canvas { max-width: 100% !important; }
+  pre, code { white-space: pre-wrap !important; overflow-wrap: anywhere !important; }
+  th, td { white-space: normal !important; min-width: 0 !important; padding-inline: 6px !important; overflow-wrap: break-word; }
+  /* A reply's table may hold anything: a long word in a cell breaks rather than push a column off the sheet. */
+  .md td { overflow-wrap: anywhere; }
+  table { min-width: 0 !important; }
+}

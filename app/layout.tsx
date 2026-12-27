@@ -1,6 +1,7 @@
 import './globals.css';
 import './tokens.css';
 import './reduce-motion.css';
+import './print.css';
 import { NavigationFeedback } from '@/lib/link';
 import { FailureNotice } from '@/lib/failure-notice';
 import { ClientErrorReporter } from '@/lib/client-errors';
