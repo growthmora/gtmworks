@@ -240,6 +240,27 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The sixteenth ten: a day with files
+
+A marketing day is mostly files: pictures, their schedule, the texts. An Agent made six pictures, a table and two texts in one chat, and three pictures in a Task that waits for its review; a teammate sent two in the Team chat. In a Company with a year of work.
+
+| | Task | Presses | Page changes | Waiting, s | Written again | What goes wrong |
+|---|---|---|---|---|---|---|
+| 151 | Look through six pictures an Agent made, each large | 16 | 0 | 2.4 | 0 | each is closed and the next one scrolled to and opened |
+| 152 | Save one picture of the six on the computer | 2 | 0 | 0.4 | 0 | the picture itself has no Download, and the side panel lists it under a name cut short, the same for all six |
+| 153 | Look at two pictures a teammate sent in the Team chat | 4 | 0 | 0.2 | 0 | each opens in a new tab of the browser, outside gtmworks |
+| 154 | Save a table from the Library | 4 | 1 | 1.2 | 0 | no Download for a table there, only Copy: it is looked for again in its chat |
+| 155 | Read three files of the Library, one after the other | 5 | 0 | 1.4 | 0 | each is closed before the next |
+| 156 | Show an Agent two pictures from the computer, and ask which | 4 | 0 | 0.6 | 0 | nothing |
+| 157 | Give an Agent a Task with a file to work from | 7 | 0 | 2.2 | 0 | a Task given to an Agent starts at once, so the file comes too late: choose no Agent, add the file, then choose one (question 8) |
+| 158 | Look at the three pictures of a Task, and pass its review | 8 | 0 | 1.1 | 0 | each opens in a new tab of the browser: three tabs to come back from and close |
+| 159 | Show a teammate a picture an Agent made, in the Team chat | 6 | 1 | 1.8 | 0 | saved on the computer and found there again (an idea for a later round) |
+| 160 | Ask for a change to one picture of the six | 3 | 0 | 0.2 | 14 letters | nothing: "@" finds the picture by its name |
+
+Before: two clean runs with the same presses in each, on `main` at `5aaa77c1f` with #5392's change. **One cause for five of them:** a file opens in three different ways depending on where it stands, and none of them goes on to the next one: in a dialog with no Download (a picture in a reply), in a dialog with Copy alone (a text or a table in the Library), or in a new tab of the browser (a picture in a Task, and one a person sent).
+
+Run it: `node lab/measure/year.mjs && node lab/measure/sixteenth.mjs`, after `up.sh` and `team.sh`.
+
 ### The fifteenth ten: one long piece of work, followed
 
 The Agent is at work as each begins. What it costs to see how far it is, to put it right, to line up what comes next, to stop it, and to have it all done while one does something else. In a Company with a year of work.
@@ -469,6 +490,8 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 6. **The arrow keys between Tasks and cards on a board.** Shift and an arrow carry a Task to another column; an arrow alone does nothing but scroll. So the first Task in Review is 86 presses of Tab away on a board with thirteen Tasks in Triage (task 127), and a Plan board is the same. Arrows that go from card to card would make it about six. It is a new way to move on both boards, so it waits for your word.
 
 7. **Messages waiting in a private chat stand still while one is on another page (task 144).** Send an Agent three messages in a row and go to a board: the first is answered, the other two do not begin until the chat is opened again, and its tab says Finished meanwhile. ADR 0049 settles it so ("The queue drains only while a page of that Conversation is open"), and the queue's own tip says it, so I built nothing. The cost: 20 seconds or a whole afternoon away, the Agent has done nothing more. Hermes Desktop, whose way the ADR follows, has changed since it was written: in the pinned version it sends on the waiting messages of chats that are not open (`apps/desktop/src/app/session/hooks/use-background-queue-drain.ts`). My suggestion is the same here: the queue stays in the person's own browser and goes one message at a time, as the ADR has it, but it goes while gtmworks is open on any page. With the browser closed it would still wait. Do you want that?
+
+8. **A Task with a file to work from (task 157).** New task has no place for a file. If the Agent is chosen there, it starts at once and works without it: tried here, the Task was Running before the file could be added, and an Agent is told of a Task's files only as it begins. The safe way is 7 presses and one thing to know: choose no Agent, make the Task, open it, add the file, then choose the Agent. A Files row in New task, the same as in the Task's own window, would make it 6 with nothing to know: the Task would be made with no Agent, given its files, and only then handed over. It uses the Engine's own acts and keeps nothing here, but it is a new row in a form that copies Hermes's own, so it waits for your word.
 
 **Left:**
 

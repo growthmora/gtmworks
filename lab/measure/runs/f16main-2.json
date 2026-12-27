@@ -1,0 +1,237 @@
+[
+ {
+  "n": 151,
+  "name": "Look through six pictures an Agent made, each large",
+  "presses": 16,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 2.5,
+  "longest": {
+   "at": "Closed",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The first · 199 ms",
+   "Closed · 293 ms",
+   "scrolls to it",
+   "autumn-post-2.png · 180 ms",
+   "Closed · 272 ms",
+   "scrolls to it",
+   "autumn-post-3.png · 158 ms",
+   "Closed · 280 ms",
+   "scrolls to it",
+   "autumn-post-4.png · 159 ms",
+   "Closed · 268 ms",
+   "scrolls to it",
+   "autumn-post-5.png · 209 ms",
+   "Closed · 297 ms",
+   "scrolls to it",
+   "autumn-post-6.png · 209 ms"
+  ]
+ },
+ {
+  "n": 152,
+  "name": "Save one picture of the six on the computer",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "Files",
+   "seconds": 0.2
+  },
+  "carried": [
+   "its look: the picture itself has no Download, and the side panel lists it among all the Agent’s files under a name cut short, the same for all six"
+  ],
+  "steps": [
+   "Files · 210 ms",
+   "Download · 204 ms"
+  ]
+ },
+ {
+  "n": 153,
+  "name": "Look at two pictures a teammate sent in the Team chat",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Picture 2",
+   "seconds": 0.1
+  },
+  "carried": [
+   "each picture opens in a new tab of the browser, outside gtmworks: 2 tabs to come back from and close"
+  ],
+  "steps": [
+   "The first · 96 ms",
+   "closes its tab",
+   "Picture 2 · 148 ms",
+   "closes its tab"
+  ]
+ },
+ {
+  "n": 154,
+  "name": "Save a table from the Library",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.2,
+  "longest": {
+   "at": "Go to the conversation",
+   "seconds": 0.6
+  },
+  "carried": [
+   "its name: the Library has no Download for a table, only Copy, so it is looked for again in its chat"
+  ],
+  "steps": [
+   "The table · 292 ms",
+   "Go to the conversation · 619 ms",
+   "scrolls to it",
+   "The file · 335 ms"
+  ]
+ },
+ {
+  "n": 155,
+  "name": "Read three files of the Library, one after the other",
+  "presses": 5,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 1.5,
+  "longest": {
+   "at": "autumn-plan.md",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "The first · 223 ms",
+   "Closed · 249 ms",
+   "autumn-plan.md · 389 ms",
+   "Closed · 243 ms",
+   "launch-email.txt · 379 ms"
+  ]
+ },
+ {
+  "n": 156,
+  "name": "Show an Agent two pictures from the computer, and ask which",
+  "presses": 4,
+  "typed": 27,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.7,
+  "longest": {
+   "at": "Choose files",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "+ · 136 ms",
+   "picks them on the computer",
+   "Choose files · 384 ms",
+   "types “Which of the two is warmer?”",
+   "Send · 134 ms"
+  ]
+ },
+ {
+  "n": 157,
+  "name": "Give an Agent a Task with a file to work from",
+  "presses": 7,
+  "typed": 30,
+  "again": 0,
+  "pages": 0,
+  "waited": 2.4,
+  "longest": {
+   "at": "Add task",
+   "seconds": 0.8
+  },
+  "carried": [
+   "to choose no Agent yet: a Task given to one starts at once, and it would work without the file"
+  ],
+  "steps": [
+   "New task · 331 ms",
+   "types “Three captions for picture 645”",
+   "Add task · 808 ms",
+   "The Task · 563 ms",
+   "picks them on the computer",
+   "Choose files · 345 ms",
+   "Assignee · 210 ms",
+   "Copywriter · 188 ms"
+  ]
+ },
+ {
+  "n": 158,
+  "name": "Look at the three pictures of a Task, and pass its review",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 1.1,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.3
+  },
+  "carried": [
+   "each picture opens in a new tab of the browser, outside gtmworks: 3 tabs to come back from and close"
+  ],
+  "steps": [
+   "The Task · 340 ms",
+   "The first · 172 ms",
+   "closes its tab",
+   "Picture 2 · 145 ms",
+   "closes its tab",
+   "Picture 3 · 147 ms",
+   "closes its tab",
+   "Pass · 306 ms"
+  ]
+ },
+ {
+  "n": 159,
+  "name": "Show a teammate a picture an Agent made, in the Team chat",
+  "presses": 6,
+  "typed": 18,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.9,
+  "longest": {
+   "at": "The Team chat",
+   "seconds": 0.8
+  },
+  "carried": [
+   "the picture: saved on the computer, found there again"
+  ],
+  "steps": [
+   "Files · 257 ms",
+   "Download · 134 ms",
+   "The Team chat · 795 ms",
+   "picks them on the computer",
+   "Choose files · 591 ms",
+   "types “Is this one ready?”",
+   "Send · 119 ms"
+  ]
+ },
+ {
+  "n": 160,
+  "name": "Ask for a change to one picture of the six",
+  "presses": 3,
+  "typed": 24,
+  "again": 14,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.1
+  },
+  "carried": [],
+  "steps": [
+   "The message box · 72 ms",
+   "types again “autumn-post-4”",
+   "Chosen · 20 ms",
+   "Send · 87 ms"
+  ]
+ }
+]
