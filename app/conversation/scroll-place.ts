@@ -92,7 +92,7 @@ export function useReaderPlace({chat,engine,run,messages,placeholder}:{chat?:str
  // page is drawn (the oldest message drawn is another) the place stays held: a reply growing at the end, or a message
  // landing there, moves nothing above it.
  const oldest=messages[0]?.id;
- const {land,waits,went,drop}=useLeftAt(chat,{count:messages.length,newest:messages.findLast(message=>message.id>0&&!isAside(message))?.id,stands:useStands({conversation:chat})});
+ const {land,waits,went,drop}=useLeftAt(chat,{count:messages.length,newest:messages.findLast(message=>message.id>0&&!isAside(message))?.id,stands:useStands({conversation:chat}),read:engine.answered});
  useLayoutEffect(()=>{
   const view=box.current; if(!view) return;
   const held=preserve.current;
@@ -102,8 +102,8 @@ export function useReaderPlace({chat,engine,run,messages,placeholder}:{chat?:str
    if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
   }
   const sizes={scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}; holdSizes(sizes);
-  if(land(view)) stick.current=false;
-  else if(!held&&stick.current&&!stands(view)) toEnd(view,asked,sizes);
+  const put=land(view); if(put) stick.current=put==='end';
+  if(put!=='there'&&stick.current&&(put==='end'||!held)&&!stands(view)) toEnd(view,asked,sizes);
   noted(view);
  },[messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey,holdSizes,noted,stands,land]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the

@@ -8,6 +8,7 @@ import ts from 'typescript';
 import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
 import { cardChannels, estimateCard, reassignCard, reclaimCard, restartCard, setCardChannel, terminateCardRun, triageCard } from '../lib/company-card-recovery.mjs';
 import { isEngineRead } from './fake-hermes.mjs';
+import { providerRefuses } from './task-window-fake.mjs';
 
 // Spec #2118 (#2159): a Member who may write specifies or decomposes a Task in Triage, reclaims or reassigns one, ends a
 // running Run and turns the Engine's notification toggles on and off, each the Engine's own act on its Kanban board, with
@@ -162,6 +163,10 @@ test('Reassign gives a Task to an Agent the person sees, reclaiming first only w
   assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:ads.toUpperCase(),reclaimFirst:true},{store:db}),{state:'reassigned',logged:true});
   assert.equal(db.logs[1].agent,ads);
   assert.equal(db.logs.length,2);
+  // One the provider just refused starts at once with the other Agent (#5395).
+  const held=kanban.task({title:'Gift card page',status:'running',assignee:companyProfile}).id; providerRefuses(kanban,held,'HTTP 402: Insufficient credits.');
+  assert.equal((await reassignCard(db,{...ask(db,held),agent:ads,reclaimFirst:false},{store:db})).state,'reassigned');
+  assert.equal(kanban.tasks.find(row=>row.id===held).status,'running');
  } finally { await fake.close(); }
 });
 

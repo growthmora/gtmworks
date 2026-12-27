@@ -280,6 +280,7 @@ export const NO_BROWSER_SPECS = [
   'lib/queued-rows.mjs',
   'lib/run-cause.mjs',
   'lib/same-name.mjs',
+  'lib/sent-ask.mjs',
   'lib/graceful-close.mjs',
   'lib/held-sockets.mjs',
   'lib/html-words.mjs',

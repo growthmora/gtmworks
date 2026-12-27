@@ -1526,7 +1526,8 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await labels.getByRole('button',{name:en.close}).click();
   const chips=open.locator('.chip.label');
   await expect(chips).toHaveCount(2);
-  expect(await chips.first().evaluate(chip=>getComputedStyle(chip).backgroundImage)).toMatch(/gradient/);
+  // The change of mode may have the card drawn again: the chip that stands now is read, never one just replaced (#5395).
+  await expect(chips.first()).toHaveCSS('background-image',/gradient/);
   // Dates: a start, a due date and time, a weekly repeat and a reminder a day before.
   await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.dates,exact:true}).click();

@@ -137,6 +137,8 @@ test('Stop is Stop: no Turn of a goal or a loop begins behind it until someone r
  fake.settings.reply=()=>'The inbox is empty.\n\nLOOP_COMPLETE'; await act(page,'loop','Resume'); fake.settings.release(await begun(start+5));
  await expect(state(page,'loop')).toHaveAttribute('data-loop-state','done',{timeout:20000}); await expect(bubble('The inbox is empty.')).toHaveCount(1,{timeout:20000}); await expect(bubble('The inbox is empty.')).toHaveText('The inbox is empty.');
  await act(page,'loop','Clear'); await expect(page.locator('.strip')).toHaveCount(0,{timeout:20000});
+ // The reply's words come live, the line with the session's read at the Turn's end, a moment after on a slow network (#5395).
+ await expect(lines(page,'loopTurn')).toHaveCount(loopsBefore+2,{timeout:20000});
  // Live, on the live read, in what the page is answered and after a reload: one line each, and no word of the instructions.
  const drawn=async()=>[await lines(page,'goalTurn').count(),await lines(page,'loopTurn').allTextContents()] as const;
  const [goals,loops]=await drawn(); expect(goals).toBe(goalsBefore+4); expect(loops.slice(loopsBefore)).toEqual(['Loop, run 1','Loop, run 2']);

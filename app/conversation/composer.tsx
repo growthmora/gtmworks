@@ -23,6 +23,7 @@ import { toast } from '@/app/toast';
 import { QueuePanel } from '@/app/conversation/queue';
 import { ShelfPanel } from '@/app/conversation/shelf';
 import { citesOf } from '@/lib/cites.mjs';
+import type { Attached } from './answer-send';
 import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
@@ -52,10 +53,12 @@ function referenceSource(company:string,conversation:string,agent:string|null):R
  }};
 }
 const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person').map(message=>citesOf(message.body).words).filter(words=>words.trim()).reverse();
+// `answer`: the box's words answer the question that waits, with what is attached to them (#5400); `asks`: one waits, whether or not a part of
+// it is left open for them.
 // `steer` (#1499): the words sent into the Turn the page follows while it runs; a failure is the line the box shows.
 // `retry` (#1509): Regenerate on the person's last message, as typed /retry runs it ('nothing': none to run again;
 // 'busy': one sent here the Engine has not written yet); `undone`: the session lost turns to /undo, so the page reads it again.
-export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>,steer?:(text:string,key?:string,files?:File[],carries?:readonly BoardCarried[])=>Promise<string|null>,
+export type Steer={stop?:()=>Promise<string|null>,asks?:true,answer?:(text:string,attached?:Attached)=>Promise<string|null>,steer?:(text:string,key?:string,files?:File[],carries?:readonly BoardCarried[])=>Promise<string|null>,
  retry?:()=>Promise<'nothing'|'busy'|null>,undone?:()=>void};
 // The Conversation's Turn as the queue above the box reads it (#1500): `busy` while a Turn runs, a sent message waits its
 // Turn, a retry waits or a lost turn holds the rest back; `held` while a reply waits to be continued (a rate limit's
@@ -251,7 +254,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
    acts={{...(talking?{}:{edit}),sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} escStops={!record?.asking} history={history} anyFile agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
-   editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:(words:string,files:File[],carries:readonly BoardCarried[])=>steer.steer!(words,undefined,files,carries)}:undefined} slash={slash} references={references} linkChats={conversation.id} carry={conversation.agent_id?{company,agent:conversation.agent_id,conversation:conversation.id}:undefined} send={async(message,sendKey,files,_after,links,chats,saidByChat=false,carries=[]):Promise<Sent>=>{
+   editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:async(words:string,files:File[],carries:readonly BoardCarried[])=>steer.asks&&(files.length>0||hasThing(carries))?'questionConfirmFirst':await steer.steer!(words,undefined,files,carries)}:undefined} slash={slash} references={references} linkChats={conversation.id} carry={conversation.agent_id?{company,agent:conversation.agent_id,conversation:conversation.id}:undefined} send={async(message,sendKey,files,_after,links,chats,saidByChat=false,carries=[]):Promise<Sent>=>{
    const typed=message.trim();
    // A message with cites (#5034) goes as one with a file does: at once, never as the edit of a queued one, an answer or a command.
    // So does one with a Task or a node put into it (#5173); the board beside the chat alone is none, and waits with the words.
@@ -268,8 +271,12 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     return {fill:aside};
    }
    // While the Turn waits on its question, the box's words answer it (#138): Send keeps its name, never queued. A typed
-   // session command is never the answer to a question (#1509): it does what its button does.
-   if(steer?.answer&&!saidByChat&&!attached&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
+   // session command is never the answer to a question (#1509): it does what its button does. What is attached answers it with them
+   // (#5400), and never waits behind it: with an answer chosen for every part, the box says so and keeps the message.
+   if(!saidByChat&&!(queueing&&sessionCommand(typed))) {
+    if(steer?.answer) return await steer.answer(message,attached?{files,links,chats,carries}:undefined);
+    if(steer?.asks&&attached) return 'questionConfirmFirst';
+   } else if(!saidByChat&&steer?.asks&&attached) return 'commandWithAttachment'; // An alias the box's own check does not know.
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500);
    // past the messages a Stop paused, which wait for Resume (queue-store.ts, `fresh`), it goes at once.
    // One with files or links, and a command, goes to the Engine as before. It waits under the box's send key (#3696): the
