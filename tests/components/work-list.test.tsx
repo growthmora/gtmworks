@@ -75,12 +75,14 @@ test('passing over Work opens nothing, and the pointer crosses to the list witho
  await work.hover(); await screen.getByRole('link', { name: 'Agents' }).hover(); await wait(600);
  expect(document.querySelector('.work-list')).toBeNull();
  await work.hover(); await expect.element(list).toBeVisible();
- // The strip between the rail and the list belongs to neither. The test moves the clock from here: on a busy machine a real
- // hover lands later than the list waits for it (#5228).
+ // The test moves the clock from here. A real hover is done before the pointer leaves Work, and none is made until it is back:
+ // while one is awaited Vitest moves the fake clock too, so on a busy machine the list closed before the hover landed (#5405).
  fakeClock(); const drawn = () => document.querySelector('.work-list');
- const row = work.element().closest('.rail-menu')!; const send = (type: string, to: EventTarget | null) => row.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: to }));
- send('pointerout', document.body); await vi.advanceTimersByTimeAsync(60);
- await screen.getByRole('menuitem', { name: 'Kanban' }).hover(); await vi.advanceTimersByTimeAsync(500); await nextTask();
+ const kanban = screen.getByRole('menuitem', { name: 'Kanban' }); await kanban.hover();
+ // The strip between the rail and the list belongs to neither.
+ const send = (type: string, from: Element, to: EventTarget | null = null) => from.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: to }));
+ send('pointerout', work.element().closest('.rail-menu')!, document.body); await vi.advanceTimersByTimeAsync(60);
+ send('pointermove', kanban.element()); await vi.advanceTimersByTimeAsync(500); await nextTask();
  expect(drawn()?.checkVisibility()).toBe(true);
  await screen.getByRole('button', { name: 'On the page' }).hover(); await vi.advanceTimersByTimeAsync(500);
  await untilDrawn(() => !drawn(), 'the list closing');

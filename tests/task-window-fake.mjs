@@ -96,7 +96,7 @@ function recovery(fake,request,response,url) {
    if(body.reclaim_first===true) kanban.reclaim(id,body.reason||'reassign');
    if(task.status==='running'&&task.claim_lock) return reply(response,409,{detail:stillRunning(id)});
    const profile=typeof body.profile==='string'&&body.profile?body.profile:null;
-   if(task.assignee!==profile) task.consecutive_failures=0;
+   if(task.assignee!==profile) Object.assign(task,{consecutive_failures:0,last_failure_error:null});
    task.assignee=profile; kanban.event(id,'assigned',{assignee:profile});
    return reply(response,200,{ok:true,task_id:id,assignee:profile});
   }

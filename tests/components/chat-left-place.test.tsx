@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(n
 vi.mock('@/app/sidebar-live', () => ({ useAgentState: () => 'idle', useSidebarTabs: () => undefined, useSidebarTeam: () => now.marked ? { 'chat-1': 'new' } : {}, useSidebarChats: () => [{ id: 'chat-1', at: '', title: '', unread: now.marked }] }));
 afterEach(() => { now.search = ''; now.marked = false; });
 
-type Chat = { chat: string, last: number, first: number, asked: number[] };
+type Chat = { chat: string, last: number, first: number, asked: number[], read?: boolean };
 type Place = { box: RefObject<HTMLDivElement | null>, scrolled: (event: UIEvent<HTMLElement>) => void, newest: () => void };
 // A private chat's numbers follow no order.
 const numbered = (at: number) => at * 7919 % 1000 + 1;
@@ -31,12 +31,12 @@ const useOlder = ({ first: from, asked }: Chat) => {
 const run = { reply: '', view: null, thought: null, asking: null } as unknown as Parameters<typeof useReaderPlace>[0]['run'];
 function Private(props: Chat) {
  const { first, older, read } = useOlder(props); const drawn = messages(first, props.last);
- const engine = { page: { messages: drawn, nextOffset: first }, hasMore: first > 1, older, moreFailed: false, more: read } as unknown as Parameters<typeof useReaderPlace>[0]['engine'];
+ const engine = { page: { messages: drawn, nextOffset: first }, hasMore: first > 1, older, moreFailed: false, more: read, answered: props.read } as unknown as Parameters<typeof useReaderPlace>[0]['engine'];
  return <Drawn {...useReaderPlace({ chat: props.chat, engine, run, messages: drawn, placeholder: false })} from={props.first} first={first} last={props.last}/>;
 }
 function Team(props: Chat) {
  const { first, older, read } = useOlder(props);
- const { hold, ...place } = useTeamPlace({ agent: props.chat, oldest: first, last: numbered(props.last), count: props.last - first + 1, rows: `${props.last - first}`, sent: 0, gone: false, earlier: first > 1 && !older ? filling => { hold(filling); void read(); } : null });
+ const { hold, ...place } = useTeamPlace({ agent: props.chat, oldest: first, last: numbered(props.last), count: props.last - first + 1, read: props.read, rows: `${props.last - first}`, sent: 0, gone: false, earlier: first > 1 && !older ? filling => { hold(filling); void read(); } : null });
  return <Drawn {...place} from={props.first} first={first} last={props.last}/>;
 }
 
@@ -69,6 +69,20 @@ for (const [name, Of] of [['a private chat', Private], ['a Team chat', Team]] as
   await back.screen.unmount();
   nth++; now.marked = false; const chat = 'chat-1'; await leftAt(810, { chat }); now.marked = true;
   back = await visit({ chat }); expect(back.fromEnd()).toBe(0);
+ });
+
+ // What is drawn first is what the browser kept; the chat's own read, and what was written since, come after it (#5395).
+ test(`${name} put back where it was left goes to its end when its own read then brings something new, unless its reader scrolled`, async () => {
+  const older = await leftAt(300, { first: 21 }); let back = await visit({ read: false }); await expect.poll(back.at).toBe(older); await frames();
+  const answers = async (last: number) => { await back.screen.rerender(<Of chat={`${name}-${nth}`} first={61} last={last} read asked={back.asked}/>); await frames(); };
+  await answers(101); expect(back.fromEnd()).toBe(0);
+  await back.screen.unmount();
+  // Nothing new in it: they stay, also when something is written after.
+  const at = await leftAt(810); back = await visit({ read: false }); await frames(); await answers(100); expect(back.at()).toBe(at);
+  await answers(101); expect(back.at()).toBe(at);
+  await back.screen.unmount();
+  // Their own scroll before the read answers is theirs.
+  await leftAt(810); back = await visit({ read: false }); await frames(); await back.to(600); const own = back.at(); await answers(101); expect(back.at()).toBe(own);
  });
 
  test(`${name} opened at one of its messages is left to that, and "to the newest" goes there`, async () => {

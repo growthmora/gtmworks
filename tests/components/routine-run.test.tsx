@@ -13,7 +13,11 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'rs-learning' }) }));
+// One router for every draw, as Next gives: an effect that depends on it starts again only when the router changes (#5411).
+vi.mock('next/navigation', () => {
+ const router={ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() };
+ return { useRouter: () => router, useParams: () => ({ slug: 'rs-learning' }) };
+});
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -259,7 +263,8 @@ test('leaving the page of a run still going cancels the read it has out', async 
 });
 
 // #5021: the same in a Routine's row in Settings, whose reads had no limit either.
-const inRow=(props:Partial<ComponentProps<typeof RoutineRow>>={}) => render(<div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z" {...props}/></div>);
+const row=(props:Partial<ComponentProps<typeof RoutineRow>>={}) => <div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z" {...props}/></div>;
+const inRow=(props?:Partial<ComponentProps<typeof RoutineRow>>) => render(row(props));
 const said=(words:string)=>document.body.textContent?.includes(words) ?? false;
 
 test('the reads of a Routine do without `AbortSignal.any`, which the oldest browser the app is built for lacks', async () => {
@@ -282,6 +287,8 @@ test('a run started from its row is followed past a read that is never answered,
  await untilDrawn(() => vi.getTimerCount()>0 && said('Running…'), 'Running');
  await vi.advanceTimersByTimeAsync(2000);
  expect(reads).toHaveBeenCalledTimes(1);
+ // The row drawn again while its read is out keeps that read (#5411).
+ await screen.rerender(row({canManage:true,onChanged}));
  // The server may need twenty seconds of a slow Engine: that read is not given up on, and no second is asked beside it.
  await vi.advanceTimersByTimeAsync(30_000);
  expect(reads).toHaveBeenCalledTimes(1);

@@ -15,8 +15,9 @@ const jumpFor=1000;
  * screen of the top, never for one at the end, and (`filling`) while the chat is too short to scroll (#5142). Answers the
  * transcript's element (`box`), its scroll (`scrolled`), what an older page's read calls before it draws it (`hold`) and waits
  * for before that (`settled`), and whether to stay at the end (`followEnd`), which going to a cite's words says (#5034);
- * `newest` takes them there. `agent`: whose chat it is, which opens again where they left it, while its last message (`last`) is the same; `count`: how many are drawn. */
-export function useTeamPlace({agent,oldest,last,count=0,rows,sent,gone,earlier}:{agent?:string,oldest:number|undefined,last?:number,count?:number,rows:string,sent:number,gone:boolean,earlier:((filling:boolean)=>void)|null}) {
+ * `newest` takes them there. `agent`: whose chat it is, which opens again where they left it, while its last message (`last`) is the same; `count`: how many are drawn;
+ * `read`: the page has read the chat itself, so `last` is not only what it was opened with. */
+export function useTeamPlace({agent,oldest,last,count=0,read,rows,sent,gone,earlier}:{agent?:string,oldest:number|undefined,last?:number,count?:number,read?:boolean,rows:string,sent:number,gone:boolean,earlier:((filling:boolean)=>void)|null}) {
  const box=useRef<HTMLDivElement>(null); const atEnd=useRef(true); const held=useRef<Held|null>(null); const was=useRef(sent);
  // The sizes last seen: a scroll is judged by them, never by one that changed since and is not followed yet. The chat grown
  // shorter under its own scroll to the end is no reader leaving it.
@@ -24,7 +25,7 @@ export function useTeamPlace({agent,oldest,last,count=0,rows,sent,gone,earlier}:
  const see=(view:HTMLElement)=>{ seen.current={height:view.scrollHeight,client:view.clientHeight}; };
  const asks=useRef(earlier); useLayoutEffect(()=>{ asks.current=earlier; });
  const stands=useStandsStill(box,(view,far)=>{ if(far) atEnd.current=false; else if(atEnd.current) view.scrollTop=view.scrollHeight; see(view); });
- const {land,waits,went,drop}=useLeftAt(agent&&`team/${agent}`,{count,newest:last,stands:useStands({agent})});
+ const {land,waits,went,drop}=useLeftAt(agent&&`team/${agent}`,{count,newest:last,stands:useStands({agent}),read});
  const look=useCallback(()=>{
   const view=box.current; if(!view?.clientHeight) return;
   if(tooShort(view)||waits()) asks.current?.(true);
@@ -39,8 +40,8 @@ export function useTeamPlace({agent,oldest,last,count=0,rows,sent,gone,earlier}:
    held.current=null; atEnd.current=false;
    if(place.turn?.isConnected) view.scrollTop+=place.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-place.gap;
   }
-  if(land(view)) atEnd.current=false;
-  else if(atEnd.current) {
+  const put=land(view); if(put) atEnd.current=put==='end';
+  if(put!=='there'&&atEnd.current) {
    // What is written while the text stands still is not followed yet: no scroll is judged by its size.
    if(!own&&stands(view)) return;
    view.scrollTop=view.scrollHeight;

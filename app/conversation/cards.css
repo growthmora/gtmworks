@@ -83,6 +83,10 @@
 .gw .qcard__q { font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; white-space: pre-line; }
 .gw .qcard__hint { font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .qcard__opts { display: flex; flex-direction: column; gap: 1px; padding: 8px; }
+/* What went with an answer from the message box (#5400), under its words and on their side. */
+.gw .qcard__with { display: grid; justify-items: start; gap: 6px; padding: 0 16px 16px; }
+.gw .qcard__with :is(.cites, .cites > li) { justify-items: start; }
+.gw .qcard__with .msg-files { justify-content: flex-start; }
 .gw .qcard__error { margin: 0; padding: 0 16px 12px; font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
 .gw .reply-card .opt { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; width: 100%; padding: 8px; border-radius: var(--gw-r-md); text-align: start; }
 .gw .opt__key {

@@ -306,20 +306,33 @@ test('what the chat says by itself never answers the question the Turn waits on:
 // #5034: a message with cites is one message whole, as one with a file is: it goes now, never into the queue of words, and
 // never as the answer to the question the Turn waits on.
 test('while the Agent works a message with a cite goes at once, as one with a file does', async () => {
- const answer = vi.fn(async () => null);
  const posted: { message?: string }[] = [];
  vi.stubGlobal('fetch', vi.fn(async (_url: string, options?: RequestInit) => {
   if (options?.method === 'POST') { const body = options.body; posted.push(body instanceof FormData ? Object.fromEntries(body) : JSON.parse(String(body))); }
   return Response.json({ run: 'r-1' });
  }));
- const { screen, box } = await chatWithBox({ answer });
+ const { screen, box } = await chatWithBox();
  box.current!.cite({ reply: 2, at: 0, quote: 'the words' });
  await screen.getByRole('textbox', { name: 'Comment (optional)' }).fill('Why?');
  await userEvent.keyboard('{Control>}{Enter}{/Control}');
  await expect.poll(() => posted.filter(each => each.message).length).toBe(1);
  expect(posted.find(each => each.message)!.message).toContain('> the words\n| Why?');
  expect(words()).toEqual([]);
- expect(answer).not.toHaveBeenCalled();
+});
+
+// #5400: a question that waits is answered by it, as by one with a file, and nothing is sent behind the Turn that waits.
+test('while a question waits a message with a cite answers it', async () => {
+ const answer = vi.fn(async () => null);
+ const posted: string[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, options?: RequestInit) => { if (options?.method === 'POST') posted.push(String(options.body)); return Response.json({ run: 'r-1' }); }));
+ const { screen, box } = await chatWithBox({ answer });
+ box.current!.cite({ reply: 2, at: 0, quote: 'the words' });
+ await screen.getByRole('textbox', { name: 'Comment (optional)' }).fill('Why?');
+ await userEvent.keyboard('{Control>}{Enter}{/Control}');
+ await expect.poll(() => answer.mock.calls.length).toBe(1);
+ expect(String((answer.mock.calls as unknown[][])[0][0])).toContain('> the words\n| Why?');
+ expect(words()).toEqual([]);
+ expect(posted.filter(each => each.includes('the words'))).toEqual([]);
 });
 
 // #5173: a waiting message names the board its box showed. One that may no longer be named goes from it, and the person is told; one

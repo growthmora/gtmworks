@@ -39,6 +39,7 @@ import { MentionedWords } from '@/app/conversation/mentions';
 import { AnswerCard } from '@/app/conversation/answers';
 import { isSaid, saidIn } from '@/lib/team-chat-marks.mjs';
 import { ReplyCard } from '@/app/reply-card';
+import { answerWith } from '@/app/conversation/answer-with';
 import { CompactedLine, FilesChanged, SubagentCard, withRelay } from '@/app/turn-cards';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Arrival } from '@/lib/arrivals';
@@ -125,7 +126,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
  if('live' in props) return liveReply(props.live,c,cb);
  const {message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,knowledge,relay,drawnCards,canBranch,handed,putOn,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,onAnswer,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}=props;
- const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId);
+ const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId); const drawWith=answerWith(slug,fileHref);
  const faceOf=(size:number,agent?:string,name=agentName)=><span aria-hidden="true"><AgentFace agent={agent||face} name={name} size={size}/></span>;
  const reactable=writer&&message.reaction?.row!==undefined;
  const answer=onAnswer&&isSaid(message)&&!!saidIn(message)?()=>onAnswer(message):undefined;
@@ -239,7 +240,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
-    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={lead} may={permit}/>)}
+    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={lead} may={permit} drawWith={drawWith}/>)}
    </>}>
    {/* The Apps the reply asked to connect (#4561): each in its box, to press now or later. */}
    {agentId&&message.steps?.list.some(step=>step.apps)&&<AppBoxes steps={message.steps.list} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}

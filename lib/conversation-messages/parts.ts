@@ -1,12 +1,14 @@
 import type { SessionMessage } from '../engine.mjs';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from '../attachments.mjs';
 import { carriedOf, type BoardCarried } from '../carried-boards.mjs';
+import type { MessageFile } from '../conversations';
 import { linkedSession } from '../conversation-links.mjs';
 import { replyFileTags } from '../media-tags.mjs';
 import { outsideAssistantOf } from '../outside-assistant-mark.mjs';
 import { pressOf } from '../page-press.mjs';
 import { queuedRow } from '../queued-rows.mjs';
 import { referencesIn, stagedName } from '../reference-text.mjs';
+import { sentText } from '../sent-ask.mjs';
 import { spokenReply } from '../silent-reply.mjs';
 import { partedByCopies, withoutAttachedContext } from '../team-chat-words.mjs';
 
@@ -129,9 +131,10 @@ function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:bool
 }
 /** @param {SessionMessage} [message] */
 // A person's row is read as a Turn on the Engine's socket keeps it (#1494), every private Conversation's since #1511; a
-// row a Run wrote before, with no such head, is read as the Run wrote it.
+// row a Run wrote before, with no such head, is read as the Run wrote it. What the person sent is read, never the Engine's line of the Agent's
+// Screen after it (#5400, lib/sent-ask.mjs).
 export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string,carries?:BoardCarried[]} {
- const text=textOf(message?.content);
+ const text=sentText(message,textOf(message?.content));
  if(message?.role==='assistant') return {...replyFileTags(spokenReply(text.replace(oldToolBlock,'')),[profile],held),images:[],refs:[]};
  const sent=socketParts(text,images,queuedRow(message));
  if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.copies?{copies:sent.copies}:{}),...(sent.via?{via:sent.via}:{}),...(sent.pressed?{pressed:sent.pressed}:{}),...(sent.carries?{carries:sent.carries}:{})};
@@ -144,4 +147,16 @@ export function messageParts(message:SessionMessage|undefined,profile:string,ima
  lines.pop();
  const body=lines.join('\n');
  return {body:body===engineQuestion?'':body,paths:[],beside:[],images:found,refs:[]};
+}
+
+/** The files a person's words carried, as they are named under them: an image by the key it is read by. A Turn's file and link (#1494)
+ * are named, never read back: the file is the Engine's, in the session's own attachments, and the link is the person's own address. A
+ * large paste is named as "Pasted content". Each keeps its reference as the Engine holds it (`ref`), so Try again sends it again as it was.
+ * A linked Conversation (#1505) is named by its session, which the page's read turns into the reader's own Conversation. */
+export function sentFiles({images,refs,copies=[]}:{images:string[],refs:MessageRef[],copies?:string[]},keyOf:(n:number)=>string):MessageFile[] {
+ const files:MessageFile[]=images.map((_,n)=>({id:n,name:'',image:true,key:keyOf(n)}));
+ refs.forEach((ref,n)=>files.push(ref.kind==='session'?{id:images.length+n,name:'',linked:ref.value,ref:ref.line}:ref.kind==='url'?{id:images.length+n,name:ref.value,link:ref.value,ref:ref.line}
+  :{id:images.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(ref.copy?{copy:ref.copy}:{}),...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
+ copies.forEach((name,n)=>files.push({id:refs.length+n,name}));
+ return files;
 }

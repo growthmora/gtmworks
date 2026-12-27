@@ -8,6 +8,7 @@ import { servedEnvs } from '../lib/served-models.mjs';
 import { WebSocketServer } from 'ws';
 import { disorderFromEnvironment } from './fake-hermes-disorder.mjs';
 import { readFileSync } from 'node:fs';
+import { constants, inflateSync } from 'node:zlib';
 import { load, dump } from 'js-yaml';
 import { archiveRoot, buildTarGz, parseTarGz } from '../lib/tar-gz.mjs';
 import { noteRoute } from './engine-routes.mjs';
@@ -411,7 +412,7 @@ function kanbanState(slug='default') {
     if(typeof body.assignee==='string') {
      if(body.reclaim_first===true) this.reclaim(id,'reassign');
      if(task.claim_lock&&task.status==='running') fail(`cannot reassign ${id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`);
-     else { if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0; task.assignee=body.assignee||null; event(id,'assigned',{assignee:task.assignee}); }
+     else { if(task.assignee!==(body.assignee||null)) Object.assign(task,{consecutive_failures:0,last_failure_error:null}); task.assignee=body.assignee||null; event(id,'assigned',{assignee:task.assignee}); }
     }
     if(Number.isSafeInteger(body.priority)) { task.priority=body.priority; event(id,'reprioritized',{priority:task.priority}); }
     return entry;
@@ -577,7 +578,11 @@ function kanbanState(slug='default') {
    this.ticks++;
    // A tick first promotes every Card whose parents are done (dispatch_once's recompute_ready).
    this.recompute();
-   const spawned=this.dispatchOff?[]:tasks.filter(task=>task.status==='ready'&&task.assignee);
+   const ready=this.dispatchOff?[]:tasks.filter(task=>task.status==='ready'&&task.assignee);
+   // One the model provider just refused is left five minutes, whoever asks for the tick (docs/engine-probes/stopped-work.md, #5395).
+   const cooling=ready.filter(task=>{ const last=runs.findLast(run=>run.task_id===task.id); return !!task.last_failure_error&&last?.outcome==='rate_limited'&&Date.now()/1000-last.ended_at<300; });
+   for(const task of cooling) event(task.id,'respawn_guarded',{reason:'rate_limit_cooldown'});
+   const spawned=ready.filter(task=>!cooling.includes(task));
    for(const task of spawned) {
     const opened=this.run(task.id,{profile:task.assignee,claim_lock:`fake:${task.id}`});
     Object.assign(task,{status:'running',started_at:task.started_at??clock,claim_lock:`fake:${task.id}`,current_run_id:opened.id});
@@ -1102,7 +1107,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // every keyboard and pointer message that reached a Screen, which the Engine lets through only from the viewer holding
   // its lease (tools/bot_desktop/rfb_filter.py). `screenStreams` counts the streams open now.
   screenTickets:/** @type {Map<string,{profile:string,viewer:string,expires:number}>} */(new Map()),
-  screenInputs:/** @type {{profile:string,viewer:string,kind:'key'|'pointer',down?:boolean,key?:number,x?:number,y?:number,mask?:number}[]} */([]),screenStreams:0,
+  screenInputs:/** @type {{profile:string,viewer:string,kind:'key'|'pointer'|'clipboard',down?:boolean,key?:number,text?:string|null,x?:number,y?:number,mask?:number}[]} */([]),screenStreams:0,
   // Profiles the Run API answers 404 for, as Hermes does for one it does not serve; a removed profile joins them.
   unknownProfiles:/** @type {string[]} */([]),
   // The install's managed configuration (ADR 0040): the Engine applies it after every profile's own config, and a list
@@ -4736,7 +4741,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     state.patches.push({id:task.id,body});
     if(typeof body?.assignee==='string') {
      if(task.claim_lock&&task.status==='running') return send(response,409,{detail:`cannot reassign ${task.id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`});
-     if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0;
+     if(task.assignee!==(body.assignee||null)) Object.assign(task,{consecutive_failures:0,last_failure_error:null});
      task.assignee=body.assignee||null;
      state.event(task.id,'assigned',{assignee:task.assignee});
     }
@@ -5135,7 +5140,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  // The live stream of a Screen (hermes_cli/web_routers/display.py): accepted, then closed with 4401 unless it brings a
  // ticket display.observe minted, unused and under 30 seconds old; with one, raw RFB 3.8 as binary frames from a Screen
  // of 64 by 40 with no password, which answers each full request with one plain picture. Keyboard and pointer messages
- // reach the Screen only from the viewer that holds its lease; the stream also ends when its Screen stops.
+ // reach the Screen only from the viewer that holds its lease; the stream also ends when its Screen stops. The clipboard is
+ // Xvnc's extended one (measured on the pinned sandbox, #5401): the Screen says it takes text, the viewer says it has some,
+ // and the Screen then asks for it; nothing copied on the Screen is sent (-SendCutText=0). One entry of screenInputs is made
+ // as the text is announced, and holds the text once it came.
  function displayStream(ws,ticket) {
    const held=settings.screenTickets.get(ticket); settings.screenTickets.delete(ticket);
    if(!held||held.expires<Date.now()) { ws.close(4401,'display ticket missing, expired or used'); return; }
@@ -5148,7 +5156,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ws.on('close',()=>{ settings.screenStreams--; clearInterval(watch); });
    const width=64, height=40;
    let stage='version', buffer=Buffer.alloc(0);
-   const u16=n=>{ const b=Buffer.alloc(2); b.writeUInt16BE(n); return b; }; const u32=n=>{ const b=Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+   const u16=n=>{ const b=Buffer.alloc(2); b.writeUInt16BE(n); return b; }; const u32=n=>{ const b=Buffer.alloc(4); b.writeUInt32BE(n>>>0); return b; };
+   const i32=n=>{ const b=Buffer.alloc(4); b.writeInt32BE(n); return b; };
+   const cut={text:1,caps:1<<24,request:1<<25,peek:1<<26,notify:1<<27,provide:1<<28};
    ws.send(Buffer.from('RFB 003.008\n'));
    const allowed=()=>screen().holder==='human'&&screen().viewer===held.viewer;
    const lengths={0:20,3:10,4:8,5:6};
@@ -5168,10 +5178,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const type=buffer[0];
     let size=lengths[type];
     if(type===2) { if(buffer.length<4) return; size=4+4*buffer.readUInt16BE(2); }
-    else if(type===6) { if(buffer.length<8) return; size=8+buffer.readUInt32BE(4); }
+    else if(type===6) { if(buffer.length<8) return; size=8+Math.abs(buffer.readInt32BE(4)); }
     else if(size===undefined) { ws.close(1003,`unknown RFB message ${type}`); return; }
     if(buffer.length<size) return;
     const message=buffer.subarray(0,size); buffer=buffer.subarray(size);
+    if(type===2&&Array.from({length:message.readUInt16BE(2)},(_,at)=>message.readUInt32BE(4+4*at)).includes(0xC0A1E5CE))
+     ws.send(Buffer.concat([Buffer.from([3,0,0,0]),i32(-8),u32(cut.caps|cut.request|cut.peek|cut.notify|cut.provide|cut.text),u32(20480)]));
+    if(type===6&&message.readInt32BE(4)<0&&allowed()) {
+     const flags=message.readUInt32BE(8);
+     if(flags===((cut.notify|cut.text)>>>0)) { settings.screenInputs.push({profile:held.profile,viewer:held.viewer,kind:'clipboard',text:null}); ws.send(Buffer.concat([Buffer.from([3,0,0,0]),i32(-4),u32(cut.request|cut.text)])); }
+     if(flags===((cut.provide|cut.text)>>>0)) { const given=inflateSync(message.subarray(12),{finishFlush:constants.Z_SYNC_FLUSH}); const at=settings.screenInputs.findLast(input=>input.kind==='clipboard'); if(at) at.text=given.subarray(4,4+given.readUInt32BE(0)).toString('utf8').replace(/\0$/,'').replaceAll('\r\n','\n'); }
+    }
     if(type===3&&message[1]===0) ws.send(Buffer.concat([Buffer.from([0,0]),u16(1),u16(0),u16(0),u16(width),u16(height),u32(0),Buffer.alloc(width*height*4,0x80)]));
     if(type===4&&allowed()) settings.screenInputs.push({profile:held.profile,viewer:held.viewer,kind:'key',down:message[1]===1,key:message.readUInt32BE(4)});
     if(type===5&&allowed()) settings.screenInputs.push({profile:held.profile,viewer:held.viewer,kind:'pointer',mask:message[1],x:message.readUInt16BE(2),y:message.readUInt16BE(4)});

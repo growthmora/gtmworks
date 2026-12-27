@@ -29,3 +29,4 @@ export const screenshotLine:RegExp;
 export const imageRefLine:RegExp;
 export function imageMarkerWords(text:string):boolean;
 export const imageMarkerRefusal:'conversationImageMarkerRefused';
+export const answerAlone:string;

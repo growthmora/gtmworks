@@ -7,6 +7,8 @@ import type { Asking } from '@/app/conversation/engine-run';
 import { AppBox } from '@/app/conversation/app-box';
 import { PluginBox } from '@/app/conversation/plugin-box';
 import { SkillBox } from '@/app/conversation/skill-box';
+import { withOwnImages } from '@/app/conversation/answer-send';
+import type { DrawWith } from '@/app/conversation/answer-with';
 
 // The card the open Run waits on (#878), drawn as every card of a reply is (app/reply-card.tsx): a question, or a
 // request to act with the choices this person may send. Its id on the page is the Engine's own id's number, for the card's
@@ -19,13 +21,14 @@ function askingCard({card,settled,at}:Asking&{card:{kind:'question'|'permission'
  const id=cardNumber(card.id);
  if(card.kind==='question') {
   const asked={id,kind:'question' as const,title:card.text,question:card.text,choices:card.choices,multiple:card.multiple};
-  return !settled?{...asked,state:'open'}:'answer' in settled?{...asked,state:'answered',answer:settled.answer}:'answers' in settled&&settled.answers[0]?{...asked,state:'answered',answer:settled.answers[0]}:{...asked,state:'closed'};
+  const went=settled&&'with' in settled&&settled.with?.[0]?{with:withOwnImages(card.id,settled.with[0])}:{};
+  return !settled?{...asked,state:'open'}:'answer' in settled?{...asked,state:'answered',answer:settled.answer,...went}:'answers' in settled&&settled.answers[0]?{...asked,state:'answered',answer:settled.answers[0]}:{...asked,state:'closed'};
  }
  const asked={id,kind:'permission' as const,title:card.description,description:card.description,command:card.command,choices:card.choices,...(card.tool?{tool:card.tool}:{}),...(card.cut?{cut:card.cut}:{}),...(card.build?{build:card.build}:{})};
  return settled&&'choice' in settled&&at?{...asked,state:'decided',choice:settled.choice,at}:settled&&'closed' in settled?{...asked,state:'closed'}:{...asked,state:'open'};
 }
 export type AskingPost=(body:Record<string,unknown>)=>Promise<{ok:boolean,body:Record<string,unknown>}>;
-export function AskingCard({company,conversation,agent,asking,writer,chips,settle,post:sendTo}:{company:string,conversation:string,agent:{id:string,name:string},asking:Asking,writer:boolean,chips:boolean,settle:(settled:LiveSettled)=>void,post?:AskingPost}) {
+export function AskingCard({company,conversation,agent,asking,writer,chips,settle,post:sendTo,drawWith}:{company:string,conversation:string,agent:{id:string,name:string},asking:Asking,writer:boolean,chips:boolean,settle:(settled:LiveSettled)=>void,post?:AskingPost,drawWith?:DrawWith}) {
  const {run,id}=asking.card;
  const post=sendTo??(async(body:Record<string,unknown>)=>{
   try {
@@ -50,15 +53,15 @@ export function AskingCard({company,conversation,agent,asking,writer,chips,settl
  // A question of several parts on a Turn on the Engine's socket (#1484) is answered part by part and confirmed once.
  if(asking.card.kind==='question'&&asking.card.parts) {
   const {settled}=asking;
-  const state=!settled?{kind:'open' as const}:'answers' in settled?{kind:'answered' as const,answers:settled.answers}:'answer' in settled?{kind:'answered' as const,answers:[settled.answer]}:{kind:'closed' as const};
-  return <QuestionPartsCard key={id} id={id} parts={asking.card.parts} state={state} fresh answer={writer?async parts=>{
+  const state=!settled?{kind:'open' as const}:'answers' in settled?{kind:'answered' as const,answers:settled.answers,...(settled.with?{with:settled.with.map(each=>each&&withOwnImages(id,each))}:{})}:'answer' in settled?{kind:'answered' as const,answers:[settled.answer]}:{kind:'closed' as const};
+  return <QuestionPartsCard key={id} id={id} parts={asking.card.parts} state={state} fresh drawWith={drawWith} answer={writer?async parts=>{
    const {ok,body}=await post({intent:'answer',question:id,parts});
    if(!ok) return typeof body.error==='string'?body.error:'conversationFailed';
    if(Array.isArray(body.answer)) settle({kind:'question',id,answers:body.answer as (string|string[]|null)[]});
    return null;
   }:undefined}/>;
  }
- return <ReplyCard card={card} fresh chips={chips} may={asking.card.kind==='permission'?asking.card.choices:[]}
+ return <ReplyCard card={card} fresh chips={chips} drawWith={drawWith} may={asking.card.kind==='permission'?asking.card.choices:[]}
   answer={writer?async(_card,choice)=>{
    const {ok,body}=await post({intent:'answer',question:id,choice});
    if(!ok) return typeof body.error==='string'?body.error:'conversationFailed';

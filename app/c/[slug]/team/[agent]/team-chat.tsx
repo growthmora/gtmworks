@@ -170,6 +170,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [reads]=useState(readOrder); const [olderReads]=useState(readOrder); const last=useRef<ChatRead|null>(null);
  // The chat could not be read a few times in a row: what is drawn is what was last read, and nobody can say who is writing.
  const [unread,setUnread]=useState(false); const missed=useRef(0);
+ // A read of this page's own has answered: until then what is drawn may be the router's copy from an earlier look.
+ const [readHere,setReadHere]=useState(false);
 
  // A message the person sent leaves the page's own list once the session holds it (notHeld), and its images go with it (#4534)
  // once it is certain which message it is. A read made before the server kept its writer still names it: `own` (#4455).
@@ -223,7 +225,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   if(!taken) return last.current;
   const body=taken.answer;
   if(!body) { if(++missed.current>=unreadAfter) setUnread(true); return null; }
-  missed.current=0; notReached.current=0; setUnread(false); last.current=body; if(looked) tellTeamChatSeen(agent.id); if(body.reacted) reactedAt.current=body.reacted.at;
+  missed.current=0; notReached.current=0; setUnread(false); setReadHere(true); last.current=body; if(looked) tellTeamChatSeen(agent.id); if(body.reacted) reactedAt.current=body.reacted.at;
   const gap=!!body.more&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
   if(gap) {
    // Nor do the pages before it reach the last one read (`backToSeen`): the newest page is drawn whole and the older one is
@@ -381,7 +383,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // The reader's place, as an open Conversation keeps it: at the end until they leave it, then where they read.
  const unstored=sent.filter(one=>one.end).length;
- const {box:transcript,scrolled,hold,settled,newest,followEnd}=useTeamPlace({agent:agent.id,oldest:record.messages[0]?.id,last:record.messages.at(-1)?.id,count:record.messages.length,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost,
+ const {box:transcript,scrolled,hold,settled,newest,followEnd}=useTeamPlace({agent:agent.id,oldest:record.messages[0]?.id,last:record.messages.at(-1)?.id,count:record.messages.length,read:readHere,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost,
   earlier:more&&!older?filling=>{ if(!failed.current) void earlier(filling); }:null});
  useLooking(agent.id); useBroughtToNewest(newest);
 

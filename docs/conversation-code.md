@@ -78,6 +78,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
 | A message the Engine queued, written in the session at once and marked (#5168): put after the reply in progress, and never the message a Turn answers | `lib/queued-rows.mjs` |
 | A stored message as a person reads it: its words, and the images, files, links and linked Conversations it carries (`messageParts`) | `lib/conversation-messages/parts.ts` |
+| What a person sent, from the Engine's row of it: never the line the Engine adds about the Agent's Screen, in a message drawn, copied, sent again, previewed or found by a search (#5400) | `lib/sent-ask.mjs` |
+| An answer to a question with files, read back from the session: its words, and what went with it (`answerDrawn`, #5400) | `lib/conversation-messages/answers.ts` |
 | A message the Engine folded its compaction summary into, a request it restated after one, and a summary alone: the reads of `lib/engine/sessions.mjs` go through `liveRows`, so a reader meets the live words (#4624); a restated request that names its original stands in its place, and is known by its uids (#5220); the Team chat reads the same | `lib/compaction-carrier.mjs` |
 | Whether two readings name one message of the person's: by its uid, or one it stands for (#5220), else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
 | The Steps a Team chat's reply keeps once it lands, and a stopped Turn's (`replySteps`), read from the page's own rows; one opened is `teamChatStep` in `lib/team-chat.ts`, behind `app/api/team-chat-step/route.ts` (#4530) | `lib/team-chat-steps.ts` |
@@ -133,6 +135,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`); the Company knowledge line, the first row of the newest reply's steps fold (`StepsList`'s `knowledge`, passed by `turns.tsx`, #2476) | | `steps.css` |
 | How long a running Turn and its Step have run, on the live line and the Step (`app/running-time.tsx`, #1549) | | `notes.css`, `steps.css` |
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx`; what is chosen on a question of several parts and not confirmed yet: `staged-parts.ts` | `cards.css` |
+| An answer from the message box with files, links, linked Conversations or Tasks (#5400): how it is sent, and what the answered card draws under its words | `answer-send.ts`, `answer-with.tsx` | `cards.css` |
 | What any box for an Administrator's press is made of: who may press it, its states, a press kept while its box is drawn again (#4561, #4563, #4564) | `request-box.tsx` | `cards.css` |
 | The box that connects an App, while its Turn waits and in the reply it was left in (#4561); its press is `app/app-sign-in.ts` | `app-box.tsx` | `cards.css` |
 | The same box for a Skill of the hub (#4563): what it does, its source, the install check, for this Agent or for every Agent; its press is `/api/skill-hub`, and `/api/skill-box` says whether one a reply left is installed since | `skill-box.tsx` | `cards.css` |
@@ -202,6 +205,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A Turn that ends before it begins: Stop while its Agent starts, an Agent that cannot start (#4183) | `conversation-turns-start.test.mjs` |
 | Steer | `conversation-turns-steer.test.mjs` |
 | Steer with images and files (#5168) | `conversation-turns-steer-files.test.mjs` |
+| An answer to a question with images and files (#5400) | `conversation-answer-files.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
 | A Team chat's watch: Steps live to every Member, a late joiner, no watch with nobody on the chat (#2081) | `conversation-turns-team-watch.test.mjs` |
