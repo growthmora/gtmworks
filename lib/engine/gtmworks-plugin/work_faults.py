@@ -43,7 +43,7 @@ PING_AFTER = 90.0
 PING_SECONDS = 10.0
 # The Engine's classes of a model call's failure (agent/error_classifier.py FailoverReason) that are the account's.
 ACCOUNT = frozenset({"billing", "billing_unverified", "auth", "auth_permanent", "rate_limit", "upstream_rate_limit"})
-# Its own sentences for an account that cannot be used, which that classifier has no class for (lib/engine/model-failure.mjs
+# Its own sentences for an account that cannot be used, which that classifier has no class for (lib/model-failure.mjs
 # reads the same).
 ACCOUNT_WORDS = re.compile(r"rejected your (?:API key|sign-in)|\bNo (?:usable |AWS |Anthropic |Azure Anthropic )?(?:credentials|API key) found"
                            r"|is not connected to any AI provider|rate-limit(?:ed|ing) ", re.I)

@@ -58,7 +58,7 @@ beforeEach(() => {
 afterEach(() => { land(); vi.unstubAllGlobals(); });
 
 const routine = { id: 'r1', name: 'Weekly recap', prompt: 'Write it.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: 'UTC', on: true,
- state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false } } as unknown as Routine;
+ state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastCause: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false } } as unknown as Routine;
 const task = (column: string, kind?: string) => ({ id: 't_1', title: 'Ads', column, archived: false, symbol: kind ? { kind } : null, agent: { id: 'a1', name: 'Ads' }, review: null, comments: [], activity: [], runs: [], files: [] }) as unknown as CompanyCard;
 const c = (key: string) => key;
 const workflow = { columns: ['ready', 'done'].map(key => ({ key, label: key, icon: '', dragTarget: true })), manual: { ready: ['done'] }, archived: 'archived' };

@@ -12,7 +12,8 @@ import { useKeptText } from './kept-text';
 import { movedByHand } from '@/lib/task-news';
 import { saveKey } from '@/lib/save-key';
 import { boardChoice, boardQuery } from './board-read';
-import { causeKey } from './card-talk';
+import { CauseFix, causeKey } from './run-cause';
+import { useI18n } from '@/lib/i18n-client';
 import './card-review.css';
 
 // A review on a Card (spec #831, #839; design-reference-card: cwCalloutHTML's review, cwSendBack, verStHTML): the callout
@@ -35,7 +36,7 @@ const Face=({by}:{by:Review['by']})=>!by?null:'person' in by
  * send-back reason opens its box by itself (#1746). */
 export function ReviewCallout({company,board=boardChoice(company),card,writer,person,c,sym,label,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,c:Say,
  sym:(kind:'review'|'reviewFailed'|'sentBack')=>ReactNode,label:string,onDone:(answer:BoardAnswer)=>void}) {
- const kept=useKeptText(person,`card:${card.id}:sendback`); const reason=kept.text;
+ const {t}=useI18n(); const kept=useKeptText(person,`card:${card.id}:sendback`); const reason=kept.text;
  const [open,setOpen]=useState(kept.restored); const [empty,setEmpty]=useState(false);
  const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
  // The kept draft may land after the first draw, from this browser's storage.
@@ -69,7 +70,7 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
  return <section className="cw-call cw-call--wait" aria-label={label}>
   <div className="cw-call__head">{sym(waiting)}{by&&<span className="cw-call__face" title={nameOf(by,c)}><Face by={by}/></span>}
    <div className="cw-call__body">{review?.state==='requested'&&review.text?<div className="cw-call__q" dir={ownDirection(review.text)}><CardDescription body={review.text} c={c}/></div>:<p className="cw-call__q" dir="auto">{c('runReview')}</p>}
-    {waiting==='reviewFailed'&&<p className="cw-call__why">{c('cwReviewFailedWhy')} {c(causeKey[card.cause??'unknown'])}</p>}</div></div>
+    {waiting==='reviewFailed'&&<p className="cw-call__why">{c('cwReviewFailedWhy')} {t(causeKey[card.cause??'unknown'])}<CauseFix cause={card.cause??'unknown'}/></p>}</div></div>
   {writer&&(open?<>
    <div className="cw-ans"><label className="sr-only" htmlFor="cw-reason">{c('cwReason')}</label>
     <textarea className="set-input set-textarea" id="cw-reason" data-pasted="markdown" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy} maxLength={commentLimit}

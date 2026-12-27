@@ -168,3 +168,24 @@ export function withTaskWindow(fake) {
  current=fake;
  return fake;
 }
+
+/**
+ * The model provider did not take a Task's try (#5382), as the pinned Engine was measured to end it (docs/engine-probes/stopped-work.md):
+ * a key refused or no such model (`forGood`) stops the Task at its first try, anything else puts it back to be tried again, in the
+ * Engine's one sentence for all of them. The provider's `words` are in the worker's log, under the line of its exit code.
+ * @param {any} kanban @param {string} id @param {string} words @param {{forGood?:boolean}} [how]
+ */
+export function providerRefuses(kanban,id,words,{forGood=false}={}) {
+ const task=kanban.tasks.find(found=>found.id===id); const from=task.status==='review'?'review':'ready';
+ const run=kanban.runs.find(found=>found.task_id===id&&found.ended_at==null)??kanban.run(id,{profile:task.assignee});
+ const pid=26000+run.id; const code=forGood?78:75; const outcome=forGood?'crashed':'rate_limited';
+ kanban.logs??=new Map();
+ kanban.logs.set(id,`${kanban.logs.get(id)??''}Session: local-${run.id}\n\n[kanban-worker-exit] rc=${code}\n${words}\n`);
+ const error=forGood?`pid ${pid} exited on a terminal provider error (exit 78): the provider rejected this profile's credential or model — fix the configuration, then unblock. [owner admission settled failed] Worker's last output: "Session: local-${run.id} ${words.replace(/\s+/g,' ')}"`
+  :`pid ${pid} exited rate-limited (quota wall) — requeued without counting a failure [owner admission settled failed]`;
+ Object.assign(run,{status:outcome,outcome,error,ended_at:run.started_at+1});
+ Object.assign(task,{status:forGood?'blocked':from,last_failure_error:error,consecutive_failures:(task.consecutive_failures??0)+(forGood?1:0),claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
+ kanban.event(id,outcome,{pid,exit_code:code,...forGood?{terminal_provider:true}:{retry_status:from}},run.id);
+ if(forGood) kanban.event(id,'gave_up',{failures:task.consecutive_failures,effective_limit:2,limit_source:'dispatcher',error,trigger_outcome:'crashed',retry_status:from},run.id);
+ else kanban.event(id,'respawn_guarded',{reason:'rate_limit_cooldown'});
+}

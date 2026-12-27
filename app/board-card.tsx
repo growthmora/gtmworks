@@ -39,7 +39,7 @@ export function useCardLabel(columnName:(column:string)=>string,waitingPage=fals
   const comments=t(...counted('boardCardComments',card.comments));
   const waitsOn=waitingPage&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t(card.waits.writers?'boardWaitingWriters':'boardWaitingLeads'):'';
   const warned=card.warnings&&card.warnings.count>0?warningWords.summary(card.warnings):'';
-  const stale=card.quiet?t('boardTileQuiet'):card.stale?t(card.stale==='red'?'boardStaleRed':'boardStaleAmber'):'';
+  const stale=card.quiet?t('boardTileQuiet'):card.held?t('boardTileHeld'):card.stale?t(card.stale==='red'?'boardStaleRed':'boardStaleAmber'):'';
   return [card.title,card.board?`${t('board')}: ${card.board.name}`:'',columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),warned,stale,waitsOn,t('boardCardAssignee',who),blockWords(t,card),card.needsAssignee?t('boardCardNeedsAssignee'):takerOf(t,card),card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
  };
 }
@@ -150,7 +150,8 @@ export function BoardCardBody({card,href,open,pick=null,link,inLane=false}:{card
    {waitTag}
    {block&&<span className={`kt-tag kt-block${waits?.mine?' kt-tag--wait':''}`} title={waits?.mine?t('boardTileWaitingYou'):undefined}>{block}</span>}
    {card.quiet&&<span className="kt-tag kt-tag--quiet" title={t('boardTileQuietHint')}>{t('boardTileQuiet')}</span>}
-   {card.stale&&!card.quiet&&!waits?.mine&&<span className={`kt-tag kt-tag--stale is-${card.stale}`} title={t(card.stale==='red'?'boardStaleRed':'boardStaleAmber')}>{t('boardTileStale')}</span>}
+   {card.held&&<span className="kt-tag kt-tag--quiet" title={t('boardTileHeldHint')}>{t('boardTileHeld')}</span>}
+   {card.stale&&!card.quiet&&!card.held&&!waits?.mine&&<span className={`kt-tag kt-tag--stale is-${card.stale}`} title={t(card.stale==='red'?'boardStaleRed':'boardStaleAmber')}>{t('boardTileStale')}</span>}
    {warnings&&warnings.count>0&&<span className={`kt-warn kt-warn--${warnings.severity}`} role="img" aria-label={warned.summary(warnings)} title={warned.summary(warnings)}><ShellIcon name="alert"/></span>}
    {card.line&&card.line.kind!=='whole'&&<CardLineName line={card.line} icon={false} className="kt-line"/>}
    {card.board&&<span className="kt-board" title={`${t('board')}: ${card.board.name}`}><ShellIcon name="board"/><bdi>{card.board.name}</bdi></span>}

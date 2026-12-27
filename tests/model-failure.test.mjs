@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modelFailure } from '../lib/engine/model-failure.mjs';
+import { modelFailure } from '../lib/model-failure.mjs';
 import { noProviderError, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError, modelEntitlementError, usageLimitFirstError, usageLimitError } from './fake-hermes.mjs';
 
 // A Turn's or Run's failure words read as the cause a retry cannot fix (#422, #457, #642), one reading for both since

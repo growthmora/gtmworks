@@ -14,6 +14,8 @@ import { nextMoment } from './card-window-edit';
 import { usePersonName } from './person-face';
 import { boardChoice, boardQuery } from './board-read';
 import { toast } from './toast';
+import { CauseFix, causeKey } from './run-cause';
+import { useI18n } from '@/lib/i18n-client';
 import './card-talk.css';
 
 // Talking to the work on a Card (spec #831, #838; design-reference-card: cwCalloutHTML, cwComposerHTML, cwSideHTML's
@@ -140,12 +142,14 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
  * Continue. A Viewer reads the question and is offered nothing that writes. Null for any other Card.
  * A Card the provider's usage limit stopped says so (#2984): when the limit resets, when the Engine's error says, and that
  * Continue before then stops the same way. `at` writes a moment in the reader's language. `roleChanged` says the reader's
- * Role was lowered while the window was open (#4468): the line stands where the answer box was. */
+ * Role was lowered while the window was open (#4468): the line stands where the answer box was.
+ * A Card the model provider holds back says why, and that the Engine tries it again by itself (#5382). */
 export function CardCallout({company,board=boardChoice(company),card,writer,roleChanged=false,person,c,sym,at,onDone,onLog}:{company:string,board?:string,card:CompanyCard,writer:boolean,roleChanged?:boolean,person:string,c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done,onLog?:()=>void}) {
- const kept=useKeptText(person,`card:${card.id}:answer`); const answer=kept.text;
+ const {t}=useI18n(); const kept=useKeptText(person,`card:${card.id}:answer`); const answer=kept.text;
  const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
  const kind=card.archived?null:card.symbol?.kind;
- if(kind!=='question'&&kind!=='failed') return null;
+ const held=card.archived?null:card.held;
+ if(!held&&kind!=='question'&&kind!=='failed') return null;
  const face=card.agent?<span className="cw-call__face" title={card.agent.name}><AgentFace agent={card.agent.id} size={28}/></span>:null;
  const head=(body:ReactNode)=><div className="cw-call__head">{sym}{face}<div className="cw-call__body">{body}</div></div>;
  async function act(go:()=>Promise<Sent>,refused:Record<string,string>,failed:string) {
@@ -161,6 +165,9 @@ export function CardCallout({company,board=boardChoice(company),card,writer,role
   setSaid(c(error==='cardTooLong'?'cwTooLong':refused[error]??failed));
   if(refused[error]) onDone({});
  }
+ if(held) return <section className="cw-call" aria-label={t('boardTileHeld')}>
+  {head(<p className="cw-call__q" dir="auto">{t(causeKey[held.cause])} {heldUntil(held.resetsAt,c,at)}{c('cwHeldWhy')}<CauseFix cause={held.cause}/></p>)}
+ </section>;
  if(kind==='question') {
   const send=()=>{
    if(busy) return;
@@ -184,7 +191,7 @@ export function CardCallout({company,board=boardChoice(company),card,writer,role
   </section>;
  }
  return <section className="cw-call cw-call--wait" aria-label={c('cwFailedCall')}>
-  {head(card.limit?<p className="cw-call__q" dir="auto">{c('cwLimitWhy')} {limitWhen(card.limit.resetsAt,c,at)}</p>:<p className="cw-call__q" dir="auto">{c('cwFailedWhy')} {c(causeKey[card.cause??'unknown'])}</p>)}
+  {head(card.limit?<p className="cw-call__q" dir="auto">{c('cwLimitWhy')} {limitWhen(card.limit.resetsAt,c,at)}<CauseFix cause="limit"/></p>:<p className="cw-call__q" dir="auto">{c('cwFailedWhy')} {t(causeKey[card.cause??'unknown'])}<CauseFix cause={card.cause??'unknown'}/></p>)}
   {(writer||onLog&&card.cause==='unknown')&&<div className="cw-call__acts">{onLog&&card.cause==='unknown'&&<button type="button" className="btn btn--secondary btn--sm" onClick={onLog}>{c('cwOpenLog')}</button>}
    {writer&&<button type="button" className="btn btn--primary btn--sm" disabled={busy}
    onClick={()=>void act(()=>post(company,board,'/api/board/card/run',{company,card:card.id,action:'continue'}),{cardNotStopped:'cwNotStopped'},'cwContinueFailed')}>
@@ -193,14 +200,14 @@ export function CardCallout({company,board=boardChoice(company),card,writer,role
  </section>;
 }
 
-/** Why a Run failed, in the catalogue's words (lib/run-cause.mjs, #4908). */
-export const causeKey={limit:'causeLimit',signIn:'causeSignIn',time:'causeTime',worker:'causeWorker',gaveUp:'causeGaveUp',unknown:'causeUnknown'} as const;
-
 /** When the provider's limit resets, and what Continue does before then. A reset already past says Continue may go on. */
 function limitWhen(resetsAt:number|null,c:Say,at:(epoch:number)=>string) {
  if(resetsAt==null) return c('cwLimitNoReset');
  return c(resetsAt*1000>Date.now()?'cwLimitResets':'cwLimitResetDue',at(resetsAt));
 }
+
+/** When the provider takes work again, where it said so and it is still to come. */
+const heldUntil=(resetsAt:number|null,c:Say,at:(epoch:number)=>string)=>resetsAt!=null&&resetsAt*1000>Date.now()?`${c('cwHeldResets',at(resetsAt))} `:'';
 
 /** Stop for an Agent working the Card, and Start for a Card stopped by a person, at the end of the Assignee row
  * (cwSideHTML's ctl). Null for any other Card. */

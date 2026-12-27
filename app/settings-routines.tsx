@@ -28,6 +28,7 @@ import { RoutineFacts, RoutineOptionsForm } from './routine-options';
 import { RoutineAsk } from './routine-ask';
 import { BlueprintPicker } from './routine-blueprints';
 import { RowOpener, useOpenRow } from './row-opener';
+import { CauseFix, causeKey } from './run-cause';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
@@ -208,7 +209,7 @@ function EarlierRuns({t,id,company,agent,routine,read,timezone,now}:{t:T,id:stri
 // Settings draws the page again; the details read the Agent's list again (`onChanged`). `idPrefix` keeps the row's ids
 // apart from the same Routine's row in Settings, which can be open over the details. `flash` marks a row just made.
 // A closed row (#4465) is its name, when it runs and last ran, its next run, Run now and its switch, with whatever went
-// wrong: a last run that didn't finish, a look that failed, a change refused. The rest waits in the opened row: how it
+// wrong: a last run that didn't finish, with why when the model provider refused it (#5382), a look that failed, a change refused. The rest waits in the opened row: how it
 // differs from the Engine's defaults, its last result (read as the row opens, for one that has run, #5155) and earlier runs, its three forms, and (#1029) the switch that sends
 // its result to the Agent's team chat, with the line that says what it costs, for those who change Routines (a reader sees
 // only that it does). A Routine switched off says so by its switch alone.
@@ -331,6 +332,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
    {(next||running||canManage&&routine.on)&&<span className="rt-meta">{next&&<span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>}
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}</span>}
+   {routine.lastCause&&<span className="rt-uses rt-why">{t(causeKey[routine.lastCause])}<CauseFix cause={routine.lastCause}/></span>}
    {lookWrong&&look}
    {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    <div className="row-body" id={`${id}-body`} ref={body} hidden={!shown}>

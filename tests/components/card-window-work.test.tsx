@@ -51,7 +51,7 @@ const run = (n: number, change: Partial<CompanyCard['runs'][number]>): CompanyCa
 
 test('each failed Run says why, and a cause nobody knows opens the Worker log', async () => {
  const { screen } = await open(cardOf({ column: 'blocked', symbol: { kind: 'failed' }, cause: 'signIn', failures: 2, runs: [run(1, {}), run(2, { cause: 'signIn' }), run(3, { state: 'done', cause: null })] }));
- await expect.element(screen.getByText('It failed twice in a row and stopped. The provider refused the sign-in or the key.')).toBeVisible();
+ await expect.element(screen.getByText('It failed and stopped. The provider refused the sign-in or the key. Ask an Administrator of the company to check it in Settings.')).toBeVisible();
  await screen.getByRole('tab', { name: /^Runs/ }).click();
  const panel = screen.getByRole('tabpanel');
  await expect.element(panel.getByText('The provider refused the sign-in or the key.')).toBeVisible();
