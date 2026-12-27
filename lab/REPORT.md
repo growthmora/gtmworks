@@ -294,18 +294,20 @@ The sixteen tens above count presses and waits. This one counts what is felt bet
 | 164 | Look for something: ten letters in the search box | 48 ms, 32 % | 128 ms, 88 % | 40 ms, 18 % | **80 ms, 53 %** |
 | 165 | Move the pointer about the page | 48 frames/s, 72 % | 10 frames/s, 99 % | 56 frames/s, 34 % | **46 frames/s, 69 %** |
 | 166 | Scroll a chat of 600 messages | 45 frames/s, 85 % | 11 frames/s, 98 % | 56 frames/s, 66 % | 18 frames/s, 97 % |
-| 167 | Carry a Task on the Kanban board | 58 frames/s, 76 % | 16 frames/s, 99 % | 59 frames/s, 60 % | 33 frames/s, 99 % |
+| 167 | Carry a Task on the Kanban board | 58 frames/s, 76 % | 16 frames/s, 99 % | 59 frames/s, 38 % | **53 frames/s, 83 %** |
 | 168 | Carry a card on the Plan board | 58 frames/s, 31 % | 48 frames/s, 77 % | 57 frames/s, 37 % | 47 frames/s, 79 % |
 | 169 | Go across the Plan board and back | 60 frames/s, 14 % | 57 frames/s, 51 % | 60 frames/s, 14 % | 57 frames/s, 49 % |
 | 170 | Leave a chat open and read | 14 % | 53 % | 4 % | **13 %** |
 
-Now: with #5410 and #5416, both merged (168 and 169 measured with #5410 alone; neither is touched by the second).
+Now: with #5410 and #5416, both merged (168 and 169 measured with #5410 alone; neither is touched by the second), and 167 with #5429.
 
 Before: one run at `cf607d17c` with #5394's change, which touches none of this. **One cause for most of it: the Agents' living faces.** Thirty-three are on screen here (the list of Agents, and their strip on the right). Their look costs nearly nothing; how they move does. Each breath's end wakes the page, blinks and glances wake it at scattered moments, 66 eyes and highlights set out toward the pointer sixteen times a second, and every frame the page draws for any reason styles each moving part of all thirty-three again. A page left open and read takes 13 % of a core all day, and nearly half of a slower one. Without them it takes none. In #5410 the small faces of Agents that do nothing hold still while the hand types, points or scrolls, and at rest they wake the page together, on one beat.
 
 **The second: rules that ask the whole page what is inside it** (#5407). Some thirty-five stylesheet rules, and a Tailwind plugin nobody used, made each letter typed and each word of an answer style the whole side panel again: 11 to 12 ms each on the slower laptop, about 1 ms with #5416.
 
-A long chat's scroll (166) and a Task carried on the Kanban board (167) are slow without the faces too: two causes of their own. The Task's is being repaired (#5415); the chat's is being looked into.
+**The third: a carried Task** (#5415). The library that carried it drew the board again as the Task went, and five stylesheet rules of the form "any element after another" made the browser style the whole board again as a Task was picked up and let go. Carried by a small piece of our own, with those rules written another way: 37 to 53 frames a second on the slower laptop, both builds beside each other, and the halt as the Task is picked up from 272 ms to 134.
+
+A long chat's scroll (166) is slow without the faces too, a cause of its own; it is being looked into.
 
 A tab left open all day is sound: 96 changes of page take the memory from 22 to 26 MB, and the page's elements do not grow.
 
@@ -552,6 +554,8 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5394](https://github.com/growthmora/gtmworks/pull/5394) (#5393) | A file opens in one viewer everywhere, with its Download, and the next one is an arrow key away. | 16 presses to 6, 8 to 6 with three browser tabs less, and 5 to 3 (tasks 151 to 155, 158). |
 | [#5410](https://github.com/growthmora/gtmworks/pull/5410) (#5396) | On a slower laptop, typing, pointing and an open page no longer wait on the Agents' faces: a small face that is doing nothing holds still while your hand works. | The pointer from 10 frames a second to 42, a letter from 96 ms to 72, an open page from 53 % of the processor to 9, all four times slower |
 | [#5416](https://github.com/growthmora/gtmworks/pull/5416) (#5407) | A letter you type, and each word of an answer as it is written, no longer make the browser style the whole side panel again. | On a laptop four times slower: a letter from 72 ms to 56 in a private chat and 88 to 72 in the Team chat; what a letter costs in style from 11 ms to 1 (tasks 161, 162) |
+| [#5421](https://github.com/growthmora/gtmworks/pull/5421) (#5420) | A list you narrowed with a word is still narrowed when you load it again or come back to it: the Kanban board, a Plan board, all conversations, the Library. | The word is not written again (tasks 178 to 180) |
+| [#5429](https://github.com/growthmora/gtmworks/pull/5429) (#5415) | A Task on a full Kanban board follows your hand smoothly, and picking it up or letting it go no longer halts. | On a laptop four times slower: 37 frames a second to 53; the halt as it is picked up from 272 ms to 134 (task 167) |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -592,7 +596,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** #5415, a Task carried on the Kanban board follows the hand on a slower laptop (built, being measured); #5420, a list narrowed by a word stays narrowed (built, being tried in the browser); #5418, each browser tab says what is in it, and Ctrl+click opens a Plan card in a tab of its own; #5419, a page printed whole.
+**On its way:** #5430 (#5418), each browser tab says what is in it, and Ctrl+click opens a Plan card in a tab of its own; #5434 (#5419), a page printed whole; #5433, a chat's messages asked for at the press rather than once its page is there (being built).
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
