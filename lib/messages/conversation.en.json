@@ -60,6 +60,7 @@
   "stepGivingApps": "Giving an Agent Apps",
   "stepAddingRoutine": "Adding a Routine",
   "stepManagingWebhook": "Working on a webhook",
+  "stepStartingAfter": "Setting what a routine starts after",
   "stepRemovingAgent": "Removing an Agent",
   "stepPlanBoard": "Working on the Plan board",
   "stepGtmworks": "Working in gtmworks",

@@ -56,6 +56,10 @@ The Numbers page's ad spend (#4198) and a Routine that runs only when something 
 
 One sign-in of an App is shared by the Agents an Administrator picked (#4449, ADR 0080) through links in the Engine's own sign-in folders, which leans on how the Engine writes, locks and reads those files. The pull request that bumps the pin runs `sh docs/engine-probes/shared-app-sign-in/run.sh`, and the same with `idle` for an App no turn uses (#4551), on the new image (about three minutes each), and `sh docs/engine-probes/app-life/run.sh`, which has an App's vendor behave in each of the ways one can; each exits non-zero when an answer changed.
 
+## Every Engine pin bump: a Routine that starts after others
+
+A Routine that starts when other Agents' Routines finish (#5424, ADR 0099) leans on Hermes's run-now, run ledger, store lock and sessions, read across profiles from gtmworks's plugin. The pull request that bumps the pin runs `sh docs/engine-probes/routine-after/run.sh` on the new image (about eighteen minutes); it exits non-zero when an answer differs from `docs/engine-probes/routine-after.md`.
+
 ## Every Engine pin bump: what a webhook's Run may do
 
 A webhook's power is Hermes's own `toolsets` on its route, and its Routine is one only an event starts (#5330, ADR 0078). The pull request that bumps the pin runs `sh docs/engine-probes/webhook-power/run.sh` on the new image (about four minutes); it exits non-zero when an answer differs from `docs/engine-probes/webhook-power.md`. It runs `sh docs/engine-probes/webhook-chat/run.sh` too (about a minute and a half), which has the main Agent make, test, change and delete one from a chat.

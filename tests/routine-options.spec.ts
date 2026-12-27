@@ -241,3 +241,33 @@ test('a Manager has a Routine run only when something is new, the row says so wi
  await expect(tabRow(page,'Weekly report').getByRole('button',{name:'How Weekly report runs'})).toBeHidden();
  expect(await page.evaluate(async([company,agent])=>(await fetch(`/api/agent-routines/looks?company=${company}&agent=${agent}&source=odoo`)).status,[company,id])).toBe(403);
 });
+
+test('a Routine that starts after other Agents\' Routines says how each stands, at phone width, and nothing of an Agent the reader does not see',async({page})=>{
+ const waits=await scout(),shown=await scout(),hidden=await scout();
+ const long='خطة الإعلانات اليومية لكل الحملات المفتوحة على كل المنصات مع مراجعة الميزانية والنتائج قبل بداية اليوم';
+ const job=fake.settings.cron.get(waits.profile)!.find(each=>each.id===waits.report)!;
+ Object.assign(job,{name:long,script:`gtmworks-after-${waits.report}.py`});
+ const at=(hour:number)=>Date.parse(`2026-12-26T0${hour}:00:00Z`)/1000;
+ const from=(one:typeof shown,name:string,state:string,times:object={})=>({profile:one.profile,job:one.numbers,agent:one.name,name,state,at:null,good:null,removed:false,...times});
+ fake.settings.starts.set(waits.report,{job:waits.report,slept:false,ran_at:null,ran_as:null,sources:[from(shown,long,'done',{at:at(6),good:at(6)}),from(shown,'Sales check','failed',{at:at(7),good:at(5)}),
+  from(shown,'Stock check','running',{at:at(8)}),from(shown,'Visits check','not_run'),from(shown,'Leads check','paused',{good:at(5)}),from(shown,'Weekly check','not_today',{good:at(5)}),from(hidden,'Payroll check','failed',{at:at(7)})]});
+ await access(manager,waits.id); await access(manager,shown.id);
+ await page.setViewportSize({width:390,height:844});
+ await signIn(page,'manager@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ const row=await openedRow(tabRow(page,long)); const list=row.locator('.rt-starts');
+ await expect(row).toContainText('When others finish. At the latest: ');
+ await expect(list).toContainText('Starts after:');
+ const lines=list.getByRole('listitem'); await expect(lines).toHaveCount(7);
+ for(const [index,said] of [/finished its run of /,/Sales check of .*its run of .* failed.*last good run /,/running since .*no good run yet/,/hasn’t run today.*no good run yet/,/is off, so it isn’t waited for.*last good run /,/isn’t scheduled today, so it isn’t waited for.*last good run /].entries()) await expect(lines.nth(index)).toContainText(said);
+ await expect(lines.nth(6)).toHaveText('another Agent’s Routine');
+ await expect(page.locator('body')).not.toContainText('Payroll check'); await expect(page.locator('body')).not.toContainText(hidden.name);
+ await expect(row).not.toContainText('script on the engine');
+ // The long Arabic name wraps inside the row: nothing is wider than the phone.
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ for(const line of await lines.all()) { const box=(await line.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x+box.width).toBeLessThanOrEqual(390); }
+ // What Hermes would run in place of the wait is not offered beside it.
+ await row.getByRole('button',{name:`How ${long} runs`}).click();
+ const form=row.getByRole('form',{name:'How it runs'});
+ await expect(form).toContainText('An Administrator asks the main Agent to change that.');
+ await expect(form.getByRole('textbox',{name:'Watch a web page'})).toHaveCount(0);
+});

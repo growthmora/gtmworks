@@ -34,6 +34,9 @@ function refused(state:string) {
  if(state==='ownScript') return reply({error:'routineLookOwnScript'},409);
  // A page watched beside the look, and a value Odoo cannot compare the field with.
  if(state==='watchesPage') return reply({error:'routineLookWatchesPage'},409);
+ // One that starts after other Agents' Routines (#5424): beside a page or a look, and at more than one time a day.
+ if(state==='startsAfter') return reply({error:'routineStartsAfterOnly'},409);
+ if(state==='startsAfterDaily') return reply({error:'routineStartsAfterDaily'},409);
  if(state==='badValue') return reply({error:'routineLookBadValue'},400);
  if(state==='unread') return reply({error:'routineLookUnread'},502);
  return reply({error:'routineFailed'},state==='unreachable'||state==='noEngine'?503:502);
