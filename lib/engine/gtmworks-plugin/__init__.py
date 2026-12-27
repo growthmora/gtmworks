@@ -84,6 +84,9 @@ A Routine's run is given the Skills every session auto-loads, the Company knowle
 Engine leaves out of a Routine's run with no workdir: a section of the prompt for each Skill renders the Engine's own
 auto-loaded block in a ``cron`` session only (#1884, #4586, auto_load.py).
 
+A Routine may start when other Agents' Routines finish, with their results in hand (#5424, routine_after.py), which an
+Administrator asks the main Agent for with ``gtmworks_start_after`` (after_tool.py).
+
 A Routine may run only when something is new in an App (#4204): the look is made with no model by gtmworks's own code
 behind Hermes's ``script`` gate (routine_looks.py), and Hermes's scheduling tool is refused a script or a command an Agent
 supplies.
@@ -126,7 +129,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -234,6 +237,8 @@ TEAM_RULE = ("## Managing the team\n"
              "work on yourself with your own cron tool. Before you add it, know where the person wants each run's result: "
              "a result asked for in the chat goes to that Agent's team chat, so set to_team_chat to true; when the "
              "person did not say where, ask them first. Tell the person where the tool says the result goes. "
+             "When a Routine decides from what other Agents' Routines report, make it start after them with the "
+             "gtmworks_start_after tool, never by guessing a time late enough, and tell the person what its answer says. "
              "Work that an outside system starts, a form sent, an order paid, needs a webhook on the Agent that does it: "
              "make, change, test or delete it with the gtmworks_manage_webhook tool, for yourself or another Agent, "
              "and never send the person to a settings page for it. Say which power you gave it and why, and give the "
@@ -366,7 +371,7 @@ READ_SCHEMA = {
     "name": READ_TOOL,
     "description": ("Read the Company's team: every Agent, what it does and its profile, the main Agent included, and the "
                     "Routines each one already runs, with each Routine's schedule, timezone, where its result goes, "
-                    "whether it is on and its next run. It also answers the Company's Members: each one's name, Role and "
+                    "whether it is on, its next run and the Routines it starts after. It also answers the Company's Members: each one's name, Role and "
                     "the Agents they may talk to, so who sees an Agent and who reads an Agent's team chat is answered "
                     "from it, never guessed. Read it before you make an Agent, put a Routine on an Agent, or "
                     "make a Card for \"the right Agent\", and use an Agent that already does the job instead of making "
@@ -559,6 +564,15 @@ def _routine_answered(job: dict) -> dict:
             "next_run_at": job.get("next_run_at") if on else None}
 
 
+def _with_after(profile: str, answered: list[dict]) -> list[dict]:
+    """The Routines of a profile, each that starts after others with which (#5424)."""
+    if not (Path(_home()).parent / profile / "plugin-data" / "gtmworks" / "data.db").is_file():
+        return answered
+    with routine_after.Engine().within(profile):
+        waits = {row["job"]: [f"{one['agent']}: {one['name']}" for one in row["sources"]] for row in after_store.listed()}
+    return [{**one, "starts_after": waits[one["id"]]} if one["id"] in waits else one for one in answered]
+
+
 def read_team(args: dict, **kwargs) -> str:
     session = str(kwargs.get("session_id") or "")
     # The team tools' gate, as the make tool's: a mark for App sign-ins alone lets none.
@@ -580,7 +594,7 @@ def read_team(args: dict, **kwargs) -> str:
                            "speciality": " ".join(str(getattr(profile, "description", "") or "").split()),
                            "profile": name,
                            "main": main,
-                           "routines": [_routine_answered(job) for job in routines.listed(name)]})
+                           "routines": _with_after(name, [_routine_answered(job) for job in routines.listed(name)])})
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not read the team ({type(exc).__name__}).")
     agents.sort(key=lambda one: (not one["main"], one["name"].casefold()))
@@ -1320,6 +1334,52 @@ def manage_webhook(args: dict, **kwargs) -> str:
     return _answer(True, agent=shown, profile=profile, **said, **unlogged)
 
 
+# The start-after tool (#5424, ADR 0099, after_tool.py). As the webhook tool: a Routine's run, an event's and an Agent's message
+# hold no mark, so this refuses there whatever they say.
+NOT_OWNER_AFTER = ("Only an Administrator of this Company can make a Routine start after other Agents' Routines. An Administrator asks "
+                   "for this " + OWN_MESSAGE)
+
+
+def start_after(args: dict, **kwargs) -> str:
+    session = str(kwargs.get("session_id") or "")
+    mark = writers.mark(session)
+    if not marks.allows(mark, "make"):
+        return _no_right(session, NOT_OWNER_AFTER)
+    try:
+        from hermes_cli import profiles
+
+        def find(asked) -> tuple[str, str]:
+            name = " ".join(str(asked or "").split())
+            if not name:
+                raise after_tool.Refused("Say whose Routine, by the Agent's name.")
+            found = _agreed(profiles, name)
+            if found == "several":
+                raise after_tool.Refused(f"Several Agents are called {name}. Ask an Administrator to rename one, or tell me which one you mean by what it does.")
+            own = engine.shown(_profile()) or _shown()
+            if found == "main" or not found and name.casefold() == own.casefold():
+                return _profile(), own
+            if not found:
+                raise after_tool.Refused(f"No Agent named {name} is on the team.")
+            return found.name, found.display_name
+
+        engine = routine_after.Engine()
+        said, done = after_tool.choose(args, engine=engine, find=find, jobs_of=routines.listed, members=mark.get("members"),
+                                       session=session, person=mark["person"])
+    except after_tool.Refused as refusal:
+        return _refused(str(refusal))
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        logger.warning("gtmworks: a Routine was not made to start after others: %s", type(exc).__name__)
+        return _refused(f"The Engine could not do it ({type(exc).__name__}). Read the team again before you try once more.")
+    unlogged = {}
+    if done:
+        profile, shown, name, did, which = done
+        try:
+            acts.add(after_tool.TOOL, session, mark["person"], profile, shown, name, old=did, new=which)
+        except Exception:  # noqa: BLE001 - said below, never dropped silently
+            unlogged = _unlogged("It is done")
+    return _answer(True, **said, **unlogged)
+
+
 def _removal_turn(session_id="", turn_id="", platform="", **kwargs) -> None:
     """At the start of each turn of the main Agent, in a session marked for the team tools or in its Team chat: the turn's own
     id, the mark it began under, which the removal tool reads to tell a later turn from the one it asked in (removals.py), and
@@ -1699,6 +1759,8 @@ def register(ctx) -> None:
     visits.register(ctx)
     # A Routine that runs only when something is new in an App (#4204): the look made with no model, before Hermes's gate.
     routine_looks.register(ctx)
+    # A Routine that starts when other Agents' Routines finish, with their results in hand (#5424): the watch and the gate.
+    routine_after.register(ctx)
     # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
     work_faults.register(ctx)
     # The whole call a Permission request asks about, while it is open (#5144, asked_calls.py).
@@ -1733,6 +1795,8 @@ def register(ctx) -> None:
         webhook_tool.vercel_env.register(ctx)
         ctx.register_tool(name=webhook_tool.TOOL, toolset="gtmworks", schema=webhook_tool.SCHEMA, handler=manage_webhook,
                           description=webhook_tool.SCHEMA["description"])
+        ctx.register_tool(name=after_tool.TOOL, toolset="gtmworks", schema=after_tool.SCHEMA, handler=start_after,
+                          description=after_tool.SCHEMA["description"])
         ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
                           description=REMOVE_SCHEMA["description"])
         # Only a turn a person's own message started has an Administrator's right (ADR 0085, presses.py): what started each is

@@ -20,7 +20,8 @@ async function withEngine(work) {
  const main=companyProfile(company);
  try {
   for(const name of [profile,main]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-   fake.settings.cron.set(profile,[{id:'0123456789ab',name:'Leads',prompt:'Say them.',schedule:{kind:'cron',expr:'0 9 * * *'},enabled:true,state:'scheduled',script:'gtmworks-look-0123456789ab.py'}]);
+   fake.settings.cron.set(profile,[{id:'0123456789ab',name:'Leads',prompt:'Say them.',schedule:{kind:'cron',expr:'0 9 * * *'},enabled:true,state:'scheduled',script:'gtmworks-look-0123456789ab.py'},
+    {id:'ab0123456789',name:'Plan',prompt:'Plan it.',schedule:{kind:'cron',expr:'0 10 * * *'},enabled:true,state:'scheduled',script:'gtmworks-after-ab0123456789.py'}]);
   fake.settings.hubCatalogue.set('official/one/pdf',{name:'pdf',description:'',source:'official',trust_level:'builtin',text:'',verdict:'safe',policy:'allow',version:2});
   fake.settings.hubInstalled.set(profile,new Map([['pdf',{identifier:'official/one/pdf',source:'official',trust_level:'builtin',version:1,edited:false}]]));
   fake.settings.sessions.set('s1',{profile,messages:[{id:1,role:'user',content:'Hello',timestamp:Date.now()/1000}]});
@@ -91,6 +92,7 @@ const acts=[
  ['reserved names logged','POST /reserved-skills/logged',on=>on(profile).skills.loggedReserved({target:profile,renamed:[{from:'task-drafts',to:'task-drafts-own'}]})],
  ['a Routine\'s runs read','GET /routine-runs/{job}',on=>on(profile).routines.runs({id:'0123456789ab'})],
  ['what Routines look at read','GET /routine-looks',async on=>{ const read=await on(profile).routines.read(); return {state:read.state,older:read.routines?.some(one=>one.look?.older)}; }],
+ ['what Routines start after read','GET /routine-after',async on=>{ const read=await on(profile).routines.read(); return {state:read.state,older:read.routines?.some(one=>one.startsAfter?.older)}; }],
  ['a command App saved','POST /server-restarts',async on=>({state:await on(profile).apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'done'})],
  ['several Agents given one sign-in','POST /app-sign-ins/join',on=>on(profile).apps.joinSignIn({app:'notion',profiles:[profile,`co-${'c'.repeat(32)}`]})],
  ['a look\'s kinds read','POST /gtmworks/routine-looks/kinds',on=>on(profile).routines.lookKinds({source:'odoo'})],

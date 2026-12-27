@@ -93,8 +93,9 @@ def routine_faults(jobs, provider_of, classify=None) -> list[dict]:
     for job in jobs:
         status = job.get("last_status")
         well = status is None or status in ("ok", "delivery_queued")
-        # A look that found nothing new (routine_looks.py) hides how the run before it ended.
-        quiet = well and str(job.get("script") or "").startswith("gtmworks-look-")
+        # A look that found nothing new (routine_looks.py), and a time the day's run had been made before (routine_after.py),
+        # hide how the run before it ended.
+        quiet = well and str(job.get("script") or "").startswith(("gtmworks-look-", "gtmworks-after-"))
         if well and not quiet:
             continue
         failure = job.get("last_failure") if isinstance(job.get("last_failure"), dict) else {}

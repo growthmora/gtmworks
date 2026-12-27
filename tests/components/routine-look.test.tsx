@@ -21,7 +21,8 @@ const routine = (look: RoutineLook | null): Routine => ({ id: 'abc123abc123', na
  state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastCause: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false }, look });
 const held = (more: object = {}): RoutineLook => ({ state: 'found', source: 'odoo', kind: 'sale.order', name: 'Sales Order', filter: null, where: null, lookedAt: '2026-12-23T04:05:00.000Z', outcome: 'nothing', saved: 14, ranAt: null, ranAs: null, ...more });
 const changed = vi.fn();
-const view = (look: RoutineLook | null, canManage = true) => render(<ul className="gw"><RoutineRow t={(key, ...values) => words(key, values)} company="co" agent="a1" agentName="Lead" routine={routine(look)} canManage={canManage} now="2026-12-23T05:00:00.000Z" onChanged={changed}/></ul>);
+const row = (look: RoutineLook | null, canManage = true, more: Partial<Routine> = {}) => <ul className="gw"><RoutineRow t={(key, ...values) => words(key, values)} company="co" agent="a1" agentName="Lead" routine={{ ...routine(look), ...more }} canManage={canManage} now="2026-12-23T05:00:00.000Z" onChanged={changed}/></ul>;
+const view = (look: RoutineLook | null, canManage = true) => render(row(look, canManage));
 // The words as the screen has them, filled in as t() fills them.
 const words = (key: string, values: unknown[]) => ((areas as Record<string, string>)[key] ?? key).replace(/\{(\d)\}/g, (_, at) => String(values[Number(at)]));
 
@@ -117,4 +118,14 @@ test('a choice the App did not answer for stays in the form with why', async () 
  await screen.getByRole('button', { name: 'Save' }).click();
  await expect.element(screen.getByText(/^The app didn't answer, so/)).toBeVisible();
  await expect.element(screen.getByRole('combobox', { name: 'Kind of record' })).toHaveValue('crm.lead');
+});
+test('a Routine made to start after others while its form is open saves the rest, without the half-made look it now hides', async () => {
+ const sent = serve();
+ const screen = await open(null);
+ await screen.getByRole('checkbox', { name: 'Only when something is new' }).click();
+ await screen.rerender(row(null, true, { startsAfter: { state: 'found', sources: [], slept: false, ranAt: null, ranAs: null } }));
+ await expect.element(screen.getByRole('checkbox', { name: 'Only when something is new' })).not.toBeInTheDocument();
+ await screen.getByRole('combobox', { name: 'How hard it thinks' }).selectOptions('high');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(sent.map(one => [one.action, one.options])).toEqual([['options', { effort: 'high' }]]));
 });

@@ -95,13 +95,20 @@ export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedul
  // How it runs beyond its schedule (#3707, lib/engine/routines.mjs optionsOf).
  options:RoutineOptions,
  // It runs only when something is new in an App (#4204, lib/engine/routine-looks.mjs), null when it runs every time.
- look?:RoutineLook|null};
+ look?:RoutineLook|null,
+ // It starts when other Agents' Routines finish (#5424, lib/engine/routine-after.mjs), null when it runs by its schedule alone.
+ startsAfter?:RoutineStarts|null};
 // What a Routine looks at before its Agent is woken: an App's kind of record with a filter, `where` in the App's own words;
 // when it last looked and how that ended (`nothing` new, something `new`, `failed`, or `asked` for by hand with nothing new),
 // the wake-ups it saved, and when its Agent last ran and how that run ended (`ranAs`, the Engine's own word). `unread` when the plugin did not say.
 export type LookFilter={field:string,compare:'is'|'not'|'contains'|'more'|'less',value:string};
 export type RoutineLook={state:'unread',older?:true}|{state:'found',source:string,kind:string,name:string,filter:LookFilter|null,where:{field:string,compare:string,value:string}|null,
  lookedAt:string|null,outcome:'nothing'|'new'|'failed'|'asked'|null,saved:number,ranAt:string|null,ranAs:string|null};
+// What a Routine starts after: each source's Agent, name, how it stands today (`at`, when the run that state is of began) and its last good
+// run; whether the Routine's last fire woke nobody, and when its Agent last ran and how that ended. A source of an Agent the reader
+// does not see is only that (`agent` and `name` null; `state` too, but for an Agent that is no more). `profile` never leaves lib/agent-routines.mjs.
+export type RoutineSource={profile?:string,removed?:boolean,agent:string|null,name:string|null,state:'done'|'running'|'failed'|'not_run'|'paused'|'ended'|'gone'|'not_today'|'webhook'|null,at:string|null,goodAt:string|null};
+export type RoutineStarts={state:'unread',older?:true}|{state:'found',sources:RoutineSource[],slept:boolean,ranAt:string|null,ranAs:string|null};
 export type LookKinds={state:'found',kinds:{id:string,name:string}[]}|{state:'noApp'|'unread'|'older'|'unreachable'};
 export type LookFields={state:'found',fields:{id:string,name:string,type:string,compares:LookFilter['compare'][],options:{id:string,name:string}[]}[]}|{state:'noApp'|'unread'|'older'|'unreachable'};
 export type RoutineOptions={repeat:{times:number|null,completed:number},graceMinutes:number|null,catchUp:boolean|null,effort:string|null,toolsets:string[]|null,

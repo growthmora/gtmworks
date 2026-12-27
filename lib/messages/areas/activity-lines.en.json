@@ -243,5 +243,7 @@
   "logActSignInSaved": "gave a sign-in to save, which {0} asked for",
   "logActSignInAdded": "added a saved sign-in for",
   "logActSignInChanged": "changed a saved sign-in for",
-  "logActSignInRemoved": "removed a saved sign-in for"
+  "logActSignInRemoved": "removed a saved sign-in for",
+  "logActRoutineAfterSet": "set what a routine of {0} starts after",
+  "logActRoutineAfterRemoved": "removed what a routine of {0} starts after"
 }

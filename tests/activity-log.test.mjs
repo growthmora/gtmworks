@@ -566,14 +566,31 @@ test('a request moved to the Fallback model names the model it was to run on and
  assert.deepEqual(describeEntry({ subject: 'company', action: 'fallback_model_used', details: {} }).act, ['logActFallbackModelUsed']);
 });
 
-test('a day with no zone given follows the runtime zone, also after it changes', () => {
+test('a day with no zone given follows the runtime zone, also after it changes', async () => {
  const before = process.env.TZ;
  try {
   process.env.TZ = 'UTC';
   assert.equal(dayOf('2026-11-12T23:30:00Z'), '2026-11-12');
+  await null; // a device's zone never changes in the middle of one draw
   process.env.TZ = 'Africa/Cairo';
   assert.equal(dayOf('2026-11-12T23:30:00Z'), '2026-11-13');
  } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+});
+
+test('the runtime zone is asked once for all that is drawn in one go, and again for the next', async () => {
+ const draw = () => ['2026-11-12T10:00:00Z', '2026-11-13T10:00:00Z', '2026-11-14T10:00:00Z'].map(at => dayOf(at));
+ draw(); // the day's formatter is built and kept
+ await null;
+ const Real = Intl.DateTimeFormat;
+ let asked = 0;
+ Intl.DateTimeFormat = class extends Real { constructor(...given) { super(...given); asked += 1; } };
+ try {
+  draw();
+  assert.equal(asked, 1);
+  await null;
+  draw();
+  assert.equal(asked, 2);
+ } finally { Intl.DateTimeFormat = Real; }
 });
 
 test('an edit of the Company knowledge names the part by its title, and says when it was cleared', () => {
@@ -759,6 +776,9 @@ test('a Routine\'s run options changed name the parts in words, and a Routine fr
  const blueprint = entry('routine_blueprint_used', { routine: 'Morning briefing' });
  assert.deepEqual([blueprint.act, blueprint.obj, blueprint.link], [['logActRoutineBlueprintUsed', { text: 'Ads' }], 'Morning briefing', { kind: 'routine', agent: lead, id: 'abc123def456' }]);
  assert.equal(t('logActRoutineBlueprintUsed', 'Ads'), 'added a routine for Ads from a blueprint');
+ // #5424: what a Routine starts after, set or removed by the main Agent for an Administrator.
+ const after = ['set', 'removed'].map(did => entry(`routine_after_${did}`, {}));
+ assert.deepEqual(after.map(one => [t(one.act[0], 'Ads'), one.obj, one.link]), ['set', 'removed'].map(did => [`${did} what a routine of Ads starts after`, 'Weekly ads', { kind: 'routine', agent: lead, id: 'abc123def456' }]));
 });
 
 test('GPT-Live turned on or off for the Company names the engine and which way it went (#1496)', () => {
