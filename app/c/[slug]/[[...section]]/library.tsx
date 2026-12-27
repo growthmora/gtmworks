@@ -10,6 +10,7 @@ import { AgentFace } from '@/components/agent-face';
 import { FileName } from '@/components/file-name';
 import { PreviewDialog, stepsIn, type Steps } from '@/app/preview-dialog';
 import { cardAddress } from '@/lib/card-address.mjs';
+import { sameList, useNarrowed } from '@/app/narrowed';
 import { toast } from '@/app/toast';
 import { writeClipboard } from '@/lib/clipboard';
 import { fileHtml } from '@/lib/reply-html.mjs';
@@ -27,6 +28,7 @@ type Agent={id:string,name:string};
 type Read={state:'reading'}|{state:'failed'}|{state:'found',files:LibraryFile[],agents:Agent[],partial:boolean};
 type Filters={q:string,source:(typeof sources)[number],agent:string};
 const noFilters:Filters={q:'',source:'all',agent:'all'};
+const keptFilters=({q,source,agent}:{q?:unknown,source?:unknown,agent?:unknown}):Filters=>({q:typeof q==='string'?q:'',source:sources.find(one=>one===source)??'all',agent:typeof agent==='string'?agent:'all'});
 
 const kindIcons:Record<LibraryKind,ShellIconName>={post:'doc',report:'chart',review:'needsReview',image:'image',table:'table',document:'file',code:'code',videoScript:'video',file:'file'};
 const kindWords:Record<LibraryKind,string>={post:'libraryKindPost',report:'libraryKindReport',review:'libraryKindReview',image:'libraryKindImage',table:'libraryKindTable',
@@ -45,7 +47,7 @@ const originHref=(slug:string,file:LibraryFile)=>file.origin.type==='conversatio
 export default function Library({slug}:{slug:string}) {
  const {t}=useI18n();
  const [read,setRead]=useState<Read>({state:'reading'});
- const [filters,setFilters]=useState<Filters>(noFilters);
+ const [filters,setFilters]=useNarrowed<Filters>('library',{whole:noFilters,read:keptFilters});
  // A file's own address opens it once the list holds it: a shared link, a reload, or Back to it. The list is read after
  // the first draw, so the server's draw and the browser's agree while it is.
  const [open,setOpen]=useState<string|null>(()=>typeof window==='undefined'?null:new URLSearchParams(location.search).get('file'));
@@ -72,17 +74,17 @@ export default function Library({slug}:{slug:string}) {
  const show=(file:LibraryFile)=>{
   const key=libraryKey(file);
   const address=new URL(location.href); address.searchParams.set('file',key);
-  history.pushState(null,'',address); pushed.current=true; setOpen(key);
+  history.pushState(sameList(),'',address); pushed.current=true; setOpen(key);
  };
  // From file to file of the list as it is filtered now (#5393): the address follows, and Back still closes the window.
  const step=(file:LibraryFile)=>{
   const address=new URL(location.href); address.searchParams.set('file',libraryKey(file));
-  history.replaceState(null,'',address); setOpen(libraryKey(file));
+  history.replaceState(sameList(),'',address); setOpen(libraryKey(file));
  };
  const closed=()=>{
   const key=open; setOpen(null);
   if(pushed.current) { pushed.current=false; history.back(); }
-  else { const address=new URL(location.href); address.searchParams.delete('file'); history.replaceState(null,'',address); }
+  else { const address=new URL(location.href); address.searchParams.delete('file'); history.replaceState(sameList(),'',address); }
   // The keyboard goes back to the file's row.
   if(key) requestAnimationFrame(()=>document.querySelector<HTMLElement>(`[data-file="${CSS.escape(key)}"] .lib-open`)?.focus());
  };
@@ -91,12 +93,12 @@ export default function Library({slug}:{slug:string}) {
  return <div className="lib-page" role="region" aria-label={t('library')}>
   <div className="lib-tools">
    <label className="lib-search"><ShellIcon name="search"/><span className="sr-only">{t('librarySearch')}</span>
-    <input ref={search} type="search" placeholder={t('librarySearch')} value={filters.q} onChange={event=>setFilters(was=>({...was,q:event.target.value}))}/></label>
+    <input ref={search} type="search" placeholder={t('librarySearch')} value={filters.q} onChange={event=>setFilters({...filters,q:event.target.value})}/></label>
    <div className="lib-seg" role="group" aria-label={t('librarySourceLabel')}>{sources.map(source=>
-    <button key={source} type="button" aria-pressed={filters.source===source} onClick={()=>setFilters(was=>({...was,source}))}>{t(sourceWords[source])}</button>)}</div>
+    <button key={source} type="button" aria-pressed={filters.source===source} onClick={()=>setFilters({...filters,source})}>{t(sourceWords[source])}</button>)}</div>
    {read.state==='found'&&read.agents.length>0&&<div className="lib-chips" role="group" aria-label={t('libraryAgentsLabel')}>
-    <button type="button" className="chip chip--plain" aria-pressed={filters.agent==='all'} onClick={()=>setFilters(was=>({...was,agent:'all'}))}>{t('libraryAllAgents')}</button>
-    {read.agents.map(agent=><button key={agent.id} type="button" className="chip" aria-pressed={filters.agent===agent.id} onClick={()=>setFilters(was=>({...was,agent:agent.id}))}>
+    <button type="button" className="chip chip--plain" aria-pressed={filters.agent==='all'} onClick={()=>setFilters({...filters,agent:'all'})}>{t('libraryAllAgents')}</button>
+    {read.agents.map(agent=><button key={agent.id} type="button" className="chip" aria-pressed={filters.agent===agent.id} onClick={()=>setFilters({...filters,agent:agent.id})}>
      <AgentFace agent={agent.id} size={22}/><bdi>{agent.name}</bdi></button>)}
    </div>}
   </div>

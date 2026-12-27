@@ -16,7 +16,7 @@ import { walkMenu } from '@/lib/menu-keys';
 // (lib/board-lines.mjs lineChoices). Each is an icon button that shows its value once one is chosen and opens a menu of
 // radio items; Escape closes the menu back to its button, arrow keys move and wrap. The Assignees are made from the Tasks
 // the reader sees, so no Agent hidden from them is offered. A Task is given to an Agent only (ADR 0050 item 5), so no
-// person is offered. A Company with no line has no line filter. A filter lives in this page only.
+// person is offered. A Company with no line has no line filter. A filter lives in this browser tab only (app/narrowed.ts).
 export type FilterCard={agent:{id:string,name:string}|null,line?:CardLine|null};
 export type SearchCard=FilterCard&{id:string,title:string,description?:string,result?:string,summary?:string};
 // `line` is a line key (lib/board-lines.mjs lineKey) or 'all'.
