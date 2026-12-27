@@ -10,6 +10,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 /* A name cut short with "…" is cut at its side alone. Hidden from top to bottom too, a line as tall as Latin letters need took
    the dots from under ي and ب: علي read على. Held for every stylesheet by tests/cut-names.test.mjs; this is the utility's. */
 .gw .truncate { overflow: clip visible; }
+/* The page has the keyboard (app/page-keys.tsx): it is no control, so nothing is drawn around it. */
+.gw [data-has-keys] { outline: none; }
 
 /* ---------- the frame: the rail down the start edge, the top bar across, the panel, the page and the dock ---------- */
 .gw.app-layout.has-rail {

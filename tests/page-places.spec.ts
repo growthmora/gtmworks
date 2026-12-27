@@ -53,3 +53,14 @@ test('Settings, an Agent\'s page and All conversations come back where they were
  await page.goBack(); await expect(list).toBeVisible({ timeout: 20000 }); await page.goForward(); await expect.poll(() => reads(page, box), 'by Forward').toEqual(left);
  await page.goBack(); await expect(list).toBeVisible({ timeout: 20000 }); await open(); await expect(page.locator(box)).toBeVisible({ timeout: 20000 }); expect(await down(page, box)).toBe(0);
 });
+
+// #5373: what the browser's keys move is the page, though the focus is on nothing after the search box and on the link after a press.
+test('a page opened from the search box or by a press on its link is read on by PageDown and begins at Tab', async ({ page }) => {
+ test.setTimeout(120000); await page.setViewportSize({ width: 1280, height: 480 }); await signIn(page, 'omar@example.com', `${at}/numbers`); await expect(page.locator('.dash')).toBeVisible({ timeout: 20000 });
+ await page.keyboard.press('Control+K'); await page.keyboard.type('All conversations'); await expect(page.locator('.pal [role=option][aria-selected=true]')).toContainText('All conversations'); await page.keyboard.press('Enter');
+ await expect(page.locator('.cv-list .cv-row')).toHaveCount(50, { timeout: 20000 }); expect(await down(page, '.cvp')).toBe(0);
+ await page.keyboard.press('PageDown'); await expect.poll(() => down(page, '.cvp')).toBeGreaterThan(200);
+ await page.locator('.shell-rail').getByRole('link', { name: 'Agents', exact: true }).click(); await expect(page).toHaveURL(/\/agents$/); const list = page.getByRole('main');
+ await expect(list.locator(`a[href="${at}/agents/${lead}"]`).first()).toBeVisible({ timeout: 20000 });
+ await page.keyboard.press('Tab'); await expect(list.locator(':focus')).toHaveCount(1); await page.keyboard.press('Shift+Tab'); await expect(list.locator(':focus')).toHaveCount(0);
+});
