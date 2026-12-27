@@ -388,6 +388,8 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 5. **Bare buttons in an Agent's side panel.** Correcting a memory note, or adding a Routine there, shows Cancel and Save as small square boxes, 22 px high, touching their words. The panel takes the browser's button look away and gives the app's own back only in some places. I have the change ready and tested, so that every button there is the app's round one: `lab/looks/side-panel-buttons/`, with the before and after in `before-after.png`. It is a look, so it waits for your word. My advice is yes.
 
+6. **The arrow keys between Tasks and cards on a board.** Shift and an arrow carry a Task to another column; an arrow alone does nothing but scroll. So the first Task in Review is 86 presses of Tab away on a board with thirteen Tasks in Triage (task 127), and a Plan board is the same. Arrows that go from card to card would make it about six. It is a new way to move on both boards, so it waits for your word.
+
 **Left:**
 
 - Moving a campaign's dates together (task 14) and writing three alike Tasks (task 20) each need something new. They are ideas for a later round.
