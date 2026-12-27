@@ -1258,7 +1258,7 @@ test('a recording the Engine never received becomes text by itself once it is ba
  const screen = await voiced({ send });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Plan:');
  await hold(boxOf(screen));
- await expect.element(screen.getByRole('status')).toMatchTextContent(isAway);
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
  expect(screen.getByRole('button', { name: 'Try again' }).query()).toBeNull();
  await screen.getByRole('button', { name: 'Send' }).click(); await flush();
  await later(2000); await expect.poll(() => engine.sent.length).toBe(2);
@@ -1274,7 +1274,7 @@ test('the tries stop after three minutes and leave Try again, and nothing is sen
  vi.useFakeTimers(); mic(); const engine = answering(away);
  const screen = await voiced({ send });
  await hold(boxOf(screen));
- await expect.element(screen.getByRole('status')).toMatchTextContent(isAway);
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
  await screen.getByRole('button', { name: 'Send' }).query()?.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flush();
  const from = Date.now();
  await expect.poll(async () => { await later(1000); return screen.getByRole('button', { name: 'Try again' }).query() !== null; }, { timeout: 15_000, interval: 1 }).toBe(true);
@@ -1311,12 +1311,30 @@ test('a new recording drops the kept one, and its late answer never enters the b
  expect(engine.sent).toHaveLength(3);
 });
 
+test('a kept recording is still there when the person comes back to its box, and goes nowhere meanwhile (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering({ state: 'failed', status: 502 }, away, { text: 'three shops' });
+ const drawn = (place: string) => <ComposerPlaceProvider key={place} place={{ company: 'co-1', owner: false, person: 'p-5357' }}><MessageBox placeholder="Write" voice={voice} draft={place} send={async () => null} /></ComposerPlaceProvider>;
+ const screen = await render(drawn('one'));
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(notText);
+ await screen.rerender(drawn('two'));
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await screen.rerender(drawn('one'));
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
+ await screen.rerender(drawn('two')); await later(200_000);
+ expect(engine.sent, 'nothing goes while its box is closed').toHaveLength(2);
+ await screen.rerender(drawn('one'));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('three shops');
+ expect(new Set(engine.sent).size).toBe(1);
+});
+
 test('changing the Agent drops the kept recording, and its late answer never enters the box (#5357)', async () => {
  vi.useFakeTimers(); mic(); const engine = answering(away, 'held');
  const drawn = (agent: string) => <><MessageBox placeholder="Write" voice={{ company: 'co-1', agent }} send={async () => null} /></>;
  const screen = await render(drawn('ag-1')); const message = screen.getByRole('textbox', { name: 'Message' });
  await hold(boxOf(screen));
- await expect.element(screen.getByRole('status')).toMatchTextContent(isAway);
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
  await later(2000); await expect.poll(() => engine.sent.length).toBe(2);
  await screen.rerender(drawn('ag-2')); await screen.rerender(drawn('ag-1'));
  expect(screen.container.querySelector('.composer-error')).toBeNull();

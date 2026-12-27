@@ -247,7 +247,7 @@ test('a recording made while the Engine is away is kept, and becomes text once i
 // #5357: Try again pressed by touch, with the keyboard open: the field keeps the focus (ADR 0074).
 test.describe('on a phone, a recording that did not become text', () => {
  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
- test('Try again is pressed by touch, keeps the field focused, and the same recording becomes text (#5357)', async ({ page }) => {
+ test('Try again and Discard are pressed by touch, keep the field focused, and the same recording becomes text (#5357)', async ({ page }) => {
   await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
   const box = page.getByRole('textbox', { name: 'Message' });
   await box.fill('Plan:'); await box.focus();
@@ -257,12 +257,19 @@ test.describe('on a phone, a recording that did not become text', () => {
    await page.keyboard.press('Control+Shift+Space');
    await expect(page.locator('.composer__rec')).toContainText('0:01');
    await page.keyboard.press('Control+Shift+Space');
-   await expect(page.locator('.composer-error')).toContainText('The recording did not become text.');
+   const line = page.locator('.composer-error');
+   await expect(line).toContainText('The recording did not become text.');
+   for (const name of ['Try again', 'Discard recording']) expect((await page.getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+   await page.evaluate(() => { const seen = window as unknown as { left: number }; seen.left = 0; document.querySelector('.composer__input')!.addEventListener('blur', () => { seen.left += 1; }); });
+   await page.getByRole('button', { name: 'Discard recording' }).tap();
+   await expect(line).toHaveCount(0);
+   await expect(box).toBeFocused();
+   await page.keyboard.press('Control+Shift+Space');
+   await expect(page.locator('.composer__rec')).toContainText('0:01');
+   await page.keyboard.press('Control+Shift+Space');
+   await expect(line).toContainText('The recording did not become text.');
   } finally { fake.settings.transcriptionStatus = 200; fake.settings.transcriptionDetail = detail; }
-  const again = page.getByRole('button', { name: 'Try again' });
-  expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await page.evaluate(() => { const seen = window as unknown as { left: number }; seen.left = 0; document.querySelector('.composer__input')!.addEventListener('blur', () => { seen.left += 1; }); });
-  await again.tap();
+  await page.getByRole('button', { name: 'Try again' }).tap();
   await expect(box).toHaveValue('Plan: Draft the launch note');
   await expect(box).toBeFocused();
   expect(await page.evaluate(() => (window as unknown as { left: number }).left), 'the field never lost the focus').toBe(0);

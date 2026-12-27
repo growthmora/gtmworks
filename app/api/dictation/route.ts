@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { agentEngine } from '@/lib/engine/handle.mjs';
+import { agentEngine, nothingConnected } from '@/lib/engine/handle.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { voicePreferencesFromRow } from '@/lib/voice-preferences.mjs';
@@ -75,7 +75,7 @@ async function respond(request:NextRequest) {
   }
   // The Engine is away (#5357), as while it restarts: `again` when nothing connected, so the recording never reached it and
   // sending it again cannot be heard twice. A call that timed out may have been heard, so it is the person's to send again.
-  if(heard.state==='unreachable') return reply({state:'unreachable',again:heard.cause==='refused'||heard.cause==='nameNotFound'},503);
+  if(heard.state==='unreachable') return reply({state:'unreachable',again:nothingConnected.has(heard.cause??'')},503);
   return reply({state:'failed'},502);
  } catch { return reply({error:'dictationFailed'},400); }
 }
