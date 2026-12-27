@@ -1,0 +1,189 @@
+[
+ {
+  "n": 121,
+  "name": "Read on in the Activity log",
+  "presses": 103,
+  "typed": 12,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.4,
+  "longest": {
+   "at": "Open",
+   "seconds": 0.2
+  },
+  "carried": [
+   "PageDown moves nothing"
+  ],
+  "steps": [
+   "Search · 172 ms",
+   "Open · 231 ms",
+   "Into the page · 98 times Tab"
+  ],
+  "beside": 98
+ },
+ {
+  "n": 122,
+  "name": "Read on in an Agent’s own page, opened by a click",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.2,
+  "longest": {
+   "at": "Its page",
+   "seconds": 0.2
+  },
+  "carried": [
+   "PageDown moves nothing"
+  ],
+  "steps": [
+   "Its page · 199 ms",
+   "Into the page · 4 times Tab"
+  ],
+  "beside": 4
+ },
+ {
+  "n": 123,
+  "name": "Read a long answer from its start, from the message box",
+  "presses": 33,
+  "typed": 25,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.7,
+  "longest": {
+   "at": "Open",
+   "seconds": 0.5
+  },
+  "carried": [
+   "PageUp moves nothing"
+  ],
+  "steps": [
+   "Search · 161 ms",
+   "Open · 526 ms",
+   "Into the page · 28 times Shift+Tab"
+  ],
+  "beside": 28
+ },
+ {
+  "n": 124,
+  "name": "Open the first thing that waits in the Inbox",
+  "presses": 34,
+  "typed": 5,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.4,
+  "longest": {
+   "at": "Open",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "Search · 198 ms",
+   "Open · 199 ms",
+   "The first row · 31 times Tab",
+   "Open · 5 ms"
+  ],
+  "beside": 30
+ },
+ {
+  "n": 125,
+  "name": "Open the third of all conversations",
+  "presses": 114,
+  "typed": 17,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.6,
+  "longest": {
+   "at": "Open",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Search · 166 ms",
+   "Open · 279 ms",
+   "The third row · 111 times Tab",
+   "Open · 109 ms"
+  ],
+  "beside": 110
+ },
+ {
+  "n": 126,
+  "name": "Copy the answer just written",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Copy",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "Its Copy · 7 times Shift+Tab",
+   "Copy · 18 ms"
+  ],
+  "beside": 6
+ },
+ {
+  "n": 127,
+  "name": "Open the first Task that waits for a review",
+  "presses": 107,
+  "typed": 6,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.7,
+  "longest": {
+   "at": "Open",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Search · 170 ms",
+   "Open · 383 ms",
+   "The first Task in Review · 104 times Tab",
+   "Open · 131 ms"
+  ],
+  "beside": 103
+ },
+ {
+  "n": 129,
+  "name": "Answer an Agent’s question",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Answer",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "Tuesday · 3 times Shift+Tab",
+   "Answer · 13 ms"
+  ],
+  "beside": 2
+ },
+ {
+  "n": 130,
+  "name": "Tick a step on a Plan card, found by its name",
+  "presses": 10,
+  "typed": 29,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.1,
+  "longest": {
+   "at": "Open",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Search · 162 ms",
+   "Open · 807 ms",
+   "Its first step · 6 times Tab",
+   "Tick · 173 ms"
+  ],
+  "beside": 5
+ }
+]

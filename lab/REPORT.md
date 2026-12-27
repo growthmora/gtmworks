@@ -240,6 +240,27 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The thirteenth ten: hands on the keyboard
+
+Everyday tasks by somebody who writes all day and does not want to take a hand off the keys: every press is a key, from the search box (Ctrl+K) to the result. "Past other things" is how many of those presses only carry the focus over what the person does not want. In a Company with a year of work.
+
+| | Task | Presses | Past other things | Waiting, s | What goes wrong |
+|---|---|---|---|---|---|
+| 121 | Read on in the Activity log | 103 | 98 | 0.4 | PageDown moves nothing: the page just opened does not have the keyboard |
+| 122 | Read on in an Agent's own page, opened by a click | 8 | 4 | 0.2 | the same, after a click too |
+| 123 | Read a long answer from its start, from the message box | 33 | 28 | 0.7 | PageUp moves nothing |
+| 124 | Open the first thing that waits in the Inbox | 34 | 30 | 0.4 | Tab begins at the menu, not at the page just opened |
+| 125 | Open the third of all conversations | 114 | 110 | 0.6 | the same, and then through every chat of the side panel |
+| 126 | Copy the answer just written | 8 | 6 | 0 | nothing |
+| 127 | Open the first Task that waits for a review | 107 | 103 | 0.7 | Tab begins at the menu; then two stops at every Task before it |
+| 128 | Pass a Task's review, found by its name | 7 | 1 | 0.8 | nothing |
+| 129 | Answer an Agent's question | 4 | 2 | 0 | nothing |
+| 130 | Tick a step on a Plan card, found by its name | 10 | 5 | 1.2 | nothing |
+
+Three clean runs, within two presses of each other (128 was run once). **One cause for five of them:** a page that opens does not get the keyboard. What is read scrolls inside a box of the page, so the browser's own keys (PageDown, Space, the arrows) go to nothing until somebody clicks in it, and Tab starts again at the top of the app's menu.
+
+Run it: `node lab/measure/year.mjs && node lab/measure/thirteenth.mjs`, after `up.sh` and `team.sh`.
+
 ### The twelfth ten: looked away in the middle, and back
 
 A working day is interrupted all the time: part of the way through a long chat, a board or a page, somebody presses the tab of another chat to look something up, and then their way back. "Screens" is how many times they turn the wheel, a screen at a time, before what they were at is in sight again. In a Company with a year of work.
@@ -348,6 +369,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5352](https://github.com/growthmora/gtmworks/pull/5352) (#5339) | A chat left partway up, private or Team, opens again at the message one was reading. One answered since opens at its end. | 5 screens of scrolling to 0 at each look at another chat (tasks 111, 112, 120). |
 | [#5362](https://github.com/growthmora/gtmworks/pull/5362) (#5353) | A Plan board and the Kanban board open again as far along, and as far down each list, as one left them: by their tab, by Back or after a reload. | 6 screens of searching to 0 at each look elsewhere (tasks 113, 114). |
 | [#5366](https://github.com/growthmora/gtmworks/pull/5366) (#5365) | Nothing a person sees: my #5352 made a test of the Team chat fail about one run in six, and this repairs it at its cause. | Other pull requests are no longer stopped by it. |
+| [#5369](https://github.com/growthmora/gtmworks/pull/5369) (#5363) | Back brings a long page back to where it was left: an Agent's own page, Settings, the list of all conversations, the Library, the whiteboards. | 1 to 3 screens of scrolling to 0 (tasks 117 to 119). |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -380,7 +402,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5369](https://github.com/growthmora/gtmworks/pull/5369) (#5363), Back brings a long page (Settings, an Agent's page, the Inbox, all conversations and others) back to where it was left. [#5372](https://github.com/growthmora/gtmworks/pull/5372) (#5370), the search box opened again within two minutes of a result holds the words and what they found.
+**On its way:** [#5372](https://github.com/growthmora/gtmworks/pull/5372) (#5370), the search box opened again within two minutes of a result holds the words and what they found.
 
 ## 5. What could not be judged here
 
