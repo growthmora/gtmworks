@@ -313,6 +313,7 @@
   position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; aspect-ratio: 16 / 10;
   container-type: size; overflow: hidden; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); color: var(--gw-text-2); text-align: start;
 }
+.gw :is(.details, .ag-panel) .scr--bare { grid-template-rows: minmax(0, 1fr); }
 .gw :is(.details, .ag-panel) .scr__bar { display: flex; align-items: center; gap: 2.4cqw; padding: 1.1cqw 1.8cqw; background: var(--gw-bg-tertiary); border-bottom: 0.5px solid var(--gw-border-3); }
 .gw :is(.details, .ag-panel) .scr.is-off .scr__bar { opacity: .6; }
 .gw :is(.details, .ag-panel) .scr__dots { display: inline-flex; gap: 0.8cqw; flex: none; }
@@ -374,7 +375,7 @@
    .vw__screen, .vw-off, .vw__foot, .vw-mode, .modal.is-closing). Its step list is not built, so the stage is the whole body. */
 .gw dialog.viewer {
   position: fixed; inset: 0; margin: auto; display: block; padding: 0; border: 0;
-  width: min(1180px, calc(100vw - 48px)); height: min(820px, calc(100dvh - 48px)); max-width: none; max-height: none;
+  width: calc(100vw - 24px); height: calc(100dvh - 24px); max-width: none; max-height: none;
   border-radius: var(--gw-r-lg); background: var(--gw-bg-chrome); color: var(--gw-text-1); box-shadow: var(--gw-shadow-modal); overflow: hidden;
   font-family: var(--gw-font); font-size: var(--gw-fs-base); line-height: 1.5; -webkit-font-smoothing: antialiased; text-align: start;
 }
@@ -386,8 +387,10 @@
 .gw .vw__titles { flex: 1 1 0; min-width: 0; display: grid; }
 .gw .vw__title { margin: 0; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.5; overflow-wrap: anywhere; }
 .gw .vw__body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
-.gw .vw__stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s5); min-height: 0; overflow-y: auto; background: var(--gw-bg-sidebar); }
-.gw .vw__screen, .gw .vw-off, .gw .vw__stage > .scr-err { width: 100%; max-width: min(100%, calc((100dvh - 380px) * 1.6)); }
+.gw .vw__stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s2); min-height: 0; overflow-y: auto; background: var(--gw-bg-sidebar); container-type: size; }
+/* The Screen takes all the room between the head and the foot, at its own 16:10 (#5401). Asleep, its line has a place below it. */
+.gw .vw__screen, .gw .vw-off, .gw .vw__stage > .scr-err { width: min(100cqw, (100cqh - var(--vw-below, 0px)) * 1.6); }
+.gw .vw__stage:has(> .vw-off) { --vw-below: 140px; }
 .gw .vw__screen { min-width: 280px; }
 /* A phone's keyboard open on the Screen (#4709): its field is out of sight, at a size a phone does not zoom in on, and the
    view takes the height the keyboard leaves (--vw-room and --vw-top, app/agent-screen.tsx) with its foot in one line. */
@@ -428,7 +431,6 @@
   .gw .vw__screen { min-width: 0; }
 }
 .gw dialog.viewer.is-typing { inset-block: var(--vw-top) auto; height: var(--vw-room); max-height: calc(100dvh - var(--vw-top)); margin-block: 0; }
-.gw .viewer.is-typing .vw__screen { max-width: min(100%, calc((var(--vw-room) - 200px) * 1.6)); }
 .gw .viewer.is-typing .vw__foot { flex-wrap: nowrap; }
 .gw .viewer.is-typing .vw-mode { flex: 1 1 0; }
 .gw .viewer.is-typing .vw-mode:not(.is-lost) span { display: none; }

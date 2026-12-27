@@ -26,7 +26,9 @@ type Permission={id:number,kind:'permission',title:string,description:string,com
 type Question={id:number,kind:'question',title:string,question:string,choices:string[],multiple:boolean};
 // A part of a question of several the person skipped (#1484) is `skipped`. A Team chat's past Permission request allowed is
 // `allowed` (#2834): the Engine's session says it was allowed and keeps no choice (lib/team-chat-cards.ts).
-export type ReplyCard=(Question&({state:'open'}|{state:'answered',answer:string|string[]}|{state:'skipped'}|{state:'closed'}))
+// What went with an answer from the message box (#5400): its files, links and linked Conversations, and the Tasks and nodes put into it.
+export type AnswerWith={files?:MessageFile[],carries?:BoardCarried[]};
+export type ReplyCard=(Question&({state:'open'}|{state:'answered',answer:string|string[],with?:AnswerWith}|{state:'skipped'}|{state:'closed'}))
  |(Permission&({state:'open'}|{state:'decided',choice:PermissionChoice,at:string}|{state:'allowed',at:string}|{state:'closed'}));
 export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard};
 // The tool calls the Engine made for the Run of an Agent's reply (#141), in the Engine's order, and the Run's length in

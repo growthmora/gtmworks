@@ -45,6 +45,11 @@ function answersOf(content:unknown) {
  });
 }
 
+/** Each answer a question tool's result holds, by question: the words, the picks, or null for none. */
+export const answersGiven=(content:unknown)=>answersOf(content).map(({answer})=>answer);
+/** The texts of one answer: its picks reach the Engine as one JSON list (lib/engine/turns/requests.mjs answerTurn). */
+export const answerTexts=(answer:string|string[]|null):string[]=>answer===null?[]:Array.isArray(answer)?answer:answer.trim().startsWith('[')?strings(parsed(answer))??[answer]:[answer];
+
 // The questions the session message at `index` of `all` asked, in order. `newest`: no message is newer than `all`.
 export function questionsAt(all:readonly SessionMessage[],index:number,newest:boolean):AskedQuestion[] {
  const message=all[index];

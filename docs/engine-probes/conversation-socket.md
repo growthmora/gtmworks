@@ -1313,3 +1313,49 @@ Read in code, not run: a steer that comes while the session is being compacted a
 waiting message, its `attachments` dropped (`tui_gateway/methods_session_interrupt.py` `_queue_correction`). The Engine says
 a compaction runs with `status.update` of kind `compacting`, so a steer answered meanwhile is told as the next turn, never
 as landed (`lib/engine/turns/steer.mjs`).
+
+## 25. What a person sent, on the row that carries the Engine's line of an Agent's Screen (#5400)
+
+`sh docs/engine-probes/conversation-socket/typed-ask.sh` prints these, run on 2026-12-27 on the pinned image with the fake model.
+When an Agent's Screen started or stopped, the Engine tells the Agent with the person's next message. It asks what the session then
+holds of that message, for each thing a message can carry.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| A message of words alone, the Screen up or stopped | The row holds the words alone and no `typed_ask`: the note goes to the model only (25.1, 25.11). |
+| A message with an image | The note is the row's last line, after `[Image attached at: …]` and `[screenshot]`, and `display_metadata.typed_ask` holds what was sent, its `@image:` line last (25.2, 25.10). |
+| One with the block of copies, an Outside assistant's mark, a link, a linked Conversation or a file too | `typed_ask` holds each as it was sent, and what the Engine wrote of a link or a file it read, as a row's own text does (25.3 to 25.6, 25.8). |
+| One whose person wrote a line starting "Bot Screen:" | `typed_ask` holds that line and not the Engine's (25.7). |
+| Two such messages the Engine joined into one row | One `typed_ask` for both, with both `@image:` lines (25.9). |
+| `session.history` of such a row | Its `text` holds the note, and its `display_metadata` the same `typed_ask` (25.12). |
+
+```
+25.1 words alone, the Screen up: content: "look at this"
+25.1 words alone, the Screen up: typed_ask: absent
+25.2 an image, the Screen up: content: "look at this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.2 an image, the Screen up: typed_ask: "look at this\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.3 an image and the block of its copies: content: "look at this\n\n--- Your copies of the attached files ---\nOpen each attached file at its path below, in your own work folder:\n- /work/typedask/attachments/shot.png\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.3 an image and the block of its copies: typed_ask: "look at this\n\n--- Your copies of the attached files ---\nOpen each attached file at its path below, in your own work folder:\n- /work/typedask/attachments/shot.png\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.4 an image behind an Outside assistant's mark: content: "Sent by the assistant Claude through gtmworks.\n\nlook at this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.4 an image behind an Outside assistant's mark: typed_ask: "Sent by the assistant Claude through gtmworks.\n\nlook at this\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.5 an image and a link: content: "@url:https://example.com/page\n\nlook at this\n\n--- Context Warnings ---\n- @url:https://example.com/page: Blocked: URL targets a private or internal network address\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.5 an image and a link: typed_ask: "@url:https://example.com/page\n\nlook at this\n\n--- Context Warnings ---\n- @url:https://example.com/page: Blocked: URL targets a private or internal network address\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.6 an image and a linked Conversation: content: "@session:typedask/<id>\n\nlook at this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.6 an image and a linked Conversation: typed_ask: "@session:typedask/<id>\n\nlook at this\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.7 an image, and a line of the person's own like the note's: content: "look\nBot Screen: my own line\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.7 an image, and a line of the person's own like the note's: typed_ask: "look\nBot Screen: my own line\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.8 a file and an image: content: "@file:/opt/data/profiles/typedask/attachments/note.txt\n\nread this\n\n--- Attached Context ---\n\n📄 @file:/opt/data/profiles/typedask/attachments/note.txt (2 tokens)\n```\nthe file\n```\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.8 a file and an image: typed_ask: "@file:/opt/data/profiles/typedask/attachments/note.txt\n\nread this\n\n--- Attached Context ---\n\n📄 @file:/opt/data/profiles/typedask/attachments/note.txt (2 tokens)\n```\nthe file\n```\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.9 two messages with an image each, that waited while the Screen stopped: the session holds: user {"presentation":"user","typed_ask":"one more\n\nand another\n@image:/opt/data/profiles/typedask/images/upload_<id>.png\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"} "one more\n\nand another\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\n[screenshot]\nBot Screen: this profile's own headless desktop is no longer running. Do not refer to 'the bot screen' or route GUI launches at it; GUI apps from the terminal open on the user's own display again."
+25.10 an image, the Screen stopped: content: "and this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is no longer running. Do not refer to 'the bot screen' or route GUI launches at it; GUI apps from the terminal open on the user's own display again."
+25.10 an image, the Screen stopped: typed_ask: "and this\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.11 words alone, the Screen stopped: content: "and this"
+25.11 words alone, the Screen stopped: typed_ask: absent
+25.12 the same message in `session.history`: text: "and this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is no longer running. Do not refer to 'the bot screen' or route GUI launches at it; GUI apps from the terminal open on the user's own display again."
+25.12 the same message in `session.history`: its fields: display_metadata, role, row_id, text, timestamp
+```
+
+So a person's row with a `typed_ask` is read from it, wherever gtmworks draws the message or sends it again, and a row without one
+loses only a note in the Engine's exact words, under an image's line at its end (`lib/sent-ask.mjs`).
+
+Read in code, not run: the Engine drops `typed_ask` when it folds another row's text into this one, and when it takes a secret out of it.

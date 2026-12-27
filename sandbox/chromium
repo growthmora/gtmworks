@@ -8,7 +8,14 @@
 # Agent, after the Screen has slept too. Its pages also tell Hermes's computer_use what is on them, so an Agent presses a
 # button by its name and not only by where it is in a picture. A page made with no window, or with a folder of its own
 # named, is as it was.
+#
+# A window fills the desktop's free area, over the size the browser kept in its folder (#5401: it opened at 1050 by 808 of
+# 1440 by 900), unless its caller names a size. The Browser button's own command comes here too (Dockerfile).
 set -- --no-sandbox --disable-dev-shm-usage "$@"
+case " $* " in
+  *" --headless"* | *" --window-size"*) ;;
+  *) set -- --start-maximized "$@" ;;
+esac
 screen=${XAUTHORITY%/Xauthority}
 case " $* " in
   *" --headless"* | *" --user-data-dir"*) ;;

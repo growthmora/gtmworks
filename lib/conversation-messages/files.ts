@@ -7,6 +7,7 @@ import { diffFiles } from '../turn-cards.mjs';
 import { sharedSpace } from '../shared-skills.mjs';
 import { readVoiceNote } from '../reply-voice-notes.mjs';
 import { fileKey, heldBeside, idOf, messageParts, pageMessages, personImageTrust, type Database } from '../conversation-messages';
+import { answerFiles, answerImages, answerRow } from './answers';
 import { readableConversation } from '../conversation-access';
 
 // A Conversation's files (#880, #1331, #1753): one read by its key, and every file of the Conversation as its Files tab
@@ -30,17 +31,19 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(target.state==='missing'||target.state==='noEngine'||target.state==='invalid') return {state:'missing'};
  if(target.state!=='found') return {state:'notNow'};
  const {sessions}=target.engine; const session=found.hermes_session_id;
- if(key[1]==='i') {
+ // Those that went with an answer to a question (#5400) are read the same way, from the row that holds the answer.
+ if(key[1]==='i'||key[1]==='a') {
+  const answer=key[1]==='a';
   // A person's image is read only as the thread draws it: a Run-based Conversation's typed `@image:` line is words, and
   // one an imported Conversation's log wrote draws none (#2009).
-  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id,{message:id});
+  const sent=await sessions.find(session,(each:SessionMessage)=>(answer?answerRow(each):each.role==='user')&&idOf(each)===id,{message:id});
   if(sent.state!=='found') return {state:sent.state==='missing'?'missing':'notNow'};
   const trust=await personImageTrust(target.engine,session,[sent.message]);
   // A marker image of a session whose record or images folder could not be read is not gone, only not readable now.
   if(trust===null) return {state:'notNow'};
-  const parts=messageParts(sent.message,target.engine.profile,trust);
-  if(n>=parts.images.length) return {state:'missing'};
-  const read=await target.engine.files.personImage(parts.images[n]);
+  const images=answer?answerImages(sent.message,{profile:target.engine.profile,images:trust}):messageParts(sent.message,target.engine.profile,trust).images;
+  if(n>=images.length) return {state:'missing'};
+  const read=await target.engine.files.personImage(images[n]);
   if(read.state==='found') return {state:'found',name:`image-${n+1}.${read.type.slice('image/'.length).replace('jpeg','jpg')}`,type:read.type,body:new Uint8Array(read.body)};
   return {state:read.state==='missing'||read.state==='tooLarge'?read.state:'notNow'};
  }
@@ -106,7 +109,7 @@ export async function sessionFiles({engine,list,sandbox:asked}:AgentFiles,{compa
  const trusted=await personImageTrust(engine,session,once);
  // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
  const held=await heldBeside(once,{profile:engine.profile,files:{list}},company);
- const shown=pageMessages(once,[],[],agentName,{profile:engine.profile,images:trusted===null?new Set<string>():trusted,held},true).filter(message=>message.files?.length);
+ const shown=pageMessages(once,[],[],agentName,{profile:engine.profile,images:trusted===null?new Set<string>():trusted,held},true).filter(message=>message.files?.length||answerFiles(message).length);
  const places=new Map<string,{root:import('../engine/files.mjs').LibraryRoot,folder:string,space?:string}>();
  const placeOf=new Map<string,{place:string,name:string}>();
  // A file in another Company's shared folder is never readable: it is left out of the list, not told as waiting on the sandbox.
@@ -132,10 +135,11 @@ export async function sessionFiles({engine,list,sandbox:asked}:AgentFiles,{compa
  const running=sandbox?.state==='running';
  // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
  let images=0;
- const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
+ const answered=new Set<string>(); // A picture given to several parts of a question is listed once.
+ const files=shown.flatMap(message=>[...(message.files??[]).map(file=>({file,author:message.author})),...answerFiles(message).filter(file=>!!file.key&&!answered.has(file.key)&&answered.add(file.key)).map(file=>({file,author:'person'}))].flatMap(({file,author}):ConversationFile[]=>{
   // A voice note is part of what the reply says (#4567), never a file of the Conversation.
   if(!file.key||refused.has(file.key)||file.said!==undefined) return [];
-  if(message.author==='person') return [{key:file.key,message:message.id,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
+  if(author==='person') return [{key:file.key,message:message.id,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
   const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
   const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;
   const gone=list?.state==='missing'||list?.state==='found'&&!entry;
