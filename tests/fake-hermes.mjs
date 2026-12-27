@@ -12,7 +12,7 @@ import { constants, inflateSync } from 'node:zlib';
 import { load, dump } from 'js-yaml';
 import { archiveRoot, buildTarGz, parseTarGz } from '../lib/tar-gz.mjs';
 import { noteRoute } from './engine-routes.mjs';
-import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { disabledToolsets, managedPlatforms, managedToolsets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { agentVoice } from '../lib/engine/speech.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
@@ -1113,7 +1113,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // The install's managed configuration (ADR 0040): the Engine applies it after every profile's own config, and a list
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
-  managedConfig:/** @type {any} */({platform_toolsets:Object.fromEntries(managedPlatforms.map(platform=>[platform,[...managedToolsets]])),agent:{disabled_toolsets:[...noAgentGets]},
+  managedConfig:/** @type {any} */({platform_toolsets:Object.fromEntries(managedPlatforms.map(platform=>[platform,[...managedToolsets]])),agent:{disabled_toolsets:[...disabledToolsets]},
    approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:[...sharedSkillNames],write_approval:false},memory:{write_approval:false},display:{message_reactions:true}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
@@ -1880,8 +1880,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // closes the box.
   const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
   if(boxed.length) {
-   const box=watched.box(boxed); const plugin=/^plugin:(.+)$/.exec(boxed[0])?.[1]; const offers=boxed[0].includes('/'); const tool=plugin?'gtmworks_offer_plugin':offers?'gtmworks_offer_skill':'manage_connections';
-   const args=plugin?{name:plugin}:offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   const box=watched.box(boxed); const plugin=/^plugin:(.+)$/.exec(boxed[0])?.[1]; const vault=/^vault:(.+)$/.exec(boxed[0])?.[1]; const offers=boxed[0].includes('/'); const tool=vault?'browser_vault':plugin?'gtmworks_offer_plugin':offers?'gtmworks_offer_skill':'manage_connections';
+   const args=vault?{action:vault}:plugin?{name:plugin}:offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
    found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:tool,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
    let answer=null; void box.answer.then(said=>{ answer=said; });
    while(!answer&&!run.stopped) await wait(20);
@@ -4949,6 +4949,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      // `teamAnswerGate`: an answer made and still on its way, which a change told since overtakes.
      result=>{ const said=JSON.stringify({id:call.id,result:{control:result.control}}); if(settings.teamAnswerGate) void settings.teamAnswerGate.then(()=>ws.send(said)); else ws.send(said); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
     return;
+   }
+   // What a person gave in the box for a sign-in or a code (#5402): the request's id and the value, which no answer repeats. The
+   // fake keeps the call without it.
+   if(call.method==='sign_in'&&!settings.noTeamCommands) {
+    settings.teamCalls.at(-1).params={request_id:call.params?.request_id};
+    chat.state.watch.signIn(bot.id,String(call.params?.request_id),String(call.params?.value??'')); ws.send(JSON.stringify({id:call.id,result:{sent:true}})); return;
    }
    if(!Object.hasOwn({interrupt:1,clarify:1,approve:1,connection:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
    // The box that connects an App is closed by its own id, with the Engine's Continue and nothing else (#4561).

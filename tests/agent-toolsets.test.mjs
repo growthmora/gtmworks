@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
-import { eventToolsets, everyAgentGets, noAgentGets, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
+import { disabledToolsets, eventToolsets, everyAgentGets, noAgentGets, refusedTools, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
 // The 33 toolsets the pinned release names for a session (tools/toolsets.py, TOOLSETS keys of v1.1.0, without the `hermes-*`
 // entries, which are whole Hermes surfaces rather than a session's toolset), so a misspelt name fails here instead of
@@ -43,7 +43,12 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   assert.deepEqual(managed.known_plugin_toolsets,{webhook:[mainAgentToolset]});
   assert.deepEqual([...managedPlatforms,'webhook'],Object.keys(managed.platform_toolsets),'the module names every platform the file holds');
   assert.deepEqual(managedToolsets,[...everyAgentGets,mainAgentToolset]);
-  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets]);
+  assert.deepEqual(managed.agent.disabled_toolsets,[...disabledToolsets]);
+  // #5402: `browser` is not disabled as a whole, which would take the plugin's browser_vault away too: it is in no list, and its
+  // other tools are refused by name.
+  assert.deepEqual(noAgentGets.filter(name=>!disabledToolsets.includes(name)),['browser']);
+  assert.deepEqual(managed.approvals.tools,Object.fromEntries(refusedTools.map(tool=>[tool,'deny'])));
+  assert.ok(Object.values(managed.platform_toolsets).every(list=>!list.includes('browser')));
   assert.equal(managed.approvals.unattended_mode,'approve','code runs unattended');
   assert.equal(managed.approvals.single_query_mode,'approve','a board worker\'s dangerous command runs');
   assert.equal(managed.bot_desktop.auto_start,true,'the Screen starts by itself');

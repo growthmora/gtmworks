@@ -8454,6 +8454,35 @@ end $$;
 ALTER FUNCTION public.log_screen_woken(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: log_sign_in_saved(uuid, uuid, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_sign_in_saved(c uuid, agent uuid, person uuid, site text, change uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare named text;
+begin
+ if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null
+   and m.role='owner') then raise exception 'signInNotAllowed' using errcode='42501'; end if;
+ select a.name into named from public.hermes_agents a where a.id=agent and a.company_id=c;
+ -- A site's address alone: no path, no words of a page, no name before an @.
+ if named is null or change is null or site is null or site !~ '^https?://[^/?#@[:space:]]{1,255}$' then raise exception 'signInUnknown' using errcode='22023'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,person,public.log_actor_kind(c,person),(select p.name from public.people p where p.id=person),'agent',agent,'agent_sign_in_saved',
+   jsonb_build_object('agent_name',named,'site',site,'change',change),'sign_in',nextval('public.agent_log_ids'),now())
+  on conflict do nothing;
+end $_$;
+
+ALTER FUNCTION public.log_sign_in_saved(c uuid, agent uuid, person uuid, site text, change uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_sign_in_saved(c uuid, agent uuid, person uuid, site text, change uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_sign_in_saved(c uuid, agent uuid, person uuid, site text, change uuid) IS 'One Activity row of a sign-in an Administrator saved for the Company''s Agents: who, from which Agent''s box and for which site, never what was typed (#5402); the server''s alone.';
+
+--
 -- Name: log_skill_change(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -17190,7 +17219,7 @@ CREATE TABLE public.company_log (
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text, 'kanban_cards'::text, 'board_task'::text, 'agent_build'::text]))),
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text, 'kanban_cards'::text, 'board_task'::text, 'agent_build'::text, 'sign_in'::text]))),
     CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text]))),
     CONSTRAINT company_log_via_check CHECK (((via IS NULL) OR ((via = btrim(via)) AND ((char_length(via) >= 1) AND (char_length(via) <= 100)) AND (via !~ '[[:cntrl:]]'::text))))
 );
@@ -20207,6 +20236,12 @@ CREATE UNIQUE INDEX company_log_kanban_task ON public.company_log USING btree (c
 --
 
 CREATE INDEX company_log_newest ON public.company_log USING btree (company_id, created_at DESC, id DESC);
+
+--
+-- Name: company_log_sign_in_change; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX company_log_sign_in_change ON public.company_log USING btree (((details ->> 'change'::text))) WHERE (source = 'sign_in'::text);
 
 --
 -- Name: conversation_attachments_conversation; Type: INDEX; Schema: public; Owner: postgres
@@ -26586,6 +26621,13 @@ GRANT ALL ON FUNCTION public.log_screen_taken(c uuid, agent uuid) TO authenticat
 
 REVOKE ALL ON FUNCTION public.log_screen_woken(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_screen_woken(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION log_sign_in_saved(c uuid, agent uuid, person uuid, site text, change uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_sign_in_saved(c uuid, agent uuid, person uuid, site text, change uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_sign_in_saved(c uuid, agent uuid, person uuid, site text, change uuid) TO service_role;
 
 --
 -- Name: FUNCTION log_skill_change(c uuid, agent uuid, skill text, act text); Type: ACL; Schema: public; Owner: postgres

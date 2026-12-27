@@ -1,5 +1,6 @@
 import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
 import { laneClock } from '../lane.mjs';
+import { newVault } from './vault.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the live
 // sessions and their state, their events, rows and requests, and the methods that make, resume and read a session.
@@ -80,7 +81,7 @@ export function sessionsOf(ctx) {
   holdOnSubmit:0,
   // A tool's connection card waits this long for its connection.respond (tools/connectors/operation.py: 600 s); a test
   // shortens it. Each open card by its op_id, answered by connection.respond (tests/fake-hermes-socket/requests.mjs).
-  cardTimeout:600000,cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
+  cardTimeout:600000,vault:newVault(),cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
   // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
   // after the drop, so its request.cancel is read only with the missed events (a lost answer), unless `dropAnswerSettles`
   // is false: then it stays open for the test to settle as another answer would (#1693).

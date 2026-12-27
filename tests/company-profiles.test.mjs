@@ -738,7 +738,7 @@ test('the install job proves profiles per company on the pinned release, after t
  assert.match(install,/docker exec "\$engine_id" sh -ec "test -e \/work\/\$sandbox_marker-/);
  assert.match(install,/an Agent's command runs in the work sandbox/);
  const script=readFileSync('scripts/check-install-profiles.mjs','utf8');
- for(const name of ['noAgentGets','forbiddenOf','fixedToolsets','profileConfig','profileSettingsDiffer']) assert.ok(script.includes(name),name);
+ for(const name of ['disabledToolsets','refusedTools','forbiddenOf','fixedToolsets','profileConfig','profileSettingsDiffer']) assert.ok(script.includes(name),name);
  assert.match(script,/assert\.deepEqual\(forbiddenOf\(enabled\),\[\]/);
  assert.match(script,/own_profile:true/);
  assert.match(script,/assert\.deepEqual\(seen,\[true,false\]\)/);

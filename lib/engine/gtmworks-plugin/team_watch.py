@@ -195,6 +195,35 @@ async def connection(client: Any, session: str, params: dict) -> dict:
     return reply if isinstance(reply, dict) else {}
 
 
+# The Engine's own requests for a sign-in or a one-time code (#5402, gateway/session_vault_prompt.py), sent to whoever watches the
+# chat and answered by the request's own id. Its other requests (a sudo, an API key) are no caller's here.
+SIGN_IN = ("vault.save_login", "vault.code")
+REQUEST = re.compile(r"^srq-[0-9a-f]{12}$")
+# The longest thing a person gives: a name and a password as one JSON object.
+VALUE_LIMIT = 20000
+
+
+def sign_in_asked(request: Any) -> Optional[dict]:
+    """A request of the Engine as a prompt the caller draws a box for, None for any other."""
+    if not isinstance(request, dict) or request.get("method") not in SIGN_IN or not isinstance(request.get("params"), dict):
+        return None
+    asked = {key: value for key, value in request["params"].items() if key in ("site", "origin")}
+    return {"kind": "sign_in", "prompt_id": request.get("id"), "method": request["method"], "params": asked}
+
+
+async def sign_in(client: Any, _session: str, params: dict) -> dict:
+    """What a person typed in the box, or nothing for "Not now", handed to the Engine as its request's answer. The Engine takes one
+    only for a chat this connection is attached to, answers nothing to it, and tells every watcher that the box closed. The value
+    goes from this frame to that one alone: it is in no answer, no error and no log."""
+    request, value = params.get("request_id"), params.get("value")
+    if not isinstance(request, str) or not REQUEST.match(request):
+        raise Refused("prompt")
+    if not isinstance(value, str) or len(value) > VALUE_LIMIT:
+        raise Refused("answer")
+    await client.websocket.send(json.dumps({"jsonrpc": "2.0", "id": request, "result": {"value": value}}))
+    return {"sent": True}
+
+
 # A command's or a Skill's name, without its slash, and the longest words after it: the 20,000 characters one message carries
 # (lib/message-length.mjs).
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
@@ -228,7 +257,8 @@ async def command(connect: Callable[[], Any], session: str, params: dict) -> dic
 
 # The methods a caller may call, each the name the caller uses mapped to the function that runs it.
 METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "control": control, "clarify": clarify,
-                                                      "approve": approve, "connection": connection, "command": command}
+                                                      "approve": approve, "connection": connection, "sign_in": sign_in,
+                                                      "command": command}
 # The methods run beside the others, each given the way to a connection of its own in place of the watch's: a command may take long, and a Stop or an answer never waits
 # behind it. The Engine also keeps some of a command's work (`/cron add`) from a connection attached to a chat, and this one is not.
 APART = frozenset({"command"})
@@ -245,7 +275,7 @@ def state(snapshot: dict) -> dict:
     return {"running": snapshot.get("running") is True,
             "execution_generation": snapshot.get("execution_generation"),
             "last_sequence": snapshot.get("last_sequence"),
-            "prompts": prompts if isinstance(prompts, list) else []}
+            "prompts": [*(prompts if isinstance(prompts, list) else []), *filter(None, map(sign_in_asked, snapshot.get("open_requests") or []))]}
 
 
 async def attach(client: Any, session: str, send: Callable[[str], Awaitable[None]]) -> dict:
@@ -319,6 +349,8 @@ async def watch(socket: Any, profile: str, *, chat_of: Callable[[str], Awaitable
                 params = frame.get("params") if isinstance(frame, dict) else None
                 if isinstance(frame, dict) and frame.get("method") == "event" and isinstance(params, dict) and params.get("session_id") == session:
                     await send(json.dumps({"method": "event", "params": params}))
+                elif isinstance(params, dict) and params.get("session_id") == session and sign_in_asked(frame):
+                    await send(event("sign_in.request", sign_in_asked(frame)))
 
         async def calls() -> None:
             while True:

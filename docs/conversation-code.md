@@ -31,6 +31,9 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The whole call a Permission request asks about, when a rule of the Engine's holds a tool for a person and its own text stops at 600 characters (#5144): held by gtmworks's plugin while the request is open, one place in each of the Engine's two processes, and read with the request (`docs/engine-probes/asked-calls.md`) | `turns/asked-call.mjs`, `../gtmworks-plugin/asked_calls.py` |
 | A build an Agent asks a person to start (#5027): the request known by its words, its issue, and who may allow it; the press kept in the Activity log | `lib/asked-build.mjs`, `lib/asked-build-log.mjs` |
 | The box for an Administrator's press, which connects an App (#4561) or installs a Skill (#4563) or a plugin (#4564): the Engine's connection card as a request the Turn waits on, and "Not now" | `turns/connections.mjs` |
+| The box for a sign-in or a one-time code (#5402, ADR 0098): Hermes's own requests in both chats, and what a person typed handed to the Engine's socket and kept nowhere | `turns/sign-ins.mjs` |
+| How such a box ended, read from the session's step | `sign-in-asks.mjs` |
+| Who may answer it, its press and the Activity log's row, for both chats: the box is `app/conversation/sign-in-box.tsx` | `lib/sign-in-box.ts`, `lib/sign-in-log.mjs`, `app/api/sign-in-box/route.ts` |
 | The Skill a box offers, read from the card's row and from the session's step (#4563) | `skill-offers.mjs` |
 | The plugin a box offers, read the same way (#4564); its install, its switch and its proof in both processes of the Engine are `../agent-plugins.mjs` | `agent-plugin-offers.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
@@ -138,6 +141,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | An answer from the message box with files, links, linked Conversations or Tasks (#5400): how it is sent, and what the answered card draws under its words | `answer-send.ts`, `answer-with.tsx` | `cards.css` |
 | What any box for an Administrator's press is made of: who may press it, its states, a press kept while its box is drawn again (#4561, #4563, #4564) | `request-box.tsx` | `cards.css` |
 | The box that connects an App, while its Turn waits and in the reply it was left in (#4561); its press is `app/app-sign-in.ts` | `app-box.tsx` | `cards.css` |
+| The box for a sign-in or a one-time code, while its Turn waits and the line it leaves in the reply (#5402) | `sign-in-box.tsx` | `cards.css` |
 | The same box for a Skill of the hub (#4563): what it does, its source, the install check, for this Agent or for every Agent; its press is `/api/skill-hub`, and `/api/skill-box` says whether one a reply left is installed since | `skill-box.tsx` | `cards.css` |
 | And for a plugin of Hermes's catalogue (#4564): what it adds, who keeps it, the security check, its keys' fields, and that it was switched off when it did not run; its press is `/api/agent-plugins`, which also says what the Agent has since | `plugin-box.tsx` | `cards.css` |
 | And for the secret of a webhook the main Agent made (#5330): an Administrator copies it once; its press is `/api/webhook-secret`, which also says whether it still waits | `webhook-box.tsx` | `cards.css` |
@@ -231,6 +235,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A background delegation's result row kept out of the Team chat thread on every page, and the writing line kept while the Agent works on it (#3332) | `team-chat-delegation.test.mjs` |
 | The box that connects an App, and any other connection card answered with Continue (#4561) | `conversation-turns-connection-card.test.mjs`, `app-box.spec.ts` |
 | The box that offers a Skill (#4563) | `conversation-turns-connection-card.test.mjs`, `plugin-skill-box.test.mjs`, `skill-box.spec.ts` |
+| The box for a sign-in or a one-time code, in both chats (#5402) | `conversation-turns-sign-in.test.mjs`, `plugin-vault.test.mjs`, `sign-in-box.spec.ts` |
 | The box that offers a plugin (#4564) | `agent-plugins.test.mjs`, `plugin-agent-plugins.test.mjs`, `agent-plugins.spec.ts`, `components/plugin-boxes.test.tsx` |
 | The box that gives a new webhook's secret once (#5330) | `plugin-webhook-tool.test.mjs`, `webhook-box.spec.ts`, `components/webhook-box.test.tsx` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
@@ -259,6 +264,7 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Turns: a turn played, its tools and its rate limit; submit, steer, interrupt | `fake-hermes-socket/turns.mjs` |
 | The Engine's requests answered | `fake-hermes-socket/requests.mjs` |
 | The card that connects an App (#4561) or offers a Skill (#4563) | `fake-hermes-socket/cards.mjs` |
+| The Company's saved sign-ins and the box that asks for one or for a code (#5402) | `fake-hermes-socket/vault.mjs` |
 | Commands | `fake-hermes-socket/commands.mjs` |
 | Side tasks | `side-tasks.mjs` |
 | Attachments | `attachments.mjs` |

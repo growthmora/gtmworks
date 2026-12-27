@@ -1,6 +1,7 @@
 import { approvalDenied, approvalWithdrawn, approvalTimedOut, failedTurnText, rateLimited, hex, pythonJson, safeRoot } from './words.mjs';
 import { appsNamed, offerPlugin, offerSkill, openBox } from './cards.mjs';
 import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
+import { callVault } from './vault.mjs';
 
 // How long until a usage limit resets, in seconds, as the Engine's words name it: "(in 120h 58m)", else "resets in ~121h".
 const resetIn=words=>{
@@ -148,6 +149,8 @@ export function turnsOf(ctx) {
    return {answer:{responses,outcome:got?.withdrawn?'undelivered':got?.outcome??'submitted'}};
   }
   const tool=state.tools.get(name);
+  // The Company's saved sign-ins and the box that asks for one (#5402, vault.mjs).
+  if(!tool&&name==='browser_vault') { const answer=await callVault({vault:state.vault,args,turn:chat,ask:(method,params,timeout)=>ask(chat,method,params,{timeout})}); return chat.interrupted?{stopped:true}:{answer}; }
   // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
   // The box that connects an App (#4561), opened by the Engine's own connections tool unless a test plays the tool itself.
   // The one that offers a Skill of the hub (#4563), and the one that offers a plugin (#4564), are opened by gtmworks's plugin's own tools.
@@ -261,7 +264,7 @@ export function turnsOf(ctx) {
 
  // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
  async function play(chat,text,answer,images=undefined) {
-  chat.running=true; chat.interrupted=false; chat.prompt=text;
+  chat.running=true; chat.interrupted=false; chat.prompt=text; chat.vaultClosed=false;
   // A model switch asked while a Turn ran waits for this one (#2103, _apply_pending_model_switch).
   if(chat.pendingModel) { chat.model=chat.pendingModel; chat.pendingModel=null; chat.served=null; const kept=store(chat); if(kept) kept.model=chat.model; }
   const prompt=answer!==undefined?text:expanded(text);

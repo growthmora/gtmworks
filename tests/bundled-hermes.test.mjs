@@ -10,7 +10,7 @@ import { hermesVersion } from '../lib/engine/version.mjs';
 import { isHermesAddressAllowed } from '../lib/engine/transport.mjs';
 import { selfHosted } from '../lib/company-engine.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { eventToolsets, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { disabledToolsets, eventToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
 import { engineRecord } from './engine-records.mjs';
 import { installJob } from './install-job.mjs';
 import { archiveReadArm } from './archive-read.mjs';
@@ -133,7 +133,7 @@ test('an Engine publishes no host port, joins its install network and its work n
  assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false,ssh_passthrough_env:false},
   platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets],webhook:[...eventToolsets]},
   known_plugin_toolsets:{webhook:['gtmworks']},
-  approvals:{unattended_mode:'approve',single_query_mode:'approve'},
+  approvals:{unattended_mode:'approve',single_query_mode:'approve',tools:{browser_exec:'deny',browser_cdp:'deny',browser_dialog:'deny'}},
   bot_desktop:{auto_start:true},
   // #1483: every Agent learns by itself, both write approvals held off for every profile.
   skills:{auto_load:['company-knowledge','business-lines','task-drafts'],inline_shell:false,write_approval:false},
@@ -151,13 +151,13 @@ test('an Engine publishes no host port, joins its install network and its work n
   // ADR 0082: no chat is told it is a terminal; the words are the plugin's (tests/plugin-surface.test.mjs).
   platform_hints:managed.platform_hints,
   platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},
-  agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding'],clarify_timeout:3600},
+  agent:{disabled_toolsets:['tts','project','desktop_ui','catalog','onboarding'],clarify_timeout:3600},
   // #4198, #4199, #4204: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales and a Routine's look, and (#5331)
   // to put a webhook's secret into a Vercel project.
   // #4564: no `enabled` here, as it would replace the profile's own list, which says the catalogue plugins an Administrator put on
   // that Agent; gtmworks's own loads by its kind. A catalogue plugin's code never runs in the gateway's process.
   plugins:{disabled:[],isolation:'host',auto_apply:false,entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo','google-analytics','vercel']}}}});
- assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
+ assert.deepEqual(managed.agent.disabled_toolsets,[...disabledToolsets],'the managed list is the tools no Agent gets, but for `browser`, whose tools are refused one by one');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
  // install job proves on the pinned image that the ssh sandbox is built with sync off. The Engine's launch home (/opt/data) names no shared Skills folder, so nothing of a profile's Skills is
  // reachable from there either.

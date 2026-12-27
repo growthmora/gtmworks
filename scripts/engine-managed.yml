@@ -56,6 +56,12 @@ known_plugin_toolsets:
 approvals:
   unattended_mode: approve
   single_query_mode: approve
+  # Hermes's own browser tools, whose code runs in the Engine's container, refused by name whoever calls them (ADR 0042): of
+  # their toolset an Agent has `browser_vault` alone, which gtmworks's plugin points at its Screen (#5402, ADR 0098).
+  tools:
+    browser_exec: deny
+    browser_cdp: deny
+    browser_dialog: deny
 # The Screen (#711) starts by itself when the Agent needs it. It sleeps after the Engine's own idle stop
 # (`bot_desktop.idle_stop_minutes`, 30 by default), which gtmworks does not write.
 bot_desktop:
@@ -151,8 +157,10 @@ security:
 # applied after everything else (tools_config.py _get_platform_tools), and a managed key is never saved into a profile,
 # so it is every profile's whole list.
 # The board's tools (kanban) and Hermes's connections tool are not here: every Agent gets them (spec #831, #1133).
+# Nor is `browser`: Hermes takes a disabled toolset's tools away one by one, the plugin's `browser_vault` with them (#5402). No
+# platform's list above names it, the plugin registers its other tools as never there, and `approvals.tools` refuses each.
 agent:
-  disabled_toolsets: [browser, tts, project, desktop_ui, catalog, onboarding]
+  disabled_toolsets: [tts, project, desktop_ui, catalog, onboarding]
   # A question waits an hour for its person, as it did before Hermes v1 made it a minute and a half.
   clarify_timeout: 3600
 # gtmworks's plugin for every Agent (#1056, spec #1054): it is mounted read-only where the Engine scans its bundled

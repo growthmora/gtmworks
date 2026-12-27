@@ -1,4 +1,5 @@
 import { hex } from './words.mjs';
+import { vaultBox } from './vault.mjs';
 import { offerPlugin, offerSkill, openBox } from './cards.mjs';
 import { labelsOf } from './model.mjs';
 
@@ -51,7 +52,8 @@ export function watchOf(ctx) {
   :{kind,prompt_id:asking.request_id,execution_generation:chat.generation,command:asking.command,description:asking.description,choices:asking.choices,timeout_s:300};
  const openPrompts=(/** @type {any} */ chat)=>!chat.run?[]:[
   ...chat.run.asked.filter((/** @type {any} */ asked)=>asked.live&&!asked.settled).map((/** @type {any} */ asked)=>promptOf(chat,'clarify',asked)),
-  ...chat.run.approvals.filter((/** @type {any} */ asking)=>asking.live&&!asking.settled).map((/** @type {any} */ asking)=>promptOf(chat,'approval',asking))];
+  ...chat.run.approvals.filter((/** @type {any} */ asking)=>asking.live&&!asking.settled).map((/** @type {any} */ asking)=>promptOf(chat,'approval',asking)),
+  ...(chat.signIn?[chat.signIn.prompt]:[])];
  const usage={model:'fake-model',input:0,output:0,total:0,calls:1};
 
  return {
@@ -62,6 +64,8 @@ export function watchOf(ctx) {
    frames:(/** @type {string} */ id)=>chatFor(id).ring.map((/** @type {any} */ event)=>structuredClone(event)),
    // A test says the stream no longer holds the turn's earlier frames.
    trim:(/** @type {string} */ id,on=true)=>{ chatFor(id).trimmed=on; },
+   // What a viewer of the plugin's route gives for the box that waits (#5402), by the request's id: one that no longer waits is dropped.
+   signIn:(/** @type {string} */ id,/** @type {string} */ request,/** @type {string} */ value)=>{ const one=chatFor(id).signIn; if(one?.prompt.prompt_id===request) one.answer(value); },
   keep:(/** @type {string} */ id,on=true)=>{ chatFor(id).keep=on; },
    trimmed:(/** @type {string} */ id)=>chatFor(id).trimmed===true,
    // A test says the Engine's Turn moved on to another generation, so a Stop that names the old one is stale (#2082).
@@ -74,6 +78,7 @@ export function watchOf(ctx) {
    chat.generation+=1; chat.admission=hex(16); chat.running=true; chat.run=run;
    // The Engine numbers a session's stream on across its turns; the fake starts each turn's afresh unless asked (`keep`).
    if(!chat.keep) { chat.ring=[]; chat.seq=0; }
+   chat.vaultClosed=false;
    let tools=0;
    publish(chat,'session.info',{running:true});
    publish(chat,'message.start',{});
@@ -86,6 +91,8 @@ export function watchOf(ctx) {
     // stream (./cards.mjs).
     box:(/** @type {string[]} */ asked)=>{
      const given={settings,profile:run.profile,timeout:settings.chat.cardTimeout,publish:(/** @type {string} */ type,/** @type {any} */ payload)=>publish(chat,type,payload)};
+     // The box for a sign-in or a code (#5402), as `vault:save_login` or `vault:enter_code`.
+     if(asked[0].startsWith('vault:')) return vaultBox({vault:settings.chat.vault,action:asked[0].slice(6),turn:chat,publish:given.publish});
      const box=asked[0].startsWith('plugin:')?offerPlugin({...given,name:asked[0].slice(7),chat:chat.id}):asked[0].includes('/')?offerSkill({...given,id:asked[0],chat:chat.id}):openBox({...given,apps:asked});
      settings.chat.cards.set(box.op,{chat:{live:chat.id},settle:(/** @type {any} */ answer)=>box.settle(answer.settled_by??'continue')});
      return box;

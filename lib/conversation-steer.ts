@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, leaveBox, openTurn, steeredBefore, turnEvents, turnsWriter } from './engine/handle.mjs';
+import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, giveSignIn, leaveBox, openTurn, steeredBefore, turnEvents, turnsWriter } from './engine/handle.mjs';
 import { joinsWithoutRight } from './conversation-start.mjs';
 import { letCopiesGo, oneSendAtATime, prepareAttachments, referenceEngine } from './conversation-references.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
@@ -25,7 +25,7 @@ type Refused={error:string,status:number};
 type Steer={company:string,conversation:string,run:string,person?:string};
 // A Conversation's row that the person may act on (#3903): its owner's or a Company Administrator's. `missing` and a
 // failed read both answer not found here, as the owner-filtered read did before.
-async function ownRow<T extends object>(db:Database,{company,conversation,person,columns}:{company:string,conversation:string,person?:string,columns:string}):Promise<{data:T|null}> {
+export async function ownRow<T extends object>(db:Database,{company,conversation,person,columns}:{company:string,conversation:string,person?:string,columns:string}):Promise<{data:T|null}> {
  const select=columns.includes('person_id')?columns:`${columns},person_id`;
  const {data,error}=await Promise.resolve(db.from('conversations').select(select).eq('id',conversation).eq('company_id',company).maybeSingle()).catch(()=>({data:null,error:true}));
  if(error||!data) return {data:null};
@@ -150,6 +150,13 @@ export async function answerConversationTurn(db:Database,steer:Steer&{question:s
   if('parts' in steer.answer||!('skip' in steer.answer)) return {error:'conversationFailed',status:400};
   const left=await leaveBox({conversation:steer.conversation,turn:steer.run,request:steer.question});
   return left==='answered'?{state:'answered',answer:[]}:left==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'questionClosed',status:409};
+ }
+ // The same on the box for a sign-in or a one-time code (#5402), which an Outside assistant may pass over; what is typed in it goes to
+ // its own route alone (lib/sign-in-box.ts).
+ if(asked?.kind==='signIn') {
+  if('parts' in steer.answer?steer.answer.parts.length!==1||!('skip' in steer.answer.parts[0]):!('skip' in steer.answer)) return {error:'conversationFailed',status:400};
+  const left=await giveSignIn({conversation:steer.conversation,turn:steer.run,request:steer.question,value:''});
+  return left.state==='given'?{state:'answered',answer:[]}:left.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:left.state==='taken'?'questionTaken':'questionClosed',status:409};
  }
  const card=asked?liveAskingOf(steer.run,asked,[]):null;
  if(!asked||asked.kind!=='question'||card?.kind!=='question') return {error:'questionClosed',status:409};
