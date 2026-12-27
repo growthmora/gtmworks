@@ -109,3 +109,29 @@ test('the words of a hundred finished Tasks come with the read that is there, on
  expect(rounds.map(one => one.held)).toEqual([0, 100]); expect(answers[1].said).not.toContain('They stay for three years'); expect(rounds[1].whole).toBeLessThan(rounds[1].today * 1.8); expect(rounds[0].whole).toBeLessThan(120_000); expect(engine() - asked, 'one read of the Engine for each round, as before').toBe(answers.length);
  await expect(state(page, english)).toHaveText('Agreed');
 });
+
+test('an Agent joins the Task it made with the key it read, and a press on the same node answers that Task (#5425): its status on the page, its Decision to look over once it is done, one press back, and another key once a person unjoined it', async ({ page }) => {
+ test.setTimeout(150000); await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', list); const omar = '20000000-0000-0000-0000-000000000001'; const flyers = 'Print the flyers';
+ const { id, ids } = await board(page, [{ title: english, level: 'decision', note: reasons }, { title: call10, level: 'work', over: english }, { title: flyers, level: 'work', over: english }]);
+ const tool = (name: 'whiteboard_read' | 'whiteboard_change', args: object, turn = 'one') => { const session = randomUUID(); return whiteboardTool(name, { board: id, ...args }, { address: webOriginOf(), key: fake.settings.key, profile: profileOf(mona), turn: `${session}:${turn}`, by: askedBy({ sessions: [session], author: `gtmworks:${omar}:${randomUUID()}`, began: Date.now() / 1000 }) }); };
+ const keyOf = async (title: string) => /no Task, key: ([0-9a-f-]{36})/.exec((await tool('whiteboard_read', { id: ids.get(title) })).outline as string)?.[1]; const kanban = fake.settings.kanban; const keyed = (key: string) => kanban.tasks.filter(one => one.idempotency_key === key);
+ const joinOf = async (title: string) => (await laneRowsAsync<{ join: string | null }>(`select data->>'join' as join from public.whiteboard_items where board_id='${id}' and id='${ids.get(title)}'`))[0].join;
+
+ // Made as the Engine's kanban_create makes it, then joined: drawn and followed as a join of a person's is.
+ const key = (await keyOf(call10))!; const made = kanban.create({ title: call10, assignee: profileOf(mona), idempotency_key: key }); Object.assign(made, { created_by: profileOf(mona), status: 'running' });
+ expect(await tool('whiteboard_change', { acts: [{ do: 'edit', id: ids.get(call10), task: made.id }] })).not.toHaveProperty('refused'); const mark = node(page, call10).locator('.wb-work'); await expect(mark).toContainText('Running', { timeout: 10000 }); expect(await joinOf(call10)).toBe(`task:default:${made.id}`);
+ finish(made as ReturnType<typeof task>, saidEnglish); await expect(state(page, english)).toHaveText('Needs a look', { timeout: 10000 });
+
+ // One press takes the last turn back, the join with the rest of it; the Task stays.
+ const theirs = (await keyOf(flyers))!; const flyer = kanban.create({ title: flyers, assignee: profileOf(mona), idempotency_key: theirs }); flyer.created_by = profileOf(mona);
+ await tool('whiteboard_change', { acts: [{ do: 'edit', id: ids.get(flyers), task: flyer.id }, { do: 'add', to: ids.get(english), title: 'Ask the bank' }] }, 'two'); await expect(node(page, flyers).locator('.wb-work')).toBeVisible({ timeout: 10000 }); await expect(node(page, 'Ask the bank')).toBeVisible();
+ const undo = page.getByRole('button', { name: /^Undo what .?Mona.? did$/ }); await undo.click({ timeout: 20000 }); await expect(node(page, 'Ask the bank')).toHaveCount(0); await expect(node(page, flyers).locator('.wb-work')).toHaveCount(0); await expect.poll(() => joinOf(flyers)).toBeNull(); expect(keyed(theirs)).toHaveLength(1);
+
+ // A person's own press on that node, by Kanban's form: the one Task there is, and it is still the Agent's.
+ await node(page, flyers).locator('.wb-node__title').click(); await page.getByRole('button', { name: 'Open', exact: true }).click(); await side(page, flyers).getByRole('button', { name: 'Make a Task' }).click(); const form = page.getByRole('dialog').filter({ hasText: 'New task' }); await form.getByRole('button', { name: 'Add task' }).click();
+ await form.getByRole('button', { name: 'Open the task' }).click({ timeout: 15000 }); await expect(form).toHaveCount(0); await expect.poll(() => joinOf(flyers)).toBe(`task:default:${flyer.id}`); expect(keyed(theirs)).toHaveLength(1); expect(await laneRowsAsync(`select 1 from public.kanban_cards where task_id='${flyer.id}'`)).toEqual([]);
+
+ // Unjoined by a person, the node asks for another Task; and nothing of the Task's is on the board's rows but its id.
+ await side(page, flyers).getByRole('button', { name: 'Unjoin' }).click(); await expect.poll(() => joinOf(flyers)).toBeNull(); const next = await keyOf(flyers); expect(next).toMatch(/^[0-9a-f-]{36}$/); expect(next).not.toBe(theirs);
+ expect((await laneRowsAsync<{ row: string }>(`select t::text as row from public.whiteboard_items t where board_id='${id}'`)).map(one => one.row).join('\n')).not.toMatch(/Seven of ten|unning/);
+});

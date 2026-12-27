@@ -148,7 +148,7 @@ test('a Goal with its Strategies, their Decisions and their Work, each with its 
  assert.equal(titled('قايمة بخمسين مدرسة').parent, titled('نبدأ بالمدارس الخاصة').id); assert.deepEqual(came.made.map(one => one.title), tree.map(([line]) => /^\[(?:Goal|Strategy|Decision|Work)\] (.*)$/.exec(line.trim())?.[1] ?? line.trim()));
  // Read on the whole board, each says its level and its summary, never the first letters of its details.
  const read = await uses('chat-1', 'whiteboard_read', { board: board.id, all: true }); assert.match(read.outline, /- نوصل لألف مشترك \[\w+\] \(Goal; proposed; summary: ٣٠٠ مشترك دلوقتي، وعايزين ألف قبل يونيو\.\)/); assert.match(read.outline, /- قايمة بخمسين مدرسة \[\w+\] \(Work; has a note\)/); assert.match(read.outline, /- \[Idea\] A podcast \[\w+\] \(note: Later\.\)/);
- const id = came.made[0].id; const one = await uses('chat-1', 'whiteboard_read', { board: board.id, id }); assert.match(one.outline, /^Under Coffee shop:\n- نوصل لألف مشترك \[\w+\] \(Goal; proposed\)\n {2}> ٣٠٠ مشترك/);
+ const id = came.made[0].id; const one = await uses('chat-1', 'whiteboard_read', { board: board.id, id }); assert.match(one.outline, /^Under Coffee shop:\n- نوصل لألف مشترك \[\w+\] \(Goal; proposed; no Task, key: [\da-f-]{36}\)\n {2}> ٣٠٠ مشترك/);
  // An act changes a node's level and nothing else of it, and takes it off; a word that is no level is refused by itself.
  const idea = new RegExp('- \\[Idea\\] A podcast \\[(\\w+)\\]').exec(read.outline)[1]; const set = await uses('chat-1', 'whiteboard_change', { board: board.id, acts: [{ do: 'edit', id: idea, level: 'strategy' }, { do: 'edit', id, level: 'none' }, { do: 'edit', id: idea, level: 'dream' }, { do: 'add', to: id, title: '[Work] Call five schools' }] });
  assert.deepEqual(set.refused.map(one => [one.ask, one.reason]), [[3, 'levelInvalid']]); assert.match(set.refused[0].why, /goal, strategy, decision and work/); assert.equal(titled('[Idea] A podcast').data.level, 'strategy'); assert.equal(titled('نوصل لألف مشترك').data.level, undefined); assert.match(titled('نوصل لألف مشترك').data.note, /الأرقام/); assert.equal(titled('Call five schools').data.level, 'work');
@@ -342,7 +342,7 @@ test('an Agent cannot agree, keep, stop or set an owner or a day, though the per
  assert.match((await uses('agreed', 'whiteboard_read', { board: made.whiteboard, state: 'loved' })).error, /proposed, agreed, needs a look and stopped/);
 });
 
-test('the tools\' descriptions together are at most 1,500 characters more than before #5240, and the wrong key is refused', async () => {
- const words = schemas(); const long = words.reduce((sum, one) => sum + one.length, 0); assert.ok(long <= 4877 + 1500, `${long}`);
+test('the tools\' descriptions together are at most 1,500 characters more than before #5240 and 350 more for joining a Task (#5425), and the wrong key is refused', async () => {
+ const words = schemas(); const long = words.reduce((sum, one) => sum + one.length, 0); assert.ok(long <= 4877 + 1500 + 350, `${long}`);
  const said = await agentWhiteboardAnswer(new Request('http://x/', { method: 'POST', headers: { authorization: 'Bearer wrong', 'x-gtmworks-profile': profile }, body: '{}' }), { service: db, engine: async () => ({ key: 'the-key' }) }); assert.equal(said.status, 403); assert.ok(asks.every(url => url === '/api/agent-whiteboards'));
 });

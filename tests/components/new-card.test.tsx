@@ -154,6 +154,12 @@ test('an answer pasted in the title puts its first line there and the rest under
  expect(sent[0]).toMatchObject({ title: 'Captions', description: 'One idea each.' });
 });
 
+test('a Task made of a whiteboard node says which node, on every press (#5425)', async () => {
+ const node = { whiteboard: 'b', id: 'n' }; const sent = engine(() => answer({ error: 'boardUnavailable' }, 502)); const screen = await open({ start: { title: 'Print', description: 'From the board', place: 'whiteboard:b:n', node } });
+ for (const presses of [1, 2]) { await screen.getByRole('button', { name: 'Add task' }).click(); await expect.poll(() => sent.length).toBe(presses); }
+ expect(sent.map(body => body.node)).toEqual([node, node]);
+});
+
 test('an answer pasted in the title of a Task made of something else fills both of its fields (#5164)', async () => {
  engine(); const screen = await open({ start: { title: '', description: 'From the board', place: 'whiteboard:b:n' } });
  const data = new DataTransfer(); data.setData('text/plain', 'Captions\nOne idea each.');

@@ -62,6 +62,12 @@ REASONS = {
     "linkInvalid": "The link is no web address.",
     "colorInvalid": "The colors are red, orange, yellow, green, teal, blue, purple and pink, or none.",
     "levelInvalid": "The levels are goal, strategy, decision and work, or none, and only a node has one.",
+    "taskInvalid": "task is a Task's id (t_...), or its address on the Kanban board. A Plan card is joined by a person, on the board's page, and so is a node taken off its Task.",
+    "taskGone": "That Task is not on this Company's Kanban boards, or it was archived. The node was not joined.",
+    "taskClosed": "The person you are answering may not open that Task, so the node was not joined to it.",
+    "taskUnread": "The Kanban board could not be read just now, so the node was not joined. Try again in a moment.",
+    "alreadyJoined": "The node is joined already, to what joined says. Make no other Task for it. Only a person takes it off, on the board's page.",
+    "joinNotANode": "Only a node of the mind map is joined to a Task, and the central topic is not.",
     "stateInvalid": "The states are proposed, agreed, needs a look and stopped.",
     "byPerson": "Only a person agrees to a node, keeps it, stops it, or sets its owner and its day, also when they ask you to. What you write is proposed. They do it in the node's own panel, on the board's page.",
     "whiteboardByPerson": "Only a person agrees to a node, keeps it, stops it, or sets its owner and its day, in the node's own panel on the board's page.",
@@ -233,7 +239,7 @@ SCHEMAS = {
     "whiteboard_read": ("Read a whiteboard, by its id, address or title: what was decided, and why. Alone it gives each Goal, Strategy and Decision with its [id] and "
                         "summary, the rest counted; one with none comes whole. Then ask for what you need, details whole on > lines: "
                         "id, one [id] or several with spaces, their branches (an image as a file); find, words a node's title, details or link holds; level; state. They "
-                        "narrow each other; for a question, find its main word first. since, an answer's version: what is new after it. "
+                        "narrow each other; for a question, find its main word first. A node with no Task, read by id, gives the key for one. since, an answer's version: what is new after it. "
                         "all: every node, and what is placed anywhere.\n" + AGREED,
                         {"board": TEXT, "id": TEXT, "find": TEXT, "level": TEXT, "state": TEXT, "since": NUMBER, "all": {"type": "boolean"}}, ["board"]),
     "whiteboard_make": ("Draw a new whiteboard for the person: seen beside the chat, private until they share it. title is the central "
@@ -246,13 +252,15 @@ SCHEMAS = {
         "the person what is different in a line. Never read it whole to change one node, nor after a change: the answer has every new id. Many acts in one "
         "call, in order, each done or refused by itself. id, to, from, in, before "
         "and after take an [id] you read, the ref an earlier act of this call gave, or root. Acts, by do:\n"
-        "add: a node under to, with title, note (its details, in Markdown), link, color, level, outline (branches under it), before or after a sibling, ref. Or, by kind, a thing placed "
+        "add: a node under to, with title, note (its details, in Markdown), link, color, level, task, outline (branches under it), before or after a sibling, ref. Or, by kind, a thing placed "
         "anywhere: note, shape (rectangle, rounded, circle, diamond), text, frame, image (file in /work), with title, color, "
         "x, y, w, h, or in a frame, else in a free place. Or an arrow, from, to, title.\n"
         "outline: an indented list as branches under to, > lines right under a branch its details.\n"
         "edit: title, link, color, level (goal, strategy, decision, work; none takes either off), w, h, shape of id. Its details, one way in an act: old, words that are there once, and new, what takes "
         "their place (a figure, or - [ ] to - [x]); part and text, what stands under that heading, added when missing, taken away by empty text; more, a paragraph at the end, or at "
         "that of part; note, all of them. Words you were not given whole are not written over.\n"
+        "task, on add or edit: a Task's id or address; joins the node to it, so the board shows how it goes. To make a node's Task, read the node by id: "
+        "joined already, make none; else kanban_create with its key as idempotency_key, then join it.\n"
         "move: a node under to, before or after a sibling; a placed thing to x, y or in a frame.\n"
         "fold: id, folded false opens it.\n"
         "delete: id, with its branch.\n"
@@ -261,7 +269,7 @@ SCHEMAS = {
         "or sets its owner or day; what you write is proposed. Levels, and what a node of each holds: as whiteboard_make says.\n" + RULE,
         {"board": TEXT, "acts": {"type": "array", "items": {"type": "object", "properties": {
             # No list of what an act may be: the Engine refuses a whole call over one word outside a list, and gtmworks one act.
-            **{name: TEXT for name in ("do", "kind", "id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "level", "shape", "outline", "file", "part", "text", "more", "old", "new")},
+            **{name: TEXT for name in ("do", "kind", "id", "to", "from", "in", "before", "after", "ref", "title", "note", "link", "color", "level", "task", "shape", "outline", "file", "part", "text", "more", "old", "new")},
             **{name: NUMBER for name in ("x", "y", "w", "h")}, "folded": {"type": "boolean"}}, "required": ["do"]}},
          "key": {"type": "string", "description": "The same key changes the board once."}}, ["board", "acts"]),
 }

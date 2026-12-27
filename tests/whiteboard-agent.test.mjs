@@ -20,7 +20,7 @@ test('an outline becomes a map of three levels and more, and is read back as one
  const came = does(board(), [{ do: 'outline', outline: plan }]); assert.deepEqual(came.refused, []); assert.deepEqual(came.made.map(one => one.title), ['Menu', 'Marketing']);
  const { outline } = outlineOf(came.state);
  assert.deepEqual(outline.split('\n').map(line => line.replace(/ \[[0-9a-f]{8}\].*/, '')), ['- Coffee shop', '  - Menu', '    - Coffee', '      - Beans', '      - Milk', '    - Bakery', '  - Marketing', '    - Instagram', '    - Opening day']);
- assert.match(askedOf(came.state, { ids: [titled(came.state, 'Coffee').id] }).outline, /^Under Coffee shop › Menu \[\w{8}\]:\n- Coffee \[\w{8}\]\n {2}- Beans/);
+ assert.match(askedOf(came.state, { ids: [titled(came.state, 'Coffee').id] }).outline, /^Under Coffee shop › Menu \[\w{8}\]:\n- Coffee \[\w{8}\] \(no Task, key: [\da-f-]{36}\)\n {2}- Beans/);
 });
 
 test('a board of 300 nodes is read in one short call', () => {
