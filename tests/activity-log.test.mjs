@@ -316,6 +316,19 @@ test('a person decided what an Agent asked to do: allowed or refused, what was a
 });
 
 // #166: a standing permission revoked reads as the reference's line: who revoked, the permission, Standing to Will ask again.
+// #5427: a standing permission for a whiteboard names no board, and what a Run did by it is counted.
+test('a whiteboard let to an Agent\'s Routines, and what a Run did there, are told with no word of the board', () => {
+ const { t } = i18n(); const standing = { id: 'p', kind: 'whiteboard', writes: true, given_by: 'Omar' };
+ const said = (action, details) => { const line = describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', standing, ...details } }, { agentName: () => 'Ads' }); return [t(line.act[0], ...line.act.slice(1).map(one => one.text)), line.obj, t(line.to.key, ...line.to.values ?? [])]; };
+ assert.deepEqual(said('agent_permission_given', { routines: 1 }), ['let Ads use a whiteboard in its Routines', undefined, 'Read and write']);
+ assert.deepEqual(said('agent_permission_again', { standing: { ...standing, writes: false } }), ['allowed a changed Routine of Ads to use a whiteboard again', undefined, 'Read']);
+ assert.deepEqual(said('agent_permission_taken_back', {}), ['took back a whiteboard from the Routines of Ads', undefined, 'Read and write']);
+ assert.deepEqual(said('agent_permission_used', { routine: 'Weekly look', did: { added: 2, edited: 1, moved: 0, joined: 1 } }), ['used a whiteboard Omar allowed, in the Routine', 'Weekly look', '2 added, 1 edited, 0 moved, 1 joined']);
+ assert.deepEqual(said('agent_permission_used', { routine: 'Weekly look', did: { added: 0, edited: 0, moved: 0, joined: 0 } })[2], 'Read only, nothing changed');
+ assert.equal(describeEntry({ subject: 'agent', action: 'agent_permission_used', agent_id: lead, details: { agent_name: 'Ads', standing, routine: 'Weekly look' } }, { agentName: () => 'Ads' }).to, undefined, 'a line with no counts says none');
+ assert.equal(actionsOfKind('agents').includes('agent_permission_used'), true);
+});
+
 test('a revoked standing permission names the permission, from Standing to Will ask again', () => {
  const line = describeEntry({ subject: 'agent', action: 'agent_permission_revoked', agent_id: lead, details: { agent_name: 'Ads', permission: { text: 'Meta Ads · create_campaign' } } }, { agentName: () => 'Ads' });
  assert.deepEqual([line.act, line.obj, line.from, line.to], [['logActPermissionRevoked', { text: 'Ads' }], 'Meta Ads · create_campaign', { key: 'logPermissionStanding' }, { key: 'logPermissionAsksAgain' }]);

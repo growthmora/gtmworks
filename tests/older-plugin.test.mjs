@@ -91,6 +91,7 @@ const acts=[
  ['reserved names logged','POST /reserved-skills/logged',on=>on(profile).skills.loggedReserved({target:profile,renamed:[{from:'task-drafts',to:'task-drafts-own'}]})],
  ['a Routine\'s runs read','GET /routine-runs/{job}',on=>on(profile).routines.runs({id:'0123456789ab'})],
  ['what Routines look at read','GET /routine-looks',async on=>{ const read=await on(profile).routines.read(); return {state:read.state,older:read.routines?.some(one=>one.look?.older)}; }],
+ ['what Routines run, as prints','GET /routine-prints',on=>on(profile).routines.prints()],
  ['a command App saved','POST /server-restarts',async on=>({state:await on(profile).apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'done'})],
  ['several Agents given one sign-in','POST /app-sign-ins/join',on=>on(profile).apps.joinSignIn({app:'notion',profiles:[profile,`co-${'c'.repeat(32)}`]})],
  ['a look\'s kinds read','POST /gtmworks/routine-looks/kinds',on=>on(profile).routines.lookKinds({source:'odoo'})],

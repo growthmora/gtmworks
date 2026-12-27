@@ -163,7 +163,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   {parts.tools}
   <div className="dp-sections"><AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/>
    <AgentPlugins key={`plugins-${agent.id}`} company={company} agent={agent.id} name={agent.name} owner={owner}/></div>
-  <PermissionsPart key={`permissions-${agent.id}`} company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
+  <PermissionsPart key={`permissions-${agent.id}`} company={company} slug={slug} agent={agent.id} name={agent.name} owner={owner} canRevoke={canManage} asked={readAt}/>
   <AgentSafety company={company} agent={agent.id} name={agent.name} owner={owner}/>
   <AgentWebhooks company={company} agent={agent.id} owner={owner}/>
   <section className="dp-sec" aria-labelledby="ag-held-h"><h3 className="dp-label" id="ag-held-h"><span>{t('agentsPlaceToolsHeld')}</span></h3>

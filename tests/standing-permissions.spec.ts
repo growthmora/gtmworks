@@ -104,7 +104,8 @@ test('after Always allow, the Agent\'s settings and its Activity tab show one ro
 
  const other=await details(page,seo,'SEO');
  await expect(other.getByText('Standing permissions')).toHaveCount(0);
- await expect((await settings(page,seo)).getByText('Standing permissions')).toHaveCount(0);
+ // On its page an Administrator may let its Routines use a whiteboard (#5427), so the section is there, with no row.
+ const none=(await settings(page,seo)).getByRole('region',{name:'Standing permissions',exact:true}); await expect(none.getByRole('button',{name:'Add a whiteboard'})).toBeVisible(); await expect(none.locator('.sp-row, .bp-row')).toHaveCount(0);
 });
 
 test('a Contributor and a Viewer read the row with no Revoke and the route refuses them; a Manager is offered it, and one the Agent is hidden from gets nothing',async({page})=>{
