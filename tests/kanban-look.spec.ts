@@ -261,7 +261,9 @@ async function touchDrag(page:Page,from:{x:number,y:number},to:{x:number,y:numbe
 // the keys, then each write route asked directly. The number of attempts made.
 async function viewerWorks(page:Page,narrow:boolean) {
  let tried=0;
- const fresh=async(path=board)=>{ await page.goto(path); await expect(tile(page,cards.email)).toBeVisible(); };
+ // A board stays narrowed by what was typed in its search box for as long as its browser tab is open (#5420), so each fresh
+ // one starts as in a new tab.
+ const fresh=async(path=board)=>{ await page.evaluate(()=>sessionStorage.clear()); await page.goto(path); await expect(tile(page,cards.email)).toBeVisible(); };
  for(const [path,root] of [[board,'.frame-head'],[board,'.board-view:not(.board-view--head)'],[`${board}?card=${cards.asks}`,'.cw'],[`${board}?card=${cards.failed}`,'.cw'],[`${board}?card=${cards.parent}`,'.cw']] as const){
   await fresh(path);
   for(const control of await controlsIn(page,root)){
