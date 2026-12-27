@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { useFlagToast } from '@/app/use-flag-toast';
@@ -37,4 +38,11 @@ test('a page drawn again at an address whose flag has left says nothing again', 
  await twoFrames();
  expect(document.querySelector('.toast')).toBeNull();
  expect(written).not.toHaveBeenCalled();
+});
+
+test('what another effect of the page takes off the address stays off it', async () => {
+ history.replaceState(null, '', '/c/acme/chat?first=team&say=refine');
+ function Said() { useEffect(() => { history.replaceState(history.state, '', '/c/acme/chat?first=team'); }, []); return null; }
+ await render(<><Landed message="All set."/><Said/><ToastHost/></>);
+ await expect.poll(() => location.search).toBe('');
 });

@@ -16,14 +16,17 @@ export function useFlagToast(flags: string[], message: string | null, icon?: She
  useEffect(() => {
   if (message === null) return;
   // Back draws the page as it was read, with its notice, at an address whose flag has left: it was said already.
-  const url = new URL(location.href), carried = names.split(',').filter(name => url.searchParams.has(name));
-  if (!carried.length) return;
+  const carried = new URL(location.href).searchParams, gone = names.split(',').filter(name => carried.has(name));
+  if (!gone.length) return;
   // An empty notice says nothing: the flag leaves the address all the same.
   if (message) toast(message, icon ? { icon } : undefined);
-  for (const name of carried) url.searchParams.delete(name);
-  const clean = `${url.pathname}${url.search}${url.hash}`;
   // On a page loaded anew this effect runs before the one of Next's router, above it, that puts its `replaceState` in
   // place: a microtask on, every effect of the page has run. The browser's own would lose the router's entry, and Back.
-  queueMicrotask(() => history.replaceState(null, '', clean));
+  // The address is read then too: another effect may have taken a word of its own off it (app/said-command.ts).
+  queueMicrotask(() => {
+   const url = new URL(location.href);
+   for (const name of gone) url.searchParams.delete(name);
+   history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  });
  }, [names, message, icon]);
 }

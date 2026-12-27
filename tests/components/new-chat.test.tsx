@@ -28,11 +28,13 @@ beforeEach(() => {
   return new Promise<Response>((resolve, reject) => { answer[part!] = data => resolve(Response.json({ data, readAt: Date.now() })); init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))); });
  });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+const address = location.href;
+afterEach(() => { vi.unstubAllGlobals(); history.replaceState(history.state, '', address); });
 
 const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', main: true };
-const chat = (company: string, more: Partial<ComponentProps<typeof NewChat>> = {}) => page.viewport(1440, 900).then(() => render(<div className="gw" style={{ height: 900 }}>
- <NewChat slug="rs-learning" company={company} agent={lead} details={null} writer owner readAt={1} empty={{ state: 'known', example: null }} {...more}/></div>));
+// First run's flag is in the address too, as on the page it lands on: its notice is said only while it is (#5368).
+const chat = (company: string, more: Partial<ComponentProps<typeof NewChat>> = {}) => page.viewport(1440, 900).then(() => { if (more.first) history.replaceState(history.state, '', `?first=${more.first}`); return render(<div className="gw" style={{ height: 900 }}>
+ <NewChat slug="rs-learning" company={company} agent={lead} details={null} writer owner readAt={1} empty={{ state: 'known', example: null }} {...more}/></div>); });
 const limit = () => document.querySelector('[data-provider-limit]');
 const noModel = () => document.querySelector('[data-no-model]');
 
@@ -106,18 +108,14 @@ test('first run is not told all is set by a read that could not tell', async () 
 
 // #4971: a Company whose Engine cannot say (none runs yet, or its key space is not made) still has a workspace that is ready.
 test('first run says it once when the read asked again could not tell either, and its flag leaves the address', async () => {
- const address = location.href;
- history.replaceState(history.state, '', '?first=alone');
- try {
-  await chat('co-first-unread', { first: 'alone' });
-  await expect.poll(() => asked).toContain('hasModel');
-  answer.hasModel({ state: 'failed' });
-  await expect.poll(() => asked.filter(part => part === 'hasModel').length, { timeout: 8000 }).toBe(2);
-  expect(toast).not.toHaveBeenCalled();
-  expect(location.search).toBe('?first=alone');
-  answer.hasModel({ state: 'failed' });
-  await expect.poll(() => toast.mock.calls.length).toBe(1);
-  expect(location.search).toBe('');
-  expect(noModel()).toBeNull();
- } finally { history.replaceState(history.state, '', address); }
+ await chat('co-first-unread', { first: 'alone' });
+ await expect.poll(() => asked).toContain('hasModel');
+ answer.hasModel({ state: 'failed' });
+ await expect.poll(() => asked.filter(part => part === 'hasModel').length, { timeout: 8000 }).toBe(2);
+ expect(toast).not.toHaveBeenCalled();
+ expect(location.search).toBe('?first=alone');
+ answer.hasModel({ state: 'failed' });
+ await expect.poll(() => toast.mock.calls.length).toBe(1);
+ expect(location.search).toBe('');
+ expect(noModel()).toBeNull();
 });
