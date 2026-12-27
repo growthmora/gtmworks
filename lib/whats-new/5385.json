@@ -1,0 +1,8 @@
+{
+ "issue": 5385,
+ "date": "2026-12-27",
+ "en": {
+  "title": "An answer that never came says so in the list of chats",
+  "body": "When an Agent could not answer while you were on another page, the chat and its tab say No reply, and it stands under Waiting on you. Open it to see why and to try again. Before, it said Finished."
+ }
+}

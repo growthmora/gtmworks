@@ -53,6 +53,14 @@ test('a Turn heard since the answer ends its question at once, and what it left 
  assert.equal(asks.length, 3, 'once more when it was read after the Turn');
 });
 
+// #5385: the last Turn failed and left no answer; asked again, that is over at once.
+test('a session whose last Turn left no answer says so until a Turn is heard in it', async () => {
+ const kept = noWords(); const { read } = store({ asks: false, words: '', unanswered: true });
+ await settled(kept, [one('a')], t0 - 10, read, t0);
+ assert.deepEqual(wordsHeld(kept, one('a')), { asks: false, words: '', unanswered: true });
+ assert.deepEqual(wordsHeld(kept, one('a', 'now', t0 + 50)), { asks: false, words: '' });
+});
+
 test('more sessions than one request names go in further requests, and none is dropped', async () => {
  const kept = noWords(); const { asks, read } = store();
  const many = Array.from({ length: 450 }, (_, n) => one(`s${n}`));

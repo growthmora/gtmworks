@@ -150,6 +150,15 @@ test('a tab wears the list\'s marks: working, waiting and finished, and opening 
  at.go(conversation(1)); await expect.poll(tabs).toContain('*Chat 1'); expect(marks()).toEqual(['', 'Finished', 'Working', 'Waiting on you', '']);
 });
 
+test('a tab whose answer never came says No reply, not Finished, until it is opened (#5385)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { tabs, container } = await show({ person: 'p-1' }); await openAll(tabs); at.go('/c/acme/chat'); await expect.poll(tabs).toContain('*New chat');
+ const mark = () => { const all = [...container.querySelectorAll('.chat-tab')].find(tab => tab.textContent!.includes('Chat 2'))!.querySelector<HTMLElement>('.thread-end'); return all && [all.dataset.stands, all.title, all.querySelector('[data-icon]')?.getAttribute('data-icon')]; };
+ server.chats = [chat(1), chat(2, { unread: true, unanswered: true }), chat(3)];
+ await poll(); await expect.poll(mark).toEqual(['unanswered', 'No reply', 'alert']);
+ at.go(conversation(2)); await expect.poll(tabs).toContain('*Chat 2'); expect(mark()).toBeNull();
+});
+
 test('a chat renamed is renamed on its tab, one outside the list has its title from the same poll, and one archived or gone loses its tab with no error', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const { tabs, getByRole } = await show(); await openAll(tabs);

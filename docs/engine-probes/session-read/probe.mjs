@@ -99,6 +99,13 @@ db.append_messages_batch('ask-long', [{'role': 'user' if n % 2 == 0 else 'assist
 say('ask-carried', hi, ('assistant', 'Working on it.'))
 db.compress('ask-carried', 'ask-carried-t', [{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}, {'role': 'assistant', 'content': 'Which one first?'}])
 say('ask-helped', hi, ('assistant', 'It is done.')); say('ask-helped-c', ('assistant', 'Which file?'), source='subagent', parent='ask-helped')
+# #5385: the row a failed Turn is closed with (conversation-socket.md 15.3), the same marked as its person's stop (stopped-turn.md), and what may follow it.
+def closed(sid, meta, *rows):
+    say(sid, hi); db.append_message(sid, 'assistant', 'Your request was not processed.', display_kind='failed_turn', display_metadata=meta)
+    for role, content in rows: db.append_message(sid, role, content)
+    return sid
+refused = {'error': 'no credit left', 'error_surface': {'code': 'billing'}}
+names += [closed('ask-refused', refused), closed('ask-cut', None), closed('ask-stopped', {'interrupted': True}), closed('ask-again', refused, ('user', 'And now?')), closed('ask-later', refused, ('user', 'And now?'), ('assistant', 'Two are ready.'))]
 names += ['ask-long', 'ask-carried', 'ask-helped'] + [say(f'ask-more-{n}', hi, ('assistant', 'Done.')) for n in range(8)]
 print(json.dumps(names))
 `);
@@ -106,6 +113,7 @@ print(json.dumps(names))
  const told=await must('the last words',last({sessions:[...asked,'no-such-session']}));
  for(const name of asked.filter(name=>!name.startsWith('ask-more'))) answer(`${line+1}`,`${name.slice(4)}: it ended with a question nobody answered`,told.sessions[name]?.asks);
  for(const name of ['ask-reacted','ask-closed']) answer(`${line+1}`,`${name.slice(4)}: its last words, past the Agent's sign that it has nothing to say`,told.sessions[name]?.words);
+ for(const name of ['ask-refused','ask-cut','ask-stopped','ask-again','ask-later','ask-english']) answer(`${line+1}`,`${name.slice(4)}: its last Turn left the person's message with no answer`,told.sessions[name]?.unanswered);
  answer(`${line+2}`,'a session the store does not hold is told of',Object.hasOwn(told.sessions,'no-such-session'));
  const before=(await must('the list',manage(`/api/plugins/gtmworks/session-list?profile=${PROFILE}`))).mark;
  await must('again',last({sessions:asked}));

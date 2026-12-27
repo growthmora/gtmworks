@@ -25,7 +25,8 @@ function placeOf(view:HTMLElement):Place|null {
  return turn?{message:Number(turn.dataset.prompt??turn.dataset.reply),gap:gapOf(view,turn)}:null;
 }
 
-/** How this chat stands for its person, as the side panel's poll last read it: it waits on them, or was answered since they read it. */
+/** How this chat stands for its person, as the side panel's poll last read it: it waits on them, or was answered since they read it,
+ * or their message got no reply. */
 export function useStands({conversation,agent}:{conversation?:string,agent?:string|null}):Standing {
  const chats=useSidebarChats(), tabs=useSidebarTabs(), team=useSidebarTeam(), state=useAgentState(!conversation&&agent||'');
  if(!conversation) return state==='waiting'?'waiting':agent&&team?.[agent]?'finished':'';
@@ -42,7 +43,7 @@ export function useLeftAt(chat:string|undefined,{count,newest,stands}:{count:num
  const [first]=useState(()=>{
   const at=chat&&!sought?heldFor<Left>(keyOf(chat)):undefined;
   // The side panel says something in it is new to them since: it is at the chat's end.
-  return at&&(at.stands===stands||stands!=='waiting'&&stands!=='finished')?at:null;
+  return at&&(at.stands===stands||!stands||stands==='working')?at:null;
  });
  // `place`: where they are, noted as they scroll: a page that goes can be hidden, with no size, before it is told.
  const wait=useRef(first), place=useRef<Place|null>(null);
