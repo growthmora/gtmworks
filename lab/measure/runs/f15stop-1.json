@@ -1,0 +1,21 @@
+[
+ {
+  "n": 143,
+  "name": "Stop it with a message waiting, and send it another way",
+  "presses": 2,
+  "typed": 36,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Stop",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "Stop · 166 ms",
+   "types “Leave November out, and start again.”",
+   "Send · 52 ms"
+  ]
+ }
+]

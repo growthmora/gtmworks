@@ -248,16 +248,25 @@ The Agent is at work as each begins. What it costs to see how far it is, to put 
 |---|---|---|---|---|---|---|
 | 141 | See what the Agent has done so far, and what one step gave | 2 | 0 | 0.4 | 0 | nothing |
 | 142 | Put it right while it works (Steer) | 1 | 0 | 0.4 | 0 | nothing |
-| 143 | Stop it with a message waiting, and send it another way | 5 | 0 | 0.9 | 0 | the new message joins the stopped queue and is never sent. Three of the five presses are only to get it out |
+| 143 | Stop it with a message waiting, and send it another way | 5 → **2** | 0 | 0.9 → **0.3** | 0 | the new message joined the stopped queue and was never sent, and three of the five presses were only to get it out → **it goes at once** |
 | 144 | Leave three messages waiting, do something else, and have them all answered | 2 | 2 | 2.0 | 0 | none of the three has begun after 20 s, and the chat's tab says Finished (question 7) |
 | 145 | Change the second of three waiting messages | 3 | 0 | 0.2 | 0 | nothing |
 | 146 | Give the Agent a waiting message now | 3 | 0 | 0.7 | 0 | nothing |
-| 147 | Ask a side question (/btw) while a long answer is written | 2 | 0 | 0.2 | 0 | its answer is drawn above the answer being written, out of sight, and nothing says that it came |
-| 148 | Write in the Team chat while a long answer is written | 2 | 0 | 0.3 | 0 | the message goes above the answer being written, out of sight, and nothing says that it waits |
+| 147 | Ask a side question (/btw) while a long answer is written | 2 → **1** | 0 | 0.2 → 0 | 0 | its answer was drawn above the answer being written, out of sight → **under it, where one looks** |
+| 148 | Write in the Team chat while a long answer is written | 2 → **1** | 0 | 0.3 → 0 | 0 | the message went above the answer being written, out of sight → **under it, with "It'll read this after the current reply"** |
 | 149 | Stop the Agent in the Team chat, and send it another way | 2 | 0 | 2.0 | 0 | nothing |
 | 150 | Start work with a second Agent, and read both answers | 4 | 3 | 0.8 | 0 | nothing |
 
-Before: two clean runs with the same presses in each, on `main` at `9817c079b` with #5386 and #5388. **Three causes for four of them:** a Stop holds back what one writes after it, too (143); the queue stands still while its chat is not the open page (144); and what one sends while an answer is written is drawn before that answer (147, 148).
+Before: two clean runs with the same presses in each, on `main` at `9817c079b` with #5386 and #5388. Now: two clean runs with #5391 (143) and two with #5390's change (147, 148). **Three causes for four of them:** a Stop holds back what one writes after it, too (143); the queue stands still while its chat is not the open page (144); and what one sends while an answer is written is drawn before that answer (147, 148).
+
+Tasks 147 and 148, two seconds after Enter:
+
+| | Before | With #5390's change |
+|---|---|---|
+| A side question | ![before](looks/below-the-reply/side-before.png) | ![after](looks/below-the-reply/side-after.png) |
+| A message in the Team chat | ![before](looks/below-the-reply/team-before.png) | ![after](looks/below-the-reply/team-after.png) |
+
+Nothing new is drawn: a private chat already put a waiting message there, in the same words. Another Member's message sent meanwhile still shows only as its own turn begins, because the Engine tells nobody of it before.
 
 Run it: `node lab/measure/year.mjs && node lab/measure/fifteenth.mjs`, after `up.sh` and `team.sh`.
 
@@ -439,6 +448,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5381](https://github.com/growthmora/gtmworks/pull/5381) (#5378) | "Try again" stands under a message the Agent did not answer, in a private chat and in the Team chat. It sends the message as it was, its files with it. | 4 presses to 1, 4 to 1 and 7 to 1, and 96 letters to none (tasks 132, 134, 135). |
 | [#5384](https://github.com/growthmora/gtmworks/pull/5384) (#5382) | A Task or a Routine that the company's model account stopped says why, on the board, in its window, on the Routine's row and on its run's page. An Administrator has the link to Providers there, and anybody else reads whom to ask. | 8 presses to 4 and 6 to 3 (tasks 136, 138), and no question that nobody asked. |
 | [#5386](https://github.com/growthmora/gtmworks/pull/5386) (#5385) | A chat whose answer never came says "No reply" on its row and its tab, where both said "Finished". | Nobody finds out hours later that nothing was done (task 133). |
+| [#5388](https://github.com/growthmora/gtmworks/pull/5388) (#5387) | What an Agent answers in the second after one left its chat is told as new, where it was counted as read. | No answer goes unseen because one looked away as it landed. |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -475,7 +485,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5388](https://github.com/growthmora/gtmworks/pull/5388) (#5387), what an Agent answers in the second after one left its chat is told, not counted as read; #5389, a message written after Stop goes at once.
+**On its way:** [#5391](https://github.com/growthmora/gtmworks/pull/5391) (#5389), what is written after Stop goes at once, past the messages the Stop paused; #5390, what is sent while an Agent writes a long reply stands under that reply.
 
 ## 5. What could not be judged here
 

@@ -1,0 +1,38 @@
+[
+ {
+  "n": 147,
+  "name": "Ask a side question while a long answer is written",
+  "presses": 1,
+  "typed": 36,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Send",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "types “/btw How many guests came last year?”",
+   "Send · 43 ms"
+  ]
+ },
+ {
+  "n": 148,
+  "name": "Write in the Team chat while a long answer is written",
+  "presses": 1,
+  "typed": 33,
+  "again": 0,
+  "pages": 0,
+  "waited": 0,
+  "longest": {
+   "at": "Send",
+   "seconds": 0
+  },
+  "carried": [],
+  "steps": [
+   "types “Count the trade fair too, please.”",
+   "Send · 33 ms"
+  ]
+ }
+]
