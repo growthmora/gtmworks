@@ -247,17 +247,17 @@ An answer, a Task or a Routine failed because of the company's account with the 
 | | Task | Presses | Page changes | Waiting, s | Written again | What goes wrong |
 |---|---|---|---|---|---|---|
 | 131 | Put the account right after an answer failed, and have the answer | 3 | 2 | 1.1 | 0 | nothing: the line says why, links to the page that mends it, and Try again is there on return |
-| 132 | The same in the chat left open, once a teammate put the account right | 4 | 0 | 0.8 | 96 letters | the line says why and offers nothing: the message is copied and sent again by hand |
+| 132 | The same in the chat left open, once a teammate put the account right | 4 → **1** | 0 | 0.8 → 0.5 | 96 letters → **0** | the line says why and offers nothing: the message is copied and sent again by hand |
 | 133 | Have an answer that failed while one was on another page | 2 | 1 | 0.3 | 0 | its tab and its row say "Finished" on an answer that never came |
-| 134 | Have the Agent answer in the Team chat after it did not | 4 | 0 | 0.8 | 96 letters | "Send your message again", and nothing to press |
-| 135 | The same for a message with a file | 7 | 0 | 0.8 | 96 letters | and the file is found on the computer again |
+| 134 | Have the Agent answer in the Team chat after it did not | 4 → **1** | 0 | 0.8 → 0.4 | 96 letters → **0** | "Send your message again", and nothing to press |
+| 135 | The same for a message with a file | 7 → **1** | 0 | 0.8 → 0.5 | 96 letters → **0** | and the file is found on the computer again |
 | 136 | See why a Task stopped, put it right and let it go on | 8 | 2 | 2.2 | 0 | "Cause not known": it is read out of the Worker log, and no page says where it is mended |
 | 137 | Let three Tasks that the same cause stopped go on | 6 | 0 | 1.0 | 0 | one at a time |
 | 138 | See why a Routine failed in the night, and run it again | 6 | 2 | 1.4 | 0 | no page says why, and none says where it is mended |
 | 139 | Send what was written while the connection was gone | 1 | 1 | 0.9 | 0 | nothing: the words stayed in the box |
 | 140 | Choose a smaller file after one was refused, and send | 4 | 1 | 0.7 | 0 | nothing: the line names the limit and the words stay |
 
-Before: three clean runs with the same presses in each, on `main` at `99772651a` with #5375. **Three causes for seven of them:** a message the Agent did not answer has no Try again where the line says why, nor in the Team chat (132, 134, 135); a chat has five words for why an answer failed and a link to where it is mended, while a Task and a Routine say "Cause not known" of the very same failure (136, 138); an answer that never came is called "Finished" (133).
+Before: three clean runs with the same presses in each, on `main` at `99772651a` with #5375. Now: two clean runs with #5381. **Three causes for seven of them:** a message the Agent did not answer has no Try again where the line says why, nor in the Team chat (132, 134, 135); a chat has five words for why an answer failed and a link to where it is mended, while a Task and a Routine say "Cause not known" of the very same failure (136, 138); an answer that never came is called "Finished" (133).
 
 Run it: `node lab/measure/year.mjs && node lab/measure/fourteenth.mjs`, after `up.sh` and `team.sh`.
 
@@ -392,6 +392,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5366](https://github.com/growthmora/gtmworks/pull/5366) (#5365) | Nothing a person sees: my #5352 made a test of the Team chat fail about one run in six, and this repairs it at its cause. | Other pull requests are no longer stopped by it. |
 | [#5369](https://github.com/growthmora/gtmworks/pull/5369) (#5363) | Back brings a long page back to where it was left: an Agent's own page, Settings, the list of all conversations, the Library, the whiteboards. | 1 to 3 screens of scrolling to 0 (tasks 117 to 119). |
 | [#5372](https://github.com/growthmora/gtmworks/pull/5372) (#5370) | The search box opened again within two minutes of a result holds the words and what they found, so the next result is one arrow away. | 24 letters typed again to 0 (task 115). |
+| [#5375](https://github.com/growthmora/gtmworks/pull/5375) (#5373) | A page just opened has the keyboard: PageDown reads on at the first press, Tab begins in the page, and in a chat PageUp and PageDown turn what is read while the cursor stays in the message box. | 103 presses to 4, 34 to 4, 114 to 17, 33 to 4 (tasks 121 to 125). |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -426,7 +427,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5375](https://github.com/growthmora/gtmworks/pull/5375) (#5373), a page just opened has the keyboard: PageDown reads on and Tab begins in it, and PageUp turns a chat from its message box.
+**On its way:** [#5381](https://github.com/growthmora/gtmworks/pull/5381) (#5378), "Try again" under a message the Agent did not answer, in the Team chat too, sends it as it was sent, its files with it.
 
 ## 5. What could not be judged here
 

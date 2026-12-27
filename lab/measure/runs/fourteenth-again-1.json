@@ -1,0 +1,53 @@
+[
+ {
+  "n": 132,
+  "name": "Have the answer in the chat left open, once a teammate put the account right",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "Try again",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Try again · 437 ms"
+  ]
+ },
+ {
+  "n": 134,
+  "name": "Have the Agent answer in the Team chat after it did not",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.3,
+  "longest": {
+   "at": "Try again",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Try again · 325 ms"
+  ]
+ },
+ {
+  "n": 135,
+  "name": "The same for a message with a file",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "Try again",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Try again · 385 ms"
+  ]
+ }
+]
