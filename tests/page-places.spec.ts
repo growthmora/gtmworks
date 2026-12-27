@@ -21,15 +21,25 @@ test.beforeAll(async ({}, testInfo) => {
 test.afterAll(async () => { await fake?.close(); });
 
 const down = (page: Page, box: string) => page.locator(box).evaluate(one => Math.round(one.scrollTop));
+/** What a reader has at the top of the page: its first words in view, and how much of them is above. Not how far down they are: a part
+ * that arrives late above them moves that, and they stay on the same words. */
+const reads = (page: Page, box: string) => page.locator(box).evaluate(one => {
+ const top = one.getBoundingClientRect().top, first = [...one.querySelectorAll('*')].find(each => !each.childElementCount && each.textContent?.trim() && each.getBoundingClientRect().bottom > top + 1);
+ return { words: first?.textContent?.trim(), above: Math.round(top - (first?.getBoundingClientRect().top ?? 0)) };
+});
+/** Reads on down the page once it is long, and says where. */
+const readOn = async (page: Page, box: string) => {
+ await expect.poll(() => page.locator(box).evaluate(one => one.scrollHeight - one.clientHeight), { message: `${box} is long`, timeout: 20000 }).toBeGreaterThan(150);
+ await page.locator(box).hover(); await page.mouse.wheel(0, 150); await expect.poll(() => down(page, box)).toBeGreaterThanOrEqual(150); const left = await reads(page, box); expect(left.words).toBeTruthy(); return left;
+};
 /** Leaves by the side panel's own link, as far as the page asked for is drawn. */
 const leave = async (page: Page) => { await page.locator('.sidebar, .shell-rail').getByRole('link', { name: 'Numbers' }).first().click(); await expect(page).toHaveURL(/\/numbers/); await expect(page.locator('.dash')).toBeVisible({ timeout: 20000 }); };
 
 test('Settings, an Agent\'s page and All conversations come back where they were left, and a link opens them at their top', async ({ page }) => {
  test.setTimeout(120000); await page.setViewportSize({ width: 1280, height: 480 }); await signIn(page, 'omar@example.com', `${at}/numbers`);
- for (const [path, box] of [['settings?section=models', '.sov-main'], [`agents/${lead}`, '.ag-page']]) {
-  await page.goto(`${at}/${path}`); await expect.poll(() => page.locator(box).evaluate(one => one.scrollHeight - one.clientHeight), { message: `${path} is long`, timeout: 20000 }).toBeGreaterThan(150);
-  await page.locator(box).hover(); await page.mouse.wheel(0, 150); await expect.poll(() => down(page, box), path).toBe(150);
-  await leave(page); await page.goBack(); await expect.poll(() => down(page, box), `${path} by Back`).toBe(150);
+ for (const [path, box] of [['settings?section=about', '.sov-main'], [`agents/${lead}`, '.ag-page']]) {
+  await page.goto(`${at}/${path}`); const left = await readOn(page, box);
+  await leave(page); await page.goBack(); await expect.poll(() => reads(page, box), `${path} by Back`).toEqual(left); expect(await down(page, box)).toBeGreaterThanOrEqual(150);
  }
  // The list of all conversations, with the rows Show more added.
  await page.goto(`${at}/conversations`); const rows = page.locator('.cv-list .cv-row'); await expect(rows).toHaveCount(50, { timeout: 20000 });
@@ -38,8 +48,8 @@ test('Settings, an Agent\'s page and All conversations come back where they were
  await leave(page); await page.goBack(); await expect(rows).toHaveCount(70); await expect.poll(() => down(page, '.cvp')).toBe(end);
  // An Agent's page opened by a link: at its top, then where it was left by Forward, and at its top again by the link.
  const box = '.ag-page', list = page.getByRole('main').locator(`a[href="${at}/agents/${lead}"]`).first(); await page.goto(`${at}/agents`);
- const open = async () => { await list.click(); await expect(page).toHaveURL(new RegExp(`/agents/${lead}`)); await expect.poll(() => page.locator(box).evaluate(one => one.scrollHeight - one.clientHeight), { timeout: 20000 }).toBeGreaterThan(150); };
- await open(); expect(await down(page, box)).toBe(0); await page.locator(box).hover(); await page.mouse.wheel(0, 150); await expect.poll(() => down(page, box)).toBe(150);
- await page.goBack(); await expect(list).toBeVisible({ timeout: 20000 }); await page.goForward(); await expect.poll(() => down(page, box), 'by Forward').toBe(150);
- await page.goBack(); await expect(list).toBeVisible({ timeout: 20000 }); await open(); expect(await down(page, box)).toBe(0);
+ const open = async () => { await list.click(); await expect(page).toHaveURL(new RegExp(`/agents/${lead}`)); };
+ await open(); await expect(page.locator(box)).toBeVisible({ timeout: 20000 }); expect(await down(page, box)).toBe(0); const left = await readOn(page, box);
+ await page.goBack(); await expect(list).toBeVisible({ timeout: 20000 }); await page.goForward(); await expect.poll(() => reads(page, box), 'by Forward').toEqual(left);
+ await page.goBack(); await expect(list).toBeVisible({ timeout: 20000 }); await open(); await expect(page.locator(box)).toBeVisible({ timeout: 20000 }); expect(await down(page, box)).toBe(0);
 });
