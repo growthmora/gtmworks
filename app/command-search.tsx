@@ -59,6 +59,10 @@ export function SearchBoxButton() {
 
 const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',boards:'searchGroupBoards',cards:'searchGroupCards',tasks:'searchGroupTasks',people:'searchGroupPeople',pairs:'besidePairs',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
 const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',boards:'searchKindBoard',cards:'searchKindCard',tasks:'searchKindTask',people:'searchKindPerson',pairs:'besidePairKind',actions:'searchKindAction',apps:'searchKindApp',roles:'searchKindRole',settings:'searchKindSetting'};
+// What is looked for among its likes, one result after another (#5370): the box opened again soon after one was opened has the
+// words still, selected, with what they found. A place gone to by its name is not.
+const lookedThrough:ReadonlySet<BoxGroup>=new Set(['conversations','messages','boards','cards','tasks']); const lookFor=2*60*1000;
+const lookedAt=(company:string,words:string,row:string)=>({company,words,row,until:Date.now()+lookFor});
 // Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types «ن»).
 const searchKey=(event:KeyboardEvent)=>event.code==='KeyK'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&!event.isComposing;
 
@@ -99,6 +103,7 @@ export function CommandSearch(who:Who) {
  const [archive,setArchive]=useState<{state:'unasked'|ReadState,tasks:Work['tasks']}>({state:'unasked',tasks:[]});
  const [kept,setKept]=useState<BoxEntry[]>([]);
  const recentKey=`gw-search-recent:${person}:${company}`;
+ const looked=useRef<ReturnType<typeof lookedAt>|null>(null);
 
  const show=useCallback(()=>{
   if(open) return;
@@ -107,13 +112,16 @@ export function CommandSearch(who:Who) {
   // under it, as "N" waits for it too. The phone drawer (#sidebar) is the one the box opens over.
   if(document.querySelector('dialog:modal, [role="dialog"]:not(#sidebar), [role="alertdialog"]')) return;
   returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  setQuery(''); setSelected(null); setConversations(undefined); setMessages(null);
+  const again=looked.current?.company===company&&Date.now()<looked.current.until?looked.current:null; looked.current=null;
+  setQuery(again?.words??''); setSelected(again?.row??null);
+  // What was found stands until this opening's reads take its place.
+  if(!again) { setConversations(undefined); setMessages(null); setWork({kanban:[],tasks:[],people:[]}); setPlanFound(null); }
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
   setOpen(true);
   // Read every time it opens, so a Conversation renamed or started a moment ago is found.
   reads.conversations.fence(); reads.work.fence(); reads.people.fence(); reads.archive.fence();
   reads.conversations.ask(()=>readConversations(company),setConversations,{failed:()=>setConversations(null)});
-  setWork({kanban:[],tasks:[],people:[]}); setWorkRead({board:'reading',people:readPeople?'reading':'read'}); setPlanFound(null); setArchive({state:'unasked',tasks:[]});
+  setWorkRead({board:'reading',people:readPeople?'reading':'read'}); setArchive(now=>({state:'unasked',tasks:again?now.tasks:[]}));
   reads.work.ask(signal=>fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null),
    read=>{ setWork(now=>({...now,kanban:read.boards??[],tasks:read.cards??[]})); setWorkRead(now=>({...now,board:'read'})); },{failed:()=>setWorkRead(now=>({...now,board:'failed'}))});
   if(readPeople) reads.people.ask(()=>readPeople(company),people=>{ setWork(now=>({...now,people})); setWorkRead(now=>({...now,people:'read'})); },{failed:()=>setWorkRead(now=>({...now,people:'failed'}))});
@@ -136,7 +144,7 @@ export function CommandSearch(who:Who) {
  // the body as the page hydrated and could be taken for a node React did not draw. It opens once it is drawn.
  useEffect(()=>{ const dialog=box.current; if(open&&dialog&&!dialog.open) dialog.showModal(); },[open]);
  // The field is drawn once the box is open, and takes the focus then.
- useEffect(()=>{ if(open) field.current?.focus(); },[open]);
+ useEffect(()=>{ if(open) { field.current?.focus(); field.current?.select(); } },[open]);
 
  // The Apps an Owner added to Connect apps, by name (#3028 review): the list Connect apps read, asked for only while the box is open.
  const heldApps=useHeldApps({company,person});
@@ -178,7 +186,7 @@ export function CommandSearch(who:Who) {
  useEffect(()=>{
   if(!archiveDue) return;
   const timer=setTimeout(()=>{
-   setArchive({state:'reading',tasks:[]});
+   setArchive(now=>({...now,state:'reading'}));
    reads.archive.ask(signal=>fetch(`/api/board/archive?every=1&company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks']}:null),
     read=>setArchive({state:'read',tasks:read.cards??[]}),{failed:()=>setArchive({state:'failed',tasks:[]})});
   },250);
@@ -234,6 +242,7 @@ export function CommandSearch(who:Who) {
  const held=()=>{ if(!onSettings()) return false; returnTo.current=null; hide(); return holdLeave(t('settingsSaveFirst')); };
  const go=(entry:BoxEntry)=>{
   if(held()) return;
+  if(wanted&&lookedThrough.has(entry.group)) looked.current=lookedAt(company,query,entry.id);
   // A pair of pages is kept in a list of its own (#5172).
   if(pairs.has(entry.id)) { returnTo.current=null; hide(); pairs.take(entry.id); return; }
   // A message is no page of its own to come back to, and what was said in it is not kept in the browser.
