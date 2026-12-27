@@ -51,6 +51,7 @@ import type { TeamRunEnd } from '@/lib/team-chat';
 import { drawnBehind, filesOf, holdFiles, keepRun, keepSent, letNextIn, mustWait, namedOwn, notAnswered, notHeld, readAsked, readRun, readSent, sentAs, sentPlace, withSent, type Asked, type AskedBy, type SentMessage } from './team-sent';
 import type { NotAnswered } from '@/lib/model-causes';
 import { TeamShelfPanel, type ShelfResumes } from './team-shelf';
+import { useTabName } from '@/app/tab-name';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
 // the words it puts in the box for the person to change or send.
@@ -112,6 +113,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const renamed=useAgentRenames(); const agentName=shownName(renamed,agent.id,agent.name);
  const detailsAgent=useMemo<DetailsAgent>(()=>({id:agent.id,connection_id:agent.connection_id??'',name:agentName,main:agent.main===true,made:agent.made??null}),[agent.id,agent.connection_id,agent.main,agent.made,agentName]);
  const lost=useAgentLost(agent.id); const panel=useDetailsPanel(!lost&&details?agent.id:null);
+ // The browser tab names the chat as the strip of open tabs does (#5418).
+ useTabName(lost?undefined:t('chatTabsTeam',agentName));
  // The chat has a head of its own, so the page's gives way to it (also where the chat was read by the browser).
  usePageHolds({chat:true});
  const [record,setRecord]=useState(first);

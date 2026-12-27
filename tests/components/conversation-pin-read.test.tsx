@@ -6,7 +6,7 @@ import RecentChats from '@/app/recent-chats';
 import { markConversations } from '@/app/conversation-archive-actions';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import { ToastHost } from '@/app/toast';
-import { UnreadTitle } from '@/app/unread-count';
+import { TabTitle } from '@/app/unread-count';
 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
@@ -25,7 +25,7 @@ const chats = [
 ];
 // By day, where the head counts what is unread; by status the groups carry their own counts (#4434).
 const list = (listed: typeof chats | { id: string, title: string, at: string, unread: boolean }[], current?: string) => <SidebarViewProvider company={company} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
- <RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current}/><UnreadTitle/><ToastHost/>
+ <RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current}/><TabTitle/><ToastHost/>
 </SidebarViewProvider>;
 const draw = (current?: string) => render(list(chats, current));
 const mark = vi.mocked(markConversations);

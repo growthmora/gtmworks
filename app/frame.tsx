@@ -14,7 +14,7 @@ import { sections } from '@/lib/navigation';
 import { panelCookies, panelParts, type PanelWidths } from '@/lib/panel-cookies';
 import { DetailsHold } from './details-panel';
 import { PanelEdge, useKeptWidths, WidthsHold } from './panel-edge';
-import { UnreadTitle, useStandingCount } from './unread-count';
+import { useStandingCount } from './unread-count';
 import { openSearchBox } from './command-search';
 import { useOverlayBack } from './overlay-back';
 import { roomFor } from '@/lib/beside.mjs';
@@ -222,8 +222,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerT
  const fits=room.fits&&!narrow; useLayoutEffect(()=>{ if(!asGuest) tellRoom(fits); },[fits,asGuest]);
  const both=!!two.guest&&fits; const view=both?'both':two.guest?two.used:'window';
  return <ShellFrameContext value={frame}><DetailsHold open={kept.details!==false}><WidthsHold store={widths}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel&&!asGuest?'1':'0'} data-dock={dock&&dockOpen?'1':'0'} data-overlay={covered?overlay:undefined} data-beside={both?'both':undefined} style={both?{...style,'--gw-panel-for-two':`${room.panel}px`} as CSSProperties:style}>
-  {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
-  {!asGuest&&<><UnreadTitle/>
+  {!asGuest&&<>
   {rail}
   {top}
   <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={open&&narrow?'dialog':undefined} aria-modal={open&&narrow||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}{rail&&<PanelEdge part="side" controls="sidebar"/>}</aside>

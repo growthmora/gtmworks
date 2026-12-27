@@ -9,7 +9,7 @@ import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
-import { pickSection, refusedSection, pageReadAt, type SettingsSection } from '@/lib/settings-sections.mjs';
+import { pickSection, refusedSection, pageReadAt, settingsSections, type SettingsSection } from '@/lib/settings-sections.mjs';
 import { orderAgents } from '@/lib/sidebar.mjs';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { SettingsChrome } from './settings-page-chrome';
@@ -233,7 +233,9 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // address is the list of sections, and any section or Agent has its own address (#3950).
  const list=!query.section&&!query.agent;
  const readOnly=!canManage?<span className="badge sov-ro"><SettingsIcon name="eye"/>{t('settingsReadOnly')}</span>:undefined;
- return <Page title={t('settings')} heading={<><ShellIcon name="gear"/><div className="heading m-0 min-w-0"><h1 className="page-title">{t('settings')}</h1></div></>} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
+ // The browser tab names the section on screen (#5418); the phone's list of them is Settings.
+ const named=list?undefined:settingsSections.find(([key])=>key===section)?.[1];
+ return <Page title={t('settings')} tabName={named&&t(named)} heading={<><ShellIcon name="gear"/><div className="heading m-0 min-w-0"><h1 className="page-title">{t('settings')}</h1></div></>} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
 }
 
 function CompanySection({t,company,person,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},person:string,solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {

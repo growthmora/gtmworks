@@ -3,12 +3,15 @@ import Link from '@/lib/link';
 import { directionOf } from '@/lib/bidi';
 import { say } from '../words';
 import { Icon } from './line-icon';
+import { useTabName } from '@/app/tab-name';
 import { useBoardMap, useMap } from './use-map';
 
 /** The board's name, written over in place, whose it is, and whether what was done on it is saved. */
 export function Title({ back }: { back: string | null }) {
  const map = useBoardMap(); const board = useMap(view => view.state.board); const topic = useMap(view => view.state.things.get(view.state.board.root)?.data.title as string | undefined); const saving = useMap(view => view.saving);
  const [writing, setWriting] = useState<string | null>(null); const name = board.title ?? topic ?? say('untitled');
+ // The browser tab names the whiteboard on its own page (#5418); one opened beside a chat (no way back) leaves the chat's.
+ useTabName(back === null ? undefined : name);
  const save = () => { if (writing === null) return; const title = writing.trim() || null; setWriting(null); if (title !== board.title && !(title === name && !board.title)) map.act([{ op: 'board', set: { title } }]); };
  return <div className="wb-bar wb-name">
   {back !== null && <Link className="wb-btn" href={back} aria-label={say('allBoards')} title={say('allBoards')}><Icon><path d="M15 6l-6 6 6 6" /></Icon></Link>}
