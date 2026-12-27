@@ -10,7 +10,9 @@ import { pathToFileURL } from 'node:url';
 const root=resolve(process.argv[2]??process.cwd());
 const source=readFileSync(join(root,'scripts/cloud-hermes.mjs'),'utf8')
  .replaceAll("'../tests/",`'${pathToFileURL(join(root,'tests')).href}/`).replaceAll("from './",`from '${pathToFileURL(join(root,'scripts')).href}/`)
- +'\nglobalThis.measuredEngine=fake;\n';
+ +'\nglobalThis.measuredEngine=globalThis.withTaskWindow(fake);\n';
+// The routes of a Task's window, a worker's log among them, stand in a file of their own that wraps the server before it starts.
+const taskWindow=await import(pathToFileURL(join(root,'tests/task-window-fake.mjs')).href); taskWindow.installTaskWindowFake(); globalThis.withTaskWindow=taskWindow.withTaskWindow;
 // A real model writes an answer over many seconds; the fake writes it in one burst. With `globalThis.pace=40` (through /eval) a
 // piece of an answer is written every 40 ms, the turn running all the while.
 globalThis.pace=0; const burst="const write=()=>{ for(const word of reply.match(/\\S+\\s*/g)??[reply]) emit(chat,'message.delta',{text:word}); };";

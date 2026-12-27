@@ -1,0 +1,78 @@
+[
+ {
+  "n": 136,
+  "name": "See why a Task stopped, put it right and let it go on",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.8,
+  "longest": {
+   "at": "Continue",
+   "seconds": 0.4
+  },
+  "carried": [
+   "a question the Agent never asked",
+   "the cause, read out of the Worker log",
+   "which page mends it"
+  ],
+  "steps": [
+   "The Task · 252 ms",
+   "it says: Question from Content Designer Your answer Send answer",
+   "Worker log · 73 ms",
+   "Close the Task · 246 ms",
+   "Settings · 315 ms",
+   "Providers · 324 ms",
+   "Back · 71 ms",
+   "The Task again · 100 ms",
+   "Continue · 375 ms"
+  ]
+ },
+ {
+  "n": 137,
+  "name": "Let three Tasks that the same cause stopped go on",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.6,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 200 ms",
+   "Continue · 96 ms",
+   "The Task · 44 ms",
+   "Continue · 94 ms",
+   "The Task · 46 ms",
+   "Continue · 102 ms"
+  ]
+ },
+ {
+  "n": 138,
+  "name": "See why a Routine failed in the night, and run it again",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.1,
+  "longest": {
+   "at": "Open the run",
+   "seconds": 0.3
+  },
+  "carried": [
+   "why it failed: no page says it",
+   "which page mends it"
+  ],
+  "steps": [
+   "The Routine · 90 ms",
+   "Open the run · 284 ms",
+   "Settings · 166 ms",
+   "Providers · 180 ms",
+   "Routines · 156 ms",
+   "Run now · 176 ms"
+  ]
+ }
+]

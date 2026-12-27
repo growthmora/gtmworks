@@ -251,13 +251,27 @@ An answer, a Task or a Routine failed because of the company's account with the 
 | 133 | Have an answer that failed while one was on another page | 2 | 1 | 0.3 | 0 | its tab and its row say "Finished" on an answer that never came |
 | 134 | Have the Agent answer in the Team chat after it did not | 4 → **1** | 0 | 0.8 → 0.4 | 96 letters → **0** | "Send your message again", and nothing to press |
 | 135 | The same for a message with a file | 7 → **1** | 0 | 0.8 → 0.5 | 96 letters → **0** | and the file is found on the computer again |
-| 136 | See why a Task stopped, put it right and let it go on | 8 | 2 | 2.2 | 0 | "Cause not known": it is read out of the Worker log, and no page says where it is mended |
-| 137 | Let three Tasks that the same cause stopped go on | 6 | 0 | 1.0 | 0 | one at a time |
-| 138 | See why a Routine failed in the night, and run it again | 6 | 2 | 1.4 | 0 | no page says why, and none says where it is mended |
+| 136 | See why a Task stopped, put it right and let it go on | 8 → **4** | 2 | 1.8 → 0.9 | 0 | "Question from Content Designer" and an empty box, for a question nobody asked. Why is in the Worker log, and no page says where it is mended |
+| 137 | Let three Tasks that the same cause stopped go on | 6 | 0 | 0.7 | 0 | one at a time |
+| 138 | See why a Routine failed in the night, and run it again | 6 → **3** | 2 → 0 | 1.1 → 0.5 | 0 | no page says why, and none says where it is mended |
 | 139 | Send what was written while the connection was gone | 1 | 1 | 0.9 | 0 | nothing: the words stayed in the box |
 | 140 | Choose a smaller file after one was refused, and send | 4 | 1 | 0.7 | 0 | nothing: the line names the limit and the words stay |
 
-Before: three clean runs with the same presses in each, on `main` at `99772651a` with #5375. Now: two clean runs with #5381. **Three causes for seven of them:** a message the Agent did not answer has no Try again where the line says why, nor in the Team chat (132, 134, 135); a chat has five words for why an answer failed and a link to where it is mended, while a Task and a Routine say "Cause not known" of the very same failure (136, 138); an answer that never came is called "Finished" (133).
+Before: three clean runs with the same presses in each, on `main` at `99772651a` with #5375. Now: two clean runs with #5381 (132, 134, 135) and two with #5384 (136 to 138), each against two runs of the build without it on the same day. **Three causes for seven of them:** a message the Agent did not answer has no Try again where the line says why, nor in the Team chat (132, 134, 135); a chat has five words for why an answer failed and a link to where it is mended, while a Task and a Routine have neither (136, 138); an answer that never came is called "Finished" (133).
+
+**A correction.** The first baseline of 136 and 137 stood on a state I had made up: a Task stopped after two failures for want of credit. The pinned Engine never does that. Asked for real, with a model that refuses the call, it does one of two things, and both were worse on the screen than what I had measured:
+
+- The key is refused, or there is no such model: it stops the Task at the **first** try. gtmworks took that for a question of the Agent's and showed every writer an empty answer box. Tasks 136 and 137 are measured on this state now; the presses came out the same, 8 and 6.
+- No credit left, or a usage limit: it puts the Task back in Ready and tries it again every five minutes, for as long as that lasts. The board showed a Task waiting its turn like any other, and nothing said why it never began. Once the account is right it goes on by itself, so it costs no press, only the wondering.
+
+What the Engine answers in each case is written down in `docs/engine-probes/stopped-work.md`, with the probe that asked it, in #5384.
+
+| | Before | With #5384 |
+|---|---|---|
+| Stopped at the first try | ![before](looks/stopped-work/before-stopped.png) | ![after](looks/stopped-work/after-stopped.png) |
+| Put back, no credit left | ![before](looks/stopped-work/before-held.png) | ![after](looks/stopped-work/after-held.png) |
+
+The red tag on the tile is new in that place and drawn like the tag of a Task whose Agent stopped answering. It shows only while the provider refuses the Task. If it should look or read another way, say so and I change it.
 
 Run it: `node lab/measure/year.mjs && node lab/measure/fourteenth.mjs`, after `up.sh` and `team.sh`.
 
@@ -393,6 +407,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5369](https://github.com/growthmora/gtmworks/pull/5369) (#5363) | Back brings a long page back to where it was left: an Agent's own page, Settings, the list of all conversations, the Library, the whiteboards. | 1 to 3 screens of scrolling to 0 (tasks 117 to 119). |
 | [#5372](https://github.com/growthmora/gtmworks/pull/5372) (#5370) | The search box opened again within two minutes of a result holds the words and what they found, so the next result is one arrow away. | 24 letters typed again to 0 (task 115). |
 | [#5375](https://github.com/growthmora/gtmworks/pull/5375) (#5373) | A page just opened has the keyboard: PageDown reads on at the first press, Tab begins in the page, and in a chat PageUp and PageDown turn what is read while the cursor stays in the message box. | 103 presses to 4, 34 to 4, 114 to 17, 33 to 4 (tasks 121 to 125). |
+| [#5381](https://github.com/growthmora/gtmworks/pull/5381) (#5378) | "Try again" stands under a message the Agent did not answer, in a private chat and in the Team chat. It sends the message as it was, its files with it. | 4 presses to 1, 4 to 1 and 7 to 1, and 96 letters to none (tasks 132, 134, 135). |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -427,7 +442,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5381](https://github.com/growthmora/gtmworks/pull/5381) (#5378), "Try again" under a message the Agent did not answer, in the Team chat too, sends it as it was sent, its files with it.
+**On its way:** [#5384](https://github.com/growthmora/gtmworks/pull/5384) (#5382), a Task or a Routine that the company's model account stopped says why, on the board, in its window, on the Routine's row and on its run's page, with the link to Providers for an Administrator and whom to ask for anybody else.
 
 ## 5. What could not be judged here
 

@@ -1,0 +1,53 @@
+[
+ {
+  "n": 136,
+  "name": "See why a Task stopped, put it right and let it go on",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.8,
+  "longest": {
+   "at": "Continue",
+   "seconds": 0.4
+  },
+  "carried": [
+   "a question the Agent never asked",
+   "the cause, read out of the Worker log",
+   "which page mends it"
+  ],
+  "steps": [
+   "The Task · 242 ms",
+   "it says: Question from Content Designer Your answer Send answer",
+   "Worker log · 85 ms",
+   "Close the Task · 257 ms",
+   "Settings · 330 ms",
+   "Providers · 311 ms",
+   "Back · 81 ms",
+   "The Task again · 75 ms",
+   "Continue · 401 ms"
+  ]
+ },
+ {
+  "n": 137,
+  "name": "Let three Tasks that the same cause stopped go on",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.8,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 222 ms",
+   "Continue · 88 ms",
+   "The Task · 146 ms",
+   "Continue · 95 ms",
+   "The Task · 124 ms",
+   "Continue · 95 ms"
+  ]
+ }
+]

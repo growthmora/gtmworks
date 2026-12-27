@@ -1,0 +1,64 @@
+[
+ {
+  "n": 136,
+  "name": "See why a Task stopped, put it right and let it go on",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.8,
+  "longest": {
+   "at": "The line’s link to Providers",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 249 ms",
+   "it says: It failed and stopped. The provider refused the sign-in or the key. Check the agent’s model in Providers Continue",
+   "The line’s link to Providers · 346 ms",
+   "Back · 158 ms",
+   "Continue · 76 ms"
+  ]
+ },
+ {
+  "n": 137,
+  "name": "Let three Tasks that the same cause stopped go on",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.8,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.2
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 244 ms",
+   "Continue · 99 ms",
+   "The Task · 187 ms",
+   "Continue · 81 ms",
+   "The Task · 130 ms",
+   "Continue · 90 ms"
+  ]
+ },
+ {
+  "n": 138,
+  "name": "See why a Routine failed in the night, and run it again",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.6,
+  "longest": {
+   "at": "Run now",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The line’s link to Providers · 174 ms",
+   "Routines · 108 ms",
+   "Run now · 343 ms"
+  ]
+ }
+]
