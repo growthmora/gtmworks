@@ -240,6 +240,27 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The fifteenth ten: one long piece of work, followed
+
+The Agent is at work as each begins. What it costs to see how far it is, to put it right, to line up what comes next, to stop it, and to have it all done while one does something else. In a Company with a year of work.
+
+| | Task | Presses | Page changes | Waiting, s | Written again | What goes wrong |
+|---|---|---|---|---|---|---|
+| 141 | See what the Agent has done so far, and what one step gave | 2 | 0 | 0.4 | 0 | nothing |
+| 142 | Put it right while it works (Steer) | 1 | 0 | 0.4 | 0 | nothing |
+| 143 | Stop it with a message waiting, and send it another way | 5 | 0 | 0.9 | 0 | the new message joins the stopped queue and is never sent. Three of the five presses are only to get it out |
+| 144 | Leave three messages waiting, do something else, and have them all answered | 2 | 2 | 2.0 | 0 | none of the three has begun after 20 s, and the chat's tab says Finished (question 7) |
+| 145 | Change the second of three waiting messages | 3 | 0 | 0.2 | 0 | nothing |
+| 146 | Give the Agent a waiting message now | 3 | 0 | 0.7 | 0 | nothing |
+| 147 | Ask a side question (/btw) while a long answer is written | 2 | 0 | 0.2 | 0 | its answer is drawn above the answer being written, out of sight, and nothing says that it came |
+| 148 | Write in the Team chat while a long answer is written | 2 | 0 | 0.3 | 0 | the message goes above the answer being written, out of sight, and nothing says that it waits |
+| 149 | Stop the Agent in the Team chat, and send it another way | 2 | 0 | 2.0 | 0 | nothing |
+| 150 | Start work with a second Agent, and read both answers | 4 | 3 | 0.8 | 0 | nothing |
+
+Before: two clean runs with the same presses in each, on `main` at `9817c079b` with #5386 and #5388. **Three causes for four of them:** a Stop holds back what one writes after it, too (143); the queue stands still while its chat is not the open page (144); and what one sends while an answer is written is drawn before that answer (147, 148).
+
+Run it: `node lab/measure/year.mjs && node lab/measure/fifteenth.mjs`, after `up.sh` and `team.sh`.
+
 ### The fourteenth ten: something went wrong, and the work is to go on
 
 An answer, a Task or a Routine failed because of the company's account with the model provider, and it was put right. What it costs to notice, to learn why and to have the work done after all. Presses from where the person stands to the result, in a Company with a year of work.
@@ -417,6 +438,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5375](https://github.com/growthmora/gtmworks/pull/5375) (#5373) | A page just opened has the keyboard: PageDown reads on at the first press, Tab begins in the page, and in a chat PageUp and PageDown turn what is read while the cursor stays in the message box. | 103 presses to 4, 34 to 4, 114 to 17, 33 to 4 (tasks 121 to 125). |
 | [#5381](https://github.com/growthmora/gtmworks/pull/5381) (#5378) | "Try again" stands under a message the Agent did not answer, in a private chat and in the Team chat. It sends the message as it was, its files with it. | 4 presses to 1, 4 to 1 and 7 to 1, and 96 letters to none (tasks 132, 134, 135). |
 | [#5384](https://github.com/growthmora/gtmworks/pull/5384) (#5382) | A Task or a Routine that the company's model account stopped says why, on the board, in its window, on the Routine's row and on its run's page. An Administrator has the link to Providers there, and anybody else reads whom to ask. | 8 presses to 4 and 6 to 3 (tasks 136, 138), and no question that nobody asked. |
+| [#5386](https://github.com/growthmora/gtmworks/pull/5386) (#5385) | A chat whose answer never came says "No reply" on its row and its tab, where both said "Finished". | Nobody finds out hours later that nothing was done (task 133). |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -436,6 +458,8 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 6. **The arrow keys between Tasks and cards on a board.** Shift and an arrow carry a Task to another column; an arrow alone does nothing but scroll. So the first Task in Review is 86 presses of Tab away on a board with thirteen Tasks in Triage (task 127), and a Plan board is the same. Arrows that go from card to card would make it about six. It is a new way to move on both boards, so it waits for your word.
 
+7. **Messages waiting in a private chat stand still while one is on another page (task 144).** Send an Agent three messages in a row and go to a board: the first is answered, the other two do not begin until the chat is opened again, and its tab says Finished meanwhile. ADR 0049 settles it so ("The queue drains only while a page of that Conversation is open"), and the queue's own tip says it, so I built nothing. The cost: 20 seconds or a whole afternoon away, the Agent has done nothing more. Hermes Desktop, whose way the ADR follows, has changed since it was written: in the pinned version it sends on the waiting messages of chats that are not open (`apps/desktop/src/app/session/hooks/use-background-queue-drain.ts`). My suggestion is the same here: the queue stays in the person's own browser and goes one message at a time, as the ADR has it, but it goes while gtmworks is open on any page. With the browser closed it would still wait. Do you want that?
+
 **Left:**
 
 - Moving a campaign's dates together (task 14) and writing three alike Tasks (task 20) each need something new. They are ideas for a later round.
@@ -451,7 +475,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5386](https://github.com/growthmora/gtmworks/pull/5386) (#5385), a chat whose answer never came says No reply on its row and its tab, not Finished.
+**On its way:** [#5388](https://github.com/growthmora/gtmworks/pull/5388) (#5387), what an Agent answers in the second after one left its chat is told, not counted as read; #5389, a message written after Stop goes at once.
 
 ## 5. What could not be judged here
 

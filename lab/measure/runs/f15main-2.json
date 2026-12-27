@@ -1,0 +1,204 @@
+[
+ {
+  "n": 141,
+  "name": "See what the Agent has done so far, and what one step gave",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "One step",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Its steps · 77 ms",
+   "One step · 322 ms"
+  ]
+ },
+ {
+  "n": 142,
+  "name": "Put the Agent right while it works",
+  "presses": 1,
+  "typed": 37,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "Steer",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "types “Count the trade fair in November too.”",
+   "Steer · 379 ms"
+  ]
+ },
+ {
+  "n": 143,
+  "name": "Stop it with a message waiting, and send it another way",
+  "presses": 5,
+  "typed": 36,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.9,
+  "longest": {
+   "at": "More for it",
+   "seconds": 0.3
+  },
+  "carried": [
+   "the new message waits behind the one from before, and nothing goes on"
+  ],
+  "steps": [
+   "Stop · 202 ms",
+   "types “Leave November out, and start again.”",
+   "Send · 42 ms",
+   "The queue · 89 ms",
+   "More for it · 315 ms",
+   "Send next · 266 ms"
+  ]
+ },
+ {
+  "n": 144,
+  "name": "Leave three messages waiting, do something else, and have them all answered",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 2,
+  "longest": {
+   "at": "Until the last is answered",
+   "seconds": 1.5
+  },
+  "carried": [
+   "3 of the three not begun after 20 s, and its tab says finished"
+  ],
+  "steps": [
+   "Work · 221 ms",
+   "Its tab · 283 ms",
+   "Until the last is answered · 1470 ms"
+  ]
+ },
+ {
+  "n": 145,
+  "name": "Change the second of three waiting messages",
+  "presses": 3,
+  "typed": 31,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Edit",
+   "seconds": 0.1
+  },
+  "carried": [],
+  "steps": [
+   "The queue · 74 ms",
+   "Edit · 87 ms",
+   "types “Then three lines for the owner.”",
+   "Save · 55 ms"
+  ]
+ },
+ {
+  "n": 146,
+  "name": "Give the Agent a waiting message now",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.7,
+  "longest": {
+   "at": "More for it",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The queue · 76 ms",
+   "More for it · 317 ms",
+   "Steer with this · 295 ms"
+  ]
+ },
+ {
+  "n": 147,
+  "name": "Ask a side question while a long answer is written",
+  "presses": 2,
+  "typed": 36,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Scrolled up to it",
+   "seconds": 0.2
+  },
+  "carried": [
+   "its answer is out of sight, above the answer being written, and nothing says so"
+  ],
+  "steps": [
+   "types “/btw How many guests came last year?”",
+   "Send · 28 ms",
+   "Scrolled up to it · 153 ms"
+  ]
+ },
+ {
+  "n": 148,
+  "name": "Write in the Team chat while a long answer is written",
+  "presses": 2,
+  "typed": 33,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.3,
+  "longest": {
+   "at": "Scrolled up to it",
+   "seconds": 0.2
+  },
+  "carried": [
+   "the message is out of sight, above the answer being written, and nothing says it waits"
+  ],
+  "steps": [
+   "types “Count the trade fair too, please.”",
+   "Send · 36 ms",
+   "Scrolled up to it · 216 ms"
+  ]
+ },
+ {
+  "n": 149,
+  "name": "Stop the Agent in the Team chat, and send it another way",
+  "presses": 2,
+  "typed": 24,
+  "again": 0,
+  "pages": 0,
+  "waited": 1.9,
+  "longest": {
+   "at": "Stop",
+   "seconds": 1.8
+  },
+  "carried": [],
+  "steps": [
+   "Stop · 1763 ms",
+   "types “Two weeks alone, please.”",
+   "Send · 159 ms"
+  ]
+ },
+ {
+  "n": 150,
+  "name": "Start work with a second Agent, and read both answers",
+  "presses": 4,
+  "typed": 41,
+  "again": 0,
+  "pages": 3,
+  "waited": 0.7,
+  "longest": {
+   "at": "The first one’s tab",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "New chat · 111 ms",
+   "types “@Copywriter”",
+   "Chosen · 10 ms",
+   "Send · 225 ms",
+   "The first one’s tab · 352 ms"
+  ]
+ }
+]
