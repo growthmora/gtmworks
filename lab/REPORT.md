@@ -240,6 +240,27 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The nineteenth ten: from one place to the next
+
+Eighteen tens have looked at what a task takes. This one looks at the step between two of them, which a person makes a hundred times a day: open gtmworks, go to another chat, to a board, back. In a Company with a year of work and sixteen Agents; "a modest laptop" is this machine four times slower, with the server 100 ms away and 20 Mbit/s between them, which is nearer to what a person has than this machine beside its own server. From the press until what one went for is drawn; for a chat, until a letter pressed is in the message box. The middle of three goes.
+
+| | Task | Before, this machine | Before, a modest laptop |
+|---|---|---|---|
+| 181 | Open gtmworks in the morning, until a letter can be written | 1.2 s | **4.1 s** |
+| 182 | Go to another chat of the side panel | 0.6 s | **2.3 s** |
+| 183 | Back to a chat of 600 messages, by its tab | 0.7 s | **2.5 s** |
+| 184 | From a chat to the Kanban board of 380 Tasks | 0.5 s | 1.7 s |
+| 185 | Open a Task of that board and read it | 0.3 s | 1.3 s |
+| 186 | From a chat to the Plan board of 420 cards | 0.6 s | **2.2 s** |
+| 187 | From the Plan board to the Inbox | 0.4 s | 1.1 s |
+| 188 | From the Agents to one Agent | 0.2 s | 0.5 s |
+| 189 | From a chat to the Numbers | 0.4 s | 1.9 s |
+| 190 | Open a chat by its name in the search box | 1.7 s | **4.2 s** |
+
+Before: one run at `918f5a9d0` with #5416's change. Seconds under a tenth are noise. The chats come first: they are where a person goes most, and 182, 183 and 190 are the same step.
+
+Run it: `node lab/measure/year.mjs && node lab/measure/nineteenth.mjs`, after `up.sh` and `team.sh`.
+
 ### The eighteenth ten: the browser's own tools
 
 People do not only press what a page shows. They keep five browser tabs open, type a chat's name in the address bar, hold Ctrl to open three things side by side, press Ctrl+P to send something to a client, press F5, press Back. Here each of these was tried on gtmworks, in a Company with a year of work. None did what it does elsewhere.
@@ -278,7 +299,7 @@ The sixteen tens above count presses and waits. This one counts what is felt bet
 | 169 | Go across the Plan board and back | 60 frames/s, 14 % | 57 frames/s, 51 % | 60 frames/s, 14 % | 57 frames/s, 49 % |
 | 170 | Leave a chat open and read | 14 % | 53 % | 4 % | **13 %** |
 
-Now: with #5410 merged and #5416 on its way (168 and 169 with #5410 alone; neither is touched by the second).
+Now: with #5410 and #5416, both merged (168 and 169 measured with #5410 alone; neither is touched by the second).
 
 Before: one run at `cf607d17c` with #5394's change, which touches none of this. **One cause for most of it: the Agents' living faces.** Thirty-three are on screen here (the list of Agents, and their strip on the right). Their look costs nearly nothing; how they move does. Each breath's end wakes the page, blinks and glances wake it at scattered moments, 66 eyes and highlights set out toward the pointer sixteen times a second, and every frame the page draws for any reason styles each moving part of all thirty-three again. A page left open and read takes 13 % of a core all day, and nearly half of a slower one. Without them it takes none. In #5410 the small faces of Agents that do nothing hold still while the hand types, points or scrolls, and at rest they wake the page together, on one beat.
 
@@ -530,6 +551,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5392](https://github.com/growthmora/gtmworks/pull/5392) (#5390) | What is sent while an Agent writes a long reply stands under that reply, in sight, or its place says where it is. | Nobody wonders whether a message went, or sends it twice (tasks 147, 148). |
 | [#5394](https://github.com/growthmora/gtmworks/pull/5394) (#5393) | A file opens in one viewer everywhere, with its Download, and the next one is an arrow key away. | 16 presses to 6, 8 to 6 with three browser tabs less, and 5 to 3 (tasks 151 to 155, 158). |
 | [#5410](https://github.com/growthmora/gtmworks/pull/5410) (#5396) | On a slower laptop, typing, pointing and an open page no longer wait on the Agents' faces: a small face that is doing nothing holds still while your hand works. | The pointer from 10 frames a second to 42, a letter from 96 ms to 72, an open page from 53 % of the processor to 9, all four times slower |
+| [#5416](https://github.com/growthmora/gtmworks/pull/5416) (#5407) | A letter you type, and each word of an answer as it is written, no longer make the browser style the whole side panel again. | On a laptop four times slower: a letter from 72 ms to 56 in a private chat and 88 to 72 in the Team chat; what a letter costs in style from 11 ms to 1 (tasks 161, 162) |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -570,7 +592,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5416](https://github.com/growthmora/gtmworks/pull/5416) (#5407), letters typed and words of an answer no longer style the side panel again; #5415, a Task carried on the Kanban board follows the hand on a slower laptop.
+**On its way:** #5415, a Task carried on the Kanban board follows the hand on a slower laptop (built, being measured); #5420, a list narrowed by a word stays narrowed (built, being tried in the browser); #5418, each browser tab says what is in it, and Ctrl+click opens a Plan card in a tab of its own; #5419, a page printed whole.
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 

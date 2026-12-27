@@ -1,0 +1,63 @@
+[
+ {
+  "n": 181,
+  "name": "Open gtmworks in the morning, until a letter can be written",
+  "x1": 1.22,
+  "x4": 4.05
+ },
+ {
+  "n": 182,
+  "name": "Go to another chat of the side panel",
+  "x1": 0.64,
+  "x4": 2.28
+ },
+ {
+  "n": 183,
+  "name": "Back to a chat of 600 messages, by its tab",
+  "x1": 0.71,
+  "x4": 2.48
+ },
+ {
+  "n": 184,
+  "name": "From a chat to the Kanban board of 380 Tasks",
+  "failed": "TimeoutError: locator.click: Timeout 40000ms exceeded.",
+  "x1": 0.52,
+  "x4": 1.72
+ },
+ {
+  "n": 185,
+  "name": "Open a Task of that board and read it",
+  "x1": 0.26,
+  "x4": 1.28
+ },
+ {
+  "n": 186,
+  "name": "From a chat to the Plan board of 420 cards",
+  "x1": 0.64,
+  "x4": 2.18
+ },
+ {
+  "n": 187,
+  "name": "From the Plan board to the Inbox",
+  "x1": 0.35,
+  "x4": 1.07
+ },
+ {
+  "n": 188,
+  "name": "From the Agents to one Agent",
+  "x1": 0.21,
+  "x4": 0.53
+ },
+ {
+  "n": 189,
+  "name": "From a chat to the Numbers",
+  "x1": 0.43,
+  "x4": 1.86
+ },
+ {
+  "n": 190,
+  "name": "Open a chat by its name in the search box",
+  "x1": 1.74,
+  "x4": 4.22
+ }
+]
