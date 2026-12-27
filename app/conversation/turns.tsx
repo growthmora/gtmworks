@@ -69,7 +69,8 @@ const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(m
 // `noConnection` (#1588): the page cannot reach gtmworks's server, so the working line says so in place of its step.
 export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,wait?:string,asks?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
  retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string,arm?:()=>void},
- // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again.
+ // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again. A Team chat's
+ // message the Agent did not answer has its "Try again" here too (#5378).
  sendAgain?:{of:(id:number)=>(()=>void)|undefined,busy:boolean}};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 // `subagentsEnded` (#1488): told once every sub-agent a Turn handed work to ended while the page relayed them, so the page
@@ -276,8 +277,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     fromConversation:fromThis?.conversation,fromTitle:fromThis?.title,fromAt:fromThis?.at,
     tap:onTap,onReact,askBranch,onAnswer:team?.answer,setSaid,rerun,rises,sendAgain,
     // Whether it can be sent again is a value, so the turn is drawn again as it changes; the refs are for presses alone (#4350).
-    canSendAgain:!!message.unsent&&!!engineLive?.sendAgain?.of(message.id),
-    sendAgainBusy:message.unsent?!!engineLive?.sendAgain?.busy:false,
+    canSendAgain:(!!message.unsent||!!message.unanswered)&&!!engineLive?.sendAgain?.of(message.id),
+    sendAgainBusy:message.unsent||message.unanswered?!!engineLive?.sendAgain?.busy:false,
     stopAgain:message.stopped&&writer&&isLast&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined,
     cutAgain:message.cut&&writer&&isLast?(engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry):undefined,
     cutRestarted:!!message.cut&&isLast&&!!engineLive?.ending&&!!engineLive.restarted,
@@ -290,9 +291,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} senderAbove thinking={engineLive?.thinking} wait={engineLive?.wait} asks={engineLive?.asks} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
   {failed&&(modelCause
-   // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so
-   // the line says its cause and where the Owner fixes it.
-   ?<p className="note convo-status" role="alert" data-outcome={modelOutcome(modelCause)}><ModelLine cause={modelCause} agent={record.modelRefused?.agent??conversation.agent_name} slug={slug} owner={(record.noModel??record.modelRefused)?.owner===true} resets={record.modelRefused?.resetsAt} ranOut={record.modelRefused?.ranOut}/></p>
+   // The Company has no model at all (#422), or a model error a retry cannot fix (#457): the line says its cause and where
+   // the Owner fixes it. Try again is for once it is fixed (#5378), which this page does not hear of.
+   ?<p className="note convo-status" role="alert" data-outcome={modelOutcome(modelCause)}><ModelLine cause={modelCause} agent={record.modelRefused?.agent??conversation.agent_name} slug={slug} owner={(record.noModel??record.modelRefused)?.owner===true} resets={record.modelRefused?.resetsAt} ranOut={record.modelRefused?.ranOut}/>
+    {writer&&engineLive?.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>
    // A Conversation on the Engine (#879): the reply did not finish, or none came, and Try again sends the words again.
    // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied.
    // Once the transcript holds the stopped turn, its own note says it (#1330), and this line is not drawn twice.

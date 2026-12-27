@@ -45,8 +45,9 @@ import { handImagesOver, keepSentImages, sentImageName } from '@/lib/sent-images
 import { tellTeamChatSeen } from '@/app/shell-mentions';
 import { useBroughtToNewest, useLooking } from '@/app/chat-told';
 import { useComposerPlace } from '@/app/composer-place';
+import { toast } from '@/app/toast';
 import type { TeamRunEnd } from '@/lib/team-chat';
-import { keepRun, keepSent, namedOwn, notAnswered, notHeld, readRun, readSent, sentAs, sentPlace, withSent, type SentMessage } from './team-sent';
+import { filesOf, holdFiles, keepRun, keepSent, namedOwn, notAnswered, notHeld, readAsked, readRun, readSent, sentAs, sentPlace, withSent, type Asked, type AskedBy, type SentMessage } from './team-sent';
 import type { NotAnswered } from '@/lib/model-causes';
 import { TeamShelfPanel, type ShelfResumes } from './team-shelf';
 
@@ -93,7 +94,7 @@ const withReacted=(messages:ConversationMessage[],older:readonly [number,Reacted
  const changed=new Map(older);
  return messages.map(message=>{ const now=changed.get(message.id); return now?{...message,reaction:{agent:null,...message.reaction,...now}}:message; });
 };
-type FailedTurn={id:number}&NotAnswered;
+type FailedTurn={id:number,asked?:Asked}&NotAnswered;
 // The message a Run of the reader's ended without a reply to (#3250), marked so the thread says so under it.
 const withUnanswered=(messages:ConversationMessage[],failed:FailedTurn|null,owner:boolean)=>!failed?messages:messages.map(message=>message.id===failed.id?notAnswered(message,failed,owner):message);
 // The session's past cards (#2834) the live read also draws, told by the question's words or the command asked for.
@@ -141,6 +142,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  useEffect(()=>{ sentRef.current=sent; },[sent]);
  // Changed here at once and drawn next, so the read that let a message go is the one that says nobody is writing (#4397).
  const changeSent=(next:(list:SentMessage[])=>SentMessage[])=>{ sentRef.current=next(sentRef.current); setSent(sentRef.current); };
+ // What the Run of the reader's latest send was sent with, for "Try again" once the session holds its message (#5378).
+ const askedBy=useRef<AskedBy|null>(null);
  const nextId=useRef(-1);
  // What this tab kept of the reader's sends is drawn once the page is the browser's, as the server drew it without them
  // (#4397). One whose Run was still open is followed on from here.
@@ -156,7 +159,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  }
  useEffect(()=>{ if(keepAt&&keeping===keepAt) keepSent(keepAt,sent); },[keepAt,keeping,sent]);
  // Nor does a reload forget the Run of a message the session already holds (#4414): the first read names it.
- useEffect(()=>{ if(keepAt) run.current??=readRun(keepAt); },[keepAt]);
+ useEffect(()=>{ if(keepAt) { run.current??=readRun(keepAt); askedBy.current??=readAsked(keepAt); } },[keepAt]);
  const readOnce=useRef(false);
  // The order of the chat's reads (ADR 0063, #4455): the poll's, a Turn's end's, a Stop's and "Try again"'s of its newest page,
  // where an answer older than the one laid on the page changes nothing (#4214) and leaves the newer one, `last`, to speak; and
@@ -200,7 +203,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // Run's end, the oldest first, so one sent right after it does not leave it on its way for ever (#4397).
   const going=sentRef.current.filter(one=>one.run&&!one.end);
   // After a reload the Run of the latest send comes from what the tab kept, and is followed on once the session holds its message.
-  run.current=going.at(-1)?.run??run.current;
+  const latest=going.at(-1);
+  if(latest?.run) { run.current=latest.run; if(latest.asked) askedBy.current={run:latest.run,asked:latest.asked}; }
   const named=going[0]?.run??run.current;
   // A read made while nobody looks at this tab says so: it is no opening of the chat (#5084).
   const looked=document.visibilityState==='visible';
@@ -242,9 +246,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const ended=!!named&&named===run.current&&!body.writing;
   // The tab keeps the latest send's Run once the page's copy of its message is gone, until it is read as answered (#4414).
   const answered=ended&&!!runEnd&&body.failedMessage===null; const ownCopy=sentRef.current.some(one=>one.run===run.current);
-  if(keepAt&&run.current) keepRun(keepAt,answered||ownCopy?null:run.current);
+  if(keepAt&&run.current) keepRun(keepAt,answered||ownCopy?null:run.current,askedBy.current);
   if(ended) {
-   if(body.failedMessage!==null) { setFailedTurn({id:body.failedMessage,cause:runEnd?.cause,resets:runEnd?.resets}); unansweredIds.current.add(body.failedMessage); }
+   if(body.failedMessage!==null) { setFailedTurn({id:body.failedMessage,cause:runEnd?.cause,resets:runEnd?.resets,asked:askedBy.current?.run===named?askedBy.current.asked:undefined}); unansweredIds.current.add(body.failedMessage); }
    run.current=null;
   }
   return body;
@@ -405,22 +409,25 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // team chat turn is drawn live by the chat's own read (#2081).
   return {id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...more};
  };
+ // The Run that carries the reader's latest send, and what it was sent with.
+ const ran=(started:string,asked:Asked)=>{ run.current=started; askedBy.current={run:started,asked}; };
  // `pressed` (#4565): the page whose button the Member pressed, whose words these are.
  // `boxed`: the message as the box holds it, with the one it answers (#5083), which the server is told by its number alone.
- const send=async(boxed:string,sendKey:string,files:File[]=[],pressed?:string,carries:readonly BoardCarried[]=[]):Promise<string|null>=>{
+ const send=async(boxed:string,sendKey:string,files:readonly File[]=[],pressed?:string,carries:readonly BoardCarried[]=[]):Promise<string|null>=>{
   const {words:message,to,mentions}=pressed?{words:boxed,to:null,mentions:[]}:marksOf(boxed);
   // Whom it mentions (#5084), by their ids: the server reads their names itself and refuses one who may not read this chat.
   const people=[...new Set(mentions.flatMap(({ref})=>ref?[ref]:[]))];
   // A message's files are named under it at once (#2084), each by the name the page has and the line it would be sent as,
   // matched to the one the Engine kept it under once the session holds the message (sentAs).
   // An image is drawn from this browser's own copy from now on (#4534).
-  keepSentImages(sendKey,files);
+  keepSentImages(sendKey,files); holdFiles(sendKey,files);
+  const asked:Asked={key:sendKey,boxed,...(pressed?{pressed}:{}),...(carries.length?{carries}:{}),...(files.length?{files:files.length}:{})};
   const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name),own:sentImageName(sendKey,n)}));
   const mine=ownMessage(message,{...(pressed?{pressed}:{}),...(carries.length?{carries:[...carries]}:{}),...(to?{answers:to}:{}),...(mentions.length?{mentions:mentions.map(({name,ref})=>({name,...(ref===place?.person?{own:true as const}:{})}))}:{}),...(named.length?{files:named}:{})}); const {id}=mine;
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.
   const replaced=sent.filter(one=>one.end&&sentAs(one.message)===sentAs(mine));
-  changeSent(list=>[...list.filter(one=>!replaced.some(old=>old.message.id===one.message.id)),{message:mine,known}]); setOpen(true);
+  changeSent(list=>[...list.filter(one=>!replaced.some(old=>old.message.id===one.message.id)),{message:mine,known,asked}]); setOpen(true);
   // A new message is the reader's try again: the turn that was not answered no longer stands over the chat (#3250). One that
   // does not go leaves the chat as it was, its last turn still not answered and nobody writing (#4214).
   const wasFailed=failedTurn; const wasOpen=open;
@@ -438,7 +445,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   if(response?.ok) {
    const body=await response.json().catch(()=>null) as {run?:string,refs?:string[]}|null;
    const started=body?.run; const refs=body?.refs;
-   if(typeof started==='string') { run.current=started; changeSent(list=>list.map(one=>one.message.id===id?{...one,run:started,...(refs?{refs}:{})}:one)); }
+   if(typeof started==='string') { ran(started,asked); changeSent(list=>list.map(one=>one.message.id===id?{...one,run:started,...(refs?{refs}:{})}:one)); }
   }
   if(!response?.ok) {
    changeSent(list=>[...replaced,...list.filter(one=>one.message.id!==id)]);
@@ -469,8 +476,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   case 'started': {
    if(answer.notice) addCommandNote(agent.id,{name:answer.name,output:answer.notice,after});
    const mine=ownMessage(answer.words,carries.length?{carries:[...carries]}:{});
-   run.current=answer.run; setFailedTurn(null); setOpen(true);
-   changeSent(list=>[...list.filter(one=>!(one.end&&sentAs(one.message)===sentAs(mine))),{message:mine,known,run:answer.run}]);
+   const asked:Asked={key:sendKey,boxed:message,...(carries.length?{carries}:{})};
+   ran(answer.run,asked); setFailedTurn(null); setOpen(true);
+   changeSent(list=>[...list.filter(one=>!(one.end&&sentAs(one.message)===sentAs(mine))),{message:mine,known,run:answer.run,asked}]);
    return null;
   }
   default: return 'teamChatCommandFailed';
@@ -478,6 +486,26 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  };
  // A command is run alone: words that answer a message, cite one or mention a Member are a message.
  const alone=(message:string)=>{ const {to,mentions}=marksOf(message); return !to&&!mentions.length&&!citesOf(message).cites.length&&isCommand(message.trim()); };
+ // What the box sends: a command or a Skill is run, anything else is a message.
+ const submit=(message:string,sendKey:string,files:readonly File[],carries:readonly BoardCarried[]=[]):Promise<Sent>=>!files.length&&!hasThing(carries)&&alone(message)?typed(message,sendKey,carries):send(message,sendKey,files,undefined,carries);
+ // Try again (#5378) under a message the Agent did not answer: the same send, whom it mentions and its files with it, as a message
+ // of its own. One send key for each until a press is answered, so a second press after a lost answer starts no second Run.
+ const [resending,setResending]=useState(false); const againKeys=useRef(new Map<string,string>());
+ const askAgain=async(asked:Asked,files:File[])=>{
+  if(resending) return;
+  setResending(true);
+  const key=againKeys.current.get(asked.key)??crypto.randomUUID(); againKeys.current.set(asked.key,key);
+  const answer=asked.pressed?await send(asked.boxed,key,files,asked.pressed,asked.carries):await submit(asked.boxed,key,files,asked.carries);
+  setResending(false);
+  if(typeof answer==='string') toast(t(answer),{icon:'alert'});
+  else if(answer&&'blocked' in answer) toast(answer.blocked,{icon:'alert'});
+  else againKeys.current.delete(asked.key);
+ };
+ const againOf=(id:number)=>{
+  const asked=failedTurn?.id===id?failedTurn.asked:sent.find(one=>one.end&&one.message.id===id)?.asked;
+  const files=writer&&asked?filesOf(asked):null;
+  return asked&&files?()=>void askAgain(asked,files):undefined;
+ };
  // "@" (#5084): the Members who may read this chat, read each time it opens.
  const members=useMemo(()=>mentionSource(company,agent.id),[company,agent.id]);
 
@@ -505,7 +533,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} aria-disabled={older||undefined}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button> <span role="status">{moreFailed&&t('teamChatEarlierFailed')}</span></p>}
-      <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card,asks:live.asking.some(one=>!one.settled)}} names team={writer?{answer,keep,older:()=>more?cursor.current:null}:undefined} details={!!details}/></ChatSay></PageTalkPlace>
+      <PageTalkPlace value={pageTalk}><ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card,asks:live.asking.some(one=>!one.settled),sendAgain:{of:againOf,busy:resending}}} names team={writer?{answer,keep,older:()=>more?cursor.current:null}:undefined} details={!!details}/></ChatSay></PageTalkPlace>
      </div>
     </div><ArriveAtMessage/></CitePlace>
     <div className="composer-area">
@@ -517,7 +545,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      <TeamShelfPanel company={company} agent={agent.id} agentName={agentName} person={place?.person??null} shelf={live.shelf} setShelf={live.setShelf} writer={writer} resumes={resumes}/>
      {writer
       ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} teamAgent={agentName} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} slash={slash} members={members} carry={{company,agent:agent.id}}
-       send={(message,sendKey,files,_after,_links,_chats,_said,carries)=>!files.length&&!hasThing(carries)&&alone(message)?typed(message,sendKey,carries):send(message,sendKey,files,undefined,carries)}/>
+       send={(message,sendKey,files,_after,_links,_chats,_said,carries)=>submit(message,sendKey,files,carries)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
     </div>
    </div>

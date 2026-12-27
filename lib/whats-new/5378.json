@@ -1,0 +1,8 @@
+{
+  "issue": 5378,
+  "date": "2026-12-27",
+  "en": {
+    "title": "Try again, with nothing to write twice",
+    "body": "When an Agent did not answer, “Try again” now stands under your message in the Team chat too, and beside the line that says why in both chats. One press sends it as you sent it: the words, whom you mentioned, the message you answered and your files."
+  }
+}
