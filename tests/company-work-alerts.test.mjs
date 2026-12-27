@@ -160,3 +160,14 @@ test('with accounts that could not be read a failure of theirs waits, and with A
  db.ai_on=true; assert.deepEqual((await pass()).map(row=>row[0]).sort(),['app','request','routine']);
  assert.doesNotMatch(JSON.stringify(db.written),/private words|secret-token|someone@example\.com/);
 });
+
+test('a Routine that starts after others and whose run a person stopped raises no alert when its next fire stays asleep', async t => {
+ const {settings,pass,job}=await setUp(t);
+ const plan=job('aaaa02',{script:'gtmworks-after-aaaa02.py'});
+ const starts={job:'aaaa02',slept:true,ran_at:seconds()-60,ran_as:'cancelled',sources:[]}; settings.starts.set('aaaa02',starts);
+ assert.deepEqual(await pass(),[]);
+ starts.ran_as='failed'; assert.deepEqual((await pass()).map(row=>row.slice(0,2)),[['routine',`${lead}/aaaa02`]],'one that failed is told');
+ settings.starts.delete('aaaa02'); assert.equal((await pass()).length,1,'what it starts after was not read, which ends nothing');
+ settings.starts.set('aaaa02',starts); starts.ran_as='completed'; assert.deepEqual(await pass(),[]);
+ plan.last_status='cancelled'; assert.deepEqual(await pass(),[]);
+});

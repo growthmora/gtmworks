@@ -98,11 +98,13 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
   const minutes=Number(grace);
   if(cron&&grace.trim()&&!(Number.isInteger(minutes)&&minutes>=0&&minutes<=1440)) { setWrong('grace'); document.getElementById(`${idPrefix}-grace`)?.focus(); return; }
   // A page is not watched beside a look for something new: the Engine looks at it first and would stop the look (#4204).
-  const page=look.on?'':watchUrl.trim();
+  // What it starts after hides both: what was typed before the row said so is neither checked nor sent (#5424).
+  const gated=!!routine.startsAfter;
+  const page=gated?held.watchUrl??'':look.on?'':watchUrl.trim();
   if(page&&!/^https?:\/\/\S+$/i.test(page)) { setWrong('watch'); document.getElementById(`${idPrefix}-watch`)?.focus(); return; }
   const options=changed(held,{repeat:once?held.repeat.times:limited?count:null,graceMinutes:cron&&grace.trim()?minutes:cron?null:held.graceMinutes,catchUp:catchUp===''?null:catchUp==='yes',
    effort:effort||null,toolsets:someTools?toolsets:null,alsoTo,failuresTo:failuresTo||null,watchUrl:page||null,after});
-  const newLook=lookChanged(routine.look??null,look);
+  const newLook=!gated&&lookChanged(routine.look??null,look);
   const lacks=newLook?lookWrong(routine.look??null,look):null;
   if(lacks) { setWrong(lacks); document.getElementById(`${idPrefix}-look-${lacks}`)?.focus(); return; }
   if(!Object.keys(options).length&&!newLook) { onClose(); return; }

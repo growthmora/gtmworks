@@ -30,7 +30,8 @@ and lives where [ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md) pu
 3. **The gate settles what each fire is.** It is one claim in one database, so an Engine that restarts, a source that finishes
    twice and a latest time in the same minute add no second run. A day holds one full run, or one that named what was missing and
    then one full run. A full run that failed is started once more and told to check what it did, and never a third time. A run a
-   person asks for always runs, is told how things stand, and is not the day's.
+   person asks for always runs, is told how things stand, and is not the day's. A start belongs to the choice it was decided by:
+   once that is taken off nothing is started for it, and once it is changed its start is not the new choice's full run.
 4. **A day is a calendar date in the waiting Routine's time zone.** A source's run counts for the date it started on, and moments
    are compared as instants. After midnight a late source starts nothing.
 5. **It never waits for what will not come, and never hides it.** A source that is paused, over, gone, or not scheduled on the day
@@ -40,8 +41,9 @@ and lives where [ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md) pu
    gives no right to publish, spend or manage the team. One Hermes's own scan would stop a Run for is withheld by name, so a bad
    reply never stops the waiting Routine. A Routine a webhook starts cannot be a source: its reply can carry an outsider's words.
 7. **Only an Administrator links two Agents' Routines**, in their own message to the main Agent. Its answer names each Member who may
-   talk to the waiting Agent and not to a source's, and nothing is set until the Administrator says yes in their next message.
-   On the screen a source of an Agent the reader does not see is "another Agent's Routine", with nothing more.
+   talk to the waiting Agent and not to a source's, and nothing is set until the Administrator says yes in their next message:
+   as for removing an Agent (`removals.py`), the plugin holds it to a later turn of the same Administrator, and the main Agent
+   reads what they answered. On the screen a source of an Agent the reader does not see is "another Agent's Routine", with nothing more.
 8. **A paused Routine is never started.** Hermes's run-now switches one on, so the plugin looks at the pause under the lock of
    Hermes's own store.
 9. **Refused**: a loop, however long; a waiting Routine that runs more than once a day, at an interval or one time; one with a

@@ -113,20 +113,27 @@ def slept(job: str) -> set[str]:
         return {row["run"] for row in _runs(db, "job = ? AND kind = ?", (job, SLEPT))}
 
 
-def claim(job: str, day: str, at: float, fulls: int) -> dict | None:
+def _chosen(db, choice: dict) -> bool:
+    """Whether the choice a start was decided by is still the Routine's: it may be taken off or changed in between."""
+    return db.execute("SELECT 1 FROM routine_after WHERE job = ? AND set_at = ?", (choice["job"], choice["set_at"])).fetchone() is not None
+
+
+def claim(choice: dict, day: str, at: float, fulls: int) -> dict | None:
     """The day's full run claimed before it is started, when the day holds `fulls` of them and no more; None when another
-    came first."""
+    came first, or when `choice` (a row of `listed`) is not the Routine's any more."""
+    job = choice["job"]
     with _alone() as db:
-        if len(_runs(db, "job = ? AND day = ? AND kind = ?", (job, day, FULL))) != fulls or fulls >= MOST_STARTS:
+        if not _chosen(db, choice) or len(_runs(db, "job = ? AND day = ? AND kind = ?", (job, day, FULL))) != fulls or fulls >= MOST_STARTS:
             return None
         return _add(db, job, day, FULL, None, at)
 
 
-def claim_part(job: str, day: str, at: float, missing: list[str]) -> dict | None:
+def claim_part(choice: dict, day: str, at: float, missing: list[str]) -> dict | None:
     """The day's run at its latest time claimed before it is started, when Hermes let that time pass; None when the day has
-    a run of its own."""
+    a run of its own, or when `choice` is not the Routine's any more."""
+    job = choice["job"]
     with _alone() as db:
-        if _runs(db, "job = ? AND day = ? AND kind IN (?, ?)", (job, day, FULL, PART)):
+        if not _chosen(db, choice) or _runs(db, "job = ? AND day = ? AND kind IN (?, ?)", (job, day, FULL, PART)):
             return None
         return _add(db, job, day, PART, None, at, missing)
 
@@ -148,10 +155,10 @@ def asked(job: str, day: str, run: str | None, at: float) -> None:
             _add(db, job, day, ASKED, run, at)
 
 
-def take(job: str, day: str, run: str, at: float, *, whole: bool, missing: list[str], failed, started: bool) -> dict:
+def take(job: str, day: str, run: str, at: float, *, whole: bool, missing: list[str], failed, started: bool, early: bool) -> dict:
     """What this fire is for its day, settled once: two fires of one minute, or the gate asked twice for one Run, find the
     day's full run taken. `failed(row)` says whether an earlier full run did not finish; `started`, that gtmworks asked for
-    this fire, which never stands for the run at the latest time."""
+    this fire, which never stands for the run at the latest time; `early`, that this time is still to come."""
     with _alone() as db:
         mine = _runs(db, "job = ? AND run = ?", (job, run))
         if mine:
@@ -159,8 +166,14 @@ def take(job: str, day: str, run: str, at: float, *, whole: bool, missing: list[
         rows = _runs(db, "job = ? AND day = ?", (job, day))
         waits = next((row for row in reversed(rows) if row["kind"] in (FULL, PART) and row["run"] is None), None)
         if waits:
-            # What was missing when it was claimed may have come since.
-            kind = FULL if whole else waits["kind"]
+            # What was missing when it was claimed may have come since. A full run claimed for Routines that were replaced
+            # since is no full run of the new ones: it is the run at the latest time, or none while that is still to come.
+            if whole:
+                kind = FULL
+            elif waits["kind"] == FULL and (early or any(row["kind"] in (FULL, PART) and row["run"] for row in rows)):
+                kind = SLEPT
+            else:
+                kind = PART
             now_missing = missing if kind == PART else []
             db.execute("UPDATE routine_after_runs SET run = ?, kind = ?, missing = ? WHERE n = ?",
                        (run, kind, json.dumps(now_missing, ensure_ascii=False), waits["n"]))

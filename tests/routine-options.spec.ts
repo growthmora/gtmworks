@@ -258,7 +258,7 @@ test('a Routine that starts after other Agents\' Routines says how each stands, 
  await expect(row).toContainText('When others finish. At the latest: ');
  await expect(list).toContainText('Starts after:');
  const lines=list.getByRole('listitem'); await expect(lines).toHaveCount(7);
- for(const [index,said] of [/finished its run of /,/Sales check of .*failed at .*last good run /,/running since .*no good run yet/,/hasn’t run today.*no good run yet/,/is off, so it isn’t waited for.*last good run /,/isn’t scheduled today, so it isn’t waited for.*last good run /].entries()) await expect(lines.nth(index)).toContainText(said);
+ for(const [index,said] of [/finished its run of /,/Sales check of .*its run of .* failed.*last good run /,/running since .*no good run yet/,/hasn’t run today.*no good run yet/,/is off, so it isn’t waited for.*last good run /,/isn’t scheduled today, so it isn’t waited for.*last good run /].entries()) await expect(lines.nth(index)).toContainText(said);
  await expect(lines.nth(6)).toHaveText('another Agent’s Routine');
  await expect(page.locator('body')).not.toContainText('Payroll check'); await expect(page.locator('body')).not.toContainText(hidden.name);
  await expect(row).not.toContainText('script on the engine');

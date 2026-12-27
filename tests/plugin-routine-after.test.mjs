@@ -72,7 +72,7 @@ class Hermes:
     def queued(self, job): return job.get('asked') is True
     def start(self, profile, job, words):
         held = self.jobs[profile].get(job)
-        if held is None or not held['enabled']: return False
+        if held is None or not held['enabled'] or held['script'] != store.script_name(job): return False
         held.update(asked=True, manual_run_prompt=words); return True
     # The stand-in's own.
     def stamp(self, at=None): return datetime.datetime.fromtimestamp(self.clock if at is None else at, datetime.timezone.utc).isoformat()
@@ -227,6 +227,50 @@ h = two(); real = after.answer; after.answer = lambda body, engine: {'say': 'cou
  assert.deepEqual(out.same_minute.map((/** @type {any[]} */ runs)=>runs.filter(([,full])=>full).length),[1,1,1,1,1,1]);
  assert.deepEqual(out.same_minute.map((/** @type {any[]} */ runs)=>runs.length),[2,2,1,1,1,1]);
  assert.deepEqual(out.claimed[0],[]); assert.equal(out.claimed[1].length,1); assert.equal(out.asked[0],true); assert.equal(out.asked[1].length,1); assert.equal(out.no_gate.length,1);
+});
+
+ test('a choice that could not be set changes nothing, whether there was one before or not',async()=>{
+ const out=await play(String.raw`
+out = {}
+def broken(h, name, *sources):
+    real = getattr(h, name)
+    def fails(*a): raise sqlite3.OperationalError('database is locked')
+    setattr(h, name, fails)
+    try: h.wait_for(*sources); said = 'set'
+    except sqlite3.OperationalError: said = 'refused'
+    setattr(h, name, real)
+    with h.within(LEAD): held = store.get(WAIT)
+    return [said, [one['name'] for one in held['sources']] if held else None, h.jobs[LEAD][WAIT]['script']]
+for name in ('runs', 'set_script'):
+    h = Hermes('2026-12-25 23:00'); ads = h.make(NORA, ADS, 'Ad spend', '08:00', acts=[('Spend was 120.', 5)]); h.make(LEAD, WAIT, 'Daily plan', '10:00')
+    out[name] = [broken(h, name, ads), h.go('2026-12-26 23:59').told]
+    h = two(); out[name].append(broken(h, name, h.make(OMAR, 'dddddd', 'Stock', '09:00', acts=[('3 left.', 5)]))); out[name].append(h.go('2026-12-26 23:59').times())`);
+ for(const name of ['runs','set_script']) {
+  const [first,told,changed,times]=out[name];
+  assert.deepEqual(first,['refused',null,null],name); assert.deepEqual(told,[['12-26 10:00',null]],'by its own schedule, once');
+  assert.deepEqual(changed,['refused',['Ad spend','Sales'],'gtmworks-after-aaaaaa.py'],name); assert.equal(times.length,1); assert.ok(times[0]<='12-26 08:42');
+ }
+});
+
+ test('a choice taken off or changed as its run is being started: nothing runs for the old one, and the new one gets its day',async()=>{
+ const out=await play(String.raw`
+out = {}
+# Taken off after the watch read it: before the day is claimed, and before Hermes is asked.
+h = two(); real = store.claim
+def claim(*a, **k): h.off(); return real(*a, **k)
+store.claim = claim; out['before_claim'] = h.go('2026-12-26 23:59').told; store.claim = real
+h = two(); start = h.start
+def late(*a): h.off(); return start(*a)
+h.start = late; out['before_start'] = h.go('2026-12-26 23:59').told
+# Changed while the start it claimed waits for the scheduler: before the latest time, and after it.
+def change(clock, latest):
+    h = two(clocks=('08:00', '08:30', latest)); stock = h.make(OMAR, 'dddddd', 'Stock', clock, acts=[('3 left.', 5)])
+    while not h.jobs[LEAD][WAIT].get('asked'): h.go((datetime.datetime.fromtimestamp(h.clock, ZoneInfo('Africa/Cairo')) + datetime.timedelta(minutes=1)).strftime('%Y-%m-%d %H:%M'))
+    return h.wait_for(stock).go('2026-12-26 23:59').told
+out['changed'] = change('09:00', '10:00'); out['never'] = change('11:00', '10:00')`);
+ assert.deepEqual(out.before_claim,[['12-26 10:00',null]]); assert.deepEqual(out.before_start,[['12-26 10:00',null]]);
+ assert.equal(out.changed.length,1); assert.ok(out.changed[0][0]>='12-26 09:05'&&out.changed[0][0]<='12-26 09:07',out.changed[0][0]); assert.match(out.changed[0][1],/> 3 left\./);
+ assert.deepEqual(out.never.map(([/** @type {string} */ at])=>at.slice(0,8)),['12-26 10','12-26 11']); assert.match(out.never[0][1],/has not run/); assert.match(out.never[1][1],/> 3 left\./);
 });
 
  test('a full run that fails is started once more, told to check what it did, and never a third time',async()=>{

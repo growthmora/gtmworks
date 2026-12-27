@@ -108,8 +108,11 @@ from hermes_cli.web_server_cron import _cron_store_scope
 with _cron_store_scope(Path("/opt/data/profiles/${NORA}")) as jobs: jobs.trigger_job("${resumed}")`);
  answer('E2 the Engine\'s own run-now switches a paused Routine on, which is why the plugin looks first',(await job(NORA,resumed)).enabled,true);
  await sleep(330000);
- answer('E3 and the failed run is never started a third time',ledger(LEAD,broken).length,2);
- answer('E4 the day still has its one full run of each',[(await asked('MARK-Daily-plan')).length,(await asked('MARK-Early-plan')).length,ledger(LEAD,off).length],[2,2,0]);
+ // The wait proves something only when the watch and the scheduler went on: a Routine linked now is started by both.
+ const after=await make(LEAD,'Later plan',daily(240),'REPLY planned later'); answer('E3 the watch and the scheduler still start one linked now',(await link('Later plan',[['Nora','Ad spend']])).set,true);
+ await until('the Routine linked last is started',240,async()=>ledger(LEAD,after).length>0);
+ answer('E4 and the failed run is never started a third time',ledger(LEAD,broken).length,2);
+ answer('E5 the day still has its one full run of each',[(await asked('MARK-Daily-plan')).length,(await asked('MARK-Early-plan')).length,ledger(LEAD,off).length],[2,2,0]);
 
  // The Agent's own scheduling tool, and taking it off.
  for(const args of [{action:'update',job_id:plan,script:''},{action:'update',job_id:plan,monitor:'https://example.com'}]) { const run=await startRun(LEAD,words('cronjob_manage',args)); await waitRun(LEAD,run.run_id); }

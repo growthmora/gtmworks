@@ -94,13 +94,20 @@ class After:
     def turn_on(self, job: str, sources: list[dict]) -> None:
         """`sources` were checked by the caller (after_tool.py)."""
         self._sweep()
-        home = self.engine.home(self.profile)
-        routine_gate.write(home, store.script_name(job))
-        store.keep(job, [{key: one[key] for key in ("profile", "job", "agent", "name")} for one in sources])
         self._remember(sources)
-        if not self.engine.set_script(self.profile, job, store.script_name(job)):
-            self._forget(job)
-            raise LookupError(job)
+        before = store.get(job)
+        routine_gate.write(self.engine.home(self.profile), store.script_name(job))
+        store.keep(job, [{key: one[key] for key in ("profile", "job", "agent", "name")} for one in sources])
+        try:
+            if not self.engine.set_script(self.profile, job, store.script_name(job)):
+                raise LookupError(job)
+        except BaseException:
+            # A choice that was not set leaves what was there: never one with no gate before its Runs.
+            if before:
+                store.keep(job, before["sources"])
+            else:
+                self._forget(job)
+            raise
 
     def turn_off(self, job: str) -> None:
         found = self.engine.job(self.profile, job)
@@ -197,8 +204,9 @@ class After:
         if job is None:
             return
         self._remember(row["sources"])
-        # A paused Routine is never started. One in the middle of a run is looked at again once that ends.
-        if is_off(job) or is_over(job) or self.engine.run(self.profile, row["job"]):
+        # Without its gate a Run would be told nothing. A paused Routine is never started, and one in the middle of a run is
+        # looked at again once that ends.
+        if job.get("script") != store.script_name(job["id"]) or is_off(job) or is_over(job) or self.engine.run(self.profile, row["job"]):
             return
         now = self.engine.now()
         waits = store.waiting(row["job"])
@@ -211,7 +219,7 @@ class After:
         if fulls:
             last = fulls[-1]
             if len(fulls) < store.MOST_STARTS and self._failed(last) and (last["answered"] or now - last["at"] >= UNREACHED_WAIT):
-                self._start(job, store.claim(job["id"], day.name, now, len(fulls)))
+                self._start(job, store.claim(row, day.name, now, len(fulls)))
             return
         latest = self.engine.fire(self.profile, job, day.start, day.end)
         if latest is None:
@@ -220,12 +228,12 @@ class After:
         served = now < latest or any(one["kind"] == store.PART for one in rows)
         if not served and self._passed_over(row["job"], latest, now):
             if not whole(standing):
-                self._start(job, store.claim_part(job["id"], day.name, now, _missing(standing)))
+                self._start(job, store.claim_part(row, day.name, now, _missing(standing)))
                 return
         elif not served and not self._missed(row["job"], day):
             return
         if whole(standing):
-            self._start(job, store.claim(job["id"], day.name, now, 0))
+            self._start(job, store.claim(row, day.name, now, 0))
 
     def _missed(self, job: str, day: Day) -> bool:
         """Whether Hermes was off at the Routine's own time that day, and let it pass."""
@@ -275,9 +283,9 @@ class After:
             store.asked(ref, day.name, run and run["id"], now)
             return {"say": self.told(standing, day, store.ASKED)}
         before = [one for one in store.of_day(ref, day.name) if one["run"] != run["id"]]
-        missing = _missing(standing)
+        missing, latest = _missing(standing), self.engine.fire(self.profile, job, day.start, day.end)
         fire = store.take(ref, day.name, run["id"], now, whole=whole(standing) or not missing, missing=missing,
-                          failed=self._failed, started=started)
+                          failed=self._failed, started=started, early=latest is not None and now < latest)
         if fire["kind"] == store.SLEPT:
             return {"say": ASLEEP}
         again = fire["kind"] == store.FULL and any(one["kind"] == store.FULL and one["run"] for one in before)
@@ -555,11 +563,11 @@ class Engine:
         return queued(job)
 
     def start(self, profile: str, job: str, words: str) -> bool:
-        """Hermes's own run-now, which its scheduler carries out within a minute. It would switch a paused Routine on again, so
-        that is looked at under the store's own lock."""
+        """Hermes's own run-now, which its scheduler carries out within a minute. It would switch a paused Routine on again, and
+        run one whose choice was just taken off without its gate, so both are looked at under the store's own lock."""
         with self.within(profile) as jobs, jobs._jobs_lock():
             held = jobs.get_job(job)
-            if held is None or is_over(held) or not jobs.is_job_runnable(held):
+            if held is None or held.get("script") != store.script_name(job) or is_over(held) or not jobs.is_job_runnable(held):
                 return False
             return bool(jobs.trigger_job(job, extra_prompt=words))
 

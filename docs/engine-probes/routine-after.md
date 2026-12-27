@@ -6,7 +6,7 @@ it the results through Hermes's own `script` gate.** Measured on 2026-12-27 on
 `scripts/engine-template.yml` pins, unmodified, with this release's `scripts/engine-managed.yml` and gtmworks's plugin, the
 Engine's own scheduler, and the probes' fake model, whose kept requests say which Runs called a model and what they were told.
 
-Run it again with `sh docs/engine-probes/routine-after/run.sh` (about eighteen minutes, as the scheduler ticks once a minute and a
+Run it again with `sh docs/engine-probes/routine-after/run.sh` (about twenty minutes, as the scheduler ticks once a minute and a
 retry waits five). An answer other than the recorded one exits non-zero.
 
 # 1. What the Engine did
@@ -29,8 +29,9 @@ Engine's own chat socket, as a person's message in a private Conversation marked
 | D2 That source then finishes | one more run, told both, and what the run before went without |
 | E1 A paused Routine whose sources both finished | still paused, no run |
 | E2 Hermes's own `trigger_job` on a paused job | it switches the job on, so the plugin looks at the pause first, under the store's own lock |
-| E3 A run whose model never answers | started once more about five minutes later, and never a third time |
-| E4 At the end | two runs of each Routine that had its sources, none of the paused one |
+| E3 A Routine linked after that wait | started by the watch and the scheduler, so both went on through it |
+| E4 A run whose model never answers | started once more about five minutes later, and never a third time |
+| E5 At the end | two runs of each Routine that had its sources, none of the paused one |
 | F1 An Agent's `cronjob_manage` that clears the script or puts a page in its place | the gate stays, and no page is watched |
 | F2 The gate's route with a key that is not the profile's | 401 |
 | F3 The tool's `remove` | the job's `script` is `null`, and its schedule is as it was |

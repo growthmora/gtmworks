@@ -281,7 +281,7 @@
   "routineSourceHidden": "another Agent’s Routine",
   "routineSourceDone": "finished its run of {0}",
   "routineSourceRunning": "running since {0}",
-  "routineSourceFailed": "failed at {0}",
+  "routineSourceFailed": "its run of {0} failed",
   "routineSourceState.done": "finished today",
   "routineSourceState.running": "running now",
   "routineSourceState.failed": "failed today",
