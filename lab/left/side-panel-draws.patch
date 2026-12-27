@@ -1,0 +1,1026 @@
+From a980d48dcf03d5af70905472636beb10c729550e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 22:44:23 +0000
+Subject: [PATCH] perf(shell): going from one chat to another draws only the
+ rows whose mark changes (#5435)
+
+Each link, tile, face and tab now asks the Shell for the one fact it shows, not the whole place, and the rows handed
+down by a list are memoised, so moving between chats redraws the row left and the row reached.
+---
+ app/approvals-count-pill.tsx                  |   4 +-
+ app/beside-guest.tsx                          |   6 +-
+ app/c/[slug]/[[...section]]/switcher.tsx      |   6 +-
+ app/chat-tabs.tsx                             |  54 +++++---
+ app/command-search.tsx                        |   6 +-
+ app/conversation/linked-chat-row.tsx          |  14 +-
+ app/details-panel.tsx                         |   6 +-
+ app/frame.tsx                                 |   8 +-
+ app/lead-dock.tsx                             |   6 +-
+ app/recent-chats.tsx                          | 104 ++++++++------
+ app/shell-place.tsx                           |   8 +-
+ app/shell-rail.tsx                            |   6 +-
+ app/sidebar-chats.tsx                         |  94 +++++++------
+ app/sidebar-entry.tsx                         |   6 +-
+ app/sidebar-live.tsx                          |  10 +-
+ app/sidebar-projects.tsx                      |  14 +-
+ lib/whats-new/5435.json                       |   8 ++
+ tests/components/agent-empty-chat.test.tsx    |   4 +-
+ tests/components/shell-place.test.tsx         |   6 +-
+ tests/components/side-panel-draws.test.tsx    | 131 ++++++++++++++++++
+ .../components/side-panel-draws.test.tsx.md   |   7 +
+ 21 files changed, 357 insertions(+), 151 deletions(-)
+ create mode 100644 lib/whats-new/5435.json
+ create mode 100644 tests/components/side-panel-draws.test.tsx
+ create mode 100644 tests/rows/components/side-panel-draws.test.tsx.md
+
+diff --git a/app/approvals-count-pill.tsx b/app/approvals-count-pill.tsx
+index 2fc651a7a..0f6a7c34c 100644
+--- a/app/approvals-count-pill.tsx
++++ b/app/approvals-count-pill.tsx
+@@ -4,7 +4,7 @@ import Link from '@/lib/link';
+ import { useI18n } from '@/lib/i18n-client';
+ import { waitingLabel } from '@/lib/sidebar.mjs';
+ 
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ import { useSidebarApprovals } from './sidebar-live';
+ import { useWaitingCards } from './board-read';
+ 
+@@ -53,7 +53,7 @@ export function useRisePop(count:number|undefined) {
+ export function CountPill({href,company='',current:drawn,count:drawnCount}:{href:string,company?:string,current?:boolean,count?:number}) {
+  const {t}=useI18n();
+  // Current while Waiting on you is the page shown (app/shell-place).
+- const place=useShellPlace(); const current=drawn??place.section==='approvals';
++ const open=useShellPlaceOf(place=>place.section==='approvals'); const current=drawn??open;
+  const count=useWaitingCount(company,drawnCount);
+  const pop=useRisePop(count);
+  return <Link className={`sb-count${count?'':' sb-count--none'}${pop?' is-pop':''}`} href={href} aria-current={current?'page':undefined} aria-label={label(t,count)}><span className="sb-count__n">{count}</span></Link>;
+diff --git a/app/beside-guest.tsx b/app/beside-guest.tsx
+index ce916d633..3161057d3 100644
+--- a/app/beside-guest.tsx
++++ b/app/beside-guest.tsx
+@@ -8,14 +8,14 @@ import { sideHost } from '@/lib/side-frame';
+ import { tellBeside, thingBox } from './beside-board';
+ import { linkBox } from './beside-carry';
+ import { pressTabKey } from './chat-tabs-store';
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ import { sidebarTold } from './sidebar-live';
+ 
+ // The page beside (#5172, app/beside.tsx), inside its own frame: it tells the window which page it is and when it is used, opens what the
+ // window asks of it, and hands on the keys that are the window's.
+ export function BesideGuest({own}:{own:string|null}) {
+- const router=useRouter(); const {agent,chat,section}=useShellPlace(); const goes=useRef(router); useEffect(()=>{ goes.current=router; },[router]);
+- const open=chat||section==='team'?agent??null:null;
++ const router=useRouter(); const goes=useRef(router); useEffect(()=>{ goes.current=router; },[router]);
++ const open=useShellPlaceOf(place=>place.chat||place.section==='team'?place.agent:undefined)??null;
+  useLayoutEffect(()=>sizesToldLate(),[]);
+  useLayoutEffect(()=>{ sideHost()?.is(window,own,open); },[own,open]);
+  useEffect(()=>{
+diff --git a/app/c/[slug]/[[...section]]/switcher.tsx b/app/c/[slug]/[[...section]]/switcher.tsx
+index 113b6817e..71ae91bbd 100644
+--- a/app/c/[slug]/[[...section]]/switcher.tsx
++++ b/app/c/[slug]/[[...section]]/switcher.tsx
+@@ -1,11 +1,11 @@
+ 'use client';
+ import { SidebarCompanyMenu } from '@/components/paperclip/SidebarCompanyMenu';
+-import { useShellPlace } from '@/app/shell-place';
++import { useShellPlaceOf } from '@/app/shell-place';
+ import { switchedSection } from '@/lib/navigation';
+ 
+ // The Company switcher opens the same page in another Company (#789: the page shown comes from app/shell-place); a chat
+ // opens its Chats (lib/navigation switchedSection).
+ export default function Switcher({companies,slug}:{companies:{slug:string,name:string}[],slug:string}) {
+- const place=useShellPlace();
+- return <SidebarCompanyMenu companies={companies} slug={slug} section={switchedSection(place)}/>;
++ const section=useShellPlaceOf(switchedSection);
++ return <SidebarCompanyMenu companies={companies} slug={slug} section={section}/>;
+ }
+diff --git a/app/chat-tabs.tsx b/app/chat-tabs.tsx
+index a81c6bfa0..6a0c4ba85 100644
+--- a/app/chat-tabs.tsx
++++ b/app/chat-tabs.tsx
+@@ -1,5 +1,5 @@
+ 'use client';
+-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
++import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type Dispatch, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type RefObject, type SetStateAction } from 'react';
+ import { usePathname, useRouter } from 'next/navigation';
+ import Link from '@/lib/link';
+ import { boardGoes } from '@/lib/plan-board-open';
+@@ -28,7 +28,7 @@ import { useAddressItems } from './conversation-address';
+ import { StandingMark } from './conversation-row';
+ import { useNarrow } from './frame';
+ import { MoreMenuItems, useMoreMenu, type MoreMenuItem } from './more-menu';
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ import { useAddonOn } from './sidebar-addons';
+ import { askForTabs, useAgentStates, useSidebarBoards, useSidebarChats, useSidebarRefresh, useSidebarTabs, useSidebarTeam } from './sidebar-live';
+ 
+@@ -48,6 +48,23 @@ const tabDrag='application/x-gtmworks-chat-tab';
+ 
+ type Company={slug:string,company:string,person:string,agents:readonly Agent[],lead?:string,chats:SidebarChat[]|null,team:Record<string,string>,writer:boolean,plan?:boolean,hadTabs?:boolean};
+ 
++type TabActs={close:(key:string)=>void,goHere:(key:string)=>boolean,keys:(key:string,event:ReactKeyboardEvent)=>void};
++type TabProps={tab:string,href:string,title:string,kind:typeof boardKinds[keyof typeof boardKinds]|null,agent?:string,stands:Standing,current:boolean,beside:boolean,inPlace:boolean,marks:string,acts:RefObject<TabActs|null>,carry:Dispatch<SetStateAction<{key:string,to:number|null}|null>>,press:(key:string)=>void};
++
++// One tab of the strip. Memoised, so going to another tab's page draws the tab left and the tab reached (#5435).
++const Tab=memo(function Tab({tab,href,title,kind,agent,stands,current,beside,inPlace,marks,acts,carry,press}:TabProps) {
++ const {t}=useI18n();
++ return <li data-tab={tab} data-beside={tab} data-beside-name={title} draggable className={`chat-tab${current?' is-current':''}${marks}`}
++  onDragStart={event=>{ event.dataTransfer.setData(tabDrag,tab); event.dataTransfer.effectAllowed='move'; carry({key:tab,to:null}); }} onDragEnd={()=>carry(null)}
++  onMouseDown={event=>{ if(event.button===1) event.preventDefault(); }} onAuxClick={event=>{ if(event.button!==1) return; event.preventDefault(); acts.current?.close(tab); }}>
++  <Link href={href} draggable={false} title={title} aria-current={current?'page':beside?'true':undefined} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" onKeyDown={event=>acts.current?.keys(tab,event)}
++   onClick={event=>{ if(plainPress(event)) press(tab); }} {...inPlace?{open:async()=>acts.current?.goHere(tab)?null:href}:{}}>
++   {kind?<ShellIcon name={kind.icon}/>:<AgentFace agent={agent} size={16}/>}
++   <bdi dir="auto" className="chat-tab__t">{title}</bdi>{kind&&title!==t(kind.word)&&<span className="sr-only">{t(kind.word)}</span>}<StandingMark stands={stands}/></Link>
++  <button type="button" className="chat-tabs__btn chat-tab__x" aria-label={t('chatTabsCloseOne',title)} title={t('chatTabsClose')} onClick={()=>acts.current?.close(tab)}><ShellIcon name="x"/></button>
++ </li>;
++});
++
+ /** `plan`: whether the Company has the Plan board on; `hadTabs`: whether the server was told of tabs (lib/panel-cookies.ts). */
+ export function ChatTabs(props:Company) {
+  // No strip on a phone, nor inside Lead's dock, whose frame shows its one chat: neither adds a tab.
+@@ -65,7 +82,9 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
+  const here=comes?null:shown;
+  // The page beside it (#5172, app/beside.tsx) has its tab too, and the pages of the pairs kept have their names read with the tabs'.
+  const {guest,used,leaving}=useBeside(); const other=guest?.key??null; const pairsKept=besideKept(person,company); const {pairs}=useSyncExternalStore(pairsKept.subscribe,pairsKept.get,()=>nothingKept);
+- const place=useShellPlace(); const renamed=useAgentRenames(); const states=useAgentStates();
++ // A new chat's tab wears the Agent its page has picked.
++ const picked=useShellPlaceOf(place=>here&&isNewChat(here)?place.agent:undefined);
++ const renamed=useAgentRenames(); const states=useAgentStates();
+  const polled=useSidebarChats(); const list=polled!==undefined?polled:drawnChats; const answered=useSidebarTabs();
+  const news=useSidebarTeam()??drawnTeam; const refresh=useSidebarRefresh(); const boards=useSidebarBoards(); const listed=useBoards(company)?.boards; const planOn=useAddonOn(company,'plan-board',plan); const addressItems=useAddressItems('chatTabsBrowserTab'), besideItem=useBesideItem();
+ 
+@@ -230,11 +249,17 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
+   if(carried.to!==null) move(carried.key,carried.to>from?carried.to-1:carried.to);
+   setCarried(null);
+  };
+- const keys=(tab:ChatTab,index:number)=>(event:ReactKeyboardEvent)=>{
+-  if(!event.altKey||event.ctrlKey||event.metaKey||event.key!=='ArrowLeft'&&event.key!=='ArrowRight') return;
+-  event.preventDefault(); const to=index+(event.key==='ArrowRight'?1:-1);
+-  if(to>=0&&to<tabs.length) focus.current=tab.key; move(tab.key,to);
+- };
++ // What a tab's presses do, as the strip is at the press and not as it was when the tab was last drawn: a tab that was not drawn
++ // again acts as any other (#5435).
++ const tabActs=useRef<TabActs|null>(null);
++ useLayoutEffect(()=>{ tabActs.current={
++  close:key=>close([key]), goHere,
++  keys:(key,event)=>{
++   if(!event.altKey||event.ctrlKey||event.metaKey||event.key!=='ArrowLeft'&&event.key!=='ArrowRight') return;
++   event.preventDefault(); const to=tabs.findIndex(tab=>tab.key===key)+(event.key==='ArrowRight'?1:-1);
++   if(to>=0&&to<tabs.length) focus.current=key; move(key,to);
++  },
++ }; });
+ 
+  const {open:menuOpen,box,button,pop,close:closeMenu,keys:menuKeys,toggle,under,of:row}=useMoreMenu({area:'.chat-tabs',row:'.chat-tab'});
+  // Its button's is the open chat's; a right-click's is the tab's under the pointer.
+@@ -253,16 +278,9 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
+  if(!drawn) return null;
+  return <nav ref={nav} className="chat-tabs" aria-label={t('chatTabs')}>
+   <ul ref={strip} className="chat-tabs__list" onDragOver={over} onDrop={drop} onDragLeave={event=>{ if(carried&&!event.currentTarget.contains(event.relatedTarget as Node|null)) setCarried({...carried,to:null}); }} onWheel={event=>{ if(!event.deltaX&&!event.shiftKey) event.currentTarget.scrollLeft+=event.deltaY; }}>
+-   {tabs.map((tab,index)=>{ const title=titleOf(tab), how=standing(tab), kind=kindOf(tab.key);
+-    return <li key={tab.key} data-tab={tab.key} data-beside={tab.key} data-beside-name={title} draggable className={`chat-tab${index===at?' is-current':''}${tab.key!==current&&(tab.key===other||guest&&tab.key===here)?' is-beside':''}${carried?.key===tab.key?' is-carried':''}${carried?.to===index?' is-before':''}${carried?.to===tabs.length&&index===tabs.length-1?' is-after':''}`}
+-     onDragStart={event=>{ event.dataTransfer.setData(tabDrag,tab.key); event.dataTransfer.effectAllowed='move'; setCarried({key:tab.key,to:null}); }} onDragEnd={()=>setCarried(null)}
+-     onMouseDown={event=>{ if(event.button===1) event.preventDefault(); }} onAuxClick={event=>{ if(event.button!==1) return; event.preventDefault(); close([tab.key]); }}>
+-     <Link href={hrefOf(tab.key)} draggable={false} title={title} aria-current={index===at?'page':tab.key===other||guest&&tab.key===here?'true':undefined} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" onKeyDown={keys(tab,index)}
+-      onClick={event=>{ if(plainPress(event)) setPressed(tab.key); }} {...inPlace(tab.key)?{open:async()=>goHere(tab.key)?null:hrefOf(tab.key)}:{}}>
+-      {kind?<ShellIcon name={kind.icon}/>:<AgentFace agent={tab.key===here&&isNewChat(tab.key)?place.agent??agentOf(tab):agentOf(tab)} size={16}/>}
+-      <bdi dir="auto" className="chat-tab__t">{title}</bdi>{kind&&title!==t(kind.word)&&<span className="sr-only">{t(kind.word)}</span>}<StandingMark stands={how}/></Link>
+-     <button type="button" className="chat-tabs__btn chat-tab__x" aria-label={t('chatTabsCloseOne',title)} title={t('chatTabsClose')} onClick={()=>close([tab.key])}><ShellIcon name="x"/></button>
+-    </li>; })}
++   {tabs.map((tab,index)=><Tab key={tab.key} tab={tab.key} href={hrefOf(tab.key)} title={titleOf(tab)} kind={kindOf(tab.key)} agent={tab.key===here&&isNewChat(tab.key)?picked??agentOf(tab):agentOf(tab)} stands={standing(tab)}
++    current={index===at} beside={tab.key===other||!!guest&&tab.key===here} inPlace={inPlace(tab.key)} acts={tabActs} carry={setCarried} press={setPressed}
++    marks={`${tab.key!==current&&(tab.key===other||guest&&tab.key===here)?' is-beside':''}${carried?.key===tab.key?' is-carried':''}${carried?.to===index?' is-before':''}${carried?.to===tabs.length&&index===tabs.length-1?' is-after':''}`}/>)}
+   </ul>
+   {writer&&<Link className="chat-tabs__btn" href={hrefOf(fresh)} aria-label={t('newChat')} title={t('newChat')} aria-keyshortcuts={chord('T')} onClick={event=>{ if(plainPress(event)) askComposerFocus(hrefOf(fresh)); }}><ShellIcon name="plus"/></Link>}
+   <div ref={box} className="more-menu chat-tabs__menu">
+diff --git a/app/command-search.tsx b/app/command-search.tsx
+index 9fd4438b1..e64a884e8 100644
+--- a/app/command-search.tsx
++++ b/app/command-search.tsx
+@@ -11,7 +11,7 @@ import { noChange } from '@/lib/hydrated';
+ import { locale } from '@/lib/i18n.mjs';
+ import { recentDay } from '@/lib/sidebar.mjs';
+ import { meant } from '@/addons/plan-board/public/meant.mjs';
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ import { shownName, useAgentRenames } from './agent-renames';
+ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
+ import { AgentFace } from '@/components/agent-face';
+@@ -82,7 +82,7 @@ export function CommandSearch(who:Who) {
+  // A name saved at Settings' own address shows here at once (#3173); a read of the layout replaces these Agents.
+  const renamed=useAgentRenames();
+  const agents=useMemo(()=>drawnAgents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)})),[drawnAgents,renamed]);
+- const {t}=useI18n(); const router=useRouter(); const place=useShellPlace(); const openApps=useAppsSheet();
++ const {t}=useI18n(); const router=useRouter(); const chatAgent=useShellPlaceOf(place=>place.chat?place.agent:undefined); const openApps=useAppsSheet();
+  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
+  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
+  // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
+@@ -262,7 +262,7 @@ export function CommandSearch(who:Who) {
+  // No result: "Ask … about …" puts the words, unsent, in the Message box on the page and names its Agent (a
+  // Conversation or a new chat with an Agent); on any other page it starts a new Conversation with the main Agent.
+  const lead=agents.find(agent=>agent.main)??agents[0];
+- const here=place.chat&&place.agent?agents.find(agent=>agent.id===place.agent):undefined;
++ const here=chatAgent?agents.find(agent=>agent.id===chatAgent):undefined;
+  const asked=here??lead;
+  const ask=()=>{
+   if(held()) return;
+diff --git a/app/conversation/linked-chat-row.tsx b/app/conversation/linked-chat-row.tsx
+index b51166c6a..7de50d1cf 100644
+--- a/app/conversation/linked-chat-row.tsx
++++ b/app/conversation/linked-chat-row.tsx
+@@ -20,10 +20,13 @@ export type LinkedChat={id:string,title:string};
+ type Shared={target:string|null};
+ let shared:Shared={target:null};
+ const listeners=new Set<()=>void>();
++let telling=false;
+ const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
+ export const chatLinkStore={
+  read:()=>shared,
+- set:(next:Partial<Shared>)=>{ shared={...shared,...next}; for(const listener of listeners) listener(); },
++ // Told once the changes of one moment are all made: going to another chat takes the old box away and brings the new one, and
++ // no row is drawn for the moment between the two (#5435).
++ set:(next:Partial<Shared>)=>{ shared={...shared,...next}; if(telling) return; telling=true; queueMicrotask(()=>{ telling=false; for(const listener of listeners) listener(); }); },
+  // `own`: the box's own picker read it as the person's, so it is taken though the list does not hold it.
+  asks:new Set<(chat:LinkedChat,own?:boolean)=>void>(),
+ };
+@@ -33,13 +36,16 @@ export const useChatLinkStore=()=>useSyncExternalStore(subscribe,()=>shared,()=>
+ 
+ const pageOfChat=(id:string)=>`conversations/${id}`;
+ function useChatLinking(chat:LinkedChat) {
+- const {t}=useI18n(); const {target}=useChatLinkStore(); const carried=useSyncExternalStore(carriedPage.subscribe,()=>carriedPage.get()?.page===pageOfChat(chat.id),()=>false);
+- const here=target===chat.id;
++ const {t}=useI18n(); const carried=useSyncExternalStore(carriedPage.subscribe,()=>carriedPage.get()?.page===pageOfChat(chat.id),()=>false);
++ // A row asks only what it shows of the box: none open, this row's own Conversation in it, or another one (#5435).
++ const answer=()=>shared.target===null?'none':shared.target===chat.id?'own':'other';
++ const box=useSyncExternalStore(subscribe,answer,answer);
++ const here=box==='own';
+  return {
+   // A phone's list is a sheet over the screen: it slides away as a row is dragged or linked, so the box shows.
+   drag:{'data-beside':pageOfChat(chat.id),'data-beside-name':chat.title,onDragStart:closeDrawer},
+   dragging:carried,
+-  item:target?{key:'link',icon:'link' as const,label:t('chatLinkInMessage'),note:here?t('conversationMarkUnreadHere'):undefined,off:here,
++  item:box!=='none'?{key:'link',icon:'link' as const,label:t('chatLinkInMessage'),note:here?t('conversationMarkUnreadHere'):undefined,off:here,
+    run:()=>{ closeDrawer(); for(const ask of chatLinkStore.asks) ask({id:chat.id,title:chat.title}); }}:null,
+  };
+ }
+diff --git a/app/details-panel.tsx b/app/details-panel.tsx
+index a8e879abd..58b08fecd 100644
+--- a/app/details-panel.tsx
++++ b/app/details-panel.tsx
+@@ -3,7 +3,7 @@ import { createContext, useContext, useLayoutEffect, useState, useSyncExternalSt
+ import { panelCookies } from '@/lib/panel-cookies';
+ import { readStore } from '@/lib/hydrated';
+ import { besideNow, onBeside } from '@/app/beside-store';
+-import { useShellPlace } from '@/app/shell-place';
++import { useShellPlaceOf } from '@/app/shell-place';
+ 
+ // The Agent's details panel, shown or hidden (#4171, #4548). One state for the whole frame: the chat page draws the panel, and
+ // what shows and hides it stands in the Shell around the page (the top bar's button, the Agent's face in the strip) as well as
+@@ -83,8 +83,8 @@ export function useDetailsPanel(agent:string|null):DetailsPanel {
+  * none. `detailsOf`: the Agent whose panel this is, null when the chat has none; until the chat has said so (the server's draw,
+  * and while the page hydrates) it is taken to be the chat's Agent. */
+ export function useShellDetails():{panel:DetailsPanel,onChat:boolean,chatAgent:string|null,detailsOf:string|null} {
+- const store=useStore(); const place=useShellPlace(); const onChat=place.chat||place.section==='team';
++ const store=useStore(); const onChat=useShellPlaceOf(place=>place.chat||place.section==='team'); const placeAgent=useShellPlaceOf(place=>place.agent);
+  const said=useSyncExternalStore(store.listen,()=>store.get().of,()=>undefined);
+- const chatAgent=said||(onChat&&place.agent||null);
++ const chatAgent=said||(onChat&&placeAgent||null);
+  return {panel:usePanel(store),onChat,chatAgent,detailsOf:said===undefined?chatAgent:said};
+ }
+diff --git a/app/frame.tsx b/app/frame.tsx
+index 138c790b2..e0acc590f 100644
+--- a/app/frame.tsx
++++ b/app/frame.tsx
+@@ -7,7 +7,7 @@ import { ShellBell } from './shell-bell';
+ import { composerWordsWaiting, offerComposerFocusAgain, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
+ import { opensPage, pageShown } from '@/lib/page-fade';
+ import { reflow } from '@/lib/motion';
+-import { chatSections, placeOf, useShellPlace } from './shell-place';
++import { chatSections, placeOf, useShellPlaceOf } from './shell-place';
+ import { usePageBeingOpened } from '@/lib/page-opening';
+ import { opensHere } from '@/lib/opens-here';
+ import { sections } from '@/lib/navigation';
+@@ -90,7 +90,7 @@ const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
+ export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerTop,drawerFoot,beside,kept={rest:true,work:false},children}:{sidebar:ReactNode,beside?:BesidePlace,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,tabs?:ReactNode,agentStrip?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
+  const {t}=useI18n();
+  // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
+- const place=useShellPlace(); const isChat=chat??place.chat;
++ const onChat=useShellPlaceOf(place=>place.chat), section=useShellPlaceOf(place=>place.section); const isChat=chat??onChat;
+  const [overlay,setOverlay]=useState<Overlay>('none');
+  const open=overlay==='drawer', dockOpen=overlay==='dock';
+  // A row's sheet gives way to the drawer it was opened from; every other overlay to the page.
+@@ -202,12 +202,12 @@ export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerT
+  const value=useMemo(()=>({open,setOpen,covered,overlay,menu,opening}),[open,setOpen,covered,overlay,opening]);
+  const [panels,setPanels]=useState(kept);
+  const {store:widths,style}=useKeptWidths(kept.widths);
+- const work=isWork(place.section);
++ const work=isWork(section);
+  // The Agents place and Settings have no context panel (#3707, #3812; design-reference-layout: app/agents.js and
+  // app/r5-pages.js, noPanel): each page holds its own list (the Agents, the Settings sections), so there is nothing to
+  // fold, and the top bar offers no fold. Nor has the Plan board's Home, whose own navigation is its left column (#3798;
+  // design-reference-layout: app/home.js, noPanel).
+- const bare=place.section==='agents'||place.section==='settings'||/^\/c\/[^/]+\/plan\/?$/.test(pathname);
++ const bare=section==='agents'||section==='settings'||/^\/c\/[^/]+\/plan\/?$/.test(pathname);
+  const panel=bare?false:work?panels.work:panels.rest;
+  const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,covers:dockOpen&&narrow,setDock:setDockOpen,sheet,setSheet,
+   togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],(work?next.work:next.rest)?1:0); return next; })}),[panel,bare,dockOpen,narrow,setDockOpen,sheet,setSheet,work]);
+diff --git a/app/lead-dock.tsx b/app/lead-dock.tsx
+index cdc7a03ee..88623fabf 100644
+--- a/app/lead-dock.tsx
++++ b/app/lead-dock.tsx
+@@ -8,7 +8,7 @@ import { dockFrameName } from '@/lib/early-frame';
+ import { passAppKeys } from '@/lib/frame-keys';
+ import { useShellFrame } from './frame';
+ import { PanelEdge } from './panel-edge';
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ 
+ // Lead's dock (#3701; design-reference-layout/system/shell.js dock(), CRITIQUE Fix 8): the main Agent beside any page,
+ // opened by the top bar's Lead button or ⌘J, so a person asks without leaving their work. It holds the real chat, drawn
+@@ -56,7 +56,7 @@ function keepKeyboard(dock:HTMLElement,frame:HTMLIFrameElement,writes:boolean,cl
+  return ()=>{ off.abort(); cancelAnimationFrame(next); };
+ }
+ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,name:string,viewer:boolean,face:ReactNode}) {
+- const {t}=useI18n(); const router=useRouter(); const place=useShellPlace();
++ const {t}=useI18n(); const router=useRouter(); const section=useShellPlaceOf(place=>place.section);
+  const {setDock,covers}=useShellFrame();
+  const [mode,setMode]=useState<DockMode>(viewer?'team':'private');
+  const shown:DockMode=viewer?'team':mode;
+@@ -77,7 +77,7 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
+   let at=src; try { const there=frame.current?.contentWindow?.location; if(there&&there.pathname.startsWith(`/c/${slug}/`)) at=`${there.pathname}${there.search}`; } catch { /* the frame left the app: its first page */ }
+   setDock(false,true); openPage(at,router.push);
+  };
+- return <aside ref={box} id="lead-dock" className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} role={covers?'dialog':undefined} aria-modal={covers||undefined} data-section={place.section}>
++ return <aside ref={box} id="lead-dock" className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} role={covers?'dialog':undefined} aria-modal={covers||undefined} data-section={section}>
+   <div className="dock-head">
+    {face}<span className="dock-who"><span className="dock-name">{name}</span></span>
+    <div className="dock-seg" role="group" aria-label={t('dockWhoReads')}>
+diff --git a/app/recent-chats.tsx b/app/recent-chats.tsx
+index 558cde2bf..0d15e79a0 100644
+--- a/app/recent-chats.tsx
++++ b/app/recent-chats.tsx
+@@ -1,8 +1,8 @@
+ 'use client';
+-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
++import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
+ import { noChange, useHydrated } from '@/lib/hydrated';
+ import { useI18n } from '@/lib/i18n-client';
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
+ import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, waitsOnReader, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
+ import { ShellIcon } from '@/components/shell-icon';
+@@ -13,7 +13,7 @@ import { markConversations } from './conversation-archive-actions';
+ import { publishStanding, publishUnread } from './unread-count';
+ import { usePlaces, type Moves } from './conversation-places';
+ import { RowOwner, RowStanding, RowWho, rowWords, snoozedUntil, useNow, type RowPlace } from './conversation-row';
+-import { ChatFacts, RowCard, useRowCard } from './conversation-card';
++import { ChatFacts, RowCard, useRowCard, type RowDoors } from './conversation-card';
+ import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
+ import { ConversationLabelsDialog, useConversationLabels, type ConversationLabel } from './conversation-labels';
+ import { ConversationSnoozeDialog } from './conversation-snooze';
+@@ -100,7 +100,7 @@ const markReadHere=(company:string,person:string,chats:string[],shown:Record<str
+  fetch('/api/conversation-read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,chats,shown})})
+   .then(async response=>{ const answer=response.ok?await response.json() as {done?:string[]}:null; return answer?.done??[]; }).catch(()=>[]);
+ export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,admin=false,writer=true,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,admin?:boolean,writer?:boolean,people?:readonly PersonPhoto[]}) {
+- const place=useShellPlace(); const current=drawn??place.conversation;
++ const shownChat=useShellPlaceOf(place=>place.conversation); const current=drawn??shownChat;
+  // The Shell's list until the sidebar's poll has read them again (#789: a page move does not draw the Shell again).
+  const polled=useSidebarChats(); const read=polled!==undefined?polled:drawnChats;
+  // A Conversation opened that the list does not hold (one just started, an older one) asks the poll at once, so a new
+@@ -248,6 +248,50 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
+   {!groups.length&&<p className="sb-empty">{t('sbViewNoMatch')}</p>}</div>{dialogs}{savedDialogs}</>;
+ }
+ 
++type RowActs={pin:(chat:Chat,on:boolean)=>void,read:(chat:Chat,on:boolean)=>void,done:(chat:Chat)=>void,snooze:(chat:Chat)=>void,unsnooze:(chat:Chat)=>void,label:(chat:Chat)=>void,rename:(chat:Chat)=>void,menu:(of:string,on:boolean)=>void};
++type RowProps={chat:Chat,slug:string,group:string,under?:string|null,here:boolean,two:boolean,person?:string,now:Date,agent?:string,describedBy?:string,doors:(of:string)=>RowDoors,links:RefObject<Map<string,HTMLAnchorElement>>,acts:RefObject<RowActs|null>};
++// The list makes each chat's record anew when any of them changes, and when another one is opened, so the record is compared
++// by what it says.
++const sameRow=(was:RowProps,next:RowProps)=>(Object.keys(next) as (keyof RowProps)[]).every(key=>key==='chat'?JSON.stringify(was.chat)===JSON.stringify(next.chat):Object.is(was[key],next[key]));
++
++// One Conversation's row: its link, its one button and its ⋯ menu. Drawn again only when what it shows changes (#5435), so
++// going from one chat to another draws the row left and the row reached.
++const ThreadRow=memo(function ThreadRow({chat,slug,group,under,here,two,person,now,agent,describedBy,doors:doorsOf,links,acts}:RowProps) {
++ const {t}=useI18n(); const address=useConversationAddress(slug);
++ const place:RowPlace={key:group,under}; const mine=ownsChat(chat,person); const snoozed=!!chat.snoozedUntil; const doors=doorsOf(chat.id);
++ const marks:MoreMenuItem[]=!mine?[]:[
++  chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>acts.current?.pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),run:()=>acts.current?.pin(chat,true)},
++  chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>acts.current?.read(chat,true)}
++   :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:here?t('conversationMarkUnreadHere'):undefined,off:here,run:()=>acts.current?.read(chat,false)}];
++ const done=()=>acts.current?.done(chat);
++ const standing=<RowStanding chat={chat} place={place} person={person} now={now}/>;
++ const labelMarks=!!chat.labels?.length&&<span className="thread-labels">{chat.labels.map(label=><span key={label.id} className="thread-label-mark" role="img" aria-label={label.name} title={label.name} style={markStyle(label.color)}/>)}</span>;
++ const snoozeItems:MoreMenuItem[]=!mine?[]:[
++  {key:'snooze',icon:'clock',label:t(snoozed?'conversationSnoozeChange':'conversationSnoozeMenu'),run:()=>acts.current?.snooze(chat)},
++  ...(snoozed?[{key:'unsnooze',icon:'clock' as const,label:t('conversationUnsnooze'),run:()=>acts.current?.unsnooze(chat)}]:[])];
++ return <>
++ <ChatRowLink chat={chat} drawn={link=>{ if(link) links.current.set(chat.id,link); }} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two} doors={doors} describedBy={describedBy}>
++  {!two&&<RowOwner chat={chat} place={place} person={person} size={18}/>}
++  <span className="thread-item__txt"><span className="od-truncate" dir="auto">{chat.title}</span>
++   {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agent} place={place} person={person}/>{labelMarks}<span className="sr-only">, {chat.unread&&!['finished','unanswered'].includes(standingOf(chat,person))&&<>{t('teamChatNew')}, </>}</span>{standing}</span>}</span>
++  {!two&&<>{labelMarks}{standing}{chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">, {t('teamChatNew')}</span></span>}</>}
++ </ChatRowLink>
++ <div className="thread-acts" {...doors}>
++  {!mine?null:snoozed
++   ?<button type="button" className="thread-done thread-unsnooze" onClick={()=>acts.current?.unsnooze(chat)}>{t('conversationUnsnooze')}</button>
++   :<button type="button" className="thread-done" onClick={done}>{t('conversationDone')}</button>}
++  <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)} onOpen={on=>acts.current?.menu(chat.id,on)} facts={id=><ChatFacts chat={chat} agent={agent} person={person} now={now} id={id}/>}
++   items={[
++    ...marks,
++    ...snoozeItems,
++    {key:'labels',icon:'label',label:t('conversationLabelsMenu'),run:()=>acts.current?.label(chat)},
++    {key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>acts.current?.rename(chat)},
++    ...address(chat),
++    // Another person's has none: it would archive it for them too (#4435).
++    ...(mine?[{key:'done',icon:'check' as const,label:t('conversationDone'),apart:true,run:done}]:[])]}/>
++ </div>
++ </>; },sameRow);
++
+ /**
+  * A list of the reader's Conversations as the sidebar draws it: each with the reader's own marks (a pin or a read just
+  * changed is drawn at once, while the list it was made over is shown), and the row each draws, its title linked and its
+@@ -292,7 +336,6 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
+   const labels=(marks[chat.id]??[]).flatMap(id=>{ const label=allLabels.find(one=>one.id===id); return label?[label]:[]; });
+   const until=held&&'snoozedUntil' in held?held.snoozedUntil:chat.snoozedUntil;
+   return held?.archived?[]:[{...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread),labels,snoozedUntil:until||undefined}]; })??null;
+- const address=useConversationAddress(slug);
+  // Where the focus goes once the rows are drawn again (#4435): from a row the keyboard took off its place (Done, a snooze) to
+  // the row after it, and back to a row that Undo brought back. Only while nothing else has taken it, and not much later.
+  const goes=useRef<{of:string,link?:HTMLAnchorElement,before:number}|null>(null);
+@@ -358,47 +401,22 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
+  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
+  const card=useRowCard(!!menu);
+  const nameOf=(chat:Chat)=>{ const known=agents.find(one=>one.id===chat.agent); return known&&shownName(renamed,known.id,known.name); };
+- const facts=(chat:Chat,id:string)=><ChatFacts chat={chat} agent={nameOf(chat)} person={person} now={now} id={id}/>;
+  const rested=card.shown; const restedOn=rested&&chats?.find(chat=>chat.id===rested.of);
+- // A row, in a group or under its project (no `place`): two lines, its title and then who it is and how it stands
+- // (app/conversation-row.tsx, #4434), or one line with how it stands at its end.
+- const row=(chat:Chat,place:RowPlace={key:''})=>{ const here=chat.id===current; const mine=ownsChat(chat,person); const marks:MoreMenuItem[]=!mine?[]:[
+-  chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),run:()=>void pin(chat,true)},
+-  chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
+-   :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:here?t('conversationMarkUnreadHere'):undefined,off:here,run:()=>void readOne(chat,false)}];
+-  const done=()=>{ outs.current.set(chat.id,chat); void archive([{id:chat.id,title:chat.title}]); };
+-  const snoozed=!!chat.snoozedUntil;
+-  const agentName=nameOf(chat);
++ // What a row's presses do, as the list is at the press and not as it was when the row was last drawn: a row that was not
++ // drawn again acts as any other (#5435).
++ const acts=useRef<RowActs|null>(null);
++ useLayoutEffect(()=>{ acts.current={
++  pin:(chat,on)=>void pin(chat,on), read:(chat,on)=>void readOne(chat,on),
++  done:chat=>{ outs.current.set(chat.id,chat); void archive([{id:chat.id,title:chat.title}]); },
++  snooze:chat=>setSnoozing(chat), unsnooze:chat=>void unsnooze(chat), label:chat=>setLabeling(chat),
++  rename:chat=>rename({id:chat.id,title:chat.title}), menu:menuTurned,
++ }; });
++ // A row, in a group or under its project (no `place`): what it shows of the list, and no more, so a list drawn again draws
++ // only the rows that say something else now.
++ const row=(chat:Chat,place:RowPlace={key:''})=>{ const agentName=nameOf(chat);
+   // What the card says that the row's own words do not, so a screen reader hears each once.
+   const words=two?rowWords(chat,place):undefined;
+   const describedBy=restedOn?.id===chat.id?[(!two||words)&&agentName&&`${card.id}-agent`,chat.last&&words!==chat.last&&`${card.id}-last`].filter(Boolean).join(' ')||undefined:undefined;
+-  const doors=card.doors(chat.id);
+-  const standing=<RowStanding chat={chat} place={place} person={person} now={now}/>;
+-  const labelMarks=!!chat.labels?.length&&<span className="thread-labels">{chat.labels.map(label=><span key={label.id} className="thread-label-mark" role="img" aria-label={label.name} title={label.name} style={markStyle(label.color)}/>)}</span>;
+-  const snoozeItems:MoreMenuItem[]=!mine?[]:[
+-   {key:'snooze',icon:'clock',label:t(snoozed?'conversationSnoozeChange':'conversationSnoozeMenu'),run:()=>setSnoozing(chat)},
+-   ...(snoozed?[{key:'unsnooze',icon:'clock' as const,label:t('conversationUnsnooze'),run:()=>void unsnooze(chat)}]:[])];
+-  return <>
+-  <ChatRowLink chat={chat} drawn={link=>{ if(link) links.current.set(chat.id,link); }} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two} doors={doors} describedBy={describedBy}>
+-   {!two&&<RowOwner chat={chat} place={place} person={person} size={18}/>}
+-   <span className="thread-item__txt"><span className="od-truncate" dir="auto">{chat.title}</span>
+-    {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agentName} place={place} person={person}/>{labelMarks}<span className="sr-only">, {chat.unread&&!['finished','unanswered'].includes(standingOf(chat,person))&&<>{t('teamChatNew')}, </>}</span>{standing}</span>}</span>
+-   {!two&&<>{labelMarks}{standing}{chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">, {t('teamChatNew')}</span></span>}</>}
+-  </ChatRowLink>
+-  <div className="thread-acts" {...doors}>
+-   {!mine?null:snoozed
+-    ?<button type="button" className="thread-done thread-unsnooze" onClick={()=>void unsnooze(chat)}>{t('conversationUnsnooze')}</button>
+-    :<button type="button" className="thread-done" onClick={done}>{t('conversationDone')}</button>}
+-   <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)} onOpen={on=>menuTurned(chat.id,on)} facts={id=>facts(chat,id)}
+-    items={[
+-     ...marks,
+-     ...snoozeItems,
+-     {key:'labels',icon:'label',label:t('conversationLabelsMenu'),run:()=>setLabeling(chat)},
+-     {key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename({id:chat.id,title:chat.title})},
+-     ...address(chat),
+-     // Another person's has none: it would archive it for them too (#4435).
+-     ...(mine?[{key:'done',icon:'check' as const,label:t('conversationDone'),apart:true,run:done}]:[])]}/>
+-  </div>
+-  </>; };
++  return <ThreadRow chat={chat} slug={slug} group={place.key} under={place.under} here={chat.id===current} two={two} person={person} now={now} agent={agentName} describedBy={describedBy} doors={card.doors} links={links} acts={acts}/>; };
+  return {chats,mark,change,undo,row,moves,menuOpen:!!menu,dialogs:<>{confirm}{dialog}{rested&&restedOn&&<RowCard chat={restedOn} agent={nameOf(restedOn)} person={person} now={now} id={card.id} row={rested.row} keyed={rested.keyed} close={card.close}/>}{labeling&&<ConversationLabelsDialog key={labeling.id} chat={labeling} close={()=>setLabeling(null)}/>}{snoozing&&<ConversationSnoozeDialog key={snoozing.id} chat={snoozing} close={()=>setSnoozing(null)} snooze={until=>setSnooze(snoozing,until)}/>}</>};
+ }
+diff --git a/app/shell-place.tsx b/app/shell-place.tsx
+index 275dba37e..86e1fdb8b 100644
+--- a/app/shell-place.tsx
++++ b/app/shell-place.tsx
+@@ -67,9 +67,13 @@ export function ShellPlace({lead,chatAgents,children}:Known&{children:ReactNode}
+  return <PlaceContext value={value}>{children}</PlaceContext>;
+ }
+ 
+-export function useShellPlace() {
++// One fact of the place, such as "is my chat the one open". A part is drawn again only when its own answer changes, so going from
++// one chat to another draws the row left and the row reached, and not every row, tile and entry (#5435). The answer is compared by
++// identity: a yes or no, a name or a number, never an object made for it. There is no hook for the whole place, on purpose.
++export function useShellPlaceOf<Answer extends string|number|boolean|undefined>(ask:(place:Place)=>Answer):Answer {
+  const {store}=useContext(PlaceContext);
+- return useSyncExternalStore(store.subscribe,store.get,store.get);
++ const answer=()=>ask(store.get());
++ return useSyncExternalStore(store.subscribe,answer,answer);
+ }
+ 
+ // What a page knows of its place that its address does not say: the Agent of its Conversation or chat, the Card it opens.
+diff --git a/app/shell-rail.tsx b/app/shell-rail.tsx
+index e08370027..de00a908f 100644
+--- a/app/shell-rail.tsx
++++ b/app/shell-rail.tsx
+@@ -16,7 +16,7 @@ import { useRisePop, useWaitingCount } from './approvals-count-pill';
+ import { useEveryBoardCards } from './board-read';
+ import { SidebarCompanyMenu } from '@/components/paperclip/SidebarCompanyMenu';
+ import { roleAtLeast } from '@/lib/member-roles.mjs';
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ import { WorkList, type WorkDoors } from './work-list';
+ 
+ // The rail (#3701; design-reference-layout/system/shell.js rail(), the final round's places): the Company, the main places
+@@ -102,10 +102,10 @@ function YouMenu({slug,person}:{slug:string,person:RailPerson}) {
+ }
+ 
+ export function ShellRail({slug,company,companies,lead,role,count,person,update,work}:Rail) {
+- const {t}=useI18n(); const place=useShellPlace();
++ const {t}=useI18n(); const section=useShellPlaceOf(switchedSection);
+  const current=companies.find(one=>one.slug===slug);
+  return <nav className="shell-rail" aria-label={t('navigation')}>
+-  <SidebarCompanyMenu companies={companies} slug={slug} section={switchedSection(place)} rail initial={current?.name.slice(0,1)??''}/>
++  <SidebarCompanyMenu companies={companies} slug={slug} section={section} rail initial={current?.name.slice(0,1)??''}/>
+   <div className="rail-nav">
+    {railPlaces.map(([key,path,label,icon])=><Place key={key} slug={slug} company={company} keyName={key} path={path} label={label} icon={icon} lead={lead} count={count} work={work} person={person.id}/>)}
+    <SidebarShown section="more"><RailMore slug={slug} role={role}/></SidebarShown>
+diff --git a/app/sidebar-chats.tsx b/app/sidebar-chats.tsx
+index bb68921ce..7b17296ac 100644
+--- a/app/sidebar-chats.tsx
++++ b/app/sidebar-chats.tsx
+@@ -1,14 +1,14 @@
+ 'use client';
+-import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
++import { memo, useEffect, useId, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type RefObject, type SetStateAction } from 'react';
+ import { useI18n } from '@/lib/i18n-client';
+ import Link from '@/lib/link';
+ import { AgentFace } from '@/components/agent-face';
+-import { faceStateWords } from '@/lib/agent-face-states';
++import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
+ import { Birth } from '@/components/face-moments';
+ import { ShellIcon } from '@/components/shell-icon';
+ import { AgentTile, useAgentStates, useSidebarChats, useSidebarTeam } from './sidebar-live';
+ import AgentGrid from './agent-grid';
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ import { useAgentAbouts } from './agent-abouts';
+ import { agentsRead, shownName, useAgentRenames } from './agent-renames';
+ import NewPrivateChatLink from './new-private-chat-link';
+@@ -42,12 +42,10 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
+  // A new read of the layout gives a new list: what it read stands over this tab's renames.
+  useEffect(()=>{ agentsRead(agents.map(listed=>listed.id)); },[agents]);
+  const marks=useSidebarTeam()??drawn; const polledChats=useSidebarChats();
+- const place=useShellPlace();
+- const open=place.section==='team'?place.agent:undefined;
++ const open=useShellPlaceOf(place=>place.section==='team'?place.agent:undefined);
+  const {view,change}=useSidebarView(); const narrow=useNarrow(); const names=agentsByName(view,narrow);
+- const beside=useBesideItem(), address=useAddressItems();
+  const states=useAgentStates(); const fresh=(agent:SidebarAgent)=>agent.fresh||!!marks[agent.id]&&agent.id!==open;
+- const here=place.chat||place.section==='team'?place.agent:undefined;
++ const here=useShellPlaceOf(place=>place.chat||place.section==='team'?place.agent:undefined);
+  const quiet=(agent:SidebarAgent)=>{ const state=states(agent.id)??'idle'; return state==='idle'||state==='asleep'; };
+  // A Conversation that waits on the reader, a question it ended on included (#4434), says so of its Agent too.
+  const chats=polledChats??drawnChats??[];
+@@ -70,21 +68,50 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
+    {owner&&<Link className="ibtn sb-newagent" href={`/c/${slug}/chat?new=agent`} aria-label={t('newAgent')} title={t('newAgent')}><ShellIcon name="plus"/></Link>}</div>
+   <div onPointerEnter={event=>setPointed(event.pointerType!=='touch')} onPointerLeave={()=>setPointed(false)} onFocus={event=>setKeyed(event.target.matches(':focus-visible'))} onBlur={()=>setKeyed(false)}>
+   {/* A tile that arrives during the visit flashes once (#134). */}
+-  <AgentGrid id="sb-agents" company={company} faces={!names} agents={agents.map(agent=>agent.id)}>{listed.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
+-   <AgentTile agent={agent.id} href={`/c/${slug}/team/${agent.id}`} named={[t('teamChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
+-    <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
+-    {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}
+-    {news&&<span className="sb-unread sb-unread--dot agent-tile__news" data-new aria-hidden="true"/>}
+-   </AgentTile>
+-   {writer&&<NewPrivateChatLink className="agent-cell__pen" slug={slug} agent={agent.id} name={agent.name}/>}
+-   {/* A phone has one page, so its cell keeps the pen alone (#5172). */}
+-   {!narrow&&<MoreMenu label={t('conversationMoreOf',t('teamChatWith',agent.name))} look="circle-btn agent-cell__more" className="more-menu agent-cell__menu" area=".agent-cell" items={[...beside(`team/${agent.id}`),...address(`/c/${slug}/team/${agent.id}`)]}/>}
+-  </li>})}
++  <AgentGrid id="sb-agents" company={company} faces={!names} agents={agents.map(agent=>agent.id)}>{listed.map(agent=><AgentCell key={agent.id} slug={slug} agent={agent.id} name={agent.name} main={agent.is_default} fresh={agent.fresh}
++   news={!!marks[agent.id]&&agent.id!==open} about={abouts[agent.id]} writer={writer} narrow={narrow}/>)}
+   {!swipes&&!!rest.length&&<li className="agent-more"><button type="button" className="thread-showmore" aria-expanded={whole} onClick={()=>setWhole(!whole)}>{whole?t('sbAgentsLess'):t('sbAgentsMore',rest.length)}</button></li>}
+   </AgentGrid></div>
+  </section>;
+ }
+ 
++// One Agent's cell of the list. Memoised, so the list drawn again for another open chat leaves the cell as it was (#5435): its
++// tile asks for itself whether it is the open one.
++const AgentCell=memo(function AgentCell({slug,agent,name,main,fresh,news,about,writer,narrow}:{slug:string,agent:string,name:string,main:boolean,fresh:boolean,news:boolean,about?:string,writer:boolean,narrow:boolean}) {
++ const {t}=useI18n(); const beside=useBesideItem(), address=useAddressItems();
++ return <li className="agent-cell">
++  <AgentTile agent={agent} href={`/c/${slug}/team/${agent}`} named={[t('teamChatWith',name),main&&t('mainAgent'),fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${name} · ${about}`:name}>
++   <bdi className="agent-tile__name">{name}</bdi>{main&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
++   {fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent}/></>}
++   {news&&<span className="sb-unread sb-unread--dot agent-tile__news" data-new aria-hidden="true"/>}
++  </AgentTile>
++  {writer&&<NewPrivateChatLink className="agent-cell__pen" slug={slug} agent={agent} name={name}/>}
++  {/* A phone has one page, so its cell keeps the pen alone (#5172). */}
++  {!narrow&&<MoreMenu label={t('conversationMoreOf',t('teamChatWith',name))} look="circle-btn agent-cell__more" className="more-menu agent-cell__menu" area=".agent-cell" items={[...beside(`team/${agent}`),...address(`/c/${slug}/team/${agent}`)]}/>}
++ </li>;
++});
++
++// What a face of the strip says of itself beside it, while the pointer or the keyboard is on it.
++type Tip={key:string,name:string,state?:string,y:number};
++type Tipped=Dispatch<SetStateAction<Tip|null>>;
++const showTip=(tip:Tipped,element:Element,told:{key:string,name:string,state?:string})=>{ const box=element.getBoundingClientRect(); tip({...told,y:box.top+box.height/2}); };
++const hideTip=(tip:Tipped,key:string)=>tip(told=>told?.key===key?null:told);
++
++// One Agent's face in the strip. Memoised, so going to another Agent's chat draws the face left and the face reached (#5435).
++const StripFace=memo(function StripFace({agent,name,state,news,here,current,expanded,card,faces,tip,choose,toggle}:{agent:string,name:string,state:AgentFaceState,news:boolean,here:boolean,current:boolean,expanded:boolean,card?:string,faces:RefObject<Map<string,HTMLButtonElement>>,tip:Tipped,choose:Dispatch<SetStateAction<string|null>>,toggle:(opener?:HTMLElement|null)=>void}) {
++ const {t}=useI18n();
++ const stateWord=t(faceStateWords[state]);
++ return <button type="button" className="aface" ref={node=>{ if(node) faces.current.set(agent,node); else faces.current.delete(agent); }}
++  aria-haspopup={here?undefined:'dialog'} aria-expanded={expanded} aria-controls={here?'details':card} aria-label={name+' · '+stateWord}
++  aria-current={current?'page':undefined}
++  onPointerEnter={event=>{ if(event.pointerType!=='touch') showTip(tip,event.currentTarget,{key:agent,name,state:stateWord}); }}
++  onPointerLeave={()=>hideTip(tip,agent)} onFocus={event=>showTip(tip,event.currentTarget,{key:agent,name,state:stateWord})} onBlur={()=>hideTip(tip,agent)}
++  onClick={event=>{ if(here) toggle(event.currentTarget); else choose(open=>open===agent?null:agent); }}>
++  <AgentFace agent={agent} size={24} state={state} dot live/>
++  {news&&state!=='waiting'&&<span className="newdot" data-new aria-hidden="true"/>}
++ </button>;
++});
++
+ // The same accessible Agent list as the Chats panel, available while the panel is folded. Each face opens its Agent's
+ // card beside the strip (design-reference-layout/app/agents.js GW.pops.agentCard): its face, name and Main, state and
+ // line, with Open its page, Talk for a writer, and Screen; Escape or a press outside closes it back to the face. The face of
+@@ -94,23 +121,17 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
+  const {t}=useI18n();
+  const states=useAgentStates();
+  const renamed=useAgentRenames();
+- const place=useShellPlace();
++ const openTeam=useShellPlaceOf(place=>place.section==='team'?place.agent:undefined);
+  const abouts=useAgentAbouts();
+  const marks=useSidebarTeam()??team;
+- const openTeam=place.section==='team'?place.agent:undefined;
+  const {chatAgent,detailsOf,panel:details}=useShellDetails();
+  const [open,setOpen]=useState<string|null>(null);
+  // Its card gives way when its chat is opened, from the card's own Talk too.
+  if(open&&open===detailsOf) setOpen(null);
+- const [tip,setTip]=useState<{key:string,name:string,state?:string,y:number}|null>(null);
++ const [tip,setTip]=useState<Tip|null>(null);
+  const id=useId();
+  const card=useRef<HTMLDivElement>(null);
+  const faces=useRef(new Map<string,HTMLButtonElement>());
+- const showTip=(element:Element, told:{key:string,name:string,state?:string})=>{
+-  const box=element.getBoundingClientRect();
+-  setTip({...told,y:box.top+box.height/2});
+- };
+- const hideTip=(key:string)=>setTip(told=>told?.key===key?null:told);
+  const current=agents.find(agent=>agent.id===open);
+  const currentState=current?states(current.id)??'idle':'idle';
+  const currentName=current?shownName(renamed,current.id,current.name):'';
+@@ -128,26 +149,11 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
+   return ()=>{ document.removeEventListener('keydown',keys); document.removeEventListener('pointerdown',outside); };
+  },[open]);
+  return <><aside className="astrip" aria-label={t('agents')}>
+-  {agents.map(agent=>{
+-   const state=states(agent.id)??'idle';
+-   const name=shownName(renamed,agent.id,agent.name);
+-   const stateWord=t(faceStateWords[state]);
+-   const label=name+' · '+stateWord;
+-   const news=!!marks[agent.id]&&agent.id!==openTeam;
+-   const here=agent.id===detailsOf;
+-   return <button key={agent.id} type="button" className="aface" ref={node=>{ if(node) faces.current.set(agent.id,node); else faces.current.delete(agent.id); }}
+-    aria-haspopup={here?undefined:'dialog'} aria-expanded={here?details.expanded:open===agent.id} aria-controls={here?'details':open===agent.id?id:undefined} aria-label={label}
+-    aria-current={agent.id===chatAgent?'page':undefined}
+-    onPointerEnter={event=>{ if(event.pointerType!=='touch') showTip(event.currentTarget,{key:agent.id,name,state:stateWord}); }}
+-    onPointerLeave={()=>hideTip(agent.id)} onFocus={event=>showTip(event.currentTarget,{key:agent.id,name,state:stateWord})} onBlur={()=>hideTip(agent.id)}
+-    onClick={event=>{ if(here) details.toggle(event.currentTarget); else setOpen(open===agent.id?null:agent.id); }}>
+-    <AgentFace agent={agent.id} size={24} state={state} dot live/>
+-    {news&&state!=='waiting'&&<span className="newdot" data-new aria-hidden="true"/>}
+-   </button>;
+-  })}
++  {agents.map(agent=><StripFace key={agent.id} agent={agent.id} name={shownName(renamed,agent.id,agent.name)} state={states(agent.id)??'idle'} news={!!marks[agent.id]&&agent.id!==openTeam}
++   here={agent.id===detailsOf} current={agent.id===chatAgent} expanded={agent.id===detailsOf?details.expanded:open===agent.id} card={open===agent.id?id:undefined} faces={faces} tip={setTip} choose={setOpen} toggle={details.toggle}/>)}
+   {owner&&<><span className="astrip-sep"/><Link href={`/c/${slug}/chat?new=agent`} aria-label={t('newAgent')}
+-   onPointerEnter={event=>{ if(event.pointerType!=='touch') showTip(event.currentTarget,{key:'new-agent',name:t('newAgent')}); }}
+-   onPointerLeave={()=>hideTip('new-agent')} onFocus={event=>showTip(event.currentTarget,{key:'new-agent',name:t('newAgent')})} onBlur={()=>hideTip('new-agent')}><ShellIcon name="plus"/></Link></>}
++   onPointerEnter={event=>{ if(event.pointerType!=='touch') showTip(setTip,event.currentTarget,{key:'new-agent',name:t('newAgent')}); }}
++   onPointerLeave={()=>hideTip(setTip,'new-agent')} onFocus={event=>showTip(setTip,event.currentTarget,{key:'new-agent',name:t('newAgent')})} onBlur={()=>hideTip(setTip,'new-agent')}><ShellIcon name="plus"/></Link></>}
+  </aside>
+  {current&&<div ref={card} className="astrip-card" id={id} role="dialog" aria-label={currentName}>
+   <div className="astrip-card__head">
+diff --git a/app/sidebar-entry.tsx b/app/sidebar-entry.tsx
+index 6c91ca9d4..66367b723 100644
+--- a/app/sidebar-entry.tsx
++++ b/app/sidebar-entry.tsx
+@@ -2,7 +2,7 @@
+ import type { ComponentProps } from 'react';
+ import { usePathname, useSearchParams } from 'next/navigation';
+ import Link from '@/lib/link';
+-import { useShellPlace, type Place } from './shell-place';
++import { useShellPlaceOf, type Place } from './shell-place';
+ 
+ // Whether a sidebar entry names the page shown (#789): Chats any chat or Conversation, and the main Agent's Team chat, which it opens: its `entry` names both, `chat team/<main Agent>` (#2080); Marketing board every
+ // view of the work, Work (the rail's, #3701) the Plan board and the Kanban board, its two tabs; any other entry its own page.
+@@ -12,10 +12,10 @@ const entryOpen=(place:Place,entry:string)=>entry==='chat'?place.chat:entry.star
+ // whose address is a Settings section (`settings?section=<key>`, #1826, #2062) is current while Settings show that
+ // section, which the address's query says and the place does not; the rail's Settings (`settings`) while any does.
+ export function SidebarEntry({entry,...props}:ComponentProps<typeof Link>&{entry:string}) {
+- const place=useShellPlace();
++ const open=useShellPlaceOf(place=>entry.split(' ').some(one=>entryOpen(place,one)));
+  const search=useSearchParams();
+  const atSettings=usePathname().endsWith('/settings');
+  const overlaySection=entry.startsWith('settings?section=')?entry.slice('settings?section='.length):null;
+- const current=overlaySection?atSettings&&search.get('section')===overlaySection:entry.split(' ').some(one=>entryOpen(place,one));
++ const current=overlaySection?atSettings&&search.get('section')===overlaySection:open;
+  return <Link {...props} aria-current={current?'page':undefined}/>;
+ }
+diff --git a/app/sidebar-live.tsx b/app/sidebar-live.tsx
+index cea65acea..d189a8462 100644
+--- a/app/sidebar-live.tsx
++++ b/app/sidebar-live.tsx
+@@ -11,7 +11,7 @@ import { endedAgents, forgetEnded, onWatchedRunEnded, shownState, useChatKnows }
+ import type { FaceState } from '@/components/face-life';
+ import { sessionWatch, writesAre } from '@/app/session-lost';
+ import { pageDrafts } from '@/lib/unsent-draft';
+-import { useShellPlace } from '@/app/shell-place';
++import { useShellPlaceOf } from '@/app/shell-place';
+ import type { SidebarChat } from '@/lib/sidebar-chats';
+ import { besideNow, tellGuest } from '@/app/beside-store';
+ import { inSideFrame, sideHost } from '@/lib/side-frame';
+@@ -100,10 +100,10 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
+  const ask=useRef<()=>void>(()=>{});
+  const redraws=useSettingsRedraw(); const routed=useRef(redraws);
+  useLayoutEffect(()=>{ routed.current=redraws; },[redraws]);
+- const place=useShellPlace();
+- const openAgent=place.agent&&(place.chat||place.section==='team')?place.agent:null;
++ const openAgent=useShellPlaceOf(place=>place.agent&&(place.chat||place.section==='team')?place.agent:undefined)??null;
+  const openRef=useRef<string|null>(openAgent); useEffect(()=>{ openRef.current=openAgent; },[openAgent]);
+- const onPlan=useRef(false); useEffect(()=>{ onPlan.current=place.section==='plan'; },[place.section]);
++ const planShown=useShellPlaceOf(place=>place.section==='plan');
++ const onPlan=useRef(false); useEffect(()=>{ onPlan.current=planShown; },[planShown]);
+  const hiddenOpen=useRef(new Set<string>());
+  const drawn=standingKey(agents,role);
+  const redrawn=useRef<{listed:string,answers:number}|null>(null);
+@@ -260,7 +260,7 @@ export function useAgentLost(agent:string|undefined|null):boolean {
+ // the sidebar's poll. `named` is what comes before the state in the name: the Agent's, Main, New and the Agent's line.
+ export function AgentTile({agent,href,current:drawn,named,title,children}:{agent:string,href:string,current?:boolean,named:string[],title:string,children:ReactNode}) {
+  // The tile of the Agent whose Team chat or private Conversation is open is the current one (app/shell-place).
+- const place=useShellPlace(); const current=drawn??((place.chat||place.section==='team')&&place.agent===agent);
++ const open=useShellPlaceOf(place=>(place.chat||place.section==='team')&&place.agent===agent); const current=drawn??open;
+  const {t}=useI18n(); const state=useAgentState(agent); const shown=useShownState(agent);
+  return <Link className="agent-tile" data-agent={agent} data-beside={`team/${agent}`} data-birth href={href} aria-current={current?'true':undefined} aria-label={[...named,t(faceStateWords[shown])].join(' · ')} title={`${title} · ${t(faceStateWords[shown])}`}>
+   <AgentFace agent={agent} size={24} state={state} dot live/><span className="agent-tile__text">{children}</span>
+diff --git a/app/sidebar-projects.tsx b/app/sidebar-projects.tsx
+index 20a4f5a84..2644e8a14 100644
+--- a/app/sidebar-projects.tsx
++++ b/app/sidebar-projects.tsx
+@@ -12,7 +12,7 @@ import { AgentFace } from '@/components/agent-face';
+ import { lookChoices } from '@/lib/agent-look-words.mjs';
+ import { useMoreMenu } from './more-menu';
+ import { toast } from './toast';
+-import { useShellPlace } from './shell-place';
++import { useShellPlaceOf } from './shell-place';
+ import { useSidebarChats } from './sidebar-live';
+ import { ProjectMark, markStyle, projectKey, useProjects, type Placed } from './projects';
+ import { useChatRows, type Chat } from './recent-chats';
+@@ -46,7 +46,9 @@ function useHeldHeight(company:string|undefined):number|null {
+ 
+ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,chats:Chat[]|null,person?:string}) {
+  const {t}=useI18n(); const projects=useProjects(); const router=useRouter();
+- const {conversation:current}=useShellPlace();
++ // The open Conversation, if a project holds it: going between Conversations of no project leaves the section as it is (#5435).
++ const filed=new Set(projects?.read?.agents.flatMap(agent=>agent.projects.flatMap(project=>project.conversations)));
++ const current=useShellPlaceOf(place=>place.conversation&&filed.has(place.conversation)?place.conversation:undefined);
+  const polled=useSidebarChats(); const listed=polled!==undefined?polled:drawn;
+  const {chats,row:chatRow,dialogs}=useChatRows({slug,company:projects?.company??'',listed,read:listed,current,person});
+  const [folded,setFolded]=useState<Record<string,boolean>>({});
+@@ -57,7 +59,13 @@ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,c
+  const section=useRef<HTMLElement>(null); const held=useHeldHeight(projects?.company);
+  const {view,change:changeView}=useSidebarView(); const acts=useViewActs(); const {folded:sectionFolded}=useSectionFold('projects');
+  const {say,live}=useMoveSaid(); const [dragged,setDragged]=useState<string|null>(null);
+- useLayoutEffect(()=>{ const height=section.current?.getBoundingClientRect().height; if(height&&projects?.read) keepHeight(projects.company,height); });
++ // Its height is kept each time it changes, as the browser tells it after laying the page out, so no draw asks for a layout (#5435).
++ const company=projects?.company, landed=!!projects?.read;
++ useLayoutEffect(()=>{
++  const element=section.current; if(!element||!company||!landed) return;
++  const watch=new ResizeObserver(([entry])=>{ const height=entry.borderBoxSize[0]?.blockSize; if(height) keepHeight(company,height); });
++  watch.observe(element,{box:'border-box'}); return ()=>watch.disconnect();
++ },[company,landed]);
+  if(!projects) return null;
+  // Until the Engine's projects are read, the section's place is held (#3028): its head, and room for its rows, the height
+  // it last had in this browser, so the Conversations under it do not move when the read lands under the pointer. Folded, it
+diff --git a/lib/whats-new/5435.json b/lib/whats-new/5435.json
+new file mode 100644
+index 000000000..d1ced2969
+--- /dev/null
++++ b/lib/whats-new/5435.json
+@@ -0,0 +1,8 @@
++{
++ "issue": 5435,
++ "date": "2026-12-28",
++ "en": {
++  "title": "Going from one chat to another is lighter",
++  "body": "The side panel and the tabs now redraw only what changes when you move between chats, so the page is busy for a shorter time after a press, most of all when you go by a tab."
++ }
++}
+diff --git a/tests/components/agent-empty-chat.test.tsx b/tests/components/agent-empty-chat.test.tsx
+index f62b133cd..2a8ec069f 100644
+--- a/tests/components/agent-empty-chat.test.tsx
++++ b/tests/components/agent-empty-chat.test.tsx
+@@ -4,7 +4,7 @@ import { page, userEvent } from 'vitest/browser';
+ import type { ComponentProps } from 'react';
+ import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
+ import { CallableAgentsProvider } from '@/app/composer-place';
+-import { ShellPlace, useShellPlace } from '@/app/shell-place';
++import { ShellPlace, useShellPlaceOf } from '@/app/shell-place';
+ import type { EmptyChat } from '@/app/agent-empty-chat';
+ import type { AgentDetailsView } from '@/app/agent-details-server';
+ import { AgentAboutsValue } from '@/app/agent-abouts';
+@@ -527,7 +527,7 @@ test('a mention added after a send that may have gone keeps naming the Agent the
+ // The Agent picked from the chips is the page's Agent for the Shell too (#1476): the search box's Ask then names, and
+ // hands its words to, the Agent the composer writes to, not the one the address opened.
+ test('picking another Agent from the chips makes it the Agent the Shell marks for this page', async () => {
+- const Probe = () => <output data-testid="place-agent">{useShellPlace().agent}</output>;
++ const Probe = () => <output data-testid="place-agent">{useShellPlaceOf(place => place.agent)}</output>;
+  const screen = await render(<><ShellPlace lead="ag-1" chatAgents={{}}>
+   <AgentChat slug="rs-learning" company="co-1" agent={metaAds} details={detailsOf('Meta Ads')} writer team empty={knownMeta} agents={seen}/><Probe/>
+  </ShellPlace></>);
+diff --git a/tests/components/shell-place.test.tsx b/tests/components/shell-place.test.tsx
+index 87190ca44..975cb4b0f 100644
+--- a/tests/components/shell-place.test.tsx
++++ b/tests/components/shell-place.test.tsx
+@@ -1,7 +1,7 @@
+ import { expect, test, vi } from 'vitest';
+ import type { ComponentProps } from 'react';
+ import { render } from 'vitest-browser-react';
+-import { PageMarks, ShellPlace, placeOf, useShellPlace } from '@/app/shell-place';
++import { PageMarks, ShellPlace, placeOf, useShellPlaceOf } from '@/app/shell-place';
+ import { SidebarEntry } from '@/app/sidebar-entry';
+ 
+ // The segments the Company's layout has below it, and its search, as the app's router gives them (useSelectedLayoutSegments).
+@@ -30,8 +30,8 @@ test('a page\'s place is read from its segments, an optional catch-all whole or
+ });
+ 
+ function Marked() {
+- const place = useShellPlace();
+- return <p data-testid="place">{JSON.stringify(place)}</p>;
++ const place = useShellPlaceOf(all => JSON.stringify(all));
++ return <p data-testid="place">{place}</p>;
+ }
+ const shell = (marks?: ComponentProps<typeof PageMarks>) => <ShellPlace lead="lead" chatAgents={{ c1: 'ads' }}>
+  <nav>{[['chat team/lead', 'Chats'], ['work/kanban', 'Kanban board'], ['numbers', 'Numbers'], ['log', 'Activity log']].map(([entry, name]) => <SidebarEntry key={entry} href={`/c/rs-learning/${entry.split(' ')[0]}`} entry={entry}>{name}</SidebarEntry>)}</nav>
+diff --git a/tests/components/side-panel-draws.test.tsx b/tests/components/side-panel-draws.test.tsx
+new file mode 100644
+index 000000000..16f601a04
+--- /dev/null
++++ b/tests/components/side-panel-draws.test.tsx
+@@ -0,0 +1,131 @@
++import { afterEach, beforeEach, expect, test, vi } from 'vitest';
++import { useSyncExternalStore, type ComponentProps, type MouseEvent } from 'react';
++import { render } from 'vitest-browser-react';
++import { page } from 'vitest/browser';
++import { ChatTabs } from '@/app/chat-tabs';
++import RecentChats, { type Chat } from '@/app/recent-chats';
++import SidebarChats, { AgentStrip } from '@/app/sidebar-chats';
++import SidebarProjects from '@/app/sidebar-projects';
++import { SidebarViewProvider } from '@/app/sidebar-view';
++import { ProjectsProvider } from '@/app/projects';
++import { ShellRail } from '@/app/shell-rail';
++import { PageMarks, ShellPlace } from '@/app/shell-place';
++import { setPageBeingOpened } from '@/lib/page-opening';
++import '@/app/globals.css';
++import '@/app/tokens.css';
++import '@/app/shell.css';
++
++// #5435: going from one chat to another drew the whole side panel and the strip of tabs a second time, to move one mark. Each
++// link and each Agent's face the Shell draws is counted here; only the two rows, tiles and tabs that the mark moves between
++// may be drawn, and every mark is what the page shown says it is. The address is the test's, as in chat-tabs.test.tsx.
++const at = vi.hoisted(() => {
++ let href = '/c/acme/chat'; const heard = new Set<() => void>();
++ return { get: () => href, go: (next: string) => { href = next; heard.forEach(one => one()); }, subscribe: (one: () => void) => { heard.add(one); return () => { heard.delete(one); }; } };
++});
++const drawn = vi.hoisted(() => ({ links: [] as string[], faces: [] as string[] }));
++vi.mock('next/navigation', () => {
++ const useHref = () => useSyncExternalStore(at.subscribe, at.get, at.get);
++ return { usePathname: () => useHref().split('?')[0], useSearchParams: () => new URLSearchParams(useHref().split('?')[1]), useSelectedLayoutSegments: () => useHref().split('?')[0].split('/').slice(3),
++  useRouter: () => ({ push: at.go, replace: at.go, refresh: vi.fn(), prefetch: vi.fn() }) };
++});
++vi.mock('@/lib/link', () => ({ default: ({ onClick, open, opening, ...props }: ComponentProps<'a'> & { open?: unknown, opening?: unknown }) => {
++ drawn.links.push(String(props.href)); void open; void opening;
++ return <a {...props} onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); }}/>;
++} }));
++vi.mock('@/components/agent-face', () => ({ AgentFace: ({ agent }: { agent?: string | null }) => { drawn.faces.push(agent ?? ''); return <span data-face={agent ?? ''}/>; } }));
++vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
++vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
++vi.mock('@/app/conversation-archive-actions', () => ({ markConversations: vi.fn() }));
++vi.mock('@/app/board-read', () => ({ useEveryBoardCards: () => ({ cards: [] }), useWaitingCards: () => [] }));
++
++const agent = (n: number) => `a5435000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
++const agents = Array.from({ length: 16 }, (_, n) => ({ id: agent(n), name: `Agent ${n}`, is_default: n === 0, fresh: false }));
++// Chat n is with Agent n mod 16; chats 3 and 4 are in projects.
++const id = (n: number) => `c5435000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
++const conversation = (n: number) => `/c/acme/conversations/${id(n)}`;
++const today = new Date().toISOString();
++const chats: Chat[] = Array.from({ length: 48 }, (_, n) => ({ id: id(n), title: `Chat ${n}`, at: today, agent: agent(n % 16), owner: 'p-1' }));
++const projects = { agents: [{ agent: agent(3), name: 'Agent 3', projects: [{ id: 'p3', name: 'Launch', folder: 'launch', color: 'indigo', hidden: false, active: false, conversations: [id(3)] }] },
++ { agent: agent(4), name: 'Agent 4', projects: [{ id: 'p4', name: 'Autumn', folder: 'autumn', color: 'green', hidden: false, active: false, conversations: [id(4)] }] }] };
++const view = { known: true, view: { conversations: { group: 'day' } }, revision: 1 };
++const chatAgents = Object.fromEntries(chats.map(chat => [chat.id, chat.agent!]));
++
++beforeEach(async () => {
++ localStorage.clear(); await page.viewport(1440, 900); at.go('/c/acme/chat'); drawn.links.length = 0; drawn.faces.length = 0;
++ vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.startsWith('/api/projects') ? projects : {}))));
++});
++afterEach(() => { vi.unstubAllGlobals(); setPageBeingOpened(null); });
++
++const shell = (marks?: ComponentProps<typeof PageMarks>) => <div className="gw"><ShellPlace lead={agent(0)} chatAgents={chatAgents}><ProjectsProvider company="co-1" slug="acme" person="p-1">
++ <ShellRail slug="acme" company="co-1" companies={[{ slug: 'acme', name: 'Acme' }]} lead={agent(0)} role="owner" person={{ id: 'p-1', name: 'Pat', role: 'Owner' }} installOwner={false} work="work/kanban"/>
++ <aside className="sidebar"><SidebarChats slug="acme" company="co-1" agents={agents} owner writer team={{}} chats={chats} person="p-1"/><SidebarProjects slug="acme" chats={chats} person="p-1"/><SidebarViewProvider company="co-1" person="p-1" initial={view} agents={[]} drawn={['conversations']}><RecentChats slug="acme" company="co-1" person="p-1" chats={chats}/></SidebarViewProvider></aside>
++ <ChatTabs slug="acme" company="co-1" person="p-1" agents={agents} lead={agent(0)} chats={chats} team={{}} writer/>
++ <AgentStrip slug="acme" agents={agents} owner writer/>
++ {marks && <PageMarks {...marks}/>}
++</ProjectsProvider></ShellPlace></div>;
++
++const current = (within: string) => [...document.querySelectorAll(`${within} [aria-current]`)].map(one => one.getAttribute('href') ?? one.getAttribute('aria-label'));
++// What is marked everywhere: the rail's place, the Agent's tile and its face in the strip, the chat's row, the project and the tab.
++const marks = () => ({
++ rail: current('.shell-rail').map(href => href!.replace('/c/acme/', '')),
++ tile: current('.agent-grid').map(href => href!.replace('/c/acme/team/', '')),
++ face: current('.astrip').map(label => label!.split(' · ')[0]),
++ row: current('.sidebar .thread-row:not(.prj-row)').map(href => href!.replace('/c/acme/conversations/', '')),
++ project: [...document.querySelectorAll('.prj.is-active .prj-item__n')].map(one => one.textContent),
++ tab: current('.chat-tabs__list').map(href => href!.replace('/c/acme/', '')),
++});
++const chatPage = (n: number) => ({ rail: [`team/${agent(0)}`], tile: [agent(n % 16)], face: [`Agent ${n % 16}`], row: [id(n)], project: [] as string[], tab: [`conversations/${id(n)}`] });
++const go = async (path: string, expected: ReturnType<typeof marks>) => { at.go(`/c/acme/${path}`); await expect.poll(marks).toEqual(expected); };
++// Nothing more is on its way once a frame has passed with no link or face drawn.
++const settled = () => expect.poll(async () => { const before = drawn.links.length + drawn.faces.length; await new Promise(frame => requestAnimationFrame(() => requestAnimationFrame(frame))); return drawn.links.length + drawn.faces.length - before; }).toBe(0);
++const seen = (list: string[]) => [...new Set(list)].sort();
++
++test('going from one chat to another draws again only the two rows, tiles and tabs the mark moves between', async () => {
++ await render(shell());
++ await expect.poll(() => document.querySelectorAll('.prj-row').length).toBe(2);
++ await go(`conversations/${id(1)}`, chatPage(1));
++ await go(`conversations/${id(2)}`, chatPage(2));
++ await settled();
++ expect(document.querySelectorAll('.sidebar .thread-row:not(.prj-row)').length).toBeGreaterThanOrEqual(46);
++ drawn.links.length = 0; drawn.faces.length = 0;
++ await go(`conversations/${id(1)}`, chatPage(1));
++ await settled();
++ // The row and the tab of each chat (both lead to it), each Agent's tile, and the strip's own New chat button; no other
++ // row, tile, tab, pen or entry.
++ expect(seen(drawn.links)).toEqual(['/c/acme/chat', conversation(1), conversation(2), `/c/acme/team/${agent(1)}`, `/c/acme/team/${agent(2)}`]);
++ expect(drawn.links.filter(href => href === conversation(1)).length).toBe(2);
++ expect(drawn.links.filter(href => href === conversation(2)).length).toBe(2);
++ // And their faces, in the row, the tab, the tile and the strip.
++ expect(seen(drawn.faces)).toEqual([agent(1), agent(2)]);
++});
++
++test('the marks are those of the page shown, on every page and as one goes from one to the next', async () => {
++ const screen = await render(shell());
++ await expect.poll(() => document.querySelectorAll('.prj-row').length).toBe(2);
++ // The first load of a new chat: the main Agent's.
++ await expect.poll(marks).toEqual({ rail: [`team/${agent(0)}`], tile: [agent(0)], face: ['Agent 0'], row: [], project: [], tab: ['chat'] });
++ // Its chip picked another Agent: that Agent's page now (#1476).
++ await screen.rerender(shell({ agent: agent(5) }));
++ await expect.poll(marks).toEqual({ rail: [`team/${agent(0)}`], tile: [agent(5)], face: ['Agent 5'], row: [], project: [], tab: ['chat'] });
++ await expect.poll(() => document.querySelector('.chat-tab.is-current [data-face]')?.getAttribute('data-face')).toBe(agent(5));
++ await screen.rerender(shell());
++ await go(`conversations/${id(1)}`, chatPage(1));
++ // A Conversation of a project is listed under it, which is marked, and another of no project takes the mark away.
++ await go(`conversations/${id(3)}`, { ...chatPage(3), project: ['Launch'] });
++ await go(`conversations/${id(4)}`, { ...chatPage(4), project: ['Autumn'] });
++ await go(`conversations/${id(2)}`, chatPage(2));
++ // Back to the one before.
++ await go(`conversations/${id(1)}`, chatPage(1));
++ // A tab pressed is marked at once, while its page is on its way; every other mark waits for the page.
++ await page.elementLocator(document.querySelector(`.chat-tabs__list a[href="${conversation(2)}"]`)!).click();
++ setPageBeingOpened(conversation(2));
++ await expect.poll(marks).toEqual({ ...chatPage(1), tab: [`conversations/${id(2)}`] });
++ await go(`conversations/${id(2)}`, chatPage(2));
++ setPageBeingOpened(null);
++ await expect.poll(marks).toEqual(chatPage(2));
++ await go(`team/${agent(7)}`, { rail: [], tile: [agent(7)], face: ['Agent 7'], row: [], project: [], tab: [`team/${agent(7)}`] });
++ await go(`team/${agent(0)}`, { rail: [`team/${agent(0)}`], tile: [agent(0)], face: ['Agent 0'], row: [], project: [], tab: [`team/${agent(0)}`] });
++ await go('approvals', { rail: ['approvals'], tile: [], face: [], row: [], project: [], tab: [] });
++ await go('work/board', { rail: ['work/kanban'], tile: [], face: [], row: [], project: [], tab: [] });
++ await go(`conversations/${id(2)}`, chatPage(2));
++});
+diff --git a/tests/rows/components/side-panel-draws.test.tsx.md b/tests/rows/components/side-panel-draws.test.tsx.md
+new file mode 100644
+index 000000000..6422a786d
+--- /dev/null
++++ b/tests/rows/components/side-panel-draws.test.tsx.md
+@@ -0,0 +1,7 @@
++file: `components/side-panel-draws.test.tsx`
++promise: Going from one chat to another draws again only the two rows, Agent tiles and tabs whose mark moves, in a side panel of sixteen Agents and 48 chats (#5435).
++promise: The rail's entry, the Agent, the chat, the project and the tab marked are those of the page shown, on the first load, on an empty chat whose Agent was changed, from page to page and back; a tab pressed is marked at once, while its page is on its way (#5435).
++runtime: 2 s
++also guarded by: shell-place.test.tsx (what an address says of the page)
++also guarded by: chat-tabs.test.tsx, recent-chats.test.tsx, sidebar-live.test.tsx (what each part does)
++decision: new (#5435)
+-- 
+2.43.0
+

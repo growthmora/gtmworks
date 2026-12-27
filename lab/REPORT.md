@@ -244,20 +244,22 @@ Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh`
 
 Eighteen tens have looked at what a task takes. This one looks at the step between two of them, which a person makes a hundred times a day: open gtmworks, go to another chat, to a board, back. In a Company with a year of work and sixteen Agents; "a modest laptop" is this machine four times slower, with the server 100 ms away and 20 Mbit/s between them, which is nearer to what a person has than this machine beside its own server. From the press until what one went for is drawn; for a chat, until a letter pressed is in the message box. The middle of three goes.
 
-| | Task | Before, this machine | Before, a modest laptop |
-|---|---|---|---|
-| 181 | Open gtmworks in the morning, until a letter can be written | 1.2 s | **4.1 s** |
-| 182 | Go to another chat of the side panel | 0.6 s | **2.3 s** |
-| 183 | Back to a chat of 600 messages, by its tab | 0.7 s | **2.5 s** |
-| 184 | From a chat to the Kanban board of 380 Tasks | 0.5 s | 1.7 s |
-| 185 | Open a Task of that board and read it | 0.3 s | 1.3 s |
-| 186 | From a chat to the Plan board of 420 cards | 0.6 s | **2.2 s** |
-| 187 | From the Plan board to the Inbox | 0.4 s | 1.1 s |
-| 188 | From the Agents to one Agent | 0.2 s | 0.5 s |
-| 189 | From a chat to the Numbers | 0.4 s | 1.9 s |
-| 190 | Open a chat by its name in the search box | 1.7 s | **4.2 s** |
+| | Task | Before, this machine | Before, a modest laptop | Now, this machine | Now, a modest laptop |
+|---|---|---|---|---|---|
+| 181 | Open gtmworks in the morning, until a letter can be written | 1.2 s | **4.1 s** | 1.1 s | **3.3 s** |
+| 182 | Go to another chat of the side panel | 0.6 s | **2.3 s** | 0.7 s | **1.8 s** |
+| 183 | Back to a chat of 600 messages, by its tab | 0.7 s | **2.5 s** | 0.6 s | **2.1 s** |
+| 184 | From a chat to the Kanban board of 380 Tasks | 0.5 s | 1.7 s | 0.4 s | **1.3 s** |
+| 185 | Open a Task of that board and read it | 0.3 s | 1.3 s | 0.1 s | **0.9 s** |
+| 186 | From a chat to the Plan board of 420 cards | 0.6 s | **2.2 s** | 0.6 s | **1.9 s** |
+| 187 | From the Plan board to the Inbox | 0.4 s | 1.1 s | 0.3 s | 1.1 s |
+| 188 | From the Agents to one Agent | 0.2 s | 0.5 s | 0.2 s | 0.5 s |
+| 189 | From a chat to the Numbers | 0.4 s | 1.9 s | 0.4 s | 1.7 s |
+| 190 | Open a chat by its name in the search box | 1.7 s | **4.2 s** | 1.4 s | **3.3 s** |
 
 Before: one run at `918f5a9d0` with #5416's change. Seconds under a tenth are noise. The chats come first: they are where a person goes most, and 182, 183 and 190 are the same step.
+
+Now: the middle of two runs of three goes each, on `main` at `4083b480b` with #5440 and #5443. What took the time off is #5410, #5416 and #5440: the living faces, the rules that ask the whole page, and a long chat's dates. Two leads led nowhere, and are written down under "Left": drawing less of the side panel, and reading a chat before Enter in the search box. In 190 most of what is left is the ten letters typed.
 
 Run it: `node lab/measure/year.mjs && node lab/measure/nineteenth.mjs`, after `up.sh` and `team.sh`.
 
@@ -270,10 +272,10 @@ People do not only press what a page shows. They keep five browser tabs open, ty
 | 171 | Find the Plan board among five browser tabs | Five tabs all called "gtmworks" (the Inbox alone names itself) | Up to 5 presses, 3 in the middle, each time | Each tab named by what is in it: 1 press |
 | 172 | Go back to a chat of this morning by its name, in the address bar | Every page in the browser's history, and every bookmark, is called "gtmworks" | Not possible | Every page kept under its own name: typed, and there |
 | 173 | Open three Plan cards beside each other in browser tabs (Ctrl+click) | The first press takes the board away and opens the card in its place | Not possible with a press: 6 for each card, by its address | Three tabs, the board still there: 1 press for each |
-| 174 | Save a chat as a PDF, for a client | One page, cut where the screen ends, pale grey on white, with the side panel and its 480 chats round it | Copy it all into a document by hand | (on its way) |
-| 175 | Print the Numbers for Monday's meeting | One page: the first two rows of figures, no chart, no campaigns | Pictures of the screen | (on its way) |
-| 176 | Print a Task and what was said on it | One page: the board under it, the Task cut | Copy it by hand | (on its way) |
-| 177 | Print a Plan card, for a supplier | The card, with the app round it, cut at the screen's end | Copy it by hand | (on its way) |
+| 174 | Save a chat as a PDF, for a client | One page, cut where the screen ends, pale grey on white, with the side panel and its 480 chats round it | Copy it all into a document by hand | All of the chat that is open, on as many sheets as it takes, dark on white: Ctrl+P |
+| 175 | Print the Numbers for Monday's meeting | One page: the first two rows of figures, no chart, no campaigns | Pictures of the screen | Every row, the charts and the campaigns: Ctrl+P |
+| 176 | Print a Task and what was said on it | One page: the board under it, the Task cut | Copy it by hand | The Task alone, with all that was said on it: Ctrl+P |
+| 177 | Print a Plan card, for a supplier | The card, with the app round it, cut at the screen's end | Copy it by hand | The card alone, whole: Ctrl+P |
 | 178 | Load the Kanban board again with a word in its search | 56 Tasks, then all 380: the word is gone | Written again | The word is still there, and so is the list it narrowed |
 | 179 | From a search on the Kanban board to a chat, and Back | The same | Written again | The word is still there, and so is the list it narrowed |
 | 180 | Load the list of all conversations again with a word in its search | 13 rows, then all: the word is gone (Back keeps it) | Written again | The word is still there, and so is the list it narrowed |
@@ -293,7 +295,7 @@ The sixteen tens above count presses and waits. This one counts what is felt bet
 | 163 | Write while the Agent’s answer is being written | 48 ms, 42 % | 120 ms, 98 % | 40 ms, 26 % | **80 ms, 79 %** |
 | 164 | Look for something: ten letters in the search box | 48 ms, 32 % | 128 ms, 88 % | 40 ms, 18 % | **80 ms, 53 %** |
 | 165 | Move the pointer about the page | 48 frames/s, 72 % | 10 frames/s, 99 % | 56 frames/s, 34 % | **46 frames/s, 69 %** |
-| 166 | Scroll a chat of 600 messages | 45 frames/s, 85 % | 11 frames/s, 98 % | 56 frames/s, 66 % | 18 frames/s, 97 % |
+| 166 | Scroll a chat of 600 messages | 45 frames/s, 85 % | 11 frames/s, 98 % | 56 frames/s, 66 % | 18 frames/s, 97 %; with #5443 half as many again |
 | 167 | Carry a Task on the Kanban board | 58 frames/s, 76 % | 16 frames/s, 99 % | 59 frames/s, 38 % | **53 frames/s, 83 %** |
 | 168 | Carry a card on the Plan board | 58 frames/s, 31 % | 48 frames/s, 77 % | 57 frames/s, 37 % | 47 frames/s, 79 % |
 | 169 | Go across the Plan board and back | 60 frames/s, 14 % | 57 frames/s, 51 % | 60 frames/s, 14 % | 57 frames/s, 49 % |
@@ -307,7 +309,7 @@ Before: one run at `cf607d17c` with #5394's change, which touches none of this. 
 
 **The third: a carried Task** (#5415). The library that carried it drew the board again as the Task went, and five stylesheet rules of the form "any element after another" made the browser style the whole board again as a Task was picked up and let go. Carried by a small piece of our own, with those rules written another way: 37 to 53 frames a second on the slower laptop, both builds beside each other, and the halt as the Task is picked up from 272 ms to 134.
 
-A long chat's scroll (166) is slow without the faces too, a cause of its own; it is being looked into.
+**The fourth: a long chat's scroll** (#5441). Two things went on moving with the page: the large face in the details panel, and the rail's marks, which grew and shrank as each prompt came into view. Whatever moves by itself makes the browser draw all that comes after it again in layers, at every frame. The large face now holds still under a scroll and the marks change size at once: 22 to 31 frames a second with the processor four times slower, three pairs of runs beside each other. (18 in the table is the same page measured with this page's own ruler on a busier day; compare only within one line.) The other small faces' many layers are what is left: without any face it is 47.
 
 A tab left open all day is sound: 96 changes of page take the memory from 22 to 26 MB, and the page's elements do not grow.
 
@@ -557,6 +559,9 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5421](https://github.com/growthmora/gtmworks/pull/5421) (#5420) | A list you narrowed with a word is still narrowed when you load it again or come back to it: the Kanban board, a Plan board, all conversations, the Library. | The word is not written again (tasks 178 to 180) |
 | [#5429](https://github.com/growthmora/gtmworks/pull/5429) (#5415) | A Task on a full Kanban board follows your hand smoothly, and picking it up or letting it go no longer halts. | On a laptop four times slower: 37 frames a second to 53; the halt as it is picked up from 272 ms to 134 (task 167) |
 | [#5430](https://github.com/growthmora/gtmworks/pull/5430) (#5418) | Every browser tab says what is in it: the chat, the board, the card, the page. Ctrl+click, or the wheel, opens a Plan card in a tab of its own. | Five tabs called "gtmworks" are told apart at a look, and a page is found again by its name in the address bar (tasks 171 to 173) |
+| [#5434](https://github.com/growthmora/gtmworks/pull/5434) (#5419) | A page printed, or saved as a PDF, holds all that is on it, dark on white, without the app round it: a chat, the Numbers, a Task, a Plan card. | A chat for a client or the Numbers for a meeting is Ctrl+P, where it was a copy by hand or pictures of the screen (tasks 174 to 177) |
+| [#5437](https://github.com/growthmora/gtmworks/pull/5437) (#5436) | Nothing a person sees: a test of a chat that failed now and then holds. | |
+| [#5440](https://github.com/growthmora/gtmworks/pull/5440) (#5433) | A chat of 600 messages opens a little sooner: its dates are written with one writer for each form, not with five hundred. | On a laptop four times slower with the server 100 ms away: 2.16 s to 2.0 |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -595,9 +600,11 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
+- Going from one chat to another draws the whole side panel again (#5435). It was built and measured: nobody would feel the difference (four pairs on the slower laptop: tasks 182, 183 and 190 differ by 0.05 s at most, and not all the same way), so twenty-one files are not changed for it. The change is kept in `lab/left/side-panel-draws.patch`.
+- The search box could read the chat under its highlighted row before Enter is pressed (task 190). It saves 0.07 s of 1.7: most of that wait is the typing. Kept in `lab/left/search-row-early.patch`.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** #5434 (#5419), a page printed whole; #5433, a chat's messages asked for at the press rather than once its page is there, and #5435, going from one chat to another without drawing the whole side panel again (both being built); #5437 (#5436), a test of a chat that failed now and then.
+**On its way:** #5443, a long chat's scroll (task 166).
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 

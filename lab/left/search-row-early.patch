@@ -1,0 +1,130 @@
+diff --git a/app/command-search.tsx b/app/command-search.tsx
+index 9fd4438b1..696afda94 100644
+--- a/app/command-search.tsx
++++ b/app/command-search.tsx
+@@ -36,6 +36,7 @@ import { useAppsSheet } from './apps-sheet-open';
+ import { useCompanyApps, useHeldApps } from './company-apps-read';
+ import { yearSaid } from '@/lib/work-date.mjs';
+ import { messageParam, seekWords } from '@/lib/team-chat-sought';
++import { preparePage } from '@/lib/link';
+ 
+ // The one search box (#1476, A148; design-reference-conversation/2-commands-skills-search.html, .pal): Ctrl K (⌘ K on a
+ // Mac), or the sidebar's search button, opens it over any page of the Company. It finds by name the person's own
+@@ -235,6 +236,17 @@ export function CommandSearch(who:Who) {
+  const current=Math.max(0,items.findIndex(entry=>entry.id===(choice?.id??selected)));
+  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
+ 
++ // The page the highlighted row opens is read while the person still looks at the row, as a link's is when it is pointed at
++ // (lib/link.tsx, #ISSUE): once the highlight has rested, so letters and arrows on their way ask for none. An App and a pair of
++ // pages are no page to read, Work's is known at the press, and a board on screen opens its own places by itself.
++ const next=items[current];
++ const ahead=next&&next.id===selected&&!next.app&&next.id!=='view:work'&&!pairs.has(next.id)&&!(place.section==='plan'&&next.href.startsWith(`/c/${slug}/plan`))?next.href:null;
++ useEffect(()=>{
++  if(!open||!ahead) return;
++  const timer=setTimeout(()=>preparePage(router,ahead),150);
++  return ()=>clearTimeout(timer);
++ },[open,ahead,router]);
++
+  // On the Settings page (#3812) and an Agent's own page (#4130) every way out asks the Agent's draft first, which keeps
+  // the page and puts the focus on Save while a change is unsaved (app/settings-draft.ts).
+  const onSettings=()=>!!document.querySelector('.sov-root, .ag-tabs');
+diff --git a/lib/link.tsx b/lib/link.tsx
+index d631c8cf3..d6ec9bd90 100644
+--- a/lib/link.tsx
++++ b/lib/link.tsx
+@@ -102,6 +102,11 @@ function isShown(href: string) {
+   return target.origin === location.origin && target.pathname === location.pathname && query(target.search) === query(location.search);
+ }
+ 
++/** Reads the page `href` opens before it is pressed: not the page shown, and nothing with no network. */
++export function preparePage(router: ReturnType<typeof useRouter>, href: string) {
++  try { if (!isShown(href) && navigator.onLine !== false) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ }
++}
++
+ // A link loads its page only when the person points at it, focuses it or touches it (#771, #739): never every link on
+ // screen in the background, which rendered a whole page (a Conversation's included) for each. A press right after the
+ // intent opens the page it prepared, and a link to the page shown prepares nothing; a press with none, or before it is
+@@ -119,7 +124,7 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
+   const latest = useRef<() => boolean>(() => false);
+   const target = props.as || props.href;
+   const href = typeof target === 'string' ? target : target.pathname || '';
+-  const intent = () => { if (open) return; try { if (!isShown(href) && navigator.onLine !== false) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
++  const intent = () => { if (!open) preparePage(router, href); };
+   // A plain click or Enter (which the browser turns into a click) opens the page here; a modified click opens it
+   // elsewhere and is not this page being opened.
+   const onClick: ComponentProps<typeof NextLink>['onClick'] = event => {
+diff --git a/tests/components/command-search.test.tsx b/tests/components/command-search.test.tsx
+index eca4f5fb1..66a990f01 100644
+--- a/tests/components/command-search.test.tsx
++++ b/tests/components/command-search.test.tsx
+@@ -2,6 +2,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+ import { render } from 'vitest-browser-react';
+ import { userEvent } from 'vitest/browser';
+ import { CommandSearch, SearchBoxButton } from '@/app/command-search';
++import { ShellPlace } from '@/app/shell-place';
+ import { planOpenEvent } from '@/lib/plan-board-open';
+ import { takeComposerFocus } from '@/lib/composer-focus';
+ import { soughtWords } from '@/lib/team-chat-sought';
+@@ -13,9 +14,10 @@ import { agentRenamed, agentsRead } from '@/app/agent-renames';
+ import '@/app/globals.css';
+ 
+ const push = vi.fn();
++const prefetch = vi.hoisted(() => vi.fn());
+ // The page's address below the Company layout, which the Shell's place reads: the Company's home unless a test opens another.
+ const segments = vi.hoisted(() => ({ now: [] as string[] }));
+-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useSelectedLayoutSegments: () => segments.now }));
++vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch }), useSelectedLayoutSegments: () => segments.now }));
+ vi.mock('@/components/agent-face', () => ({ AgentFace: ({ agent }: { agent: string }) => <span data-face={agent}/> }));
+ const conversations = async () => [
+  { id: 'cv-1', title: 'Launch-week report', agent: 'mira', agentName: 'Mira', at: '2026-12-03T10:00:00Z' },
+@@ -31,7 +33,7 @@ const drawn = (role: string, writer: boolean, installOwner = false) => render(<>
+ // Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
+ const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
+ 
+-beforeEach(() => { push.mockClear(); localStorage.clear(); segments.now = []; agentsRead(['lead','mira']); });
++beforeEach(() => { push.mockClear(); prefetch.mockClear(); localStorage.clear(); segments.now = []; agentsRead(['lead','mira']); });
+ 
+ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter opens the Conversation found by its title', async () => {
+  const screen = await drawn('contributor', true);
+@@ -664,3 +666,41 @@ test('another Company opens with an empty box', async () => {
+  const screen = await render(at('co-1')); await userEvent.keyboard('{Control>}k{/Control}week'); await expect.poll(() => names(screen)).toHaveLength(2); await userEvent.keyboard('{Enter}');
+  await screen.rerender(at('co-2')); await userEvent.keyboard('{Control>}k{/Control}'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('');
+ });
++
++// As a link reads its page when it is pointed at (link.test.tsx), so does the row Enter would open.
++test('the page of the highlighted row is read before Enter, once the highlight rests on it', async () => {
++ const read = () => [...new Set(prefetch.mock.calls.map(([href]) => href))];
++ const screen = await drawn('contributor', true);
++ await userEvent.keyboard('{Control>}k{/Control}');
++ await userEvent.keyboard('week');
++ await expect.poll(read).toEqual(['/c/rs/conversations/cv-1']);
++ expect(prefetch.mock.calls[0][1]).toEqual({ kind: 'full' });
++ await userEvent.keyboard('{ArrowDown}');
++ await expect.poll(read).toEqual(['/c/rs/conversations/cv-1', '/c/rs/conversations/cv-2']);
++ expect(push).not.toHaveBeenCalled();
++ await userEvent.keyboard('{Enter}');
++ expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2');
++ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
++});
++
++test('letters on their way read no page, nor does a place the board on screen opens by itself', async () => {
++ // The highlight's rests, held here until the test lets one be over: those begun and not dropped.
++ const resting = new Map<unknown, () => void>();
++ const set = window.setTimeout, clear = window.clearTimeout; let last = 0;
++ const started = vi.spyOn(window, 'setTimeout').mockImplementation(((act: () => void, wait?: number) => { if (wait !== 150) return set(act, wait); const id = `rest-${++last}`; resting.set(id, act); return id; }) as unknown as typeof window.setTimeout);
++ const dropped = vi.spyOn(window, 'clearTimeout').mockImplementation(id => { if (!resting.delete(id)) clear(id); });
++ onTestFinished(() => { started.mockRestore(); dropped.mockRestore(); });
++ const chosen = () => document.querySelector('.pal [aria-selected="true"]')?.textContent;
++ segments.now = ['plan'];
++ const screen = await render(<ShellPlace chatAgents={{}}><CommandSearch slug="rs" company="co-1" person="p-plan" role="contributor" writer plan agents={agents} conversations={conversations} messages={messages}/></ShellPlace>);
++ await userEvent.keyboard('{Control>}k{/Control}');
++ await userEvent.keyboard('week');
++ await expect.poll(chosen).toContain('Launch-week report');
++ await expect.poll(() => resting.size).toBe(1);
++ for (const over of resting.values()) over();
++ expect(prefetch.mock.calls.map(([href]) => href)).toEqual(['/c/rs/conversations/cv-1']);
++ await userEvent.fill(screen.getByRole('combobox', { name: 'Search' }), 'Plan board');
++ await expect.poll(chosen).toContain('Plan board');
++ await expect.poll(() => resting.size).toBe(0);
++ expect(prefetch).toHaveBeenCalledTimes(1);
++});
