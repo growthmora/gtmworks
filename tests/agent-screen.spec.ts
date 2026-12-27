@@ -50,7 +50,7 @@ async function openScreen(page:Page,email:string,{id=ads,name='Ads'}={}) {
 }
 // What the foot says beside the picture to a Member who may take control, and to the one who has it.
 const watchingOnly='Watching onlyTake control and Ads holds still while you use its mouse and keyboard. Closing the screen gives control back.';
-const inControl='You have controlAds holds still until you’re done. What you do is done in your name. Paste works here. What you copy on the screen stays on it and can’t be pasted on your computer. F8 moves the keyboard to Done.';
+const inControl='You have controlAds holds still until you’re done. What you do is done in your name. Paste works here. What you copy on the screen can’t be pasted on your computer: the screen never sends it out. F8 moves the keyboard to Done.';
 // The picture the view draws: its address, and the grab it is (each grab names itself in its JPEG comment).
 const shown=(page:Page,where:string)=>page.locator(`${where} img.scr__shot`).evaluate(async(image:HTMLImageElement)=>{
  const bytes=new Uint8Array(await (await fetch(image.src)).arrayBuffer());

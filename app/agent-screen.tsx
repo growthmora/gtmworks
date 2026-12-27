@@ -43,10 +43,10 @@ type Read=Screen|'unreadable'|null|undefined;
 const leaveMs=190;
 // The picture refreshes at least every two seconds; the state is read again every ten, to see the Screen wake by itself.
 const pictureEvery=1500, stateEvery=10000;
-// A device worked by touch, whose keyboard opens only for a text field.
 // The keys a browser pastes with, in any keyboard layout: the letter where it is a Latin one, else the key's place.
 const pastes=(event:{key:string,code:string,ctrlKey:boolean,metaKey:boolean,altKey:boolean,shiftKey:boolean})=>event.key==='Insert'?event.shiftKey&&!event.ctrlKey:(event.ctrlKey||event.metaKey)&&!event.altKey&&(/^[a-z]$/i.test(event.key)?event.key.toLowerCase()==='v':event.code==='KeyV');
 const escapeKey=0xff1b;
+// A device worked by touch, whose keyboard opens only for a text field.
 const coarse='(pointer: coarse)';
 const onCoarse=(notify:()=>void)=>{ const media=window.matchMedia(coarse); media.addEventListener('change',notify); return ()=>media.removeEventListener('change',notify); };
 const refusalKeys={busy:'screenWakeBusy',missing:'screenWakeMissing',failed:'screenWakeFailed'} as const;

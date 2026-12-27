@@ -10,19 +10,19 @@ import { messageParts, sentFiles, textOf, type Reader } from './parts';
 
 const read=(text:string,{profile,images}:Reader)=>messageParts({role:'user',content:text} as SessionMessage,profile,images);
 
-/** The images every answer in a question tool's result carries, in order: the n-th is the file `a<row>-<n>`. */
-export const answerImages=(result:SessionMessage|undefined,reader:Reader)=>answersGiven(result?.content).flatMap(answer=>answerTexts(answer).flatMap(text=>read(text,reader).images));
+/** The images the answers in a question tool's result carry, in order, one given to several parts once: the n-th is the file `a<row>-<n>`. */
+export const answerImages=(result:SessionMessage|undefined,reader:Reader)=>[...new Set(answersGiven(result?.content).flatMap(answer=>answerTexts(answer).flatMap(text=>read(text,reader).images)))];
 
-/** An answered question as its person wrote the answer, with what went with it. `result`: the row that holds the answer; `at`: which of
- * its answers; `id`: the number its files are known by. */
-export function answerDrawn(asked:AskedQuestion,result:SessionMessage|undefined,at:number,id:number,reader:Reader):AskedQuestion&{with?:AnswerWith} {
+/** An answered question as its person wrote the answer, with what went with it. `result`: the row that holds the answer; `id`: the number
+ * its files are known by. */
+export function answerDrawn(asked:AskedQuestion,result:SessionMessage|undefined,id:number,reader:Reader):AskedQuestion&{with?:AnswerWith} {
  if(asked.state!=='answered') return asked;
- let from=answersGiven(result?.content).slice(0,at).flatMap(answer=>answerTexts(answer).flatMap(text=>read(text,reader).images)).length;
+ const all=answerImages(result,reader);
  const files:MessageFile[]=[]; const carries:NonNullable<AnswerWith['carries']>=[];
  const words=(text:string)=>{
   if(asked.choices.some(choice=>choice.trim()===text.trim())) return text;
-  const parts=read(text,reader); const start=from; from+=parts.images.length;
-  files.push(...sentFiles(parts,n=>`a${id}-${start+n}`).map(file=>({...file,id:files.length+file.id}))); carries.push(...parts.carries??[]);
+  const parts=read(text,reader);
+  files.push(...sentFiles(parts,n=>`a${id}-${all.indexOf(parts.images[n])}`).map(file=>({...file,id:files.length+file.id}))); carries.push(...parts.carries??[]);
   return parts.body===answerAlone&&(parts.images.length||parts.refs.length||parts.carries)?'':parts.body;
  };
  const answer=Array.isArray(asked.answer)?asked.answer.map(words):words(asked.answer);

@@ -72,13 +72,13 @@ test('an image sent alone says it is the answer, and the card draws the image an
  assert.equal(card.answer,''); assert.equal(card.with.files.length,1); assert.equal(card.with.files[0].image,true);
 });
 
-test('of several parts the ones left open take the files, a pick stays a pick, and each image keeps its own key',async()=>{
+test('of several parts the ones left open take the files, a pick stays a pick, and the one picture has one key',async()=>{
  const {messages}=await answered({questions:[{question:'City?',choices:['Cairo','Giza']},{question:'Shot?'},{question:'Formats?',choices:['Reel','Story'],multi_select:true}]},async engine=>{
   const ready=await prepareAttachments(engine,{text:'See this',files:[shot],links:[],refs:[],steer:true});
   return {answers:['Giza',ready.text,[ready.text]],shown:{answers:['Giza','See this',['See this']],with:[null,{files:[{id:0,name:'shot.png'}]},{files:[{id:0,name:'shot.png'}]}]}};
  });
  const cards=cardOf(messages); const row=/^a(\d+)-/.exec(cards[1].with.files[0].key)[1];
- assert.deepEqual(cards.map(card=>[card.answer,card.with?.files.map(each=>each.key)]),[['Giza',undefined],['See this',[`a${row}-0`]],[['See this'],[`a${row}-1`]]]);
+ assert.deepEqual(cards.map(card=>[card.answer,card.with?.files.map(each=>each.key)]),[['Giza',undefined],['See this',[`a${row}-0`]],[['See this'],[`a${row}-0`]]]);
 });
 
 test('typed words that only resemble an attachment stay as they were typed',async()=>{

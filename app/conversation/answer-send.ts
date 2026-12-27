@@ -1,5 +1,5 @@
 import type { AnswerWith } from '@/lib/conversations';
-import type { BoardCarried } from '@/lib/carried-boards.mjs';
+import { hasThing, type BoardCarried } from '@/lib/carried-boards.mjs';
 import type { LiveSettled } from '@/lib/conversation-live.mjs';
 import { keepSentImages, sentImageName } from '@/lib/sent-images';
 import { carryOf } from '@/app/conversation/carried';
@@ -17,6 +17,8 @@ const answerKey=(question:string)=>`answer:${question}`;
  * is told, and nothing has gone anywhere: the message stays in the box. The images are drawn from this tab's own copies. */
 export async function sendAnswer(to:{company:string,conversation:string,run:string,question:string,parts?:readonly LivePart[]},text:string,attached?:Attached):Promise<{failure:string}|{settled:LiveSettled|null}> {
  const {parts:asked,...at}=to; const files=attached?.files??[];
+ // A quote travels in the words, and the board beside the chat is read with something put from it: neither makes an answer of files.
+ if(attached&&!files.length&&!attached.links.length&&!attached.chats.length&&!hasThing(attached.carries)) attached=undefined;
  const box=attached?{box:true}:{text};
  const parts=asked&&partsGiven(stagesOf(to.question),asked).map(each=>each??box);
  const fields={...at,intent:'answer',...(parts?{parts:files.length?JSON.stringify(parts):parts}:{}),...(!parts||attached?{text}:{}),

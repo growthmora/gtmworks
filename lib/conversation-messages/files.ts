@@ -135,7 +135,8 @@ export async function sessionFiles({engine,list,sandbox:asked}:AgentFiles,{compa
  const running=sandbox?.state==='running';
  // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
  let images=0;
- const files=shown.flatMap(message=>[...(message.files??[]).map(file=>({file,author:message.author})),...answerFiles(message).map(file=>({file,author:'person'}))].flatMap(({file,author}):ConversationFile[]=>{
+ const answered=new Set<string>(); // A picture given to several parts of a question is listed once.
+ const files=shown.flatMap(message=>[...(message.files??[]).map(file=>({file,author:message.author})),...answerFiles(message).filter(file=>!!file.key&&!answered.has(file.key)&&answered.add(file.key)).map(file=>({file,author:'person'}))].flatMap(({file,author}):ConversationFile[]=>{
   // A voice note is part of what the reply says (#4567), never a file of the Conversation.
   if(!file.key||refused.has(file.key)||file.said!==undefined) return [];
   if(author==='person') return [{key:file.key,message:message.id,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];

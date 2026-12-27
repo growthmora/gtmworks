@@ -37,11 +37,12 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
 const shot={name:'shot.png',mimeType:'image/png',buffer:png}, sheet={name:'week1.csv',mimeType:'text/csv',buffer:Buffer.from('Shop,Cans\nHarbour Deli,41\n')};
 const attach=async(page:Page,...files:{name:string,mimeType:string,buffer:Buffer}[])=>{ await page.locator('.composer input[type=file]').setInputFiles(files); await expect(tiles(page)).toHaveCount(files.length); };
 const loaded=(image:ReturnType<Page['locator']>)=>expect.poll(()=>image.evaluate(drawn=>(drawn as HTMLImageElement).complete&&(drawn as HTMLImageElement).naturalWidth>0),{timeout:20000}).toBe(true);
-async function asked(page:Page,questions:object,ask:string) {
+async function asked(page:Page,questions:object,ask:string,before='') {
  const conversation=randomUUID();
  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
+ if(before) { await box(page).fill(`REPLY ${before}`); await box(page).press('Enter'); await expect(page.locator('li[data-author=agent][data-reply] .bubble--agent')).toHaveText(before,{timeout:20000}); }
  await box(page).fill(`CALL clarify ${JSON.stringify(questions)}\nREPLY Thank you.`); await box(page).press('Enter');
  await expect(page.locator('.reply-card')).toContainText(ask,{timeout:20000});
  return conversation;
@@ -127,4 +128,25 @@ test('an attachment that cannot go with the answer is told, and the message stay
  await page.unroute('**/api/conversations');
  await box(page).press('Enter'); await done(page);
  expect((await answersOf(conversation))[0]).toBe('Giza'); expect((await answersOf(conversation))[1]).toContain('And this\n');
+});
+
+test('a quote of the Agent\'s words answers the parts left open, and Steer never takes a file past the question',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=await asked(page,{questions:[{question:'Which city?',choices:['Cairo','Giza']},{question:'Which day?',choices:['Sat','Sun']}]},'Which city?','The launch plan in full.');
+ const card=page.locator('.reply-card');
+ await card.getByRole('button',{name:/Giza/}).click(); await card.getByRole('button',{name:/Sun/}).click();
+ await attach(page,shot); await box(page).fill('Steer me');
+ const steer=page.getByRole('button',{name:/^Steer Ads now/});
+ if(await steer.count()) { await steer.click(); await expect(page.locator('.composer')).toContainText('Every part of the question has an answer.'); await expect(box(page)).toHaveValue('Steer me'); }
+ expect(fake.settings.chat.steered.filter((each:{text:string})=>each.text.includes('Steer me'))).toEqual([]);
+ await page.locator('.composer .att').getByRole('button',{name:/^Remove/}).click(); await expect(tiles(page)).toHaveCount(0);
+ await card.getByRole('button',{name:/Sun/}).click();
+ await page.locator('li[data-author=agent][data-reply] .bubble--agent').first().evaluate(reply=>{ const walker=document.createTreeWalker(reply,NodeFilter.SHOW_TEXT); while(walker.nextNode()) { const node=walker.currentNode as Text; const at=node.data.indexOf('launch plan'); if(at>=0) { getSelection()!.setBaseAndExtent(node,at,node,at+11); return; } } });
+ await page.getByRole('toolbar',{name:'Selected words'}).getByRole('button',{name:'Cite'}).click();
+ await expect(page.locator('.cite-edit__in')).toBeFocused(); await page.keyboard.type('Why?'); await page.keyboard.press('Enter');
+ await box(page).fill('As here'); await box(page).press('Enter');
+ await done(page);
+ const [city,day]=await answersOf(conversation); expect(city).toBe('Giza'); expect(day).toContain('As here'); expect(day).toContain('launch plan');
+ await page.reload();
+ const last=page.locator('.reply-card').nth(1); await expect(last).toContainText('As here',{timeout:20000}); await expect(last.locator('.cites')).toContainText('Why?');
 });

@@ -254,7 +254,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
    acts={{...(talking?{}:{edit}),sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} escStops={!record?.asking} history={history} anyFile agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
-   editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:(words:string,files:File[],carries:readonly BoardCarried[])=>steer.steer!(words,undefined,files,carries)}:undefined} slash={slash} references={references} linkChats={conversation.id} carry={conversation.agent_id?{company,agent:conversation.agent_id,conversation:conversation.id}:undefined} send={async(message,sendKey,files,_after,links,chats,saidByChat=false,carries=[]):Promise<Sent>=>{
+   editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:async(words:string,files:File[],carries:readonly BoardCarried[])=>steer.asks&&(files.length>0||hasThing(carries))?'questionConfirmFirst':await steer.steer!(words,undefined,files,carries)}:undefined} slash={slash} references={references} linkChats={conversation.id} carry={conversation.agent_id?{company,agent:conversation.agent_id,conversation:conversation.id}:undefined} send={async(message,sendKey,files,_after,links,chats,saidByChat=false,carries=[]):Promise<Sent>=>{
    const typed=message.trim();
    // A message with cites (#5034) goes as one with a file does: at once, never as the edit of a queued one, an answer or a command.
    // So does one with a Task or a node put into it (#5173); the board beside the chat alone is none, and waits with the words.
@@ -276,7 +276,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    if(!saidByChat&&!(queueing&&sessionCommand(typed))) {
     if(steer?.answer) return await steer.answer(message,attached?{files,links,chats,carries}:undefined);
     if(steer?.asks&&attached) return 'questionConfirmFirst';
-   }
+   } else if(!saidByChat&&steer?.asks&&attached) return 'commandWithAttachment'; // An alias the box's own check does not know.
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500);
    // past the messages a Stop paused, which wait for Resume (queue-store.ts, `fresh`), it goes at once.
    // One with files or links, and a command, goes to the Engine as before. It waits under the box's send key (#3696): the

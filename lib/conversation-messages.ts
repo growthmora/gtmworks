@@ -237,7 +237,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  const askedAt=(index:number)=>{ const stopped=(stopRow.get(turnAt[index])??-1)>index; return questionsAt(all,index,newest).filter(asked=>!stopped||asked.state==='answered'); };
  // An answer as its person wrote it, with what went with it (#5400).
  const answeredAt=(asked:AskedQuestion,index:number)=>{ const cut=asked.key.lastIndexOf(':'); const call=asked.key.slice(0,cut);
-  const result=all.slice(index+1).find(one=>one?.role==='tool'&&one.tool_call_id===call); return answerDrawn(asked,result,Number(asked.key.slice(cut+1)),result?idOf(result):0,reader); };
+  const result=all.slice(index+1).find(one=>one?.role==='tool'&&one.tool_call_id===call); return answerDrawn(asked,result,result?idOf(result):0,reader); };
  const besideAsk=(message:SessionMessage|undefined,index:number)=>!!message&&toolTurn(message)&&agentWords(message)&&(askedAt(index).length>0||permissionAsked(all,index));
  turn=0;
  for(let index=0;index<prefix.length;index++) if(startsTurn(all[index])) turn=index;
