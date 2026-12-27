@@ -29,12 +29,12 @@ export const clickPath: Step[] = [
   { name: 'inbox', link: '.shell-rail a[href$="/approvals"]', path: '/approvals', content: '.waiting-view', motion: opensPage },
   { name: 'activity log', open: '#btn-more', link: '.shell-rail [role="menu"] a[href$="/log"]', path: '/log', content: '.log-page', motion: opensPage },
 ];
-// An Agent face's own life is not part of opening a page (#133, #697): its breath, a state's loop and its dot's ring,
-// the CSS animations below by name, all of them infinite; the eyes' and the highlight's lean toward the pointer and the
-// tile's hover lift, the CSS transitions of these face parts (app/face.css); and its blinks, glances and moments, the
-// script animations components/face-life plays on a face's parts. Every other transition inside a face, its expression
+// An Agent face's own life is not part of opening a page (#133, #697): a state's loop and its dot's ring, the
+// CSS animations below by name, all of them infinite; the eyes' and the highlight's lean toward the pointer and the
+// tile's hover lift, the CSS transitions of these face parts (app/face.css); and its breath, blinks, glances and
+// moments, the script animations components/face-life plays on a face's parts. Every other transition inside a face, its expression
 // easing to a new state among them, is part of the page and is measured.
-export const faceAnimations = ['gw-face-breath', 'gw-face-bounce', 'gw-face-sway', 'gw-face-drift', 'gw-face-tick', 'gw-face-settle', 'gw-face-glow', 'gw-face-gaze', 'gw-face-swirl', 'gw-face-nudge', 'gw-dot-ping'];
+export const faceAnimations = ['gw-face-glow', 'gw-face-gaze', 'gw-face-swirl', 'gw-face-nudge', 'gw-dot-ping'];
 export const faceTransitions = '.face, .face .f-eyes, .face .f-specs';
 export const faceParts = '.face, .face *';
 // What a wait for motion to end leaves out (`motionEnded`, tests/settled.ts): an Agent face's own life.
