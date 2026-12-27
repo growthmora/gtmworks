@@ -16,6 +16,21 @@ const suiteOf = (dir: string) => new Promise<{ status: number | null; stdout: st
     { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined, PLAYWRIGHT_JSON_OUTPUT_FILE: undefined } },
     (_, stdout, stderr) => done({ status: run.exitCode, stdout, stderr }));
 });
+type Result = { status: string; workerIndex: number; errors: string[]; attachments: { name: string; path?: string }[] };
+type Suite = { specs?: { title: string; ok: boolean; tests: { results: (Omit<Result, 'errors'> & { errors?: { message: string }[] })[] }[] }[]; suites?: Suite[] };
+/** Runs the suite in `dir` and reads its JSON report: every test's results, with their errors' words without colours. */
+const resultsOf = async (dir: string) => {
+  const run = await suiteOf(dir);
+  const output = run.stdout + run.stderr;
+  expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
+  const walk = (suites: Suite[] = []): (Result & { title: string; ok: boolean })[] => suites.flatMap(suite => [
+    ...(suite.specs ?? []).flatMap(({ title, ok, tests }) => tests.flatMap(each => each.results.map(result => (
+      { ...result, title, ok, errors: (result.errors ?? []).map(error => error.message.replace(/\u001b\[[0-9;]*m/g, '')) })))),
+    ...walk(suite.suites),
+  ]);
+  const results = walk((JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as { suites: Suite[] }).suites);
+  return { status: run.status, output, results, resultOf: (title: string) => results.find(result => result.title === title) };
+};
 const probe = (page: Page) => page.setContent('<img src="https://outside.example.org/probe.png">').then(() => page.waitForLoadState('load'));
 
 test('a page\'s outside request is aborted and its host is reported', async ({ page, outsideRequests }) => {
@@ -197,20 +212,7 @@ test('names one occurrence the app and Chromium both report once, with the app\\
  });
 });
 `);
-    const run = await suiteOf(dir);
-    const output = run.stdout + run.stderr;
-    expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
-    const results: { title: string; status: string; errors: string[] }[] = [];
-    const walk = (suites: { specs?: { title: string; tests: { results: { status: string; errors?: { message: string }[] }[] }[] }[]; suites?: unknown[] }[] = []) => {
-      for (const suite of suites) {
-        for (const spec of suite.specs ?? []) for (const each of spec.tests) for (const result of each.results) {
-          results.push({ title: spec.title, status: result.status, errors: (result.errors ?? []).map(error => error.message.replace(/\u001b\[[0-9;]*m/g, '')) });
-        }
-        walk(suite.suites as typeof suites);
-      }
-    };
-    walk(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).suites);
-    const resultOf = (title: string) => results.find(result => result.title === title);
+    const { status, output, resultOf } = await resultsOf(dir);
     const page = resultOf('throws an error in the page nobody declared');
     expect(page?.status, output).toBe('failed');
     expect(page!.errors.length, `its assertions passed, so its page's error is the only one:\n${output}`).toBe(1);
@@ -220,7 +222,7 @@ test('names one occurrence the app and Chromium both report once, with the app\\
     expect(client!.errors.join('\n')).toMatch(/source: error-page, path: \/somewhere, message: undeclared client error/);
     expect(resultOf('declares the errors it provokes')?.status, output).toBe('passed');
     expect(resultOf("names one occurrence the app and Chromium both report once, with the app's source")?.status, output).toBe('passed');
-    expect(run.status).not.toBe(0);
+    expect(status).not.toBe(0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -303,20 +305,7 @@ test('a test that failed on its own names only its own error', async ({ page }) 
  });
 });
 `);
-    const run = await suiteOf(dir);
-    const output = run.stdout + run.stderr;
-    expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
-    const results: { title: string; status: string; errors: string[] }[] = [];
-    const walk = (suites: { specs?: { title: string; tests: { results: { status: string; errors?: { message: string }[] }[] }[] }[]; suites?: unknown[] }[] = []) => {
-      for (const suite of suites) {
-        for (const spec of suite.specs ?? []) for (const each of spec.tests) for (const result of each.results) {
-          results.push({ title: spec.title, status: result.status, errors: (result.errors ?? []).map(error => error.message.replace(/\u001b\[[0-9;]*m/g, '')) });
-        }
-        walk(suite.suites as typeof suites);
-      }
-    };
-    walk(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).suites);
-    const resultOf = (title: string) => results.find(result => result.title === title);
+    const { status, output, resultOf } = await resultsOf(dir);
     const left = resultOf('a page left open with two elements of one id');
     expect(left?.status, output).toBe('failed');
     expect(left!.errors.join('\n')).toMatch(/id "md-jobs" on 2 elements at http:\/\/127\.0\.0\.1:\d+\/duplicated/);
@@ -341,6 +330,59 @@ test('a test that failed on its own names only its own error', async ({ page }) 
     expect(own?.status, output).toBe('failed');
     expect(own!.errors.join('\n')).toMatch(/its own failure/);
     expect(own!.errors.join('\n')).not.toMatch(/same id/);
-    expect(run.status).not.toBe(0);
+    expect(status).not.toBe(0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// A context a test opens and leaves open ends with it (#5377): `browser` lives as long as the worker, and Playwright gives a
+// failed test the snapshot of the oldest page still open, so one left behind showed another test's page as the failure's.
+// One a `beforeAll` opened stays, and a failed test's own stays until Playwright has read it. A real Playwright run of the
+// fixture, as the proofs above.
+test('a context a test leaves open is closed with it, and a failure shows its own page', async () => {
+  test.setTimeout(120000);
+  mkdirSync(resolve('test-results'), { recursive: true });
+  const dir = mkdtempSync(join(resolve('test-results'), 'left-contexts-'));
+  try {
+    writeFileSync(join(dir, 'playwright.config.ts'), `import { defineConfig } from '@playwright/test';
+export default defineConfig({ testDir: '.', testMatch: 'left.spec.ts', workers: 1, retries: 0, outputDir: 'out', reporter: [['json', { outputFile: 'report.json' }]] });
+`);
+    writeFileSync(join(dir, 'left.spec.ts'), `import { test, expect, type Browser, type BrowserContext } from ${JSON.stringify(resolve('tests/offline-browser'))};
+
+const opened = async (browser: Browser, words: string) => {
+ const context = await browser.newContext();
+ await (await context.newPage()).setContent(\`<p>\${words}</p>\`);
+ return context;
+};
+
+test('leaves a context open', async ({ browser }) => { await opened(browser, 'the page left open'); });
+
+test('fails with a page of its own', async ({ browser }) => {
+ test.fail();
+ await opened(browser, 'the page of the failure');
+ throw new Error('its own failure');
+});
+
+test('finds none of the failed test', async ({ browser }) => { expect(browser.contexts()).toHaveLength(0); });
+
+test.describe('a hook', () => {
+ let kept: BrowserContext;
+ test.beforeAll(async ({ browser }) => { kept = await opened(browser, 'the page of the hook'); });
+ test.afterAll(() => kept.close());
+ test('leaves one beside the hook', async ({ browser }) => { await opened(browser, 'the page beside it'); });
+ test('finds the one the hook opened', async ({ browser }) => {
+  expect(browser.contexts()).toEqual([kept]);
+  await expect(kept.pages()[0].locator('p')).toHaveText('the page of the hook');
+ });
+});
+`);
+    const { results, resultOf } = await resultsOf(dir);
+    const shown = readFileSync(resultOf('fails with a page of its own')!.attachments.find(attachment => attachment.name === 'error-context')!.path!, 'utf8');
+    // The snapshot's own line: the file quotes the test's source too, which holds the same words.
+    expect(shown).toMatch(/- paragraph.*: the page of the failure/);
+    expect(results.map(result => [result.title, result.ok]), results.flatMap(result => result.errors).join('\n')).toEqual([
+      ['leaves a context open', true], ['fails with a page of its own', true], ['finds none of the failed test', true],
+      ['leaves one beside the hook', true], ['finds the one the hook opened', true],
+    ]);
+    expect(new Set(results.map(result => result.workerIndex)).size, 'one worker ran them all, so its browser was the same').toBe(1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
