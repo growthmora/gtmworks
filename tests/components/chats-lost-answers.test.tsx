@@ -19,7 +19,7 @@ vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.
 // #4217: an act on a Conversation whose answer never came may have been done, so it is never told as one that changed
 // nothing, and the page is read again once the server can be reached; one failed read of the list is not its end.
 let reachable = true;
-beforeEach(() => { reachable = true; vi.stubGlobal('fetch', vi.fn(async (url: string) => { if (String(url) === '/api/health') { if (!reachable) throw new TypeError('Failed to fetch'); return new Response('{}'); } return Response.json({}); })); });
+beforeEach(() => { window.history.replaceState(null, ''); reachable = true; vi.stubGlobal('fetch', vi.fn(async (url: string) => { if (String(url) === '/api/health') { if (!reachable) throw new TypeError('Failed to fetch'); return new Response('{}'); } return Response.json({}); })); });
 afterEach(() => { vi.unstubAllGlobals(); vi.mocked(archiveConversations).mockReset(); vi.mocked(deleteConversation).mockReset(); vi.mocked(renameConversation).mockReset(); router.refresh.mockClear(); localStorage.clear(); });
 const chat = (id: string, title: string): ListedChat => ({ id, title, line: '', at: '2026-12-20T09:00:00Z', created: '2026-12-20T08:00:00Z', archived: false, status: 'idle', tokens: null, face: { id: 'ag-1', name: 'Mona' } } as unknown as ListedChat);
 const listed = (...items: ListedChat[]): ConversationPage => ({ items, next: null, counts: { current: items.length, archived: 0 }, settling: false, agents: [], statuses: {} } as unknown as ConversationPage);
