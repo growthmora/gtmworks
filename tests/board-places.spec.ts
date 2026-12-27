@@ -54,7 +54,7 @@ test('a Plan board and a Kanban board open again as they were narrowed, by their
  for (const name of ['Brew guide', 'Price list']) await make(`lists/${list}/cards`, { name });
  const plan = page.frameLocator('iframe[name="gw-plan"]');
  const boards = [
-  { path: `plan/b/${board}`, cards: plan.locator('#canvas [data-card]:visible'), all: 2, some: 1, open: () => plan.locator('#filter-button').click(), box: plan.locator('#filter-keyword'), words: 'brew', clear: () => plan.locator('#filter-clear').click() },
+  { path: `plan/b/${board}`, cards: plan.locator('#canvas [data-card]:visible'), all: 2, some: 1, open: () => plan.locator('#filter-button').click(), box: plan.locator('#filter-keyword'), words: 'brew', clear: async () => { await plan.locator('#filter-button').click(); await plan.locator('#filter-clear-all').click(); } },
   { path: 'work/kanban?board=default', cards: page.locator('#board-cols .kcard'), all: 65, some: 20, open: () => page.getByRole('button', { name: 'Search tasks' }).click(), box: page.locator('#bf-q'), words: 'open', clear: () => page.locator('.bt-filters').getByRole('button', { name: 'Clear filters' }).click() },
  ];
  for (const { path, cards, all, some, open, box, words, clear } of boards) {
@@ -62,6 +62,8 @@ test('a Plan board and a Kanban board open again as they were narrowed, by their
   const away = async () => { await page.locator('.sidebar, .shell-rail').getByRole('link', { name: 'Numbers' }).first().click(); await expect(cards).toHaveCount(0); };
   const ways: [string, () => Promise<unknown>][] = [['its tab', async () => { await away(); await page.locator(`.chat-tabs [data-tab="${path}"] > a`).click(); }], ['Back', async () => { await away(); await page.goBack(); }], ['a reload', () => page.reload()]];
   for (const [way, back] of ways) { await back(); await expect(cards, `${path} by ${way}`).toHaveCount(some, { timeout: 20000 }); }
+  // An address that names a filter wins over the one kept.
+  if (path.startsWith('plan/')) { await page.goto(`${at}/${path}?filter=keyword:price`); await expect(cards).toHaveCount(some, { timeout: 20000 }); await expect(cards).toContainText('Price list'); }
   await clear(); await expect(cards).toHaveCount(all); await page.reload(); await expect(cards, `${path} once cleared`).toHaveCount(all, { timeout: 20000 });
  }
 });
