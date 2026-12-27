@@ -46,10 +46,6 @@ class Refused(Exception):
     """Nothing was changed; its words reach the Agent's reply, so never a path or a key."""
 
 
-def _named(name: str, agent: str) -> str:
-    return f"{agent}'s Routine \"{name}\""
-
-
 def routine(jobs: list[dict], agent: str, asked) -> dict:
     """The one Routine of an Agent called this."""
     wanted = " ".join(str(asked or "").split())
@@ -88,7 +84,8 @@ def loop(engine, waiting: tuple[str, str], sources: list[dict]) -> list[dict] | 
         here = (path[-1]["profile"], path[-1]["job"])
         if here == waiting:
             return path
-        if here in seen or not engine.home(here[0]).is_dir():
+        # What was kept for a Routine deleted since waits for nothing.
+        if here in seen or engine.job(*here) is None:
             continue
         seen.add(here)
         with engine.within(here[0]):
@@ -107,7 +104,7 @@ def readers(members, waits: str, sources: list[str]) -> tuple[list[str], dict[st
 
 def _asks(called: str, hidden: dict | None, waits: str) -> str:
     if hidden is None:
-        who = f"The Company's Members could not be read just now, so who may read {waits}'s results and not the others' is not known."
+        who = f"Which Members may talk to {waits} could not be read just now, so who may read {waits}'s results and not the others' is not known."
     else:
         who = " ".join(f"{name} may talk to {waits} and not to {' or '.join(agents)}, and would read in {waits}'s results what "
                        f"{' and '.join(agents)} reported." for name, agents in hidden.items())
@@ -129,7 +126,7 @@ def choose(args: dict, *, engine, find, jobs_of, members, session: str, person: 
     profile, agent = find(args.get("agent"))
     job = routine(jobs_of(profile), agent, args.get("routine"))
     name = " ".join(str(job.get("name") or "").split()) or job["id"]
-    called = _named(name, agent)
+    called = after.called(agent, name)
     with engine.within(profile):
         here = after.After(engine, profile)
         if action == "remove":
@@ -150,16 +147,17 @@ def choose(args: dict, *, engine, find, jobs_of, members, session: str, person: 
         found = routine(known[its], shown, one.get("routine"))
         source = {"profile": its, "job": found["id"], "agent": shown, "name": " ".join(str(found.get("name") or found["id"]).split())}
         if engine.fed(its, found):
-            raise Refused(f"{_named(source['name'], shown)} is started by a webhook, so what it answers may hold an outsider's words, and nothing can start after it.")
+            raise Refused(f"{after.called(shown, source['name'])} is started by a webhook, so what it answers may hold an outsider's words, and nothing can start after it.")
         if source not in sources:
             sources.append(source)
     if len(sources) > after.MOST_SOURCES:
         raise Refused(f"A Routine starts after {after.MOST_SOURCES} others at most, and these are {len(sources)}.")
     path = loop(engine, (profile, job["id"]), sources)
     if path:
-        chain = ", which starts after ".join([called, *(_named(one["name"], one["agent"]) for one in path)])
+        chain = ", which starts after ".join([called, *(after.called(one["agent"], one["name"]) for one in path)])
         raise Refused(f"That is a loop, and none of them would ever start: {chain}.")
-    seeing, hidden = readers(members, agent, [one["agent"] for one in sources]) if isinstance(members, list) else ([], None)
+    # An Administrator may talk to every Agent, so a list that names this one nowhere calls it by another name.
+    seeing, hidden = readers(members, agent, [one["agent"] for one in sources]) if any(agent in one["agents"] for one in members or []) else ([], None)
     others = any(one["profile"] != profile for one in sources)
     if others and (hidden is None or hidden):
         asks = hashlib.sha256(json.dumps([profile, job["id"], sorted((one["profile"], one["job"]) for one in sources), hidden]).encode()).hexdigest()
@@ -182,7 +180,7 @@ def _told(here, engine, job: dict, called: str, sources: list[dict]) -> dict:
     """What will happen, and by when, said from how today stands."""
     now = engine.now()
     day = here.day(job, now)
-    names = ", ".join(_named(one["name"], one["agent"]) for one in sources)
+    names = ", ".join(after.called(one["agent"], one["name"]) for one in sources)
     told = {"what_happens": (f"On each day its schedule names, {called} starts within two minutes after the last of these finishes: {names}. "
                              "It is handed each one's answer of that day, or \"nothing to report\". One that finishes after the latest time "
                              "starts it once more, with everything. One that is paused, or not scheduled that day, is not waited for.")}
@@ -200,6 +198,6 @@ def _told(here, engine, job: dict, called: str, sources: list[dict]) -> dict:
         late = [one for one in sources if (found := engine.job(one["profile"], one["job"])) and not after.is_off(found)
                 and (at := engine.fire(one["profile"], found, day.start, day.end)) is not None and at >= latest]
         if late:
-            told["warning"] = (f"{', '.join(_named(one['name'], one['agent']) for one in late)} is scheduled at the latest time or after it, so {called} "
+            told["warning"] = (f"{', '.join(after.called(one['agent'], one['name']) for one in late)} is scheduled at the latest time or after it, so {called} "
                                "runs without it each day, and once more when it finishes. Offer to move one of the two.")
     return told

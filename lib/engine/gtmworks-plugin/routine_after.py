@@ -33,6 +33,8 @@ from .routine_gate import ASLEEP
 # How often the sources are looked at. Hermes's own scheduler starts what is asked of it within a minute, so a Routine starts
 # within two minutes after its last source finished.
 WATCH_SECONDS = 45.0
+# How long after its own time a run a person asks for may still stand for it: Hermes's scheduler looks once a minute.
+PENDING = 180.0
 # How long after a full run whose model never answered it is started once more, as Hermes waits before it tries a model again
 # (cron/unreachable_retry.py).
 UNREACHED_WAIT = 300.0
@@ -50,7 +52,6 @@ LIVE = ("claimed", "running")
 BROKEN = ("failed", "unknown")
 
 logger = logging.getLogger(__name__)
-_begun: set[str] = set()
 
 
 def moment(stamp) -> float | None:
@@ -144,13 +145,14 @@ class After:
         profile, ref = one["profile"], one["job"]
         job = self.engine.job(profile, ref)
         told = {**one, "agent": self.engine.shown(profile) or one["agent"], "at": None, "ended": None, "runs": [], "last": []}
+        kept = store.good(profile, ref)
+        # Neither one's words are passed (`_replies`), and its last good run is still named.
         if job is None:
-            return {**told, "state": GONE}
+            return {**told, "state": GONE, "last": [kept] if kept else []}
         told["name"] = " ".join(str(job.get("name") or one["name"]).split())
         if self.engine.fed(profile, job):
-            return {**told, "state": WEBHOOK}
+            return {**told, "state": WEBHOOK, "last": [kept] if kept else []}
         runs = self._runs(profile, ref)
-        kept = store.good(profile, ref)
         good = [run for run in runs if run["status"] == "completed"]
         if kept and all(run["id"] != kept["id"] for run in good):
             good = sorted([*good, kept], key=lambda run: -run["began"])
@@ -209,22 +211,34 @@ class After:
         if fulls:
             last = fulls[-1]
             if len(fulls) < store.MOST_STARTS and self._failed(last) and (last["answered"] or now - last["at"] >= UNREACHED_WAIT):
-                self._start(job, day, len(fulls))
+                self._start(job, store.claim(job["id"], day.name, now, len(fulls)))
             return
         latest = self.engine.fire(self.profile, job, day.start, day.end)
         if latest is None:
             return
-        if now >= latest and not any(one["kind"] == store.PART for one in rows) and not self._missed(row["job"], day):
+        standing = self._standing(row, day)
+        served = now < latest or any(one["kind"] == store.PART for one in rows)
+        if not served and self._passed_over(row["job"], latest, now):
+            if not whole(standing):
+                self._start(job, store.claim_part(job["id"], day.name, now, _missing(standing)))
+                return
+        elif not served and not self._missed(row["job"], day):
             return
-        if whole(self._standing(row, day)):
-            self._start(job, day, 0)
+        if whole(standing):
+            self._start(job, store.claim(job["id"], day.name, now, 0))
 
     def _missed(self, job: str, day: Day) -> bool:
         """Whether Hermes was off at the Routine's own time that day, and let it pass."""
         return any(run["status"] == "missed" and day.holds(moment(run.get("claimed_at"))) for run in self.engine.runs(self.profile, job))
 
-    def _start(self, job: dict, day: Day, held: int) -> None:
-        claimed = store.claim(job["id"], day.name, self.engine.now(), held)
+    def _passed_over(self, job: str, latest: float, now: float) -> bool:
+        """Whether a run a person asked for was still going at the Routine's own time: Hermes then lets that time pass and
+        notes nothing (cron/scheduler_tick.py ``_advance_or_drop_recurring``)."""
+        runs = self._runs(self.profile, job)
+        return (any(not run.get("scheduled_instant") and run["began"] <= latest <= (run["ended"] or now) for run in runs)
+                and not any(moment(run.get("scheduled_instant")) == latest for run in runs))
+
+    def _start(self, job: dict, claimed: dict | None) -> None:
         if claimed and not self.engine.start(self.profile, job["id"], STARTED):
             store.release(claimed["n"])
 
@@ -257,25 +271,26 @@ class After:
             # Asked for in the last minute of its day, and started in the first of the next.
             day = self.day(job, waits["at"])
         standing = self._standing(row, day)
-        if run is None or not (instant or started or self._stands_for_its_time(job, day, now)):
+        if run is None or not (instant or started or self._stands_for_its_time(job, day, run)):
             store.asked(ref, day.name, run and run["id"], now)
             return {"say": self.told(standing, day, store.ASKED)}
         before = [one for one in store.of_day(ref, day.name) if one["run"] != run["id"]]
-        missing = [f"{_quoted(one)} ({STATES[one['state']]})" for one in standing if one["state"] in (*AWAITED, PAUSED)]
+        missing = _missing(standing)
         fire = store.take(ref, day.name, run["id"], now, whole=whole(standing) or not missing, missing=missing,
                           failed=self._failed, started=started)
         if fire["kind"] == store.SLEPT:
             return {"say": ASLEEP}
         again = fire["kind"] == store.FULL and any(one["kind"] == store.FULL and one["run"] for one in before)
-        part = next((one for one in reversed(before) if one["kind"] == store.PART), None)
+        part = next((one for one in reversed(before) if one["kind"] == store.PART and one["run"]), None)
         return {"say": self.told(standing, day, fire["kind"], again=again, part=part)}
 
-    def _stands_for_its_time(self, job: dict, day: Day, now: float) -> bool:
+    def _stands_for_its_time(self, job: dict, day: Day, run: dict) -> bool:
         """Whether a run a person asked for took the place of the one at the Routine's own time: Hermes starts one run, not
-        two, when that time passed a moment before (cron/extra_fire.py ``pending_slot``)."""
+        two, when that time passed and its scheduler had not looked yet (cron/extra_fire.py ``pending_slot``)."""
         latest = self.engine.fire(self.profile, job, day.start, day.end)
-        after = moment(job.get("next_run_at"))
-        return (latest is not None and latest <= now and (after is None or after >= day.end)
+        asked = moment(run.get("claimed_at") or run.get("started_at"))
+        return (latest is not None and asked is not None and latest <= asked < latest + PENDING
+                and not any(moment(one.get("scheduled_instant")) == latest for one in self.engine.runs(self.profile, job["id"]) if one.get("scheduled_instant"))
                 and not any(one["kind"] in (store.FULL, store.PART) for one in store.of_day(job["id"], day.name)))
 
     # What a Run is told.
@@ -324,8 +339,8 @@ class After:
                 head += f"finished, {ran(run)}."
             else:
                 head += STATES[one["state"]] + (f", started {at(one['at'])}" if one["at"] and one["state"] in (RUNNING, FAILED) else "") + "."
-                if one["state"] not in (GONE, WEBHOOK):
-                    head += f" Its last good run: {ran(run)}." if run else " No good run of it is known."
+                good = run or next(iter([*one["runs"], *one["last"]]), None)
+                head += f" Its last good run: {ran(good)}." if good else " No good run of it is known."
             if text is not None:
                 reports.append((one, run, text, older))
                 head += f" Report {len(reports)} below is what it answered{' then' if older else ''}."
@@ -395,13 +410,21 @@ def whole(standing: list[dict]) -> bool:
     return DONE in states and not any(state in AWAITED for state in states)
 
 
+def _missing(standing: list[dict]) -> list[str]:
+    return [f"{_quoted(one)} ({STATES[one['state']]})" for one in standing if one["state"] in (*AWAITED, PAUSED)]
+
+
 def _short(text) -> str:
     said = " ".join(str(text or "").replace("```", "'''").replace('"', "'").split())
     return said if len(said) <= NAME_MOST else said[:NAME_MOST - 1] + "…"
 
 
+def called(agent: str, name: str) -> str:
+    return f"{_short(agent)}'s Routine \"{_short(name)}\""
+
+
 def _quoted(one: dict) -> str:
-    return f"{_short(one['agent'])}'s Routine \"{_short(one['name'])}\""
+    return called(one["agent"], one["name"])
 
 
 class Engine:
@@ -549,17 +572,6 @@ def _text(content) -> str:
     return ""
 
 
-def began(ctx) -> None:
-    """The first answer of a Routine's Run."""
-    run = ctx.current_cron_execution()
-    if run is None or run.execution_id in _begun:
-        return
-    if len(_begun) > 1000:
-        _begun.clear()
-    _begun.add(run.execution_id)
-    store.answered(run.job_id, run.execution_id)
-
-
 def answer(body, engine) -> dict:
     """The gate's route; ValueError when the request is not one it answers."""
     profile, job, given = (body.get(name) for name in ("profile", "job", "key")) if isinstance(body, dict) else (None, None, None)
@@ -596,20 +608,12 @@ def register(ctx) -> None:
 
     # Hermes wires a plugin's factories once each by their qualified name, so the gateway has one watch, whatever its profiles.
     def wire_after(app, adapter) -> None:
-        import asyncio
         from concurrent.futures import ThreadPoolExecutor
-        from aiohttp import web
 
         workers = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="gtmworks-after")
 
         async def gate(request):
-            try:
-                said = await asyncio.get_running_loop().run_in_executor(workers, answer, await request.json(), engine)
-            except PermissionError:
-                return web.json_response({"detail": "key"}, status=401)
-            except ValueError as error:
-                return web.json_response({"detail": str(error)}, status=422)
-            return web.json_response(said)
+            return await routine_gate.respond(request, workers, lambda body: answer(body, engine))
 
         def served() -> list[str]:
             from gateway.run import _gateway_runner_ref, _multiplex_profile_homes
@@ -627,4 +631,4 @@ def register(ctx) -> None:
         threading.Thread(target=keep_watch, daemon=True, name="gtmworks-after-watch").start()
 
     ctx.register_platform_handler("api_server", wire_after)
-    ctx.register_hook("post_api_request", lambda **_kwargs: began(ctx))
+    ctx.register_hook("post_api_request", lambda **_kwargs: routine_gate.began(ctx, store.answered))

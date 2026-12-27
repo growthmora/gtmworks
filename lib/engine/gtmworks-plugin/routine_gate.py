@@ -13,6 +13,8 @@ NAME = "gtmworks"
 PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 JOB = re.compile(r"^[0-9a-f]{6,64}$")
 ASLEEP = '{"wakeAgent": false}'
+# The Runs whose first answer was told of already, by the gate that keeps it.
+_begun: set[tuple[str, str]] = set()
 STUB = '''"""Written by gtmworks for the Routine this file is named by; the choice a person made for it writes and removes this file."""
 import runpy
 import sys
@@ -50,3 +52,30 @@ def write(home: Path, name: str) -> None:
 
 def remove(home: Path, name: str) -> None:
     _file(home, name).unlink(missing_ok=True)
+
+
+def began(ctx, keep) -> None:
+    """`keep(job, run)` at the first answer of a Routine's Run, from which on it may have done something."""
+    run = ctx.current_cron_execution()
+    if run is None or (keep.__module__, run.execution_id) in _begun:
+        return
+    if len(_begun) > 2000:
+        _begun.clear()
+    _begun.add((keep.__module__, run.execution_id))
+    keep(run.job_id, run.execution_id)
+
+
+async def respond(request, workers, answer, then=None):
+    """One route's answer over HTTP: `answer(body)` on a worker, its refusals as statuses, and `then(body, said)` after it."""
+    import asyncio
+    from aiohttp import web
+    try:
+        body = await request.json()
+        said = await asyncio.get_running_loop().run_in_executor(workers, answer, body)
+    except PermissionError:
+        return web.json_response({"detail": "key"}, status=401)
+    except ValueError as error:
+        return web.json_response({"detail": str(error)}, status=422)
+    if then:
+        then(body, said)
+    return web.json_response(said)

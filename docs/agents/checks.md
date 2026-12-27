@@ -58,7 +58,7 @@ One sign-in of an App is shared by the Agents an Administrator picked (#4449, AD
 
 ## Every Engine pin bump: a Routine that starts after others
 
-A Routine that starts when other Agents' Routines finish (#5424, ADR 0099) leans on Hermes's run-now, run ledger, store lock and sessions, read across profiles from gtmworks's plugin. The pull request that bumps the pin runs `sh docs/engine-probes/routine-after/run.sh` on the new image (about fourteen minutes); it exits non-zero when an answer differs from `docs/engine-probes/routine-after.md`.
+A Routine that starts when other Agents' Routines finish (#5424, ADR 0099) leans on Hermes's run-now, run ledger, store lock and sessions, read across profiles from gtmworks's plugin. The pull request that bumps the pin runs `sh docs/engine-probes/routine-after/run.sh` on the new image (about eighteen minutes); it exits non-zero when an answer differs from `docs/engine-probes/routine-after.md`.
 
 ## Every Engine pin bump: what a webhook's Run may do
 

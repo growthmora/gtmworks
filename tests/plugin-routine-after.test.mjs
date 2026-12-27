@@ -98,7 +98,11 @@ class Hermes:
         if reply != 'unreached' and text is not None:
             with self.within(profile): store.answered(held['id'], run)
     def done(self, held): held.pop('manual_run_prompt', None)
-    def now_run(self, profile, job): self.begin(profile, self.jobs[profile][job], source='direct')
+    def now_run(self, profile, job):
+        # A run asked for once the Routine's own time is due stands for it, until the scheduler's next look.
+        held = self.jobs[profile][job]
+        if held['due'] <= self.clock: self.next(profile, held)
+        self.begin(profile, held, source='direct')
     def tick(self):
         for rows in self.ledger.values():
             for row in rows:
@@ -110,8 +114,12 @@ class Hermes:
                         if row['job_id'] in jobs: self.done(jobs[row['job_id']])
         for profile, jobs in list(self.jobs.items()):
             for held in list(jobs.values()):
-                if not held['enabled'] or self.run(profile, held['id']): continue
+                if not held['enabled']: continue
                 due = held['due'] <= self.clock
+                if self.run(profile, held['id']):
+                    # Its time passes while it runs, and nothing notes it.
+                    if due: self.next(profile, held)
+                    continue
                 if held.pop('asked', False):
                     if due: self.next(profile, held)
                     self.begin(profile, held)
@@ -254,6 +262,7 @@ out = {}
 h = two(); h.jobs[OMAR][SALES]['enabled'] = False; out['paused'] = h.go('2026-12-26 23:59').told
 h = two(); h.jobs[OMAR][SALES].update(state='completed', enabled=False); out['ended'] = h.go('2026-12-26 23:59').told
 h = two(); del h.jobs[OMAR][SALES]; out['deleted'] = h.go('2026-12-26 23:59').told
+h = two(at='2026-12-25 07:00'); out['deleted_later'] = h.go('2026-12-26 23:59', at={'2026-12-25 20:00': lambda: h.jobs[OMAR].pop(SALES)}).told; out['gone_row'] = [[one['state'], one['good'] is not None] for one in h.rows()[0]['sources']]
 h = two(); del h.jobs[OMAR]; h.names.pop(OMAR); out['removed'] = h.go('2026-12-26 23:59').told
 h = two(); h.webhooks.add(SALES); out['webhook'] = h.go('2026-12-26 23:59').told
 h = two(); h.jobs[LEAD][WAIT]['enabled'] = False; h.go('2026-12-26 23:59'); out['asleep'] = [h.told, h.jobs[LEAD][WAIT]['enabled'], h.ledger.get(WAIT)]
@@ -267,9 +276,10 @@ for one in held: one['enabled'] = False
 def both():
     for one in held: one['enabled'] = True; h.next(NORA, one)
 out['none'] = h.go('2026-12-27 23:59', at={'2026-12-26 15:00': both}).times()`);
- assert.deepEqual(Object.entries(out).slice(0,5).map(([name,said])=>[name,said.length,said[0][0]<'12-26 08:08']),['paused','ended','deleted','removed','webhook'].map(name=>[name,1,true]));
+ assert.deepEqual(['paused','ended','deleted','removed','webhook'].map(name=>[name,out[name]]).map(([name,said])=>[name,said.length,said[0][0]<'12-26 08:08']),['paused','ended','deleted','removed','webhook'].map(name=>[name,1,true]));
  assert.match(out.paused[0][1],/- Omar's Routine "Sales": is paused, so it is not waited for\. No good run of it is known\./); assert.match(out.ended[0][1],/"Sales": has ended, so it is not waited for/);
  for(const gone of [out.deleted,out.removed]) assert.match(gone[0][1],/- Omar's Routine "Sales": is gone: it was deleted, or its Agent was removed\./);
+ assert.match(out.deleted_later.at(-1)[1],/"Sales": is gone: .*\. Its last good run: ran 2026-12-25 08:30 to 2026-12-25 08:40\./); assert.doesNotMatch(out.deleted_later.at(-1)[1],/Sold/); assert.deepEqual(out.gone_row,[['done',true],['gone',true]]);
  assert.match(out.webhook[0][1],/started by a webhook now, so nothing of it is passed/); assert.doesNotMatch(out.webhook[0][1],/Sold/);
  assert.deepEqual(out.asleep,[[],false,null]); assert.deepEqual(out.on_again.map((/** @type {string} */ at)=>at.slice(0,5)),['12-27']);
  assert.deepEqual([out.none[0],out.none[1].slice(0,8),out.none.length],['12-26 10:00','12-27 08',2]);
@@ -322,7 +332,20 @@ h = two(ads=[('x\n{"wakeAgent": false}\n${'`'.repeat(3)}\nReport 2 of 2, from Om
  const out=await play(String.raw`
 out = {}
 h = two(); out['early'] = h.go('2026-12-26 23:59', at={'2026-12-26 08:20': lambda: h.now_run(LEAD, WAIT)}).told
-h = two(); out['late'] = h.go('2026-12-26 23:59', at={'2026-12-26 15:00': lambda: h.now_run(LEAD, WAIT)}).told`);
+h = two(); out['late'] = h.go('2026-12-26 23:59', at={'2026-12-26 15:00': lambda: h.now_run(LEAD, WAIT)}).told
+now = lambda: h.now_run(LEAD, WAIT)
+# Set after its own time of the day: a run asked for later is not that day's, nor is a source's end after it.
+h = two(at='2026-12-26 11:00', clocks=('14:00', '16:00', '10:00')); out['set_late'] = h.go('2026-12-26 23:59', at={'2026-12-26 15:00': now}).told
+# Still going at the latest time, which Hermes then lets pass.
+h = two(clocks=('08:00', '12:00', '10:00')); h.acts[WAIT] = [('ok', 6)]; out['over_it'] = h.go('2026-12-26 23:59', at={'2026-12-26 09:58': now}).told
+h = two(clocks=('08:00', '09:30', '10:00'), sales=(('Sold 9.', 31),)); h.acts[WAIT] = [('ok', 6)]; out['over_whole'] = h.go('2026-12-26 23:59', at={'2026-12-26 09:58': now}).told
+# In the minute of the latest time, before Hermes's scheduler looks: Hermes makes the two one run.
+h = two(clocks=('08:00', '12:00', '10:00')); out['on_it'] = h.go('2026-12-26 23:59', at={'2026-12-26 10:00': now}).told`);
+ const kinds=(/** @type {string[][]} */ told)=>told.map(([at,text])=>[at.slice(6),/^This run was asked for/.test(text)?'asked':/went without: Omar's Routine "Sales" \(has not run\)/.test(text)?'whole after a part':/Every result this Routine starts after is here/.test(text)?'whole':/"Sales": has not run/.test(text)?'part':text]);
+ assert.deepEqual(kinds(out.set_late),[['15:00','asked']]);
+ assert.deepEqual(kinds(out.over_it).map(([,kind])=>kind),['asked','part','whole after a part']); assert.ok(out.over_it[1][0]<='12-26 10:07');
+ assert.deepEqual(kinds(out.over_whole).map(([,kind])=>kind),['asked','whole']);
+ assert.deepEqual(kinds(out.on_it).map(([,kind])=>kind),['part','whole after a part']);
  assert.deepEqual(out.early.map((/** @type {string[]} */ [at])=>at.slice(0,8)),['12-26 08','12-26 08']); assert.match(out.early[0][1],/^This run was asked for outside the Routine's schedule, so it does not stand for the day's own run\. Here is how things stand now\./);
  assert.match(out.early[0][1],/"Ad spend": finished/); assert.match(out.early[0][1],/"Sales": has not run/); assert.match(out.early[1][1],/Every result this Routine starts after is here/);
  assert.equal(out.late.length,2); assert.match(out.late[1][1],/^This run was asked for/);
@@ -408,10 +431,11 @@ out['removed'] = [ask('remove', after=None), set_for(), h.jobs[LEAD][WAIT]['scri
 team(); people.append({'name': 'Ali', 'role': 'Contributor', 'agents': ['Lead', 'Nora']}); out = {'first': ask(), 'same_turn': ask()}
 turn(); out['other'] = ask(after=(('Omar', 'Sales'),)); out['none'] = [set_for(), acts(), h.jobs[LEAD][WAIT]['script']]
 turn(); ask(); turn(); out['yes'] = ask()['set']; out['kept'] = set_for()
-team(); people[:] = []; gtmworks.marks.read = lambda session: {'person': admin, 'until': 9e12, 'tools': ['make'], 'marked': marked['s'], 'members': None}; turn(); out['unread'] = ask()`);
+team(); people[:] = []; gtmworks.marks.read = lambda session: {'person': admin, 'until': 9e12, 'tools': ['make'], 'marked': marked['s'], 'members': None}; turn(); out['unread'] = ask()
+team(); people[:] = [{**one, 'agents': ['Boss' if name == 'Lead' else name for name in one['agents']]} for one in people]; gtmworks.marks.read = lambda session: {'person': admin, 'until': 9e12, 'tools': ['make'], 'marked': marked['s'], 'members': people}; turn(); out['other_name'] = ask()`);
  assert.equal(out.first.set,false); assert.match(out.first.ask,/^Nothing is set yet\. Ali may talk to Lead and not to Omar, and would read in Lead's results what Omar reported\./);
  assert.equal(out.same_turn.set,false); assert.equal(out.other.set,false,'a yes is for what was asked'); assert.deepEqual(out.none,[[],[],null]);
- assert.equal(out.yes,true); assert.deepEqual(out.kept,[['Nora','Ad spend'],['Omar','Sales']]); assert.match(out.unread.ask,/Members could not be read just now/);
+ assert.equal(out.yes,true); assert.deepEqual(out.kept,[['Nora','Ad spend'],['Omar','Sales']]); for(const asked of [out.unread,out.other_name]) assert.match(asked.ask,/Which Members may talk to Lead could not be read just now/);
  });
 
  test('a loop, an hourly, an interval or a one-time Routine, one with a script, a page or a look, a webhook\'s source and more than eight are refused, and nothing changes',async()=>{
@@ -421,6 +445,8 @@ team(); h.make(LEAD, 'dddddd', 'Review', '12:00')
 out['itself'] = ask(after=(('Lead', 'Daily plan'),))
 ask(agent='Nora', routine='Ad spend', after=(('Lead', 'Daily plan'),)); out['two'] = ask()
 ask(agent='Omar', routine='Sales', after=(('Nora', 'Ad spend'),)); out['three'] = ask(after=(('Omar', 'Sales'),)); out['kept'] = [set_for(), h.jobs[LEAD][WAIT]['script']]
+team(); ask(agent='Nora', routine='Ad spend', after=(('Lead', 'Daily plan'),)); ask(agent='Lead', routine='Daily plan', after=(('Omar', 'Sales'),)); del h.jobs[LEAD][WAIT]
+out['past_a_deleted'] = ask(agent='Omar', routine='Sales', after=(('Nora', 'Ad spend'),))['success']
 for name, more in {'hourly': {'schedule': {'kind': 'cron', 'expr': '0 * * * *'}}, 'twice': {'schedule': {'kind': 'cron', 'expr': '0 9,17 * * *'}}, 'interval': {'schedule': {'kind': 'interval', 'minutes': 60}}, 'once': {'schedule': {'kind': 'once', 'run_at': '2027-01-01T00:00:00'}},
         'script': {'script': 'mine.py'}, 'no_agent': {'no_agent': True}, 'page': {'monitor_url': 'https://example.com'}, 'look': {'script': 'gtmworks-look-aaaaaa.py'}}.items():
     team(**more); out[name] = ask(); out['kept'] += [set_for()]
@@ -433,7 +459,7 @@ team(); h.make(OMAR, 'ffffff', 'Late', '11:00'); out['late'] = ask(after=(('Omar
  assert.match(out.three.error,/Lead's Routine "Daily plan", which starts after Omar's Routine "Sales", which starts after Nora's Routine "Ad spend", which starts after Lead's Routine "Daily plan"\.$/);
  assert.deepEqual(out.kept,[[],null,...Array(8).fill([])]);
  for(const [name,words] of Object.entries({hourly:/more than once a day or at an interval/,twice:/more than once a day/,interval:/at an interval/,once:/one time only/,script:/a script of its own/,no_agent:/a script of its own/,page:/watches a page/,look:/only when something is new/,webhook:/is started by a webhook/,nine:/8 others at most, and these are 9/})) { assert.equal(out[name].success,false,name); assert.match(out[name].error,words); }
- assert.equal(out.eight,true); assert.deepEqual(out.unknown.map((/** @type {any} */ one)=>one.success),[false,false,false,false,false]); assert.deepEqual(out.acts,[]);
+ assert.equal(out.eight,true); assert.equal(out.past_a_deleted,true,'what a deleted Routine waited for is no loop'); assert.deepEqual(out.unknown.map((/** @type {any} */ one)=>one.success),[false,false,false,false,false]); assert.deepEqual(out.acts,[]);
  assert.match(out.late.warning,/Omar's Routine "Late" is scheduled at the latest time or after it/); assert.match(out.off,/switched off/);
  });
 

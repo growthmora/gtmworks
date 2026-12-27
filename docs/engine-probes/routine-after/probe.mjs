@@ -59,9 +59,9 @@ write_profile_meta(Path("/opt/data/profiles/${profile}"), display_name="${name}"
  }
  await until('the three are served',120,async()=>(await Promise.all([LEAD,NORA,OMAR].map(one=>api(`/p/${one}/v1/toolsets`)))).every(one=>one.status===200));
 
- const ads=await make(NORA,'Ad spend',daily(3),'REPLY Spend was 120.'), sales=await make(OMAR,'Sales',daily(3),'DELAY 45\nREPLY Sold 9.');
+ await make(NORA,'Ad spend',daily(3),'REPLY Spend was 120.'); const sales=await make(OMAR,'Sales',daily(3),'DELAY 45\nREPLY Sold 9.');
  const slow=await make(OMAR,'Stock',daily(300),'REPLY 3 left.');
- const plan=await make(LEAD,'Daily plan',daily(200),'REPLY planned'), short=await make(LEAD,'Early plan',daily(6),'REPLY planned early');
+ const plan=await make(LEAD,'Daily plan',daily(200),'REPLY planned'); await make(LEAD,'Early plan',daily(6),'REPLY planned early');
  const broken=await make(LEAD,'Broken plan',daily(210)), off=await make(LEAD,'Paused plan',daily(220),'REPLY never');
  await must('pause it',manage(`/api/cron/jobs/${off}/pause?profile=${LEAD}`,{method:'POST'}));
  await change(LEAD,broken,{provider:'custom',model:'x',base_url:`${engine.run}/nothing-here`});

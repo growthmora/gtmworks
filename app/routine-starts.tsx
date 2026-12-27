@@ -24,6 +24,6 @@ export function StartsFact({t,starts,when}:{t:T,starts:RoutineStarts,when:When})
    return <li key={index}>
     {source.name?<><bdi className="rt-starts__n">{source.name}</bdi> <span>{t('routineSourceOf')} <bdi>{source.agent}</bdi></span></>:<span className="rt-starts__n">{t('routineSourceHidden')}</span>}
     {now&&<span className={source.state==='failed'?'rt-starts__bad':undefined}>{now}</span>}
-    {source.name&&source.state!=='done'&&source.state!=='gone'&&source.state!=='webhook'&&<span>{source.goodAt?t('routineSourceLastGood',when(source.goodAt)):t('routineSourceNoGood')}</span>}
+    {source.name&&source.state!=='done'&&<span>{source.goodAt?t('routineSourceLastGood',when(source.goodAt)):t('routineSourceNoGood')}</span>}
    </li>; })}</ul></div>;
 }

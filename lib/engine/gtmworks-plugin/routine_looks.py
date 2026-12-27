@@ -49,7 +49,6 @@ SWEEP_AFTER = 20.0
 # Where the listener answers, in the Engine's own data folder; look_script.py reads it.
 ADDRESS = Path("plugin-data") / NAME / "look.address"
 logger = logging.getLogger(__name__)
-_begun: set[str] = set()
 
 
 class Look:
@@ -249,17 +248,6 @@ class _Engine:
             session_store.release(db)
 
 
-def began(ctx) -> None:
-    """The first answer of a Routine's Run: what its look saw is seen, unless the Run does not finish."""
-    run = ctx.current_cron_execution()
-    if run is None or run.execution_id in _begun:
-        return
-    if len(_begun) > 1000:
-        _begun.clear()
-    _begun.add(run.execution_id)
-    look_store.began(run.job_id, run.execution_id)
-
-
 ACTS = ("kinds", "fields", "on", "off")
 
 
@@ -312,11 +300,15 @@ def register(ctx) -> None:
 
     # Hermes wires a plugin's factories once each by their qualified name, so this one's is its own (app_read.py `serve`).
     def wire_looks(app, adapter) -> None:
-        import asyncio
         from concurrent.futures import ThreadPoolExecutor
-        from aiohttp import web
 
         workers = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="gtmworks-look")
+
+        def tidy(body, said) -> None:
+            if said.get("say") == ASLEEP:
+                timer = threading.Timer(SWEEP_AFTER, swept, (body["profile"], body["job"]))
+                timer.daemon = True
+                timer.start()
 
         def route(act: str):
             async def handle(request):
@@ -324,18 +316,7 @@ def register(ctx) -> None:
                 refused = None if act == "look" else adapter._check_auth(request)
                 if refused is not None:
                     return refused
-                try:
-                    body = await request.json()
-                    said = await asyncio.get_running_loop().run_in_executor(workers, answer, body, act, look_of)
-                except PermissionError:
-                    return web.json_response({"detail": "key"}, status=401)
-                except ValueError as error:
-                    return web.json_response({"detail": str(error)}, status=422)
-                if said.get("say") == ASLEEP:
-                    timer = threading.Timer(SWEEP_AFTER, swept, (body["profile"], body["job"]))
-                    timer.daemon = True
-                    timer.start()
-                return web.json_response(said)
+                return await routine_gate.respond(request, workers, lambda body: answer(body, act, look_of), tidy)
             return handle
 
         from gateway.platforms.shared_ingress import listener_base_url
@@ -348,7 +329,7 @@ def register(ctx) -> None:
             app.router.add_post(f"/gtmworks/routine-looks/{act}", route(act))
 
     ctx.register_platform_handler("api_server", wire_looks)
-    ctx.register_hook("post_api_request", lambda **_kwargs: began(ctx))
+    ctx.register_hook("post_api_request", lambda **_kwargs: routine_gate.began(ctx, look_store.began))
 
 
 # Hermes's own scheduling tool, which every Agent has, takes a script, a folder of the Engine's and a job that is a script

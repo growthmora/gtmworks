@@ -96,9 +96,9 @@ def of_day(job: str, day: str) -> list[dict]:
 
 
 def waiting(job: str) -> dict | None:
-    """The full run that was claimed and has no Run yet, whatever day it is of."""
+    """The run that was claimed and has no Run yet, whatever day it is of."""
     with _db() as db:
-        return next(iter(reversed(_runs(db, "job = ? AND kind = ? AND run IS NULL", (job, FULL)))), None)
+        return next(iter(reversed(_runs(db, "job = ? AND kind IN (?, ?) AND run IS NULL", (job, FULL, PART)))), None)
 
 
 def newest(job: str) -> tuple[dict | None, dict | None]:
@@ -113,13 +113,22 @@ def slept(job: str) -> set[str]:
         return {row["run"] for row in _runs(db, "job = ? AND kind = ?", (job, SLEPT))}
 
 
-def claim(job: str, day: str, at: float, held: int) -> dict | None:
-    """The day's full run claimed before it is started, when the day holds `held` of them and no more; None when another
+def claim(job: str, day: str, at: float, fulls: int) -> dict | None:
+    """The day's full run claimed before it is started, when the day holds `fulls` of them and no more; None when another
     came first."""
     with _alone() as db:
-        if len(_runs(db, "job = ? AND day = ? AND kind = ?", (job, day, FULL))) != held or held >= MOST_STARTS:
+        if len(_runs(db, "job = ? AND day = ? AND kind = ?", (job, day, FULL))) != fulls or fulls >= MOST_STARTS:
             return None
         return _add(db, job, day, FULL, None, at)
+
+
+def claim_part(job: str, day: str, at: float, missing: list[str]) -> dict | None:
+    """The day's run at its latest time claimed before it is started, when Hermes let that time pass; None when the day has
+    a run of its own."""
+    with _alone() as db:
+        if _runs(db, "job = ? AND day = ? AND kind IN (?, ?)", (job, day, FULL, PART)):
+            return None
+        return _add(db, job, day, PART, None, at, missing)
 
 
 def release(n: int) -> None:
@@ -148,10 +157,15 @@ def take(job: str, day: str, run: str, at: float, *, whole: bool, missing: list[
         if mine:
             return mine[0]
         rows = _runs(db, "job = ? AND day = ?", (job, day))
+        waits = next((row for row in reversed(rows) if row["kind"] in (FULL, PART) and row["run"] is None), None)
+        if waits:
+            # What was missing when it was claimed may have come since.
+            kind = FULL if whole else waits["kind"]
+            now_missing = missing if kind == PART else []
+            db.execute("UPDATE routine_after_runs SET run = ?, kind = ?, missing = ? WHERE n = ?",
+                       (run, kind, json.dumps(now_missing, ensure_ascii=False), waits["n"]))
+            return {**waits, "run": run, "kind": kind, "missing": now_missing}
         fulls = [row for row in rows if row["kind"] == FULL]
-        if fulls and fulls[-1]["run"] is None:
-            db.execute("UPDATE routine_after_runs SET run = ? WHERE n = ?", (run, fulls[-1]["n"]))
-            return {**fulls[-1], "run": run}
         if fulls:
             kind = FULL if len(fulls) < MOST_STARTS and failed(fulls[-1]) else SLEPT
         elif whole:
