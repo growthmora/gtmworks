@@ -10,6 +10,7 @@ import { keyboardIsFree } from '@/lib/side-frame';
 import { openPage, sideUsed } from '@/app/beside-store';
 import { goToWork, planOpenEvent, planReplaceEvent, setPlanBoardShown } from '@/lib/plan-board-open';
 import { useI18n } from '@/lib/i18n-client';
+import { OVER, PAGE, useTabName } from '@/app/tab-name';
 import { usePageHolds } from '@/app/frame';
 import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
@@ -58,6 +59,11 @@ function outsideOf(search:string,hash:string) {
  const comment=hash.replace(/^#comment-/i,'');
  return isUuid(comment)?`${search?`${search}&`:'?'}comment=${comment}`:`${search}${hash}`;
 }
+/** The open card's name as the page inside draws it, a field for one who may change it (#5418); empty with no card open. */
+function cardNameIn(at:Window) {
+ const title=at.document.querySelector('.card-backdrop:not([hidden]) > .card-window:not(.cell-host) #card-title');
+ return (title&&('value' in title?String(title.value):title.textContent)?.trim())||'';
+}
 // What the page inside had changed and not saved yet as it was left (#4226, the Add-on's leaving.js): its writes that
 // waited their turn, sent here in their order once the one on its way is answered. The person goes on using gtmworks
 // meanwhile; closing the tab before they are saved asks first. Offline they wait for the connection, as they did there (#5231).
@@ -92,6 +98,10 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  // top edge to the tab bar, as the approved layout's does (#3810), so gtmworks's own head row is not drawn above it
  // (plan-frame.css).
  const [card,setCard]=useState(()=>!alone&&cardAt(first));
+ // The browser tab names the page inside and the card open on it (#5418), by what that page calls itself. A Guest's page
+ // and a public board's have no page of gtmworks's around them to say "Plan board" before it loads.
+ const [pageName,setPageName]=useState(''); const [cardName,setCardName]=useState('');
+ useTabName(alone?title:undefined,PAGE); useTabName(pageName); useTabName(cardName,OVER);
  // The same is told to gtmworks's head rows, which give way to them.
  usePageHolds({board:!alone&&board,card});
  // A public board's card read signed out at a comment's address (#5010): a visitor reads no comments (#1644), so a line over
@@ -127,12 +137,14 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   // The person's own choices first (what was saved while the page loaded is newer, and goes over them).
   const mine=choicesNow.current;
   if(kept||mine) at.dispatchEvent(new (at as Window&typeof globalThis).CustomEvent('planboard:settings',{detail:{...mine,...kept}}));
+  const readNames=()=>{ setPageName(at.document.title); setCardName(cardNameIn(at)); };
   const follow=()=>{
    let now:Location;
    try { now=at.location; } catch { return; }
    const inner=now.pathname.slice(addon.length);
    setBoard(!alone&&drawsHead(at));
    setCard(!alone&&showsCard(at));
+   readNames();
    // The board on screen, with a card open or not: gtmworks's strip of tabs marks it (#5171).
    if(!alone) setPlanBoardShown(at.document.getElementById('board')?.dataset.board??null);
    const outside=`${inner.replace(/^\/$/,'')}${outsideOf(now.search,now.hash)}`, address=`${frame}${outside}`;
@@ -140,10 +152,13 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
    if(address!==`${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state,'',address);
   };
   follow();
-  // The card drawn or put away by the page inside, at its address or not, is followed as it happens.
+  // The card drawn or put away by the page inside, at its address or not, is followed as it happens, and so is a name that
+  // changes there: the whole document, for its title is in its head. A title written into the open card's field changes no
+  // element, so it is read once the field is left.
   cardWatch.current?.disconnect();
-  cardWatch.current=alone?null:new (at as Window&typeof globalThis).MutationObserver(()=>setCard(showsCard(at)));
-  cardWatch.current?.observe(at.document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+  cardWatch.current=new (at as Window&typeof globalThis).MutationObserver(()=>{ if(!alone) setCard(showsCard(at)); readNames(); });
+  cardWatch.current.observe(at.document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden']});
+  at.document.addEventListener('change',readNames,true);
   // ⌘J opens Lead's dock over the board too (#5205); ⌘K the board passes on itself (planboard:search), since its editor has its own.
   if(!alone) passAppKeys(at,['KeyJ']);
   // A page that changes its own address without loading again (an open Plan card, #1372) says so, and the frame follows.

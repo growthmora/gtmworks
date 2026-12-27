@@ -5,6 +5,7 @@ import { followClock, today } from './follow-clock.js';
 import { chip, datesBadge, dueState } from './front-parts.js';
 import { hold, reading, region } from './settled.js';
 import { initials } from './faces.js';
+import { openInNewTabs } from './card-tab.js';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
 // picks, among the Company's boards they read (store/company-views.mjs), read from the API and drawn here. The boards
@@ -18,6 +19,8 @@ let read = null, sort = { by: 'due', down: false }, calendar = { mode: 'month', 
 let choices = 0, confirmed = null;
 const cardHref = id => `c/${id}`, boardHref = id => `b/${id}`;
 const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert', text: t('loadFailed') }));
+// A card's name is a link to it here, so a press asking for a new tab opens gtmworks's address, not this page's own (#5418).
+openInNewTabs(target => /^c\/(.+)$/.exec(target.closest?.('a')?.getAttribute('href') ?? '')?.[1]);
 
 // The views are busy while their cards are read, first or after a choice (#2890).
 region('company-views', () => body);

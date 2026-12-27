@@ -232,4 +232,9 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect.poll(async()=>(await laneRowsAsync<{view:{sections?:{hidden?:string[]}}}>(`select view from public.sidebar_views where person_id='${omar}' and company_id='${company}'`))[0]?.view?.sections?.hidden).toEqual(['conversations']);
  await page.reload(); await openNavigation(page);
  await expect(page).toHaveTitle(/^\(2\) /);
+ // Each tab names its page (#5418), the count still in front: a chat by its title, a part of Settings by its name.
+ await page.goto(`/c/rs-learning/conversations/${chatId(1)}`);
+ await expect(page).toHaveTitle('(2) Charlie plan · gtmworks');
+ await page.goto('/c/rs-learning/settings?section=members');
+ await expect(page).toHaveTitle('(2) Members · gtmworks');
 });

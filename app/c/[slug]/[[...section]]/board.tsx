@@ -41,6 +41,7 @@ import '@/app/kanban-look.css';
 import type { MadeBoard } from './new-card';
 import { compareNames } from '@/lib/arabic-search.mjs';
 import { named } from '@/addons/plan-board/public/meant.mjs';
+import { useTabName } from '@/app/tab-name';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
 const NewCard=later(()=>import('./new-card'),file=>file.default);
@@ -121,7 +122,9 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const cardOn=askedBoard===board?askedBoard:undefined;
  // What the board starts from until the person chooses otherwise is the Engine's own (#4908; its GET /config, read with the
  // boards): its Business line, whether archived Tasks show, and whether Running is grouped by Agent, a choice this browser keeps.
- const defaults=useBoards(company)?.defaults;
+ const known=useBoards(company), defaults=known?.defaults;
+ // The browser tab names the board on screen (#5418), and that it is a Kanban board: a Company's first is called "Default".
+ const boardName=known?.boards.find(one=>one.slug===board)?.name; useTabName(boardName&&`${boardName} · ${t('workKanban')}`);
  const start:BoardFilter=defaults?.line?{...everything,line:`line:${defaults.line}`}:everything;
  // The search words and the filters are there again when the board is come back to (#5420, app/narrowed.ts), each board's its own.
  // The words are the board's own while the live columns show, and the archived list's own while it shows: one box.

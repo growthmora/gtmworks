@@ -11,6 +11,7 @@ import type { DoneItem } from '@/lib/approval-queue';
 import { locale } from '@/lib/i18n.mjs';
 import { toast } from './toast';
 import { yearSaid } from '@/lib/work-date.mjs';
+import { useTabName } from '@/app/tab-name';
 
 // Inbox (#3706; design-reference-layout #/inbox, app/r8-roles.js "per-person Inbox", app/r9-ui.js "Inbox's head counts
 // what it lists"): its own context panel, Waiting on you, Mentions, Board updates and Done, each with the count of what
@@ -75,7 +76,7 @@ export function InboxHead({slug,company,plan,drawn,doneDrawn=0}:{slug:string,com
  const doneSaid=doneDrawn?t(...counted('inboxDoneCount',doneDrawn) as [string,...string[]]):'';
  const {title,said}=view==='waiting'?inboxTitle(t,waiting,notes?.mentions??0,!!notes?.more)
   :view==='done'?{title:t('inboxDone'),said:doneSaid}:{title:t(view==='mentions'?'inboxMentions':'inboxBoardUpdates'),said:''};
- useEffect(()=>{ document.title=`${title}${said?` · ${said}`:''} · gtmworks`; },[title,said]);
+ useTabName(said?`${title} · ${said}`:title);
  return <div className="heading m-0 min-w-0 inbox-head"><h1 className="page-title">{title}</h1>{said&&<span className="inbox-pill">{said}</span>}</div>;
 }
 

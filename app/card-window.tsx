@@ -42,6 +42,7 @@ import './card-window-peek.css';
 import { counted } from '@/lib/i18n.mjs';
 import { yearSaid } from '@/lib/work-date.mjs';
 import { walkMenu } from '@/lib/menu-keys';
+import { OVER, useTabName } from '@/app/tab-name';
 
 // The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
 // cwTabsHTML, cwRunsHTML, cwListHTML), drawn as the new layout's side peek (design-reference-layout:
@@ -307,6 +308,8 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
    setLeft(null); if(asked&&asked!==id) return; dialog.close(); onClose(); }); };
  // What the window draws before its own read: the board's Card; after it, the Engine's.
  const title=card?.title??seen?.title??'';
+ // The browser tab names the open Task over the board (#5418), not one being closed or one that is not there to read.
+ useTabName(leaving||read.state==='missing'?undefined:title,OVER);
  const column=card?card.column:seen?.column??null;
  const symbol=card?card.symbol:seen?.symbol??null;
  const agent=card?card.agent:seen?.agent??null;

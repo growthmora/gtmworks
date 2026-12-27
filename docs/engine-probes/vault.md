@@ -6,7 +6,7 @@ image `scripts/engine-template.yml` pins, as an install runs it: the managed con
 Agent's browser on its Screen, and the fake model of `engine-stack/`. The first four are what the ticket asked for before anything was built.
 
 Run it again with `sh docs/engine-probes/vault/run.sh` (about five minutes, three of them Hermes's own limit on a box nobody answers).
-`probe.mjs` prints lines 1 to 8 and 11, and `chats.mjs` 9 and 10. A verdict other than the recorded one exits non-zero.
+`probe.mjs` prints lines 1 to 8 and 11, and `chats.mjs` 9, 10 and 12. A verdict other than the recorded one exits non-zero.
 
 | | Question | Answer |
 | --- | --- | --- |
@@ -29,6 +29,7 @@ Run it again with `sh docs/engine-probes/vault/run.sh` (about five minutes, thre
 | 11 | Does Settings reach the same vault, by Hermes's own `vault.list`, `vault.add`, `vault.update` and `vault.remove` (#5403)? | Yes, asked of the root profile. One saved in a chat is in the list, with no password in the answer; one added there is filled by an Agent with no box; after its password is changed the next fill has the new one, and its name and label stay; once removed, an Agent neither lists nor fills it, and the other of the same site stays. |
 | 11 | A change over a sign-in someone changed meanwhile? | Refused by its `expected_revision` (5195), and nothing is written. |
 | 11 | A vault whose key is gone? | Every call answers 5095, an add included; the encrypted file is not touched, and it opens as it was once the key is back. |
+| 12 | The chat that opened the Screen's browser ends while another chat has a page in it? | The page stays, and `browser_vault` finds it (#5422). The browser runs in a session of its own (`sandbox/chromium`) and ends with the Screen. Before that, Hermes ended it with the chat (`termination_source: agent_close`) and the other chat was answered `no_page`. |
 
 ## What it means
 

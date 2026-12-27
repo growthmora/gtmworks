@@ -36,7 +36,7 @@ export default async function TeamChatPageView({params}:{params:Promise<{slug:st
  // and it wakes for this reader (#699), as in a private chat.
  const opened=<>{row&&isNewFor(row,user.id)&&<OpenedMark company={company.id} agent={id}/>}{row&&<OpenedHere company={company.id} agent={id}/>}</>;
  if(chat.state==='unread'||chat.state==='failed')
-  return <Page title={t('chats')} heading={<span className="heading">{t('chats')}</span>} agent={id}><main className="convo-page h-full">{opened}<TeamChatNotRead slug={slug} company={company.id} agent={id} personName={person?.name??''} resumes={shelfResumes(role)} details={details} detailsAgent={detailsAgent}/></main></Page>;
+  return <Page title={t('chats')} tabName={agentName?t('chatTabsTeam',agentName):undefined} heading={<span className="heading">{t('chats')}</span>} agent={id}><main className="convo-page h-full">{opened}<TeamChatNotRead slug={slug} company={company.id} agent={id} personName={person?.name??''} resumes={shelfResumes(role)} details={details} detailsAgent={detailsAgent}/></main></Page>;
  return <Page title={t('chats')} heading={<span className="heading">{t('chats')}</span>} agent={chat.agent.id} holds={{chat:true}}>
   <main className="convo-page h-full">
    {opened}
