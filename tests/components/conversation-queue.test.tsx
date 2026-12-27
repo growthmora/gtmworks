@@ -191,6 +191,39 @@ test('paused, the head says so with Resume', async () => {
  expect(paused.acts.resume).toHaveBeenCalled();
 });
 
+test('what is written, or sent next, after a Stop goes past the messages it paused, marked Next; the next Stop holds it back with them', async () => {
+ queued('one', 'two');
+ changeQueue('p1', 'c1', queueActs.pause);
+ const goes = () => nextUp(readQueue('p1', 'c1'))?.text;
+ expect(goes(), 'nothing that waited goes on its own').toBeUndefined();
+ queued('three');
+ expect(goes()).toBe('three');
+ // The closed panel says both: what is paused, and what goes next.
+ const { screen } = await panel();
+ const head = screen.container.querySelector('.queue__toggle') as HTMLElement;
+ await expect.poll(() => [...head.querySelectorAll('.tag')].map(tag => tag.textContent)).toEqual(['Paused', 'Next']);
+ expect(text(head.querySelector('.queue__next'))).toBe('three');
+ await screen.getByRole('button', { name: /3 queued/ }).click();
+ const marks = () => [...screen.container.querySelectorAll('.qrow')].map(row => text(row.querySelector('.tag')));
+ expect(marks()).toEqual(['', '', 'Next']);
+ // Send next while a Turn runs: "two" goes after it, though the queue is paused.
+ await screen.getByRole('button', { name: 'More for queued message 2' }).click();
+ await screen.getByRole('menuitem', { name: /Send next/ }).click();
+ expect([goes(), readQueue('p1', 'c1').paused]).toEqual(['two', true]);
+ // Its hand-off refused for a Turn that still runs, or its answer lost, it is still the one that goes.
+ const two = readQueue('p1', 'c1').entries[0].id;
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, two, true), two, false, { unsure: true }));
+ expect(goes()).toBe('two');
+ // A second Stop holds everything back.
+ changeQueue('p1', 'c1', queueActs.pause);
+ expect([goes(), readQueue('p1', 'c1').paused, words()]).toEqual([undefined, true, ['two', 'one', 'three']]);
+ // With only messages written since left, nothing is paused any more.
+ queued('four');
+ for (const _ of [1, 2, 3]) { void _; changeQueue('p1', 'c1', queue => queueActs.remove(queue, queue.entries[0].id)); }
+ expect(readQueue('p1', 'c1').paused).toBe(false);
+ await expect.poll(() => text(head)).toBe('1 queued');
+});
+
 test('held, it says when the messages go and marks each Held', async () => {
  queued('one');
  const held = await panel({ held: true });

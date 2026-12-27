@@ -63,7 +63,7 @@
 /* A phone: 44px to press, and the row's ⋯ menu alone (design-reference-conversation: the 390 frames). */
 @media (max-width: 767px) {
   .gw .queue__toggle { min-height: 44px; }
-  .gw .queue.is-paused .queue__next { display: none; }
+  .gw .queue.is-paused .queue__toggle :is(.queue__next, .tag--ink) { display: none; }
   .gw .queue .link-btn { min-height: 44px; }
   .gw .queue .ibtn { width: 44px; height: 44px; }
   .gw .queue .sbtn { position: relative; }
