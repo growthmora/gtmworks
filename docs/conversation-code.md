@@ -49,7 +49,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | An Agent's projects and a project's idea (#1497) | `turns/projects.mjs` |
 | The shelf above the box: background processes, the goal and the to-do list read and acted on; "Tasks completed" (#1508) | `turns/shelf.mjs` |
 | A Team chat's live read for a page: its Turns one after another as the lines a Conversation's live read sends (`lib/team-chat-live.mjs`, `app/api/team-chat-live/route.ts`), and the page's hook that draws them with the Conversation's own parts (`app/c/[slug]/team/[agent]/team-live.ts`) (#2081) | `lib/team-chat-live.mjs` |
-| A Team chat's sent messages until the session holds them, and one whose Run failed before the Engine stored it: how the Run ended (`runEndOf` in `lib/team-chat.ts`), the page's own copy marked with the cause and kept in the tab (#4397); and the Run of the reader's latest send once the session holds its message, so a reload reads its end (#4414); and what each was sent with, its files in the tab's memory alone, for "Try again" (#5378) | `app/c/[slug]/team/[agent]/team-sent.ts` |
+| A Team chat's sent messages until the session holds them, and one whose Run failed before the Engine stored it: how the Run ended (`runEndOf` in `lib/team-chat.ts`), the page's own copy marked with the cause and kept in the tab (#4397); and the Run of the reader's latest send once the session holds its message, so a reload reads its end (#4414); and what each was sent with, its files in the tab's memory alone, for "Try again" (#5378); and which of them wait for a Turn of their own, drawn under the reply in progress (#5390) | `app/c/[slug]/team/[agent]/team-sent.ts` |
 | The reader's place in a Team chat: at its end until they leave it, then where they read, whoever writes and whatever is read above, and when the messages before the oldest are read for them (`useTeamPlace`, #5142) | `app/c/[slug]/team/[agent]/team-place.ts` |
 | How many messages one load of a Team chat's earlier messages brings, for the server's page (`teamChatPage`) and the page that asks (#5142) | `lib/team-chat-earlier.mjs` |
 | A Team chat's one watch: the Agent's Bot Chat attached through the plugin's `team-chat-watch` route while a Member has it open, its frames read as a Turn's own (#2081) | `turns/watch.mjs` |
@@ -155,7 +155,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A voice note (#4567): its player, with the words it says folded under it (`VoiceNote` in `app/reply-media.tsx`) | | `files.css` |
 | The lines in the thread: stopped, a rate limit and its retry (the day it resets, #2520), cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |
-| A command's answer in the thread | `command-line.tsx` | |
+| A command's answer in the thread, and where it stands: under the reply of the Turn it came during (`notePlace`, `noteIndex` in `lib/command-notes.ts`, #5390) | `command-line.tsx` | |
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499), and how they are sent, once however often the answer is lost (#4235) | `steer-in.tsx`, `steer-send.ts` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |

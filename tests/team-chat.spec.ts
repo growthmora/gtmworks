@@ -1203,3 +1203,29 @@ test('a command typed while a Turn runs, or that the Engine does not take, says 
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'/plan the launch week'})).toHaveCount(1,{timeout:20000});
  await expect(page.locator('.team-body')).not.toContainText('Task to plan');
 });
+
+// #5390: the Engine runs a message sent during a Turn after it. It stands under the reply being written, in sight, and its own reply under it.
+test('messages sent while the Agent writes a long reply wait under it, in sight, and each is answered in its turn',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.writingHold=true;
+ const words=(name:string)=>Array.from({length:30},(_,at)=>`${name} ${at+1}: what the cafe should do that week, and why it matters.`).join('\n\n');
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${lead}`);
+ const turns=page.locator('ol.turns > li'); const said=(text:string)=>turns.filter({has:page.locator('.bubble--user',{hasText:text})});
+ const order=async()=>turns.evaluateAll(all=>all.slice(-6).map(turn=>turn.hasAttribute('data-live')?'live':turn.getAttribute('data-author')==='person'?turn.querySelector('.bubble--user')?.textContent??'':'reply'));
+ await send(page,words('Week'));
+ await expect(page.locator('li[data-live] .steps__toggle')).toBeVisible({timeout:20000});
+ await send(page,'Then the budget'); await send(page,'Then the posts');
+ const waits='It’ll read this after the current reply';
+ for(const text of ['Then the budget','Then the posts']) await expect(said(text)).toContainText(waits);
+ await expect(said('Then the posts')).toBeInViewport();
+ expect((await order()).slice(-3)).toEqual(['live','Then the budget','Then the posts']);
+ // The first Turn ends: the second message's begins, and the third still waits.
+ const letGo=async(input:string)=>{ await expect.poll(()=>runsIn().some(run=>run.input.endsWith(input)&&run.turnStarted),{timeout:20000}).toBe(true); const run=runsIn().findLast(each=>each.input.endsWith(input))!; fake.settings.releaseWriting(run.id); fake.settings.release(run.id); };
+ await letGo(words('Week'));
+ await expect.poll(async()=>(await order()).slice(-4),{timeout:20000}).toEqual(['reply','Then the budget','live','Then the posts']);
+ await expect(said('Then the budget')).not.toContainText(waits);
+ await expect(said('Then the posts')).toContainText(waits);
+ fake.settings.writingHold=false; await letGo('Then the budget'); await letGo('Then the posts');
+ await expect.poll(async()=>(await order()).slice(-4),{timeout:20000}).toEqual(['Then the budget','reply','Then the posts','reply']);
+});

@@ -6,7 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { carryOf } from '@/app/conversation/carried';
 import { MessageBox, postMessage, postMessageAnswer, sendAnswered, type BoxEditing, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent } from '@/app/conversation-composer';
 import { commandsRoute, isCommand, noteOf, refusalKey, runSlash, useConversationSlash, type CommandAnswer } from '@/app/conversation/slash';
-import { addCommandNote, type CommandSaid } from '@/lib/command-notes';
+import { addCommandNote, notePlace, type CommandNote, type CommandSaid } from '@/lib/command-notes';
 import type { RefusedFor } from '@/lib/engine-commands.mjs';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -92,6 +92,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // What the person sent in this Conversation, the newest first, for Up in the empty box (#1468, A10): Hermes Desktop
  // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
  const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);
+ // A command's line stands where the thread is as the line comes: a /btw's answer can come many messages after it was asked.
+ const drawnNow=useRef({messages:messages??[],running:!!turn?.busy}); useEffect(()=>{ drawnNow.current={messages:messages??[],running:!!turn?.busy}; });
+ const noted=(line:Omit<CommandNote,'key'|'after'|'during'>)=>addCommandNote(conversation.id,{...line,...notePlace(drawnNow.current.messages,drawnNow.current.running)});
  const slash=useConversationSlash(company,conversation.id,conversation.agent_id);
  const references=useMemo(()=>referenceSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  const refreshList=useSidebarRefresh();
@@ -280,10 +283,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    if(canWait&&(queueing.busy||queue.entries.length>0)) return wait();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
    if(!attached&&isCommand(typed)) {
-    const after=record?.messages.at(-1)?.id??null;
     const session=queueing?sessionCommand(typed):null;
     if(session) {
-     const note=(said:CommandSaid)=>addCommandNote(conversation.id,{name:session.name,output:'',after,said});
+     const note=(said:CommandSaid)=>noted({name:session.name,output:'',said});
      const {name,words}=session;
      if(name==='/retry'&&steer?.retry) {
       const ran=await steer.retry();
@@ -311,20 +313,20 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     if(answer.state==='refused') return {blocked:t(refusalKey(answer.who),answer.name),name:answer.name};
     // /undo (#1509): the session lost its last turns, so the page reads it again; the message taken back is in the box.
     if(answer.state==='prefill') {
-     if(answer.turns||answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice??'',after,...(answer.turns?{said:{kind:'undid',turns:answer.turns}}:{})});
+     if(answer.turns||answer.notice) noted({name:answer.name,output:answer.notice??'',...(answer.turns?{said:{kind:'undid',turns:answer.turns}}:{})});
      steer?.undone?.();
      return {fill:answer.text};
     }
     const line=noteOf(answer);
     if(line) {
-     addCommandNote(conversation.id,{...line,after});
+     noted(line);
      // A /bg's background session is a Conversation of the person's own: the list shows it at once.
      if(answer.state==='background') refreshList?.();
      return null;
     }
     if(answer.state==='started') {
      // A Turn a command starts may come with the Engine's notice (/moa's model for this one Turn): a line of its own.
-     if(answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice,after});
+     if(answer.notice) noted({name:answer.name,output:answer.notice});
      // The Skill's run is drawn as the message the person sent, as any message is, while its Turn works.
      newest?.(); sending?.(sendKey,typed,[],{files:[],links:[],chats:[],carries})?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
      asked(answer.run); sent?.();

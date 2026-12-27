@@ -11,8 +11,21 @@ import type { NotAnswered } from '@/lib/model-causes';
 /** `known`: the messages on the page as it was sent, so an older one in the same words is never taken for it, and it keeps
  * its place after them. `run`: the Run that carries it, and `refs` the
  * lines the Engine kept its files under, once the send is answered. `end`: that Run ended, the message never stored.
- * `asked`: what was sent, for "Try again". */
-export type SentMessage={message:ConversationMessage,known:number[],run?:string,refs?:string[],end?:NotAnswered,asked?:Asked};
+ * `asked`: what was sent, for "Try again". `waits`: it was sent while another Turn ran, or after one of this page's whose own had not
+ * begun, so the Engine keeps it for a Turn of its own, after the reply in progress. */
+export type SentMessage={message:ConversationMessage,known:number[],run?:string,refs?:string[],end?:NotAnswered,asked?:Asked,waits?:true};
+
+/** Whether a message sent now waits: a Turn is drawn at work, or one sent before it is still on its way. */
+export const mustWait=(sent:readonly SentMessage[],working:boolean):{waits?:true}=>working||sent.some(one=>!one.end)?{waits:true}:{};
+/** This page's messages with the first that waits let through: a Turn ended and the next began, before the session held its message. */
+export function letNextIn(sent:SentMessage[]):SentMessage[] {
+ const next=sent.findIndex(one=>one.waits&&!one.end);
+ return next<0?sent:sent.map((one,at)=>{ if(at!==next) return one; const {waits:_,...rest}=one; void _; return rest; });
+}
+/** While a Turn is drawn at work, a message that waits is drawn under it, marked so (`behind`), as a private Conversation's is; its reply
+ * is stored above it, too. */
+export const drawnBehind=(sent:readonly SentMessage[],working:boolean):readonly SentMessage[]=>working&&sent.some(one=>one.waits&&!one.end)
+ ?sent.map(one=>one.waits&&!one.end?{...one,message:{...one.message,behind:true as const}}:one):sent;
 
 /** A send as the message box gave it, sent again by "Try again" (#5378): its words in the box's own form, with whom they mention and
  * the message they answer (lib/team-chat-marks.mjs), the page whose button it was, what it carried, and how many files. */

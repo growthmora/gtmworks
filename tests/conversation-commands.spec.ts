@@ -305,7 +305,7 @@ test('a Manager reviews a held Skill with /skills and approves it: the Agent has
 
 // #4828: an Agent's new chat lists and runs the same, and its first message may be one.
 const newChat=async(page:Page,email:string)=>{ await signIn(page,email,`/c/rs-learning/chat/${agent}`); await expect(box(page)).toBeVisible({timeout:20000}); };
-const conversationsOf=async(person:string)=>(await laneRowsAsync(`select id from public.conversations where person_id='${person}' and agent_id='${agent}'`)).map(row=>row.id as string);
+const conversationsOf=async(person:string)=>(await laneRowsAsync(`select id from public.conversations where person_id='${person}' and agent_id='${agent}' order by id`)).map(row=>row.id as string);
 
 test('in an Agent\'s new chat a Contributor sees its Skills and their Role\'s commands, and a Skill sent first starts the Conversation',async({page})=>{
  test.setTimeout(120000);
@@ -379,4 +379,30 @@ test('the Routines tab\'s check-in, sent from the new chat, sets the loop on a C
  await expect(page.locator('.convo-status')).toHaveCount(0);
  await run(page,'/loop status');
  await expect(noteOf(page,'/loop')).toContainText('check the inbox',{timeout:20000});
+});
+
+// #5390: the side question's answer comes while the reply is written, and stands where the person looks.
+test('the answer to a side question asked while a long reply is written stands under it, in sight, and stays under it once it is stored',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh(omar);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ const long=Array.from({length:60},(_,at)=>`Day ${at+1}: open at nine, set three roasts on the table and greet each guest by name.`).join(' ');
+ await box(page).fill(`Plan the month.\nPARTIAL ${long}\nHOLD\nREPLY ${long}`); await box(page).press('Enter');
+ const live=page.locator('li[data-live]');
+ await expect(live).toContainText('Day 60',{timeout:30000});
+ // No Escape before Enter, as `run` presses: with no list open it stops the reply that is being written.
+ await box(page).fill('/btw How many guests came last year?'); await box(page).press('Enter');
+ const note=noteOf(page,'/btw');
+ await expect(note).toContainText('How many guests came last year?',{timeout:20000});
+ await expect(note).toBeInViewport();
+ const under=async(turn:typeof live)=>(await note.boundingBox())!.y>=(await turn.boundingBox())!.y+(await turn.boundingBox())!.height-1;
+ expect(await under(live)).toBe(true);
+ const chat=[...fake.settings.chat.live.values()].find((each:{running?:boolean})=>each.running) as {live:string};
+ fake.settings.chat.release(chat.live);
+ await expect(live).toHaveCount(0,{timeout:20000});
+ const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Day 60'});
+ await expect(reply).toHaveCount(1);
+ await expect.poll(()=>under(reply)).toBe(true);
+ await expect(note).toBeInViewport();
 });
