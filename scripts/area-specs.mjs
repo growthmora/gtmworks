@@ -467,6 +467,12 @@ const SPEC_NAMES = {
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',
   'lib/engine/sessions.mjs': 'conversation',
+  // The Company's saved sign-ins, driven by their Settings page's spec (#5403); a socket's one exchange carries them.
+  'lib/engine/saved-sign-ins.mjs': 'settings-sign-ins',
+  'lib/engine/socket-talk.mjs': 'settings-sign-ins',
+  'lib/saved-sign-ins.mjs': 'settings-sign-ins',
+  'app/api/saved-sign-ins/': 'settings-sign-ins',
+  'lib/sign-in-site.mjs': 'settings-sign-ins',
   // A sent image on the sender's screen and on another Member's (#4534).
   'lib/sent-images.ts': 'team-chat',
   // A compaction's summary folded into a message, drawn by a Team chat and a private Conversation (#4624).

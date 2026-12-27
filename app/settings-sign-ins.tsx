@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { readSavedSignIns } from '@/lib/saved-sign-ins.mjs';
 import type { SavedSignIn } from '@/lib/engine/saved-sign-ins.mjs';
+import { isolate } from '@/lib/bidi';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { signInSite, siteWords } from '@/lib/sign-in-site.mjs';
 import { madeDay, ReaderLine } from './agent-made';
@@ -79,14 +80,16 @@ function SignInRow({company,signIn,changed}:{company:string,signIn:SavedSignIn,c
  const id=`si-${signIn.id}`; const site=siteWords(signIn.site);
  const toggle=(which:'change'|'remove')=>{ if(saving) return; setError(''); setOpen(open===which?null:which); };
  const close=()=>{ if(saving||!open) return; toggle(open); focusBack(document.getElementById(`${id}-${open}`),document.getElementById(`${id}-form`)); };
- // True once it is done. A sign-in someone removed, or changed, meanwhile is read again whatever the answer.
- const run=async(body:object,done:string)=>{
+ // True once there is nothing left to do here. A sign-in someone removed or changed meanwhile is read again; one gone takes its row
+ // away at once, and gives the focus to the list.
+ const run=async(body:{intent:'change'|'remove'}&Record<string,unknown>,done:string)=>{
   setSaving(true); setError('');
   const why=await act(company,{id:signIn.id,...body});
   setSaving(false);
   if(why==='gone') toast(t('signInsError.gone')); else if(why) setError(why); else toast(t(done,site));
-  if(why!=='unreachable'&&why!=='invalid'&&why!=='same') changed();
-  return !why||why==='gone';
+  if(why!=='unreachable'&&why!=='invalid') changed();
+  if(!why||why==='gone') { if(why||body.intent==='remove') { focusBack(document.getElementById(listId),document.getElementById(`${id}-form`)); setGone(true); } return true; }
+  return false;
  };
  const save=async(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault(); if(saving) return;
@@ -95,10 +98,7 @@ function SignInRow({company,signIn,changed}:{company:string,signIn:SavedSignIn,c
   if(!await run({intent:'change',revision:signIn.revision,...given},'signInsChanged')) return;
   focusBack(document.getElementById(`${id}-change`),form); setOpen(null);
  };
- const remove=async()=>{
-  if(saving||!await run({intent:'remove'},'signInsRemoved')) return;
-  focusBack(document.getElementById(listId),document.getElementById(`${id}-form`)); setGone(true);
- };
+ const remove=()=>{ if(!saving) void run({intent:'remove'},'signInsRemoved'); };
  if(gone) return null;
  const button=(which:'change'|'remove',words:string,label:string)=><button type="button" className="link-btn" id={`${id}-${which}`} aria-expanded={open===which} aria-controls={`${id}-form`}
   aria-label={t(label,signIn.name,site)} onClick={()=>toggle(which)}>{t(words)}</button>;
@@ -116,7 +116,7 @@ function SignInRow({company,signIn,changed}:{company:string,signIn:SavedSignIn,c
     <button type="submit" className="btn btn--primary btn--sm" id={`${id}-save`} {...whileSaving(saving)}>{t('save')}</button></div>
   </form>}
   {open==='remove'&&<div className="sub-step danger-confirm" id={`${id}-form`} role="group" aria-label={t('signInsRemoveLabel',signIn.name,site)} aria-busy={saving||undefined}>
-   <p role="status">{t('signInsRemoveAsk',signIn.name,site)} {t('signInsRemoveNote',site)}</p>
+   <p role="status">{isolate(t('signInsRemoveAsk',signIn.name,site),false)} {t('signInsRemoveNote',site)}</p>
    {error&&<p className="set-err" role="alert">{t(`signInsError.${error}`)}</p>}
    <div className="panel-form__row panel-form__row--end">
     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(saving)} onClick={close}>{t('cancel')}</button>
@@ -137,7 +137,7 @@ function NewSignIn({company,added}:{company:string,added:()=>void}) {
   setSaving(true); setError('');
   const why=await act(company,{intent:'add',...given,site});
   setSaving(false);
-  if(why) { setError(why); if(why==='unsure'||why==='unopened') added(); return; }
+  if(why) { setError(why); if(why==='unsure'||why==='unopened'||why==='same') added(); return; }
   form.current?.reset(); setAddress(''); toast(t('signInsAdded',siteWords(site)));
   focusBack(document.getElementById('si-new-site'),form.current);
   added();
@@ -146,7 +146,7 @@ function NewSignIn({company,added}:{company:string,added:()=>void}) {
   <form className="panel-card set-card" id="si-new" ref={form} method="post" autoComplete="off" onSubmit={add} aria-busy={saving||undefined}>
    <div className="set-field"><label className="set-label" htmlFor="si-new-site">{t('signInsSite')}</label>
     <input className="set-input" id="si-new-site" name="site" type="text" inputMode="url" dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} value={address} readOnly={saving}
-     aria-invalid={error==='noSite'||undefined} aria-describedby="si-new-works" onChange={event=>{ setAddress(event.target.value); setError(''); }}/>
+     aria-invalid={error==='noSite'||undefined} aria-describedby="si-new-works si-new-err" onChange={event=>{ setAddress(event.target.value); setError(''); }}/>
     <p className="set-hint" id="si-new-works" role="status">{site?t('signInsSiteWorks',siteWords(site)):t('signInsSiteHint')}</p></div>
    <SignInFields id="si-new" words={{name:'signInsName',password:'signInsPassword',label:'signInsLabel'}} error={error} saving={saving} hint={t('signInsLabelHint')}/>
    <div className="panel-form__row panel-form__row--end"><button type="submit" className="btn btn--primary btn--sm" id="si-add" {...whileSaving(saving)}>{t('signInsAdd')}</button></div>

@@ -209,5 +209,6 @@ await main(async()=>{
  check('8-kept',found8.length===0&&!inLogs.length&&!inSandbox&&!lines.size,'neither is in a file, a log or a database of the Engine, in a file of the sandbox, or on a command line of either');
  let held=0; for(const word of typed) held+=(await (await fetch(`${model}/requests?contains=${encodeURIComponent(word)}`)).json()).count;
  check('8-model',held===0,'the model was sent neither');
- socket.ws.close();
+ // The Screen's browser is a process of the Conversation that opened it and ends with it: closed here, not while chats.mjs uses it.
+ await socket.ask('session.close',{session_id:chat.session_id}); socket.ws.close();
 });

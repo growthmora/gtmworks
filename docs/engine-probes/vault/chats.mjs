@@ -41,6 +41,7 @@ await main(async()=>{
  const sentAt=Date.now(); await send(words('enter_code'));
  const alone=JSON.stringify(await until('the Turn with nobody there',async()=>{ const rows=await read(); return rows.at(-1)?.role==='assistant'&&JSON.stringify(rows.at(-1)).includes('went on')&&rows; }));
  const took=Math.round((Date.now()-sentAt)/1000);
+ console.log(`with nobody there the Agent is told: ${alone.slice(-1500)}`);
  check('9-alone',alone.includes('nobody_here')&&alone.includes('the one-time code for http://shop.test is missing')&&took<60,`a Team chat's Turn nobody has open opens no box, is told which site waits, and goes on (${took} seconds, the page's opening among them)`);
  const watch=watchTeamChat(at,{agent,company:randomUUID()}); await watch.attached;
  page=told(key); await send(words('enter_code'));

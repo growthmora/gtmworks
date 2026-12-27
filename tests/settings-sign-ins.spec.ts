@@ -116,7 +116,7 @@ test('no other Role sees the list or reaches it, nor does an Administrator of an
   const headers={origin:new URL(who.url()).origin}; const statuses:number[]=[];
   const read=await who.request.get(`/api/settings-parts?company=${at}&part=savedSignIns`); statuses.push(read.status()); expect(await read.text()).not.toContain('ads@example.com');
   for(const body of [{intent:'add',site:'https://b.example',name:'x',password:'refused-5403'},{intent:'change',id:shop.handle,revision:0,password:'refused-5403'},{intent:'remove',id:shop.handle}])
-   statuses.push((await who.request.post(route,{headers,data:{company:at,...body}})).status());
+   { const answer=await who.request.post(route,{headers,data:{company:at,...body}}); statuses.push(answer.status()); expect(await answer.text()).not.toContain('refused-5403'); }
   return statuses;
  };
  try {
@@ -135,11 +135,14 @@ test('no other Role sees the list or reaches it, nor does an Administrator of an
 
 test('a request that is not this page\'s, or lacks what it needs, is refused and nothing is written',async({page})=>{
  vault().items=[{...shop}]; await signIn(page,'omar@example.com',address); await expect(rows(page)).toHaveCount(1);
- const headers={origin:new URL(page.url()).origin}; const post=async(data:object,more:object={})=>(await page.request.post(route,{headers:{...headers,...more},data:{company,...data}})).status();
+ const headers={origin:new URL(page.url()).origin}; const post=async(data:object,more:object={})=>{ const answer=await page.request.post(route,{headers:{...headers,...more},data:{company,...data}}); expect(await answer.text()).not.toMatch(/typed-5403|ads@example/); return answer.status(); };
  expect(await post({intent:'remove',id:shop.handle},{origin:'https://evil.example'})).toBe(403);
  for(const wrong of [{},{intent:'show',id:shop.handle},{intent:'remove'},{intent:'change',id:shop.handle,password:'x'},{intent:'change',id:shop.handle,revision:0},{intent:'change',id:shop.handle,revision:0,name:['x']},
-  {intent:'add',site:'shop',name:'x',password:'x'},{intent:'add',site:'https://b.example',name:'x'},{intent:'add',site:'https://b.example',name:'x\ny',password:'x'}]) expect(await post(wrong),JSON.stringify(wrong)).toBe(400);
- expect(await post({intent:'remove',id:'gone'})).toBe(409);
+  {intent:'add',site:'shop',name:'x',password:'typed-5403'},{intent:'add',site:'https://b.example',name:'x'},{intent:'add',site:'https://b.example',name:'x\ny',password:'typed-5403'}]) expect(await post(wrong),JSON.stringify(wrong)).toBe(400);
+ expect(await post({intent:'remove',id:'gone'})).toBe(409); expect(await post({intent:'change',id:shop.handle,revision:9,password:'typed-5403'})).toBe(409);
+ expect(await post({intent:'add',site:'https://shop.example/x',name:'ads@example.com',password:'typed-5403'})).toBe(409);
+ vault().unopened=true; expect(await post({intent:'add',site:'https://b.example',name:'x',password:'typed-5403'})).toBe(409); vault().unopened=false;
+ expect(await kept('typed-5403')).toEqual([]);
  expect(vault().items).toEqual([shop]);
 });
 
