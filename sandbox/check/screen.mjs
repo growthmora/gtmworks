@@ -10,9 +10,14 @@
 // it prints are the whole container's working set (usage less the page cache the kernel can drop). It prints one line
 // for a person and one `screen=` JSON line for the proof, stops everything it started, and exits non-zero when the Screen
 // or the page does not come up.
+//
+// Then the browser's window (#5401), opened as the Browser button opens it (the first Chromium under /opt/playwright, as
+// bots/desktop/sandbox_host.py finds it) and as an Agent's command does, on a new folder and on one that kept a small window:
+// each fills the desktop's free area, and none has the bar "Chrome for Testing is only for automated testing", which makes
+// the browser's own part taller. With SCREEN_PICTURE set, a picture of the last one is written there.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -30,7 +35,7 @@ const workingSet = () => Math.max(0, usage() - stat(v2 ? 'inactive_file' : 'tota
 const asleep = workingSet();
 let peak = asleep;
 const sampler = setInterval(() => { peak = Math.max(peak, workingSet()); }, 100);
-const deadline = setTimeout(() => { console.error('screen: did not finish within 180 s'); stopAll(); process.exit(1); }, 180000);
+const deadline = setTimeout(() => { console.error('screen: did not finish within 240 s'); stopAll(); process.exit(1); }, 240000);
 
 const launcher = Buffer.from(process.env.SCREEN_LAUNCHER || '', 'base64');
 const started = [];
@@ -42,12 +47,24 @@ const start = (command, args, env = {}) => {
   return child;
 };
 // Each group is also killed member by member (`pkill -g`), as a group signal does not reach every member on every kernel.
-function stopAll() {
-  for (const child of started) {
-    try { process.kill(-child.pid, 'SIGKILL'); } catch {}
-    spawnSync('pkill', ['-KILL', '-g', String(child.pid)]);
-  }
+function stop(child) {
+  try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+  spawnSync('pkill', ['-KILL', '-g', String(child.pid)]);
 }
+function stopAll() { started.forEach(stop); }
+// The tabs and the address bar take 87 pixels of the pinned browser's window, and the warning bar 56 more.
+const ownPart = 100;
+// The size of the window a page is open in, and the height the page itself has.
+const windowOf = async profile => {
+  const [port] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
+  const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const socket = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  const answer = new Promise(resolve => { socket.onmessage = event => resolve(JSON.parse(event.data).result.result.value); });
+  socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: '({outer:[outerWidth,outerHeight],inner:innerHeight})', returnByValue: true } }));
+  const size = await answer; socket.close();
+  return size;
+};
 
 try {
   if (!launcher.length) throw new Error('no launcher.sh was handed in (SCREEN_LAUNCHER)');
@@ -69,7 +86,7 @@ try {
   const desktop = workingSet();
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
   const profile = join(folder, 'browser-profile');
-  start('chromium', [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--test-type',
+  const browser = start('chromium', [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--test-type',
     `--disk-cache-size=${256 * 1024 * 1024}`, ...(proxy ? [`--proxy-server=${proxy}`] : []), page], published);
   start('cua-driver', ['mcp', '--no-overlay'], { ...published, CUA_DRIVER_RS_TELEMETRY_ENABLED: '0' });
   // The page is open once Chromium's devtools list it at an http(s) address with a title.
@@ -90,6 +107,28 @@ try {
   const result = { page, title: opened.title, asleepMiB: mib(asleep), desktopMiB: mib(desktop), awakeMiB: mib(awake), peakMiB: mib(peak) };
   console.log(`screen: asleep the sandbox held ${result.asleepMiB} MiB; one Screen awake held ${result.desktopMiB} MiB, and ${result.awakeMiB} MiB with "${result.title}" open (${page}), peaking at ${result.peakMiB} MiB working set`);
   console.log(`screen=${JSON.stringify(result)}`);
+  stop(browser);
+  const run = (command, args) => String(spawnSync(command, args, { env: { ...process.env, ...published } }).stdout);
+  const [, , width, height] = run('xprop', ['-root', '_NET_WORKAREA']).match(/\d+/g).map(Number);
+  const button = run('bash', ['-c', 'for c in /opt/playwright/chromium-*/chrome-linux*/chrome; do [ -x "$c" ] && { printf %s "$c"; exit; }; done']);
+  for (const [name, command, kept] of [['the Browser button', button, false], ['the Browser button, on a folder that kept 900 by 600', button, true], ["an Agent's chromium, on a folder that kept 900 by 600", 'chromium', true]]) {
+    const own = mkdtempSync(join(folder, 'window-'));
+    if (kept) { mkdirSync(join(own, 'Default')); writeFileSync(join(own, 'Default', 'Preferences'), JSON.stringify({ browser: { window_placement: { left: 40, top: 60, right: 940, bottom: 660, maximized: false, work_area_left: 0, work_area_top: 28, work_area_right: 1440, work_area_bottom: 856 } } })); }
+    const opens = start(command, [`--user-data-dir=${own}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--test-type', 'data:text/html,<title>window</title>'], published);
+    let window = null;
+    for (let attempt = 0; attempt < 200 && !(window?.outer[0] === width && window.outer[1] === height); attempt++) {
+      await sleep(100);
+      try { window = await windowOf(own); } catch {}
+    }
+    // The page takes its place in the window a moment after the window has its size, and a bar slides in over it.
+    if (window) { await sleep(2000); window = await windowOf(own); }
+    if (process.env.SCREEN_PICTURE) run('import', ['-window', 'root', process.env.SCREEN_PICTURE]);
+    stop(opens);
+    if (!window) throw new Error(`${name} opened no window`);
+    console.log(`screen: ${name} opened a window of ${window.outer.join(' by ')} on a free area of ${width} by ${height}, ${window.outer[1] - window.inner} of it the browser's own part`);
+    if (window.outer[0] !== width || window.outer[1] !== height) throw new Error(`${name} does not fill the desktop`);
+    if (window.outer[1] - window.inner > ownPart) throw new Error(`${name} opened with a bar over the page`);
+  }
 } catch (error) {
   console.error(`screen: ${error.message}`);
   process.exitCode = 1;
