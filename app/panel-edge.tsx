@@ -1,7 +1,8 @@
 'use client';
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useI18n } from '@/lib/i18n-client';
+import { markHolder } from '@/app/holder-mark';
 import { readStore } from '@/lib/hydrated';
 import { ownWidths, panelParts, partNames, withinPart, type PanelPart, type PanelWidths } from '@/lib/panel-cookies';
 
@@ -41,6 +42,8 @@ function Edge({part,controls,store}:{part:PanelPart,controls:string,store:WidthS
  const [shown,setShown]=useState<number>(()=>store.get()[part]??own);
  const [most,setMost]=useState<number>(panelParts[part].most??own);
  const [dragging,setDragging]=useState(false);
+ // A frame under the pointer is not told of it while an edge is dragged (app/shell/frame.css).
+ useLayoutEffect(()=>dragging?markHolder(edge.current,'.app-layout','data-resizing'):undefined,[dragging]);
  const drag=useRef<{x:number,from:number,kept:number|null,to:number|null}|null>(null);
  const panelWidth=()=>edge.current?.parentElement?.offsetWidth??0;
  const set=(width:number|null,keep:boolean)=>store.set(part,width,keep);

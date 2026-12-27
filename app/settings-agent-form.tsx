@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { markHolder } from './holder-mark';
 import { saveKey } from '@/lib/save-key';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from './toast';
@@ -154,6 +155,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
  // again (app/settings-redraw.ts, #3035), is given it now (#3139).
  const renamed=(to:string)=>{ agentRenamed(agent,to); redraw.inPlace(); };
  const bar=useRef<HTMLDivElement>(null);
+ // The page keeps what is written under the bar above it while it shows (app/settings.css).
+ useLayoutEffect(()=>dirty?markHolder(bar.current,'.sov-main, .ag-page','data-savebar'):undefined,[dirty]);
  const save=useRef<HTMLButtonElement>(null);
  useEffect(()=>{ registerSave(save.current); return ()=>registerSave(null); },[]);
  // The same flash runs again on every held way out, as the reference removes the class and reads the width. The bar that

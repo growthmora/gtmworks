@@ -9,6 +9,7 @@ import { noChange } from '@/lib/hydrated';
 import { sizesToldLate } from '@/lib/client-errors';
 import { passAppKeys } from '@/lib/frame-keys';
 import { useI18n } from '@/lib/i18n-client';
+import { markHolder } from './holder-mark';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 import { boardGoes } from '@/lib/plan-board-open';
 import { inSideFrame, sideFrameName } from '@/lib/side-frame';
@@ -200,6 +201,8 @@ function SideHead({name,used,swap,alone,close}:{name:PageName,used:boolean,swap:
 // End for the ends), and a double-click gives each the half. It says the left page's share.
 function SideEdge({share,keep}:{share:Share,keep:(share:number|null,done:boolean)=>void}) {
  const {t}=useI18n(); const [dragging,setDragging]=useState(false); const drag=useRef<{x:number,from:number,to:number|null}|null>(null);
+ const edge=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>dragging?markHolder(edge.current,'.app-layout','data-resizing'):undefined,[dragging]);
  const {now,width,least}=share; const percent=(part:number)=>Math.round(part*100);
  const to=(left:number)=>shareWithin(left,width);
  const start=(event:ReactPointerEvent<HTMLDivElement>)=>{ if(event.button) return; event.currentTarget.setPointerCapture(event.pointerId); drag.current={x:event.clientX,from:now,to:null}; };
@@ -214,7 +217,7 @@ function SideEdge({share,keep}:{share:Share,keep:(share:number|null,done:boolean
   if(left===undefined) return;
   event.preventDefault(); keep(to(left),true);
  };
- return <div className={`panel-edge side-edge${dragging?' is-dragging':''}`} role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t('besideEdge')} title={t('besideEdgeHint')} aria-controls="side-host side-guest"
+ return <div ref={edge} className={`panel-edge side-edge${dragging?' is-dragging':''}`} role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t('besideEdge')} title={t('besideEdgeHint')} aria-controls="side-host side-guest"
   aria-valuemin={percent(least)} aria-valuemax={percent(1-least)} aria-valuenow={percent(now)} aria-valuetext={t('besideEdgeShare',percent(now))}
   onPointerDown={start} onPointerMove={move} onLostPointerCapture={end} onDoubleClick={()=>keep(null,true)} onKeyDown={key}/>;
 }

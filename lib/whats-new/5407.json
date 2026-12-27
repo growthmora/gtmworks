@@ -1,0 +1,8 @@
+{
+ "issue": 5407,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Typing in a chat and reading along are quicker on a slower computer",
+  "body": "A letter you type, and each word of an answer as it is written, no longer makes the browser work through the whole side panel again. The more chats and Agents you have, the more you gain."
+ }
+}

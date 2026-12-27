@@ -39,7 +39,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 /* At the start of a panel that stands at the page's end (#5146). It lies in the panel, off the chat's own scroll bar. */
 .gw .panel-edge--start { inset-inline: -2px auto; }
 /* The page in a frame under the pointer (a chat, a board, a made page) is not told of it, so it cannot take it. */
-.gw.app-layout:has(.panel-edge.is-dragging) iframe { pointer-events: none; }
+.gw.app-layout[data-resizing] iframe { pointer-events: none; }
 .gw .panel-edge::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 1px; width: 2px; transition: background-color var(--gw-dur-fast) var(--gw-ease-out); }
 @media (hover: hover) { .gw .panel-edge:hover::after { background: var(--gw-border-1); } }
 .gw .panel-edge.is-dragging::after { background: var(--gw-text-3); }
@@ -189,11 +189,12 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 /* Lit and unlit stay apart under the pointer, which rests on the button after the press that turned it (#4548). */
 @media (hover: hover) { .gw .top-btn[aria-pressed="true"]:hover { background: var(--gw-bg-selected); } }
 /* The button that shows and hides the Agent's details (#4548), at the bar's end, its icon mirrored to the panel's side. The
-   server draws the bar before it knows the page under it, so these two rules keep the first paint right until the page's code
-   runs: it shows with a chat's head that has details, and is lit where the panel covers the chat only while it does. */
+   server draws the bar before it knows the page under it, so the button says what it knows from the address and these two
+   rules keep the first paint right: it shows with a chat's head that has details (the head says so once it runs, `data-head-toggle`
+   on the frame), and is lit where the panel covers the chat only while it does. */
 .gw .top-details .gw-icon { transform: scaleX(-1); }
-.gw:not(:has(.dp-toggle)) .top-details { display: none; }
-@media (max-width: 1023px) { .gw:not(:has(.details.is-open)) .top-details[aria-pressed="true"]:not(:hover) { background: none; color: var(--gw-text-2); } }
+.gw:not([data-head-toggle]) .top-details[data-no-details] { display: none; }
+@media (max-width: 1023px) { .gw .top-details[aria-pressed="true"]:not([data-covering]):not(:hover) { background: none; color: var(--gw-text-2); } }
 /* The search box is never narrower than its words and key: a long Agent name beside it is cut instead (#5111). */
 .gw .top-mid { flex: 1 1 0; min-width: max-content; display: flex; justify-content: center; padding: 0 12px; }
 .gw .top-search {
@@ -271,9 +272,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .work-tab[aria-current="page"] { color: var(--gw-text-1); }
 .gw .work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -1px; height: 2px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .work-tab:hover { color: var(--gw-text-1); } }
-/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704): gtmworks's
-   own head row is not drawn above it. On a phone the top bar over it keeps the menu, the place, search and Lead. */
-.gw .frame-head:has(+ .app-content .plan-board-frame[data-on="board"]) { display: none; }
+/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704), and a
+   Team chat has its own heading: gtmworks's own head row is not drawn above either (app/frame.tsx `PageHolds`). On a phone
+   the top bar over it keeps the menu, the place, search and Lead. */
+.gw .frame-head[data-gone] { display: none; }
 @media (max-width: 767px) { .gw .work-tab { min-width: 44px; min-height: 44px; justify-content: center; } .gw .work-tabs { height: auto; } }
 
 /* ---------- Lead's dock ---------- */
