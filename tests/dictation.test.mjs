@@ -54,7 +54,10 @@ test('an unreachable Engine is unreachable, and a body that is not an audio data
    assert.deepEqual(await engine.transcribe(bad),{state:'refused'});
   assert.equal(fake.settings.transcriptions.length,0);
  } finally { await fake.close(); }
- assert.deepEqual(await engine.transcribe(audio),{state:'unreachable'});
+ const gone=await engine.transcribe(audio);
+ assert.deepEqual(gone,{state:'unreachable'});
+ // Nothing connected, so the recording never reached it and may be sent again (#5357).
+ assert.equal(gone.cause,'refused');
 });
 
 test('the language the profile listens in is read from its config, and an empty one means detect',async()=>{

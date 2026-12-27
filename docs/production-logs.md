@@ -109,7 +109,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   `kept` line existed (#2477's measurement).
 - `"event":"dictation_done"`: one line per dictation sent to `POST /api/dictation` (#3587), written once the Engine has
   answered. Fields: `company`, `agent`, `bytes` (the recording's size), `mimeType` (its type, such as `audio/webm`),
-  `state` (`transcribed`, `unavailable`: the Agent's profile has no speech-to-text provider, or `failed`) and `ms`,
+  `state` (`transcribed`, `unavailable`: the Agent's profile has no speech-to-text provider,
+  `unreachable`: the Engine gave no answer, as while it restarts (#5357), or `failed`) and `ms`,
   whole milliseconds: `read` (the request's body read and parsed) and `engine` (the Engine's transcribe call). A
   recording refused before it reached the Engine (too large, not audio, an Agent the reader does not see) writes none.
   Never the words, the audio or the person.

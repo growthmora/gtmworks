@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { agentEngine } from '@/lib/engine/handle.mjs';
+import { agentEngine, nothingConnected } from '@/lib/engine/handle.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { voicePreferencesFromRow } from '@/lib/voice-preferences.mjs';
@@ -65,7 +65,7 @@ async function respond(request:NextRequest) {
   // The recording's size from its base64 alone, its padding taken off: nothing of it is decoded here.
   const encoded=body.dataUrl.length-body.dataUrl.indexOf(',')-1;
   const bytes=Math.max(0,Math.floor(encoded*3/4)-(body.dataUrl.endsWith('==')?2:body.dataUrl.endsWith('=')?1:0));
-  const state=heard.state==='transcribed'||heard.state==='unavailable'?heard.state:'failed';
+  const state=heard.state==='refused'?'failed':heard.state;
   try { console.log(dictationDoneLine({company:body.company,agent:body.agent,bytes,mimeType:body.mimeType,state,ms:{read:readMs,engine:engineMs}})); } catch { /* A broken log never breaks a dictation. */ }
   if(heard.state==='transcribed') return reply({text:heard.text});
   // No provider (#430): the line under the box tells an Owner where to set one, and anyone else that the Owner must.
@@ -73,6 +73,9 @@ async function respond(request:NextRequest) {
    const {data:owner,error}=await db.rpc('is_company_owner',{c:body.company});
    return reply({state:'unavailable',owner:!error&&owner===true,slug:company.slug});
   }
+  // The Engine is away (#5357), as while it restarts: `again` when nothing connected, so the recording never reached it and
+  // sending it again cannot be heard twice. A call that timed out may have been heard, so it is the person's to send again.
+  if(heard.state==='unreachable') return reply({state:'unreachable',again:nothingConnected.has(heard.cause??'')},503);
   return reply({state:'failed'},502);
  } catch { return reply({error:'dictationFailed'},400); }
 }
