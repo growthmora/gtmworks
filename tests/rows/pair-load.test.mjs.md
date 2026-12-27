@@ -7,6 +7,7 @@ promise: The sampler records every container, the runner and each loop on its ow
 promise: A's event loop (`lib/event-loop-read.mjs`, `/api/event-loop`) is read by this install's key alone, each read the delay and busyness since the last (#3755).
 promise: The database between two of its snapshots gives its new sessions and commits a second and its busiest statements, and nothing when a snapshot is missing or unread (#3755).
 promise: The run after the fix (`docs/measurements/pair-handoff-load/evidence-a88adcc.json`) is judged as its report says, every failure a wait and every fixture caught, the database opening under one new session a second and A's loop under 0.75 busy in the gate (#3755).
+promise: Each request over the limit it is given keeps its own gateway line and its render's owner read, split into the gateway's and each upstream's time; a quick one keeps none, one whose line is lost is named as missing, and no address, marker or path is kept (`slowRequests`, #5355).
 runtime: 1.5 s
 also guarded by: `./ci.sh install pair-handoff`
 decision: new

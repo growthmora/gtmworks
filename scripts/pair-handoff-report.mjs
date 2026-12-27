@@ -3,7 +3,8 @@
 // the evidence holds and nothing typed by hand: the matrix by invariant, each journey's continuity and cadence by window,
 // the failure matrix's windows with its failover witnesses and longest member-page wait, the usable-content timings per
 // journey, trigger to save per journey and per write, the writes across a failure, and where the time went in every
-// window whose continuity failed, beside the baseline and its gate (#3755, scripts/pair-load.mjs).
+// window whose continuity failed, beside the baseline and its gate (#3755, scripts/pair-load.mjs), with the gateway's own
+// account of each slow request in it (#5355).
 //   node scripts/pair-handoff-report.mjs <evidence.json>   prints the tables as Markdown
 import { blindness, judgeAgain, overall, overlapIn } from './pair-handoff-verdict.mjs';
 import { databaseBetween, loadIn } from './pair-load.mjs';
@@ -66,6 +67,18 @@ export function loadByWindow(evidence,verdicts) {
  return [...windows].map(([window,{from,to,failed}])=>({window,from,to,failed,...loadIn(evidence.load,{from,to})}));
 }
 
+/** The slow requests of every window whose continuity failed (#5355): each failed observation's own journey, the requests
+ * that overlapped its window, as blindness counts them. @param {any} evidence @param {Record<string,any>} verdicts */
+export function slowInFailedWindows(evidence,verdicts) {
+ return Object.entries(evidence.observations??{}).flatMap(([name,observed])=>{
+  const {check,args}=/** @type {any} */ (observed);
+  if(check!=='continuity'||name.startsWith('broken fixture')||verdicts[name]?.verdict!=='fail') return [];
+  const [journey,...rest]=name.replace(/^continuity: /,'').split(', ');
+  return (evidence.slowRequests??[]).filter((/** @type {any} */ found)=>found.journey===journey&&found.at<=args[1].to&&found.at+found.waited>=args[1].from)
+   .map((/** @type {any} */ found)=>({window:rest.join(', '),...found}));
+ });
+}
+
 /** The report's tables, as Markdown. @param {any} evidence */
 export function reportTables(evidence) {
  const verdicts=judgeAgain(evidence);
@@ -113,6 +126,14 @@ export function reportTables(evidence) {
   const loop=(/** @type {any} */ found)=>found?.reads?`${ms(found.most)} / ${ms(found.p99)} / ${found.busy??''}`:'';
   out.push('## Where the time goes: the host beside each failing window (#3755)','','Each CPU is a share of one CPU, the mean over the window and its most in any one second in brackets; the busiest four. A loop is the most it held a request up, its p99 (ms) and how busy it was (0 to 1).','',
    table(['window','failing journeys (longest wait ms)','busiest CPUs','A loop (most / p99 / busy)','probe thread loop'],load.map(found=>[found.window,found.failed.join(', ')||'(none failed)',found.cpu.slice(0,4).map(share).join('; '),loop(found.loops.A),loop(found.probes)])),'');
+ }
+ const slow=slowInFailedWindows(evidence,verdicts);
+ if(slow.length) {
+  const tried=(/** @type {any} */ found)=>found.upstreams.map((/** @type {any} */ one)=>`${one.to} ${ms(one.connect)||'–'} / ${ms(one.head)||'–'} / ${ms(one.answered)||'–'}`).join(' → ');
+  out.push('## Where each slow request\'s time went (#5355)','','Every request over half the limit in a window whose continuity failed, from the gateway\'s own lines (ms). An upstream is its connection / head / end, in the order tried; an owner read is the one the page\'s own render made, `+` how long after the page reached the gateway.','',
+   table(['window','journey','sent','waited','status','build','outside the gateway','at the gateway','upstreams','owner read'],slow.map(found=>[found.window,found.journey,ms(found.at),ms(found.waited),found.status,found.build,
+    ...(found.missing?['','',`missing: ${found.missing}`]:[typeof found.took==='number'?ms(Math.max(0,found.waited-found.took)):'',ms(found.gateway),tried(found)]),
+    found.ownerReads.map((/** @type {any} */ read)=>`${read.after===null?'':`+${read.after}: `}${read.status}, ${ms(read.took)} (gateway ${ms(read.gateway)}; ${tried(read)})`).join('; ')||'none'])),'');
  }
  // The database's own account (#3755): new sessions a second and its busiest statements, quiet, in the gate and over the run.
  const spans=[['before the probes','after 5 s with nothing asked'],['the gate\'s start','the gate\'s end'],['after 5 s with nothing asked','the run\'s end, before the probes stop']]
