@@ -151,18 +151,22 @@ const movesItself = (part: Element, pseudo: string | null) => {
  return runs(style.transitionProperty, style.transitionDuration) || runs(style.animationName, style.animationDuration);
 };
 
+const middleOf = (part: Element) => { const box = part.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
+
 // Each part moves on its own rule; with reduced motion on, nothing under .gw moves (#127).
 for (const row of motionTable) test(`${row.built} (${row.file}) moves, and stops under reduced motion at ${widths.join(' and ')} wide in ${languages.join(' and ')}`, async () => {
  const part = await mount(row);
  const moves: boolean[] = [];
  for (const width of widths) {
   await page.viewport(width, 900);
+  if (row.pointed) await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...middleOf(part) });
   moves.push(movesItself(part, pseudoOf(row)));
  }
  expect(moves.some(Boolean), `${row.built} moves at some width`).toBe(true);
  await reducedMotion(true);
  for (const width of widths) {
   await page.viewport(width, 900);
+  if (row.pointed) await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...middleOf(part) });
   for (const language of languages) {
    speak(language);
    expect.soft(moving(), `what still moves with reduced motion at ${width}px`).toEqual([]);
@@ -177,8 +181,7 @@ for (const row of motionTable.filter(row => row.held !== undefined)) test(`${row
  await page.viewport(1440, 900);
  const part = await mount(row);
  part.scrollIntoView({ block: 'center' });
- const box = part.getBoundingClientRect();
- const at = { x: box.left + box.width / 2, y: box.top + box.height / 2, button: 'left', clickCount: 1 } as const;
+ const at = { ...middleOf(part), button: 'left', clickCount: 1 } as const;
  await cdp().send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
  onTestFinished(async () => { await cdp().send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at }); });
  part.getAnimations().forEach(animation => animation.finish());
