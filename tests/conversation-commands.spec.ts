@@ -305,7 +305,7 @@ test('a Manager reviews a held Skill with /skills and approves it: the Agent has
 
 // #4828: an Agent's new chat lists and runs the same, and its first message may be one.
 const newChat=async(page:Page,email:string)=>{ await signIn(page,email,`/c/rs-learning/chat/${agent}`); await expect(box(page)).toBeVisible({timeout:20000}); };
-const conversationsOf=async(person:string)=>(await laneRowsAsync(`select id from public.conversations where person_id='${person}' and agent_id='${agent}'`)).map(row=>row.id as string);
+const conversationsOf=async(person:string)=>(await laneRowsAsync(`select id from public.conversations where person_id='${person}' and agent_id='${agent}' order by id`)).map(row=>row.id as string);
 
 test('in an Agent\'s new chat a Contributor sees its Skills and their Role\'s commands, and a Skill sent first starts the Conversation',async({page})=>{
  test.setTimeout(120000);
